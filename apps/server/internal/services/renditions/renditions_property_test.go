@@ -78,11 +78,14 @@ func TestCompareRefusesDeletingSourceUsedByDeliveredJoinedVariant(t *testing.T) 
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+			src1 := source("src-1", "Part one")
+			src2 := source("src-2", "Part two")
+			src1.CreatedAt, src2.CreatedAt = now, now
 			stored := &Post{
 				Publication: models.Publication{ID: "pub-1", Status: models.PublicationStatusScheduled},
-				Sources:     []Source{source("src-1", "Part one"), source("src-2", "Part two")},
+				Sources:     []Source{src1, src2},
 				Variants: []Variant{{
-					Rendition: models.Rendition{ID: "var-1", PublicationID: "pub-1", SocialAccountID: "acc-1", Platform: "linkedin", Status: models.RenditionStatusPublished, SettingsJSON: "{}"},
+					Rendition: models.Rendition{ID: "var-1", PublicationID: "pub-1", SocialAccountID: "acc-1", Platform: "linkedin", Status: models.RenditionStatusPublished, SettingsJSON: "{}", CreatedAt: now, UpdatedAt: now},
 					Outputs: []Output{{
 						RenditionSegment: models.RenditionSegment{
 							ID:                   "out-1",
@@ -92,6 +95,8 @@ func TestCompareRefusesDeletingSourceUsedByDeliveredJoinedVariant(t *testing.T) 
 							Body:                 "Part one\n\nPart two",
 							Status:               models.RenditionStatusPublished,
 							SettingsJSON:         "{}",
+							CreatedAt:            now,
+							UpdatedAt:            now,
 						},
 					}},
 				}},
@@ -107,6 +112,105 @@ func TestCompareRefusesDeletingSourceUsedByDeliveredJoinedVariant(t *testing.T) 
 			require.Equal(t, publications.ErrorInvalidLifecycleState, pubErr.Category)
 		})
 	}
+}
+
+func TestCompareAllowsRemovingSourceAddedAfterPartialDelivery(t *testing.T) {
+	t.Parallel()
+	t0 := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
+	t1 := t0.Add(time.Minute)
+	t2 := t0.Add(2 * time.Minute)
+	t3 := t0.Add(3 * time.Minute)
+
+	// Step 1: Account 1 is live with a 1-part post (src-1); account 2 is still scheduled.
+	src1 := source("src-1", "Part one")
+	src1.CreatedAt, src1.UpdatedAt = t0, t0
+	// Step 2: User adds a brand-new 2nd thread part (src-2) after delivery.
+	src2 := source("src-2", "Part two added after partial delivery")
+	src2.CreatedAt, src2.UpdatedAt = t2, t2
+
+	stored := &Post{
+		Publication: models.Publication{ID: "pub-1", Status: models.PublicationStatusScheduled},
+		Sources:     []Source{src1, src2},
+		Variants: []Variant{
+			{
+				// Even if the delivered variant row was reordered later (UpdatedAt = t3),
+				// its frozen output's UpdatedAt remains t1 < src2.CreatedAt.
+				Rendition: models.Rendition{ID: "var-1", PublicationID: "pub-1", SocialAccountID: "acc-1", Platform: "x", Status: models.RenditionStatusPublished, SettingsJSON: "{}", CreatedAt: t0, UpdatedAt: t3},
+				Outputs: []Output{{
+					RenditionSegment: models.RenditionSegment{
+						ID:                   "out-1",
+						RenditionID:          "var-1",
+						PublicationSegmentID: "src-1",
+						SourceOverridesJSON:  "[]",
+						Body:                 "Part one",
+						Status:               models.RenditionStatusPublished,
+						SettingsJSON:         "{}",
+						CreatedAt:            t0,
+						UpdatedAt:            t1,
+					},
+				}},
+			},
+			{
+				Rendition: models.Rendition{ID: "var-2", PublicationID: "pub-1", SocialAccountID: "acc-2", Platform: "bluesky", Status: models.RenditionStatusScheduled, SettingsJSON: "{}", CreatedAt: t0, UpdatedAt: t2},
+				Outputs: []Output{
+					{RenditionSegment: models.RenditionSegment{ID: "out-2a", RenditionID: "var-2", PublicationSegmentID: "src-1", Position: 0, Body: "Part one", Status: models.RenditionStatusScheduled, SettingsJSON: "{}", SourceOverridesJSON: "[]", CreatedAt: t0, UpdatedAt: t2}},
+					{RenditionSegment: models.RenditionSegment{ID: "out-2b", RenditionID: "var-2", PublicationSegmentID: "src-2", Position: 1, Body: "Part two added after partial delivery", Status: models.RenditionStatusScheduled, SettingsJSON: "{}", SourceOverridesJSON: "[]", CreatedAt: t2, UpdatedAt: t2}},
+				},
+			},
+		},
+	}
+
+	// Step 3: Removing the brand-new src-2 must succeed.
+	nextRemoveS2 := stored.Clone()
+	nextRemoveS2.Sources = []Source{src1}
+	nextRemoveS2.Variants[1].Outputs = nextRemoveS2.Variants[1].Outputs[:1]
+	_, err := compare(stored, nextRemoveS2, t3)
+	require.NoError(t, err, "brand-new part added after partial delivery must stay removable")
+
+	// Removing src-1 (which account 1 actually published) must still be refused.
+	nextRemoveS1 := stored.Clone()
+	nextRemoveS1.Sources = []Source{src2}
+	_, err = compare(stored, nextRemoveS1, t3)
+	require.Error(t, err)
+	var pubErr *publications.Error
+	require.ErrorAs(t, err, &pubErr)
+	require.Equal(t, publications.ErrorInvalidLifecycleState, pubErr.Category)
+
+	// A delivered joined output with partial source_overrides (only src-2 overridden)
+	// still protects pre-delivery inherited src-3 while allowing removal of post-delivery src-4.
+	src3 := source("src-3", "Inherited pre-delivery part")
+	src3.CreatedAt, src3.UpdatedAt = t0, t0
+	src4 := source("src-4", "Added after partial-override delivery")
+	src4.CreatedAt, src4.UpdatedAt = t2, t2
+	bodyTwo := "Custom two"
+	partialJoined := &Post{
+		Publication: models.Publication{ID: "pub-2", Status: models.PublicationStatusScheduled},
+		Sources:     []Source{src1, src3, src4},
+		Variants: []Variant{{
+			Rendition: models.Rendition{ID: "var-j", PublicationID: "pub-2", SocialAccountID: "acc-j", Platform: "instagram", Status: models.RenditionStatusPublished, SettingsJSON: "{}", CreatedAt: t0, UpdatedAt: t1},
+			Outputs: []Output{{
+				RenditionSegment: models.RenditionSegment{
+					ID:                   "out-j",
+					RenditionID:          "var-j",
+					PublicationSegmentID: "src-1",
+					SourceOverridesJSON:  encodeSourceOverrides([]SourceOverride{{PublicationSegmentID: "src-2", BodyOverride: &bodyTwo, MediaInherited: true}}),
+					Status:               models.RenditionStatusPublished,
+					SettingsJSON:         "{}",
+					CreatedAt:            t0,
+					UpdatedAt:            t1,
+				},
+			}},
+		}},
+	}
+	removePreDelivery := partialJoined.Clone()
+	removePreDelivery.Sources = []Source{src1, src4}
+	_, err = compare(partialJoined, removePreDelivery, t3)
+	require.Error(t, err, "pre-delivery inherited source in partial-override join must stay protected")
+
+	removePostDelivery := partialJoined.Clone()
+	removePostDelivery.Sources = []Source{src1, src3}
+	_, err = compare(partialJoined, removePostDelivery, t3)
+	require.NoError(t, err, "post-delivery source on partial-override join must stay removable")
 }
 
 func TestAdoptPreservesNegativeCardDisplayOrderWithoutDuplicateZero(t *testing.T) {
@@ -214,6 +318,8 @@ func TestRenditionsAuthoringStateMachineProperties(t *testing.T) {
 			src := source(fmt.Sprintf("s%d", i+1), fmt.Sprintf("Body %d", i+1), mediaPool[rng.IntN(len(mediaPool))])
 			src.Position = i
 			src.PublicationID = post.Publication.ID
+			src.CreatedAt = now
+			src.UpdatedAt = now
 			post.Sources = append(post.Sources, src)
 		}
 		auth := makeAuthoring(post)
@@ -228,10 +334,12 @@ func TestRenditionsAuthoringStateMachineProperties(t *testing.T) {
 		for i := range initVariants {
 			initVariants[i].ID = fmt.Sprintf("v-%d-%d", seed, i)
 			initVariants[i].CreatedAt = now
+			initVariants[i].UpdatedAt = now
 			for j := range initVariants[i].Outputs {
 				initVariants[i].Outputs[j].ID = fmt.Sprintf("o-%d-%d-%d", seed, i, j)
 				initVariants[i].Outputs[j].RenditionID = initVariants[i].ID
 				initVariants[i].Outputs[j].CreatedAt = now
+				initVariants[i].Outputs[j].UpdatedAt = now
 				for m := range initVariants[i].Outputs[j].Media {
 					initVariants[i].Outputs[j].Media[m].RenditionSegmentID = initVariants[i].Outputs[j].ID
 				}
@@ -442,11 +550,12 @@ func TestRenditionsAuthoringStateMachineProperties(t *testing.T) {
 
 			case 4: // Adversarial: attempt to remove a delivered variant via Replace AND compare.
 				if len(frozen) > 0 {
-					var targetID string
+					frozenIDs := make([]string, 0, len(frozen))
 					for id := range frozen {
-						targetID = id
-						break
+						frozenIDs = append(frozenIDs, id)
 					}
+					slices.Sort(frozenIDs)
+					targetID := frozenIDs[rng.IntN(len(frozenIDs))]
 					nextPost := post.Clone()
 					filtered := make([]Variant, 0, len(post.Variants)-1)
 					for _, v := range post.Variants {
@@ -463,19 +572,32 @@ func TestRenditionsAuthoringStateMachineProperties(t *testing.T) {
 					require.Error(t, err, "seed=%d step=%d: compare allowed removing delivered variant", seed, step)
 				}
 
-			case 5: // Adversarial: attempt to delete a canonical source used by a delivered variant.
+			case 5: // Adversarial: deleting a source used by a delivered variant fails, while a brand-new post-delivery source stays removable.
 				if len(frozen) > 0 && len(post.Sources) >= 2 {
-					var deliv Variant
-					for _, v := range frozen {
-						deliv = v
-						break
+					frozenIDs := make([]string, 0, len(frozen))
+					for id := range frozen {
+						frozenIDs = append(frozenIDs, id)
 					}
+					slices.Sort(frozenIDs)
+					deliv := frozen[frozenIDs[rng.IntN(len(frozenIDs))]]
+
 					var usedID string
-					if joins(len(deliv.Outputs), len(post.Sources)) {
-						// Last source is implicitly joined even though Output.PublicationSegmentID is Sources[0].ID.
-						usedID = post.Sources[len(post.Sources)-1].ID
-					} else if len(deliv.Outputs) > 0 {
+					if len(deliv.Outputs) > 0 {
 						usedID = deliv.Outputs[0].PublicationSegmentID
+						if overrides := ReadSourceOverrides(deliv.Outputs[0].SourceOverridesJSON); len(overrides) > 0 {
+							usedID = overrides[len(overrides)-1].PublicationSegmentID
+						} else if joins(len(deliv.Outputs), len(post.Sources)) {
+							cutoff := deliv.Outputs[0].UpdatedAt
+							if cutoff.IsZero() {
+								cutoff = deliv.Outputs[0].CreatedAt
+							}
+							for i := len(post.Sources) - 1; i >= 0; i-- {
+								if cutoff.IsZero() || post.Sources[i].CreatedAt.IsZero() || !post.Sources[i].CreatedAt.After(cutoff) {
+									usedID = post.Sources[i].ID
+									break
+								}
+							}
+						}
 					}
 					if usedID != "" {
 						nextPost := post.Clone()
@@ -483,6 +605,19 @@ func TestRenditionsAuthoringStateMachineProperties(t *testing.T) {
 						_, err := compare(post, nextPost, now)
 						require.Error(t, err, "seed=%d step=%d: compare allowed removing source %s used by delivered variant %s", seed, step, usedID, deliv.ID)
 					}
+
+					// Adding a brand-new source after delivery and then removing it must succeed.
+					postWithExtra := post.Clone()
+					extra := source(fmt.Sprintf("extra-%d-%d", seed, step), "Added after delivery")
+					extra.Position = len(postWithExtra.Sources)
+					extra.PublicationID = postWithExtra.Publication.ID
+					extra.CreatedAt = now.Add(time.Second)
+					extra.UpdatedAt = extra.CreatedAt
+					postWithExtra.Sources = append(postWithExtra.Sources, extra)
+					backToPost := postWithExtra.Clone()
+					backToPost.Sources = backToPost.Sources[:len(backToPost.Sources)-1]
+					_, err := compare(postWithExtra, backToPost, now.Add(2*time.Second))
+					require.NoError(t, err, "seed=%d step=%d: removing a source added after delivery must succeed", seed, step)
 				}
 
 			case 6: // Check permutation invariance & canonical first-occurrence uniqueMedia metadata on joined outputs.

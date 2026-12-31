@@ -119,22 +119,36 @@ func TestEqualValuesNormalizesNumericTypesSymmetricallyAndRejectsNonFinite(t *te
 	}
 }
 
-func TestReferencePartsRejectsMalformedBracketsWhileKeepingLegacyDotPaths(t *testing.T) {
+func TestReferencePartsPreservesLegacyDotPathsAndRejectsPrototypePollution(t *testing.T) {
 	t.Parallel()
-	// Legacy dot-paths without brackets remain accepted.
-	parts, err := referenceParts("source.legacy key")
-	require.NoError(t, err)
-	require.Equal(t, []string{"source", "legacy key"}, parts)
+	// Existing saved dot-path bindings (including raw bracket characters from
+	// v7.2.0-v7.6.x workflows) remain accepted identically to web reference-path.ts.
+	for _, tc := range []struct {
+		ref  string
+		want []string
+	}{
+		{"source.legacy key", []string{"source", "legacy key"}},
+		{"source.tags[]", []string{"source", "tags[]"}},
+		{"source.Price [USD]", []string{"source", "Price [USD]"}},
+	} {
+		t.Run("legacy/"+tc.ref, func(t *testing.T) {
+			t.Parallel()
+			parts, err := referenceParts(tc.ref)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, parts)
+		})
+	}
 
-	// Malformed bracket syntax must never slip through legacyReferenceParts.
+	// Prototype-pollution keys (raw and JSON-escaped) and structurally invalid
+	// references must always be rejected.
 	for _, bad := range []string{
-		`source.foo[bar]`,
-		`source.foo["unclosed`,
-		`source.foo[]`,
-		`source.foo[-1]`,
-		`source.foo[0]bar`,
-		`source.["a"]`,
-		`source.foo[bar].baz`,
+		``,
+		`source.`,
+		`source..a`,
+		`1bad.a`,
+		`source.a.b.c.d.e.f.g.h`,
+		`source["unclosed`,
+		`source["invalid\q"]`,
 		`source["\u005f_proto__"]`,
 		`source["\u0063onstructor"]`,
 		`source["\u0070rototype"]`,
@@ -142,7 +156,7 @@ func TestReferencePartsRejectsMalformedBracketsWhileKeepingLegacyDotPaths(t *tes
 		`source.constructor`,
 		`source.prototype`,
 	} {
-		t.Run(bad, func(t *testing.T) {
+		t.Run("reject/"+bad, func(t *testing.T) {
 			t.Parallel()
 			_, err := referenceParts(bad)
 			require.ErrorIs(t, err, ErrInvalid, "reference %q must be rejected", bad)
@@ -160,6 +174,7 @@ func FuzzWorkflowReferencePath(f *testing.F) {
 	f.Add("source", "has[bracket]", "end]", `source.foo[bar]`)
 	f.Add("source", "", "a\nb", `source.foo["unclosed`)
 	f.Add("source", "legacy key", "sub", `source.legacy key`)
+	f.Add("source", "tags[]", "Price [USD]", `source.Price [USD]`)
 	f.Add("source", "日本語", "🚀", `source["日本語"]["🚀"]`)
 
 	isForbidden := func(s string) bool {
@@ -167,7 +182,7 @@ func FuzzWorkflowReferencePath(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, root, k1, k2, raw string) {
-		// 1. Arbitrary raw input must never panic and must never allow forbidden keys or malformed brackets.
+		// 1. Arbitrary raw input must never panic and must never allow forbidden keys.
 		if parsed, err := referenceParts(raw); err == nil {
 			if len(parsed) == 0 || len(parsed) > 8 {
 				t.Fatalf("parsed reference %q has invalid length %d", raw, len(parsed))
@@ -176,9 +191,6 @@ func FuzzWorkflowReferencePath(f *testing.F) {
 				if isForbidden(part) {
 					t.Fatalf("referenceParts(%q) allowed forbidden component %q", raw, part)
 				}
-			}
-			if strings.ContainsAny(raw, "[]") && !referenceSyntax.MatchString(raw) {
-				t.Fatalf("referenceParts(%q) accepted malformed bracket syntax", raw)
 			}
 		}
 

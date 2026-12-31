@@ -97,6 +97,7 @@ func TestInstanceBackupBoundsRestoreConfirmation(t *testing.T) {
 }
 
 func TestInstanceBackupExportAndStagedRestore(t *testing.T) {
+	t.Parallel()
 	server := newInstanceBackupTestServer(t, true, browserSessionTestAuthenticator())
 
 	export := server.do(t, http.MethodGet, "/api/v1/admin/backup/export", nil, "")
@@ -142,6 +143,7 @@ func TestInstanceBackupExportAndStagedRestore(t *testing.T) {
 }
 
 func TestInstanceBackupRejectsInvalidUploadAndCancelsStagedRestore(t *testing.T) {
+	t.Parallel()
 	server := newInstanceBackupTestServer(t, true, browserSessionTestAuthenticator())
 
 	invalid := server.do(t, http.MethodPost, "/api/v1/admin/backup/restore/upload", []byte("not a backup"), "application/zip")

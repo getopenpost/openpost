@@ -64,6 +64,7 @@ func TestThreadsEngagementRefreshRequiresReplyReadGrant(t *testing.T) {
 }
 
 func TestEngagementCollectionPreservesProviderTimestamps(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, created, updated, expectedCreated, expectedUpdated string
 		legacy                                                   bool
@@ -73,6 +74,7 @@ func TestEngagementCollectionPreservesProviderTimestamps(t *testing.T) {
 		{"RFC3339 reply", "2024-09-17T20:54:47.123Z", "2024-09-18T10:00:00.456Z", "2024-09-17T20:54:47.123Z", "2024-09-18T10:00:00.456Z", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			db := testdb.New(t)
 			_, err := db.ExecContext(t.Context(), "CREATE UNIQUE INDEX engagement_items_remote ON engagement_items (social_account_id, remote_id)")
 			require.NoError(t, err)

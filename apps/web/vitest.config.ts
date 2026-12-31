@@ -40,10 +40,6 @@ const browserArgs: string[] =
 	process.platform === 'darwin' ? ['--disable-accelerated-2d-canvas'] : [];
 const deviceScaleSessions = new WeakMap<Page, CDPSession>();
 const browserTestFiles = ['src/**/*.svelte.{test,spec}.{js,ts}'];
-const dialogTestFiles = [
-	'src/**/*delete-dialog.svelte.{test,spec}.{js,ts}',
-	'src/**/delete-account-dialog.svelte.{test,spec}.{js,ts}'
-];
 const componentTestSuite = process.env.OPENPOST_COMPONENT_TEST_SUITE;
 const generatedTestMaps = paraglideTestMaps(fileURLToPath(new URL('../..', import.meta.url)));
 if (runRealMusicModel) browserArgs.push('--unlimited-storage');
@@ -91,7 +87,7 @@ export default defineConfig({
 				},
 				test: {
 					name: 'client',
-					retry: Number(process.env.OPENPOST_VITEST_BROWSER_RETRIES ?? 1),
+					retry: Number(process.env.OPENPOST_VITEST_BROWSER_RETRIES ?? 0),
 					// SvelteKit, media workers, codecs, and GPU suites share one Vite module
 					// runner and Chromium process. Serial files so teardown cannot invalidate
 					// the runner while a worker-backed media request is still settling.
@@ -162,12 +158,10 @@ export default defineConfig({
 					include:
 						componentTestSuite === 'routes'
 							? ['src/routes/**/*.svelte.{test,spec}.{js,ts}']
-							: componentTestSuite === 'dialogs'
-								? dialogTestFiles
-								: browserTestFiles,
+							: browserTestFiles,
 					exclude: [
 						'src/lib/server/**',
-						...(componentTestSuite === 'components' ? ['src/routes/**', ...dialogTestFiles] : [])
+						...(componentTestSuite === 'components' ? ['src/routes/**'] : [])
 					]
 				}
 			},

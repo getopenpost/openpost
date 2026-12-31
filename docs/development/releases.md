@@ -18,8 +18,8 @@ CI jobs use `.github/actions/setup` to install the Bun version pinned in `packag
 
 - CI runs formatting, policy and security, lint, type checks, changed-source dead code checks and repository script tests (`bun test ./scripts`) in parallel. `bun run check -- policy` runs the snapshot contract check alongside the read-only policies. The Go quality job runs `bun run check -- go-reachability`.
 - Backend tests run across two shards without the race detector on PRs and `main`. The nightly run adds `-race` and coverage and splits top-level tests across four shards through `OPENPOST_GO_TEST_SHARD` (`scripts/go-test-shards.mjs`).
-- Component tests run in four Chromium shards beside one unit shard, with a 4-minute per-batch watchdog that kills hung batches and names unfinished files.
-- Core application browser shards run against one prebuilt E2E server binary using Playwright's native `--shard` across six shards (two workers each). `OPENPOST_APP_E2E_SUITE=core` and `handoff` select disjoint suites; omitting the variable runs both locally. The handoff suite also needs the marketing artifact.
+- Component tests run in four Chromium shards beside one unit shard, with a 3-minute inactivity watchdog and a 9-minute hard batch cap that kill hung batches and name unfinished files.
+- Core application browser shards run against one prebuilt E2E server binary using Playwright's native `--shard` across six shards (three workers each in CI). `OPENPOST_APP_E2E_SUITE=core` and `handoff` select disjoint suites; omitting the variable runs both locally. The handoff suite also needs the marketing artifact.
 - The public-site job builds marketing and documentation in one parallel Turbo run, composes and uploads them, and seals the delivery candidate on `main`. Browser suites use the same artifacts. [Public delivery](public-site-delivery.md) waits for CI to pass, including the independent rebuild proof when selected.
 
 ## Release bookkeeping

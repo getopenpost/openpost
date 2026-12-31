@@ -1,9 +1,10 @@
 import { sveltekit } from '@sveltejs/kit/vite';
+import { defineBrowserCommand, playwright } from '@vitest/browser-playwright';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import type { CDPSession, Page } from 'playwright';
 import type { Plugin, PluginOption } from 'vite';
-import { defineConfig, type TestProjectConfiguration } from 'vitest/config';
+import { defineConfig } from 'vitest/config';
 import { staleTranslations } from '../../scripts/ensure-i18n.mjs';
 import { releaseHighlights } from '../../scripts/release-highlights.ts';
 import { ownLanguagePlugin } from './src/lib/build/own-language.ts';
@@ -26,16 +27,6 @@ const serverWatcherPlugin: Plugin = {
 		config.server.watch = null;
 	}
 };
-
-const requestedProjects = process.argv.flatMap((argument, index, all) =>
-	argument === '--project'
-		? [all[index + 1]]
-		: argument.startsWith('--project=')
-			? [argument.slice('--project='.length)]
-			: []
-);
-const serverOnly =
-	requestedProjects.length > 0 && requestedProjects.every((name) => name === 'server');
 
 async function translationPlugins(): Promise<PluginOption[]> {
 	// A watcher needs the plugin to compile later edits.
@@ -70,130 +61,6 @@ const componentTestSuite = process.env.OPENPOST_COMPONENT_TEST_SUITE;
 const generatedTestMaps = paraglideTestMaps(fileURLToPath(new URL('../..', import.meta.url)));
 if (runRealMusicModel) browserArgs.push('--unlimited-storage');
 
-// Loads Playwright and the whole application config, so a run of only the server
-// tests does without it.
-async function clientProject(): Promise<TestProjectConfiguration> {
-	const { defineBrowserCommand, playwright } = await import('@vitest/browser-playwright');
-	return {
-		extends: './vite.config.ts',
-		plugins: [generatedTestMaps.plugin],
-		optimizeDeps: {
-			// Scan the linked UI output before mounting tests, avoiding optimizer reloads.
-			entries: [...browserTestFiles, '../../packages/ui/dist/**/*.{js,svelte}'],
-			// Keep wrapper components and their mount helpers on the same Svelte runtime.
-			exclude: ['@testing-library/svelte-core', 'vitest-browser-svelte'],
-			// Prebundle browser test dependencies so fresh CI runners do not trigger
-			// mid-test Vite optimizer reloads.
-			include: [
-				'gifenc',
-				'bits-ui',
-				'@tanstack/svelte-query',
-				'openapi-fetch',
-				'posthog-js',
-				'tabbable',
-				'tailwind-merge',
-				'tailwind-variants',
-				'zod'
-			]
-		},
-		resolve: {
-			// Browser tests assert computed font-family names, which resolve
-			// from declarations without font files. Stub the ~30 bundled
-			// families so each test file does not flood the Vite dev server
-			// with thousands of woff2 requests. Production is unaffected.
-			alias: [
-				{
-					find: /^@fontsource(-variable)?(\/.*)?$/,
-					replacement: fileURLToPath(
-						new URL('./src/lib/test-stubs/fontsource-stub.css', import.meta.url)
-					)
-				}
-			]
-		},
-		test: {
-			name: 'client',
-			retry: Number(process.env.OPENPOST_VITEST_BROWSER_RETRIES ?? 1),
-			// SvelteKit, media workers, codecs, and GPU suites share one Vite module
-			// runner and Chromium process. Serial files so teardown cannot invalidate
-			// the runner while a worker-backed media request is still settling.
-			maxWorkers: 1,
-			browser: {
-				enabled: true,
-				commands: {
-					setDeviceScaleFactor: defineBrowserCommand(async ({ page }, scale: number | null) => {
-						let session = deviceScaleSessions.get(page);
-						if (scale === null) {
-							if (session) {
-								await session.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
-								await session.send('Emulation.setEmulatedMedia', { media: '' }).catch(() => {});
-								await session.detach().catch(() => {});
-								deviceScaleSessions.delete(page);
-							}
-							return;
-						}
-						if (!session) {
-							session = await page.context().newCDPSession(page);
-							deviceScaleSessions.set(page, session);
-						}
-						const viewport = page.viewportSize() ?? { width: 1280, height: 720 };
-						await session.send('Emulation.setDeviceMetricsOverride', {
-							...viewport,
-							deviceScaleFactor: scale,
-							mobile: false
-						});
-						// CDP metrics alone do not notify resolution MediaQueryList listeners.
-						await session.send('Emulation.setEmulatedMedia', { media: 'screen' });
-						await session.send('Emulation.setEmulatedMedia', { media: '' });
-					}),
-					dragPointer: defineBrowserCommand(
-						async (
-							{ page, iframe },
-							selector: string,
-							dx: number,
-							dy: number,
-							options?: { cancel?: boolean }
-						) => {
-							const bounds = await iframe.locator(selector).boundingBox();
-							if (!bounds) throw new Error('Pointer drag target is not visible');
-							const x = bounds.x + bounds.width / 2;
-							const y = bounds.y + bounds.height / 2;
-							await page.mouse.move(x, y);
-							await page.mouse.down();
-							try {
-								await page.mouse.move(x + dx, y + dy, { steps: 8 });
-								if (options?.cancel) await page.keyboard.press('Escape');
-							} finally {
-								await page.mouse.up();
-							}
-						}
-					)
-				},
-				// The interactive runner scales its iframe into a sidebar. Headless
-				// fixtures need their actual viewport for layout and video playback.
-				ui: runRealMusicModel,
-				provider: playwright({
-					launchOptions: {
-						channel: chromiumExecutablePath ? undefined : 'chromium',
-						executablePath: chromiumExecutablePath,
-						args: browserArgs
-					}
-				}),
-				instances: [{ browser: 'chromium', headless: !runRealMusicModel }]
-			},
-			include:
-				componentTestSuite === 'routes'
-					? ['src/routes/**/*.svelte.{test,spec}.{js,ts}']
-					: componentTestSuite === 'dialogs'
-						? dialogTestFiles
-						: browserTestFiles,
-			exclude: [
-				'src/lib/server/**',
-				...(componentTestSuite === 'components' ? ['src/routes/**', ...dialogTestFiles] : [])
-			]
-		}
-	};
-}
-
 export default defineConfig({
 	test: {
 		expect: { requireAssertions: true },
@@ -202,11 +69,129 @@ export default defineConfig({
 			generatedTestMaps.reporter
 		],
 		projects: [
-			...(serverOnly ? [] : [await clientProject()]),
+			{
+				extends: './vite.config.ts',
+				plugins: [generatedTestMaps.plugin],
+				optimizeDeps: {
+					// Scan the linked UI output before mounting tests, avoiding optimizer reloads.
+					entries: [...browserTestFiles, '../../packages/ui/dist/**/*.{js,svelte}'],
+					// Keep wrapper components and their mount helpers on the same Svelte runtime.
+					exclude: ['@testing-library/svelte-core', 'vitest-browser-svelte'],
+					// Prebundle browser test dependencies so fresh CI runners do not trigger
+					// mid-test Vite optimizer reloads.
+					include: [
+						'gifenc',
+						'bits-ui',
+						'@tanstack/svelte-query',
+						'openapi-fetch',
+						'posthog-js',
+						'tabbable',
+						'tailwind-merge',
+						'tailwind-variants',
+						'zod'
+					]
+				},
+				resolve: {
+					// Browser tests assert computed font-family names, which resolve
+					// from declarations without font files. Stub the ~30 bundled
+					// families so each test file does not flood the Vite dev server
+					// with thousands of woff2 requests. Production is unaffected.
+					alias: [
+						{
+							find: /^@fontsource(-variable)?(\/.*)?$/,
+							replacement: fileURLToPath(
+								new URL('./src/lib/test-stubs/fontsource-stub.css', import.meta.url)
+							)
+						}
+					]
+				},
+				test: {
+					name: 'client',
+					retry: Number(process.env.OPENPOST_VITEST_BROWSER_RETRIES ?? 1),
+					// SvelteKit, media workers, codecs, and GPU suites share one Vite module
+					// runner and Chromium process. Serial files so teardown cannot invalidate
+					// the runner while a worker-backed media request is still settling.
+					maxWorkers: 1,
+					browser: {
+						enabled: true,
+						commands: {
+							setDeviceScaleFactor: defineBrowserCommand(async ({ page }, scale: number | null) => {
+								let session = deviceScaleSessions.get(page);
+								if (scale === null) {
+									if (session) {
+										await session.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
+										await session.send('Emulation.setEmulatedMedia', { media: '' }).catch(() => {});
+										await session.detach().catch(() => {});
+										deviceScaleSessions.delete(page);
+									}
+									return;
+								}
+								if (!session) {
+									session = await page.context().newCDPSession(page);
+									deviceScaleSessions.set(page, session);
+								}
+								const viewport = page.viewportSize() ?? { width: 1280, height: 720 };
+								await session.send('Emulation.setDeviceMetricsOverride', {
+									...viewport,
+									deviceScaleFactor: scale,
+									mobile: false
+								});
+								// CDP metrics alone do not notify resolution MediaQueryList listeners.
+								await session.send('Emulation.setEmulatedMedia', { media: 'screen' });
+								await session.send('Emulation.setEmulatedMedia', { media: '' });
+							}),
+							dragPointer: defineBrowserCommand(
+								async (
+									{ page, iframe },
+									selector: string,
+									dx: number,
+									dy: number,
+									options?: { cancel?: boolean }
+								) => {
+									const bounds = await iframe.locator(selector).boundingBox();
+									if (!bounds) throw new Error('Pointer drag target is not visible');
+									const x = bounds.x + bounds.width / 2;
+									const y = bounds.y + bounds.height / 2;
+									await page.mouse.move(x, y);
+									await page.mouse.down();
+									try {
+										await page.mouse.move(x + dx, y + dy, { steps: 8 });
+										if (options?.cancel) await page.keyboard.press('Escape');
+									} finally {
+										await page.mouse.up();
+									}
+								}
+							)
+						},
+						// The interactive runner scales its iframe into a sidebar. Headless
+						// fixtures need their actual viewport for layout and video playback.
+						ui: runRealMusicModel,
+						provider: playwright({
+							launchOptions: {
+								channel: chromiumExecutablePath ? undefined : 'chromium',
+								executablePath: chromiumExecutablePath,
+								args: browserArgs
+							}
+						}),
+						instances: [{ browser: 'chromium', headless: !runRealMusicModel }]
+					},
+					include:
+						componentTestSuite === 'routes'
+							? ['src/routes/**/*.svelte.{test,spec}.{js,ts}']
+							: componentTestSuite === 'dialogs'
+								? dialogTestFiles
+								: browserTestFiles,
+					exclude: [
+						'src/lib/server/**',
+						...(componentTestSuite === 'components' ? ['src/routes/**', ...dialogTestFiles] : [])
+					]
+				}
+			},
 			{
 				// Node server tests only need Svelte/SvelteKit module resolution and
-				// compiled Paraglide locale modules, not Tailwind CSS, PWA
-				// service-worker generation, or PDF static-copy scans.
+				// compiled Paraglide locale modules (skipped via persistent cache when
+				// unchanged), not Tailwind CSS, PWA service-worker generation, or PDF
+				// static-copy scans.
 				plugins: [
 					...serverSvelteKitPlugins,
 					...(await translationPlugins()),

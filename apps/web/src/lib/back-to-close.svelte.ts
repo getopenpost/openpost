@@ -1,4 +1,4 @@
-import { onMount, tick } from 'svelte';
+import { onMount, tick, untrack } from 'svelte';
 import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 import { page } from '$app/state';
 import { dismissTopLayer, provideBackToClose } from '@openpost/ui/back-to-close.svelte';
@@ -17,6 +17,24 @@ function historyPosition(): { index: number; last: number } | undefined {
 	return api && index !== undefined ? { index, last: api.entries().length - 1 } : undefined;
 }
 
+/** Where the address bar points. A page can take a new address without being loaded again. */
+const shownAddress = () => (page.shallow?.url ?? page.url).href;
+
+/**
+ * Whether the page on screen stays: it only takes a new address, or loses entries its own layers
+ * added. The router reports the second as leaving once the page has taken a new address, so guards
+ * ask here. Only before the navigation lands, while `page.state` still belongs to the upper entry.
+ */
+export function staysOnPage(
+	{ type, shallow, delta = 0 }: { type: string; shallow: boolean; delta?: number },
+	layers = page.state.layers ?? 0
+): boolean {
+	if (!shallow) return false;
+	if (type === 'goto') return true;
+	// Going back to another page's entry can be shallow too, so count the steps.
+	return type === 'popstate' && delta < 0 && -delta <= layers;
+}
+
 /**
  * On phones, Back closes the top dialog, panel, sheet or menu before it leaves the page.
  *
@@ -24,7 +42,8 @@ function historyPosition(): { index: number; last: number } | undefined {
  * lie under the current one. Back lands one entry lower, so the top layer closes as if Escape was
  * pressed; one that refuses gets its entry back. A layer closed in any other way takes its entry
  * with it. After a link inside a layer its entry stays between the two pages, and is passed over in
- * the direction the reader was going.
+ * the direction the reader was going. An address the page took while a layer was open moves down
+ * with it.
  */
 export function closeLayersOnBack(): void {
 	let open = 0;
@@ -38,6 +57,8 @@ export function closeLayersOnBack(): void {
 	/** The document is being replaced. Moving through history now would cancel that load. */
 	let leaving = false;
 	let position: number | undefined;
+	/** The loaded page, the layer entries under it, and the address it should have. */
+	let visit = { page: '', layers: 0, address: '' };
 	const entries = () => page.state.layers ?? 0;
 	const updates = new LayerHistoryUpdates(reconcile);
 	const settle = () => updates.schedule();
@@ -64,6 +85,17 @@ export function closeLayersOnBack(): void {
 			// counts as arrived, so a Forward press straight after it is seen as one.
 			position = forward ? from : here && here.index - extra;
 			travel(forward ? 1 : -extra);
+		} else if (visit.page === page.url.href && visit.address !== shownAddress()) {
+			const { address } = visit;
+			// Asked for once, should a guard refuse it.
+			visit.address = shownAddress();
+			await goto(address, {
+				state: page.state,
+				shallow: true,
+				replace: true,
+				persistState: true
+			});
+			return true;
 		} else if (extra < 0) {
 			// Kept across reloads, so an entry whose layer is gone is still recognised and left.
 			await goto(new URL(location.href), {
@@ -141,10 +173,18 @@ export function closeLayersOnBack(): void {
 	// The router replaces `page.state` once it has settled on an entry.
 	$effect(() => {
 		void page.state;
-		void arrive();
+		void untrack(arrive);
 	});
 
 	async function arrive() {
+		const loaded = page.url.href;
+		const layerClosed =
+			(travelling || wentBack) && visit.page === loaded && visit.layers > entries();
+		visit = {
+			page: loaded,
+			layers: entries(),
+			address: layerClosed ? visit.address : shownAddress()
+		};
 		if (travelling) {
 			travelling = false;
 			if (stopped) {

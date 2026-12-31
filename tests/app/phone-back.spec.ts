@@ -1,6 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { authenticatePage, createPublication, createWorkspace, registerUser } from "./helpers";
+import { execute } from "./database";
+import {
+  authenticatePage,
+  clickComposerDeliveryAction,
+  createPublication,
+  createWorkspace,
+  openComposerPlatformSettings,
+  registerUser,
+} from "./helpers";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -126,5 +134,100 @@ test("the publish bar stays above the tabs, and a sideways phone keeps them", as
         return Math.round(action!.y + action!.height - navigation!.y);
       })
       .toBeLessThanOrEqual(1);
+  }
+});
+
+test.describe("a new post on a phone", () => {
+  test.use({ viewport: { width: 320, height: 800 } });
+
+  /** Writes a new post for one account, two entries into this tab's history. */
+  async function writePost(page: Page, request: Parameters<typeof registerUser>[0]) {
+    const { token } = await registerUser(request, `phone-post-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, token, "Phone studio");
+    const id = randomUUID();
+    execute(
+      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${id}','${workspace.id}','studio','linkedin','${id}','studio','',true)`,
+    );
+    await authenticatePage(page, token);
+    await page.goto("/settings");
+    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+    await page.goto("/");
+    await page.getByRole("textbox", { name: "Post text", exact: true }).fill("We shipped");
+    const account = page.getByRole("tab", { name: /studio/ });
+    await account.click();
+    await expect(account).toHaveAttribute("aria-selected", "true");
+    return { account, before: await position(page) };
+  }
+
+  /** The first save gives the post its own address without loading another page. */
+  const takesAddress = (page: Page) =>
+    expect(page).toHaveURL(/\/publications\/[\w-]+$/, { timeout: 10_000 });
+
+  /** The composer that opened on `/`, not the page that loads a stored post. */
+  const composer = (page: Page) => page.getByTestId("compose-shell");
+  const comment = (page: Page) => page.locator("#destination-setting-first_comment");
+
+  async function openSettings(page: Page, before: number) {
+    await openComposerPlatformSettings(page);
+    await expect(comment(page)).toBeVisible();
+    await expect.poll(() => position(page)).toBe(before + 1);
+  }
+
+  const ways = {
+    Escape: (page: Page) => page.keyboard.press("Escape"),
+    // A plain history move: the page itself never loads again, so there is no load to wait for.
+    Back: (page: Page) => page.evaluate(() => history.back()),
+  };
+
+  for (const [way, close] of Object.entries(ways)) {
+    test(`${way} closes a dialog over a saved post and keeps the composer`, async ({
+      page,
+      request,
+    }) => {
+      const { account, before } = await writePost(page, request);
+      await takesAddress(page);
+      const address = page.url();
+      await openSettings(page, before);
+
+      // Closing with something unsaved used to save it and then load the stored post instead.
+      await comment(page).fill("More in the thread");
+      const saved = page.waitForResponse(
+        (response) =>
+          response.request().method() === "PUT" &&
+          (response.request().postData() ?? "").includes("More in the thread"),
+      );
+      await close(page);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      expect((await saved).ok()).toBe(true);
+      await expect.poll(() => position(page)).toBe(before);
+
+      await clickComposerDeliveryAction(page, "Schedule");
+      await expect(page.getByTestId("schedule-dialog-shell")).toBeVisible();
+      await expect(composer(page)).toBeAttached();
+      await expect(account).toHaveAttribute("aria-selected", "true");
+      expect(page.url()).toBe(address);
+    });
+
+    test(`${way} closes a dialog the post was first saved under and keeps its address`, async ({
+      page,
+      request,
+    }) => {
+      const { account, before } = await writePost(page, request);
+      await openSettings(page, before);
+      await takesAddress(page);
+      const address = page.url();
+      expect(await position(page)).toBe(before + 1);
+
+      await close(page);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect.poll(() => position(page)).toBe(before);
+      await expect(page).toHaveURL(address);
+      await expect(composer(page)).toBeAttached();
+      await expect(account).toHaveAttribute("aria-selected", "true");
+
+      // The next Back is an ordinary one.
+      await page.goBack();
+      await expect(page).toHaveURL(/\/settings/);
+    });
   }
 });

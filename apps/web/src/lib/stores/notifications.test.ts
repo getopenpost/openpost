@@ -1,12 +1,11 @@
 import { openPostQueryDefaults, type NotificationQueryAPI } from '@openpost/query-catalog';
 import { QueryClient } from '@tanstack/svelte-query';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { client } from '#lib/api/client.ts';
 import type { Notification } from './notifications.svelte';
 import { NotificationInboxStore } from './notifications.svelte';
 
 const mocks = { list: vi.fn(), post: vi.fn() };
-vi.spyOn(client, 'POST').mockImplementation(mocks.post);
 
 const queryAPI: NotificationQueryAPI = {
 	async getQueueReminderSettings() {
@@ -62,13 +61,20 @@ function deferred<T>() {
 }
 
 describe('notification inbox store', () => {
+	let postSpy: { mockRestore(): void };
+
 	beforeEach(() => {
 		mocks.list.mockReset();
 		mocks.post.mockReset();
+		postSpy = vi.spyOn(client, 'POST').mockImplementation(mocks.post);
 	});
+
+	afterEach(() => postSpy.mockRestore());
 
 	it('stops polling when cleared, even before the shell unmounts', async () => {
 		vi.useFakeTimers();
+		// Polling only runs in a browser. The fake timers live on the global object.
+		vi.stubGlobal('window', globalThis);
 		const store = createStore();
 		mocks.list.mockResolvedValue({
 			data: { items: [notification(1)], unread_count: 1, next_cursor: '' },

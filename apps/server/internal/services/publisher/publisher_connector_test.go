@@ -96,11 +96,12 @@ func TestScheduledConnectorPublishSurvivesServiceRestartAndRecordsExternalID(t *
 		Set("settings_json = ?", `{"status":"published"}`).
 		Where("id = ?", "rendition-1").Exec(t.Context())
 	require.NoError(t, err)
-	require.NoError(t, initialStore.BindAccount(t.Context(), models.ProviderAccountBinding{
+	_, err = srv.db.NewInsert().Model(&models.ProviderAccountBinding{
 		SocialAccountID: "account-1", WorkspaceID: "ws-1", InstallationID: "directus-main",
 		ConnectionRef: "directus/posts", ExternalAccountID: "posts",
 		CapabilityRevision: manifest.CapabilityRevision,
-	}))
+	}).Exec(t.Context())
+	require.NoError(t, err)
 	jobContext, payload := srv.authorizedPublicationJob(t)
 
 	restartedRegistry, err := connectors.NewRegistry(t.Context(), config, options)

@@ -99,7 +99,10 @@ func TestReporterDoesNotSendWithoutDecision(t *testing.T) {
 	}
 	reporter.Report(validReport())
 	reporter.ReportStartupFailureSync("db_init", CodeStartupFailed)
-	time.Sleep(100 * time.Millisecond)
+	reporter.Flush()
+	if err := reporter.Close(); err != nil {
+		t.Fatalf("close reporter: %v", err)
+	}
 	if calls.Load() != 0 {
 		t.Fatalf("expected no diagnostic egress, got %d calls", calls.Load())
 	}

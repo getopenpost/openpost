@@ -49,7 +49,7 @@ func TestPublicationEventQueuesAndDeliversSignedWebhook(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	service := NewService(db, servicecrypto.NewTokenEncryptor("test-webhook-key"))
-	service.SetHTTPClient(server.Client())
+	service.httpClient = server.Client()
 	service.validateURL = func(context.Context, *url.URL) error { return nil }
 	created, err := service.Create(ctx, CreateInput{InstallationID: "installation-1", WorkspaceID: "ws-1", URL: server.URL, EventTypes: []string{"published"}})
 	require.NoError(t, err)
@@ -106,10 +106,10 @@ func TestWebhookDeliveryStopsWhenSponsorLosesWorkspaceAdmin(t *testing.T) {
 
 	called := false
 	service := NewService(db, servicecrypto.NewTokenEncryptor("test-webhook-key"))
-	service.SetHTTPClient(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+	service.httpClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		called = true
 		return nil, errors.New("unexpected delivery")
-	})})
+	})}
 	require.NoError(t, service.HandleJob(ctx, job.Payload))
 	require.False(t, called)
 	var cancelled models.ExternalWebhookDelivery

@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { BrandMark } from "@/components/brand-mark";
 import { docsPath } from "@openpost/social-images";
-import { staticActionTexture } from "@openpost/ui/static-action";
-import type { CSSProperties } from "react";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -12,11 +10,7 @@ export const metadata: Metadata = {
 
 export default function NotFound() {
   return (
-    <main
-      className="op-recovery"
-      data-theme-button="dither"
-      style={staticActionTexture as CSSProperties}
-    >
+    <main className="op-recovery" data-theme-button="dither">
       <Link href="/" className="op-recovery-brand">
         <BrandMark />
         OpenPost<span className="docs-brand-label">Docs</span>

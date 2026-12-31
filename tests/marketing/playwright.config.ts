@@ -22,11 +22,10 @@ export default defineConfig({
   outputDir: `${repositoryRoot}/test-results`,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  // CI retries a failed test once so a single timing flake cannot fail the
-  // run; the GitHub reporter still annotates every flaky test. The nightly
-  // qualification run rejects flakes so they keep getting fixed.
-  retries: process.env.CI ? 1 : 0,
-  failOnFlakyTests: process.env.GITHUB_EVENT_NAME === "schedule",
+  // Keep retries disabled by default so flakes surface immediately instead of
+  // being masked on CI.
+  retries: Number(process.env.OPENPOST_MARKETING_E2E_RETRIES ?? 0),
+  failOnFlakyTests: !!process.env.CI,
   workers: process.env.CI ? 4 : undefined,
   reporter: process.env.CI
     ? [["github"], ["html", { open: "never", outputFolder: `${repositoryRoot}/playwright-report` }]]

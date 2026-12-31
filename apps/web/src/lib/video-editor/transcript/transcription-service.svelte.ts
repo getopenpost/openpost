@@ -282,7 +282,6 @@ export class TranscriptionService {
 	private active: QueuedTranscriptionJob | null = null;
 	private storage: SourceTranscriptStorage | null = null;
 	private failures = $state<Record<string, string>>({});
-	private coverageByItem = $state<Record<string, TranscriptCoverage>>({});
 	private resetting = false;
 	private resetGeneration = 0;
 	private state = $state<Record<string, TranscriptionJobView>>({});
@@ -307,17 +306,8 @@ export class TranscriptionService {
 		return Object.values(this.state);
 	}
 
-	jobForItem(itemId: string): TranscriptionJobView | undefined {
-		return this.jobs.find((job) => job.itemId === itemId);
-	}
-
 	errorForItem(itemId: string): string | undefined {
 		return this.failures[itemId];
-	}
-
-	/** The last transcription of this clip, when detected speech is missing from its text. */
-	incompleteCoverageForItem(itemId: string): TranscriptCoverage | undefined {
-		return this.coverageByItem[itemId];
 	}
 
 	/** Words of a media file's stored transcript, once loaded. Reactive. */
@@ -397,11 +387,6 @@ export class TranscriptionService {
 			this.setSourceTranscriptEntry(versionId, { status: 'ready', transcript });
 	}
 
-	queuePosition(viewId: string): number | null {
-		const index = this.pending.findIndex((job) => job.targets.has(viewId));
-		return index < 0 ? null : index + 1;
-	}
-
 	sourceTranscriptStatus(mediaId: string): SourceTranscriptStatus {
 		return this.sourceTranscriptState[mediaId]?.status ?? 'loading';
 	}
@@ -455,7 +440,6 @@ export class TranscriptionService {
 		}
 
 		delete this.failures[itemId];
-		delete this.coverageByItem[itemId];
 		const generation = this.resetGeneration;
 		const promise = this.enqueueAfterSourceCheck(
 			item,
@@ -585,7 +569,6 @@ export class TranscriptionService {
 
 	reset(): void {
 		this.failures = {};
-		this.coverageByItem = {};
 		this.resetting = true;
 		this.resetGeneration += 1;
 		for (const job of [...this.pending])
@@ -633,7 +616,6 @@ export class TranscriptionService {
 				? addGeneratedSubtitleItem(item.id, words, source, this.dependencies.getCanvas?.())
 				: null;
 			const coverage = storedTranscriptCoverage(transcript, window);
-			this.recordCoverage(item.id, coverage);
 			return { sourceItemId: item.id, subtitleItemId, coverage };
 		}
 		return this.enqueueUncached(
@@ -1273,7 +1255,6 @@ export class TranscriptionService {
 							)
 						})
 					: null;
-				this.recordCoverage(target.item.id, coverage);
 				this.settleTarget(job, target, undefined, {
 					sourceItemId: target.item.id,
 					subtitleItemId,
@@ -1339,11 +1320,6 @@ export class TranscriptionService {
 			throw abortError('Transcription cancelled');
 		this.setSourceTranscriptEntry(job.media.id, { status: 'ready', transcript });
 		return transcript;
-	}
-
-	private recordCoverage(itemId: string, coverage: TranscriptCoverage | null): void {
-		if (coverage && !coverage.complete) this.coverageByItem[itemId] = coverage;
-		else delete this.coverageByItem[itemId];
 	}
 
 	private settleSourceTarget(

@@ -173,6 +173,7 @@ func (s *accountsTestServer) request(ctx context.Context) *httptest.ResponseReco
 }
 
 func TestAccountAliasPreservesProviderIdentity(t *testing.T) {
+	t.Parallel()
 	srv := newAccountMetadataTestServer(t, nil)
 	for _, body := range []string{`{"slug":"team-x","alias":"Launch account"}`, `{"slug":"team-x"}`} {
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodPatch, "/api/v1/accounts/acc-1", strings.NewReader(body))

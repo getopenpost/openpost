@@ -17,6 +17,7 @@ import (
 )
 
 func TestEngagementSearchMatchesTextAndAuthorForListAndBulkRead(t *testing.T) {
+	t.Parallel()
 	db := testdb.New(t)
 	seedFeatureUserWorkspace(t, db)
 	account := &models.SocialAccount{ID: "x-account", Slug: "x", WorkspaceID: "ws-1", Platform: "x", AccountID: "remote-x", IsActive: true, AccessTokenEnc: []byte("synthetic")}

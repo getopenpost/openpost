@@ -67,7 +67,8 @@ export function clampTrimAmount(
 						1,
 						Math.floor(sourceFrameToTimelineOffset(item, sourceTarget, timelineFps))
 					);
-					maxExtend = maxDuration - item.durationInFrames;
+					// Whole frames can round a clip past its source; extending it must not shorten it.
+					maxExtend = Math.max(0, maxDuration - item.durationInFrames);
 					clampedAmount = Math.min(trimAmount, maxExtend);
 				}
 			}

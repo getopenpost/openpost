@@ -19,7 +19,7 @@ func TestAvailablePageSkipsUnsafeRowsWithoutAnEmptyContinuation(t *testing.T) {
 		OrganizationID: "org-1", Kind: AssetIllustration, Name: "Unsafe art", MediaType: "image/png", Content: bytes.NewReader(pngImage(t, 20, 20)),
 	})
 	require.NoError(t, err)
-	unsafeManifest := BuiltIns()["dither-orange"]
+	unsafeManifest, _ := builtIn("dither-orange")
 	unsafeManifest.Assets = []ThemeAsset{{ID: asset.ID, Slot: "header-decoration", SourceURL: "asset:" + asset.ID, MimeType: "image/png", Alt: "Unsafe"}}
 	unsafeTheme, err := service.Create(t.Context(), actor, CreateInput{OrganizationID: "org-1", Name: "A unsafe", Manifest: unsafeManifest})
 	require.NoError(t, err)

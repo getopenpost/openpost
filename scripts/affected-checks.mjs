@@ -2,6 +2,13 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
+import {
+  fastTypecheck,
+  goReverseDependents,
+  reachedWebFiles,
+  relatedWebTests,
+  scanImports,
+} from "./affected-graph.mjs";
 import { openApiPath, sharedVideoFixture } from "./ci-plan.mjs";
 import {
   changedReleasePaths,
@@ -28,6 +35,35 @@ const fullFallbackExactPaths = new Set([
   "config/release-surfaces.json",
   ".github/workflows/ci.yml",
 ]);
+
+// Tool and package configuration changes what every check means, and workflows
+// have no focused local proof. The fast loop hands both to the full preflight.
+const fastFallbackPath =
+  /^\.github\/(?:workflows|actions)\/|(?:^|\/)(?:package\.json|turbo\.json|tsconfig[^/]*\.json|(?:eslint|playwright|svelte|vite|vitest)\.config\.[cm]?[jt]s|\.oxlintrc\.json|\.oxfmtrc\.json|\.golangci\.ya?ml|go\.(?:mod|sum|work))$|^apps\/web\/(?:dev-proxy\.ts$|project\.inlang\/|scripts\/)/u;
+
+// Files that decide the generated API, capability, settings and tool contracts.
+const contractPath =
+  /^apps\/server\/(?:internal\/(?:api|capabilities|models)\/|internal\/config\/managed\.go$|cmd\/openpost-(?:openapi|media-limits|settings-reference|mcp-tools)\/)|^apps\/cli\/(?:cmd|internal\/api)\/|^apps\/web\/openapi\.json$|^scripts\/[^/]*(?:contract|openapi)[^/]*$/u;
+
+// What proves a repository script beside the test next to it.
+const scriptOwners = [
+  [
+    /^scripts\/(?:release|mobile-release|next-release-version|published-release-tag|check-release-workflows)/u,
+    { checks: ["release-version", "workflows"] },
+  ],
+  [
+    /^scripts\/(?:tasks|affected-checks|check-build-graph|frontend-vite-build|package-frontend|sync-assets)/u,
+    { checks: ["build-graph"] },
+  ],
+  [
+    /^scripts\/(?:check-contracts|check-handwritten-contracts|sync-docs-openapi|docs-input-cache|generate-selected-automation-contract)/u,
+    { contracts: true },
+  ],
+  [/^scripts\/(?:check-doc-|sync-docs-)/u, { scope: "docs" }],
+  [/^scripts\/(?:check-ui-consistency|sync-static-ui)/u, { checks: ["ui-consistency"] }],
+  [/^scripts\/check-query-/u, { checks: ["query-migration"] }],
+  [/^scripts\/scan-secrets\.sh$/u, { checks: ["secret-scan"] }],
+];
 
 const separateGates = [
   "Playwright app/marketing/docs E2E",
@@ -119,7 +155,7 @@ export function affectedSelection(args, root) {
   const seen = new Set();
   for (let index = 0; index < args.length; index++) {
     const flag = args[index];
-    if (!["--base", "--plan"].includes(flag) || seen.has(flag)) {
+    if (!["--agent", "--base", "--fast", "--full", "--plan"].includes(flag) || seen.has(flag)) {
       throw new Error(`check:affected: invalid or duplicate argument ${JSON.stringify(flag)}`);
     }
     seen.add(flag);
@@ -133,6 +169,7 @@ export function affectedSelection(args, root) {
       cwd: root,
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "pipe"],
     });
   if (git("ls-files", "--unmerged", "-z")) {
     throw new Error("check:affected: resolve index conflicts before checking");
@@ -177,7 +214,9 @@ export function affectedSelection(args, root) {
   // The maintained helper unions NUL-delimited committed, working, staged and
   // untracked paths; --no-renames keeps both sides, including deletions.
   const files = changedReleasePaths(mergeBase ?? head, root);
-  const reasons = [];
+  const fast = seen.has("--fast");
+  const reasons = seen.has("--full") ? ["full preflight requested"] : [];
+  const deferred = new Set();
   const scopes = new Set();
   const extraChecks = new Set();
   const scriptTests = new Set();
@@ -199,6 +238,10 @@ export function affectedSelection(args, root) {
   for (const file of files) {
     if (fullFallbackExactPaths.has(file) || file.startsWith("patches/")) {
       reasons.push(`full preflight required for ${JSON.stringify(file)}`);
+      continue;
+    }
+    if (fast && fastFallbackPath.test(file)) {
+      reasons.push(`full preflight required for configuration ${JSON.stringify(file)}`);
       continue;
     }
 
@@ -267,10 +310,18 @@ export function affectedSelection(args, root) {
         needsContracts = true;
         scopes.add("cli");
       }
-      if (file.startsWith("apps/web/src/lib/") || file.startsWith("apps/web/messages/")) {
+      // The fast loop reads the import graph below instead of assuming both sites.
+      const reachesSites = !fast || !file.startsWith("apps/web/src/");
+      if (
+        reachesSites &&
+        (file.startsWith("apps/web/src/lib/") || file.startsWith("apps/web/messages/"))
+      ) {
         scopes.add("marketing");
       }
-      if (file.startsWith("apps/web/src/") || file.startsWith("apps/web/messages/")) {
+      if (
+        reachesSites &&
+        (file.startsWith("apps/web/src/") || file.startsWith("apps/web/messages/"))
+      ) {
         scopes.add("ui-site");
       }
       continue;
@@ -317,40 +368,16 @@ export function affectedSelection(args, root) {
       continue;
     }
     if (file.startsWith("scripts/")) {
-      for (const testFile of siblingScriptTests(file, root)) scriptTests.add(testFile);
-      if (
-        /^scripts\/(?:release|mobile-release|next-release-version|published-release-tag|check-release-workflows)/.test(
-          file,
-        )
-      ) {
-        extraChecks.add("release-version");
-        extraChecks.add("workflows");
+      const tests = siblingScriptTests(file, root);
+      for (const testFile of tests) scriptTests.add(testFile);
+      const owners = scriptOwners.filter(([pattern]) => pattern.test(file));
+      for (const [, owner] of owners) {
+        for (const name of owner.checks ?? []) extraChecks.add(name);
+        if (owner.scope) scopes.add(owner.scope);
+        if (owner.contracts) needsContracts = true;
       }
-      if (
-        /^scripts\/(?:tasks|affected-checks|check-build-graph|frontend-vite-build|package-frontend|sync-assets)/.test(
-          file,
-        )
-      ) {
-        extraChecks.add("build-graph");
-      }
-      if (
-        /^scripts\/(?:check-contracts|check-handwritten-contracts|sync-docs-openapi|docs-input-cache|generate-selected-automation-contract)/.test(
-          file,
-        )
-      ) {
-        needsContracts = true;
-      }
-      if (/^scripts\/(?:check-doc-|sync-docs-)/.test(file)) {
-        scopes.add("docs");
-      }
-      if (/^scripts\/(?:check-ui-consistency|sync-static-ui)/.test(file)) {
-        extraChecks.add("ui-consistency");
-      }
-      if (/^scripts\/(?:check-query-)/.test(file)) {
-        extraChecks.add("query-migration");
-      }
-      if (file === "scripts/scan-secrets.sh") {
-        extraChecks.add("secret-scan");
+      if (fast && !tests.length && !owners.length && !webChecks([file], root).length) {
+        reasons.push(`no focused check owns ${JSON.stringify(file)}`);
       }
       continue;
     }
@@ -387,6 +414,7 @@ export function affectedSelection(args, root) {
       extraChecks.add("workflows");
       continue;
     }
+    if (fast) reasons.push(`no focused check owns ${JSON.stringify(file)}`);
   }
 
   const pkgImpact = resolvePackageImpact(changedPackages, root);
@@ -402,6 +430,18 @@ export function affectedSelection(args, root) {
     }
   }
 
+  let focus = null;
+  if (fast && reasons.length === 0) {
+    if (needsContracts && !files.some((file) => contractPath.test(file))) {
+      needsContracts = false;
+      deferred.add("generated contracts (bun run check -- contracts)");
+    }
+    try {
+      focus = focusSelection({ changedPackages, files, goPackages, root, scopes, deferred });
+    } catch (error) {
+      reasons.push(`change graph unavailable: ${error.message}`);
+    }
+  }
   if (needsContracts) extraChecks.add("contracts");
 
   const fallback = reasons.length > 0;
@@ -417,17 +457,176 @@ export function affectedSelection(args, root) {
     buildTests: [...buildTests].sort(),
     packages: [...pkgImpact.packageNames].sort(),
     goPackages: [...goPackages].sort(),
+    lintFiles: lintSelection(files, root),
     needsContracts,
     needsFallow,
     fallback,
     reasons,
+    ...(fast ? { fast, focus: fallback ? null : focus } : {}),
+    ...(files.length === 0 && base === undefined ? { hint: committedChangesHint(git) } : {}),
     omitted: fallback
       ? separateGates
       : [
+          ...deferred,
           "aggregate repository policy",
           "unselected module/workspace checks and tests",
           ...separateGates,
         ],
     proof: "Local checkout feedback only. No release proof or deployment verification.",
   };
+}
+
+/** Changed files grouped by the linter that owns them, relative to where it runs. */
+function lintSelection(files, root) {
+  const present = files.filter((file) => existsSync(path.join(root, file)));
+  const script = /\.(?:[cm]?[jt]s|svelte)$/u;
+  const within = (directory, pattern) =>
+    present
+      .filter((file) => file.startsWith(`${directory}/`) && pattern.test(file))
+      .map((file) => file.slice(directory.length + 1));
+  const goDirectories = (directory) =>
+    [
+      ...new Set(
+        within(directory, /\.go$/u).map((file) =>
+          path.posix.dirname(file) === "." ? "." : `./${path.posix.dirname(file)}`,
+        ),
+      ),
+    ].sort();
+  return {
+    web: within("apps/web", script),
+    webSvelte: within("apps/web", /\.svelte(?:\.[jt]s)?$/u).filter((file) =>
+      file.startsWith("src/"),
+    ),
+    sites: present.filter(
+      (file) => /^apps\/(?:marketing|ui-site)\//u.test(file) && script.test(file),
+    ),
+    server: goDirectories("apps/server"),
+    cli: goDirectories("apps/cli"),
+  };
+}
+
+/** Narrows the selected scopes to what the changed files can reach. */
+function focusSelection({ changedPackages, files, goPackages, root, scopes, deferred }) {
+  const focus = {
+    go: null,
+    packages: [...changedPackages].sort(),
+    sites: [],
+    web: null,
+    webChecks: webChecks(files, root),
+  };
+  if (scopes.has("backend")) {
+    if (goPackages.size === 0) throw new Error("no Go package owns the changed server files");
+    focus.go = goReverseDependents([...goPackages], path.join(root, "apps/server"));
+    if (focus.go.reverseDependents.length) {
+      deferred.add(
+        "tests of Go packages that depend on the change, and types of Go packages that import it only indirectly",
+      );
+    }
+  }
+
+  // `apps/docs` takes styles and textures from the packages it names itself, so
+  // a package that only reaches it through another one leaves its pages as they were.
+  if (scopes.has("docs") && !files.some((file) => ownsDocumentation(file))) {
+    const manifest = JSON.parse(readFileSync(path.join(root, "apps/docs/package.json"), "utf8"));
+    const direct = { ...manifest.dependencies, ...manifest.devDependencies };
+    const names = focus.packages.map(
+      (name) =>
+        JSON.parse(readFileSync(path.join(root, "packages", name, "package.json"), "utf8")).name,
+    );
+    if (!names.some((name) => direct[name])) scopes.delete("docs");
+  }
+  // Checking the native app installs its own dependencies first.
+  if (scopes.has("mobile") && !files.some((file) => file.startsWith("apps/mobile/"))) {
+    scopes.delete("mobile");
+    deferred.add("native mobile source checks");
+  }
+
+  const shared = files.filter((file) => /^(?:apps\/web\/src|packages)\//u.test(file));
+  const web = files.filter((file) => file.startsWith("apps/web/"));
+  const ownSites = ["marketing", "ui-site"].filter((site) =>
+    files.some((file) => file.startsWith(`apps/${site}/`)),
+  );
+  focus.sites = ownSites;
+  // Web tests read this from disk, which no import shows.
+  if (files.includes(sharedVideoFixture)) throw new Error("the web app reads a changed fixture");
+  if (shared.length === 0 && web.length === 0) return focus;
+  const graph = scanImports(root, files);
+  const reached = reachedWebFiles(root, graph);
+  for (const site of ["marketing", "ui-site"]) {
+    if (web.some((file) => reached[site].has(file))) scopes.add(site);
+  }
+  if (scopes.has("frontend")) {
+    // Anything beside the web app's own TypeScript, such as a renamed message or a
+    // shared package, can change the types of files that only the complete check reads.
+    const ownSource =
+      changedPackages.size === 0 &&
+      web.length > 0 &&
+      web.every((file) => file.startsWith("apps/web/src/"));
+    const typecheck = ownSource ? fastTypecheck(web, root, graph) : null;
+    focus.web = {
+      ...relatedWebTests(shared, root, graph),
+      typecheckFiles: typecheck?.files ?? null,
+    };
+    if (typecheck?.uncheckedImporters) {
+      deferred.add(
+        `types of ${typecheck.uncheckedImporters} Svelte importers (bun run check:frontend:types)`,
+      );
+    }
+    if (focus.web.browserOmittedCount > 0) {
+      deferred.add(
+        `${focus.web.browserOmittedCount} indirectly related browser component test files`,
+      );
+    }
+    if (web.some((file) => !file.startsWith("apps/web/src/"))) {
+      deferred.add("web tests for translations, static files and generated inputs");
+    }
+  }
+  // Each type check takes over a gigabyte. A site that only reads the change runs
+  // its tests here and leaves its types to `check:affected`.
+  for (const site of ["marketing", "ui-site"]) {
+    if (scopes.has(site) && !ownSites.includes(site)) deferred.add(`${site} types`);
+  }
+  if (scopes.has("marketing")) deferred.add("marketing browser component tests");
+  return focus;
+}
+
+const ownsDocumentation = (file) =>
+  /^(?:docs|apps\/docs|tests\/docs)\//u.test(file) ||
+  /^scripts\/(?:check-doc-|sync-docs-)/u.test(file) ||
+  ["README.md", "PRODUCT.md", "DESIGN.md"].includes(file);
+
+/** The generated-file checks of the web app whose Turbo inputs a changed file matches. */
+function webChecks(files, root) {
+  const { tasks } = JSON.parse(readFileSync(path.join(root, "apps/web/turbo.json"), "utf8"));
+  const fromRoot = (input) =>
+    input.startsWith("$TURBO_ROOT$/")
+      ? input.slice("$TURBO_ROOT$/".length)
+      : path.posix.join("apps/web", input);
+  return Object.entries(tasks)
+    .filter(([name]) => name.startsWith("check:") && name !== "check:typecheck")
+    .filter(([, { inputs }]) => {
+      const matches = (file, excluded) =>
+        inputs.some(
+          (input) =>
+            input.startsWith("!") === excluded &&
+            new Bun.Glob(fromRoot(input.replace(/^!/u, ""))).match(file),
+        );
+      return files.some((file) => matches(file, false) && !matches(file, true));
+    })
+    .map(([name]) => name);
+}
+
+/** A clean checkout selects nothing, which reads like a pass when the work is already committed. */
+function committedChangesHint(git) {
+  for (const reference of ["origin/main", "@{upstream}"]) {
+    try {
+      const ahead = Number(git("rev-list", "--count", `${reference}..HEAD`).trim());
+      return ahead > 0
+        ? `HEAD has ${ahead} commit${ahead === 1 ? "" : "s"} ahead of ${reference}; pass --base ${reference} to check committed changes`
+        : null;
+    } catch {
+      // This checkout does not have that reference.
+    }
+  }
+  return null;
 }

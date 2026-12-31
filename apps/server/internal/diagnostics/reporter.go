@@ -112,7 +112,7 @@ func NewReporter(config Config) *Reporter {
 		client:      client,
 		now:         now,
 	}
-	reporter.reconfigureLocked()
+	reporter.decide()
 	go reporter.run()
 	return reporter
 }
@@ -131,27 +131,15 @@ func DisabledReporter() *Reporter {
 	return reporter
 }
 
-func (r *Reporter) reconfigureLocked() {
-	if r.config.EnvDisabled {
-		r.decided = false
-		r.installationID = ""
-		r.clearLocked()
-		return
-	}
-	if !r.config.Enabled || strings.TrimSpace(r.config.ReceiverURL) == "" {
-		r.decided = false
-		r.installationID = ""
-		r.clearLocked()
+// decide turns reporting on when configuration allows it and an installation
+// ID is persisted. Without one (for example, before storage is available) the
+// decision cannot be established and the reporter stays off.
+func (r *Reporter) decide() {
+	if r.config.EnvDisabled || !r.config.Enabled || strings.TrimSpace(r.config.ReceiverURL) == "" {
 		return
 	}
 	id, err := LoadOrCreateInstallationID(r.config.InstallationIDFile)
 	if err != nil {
-		// The decision cannot be established without a persisted
-		// installation ID (for example, before storage is available).
-		// Do not send.
-		r.decided = false
-		r.installationID = ""
-		r.clearLocked()
 		return
 	}
 	r.decided = true
@@ -174,18 +162,6 @@ func (r *Reporter) PublicConfig() Status {
 		Version:  r.config.Version,
 		Revision: r.config.Revision,
 	}
-}
-
-// SetEnabled flips the runtime switch (for a future instance-settings UI).
-// The environment kill-switch always wins. Disabling clears pending reports.
-func (r *Reporter) SetEnabled(enabled bool) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.config.EnvDisabled {
-		enabled = false
-	}
-	r.config.Enabled = enabled
-	r.reconfigureLocked()
 }
 
 // Report collects one failure. It sanitizes, validates, deduplicates, and
@@ -288,13 +264,6 @@ func (r *Reporter) Close() error {
 	r.mu.Unlock()
 	<-r.stopped
 	return nil
-}
-
-func (r *Reporter) clearLocked() {
-	r.queue = r.queue[:0]
-	if r.dedupe != nil {
-		r.dedupe.Reset()
-	}
 }
 
 func (r *Reporter) run() {

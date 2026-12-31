@@ -745,19 +745,6 @@ export function computeLayoutCells(
 	return results;
 }
 
-/** Legacy transform-only projection retained for callers that only need box transforms. */
-export function computeBentoLayout(
-	items: readonly BentoLayoutItem[],
-	canvasWidth: number,
-	canvasHeight: number,
-	config: BentoLayoutConfig
-): Map<string, ItemTransform> {
-	const cells = computeLayoutCells(items, canvasWidth, canvasHeight, config);
-	const result = new Map<string, ItemTransform>();
-	for (const [id, entry] of cells) result.set(id, entry.transform);
-	return result;
-}
-
 export function buildBentoTransitionChains(
 	itemIds: readonly string[],
 	transitions: readonly TimelineTransition[]

@@ -1,12 +1,8 @@
 import type { components } from '#lib/api/types.js';
 import { m } from '#lib/paraglide/messages.js';
 
-export type {
-	DeliveryOutcomeBucket,
-	DeliveryOutcomeCounts,
-	DeliveryOutcomeInput
-} from './delivery-outcome';
-export { deliveryOutcomeBucket, deliveryOutcomeSummary } from './delivery-outcome';
+export type { DeliveryOutcomeBucket, DeliveryOutcomeInput } from './delivery-outcome';
+export { deliveryOutcomeBucket } from './delivery-outcome';
 
 export type DeliveryRecoveryAction =
 	components['schemas']['ProviderDeliveryResponse']['recovery_action'];

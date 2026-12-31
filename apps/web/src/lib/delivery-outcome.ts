@@ -8,8 +8,6 @@ export type DeliveryOutcomeInput = {
 	} | null;
 };
 
-export type DeliveryOutcomeCounts = Record<DeliveryOutcomeBucket, number>;
-
 export function deliveryOutcomeBucket(rendition: DeliveryOutcomeInput): DeliveryOutcomeBucket {
 	const state = rendition.delivery?.state || rendition.status;
 	if (state === 'live' || state === 'published' || state === 'success') return 'succeeded';
@@ -23,15 +21,4 @@ export function deliveryOutcomeBucket(rendition: DeliveryOutcomeInput): Delivery
 	}
 	if (state === 'rejected' || state === 'failed') return 'failed';
 	return 'pending';
-}
-
-export function deliveryOutcomeSummary(renditions: DeliveryOutcomeInput[]) {
-	const counts = {
-		succeeded: 0,
-		pending: 0,
-		failed: 0,
-		manual: 0
-	} satisfies DeliveryOutcomeCounts;
-	for (const rendition of renditions) counts[deliveryOutcomeBucket(rendition)] += 1;
-	return counts;
 }

@@ -27,7 +27,7 @@ func TestFacebookMediaNeedsNoPublicURL(t *testing.T) {
 			capability, ok := capabilities.FindOutput("facebook", tc.output)
 			require.True(t, ok)
 			require.False(t, providerFetchesMedia("facebook", capability.Profile, nil, tc.media[0].MimeType))
-			require.Empty(t, capabilities.ValidateOutput("facebook", tc.output, capability.Profile, "", "", "", tc.media, nil))
+			require.Empty(t, capabilities.ValidateSegmentOutput("facebook", tc.output, capability.Profile, "", "", "", tc.media, tc.media, nil))
 		})
 	}
 }

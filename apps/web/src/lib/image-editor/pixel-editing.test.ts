@@ -10,7 +10,6 @@ import {
 	pixelMaskContainsPoint,
 	pixelMaskToSpans,
 	pointInPolygon,
-	polygonIntersectsBounds,
 	rectanglePixelMask,
 	strokePixelMaskRegion,
 	subtractPixelMaskRegionFromSpans,
@@ -24,7 +23,7 @@ import { prepareRasterOperation, rasterRenderDocument } from './raster-operation
 import type { ImageEditorDocument, ImageEditorLayer } from './types';
 
 describe('OpenPost Image Editor area selection geometry', () => {
-	it('finds points and layer bounds crossed by a lasso', () => {
+	it('finds points inside a lasso', () => {
 		const polygon = [
 			{ x: 0, y: 0 },
 			{ x: 30, y: 0 },
@@ -32,8 +31,6 @@ describe('OpenPost Image Editor area selection geometry', () => {
 		];
 		expect(pointInPolygon({ x: 15, y: 10 }, polygon)).toBe(true);
 		expect(pointInPolygon({ x: 28, y: 28 }, polygon)).toBe(false);
-		expect(polygonIntersectsBounds(polygon, { x: 13, y: 8, width: 4, height: 4 })).toBe(true);
-		expect(polygonIntersectsBounds(polygon, { x: 27, y: 27, width: 2, height: 2 })).toBe(false);
 	});
 });
 

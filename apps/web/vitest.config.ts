@@ -1,4 +1,3 @@
-import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineBrowserCommand, playwright } from '@vitest/browser-playwright';
 import os from 'node:os';
@@ -6,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { CDPSession, Page } from 'playwright';
 import type { Plugin, PluginOption } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { staleTranslations } from '../../scripts/ensure-i18n.mjs';
 import { releaseHighlights } from '../../scripts/release-highlights.ts';
 import { ownLanguagePlugin } from './src/lib/build/own-language.ts';
 import { paraglideTestMaps } from './scripts/paraglide-test-maps.mjs';
@@ -28,6 +28,19 @@ const serverWatcherPlugin: Plugin = {
 	}
 };
 
+async function translationPlugins(): Promise<PluginOption[]> {
+	// A watcher needs the plugin to compile later edits.
+	if (process.argv.includes('run') && staleTranslations(repoRoot) === null) return [];
+	const { paraglideVitePlugin } = await import('@inlang/paraglide-js');
+	return [
+		// SAFETY: paraglideVitePlugin returns a Vite-compatible plugin, but its package type is not assignable to this Vite version.
+		paraglideVitePlugin({
+			project: './project.inlang',
+			outputStructure: 'locale-modules'
+		}) as PluginOption
+	];
+}
+
 const chromiumExecutablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
 const runRealMusicModel = process.env.VITE_OPENPOST_REAL_MUSIC_TEST === '1';
 // Use Chromium's supported GPU backends. Forcing experimental WebGPU on a
@@ -40,10 +53,6 @@ const browserArgs: string[] =
 	process.platform === 'darwin' ? ['--disable-accelerated-2d-canvas'] : [];
 const deviceScaleSessions = new WeakMap<Page, CDPSession>();
 const browserTestFiles = ['src/**/*.svelte.{test,spec}.{js,ts}'];
-const dialogTestFiles = [
-	'src/**/*delete-dialog.svelte.{test,spec}.{js,ts}',
-	'src/**/delete-account-dialog.svelte.{test,spec}.{js,ts}'
-];
 const componentTestSuite = process.env.OPENPOST_COMPONENT_TEST_SUITE;
 const generatedTestMaps = paraglideTestMaps(fileURLToPath(new URL('../..', import.meta.url)));
 if (runRealMusicModel) browserArgs.push('--unlimited-storage');
@@ -51,7 +60,10 @@ if (runRealMusicModel) browserArgs.push('--unlimited-storage');
 export default defineConfig({
 	test: {
 		expect: { requireAssertions: true },
-		reporters: ['default', generatedTestMaps.reporter],
+		reporters: [
+			process.env.OPENPOST_AGENT_OUTPUT === '1' ? 'agent' : 'default',
+			generatedTestMaps.reporter
+		],
 		projects: [
 			{
 				extends: './vite.config.ts',
@@ -91,7 +103,7 @@ export default defineConfig({
 				},
 				test: {
 					name: 'client',
-					retry: Number(process.env.OPENPOST_VITEST_BROWSER_RETRIES ?? 1),
+					retry: Number(process.env.OPENPOST_VITEST_BROWSER_RETRIES ?? 0),
 					// SvelteKit, media workers, codecs, and GPU suites share one Vite module
 					// runner and Chromium process. Serial files so teardown cannot invalidate
 					// the runner while a worker-backed media request is still settling.
@@ -162,12 +174,10 @@ export default defineConfig({
 					include:
 						componentTestSuite === 'routes'
 							? ['src/routes/**/*.svelte.{test,spec}.{js,ts}']
-							: componentTestSuite === 'dialogs'
-								? dialogTestFiles
-								: browserTestFiles,
+							: browserTestFiles,
 					exclude: [
 						'src/lib/server/**',
-						...(componentTestSuite === 'components' ? ['src/routes/**', ...dialogTestFiles] : [])
+						...(componentTestSuite === 'components' ? ['src/routes/**'] : [])
 					]
 				}
 			},
@@ -178,11 +188,7 @@ export default defineConfig({
 				// static-copy scans.
 				plugins: [
 					...serverSvelteKitPlugins,
-					// SAFETY: paraglideVitePlugin returns a Vite-compatible plugin, but its package type is not assignable to this Vite version.
-					paraglideVitePlugin({
-						project: './project.inlang',
-						outputStructure: 'locale-modules'
-					}) as PluginOption,
+					...(await translationPlugins()),
 					ownLanguagePlugin({ everyLanguage: [] }),
 					serverWatcherPlugin
 				],

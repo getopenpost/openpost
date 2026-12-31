@@ -2,6 +2,7 @@
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { goto, onNavigate } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { staysOnPage } from '#lib/back-to-close.svelte.ts';
@@ -12,6 +13,9 @@
 	import { appEntryPath } from '#lib/app-navigation.ts';
 	import { hasStartReads } from '#lib/start-reads.ts';
 
+	// A new post takes its own address once it is saved, on the same history entry. Coming back to
+	// that entry finds a fresh page without the post, so the post opens at its address instead.
+	const savedPost = page.shallow?.url.pathname === resolve('/') ? undefined : page.shallow?.url;
 	const openComposer = sidebarPreferences.shouldOpenComposer(page.url.search !== '');
 	// These addresses lose their parameters once the composer has read them.
 	if (page.url.search !== '') sidebarPreferences.requestComposer();
@@ -31,12 +35,13 @@
 		if (workspaceId && hasStartReads())
 			await Promise.race([
 				composer.loadComposerStart(workspaceId),
-				new Promise((resolve) => setTimeout(resolve, LONGEST_WAIT_MS))
+				new Promise((done) => setTimeout(done, LONGEST_WAIT_MS))
 			]);
 		return composer;
 	}
 
 	$effect(() => {
+		if (savedPost) return void goto(savedPost.href, { replace: true });
 		const workspace = workspaceCtx.currentWorkspace;
 		if (!openComposer || (workspace && !workspace.can_edit))
 			void goto(resolveAppPath(appEntryPath(workspace, sidebarPreferences.landing)), {
@@ -50,7 +55,7 @@
 </svelte:head>
 
 <div class="flex flex-1 flex-col overflow-hidden max-md:overflow-clip">
-	{#if openComposer && workspaceCtx.currentWorkspace?.can_edit}
+	{#if !savedPost && openComposer && workspaceCtx.currentWorkspace?.can_edit}
 		{#await loadComposer() then { default: ComposeShell }}
 			<ComposeShell />
 		{:catch}

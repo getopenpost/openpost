@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.51.0] - 2026-12-31
+
+### Added
+
+- Dutch is now an interface language. Choose Nederlands from the language menu or in profile preferences to use the app in Dutch, with dates and numbers formatted for the Netherlands. The offline page also shows Dutch.
+- Configured provider apps now show their `app_fingerprint`, `provider_environment`, and (for federated networks) `instance_fingerprint` in **Settings → Instance → Configuration → Provider apps** and `GET /api/v1/admin/provider-apps`, with copy buttons for recording provider approval reviews.
+
 ## [9.50.1] - 2026-12-31
 
 ### Fixed

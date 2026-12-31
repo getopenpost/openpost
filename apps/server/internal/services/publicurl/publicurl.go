@@ -17,10 +17,6 @@ type Result struct {
 	CheckedAt  time.Time
 }
 
-type Verifier interface {
-	Verify(context.Context, string) Result
-}
-
 type HTTPVerifier struct {
 	Client *http.Client
 }

@@ -11,13 +11,13 @@ import (
 
 func TestSnapchatConnectionRequiresConfiguredAdapter(t *testing.T) {
 	app := platform.AppConfig{Provider: "snapchat", ClientID: "client", ClientSecret: "fixture", RedirectURI: "https://post.example/api/v1/accounts/snapchat/callback", SnapchatPublicProfileApproved: true}
-	handler := &OAuthHandler{readiness: oauthConnectionReadiness(t, &oauthReadinessLedger{control: providerreadiness.RuntimeControlStateEnabled}, app)}
+	handler := &OAuthHandler{auth: testAuthenticator{}, readiness: oauthConnectionReadiness(t, &oauthReadinessLedger{control: providerreadiness.RuntimeControlStateEnabled}, app)}
 	isSnapchat := func(item ProviderInfo) bool { return item.Platform == "snapchat" }
-	require.False(t, slices.ContainsFunc(handler.providerAvailability(t.Context()), isSnapchat))
+	require.False(t, slices.ContainsFunc(listAccountProviders(t, handler), isSnapchat))
 	adapters, _, err := platform.BuildAdapterRegistry([]platform.AppConfig{app}, platform.RegistryOptions{})
 	require.NoError(t, err)
 	handler.providers = adapters
-	providers := handler.providerAvailability(t.Context())
+	providers := listAccountProviders(t, handler)
 	index := slices.IndexFunc(providers, isSnapchat)
 	require.NotEqual(t, -1, index)
 	info := providers[index]

@@ -1,6 +1,6 @@
 {
   "name": "mobile",
-  "version": "0.2.130",
+  "version": "0.2.131",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {

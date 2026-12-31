@@ -78,15 +78,13 @@ function commands(): ChatCommand[] {
 }
 
 /** Footage on the timeline in seconds of source, so speed and splits do not count as a loss. */
-function footage(): number {
-	const seconds = (type: 'video' | 'audio') =>
-		timelineStore.items
-			.filter((item) => item.type === type)
-			.reduce(
-				(sum, item) => sum + (item.durationInFrames * (item.speed ?? 1)) / timelineStore.fps,
-				0
-			);
-	return seconds('video') || seconds('audio');
+function footage(type: 'video' | 'audio'): number {
+	return timelineStore.items
+		.filter((item) => item.type === type)
+		.reduce(
+			(sum, item) => sum + (item.durationInFrames * (item.speed ?? 1)) / timelineStore.fps,
+			0
+		);
 }
 
 /** Finds the steps in the editor's history that a request made. */
@@ -211,9 +209,11 @@ export function createVideoChatEditor(options: {
 			};
 		},
 		measure() {
-			const total = footage();
+			// Chosen before the edit: a first video added to a recording removes nothing.
+			const type = footage('video') > 0 ? 'video' : 'audio';
+			const total = footage(type);
 			return () => {
-				const left = footage();
+				const left = footage(type);
 				return total > 0 && left < total / 2
 					? { kind: 'time', removedSeconds: total - left, totalSeconds: total }
 					: null;

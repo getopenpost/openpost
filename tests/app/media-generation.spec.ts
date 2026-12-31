@@ -140,6 +140,7 @@ test("a lost answer keeps its key when an earlier panel is answered later", asyn
   await studio(page, request);
   const prompt = `Rain stops ${randomUUID()}`;
   const answerFirst = Promise.withResolvers<void>();
+  let firstAnswered = false;
   const keys: (string | undefined)[] = [];
   await page.route("**/api/v1/media-generations", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
@@ -148,6 +149,7 @@ test("a lost answer keeps its key when an earlier panel is answered later", asyn
     const response = await route.fetch();
     if (attempt === 1) await answerFirst.promise;
     if (attempt === 2) return route.abort();
+    if (attempt === 1) firstAnswered = true;
     await route.fulfill({ response });
   });
   await page.goto("/media");
@@ -165,12 +167,15 @@ test("a lost answer keeps its key when an earlier panel is answered later", asyn
   await expect(first).toHaveCount(0);
   const second = await generate();
   await expect(second.getByRole("alert")).toBeVisible();
-  const answered = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/media-generations") && response.request().method() === "POST",
+  // The first panel is done with its key once the list it asks for after the answer is here.
+  const refresh = page.waitForRequest(
+    (sent) =>
+      firstAnswered &&
+      sent.method() === "GET" &&
+      new URL(sent.url()).pathname.endsWith("/media-generations"),
   );
   answerFirst.resolve();
-  await (await answered).finished();
+  await (await (await refresh).response())?.finished();
   await second.getByRole("button", { name: "Generate" }).click();
   await expect.poll(() => keys.length).toBe(3);
   expect(new Set(keys).size).toBe(1);

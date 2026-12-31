@@ -117,7 +117,7 @@ export class EditorConversation {
 
 	#options: ConversationOptions;
 	#stop: AbortController | null = null;
-	/** Ends when the project closes. Generations go on without it and stay in Media. */
+	/** Ends when the project closes or the chat is cleared. Generations go on and stay in Media. */
 	#open = new AbortController();
 	/** The current request in full, kept to try again after a lost connection. */
 	#wire: WireMessage[] = [];
@@ -208,7 +208,8 @@ export class EditorConversation {
 	}
 
 	clear(): void {
-		this.stop();
+		this.close();
+		this.#open = new AbortController();
 		this.#stop = null;
 		this.thinking = false;
 		this.turns = [];

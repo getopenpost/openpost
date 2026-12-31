@@ -625,4 +625,32 @@ describe('new media in a conversation', () => {
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(add).not.toHaveBeenCalled();
 	});
+
+	it('drops the question about a finished result when the conversation is cleared', async () => {
+		const { editor, state } = wordEditor();
+		const generator = maker(async () => finished(['clip']));
+		vi.spyOn(editor, 'add').mockResolvedValue(call('added', 'video_edit', { words: [] }));
+		const { ask, sent } = recorded([
+			answer('', [make()]),
+			answer('It is being made.'),
+			answer('Hello.')
+		]);
+		const chat = new EditorConversation({ editor, ask, generator });
+		const done = chat.send('Add some rain');
+		await vi.waitFor(() => expect(chat.question).not.toBeNull());
+		chat.question!.answer(chat.question!.choices[0]!);
+		await done;
+		await vi.advanceTimersByTimeAsync(10_000);
+		const pending = chat.question!;
+		expect(pending.choices).toHaveLength(2);
+		chat.clear();
+		expect(chat.question).toBeNull();
+		pending.answer(pending.choices[0]!);
+		const next = chat.send('Say hello');
+		await vi.advanceTimersByTimeAsync(2_000);
+		await next;
+		expect(sent).toHaveLength(3);
+		expect(chat.turns).toMatchObject([{ request: 'Say hello', reply: 'Hello.', state: 'done' }]);
+		expect(state.words).toEqual(['old title']);
+	});
 });

@@ -155,6 +155,19 @@ it('puts a finished clip after the one it follows, wherever that is by then', as
 	await expect(editor.add(['media'], after)).rejects.toThrow('Another project');
 });
 
+it('counts a removed recording as a loss, but not a first video next to it', () => {
+	const sound = clip('sound', 0, { type: 'audio', durationInFrames: 3600 });
+	const video = clip('made', 0, { type: 'video', durationInFrames: 150 });
+	const show = (items: TimelineItem[]) =>
+		timelineStore.setAll({ tracks: [track], items, currentFrame: 0, fps: 30 });
+	show([sound]);
+	const loss = editor.measure();
+	show([sound, video]);
+	expect(loss()).toBeNull();
+	show([video]);
+	expect(loss()).toEqual({ kind: 'time', removedSeconds: 120, totalSeconds: 120 });
+});
+
 it('leaves another sequence alone when it opens during the import', async () => {
 	const importing = Promise.withResolvers<MediaMetadata>();
 	const adding = createVideoChatEditor({

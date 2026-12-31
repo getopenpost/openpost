@@ -6,6 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 
+declare global {
+  interface Window {
+    heldEncoder?: "busy" | "closed";
+  }
+}
+
 let fixtures: string;
 test.beforeAll(async () => {
   fixtures = await mkdtemp(join(tmpdir(), "openpost-media-tools-"));
@@ -203,13 +209,51 @@ test("blocked and corrupt sources do not produce partial downloads", async ({ pa
   await expect(page.getByRole("alert")).toBeVisible();
 });
 
+/**
+ * Two seconds of video can finish before anyone presses Cancel. This keeps the first conversion
+ * running: its encoder reports a full queue, which the converter waits on, until it is closed.
+ */
+async function holdFirstConversion(page: Page) {
+  await page.addInitScript(() => {
+    const { encode, close } = VideoEncoder.prototype;
+    const tried = new WeakSet<VideoEncoder>();
+    const withhold = (event: Event) => event.stopImmediatePropagation();
+    let held: VideoEncoder | undefined;
+    VideoEncoder.prototype.encode = function (frame, options) {
+      encode.call(this, frame, options);
+      // The converter tries its settings on a single frame first. A second frame is the real thing.
+      if (held || !tried.has(this)) return void tried.add(this);
+      held = this;
+      Object.defineProperty(this, "encodeQueueSize", { value: 4 });
+      this.addEventListener("dequeue", withhold);
+      window.heldEncoder = "busy";
+    };
+    VideoEncoder.prototype.close = function () {
+      close.call(this);
+      if (this !== held) return;
+      window.heldEncoder = "closed";
+      // Browsers empty the queue of an encoder that closes, and say so.
+      this.removeEventListener("dequeue", withhold);
+      this.dispatchEvent(new Event("dequeue"));
+    };
+  });
+}
+
 test("cancelling a conversion leaves the source ready for another attempt", async ({ page }) => {
+  await holdFirstConversion(page);
   await page.goto("/tools/video-compressor");
   await dismissTelemetryConsent(page);
   await page.getByLabel("Choose a media file").setInputFiles(join(fixtures, "large.mp4"));
-  await page.getByRole("button", { name: "Compress video", exact: true }).click();
+  const compress = page.getByRole("button", { name: "Compress video", exact: true });
+  const download = page.getByRole("button", { name: /^Download / });
+  const status = page.getByRole("status");
+  await compress.click();
+  await page.waitForFunction(() => window.heldEncoder === "busy");
+  await expect(status.filter({ hasText: "Converting" })).toBeVisible();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Conversion cancelled" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Compress video", exact: true })).toBeEnabled();
-  await expect(page.getByRole("button", { name: /^Download / })).toHaveCount(0);
+  await expect(status.filter({ hasText: "Conversion cancelled" })).toBeVisible();
+  expect(await page.evaluate(() => window.heldEncoder)).toBe("closed");
+  await expect(download).toHaveCount(0);
+  await compress.click();
+  await expect(download).toBeVisible({ timeout: 30000 });
 });

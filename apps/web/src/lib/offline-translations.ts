@@ -34,6 +34,11 @@ export const offlineTranslations = {
 		'Questa pagina non è ancora disponibile su questo dispositivo. Riconnettiti per aprirla. I tuoi progetti locali salvati restano su questo dispositivo.',
 		'Riprova'
 	],
+	nl: [
+		'Je bent offline',
+		'Deze pagina is nog niet beschikbaar op dit apparaat. Maak opnieuw verbinding om de pagina te openen. Je opgeslagen lokale projecten blijven op dit apparaat staan.',
+		'Opnieuw proberen'
+	],
 	sk: [
 		'Ste offline',
 		'Táto stránka zatiaľ nie je dostupná na tomto zariadení. Ak ju chcete otvoriť, pripojte sa na internet. Uložené miestne projekty zostávajú v zariadení.',

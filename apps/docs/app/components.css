@@ -1,7 +1,8 @@
 /*
  * Documentation components and page templates. Colours come from
  * `@openpost/ui/tokens.css`; dither textures come from `lib/dither-textures.ts`
- * (set on <body>) and keep 2px Bayer cells with no idle animation.
+ * (generated into `.generated/dither-textures.css`) and keep 2px Bayer cells
+ * with no idle animation.
  */
 
 /* ---------- Home hub ---------- */

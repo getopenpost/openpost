@@ -4,8 +4,6 @@ import "@fontsource-variable/geist";
 import "@fontsource-variable/manrope";
 import "./global.css";
 import { docsPath, docsSiteUrl, docsSocialImageUrlForRoute } from "@openpost/social-images";
-import { docsDitherTextures } from "@/lib/dither-textures";
-import type { CSSProperties } from "react";
 
 const docsSocialImagePath = docsSocialImageUrlForRoute("/");
 
@@ -50,7 +48,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body style={docsDitherTextures as CSSProperties}>
+      <body>
         <Providers>{children}</Providers>
       </body>
     </html>

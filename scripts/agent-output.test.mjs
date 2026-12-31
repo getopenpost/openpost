@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { isDeepStrictEqual } from "node:util";
 
 import { agentCommand, compactDiagnostics, reproduceCommand } from "./agent-output.mjs";
+import { resolvePlan } from "./tasks.mjs";
 
 const goTest = agentCommand(["go", "test", "-tags", "dev", "./internal/text"]);
 const events = (rows) =>
@@ -32,6 +34,18 @@ test("a failing Go test keeps its own lines and says where they are", () => {
     "  internal/text/count_test.go:14: got 2, want 3",
     "    --- FAIL: TestCount/long (0.00s)",
   ]);
+});
+
+test("a failing Go test in the module's root package keeps a relative path", () => {
+  const event = { Package: "example.com/org/cli", Test: "TestRun" };
+  const output = [
+    { ...event, Action: "output", Output: "    main_test.go:14: got 2, want 3\n" },
+    { ...event, Action: "fail" },
+  ]
+    .map((line) => JSON.stringify(line))
+    .join("\n");
+
+  assert.deepEqual(compactDiagnostics(goTest, output), ["  main_test.go:14: got 2, want 3"]);
 });
 
 test("a Go package that does not build reports the compiler's lines", () => {
@@ -124,4 +138,91 @@ test("the repro line repeats a step with its directory, settings, input and quot
 
   assert.equal(line.includes("\n"), false);
   assert.equal(result.stdout.trim(), "agent run it's one argument a file.ts|(group)/+page.svelte|");
+});
+
+const repro = (step) => reproduceCommand(step, new URL("..", import.meta.url).pathname);
+const planSteps = (...request) =>
+  resolvePlan(...request)
+    .phases.flat()
+    .flatMap((stage) => stage.steps);
+
+test("a step the task runner carries out itself is repeated with a root command", () => {
+  for (const [step, expected] of [
+    [{ type: "gofmt", directory: "apps/server", check: true }, "bun run format:check -- backend"],
+    [{ type: "gofmt", directory: "apps/cli", check: true }, "bun run format:check -- cli"],
+    [{ type: "gofmt", directory: "apps/cli", check: false }, "bun run format -- cli"],
+    [{ type: "actionlint", version: "1.7.12" }, "bun run check -- workflows"],
+    [{ type: "backend-build" }, "bun run build -- backend"],
+    [{ type: "postgres-check" }, "bun scripts/test-postgres.mjs url"],
+    [{ type: "task", task: "lint" }, "bun run lint"],
+    [{ type: "task", task: "check", scope: "backend" }, "bun run check -- backend"],
+  ]) {
+    assert.equal(repro(step), expected);
+  }
+});
+
+test("a test that needs the database is repeated through the task that starts it", () => {
+  const backend = {
+    type: "command",
+    argv: ["go", "test", "-tags", "dev", "./internal/publisher", "./internal/worker"],
+    cwd: "apps/server",
+    useTestPostgresEnv: true,
+  };
+  assert.equal(repro(backend), "bun run test -- backend ./internal/publisher ./internal/worker");
+  assert.equal(
+    repro({ ...backend, argv: ["go", "test", "-tags", "dev", "-run", "TestA|TestB", "./..."] }),
+    "bun run test -- backend -run 'TestA|TestB' ./...",
+  );
+  // Without a database the plain command is enough.
+  assert.equal(
+    repro({ ...backend, useTestPostgresEnv: undefined }),
+    "cd apps/server && go test -tags dev ./internal/publisher ./internal/worker",
+  );
+
+  const browser = planSteps("test", "e2e-app", ["tests/app/theme.spec.ts", "--grep", "two words"]);
+  assert.equal(
+    repro(browser.at(-1)),
+    "bun run test -- e2e-app tests/app/theme.spec.ts --grep 'two words'",
+  );
+});
+
+test("every step of the real plans that is not a plain command has a repro that contains it", () => {
+  const plans = [
+    ["preflight"],
+    ["verify"],
+    ["check"],
+    ["lint"],
+    ["format"],
+    ["format:check"],
+    ["build"],
+    ["test"],
+    ["test", "e2e-app"],
+    ["test", "backend", ["./internal/publisher"]],
+  ];
+  const special = plans
+    .flatMap((request) => planSteps(...request))
+    .filter((step) => !step.argv || step.useTestPostgresEnv);
+  assert.deepEqual([...new Set(special.map((step) => step.type))].sort(), [
+    "actionlint",
+    "backend-build",
+    "command",
+    "gofmt",
+    "postgres-check",
+    "task",
+  ]);
+
+  for (const step of special) {
+    if (step.type === "postgres-check") continue;
+    const [, task, scope, ...args] = repro(step)
+      .replace(/^bun /u, "")
+      .replace(" -- ", " ")
+      .split(" ");
+    const repeated = planSteps(task, scope, args);
+    if (step.type === "task") assert.ok(repeated.length > 0, repro(step));
+    else
+      assert.ok(
+        repeated.some((other) => isDeepStrictEqual(other, step)),
+        repro(step),
+      );
+  }
 });

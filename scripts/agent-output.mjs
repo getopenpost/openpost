@@ -68,13 +68,15 @@ function goTestDiagnostics(output) {
     if (test === "" && [...failed].some((other) => other.startsWith(name) && other !== name)) {
       continue;
     }
+    // The package at the root of a module has no directory of its own.
     const directory = importPath.split(" ")[0].split("/").slice(3).join("/");
+    const location = directory ? `${directory}/` : "";
     lines.push(
       ...(tests.get(name) ?? [])
         .join("")
         .split("\n")
         .filter((line) => !/^\s*(?:===|FAIL\s*$|FAIL\t.*\[build failed\]|exit status)/u.test(line))
-        .map((line) => (test ? line.replace(/^\s+([\w.-]+\.go:\d+)/u, `  ${directory}/$1`) : line)),
+        .map((line) => (test ? line.replace(/^\s+([\w.-]+\.go:\d+)/u, `  ${location}$1`) : line)),
     );
   }
   return lines;
@@ -109,12 +111,46 @@ export function compactDiagnostics(argv, output) {
 const quote = (value) =>
   /^[\w@%+=:,./-]+$/u.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 
+const rootTask = (task, scope, ...args) => [
+  "bun",
+  "run",
+  task,
+  ...(scope ? ["--", scope] : []),
+  ...args,
+];
+
+/** Steps `tasks.mjs` carries out itself, by the command that runs them alone. */
+const ownSteps = {
+  actionlint: () => rootTask("check", "workflows"),
+  "backend-build": () => rootTask("build", "backend"),
+  gofmt: ({ check, directory }) =>
+    rootTask(check ? "format:check" : "format", directory === "apps/cli" ? "cli" : "backend"),
+  "postgres-check": () => ["bun", "scripts/test-postgres.mjs", "url"],
+  task: ({ task, scope }) => rootTask(task, scope),
+};
+
+/** What `bun run test` puts before the arguments of a suite it first starts PostgreSQL for. */
+const databaseSuites = {
+  backend: ["go", "test", "-tags", "dev"],
+  "e2e-app": ["bun", "x", "playwright", "test", "--config", "tests/app/playwright.config.ts"],
+};
+
+function rootCommand({ argv, type, useTestPostgresEnv, ...step }) {
+  if (!argv) return ownSteps[type](step);
+  if (!useTestPostgresEnv) return null;
+  const [scope, start] = Object.entries(databaseSuites).find(([, words]) =>
+    words.every((word, index) => argv[index] === word),
+  );
+  return rootTask("test", scope, ...argv.slice(start.length));
+}
+
 /** One shell line, run from the repository root, that repeats a step. */
 export function reproduceCommand(step, root) {
-  const argv = step.argv ?? ["bun", "scripts/tasks.mjs", step.task ?? step.type];
+  const throughRoot = rootCommand(step);
+  if (throughRoot) return throughRoot.map(quote).join(" ");
   const command = [
     ...Object.entries(step.env ?? {}).map(([name, value]) => `${name}=${quote(value)}`),
-    ...argv.map(quote),
+    ...step.argv.map(quote),
   ].join(" ");
   const input =
     step.input === undefined

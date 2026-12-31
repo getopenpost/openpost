@@ -15,10 +15,6 @@ const BYTES_PER_PIXEL = 4;
 const DEFAULT_MAX_BYTES = 96 * 1024 * 1024;
 const DEFAULT_MAX_COUNT = 8;
 
-function bytesFor(width: number, height: number): number {
-	return width * height * BYTES_PER_PIXEL;
-}
-
 export class GpuResourcePool {
 	private readonly pools = new WeakMap<WebGL2RenderingContext, PooledGpuEntry[]>();
 	private readonly bytesForContext = new WeakMap<WebGL2RenderingContext, number>();
@@ -106,18 +102,6 @@ export class GpuResourcePool {
 		for (const gl of [...this.contexts]) {
 			this.clearForContext(gl);
 		}
-	}
-
-	countFor(gl: WebGL2RenderingContext): number {
-		return this.pools.get(gl)?.length ?? 0;
-	}
-
-	bytesRetainedFor(gl: WebGL2RenderingContext): number {
-		return this.bytesForContext.get(gl) ?? 0;
-	}
-
-	static bytesForSize(width: number, height: number): number {
-		return bytesFor(width, height);
 	}
 }
 

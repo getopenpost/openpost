@@ -7,7 +7,7 @@
  * Reuses grayscale and exposure helpers from `source-motion.ts`.
  */
 import type { CameraMotionSample, CameraMotionTrack } from '../../motion/types';
-import { CHANGED_GREY, exposureChange, greyLevels } from './source-motion';
+import { CHANGED_GREY, exposureChange } from './source-motion';
 
 interface GreyLevel {
 	data: Uint8Array;
@@ -554,7 +554,6 @@ export class CameraMotionMeter {
 	private readonly samples: CameraMotionSample[] = [];
 	private prevGrey: Uint8Array | null = null;
 	private prevPyr: GreyLevel[] | undefined;
-	private readonly scratch: Uint8Array;
 	private readonly duration: number;
 
 	constructor(
@@ -565,15 +564,7 @@ export class CameraMotionMeter {
 		private readonly fps: number,
 		duration: number
 	) {
-		this.scratch = new Uint8Array(workWidth * workHeight);
 		this.duration = duration;
-	}
-
-	/** Push an RGBA frame at ascending source time. */
-	pushRgba(time: number, rgba: Uint8ClampedArray): void {
-		const grey = new Uint8Array(this.workWidth * this.workHeight);
-		greyLevels(rgba, grey);
-		this.pushGrey(time, grey);
 	}
 
 	/** Push a grayscale plane (`workWidth * workHeight`) directly, avoiding RGBA conversion. */
@@ -611,33 +602,6 @@ export class CameraMotionMeter {
 		});
 		this.prevGrey = grey.slice();
 		this.prevPyr = result.currPyr;
-	}
-
-	/** Downsample a full-size luma plane directly into working size and measure motion. */
-	pushLumaPlane(
-		time: number,
-		luma: Uint8Array,
-		srcWidth: number,
-		srcHeight: number,
-		srcStride = srcWidth
-	): void {
-		const { workWidth, workHeight, scratch } = this;
-		const stepX = srcWidth / workWidth;
-		const stepY = srcHeight / workHeight;
-		for (let y = 0; y < workHeight; y++) {
-			const sy0 = Math.min(srcHeight - 1, Math.floor(y * stepY));
-			const sy1 = Math.min(srcHeight - 1, Math.floor((y + 0.5) * stepY));
-			const row0 = sy0 * srcStride;
-			const row1 = sy1 * srcStride;
-			const dstRow = y * workWidth;
-			for (let x = 0; x < workWidth; x++) {
-				const sx0 = Math.min(srcWidth - 1, Math.floor(x * stepX));
-				const sx1 = Math.min(srcWidth - 1, Math.floor((x + 0.5) * stepX));
-				scratch[dstRow + x] =
-					(luma[row0 + sx0]! + luma[row0 + sx1]! + luma[row1 + sx0]! + luma[row1 + sx1]! + 2) >> 2;
-			}
-		}
-		this.pushGrey(time, scratch);
 	}
 
 	finish(): CameraMotionTrack {

@@ -162,10 +162,6 @@ export const previewDiagnostics = {
 		overlays.performance = enabled;
 		persist();
 	},
-	setClipTimingOverlay(enabled: boolean): void {
-		overlays.clipTiming = enabled;
-		persist();
-	},
 	setPlaying(playing: boolean): void {
 		runtime.playing = playing;
 		if (!playing) {

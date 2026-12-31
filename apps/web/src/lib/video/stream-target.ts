@@ -25,23 +25,6 @@ export interface StreamingWritableLifecycle {
 	readonly bytesWritten: number;
 }
 
-export async function createFileSystemAccessOutputTarget(
-	handle: FileSystemFileHandle,
-	signal?: AbortSignal
-): Promise<StreamingOutputTarget> {
-	const fileWritable = await handle.createWritable();
-	return createWritableOutputTarget(
-		fileWritable,
-		async () => await handle.getFile(),
-		async () => {
-			// A user-selected file cannot be removed through File System Access. Aborting
-			// leaves the previous file contents intact and discards staged changes.
-		},
-		signal,
-		null
-	);
-}
-
 export async function createStreamingOutputTarget(
 	signal?: AbortSignal
 ): Promise<StreamingOutputTarget> {

@@ -692,11 +692,6 @@ export class TimelineMediaTiles {
 		return value;
 	}
 
-	filmstripBitmapFor(mediaId: string | undefined, index: number): ImageBitmap | undefined {
-		if (!mediaId) return undefined;
-		return this.filmstrips[mediaId]?.frameByIndex.get(index)?.bitmap;
-	}
-
 	syncAnimatedImages(): void {
 		if (!editorSettings.showFilmstrips || !editorSettings.extractFilmstrips) {
 			if (this.animatedImageUnsubscribers.size > 0 || Object.keys(this.animatedImages).length > 0) {
@@ -791,11 +786,6 @@ export class TimelineMediaTiles {
 			visibleEndPx
 		});
 		return { tiles, frames: framesData };
-	}
-
-	animatedImageBitmapFor(mediaId: string | undefined, index: number): ImageBitmap | undefined {
-		if (!mediaId) return undefined;
-		return this.animatedImages[mediaId]?.frames?.frames[index];
 	}
 
 	dispose(): void {

@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page, type Request } from "@playwright/test";
 import { gunzipSync } from "node:zlib";
 
 const analytics = "https://analytics.example.test";
@@ -114,11 +114,19 @@ test.describe("page recordings", () => {
     test(`never record someone ${who}`, async ({ page, context, baseURL }) => {
       await chose(context, baseURL, choice);
       const { recorded, pageViews } = await analyticsServer(page);
+      const scripts: Request[] = [];
+      page.on("request", (script) => {
+        if (script.resourceType() === "script") scripts.push(script);
+      });
       await page.goto(path);
       await expect.poll(() => pageViews, { timeout: 20_000 }).toContain(path);
+      // The page asks for the recorder along with its view, so one that is wanted is among these.
+      await Promise.all(scripts.map(async (script) => (await script.response())?.finished()));
       await page.mouse.move(40, 40);
       await page.mouse.move(400, 300);
-      await page.waitForTimeout(3_000);
+      // Leaving sends what a recorder still holds, ahead of the next page's view.
+      await page.goto("/forgot-password");
+      await expect.poll(() => pageViews, { timeout: 20_000 }).toContain("/forgot-password");
       expect(recorded).toEqual([]);
     });
   }

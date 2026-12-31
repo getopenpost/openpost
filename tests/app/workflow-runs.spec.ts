@@ -202,22 +202,19 @@ test.describe("workflow run summaries", () => {
     );
     expect(summaries.ok()).toBeTruthy();
     expect((await summaries.body()).length).toBeLessThan(4096);
-    let release: () => void = () => {
-      throw new Error("detail has not started");
-    };
+    const firstRead = Promise.withResolvers<void>();
+    let snapshotDown = true;
     let failedSnapshots = 0;
     await page.route(`**${detailPath}?**`, async (route) => {
-      if (fullReads.length === 1)
-        await new Promise<void>((resolve) => {
-          release = resolve;
-        });
+      if (!snapshotDown) return route.continue();
+      await firstRead.promise;
       await route.fulfill({ status: 503, json: { detail: "Snapshot temporarily unavailable" } });
       failedSnapshots++;
     });
     await card.click();
     await expect(page.getByTestId("page-loading")).toBeVisible();
     await expect.poll(() => fullReads.length).toBe(1);
-    release();
+    firstRead.resolve();
     await expect.poll(() => fullReads.length).toBe(2);
     await expect.poll(() => failedSnapshots).toBe(2);
     await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
@@ -231,7 +228,7 @@ test.describe("workflow run summaries", () => {
       .catch(() => {});
     expect(fullReads).toHaveLength(failedReads);
     await expect(page.getByText("Snapshot temporarily unavailable", { exact: true })).toBeVisible();
-    await page.unroute(`**${detailPath}?**`);
+    snapshotDown = false;
     await page.getByRole("button", { name: "Try again", exact: true }).click();
     const details = page
       .locator("details")

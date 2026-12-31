@@ -182,23 +182,6 @@ export function schedulingPublicationsQueryOptions(
   };
 }
 
-export function publicationEventsQueryOptions(
-  api: Pick<SchedulingQueryAPI, "listPublicationEvents">,
-  workspaceId: string,
-  publicationId: string,
-  page: PublicationHistoryPage,
-) {
-  const normalized = normalizePublicationHistoryPage(page);
-  const queryKey = schedulingQueryKeys.publicationEvents(workspaceId, publicationId, normalized);
-  return {
-    ...openPostQueryPolicy(queryStaleTime),
-    queryKey,
-    enabled: Boolean(workspaceId && publicationId),
-    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
-      api.listPublicationEvents(workspaceId, publicationId, normalized, signal),
-  };
-}
-
 export function postingSchedulesQueryOptions(
   api: Pick<SchedulingQueryAPI, "listPostingSchedules">,
   workspaceId: string,

@@ -96,6 +96,24 @@ test("changed files route to their CI paths", () => {
       off: [],
     },
     {
+      name: "platform text package changes trigger frontend and marketing tests",
+      files: ["packages/platform-text/src/index.ts"],
+      on: ["frontend", "marketing", "android"],
+      off: [],
+    },
+    {
+      name: "video project package changes trigger frontend unit tests",
+      files: ["packages/video-project/src/index.ts"],
+      on: ["frontend", "android"],
+      off: [],
+    },
+    {
+      name: "marketing source edits trigger marketing tests without full frontend browser shards",
+      files: ["apps/marketing/src/routes/tools/_lib/tool-utils.ts"],
+      on: ["marketing"],
+      off: ["application", "frontend", "backend", "documentation", "image", "android"],
+    },
+    {
       name: "n8n package changes",
       files: ["packages/n8n-nodes-openpost/README.md"],
       on: ["n8n"],

@@ -42,21 +42,3 @@ export function deliveryRecoveryAction(
 	if (delivery?.recovery_action === 'manual_resolution') return 'manual_resolution';
 	return 'none';
 }
-
-export function deliveryStatusClass(state: string) {
-	if (state === 'live' || state === 'published' || state === 'success') {
-		return 'text-success-foreground';
-	}
-	if (state === 'rejected' || state === 'failed' || state === 'manual_resolution') {
-		return 'text-destructive';
-	}
-	if (
-		state === 'queued' ||
-		state === 'submitted' ||
-		state === 'processing' ||
-		state === 'awaiting_user'
-	) {
-		return 'text-info-foreground';
-	}
-	return 'text-muted-foreground';
-}

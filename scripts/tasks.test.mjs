@@ -329,6 +329,29 @@ test("ui-site scope is wired for dev, format, lint, check, test, and build", () 
   assert.ok(dev.phases[1][0].steps[0].argv.includes("@openpost/ui-site"));
 });
 
+test("frontend and marketing test plans cover shared workspace packages without duplicating marketing server tests", () => {
+  const frontendSteps = resolvePlan("test", "frontend").phases[0][0].steps;
+  const packageStep = frontendSteps[1];
+  for (const pkg of [
+    "@openpost/query-catalog",
+    "@openpost/telemetry",
+    "@openpost/social-preview",
+    "@openpost/platform-text",
+    "@openpost/video-project",
+    "@openpost/dither",
+  ]) {
+    assert.ok(packageStep.argv.includes(pkg), `frontend test plan must include ${pkg}`);
+  }
+
+  const marketingSteps = resolvePlan("test", "marketing").phases[0][0].steps;
+  assert.deepEqual(
+    marketingSteps
+      .filter((step) => step.cwd === "apps/marketing")
+      .map((step) => step.argv.join(" ")),
+    ["bun run test"],
+  );
+});
+
 // What `affectedSelection` returns for a change nothing else depends on.
 const selection = (overrides) => ({
   buildTests: [],

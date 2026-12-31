@@ -646,6 +646,7 @@ test.describe("polls", () => {
         "Help us plan.\n\nWould you use this?",
       );
       await page.goto(`/publications/${saved.id}`);
+      await page.getByRole("textbox", { name: "Post text", exact: true }).waitFor();
       await expect(poll.getByText("Would you use this?", { exact: true })).toBeVisible();
       await poll.getByRole("button", { name: "Edit poll", exact: true }).click();
       dialog = page.getByRole("dialog", { name: "Edit poll", exact: true });
@@ -785,6 +786,9 @@ test.describe("polls", () => {
       });
       expect(added.ok(), await added.text()).toBe(true);
       await page.goto(`/publications/${saved.id}`);
+      await composerDestinations(page)
+        .getByRole("tab", { name: /@latepoll,/ })
+        .waitFor();
       await expect(poll.getByRole("button", { name: /^@latepoll/ })).toBeVisible();
       const validation = await (
         await request.post(`/api/v1/publications/${saved.id}/validate`, {

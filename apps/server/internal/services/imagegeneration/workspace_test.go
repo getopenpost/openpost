@@ -125,6 +125,26 @@ func TestWorkspaceRunEndsHonestlyWithoutItsKey(t *testing.T) {
 	unsent := create("submission-4")
 	require.NoError(t, s.HandleJob(t.Context(), runPayload(unsent)))
 	require.Equal(t, "not_charged", get(unsent).BillingState)
+
+	openError = nil
+	refused := create("submission-5")
+	require.ErrorIs(t, s.HandleJob(t.Context(), runPayload(refused)), ErrPending)
+	workspace.submitError = ai.ErrMediaKey
+	require.NoError(t, s.HandleJob(t.Context(), runPayload(refused)))
+	require.Equal(t, "unknown", get(refused).BillingState, "the first request may have arrived")
+	neverAccepted := create("submission-6")
+	require.NoError(t, s.HandleJob(t.Context(), runPayload(neverAccepted)))
+	require.Equal(t, "not_charged", get(neverAccepted).BillingState)
+	workspace.submitError = ai.ErrMediaUnavailable
+	locked := create("submission-7")
+	require.ErrorIs(t, s.HandleJob(t.Context(), runPayload(locked)), ErrPending)
+	_, err := s.db.NewUpdate().Model((*models.WorkspaceMember)(nil)).Set("role = 'viewer'").Where("workspace_id = 'ws' AND user_id = 'user'").Exec(t.Context())
+	require.NoError(t, err)
+	require.NoError(t, s.HandleJob(t.Context(), runPayload(locked)))
+	var stored record
+	require.NoError(t, s.db.NewSelect().Model(&stored).Where("id = ?", locked).Scan(t.Context()))
+	require.Equal(t, "failed", stored.State)
+	require.Equal(t, "unknown", stored.BillingState, "the first request may have arrived")
 }
 
 func TestWorkspaceModelsEditTheirOwnLargeResults(t *testing.T) {

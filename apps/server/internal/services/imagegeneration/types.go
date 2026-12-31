@@ -75,6 +75,8 @@ type record struct {
 	CreatedAt, UpdatedAt                                                                    time.Time
 	// provider is opened for one worker run and never stored.
 	provider ai.ImageProvider `bun:"-"`
+	// unanswered is set when a request went out and may have been accepted without an answer.
+	unanswered bool `bun:"-"`
 }
 
 type MediaImport struct {

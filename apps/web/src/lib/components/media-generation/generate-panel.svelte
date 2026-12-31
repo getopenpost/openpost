@@ -5,9 +5,10 @@
 <script module lang="ts">
 	/**
 	 * Requests of an account whose answer was lost. They keep their key when the panel closes, so
-	 * trying again never pays twice.
+	 * trying again never pays twice. Only the newest attempt may drop the key, since an earlier one
+	 * can still be answered after another panel lost its own answer.
 	 */
-	const unanswered = new Map<string, string>();
+	const unanswered = new Map<string, { key: string }>();
 </script>
 
 <script lang="ts">
@@ -215,18 +216,20 @@
 	async function generate() {
 		if (!request || starting) return;
 		const asked = `${actorId} ${requestBody}`;
-		const key = unanswered.get(asked) ?? crypto.randomUUID();
-		unanswered.set(asked, key);
+		const attempt = { key: unanswered.get(asked)?.key ?? crypto.randomUUID() };
+		unanswered.set(asked, attempt);
+		const settle = () => {
+			if (unanswered.get(asked) === attempt) unanswered.delete(asked);
+		};
 		starting = true;
 		error = '';
 		try {
-			await createMediaGeneration(request, actorId, key);
-			unanswered.delete(asked);
+			await createMediaGeneration(request, actorId, attempt.key);
+			settle();
 		} catch (cause) {
 			if (isAbortError(cause)) return;
 			// Without an answer it may have started, and then it is in the list.
-			if (cause instanceof OpenPostQueryError && (cause.status ?? 500) < 500)
-				unanswered.delete(asked);
+			if (cause instanceof OpenPostQueryError && (cause.status ?? 500) < 500) settle();
 			else void history.refetch();
 			error = toUserMessage(cause, m.generation_start_failed());
 		} finally {

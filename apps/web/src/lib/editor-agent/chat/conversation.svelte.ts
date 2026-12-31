@@ -507,6 +507,7 @@ export class EditorConversation {
 				return fail(m.editor_chat_generation_lost());
 			}
 		}
+		if (!wanted()) return;
 		if (!run.result_media_ids.length) return fail(run.error_message);
 		// Two edits at once would each read a project the other is changing.
 		while (this.busy || this.#adding) {

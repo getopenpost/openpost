@@ -93,8 +93,9 @@ func (s *Service) advance(ctx context.Context, stored *record) error {
 	if terminal(stored.State) {
 		return s.reconcileCost(ctx, stored)
 	}
+	stored.unanswered = stored.lostAnswer()
 	if keyGone {
-		return s.workspaceKeyGone(ctx, stored)
+		return s.fail(ctx, stored, messageWorkspaceKey)
 	}
 	var request ImageGenerationRequest
 	var authority workspaceaccess.StoredAuthority
@@ -253,6 +254,9 @@ func (s *Service) fail(ctx context.Context, stored *record, message string) erro
 	stored.State, stored.ErrorMessage = "failed", message
 	if stored.ProviderRequestID == "" && stored.BillingState == "pending" {
 		stored.BillingState = "not_charged"
+		if stored.unanswered {
+			stored.BillingState = "unknown"
+		}
 	}
 	if err := s.end(ctx, stored); err != nil {
 		return err

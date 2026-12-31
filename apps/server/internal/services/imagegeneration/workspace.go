@@ -54,6 +54,11 @@ func (r *record) providerName() string {
 	return "fal"
 }
 
+// lostAnswer reports whether an earlier request went out and its answer never came.
+func (r *record) lostAnswer() bool {
+	return r.usesWorkspaceKey() && r.State == "submitting" && r.ProviderRequestID == ""
+}
+
 // workspaceSubmitError settles a submission the provider did not accept. The
 // run ID identifies the request, so a missing answer is safe to ask for again.
 func (s *Service) workspaceSubmitError(ctx context.Context, stored *record, err error) error {
@@ -65,17 +70,8 @@ func (s *Service) workspaceSubmitError(ctx context.Context, stored *record, err 
 		return s.fail(ctx, stored, messageWorkspaceKey)
 	case time.Since(stored.CreatedAt) > workspaceSubmitWindow:
 		// The request may have arrived even though its answer did not.
-		stored.BillingState = "unknown"
+		stored.unanswered = true
 		return s.fail(ctx, stored, "Studio Router did not answer. Try again later.")
 	}
 	return ErrPending
-}
-
-// workspaceKeyGone ends a run whose key was removed.
-func (s *Service) workspaceKeyGone(ctx context.Context, stored *record) error {
-	if stored.State == "submitting" && stored.ProviderRequestID == "" {
-		// An earlier request went out and its answer was lost.
-		stored.BillingState = "unknown"
-	}
-	return s.fail(ctx, stored, messageWorkspaceKey)
 }

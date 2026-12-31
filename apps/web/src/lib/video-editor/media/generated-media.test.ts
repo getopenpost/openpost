@@ -52,3 +52,13 @@ it('places a file only on the timeline it was meant for', async () => {
 	await expect(placeGeneratedMedia(['made'], async () => null)).rejects.toThrow('It is in Media');
 	expect(timelineStore.items).toHaveLength(1);
 });
+
+it('places nothing until every file is there, so trying again adds none twice', async () => {
+	const both = ['one', 'two'];
+	const placed = placeGeneratedMedia(both, async (id) => (id === 'one' ? file : null));
+	await expect(placed).rejects.toThrow('It is in Media');
+	expect(timelineStore.items).toHaveLength(0);
+	const first = await placeGeneratedMedia(both, async () => file);
+	expect(timelineStore.items).toHaveLength(2);
+	expect(timelineStore.items.map((item) => item.id)).toContain(first);
+});

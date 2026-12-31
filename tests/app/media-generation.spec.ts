@@ -133,6 +133,50 @@ test("a generation whose answer was lost is not paid for twice", async ({ page, 
   expect(made).toHaveLength(1);
 });
 
+test("a lost answer keeps its key when an earlier panel is answered later", async ({
+  page,
+  request,
+}) => {
+  await studio(page, request);
+  const prompt = `Rain stops ${randomUUID()}`;
+  const answerFirst = Promise.withResolvers<void>();
+  const keys: (string | undefined)[] = [];
+  await page.route("**/api/v1/media-generations", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    keys.push(route.request().headers()["idempotency-key"]);
+    const attempt = keys.length;
+    const response = await route.fetch();
+    if (attempt === 1) await answerFirst.promise;
+    if (attempt === 2) return route.abort();
+    await route.fulfill({ response });
+  });
+  await page.goto("/media");
+  const generate = async () => {
+    await page.getByRole("button", { name: "Add media", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("tab", { name: "Generate" }).click();
+    await dialog.getByLabel("Prompt").fill(prompt);
+    await dialog.getByRole("button", { name: "Generate" }).click();
+    return dialog;
+  };
+  const first = await generate();
+  await expect.poll(() => keys.length).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(first).toHaveCount(0);
+  const second = await generate();
+  await expect(second.getByRole("alert")).toBeVisible();
+  const answered = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/media-generations") && response.request().method() === "POST",
+  );
+  answerFirst.resolve();
+  await (await answered).finished();
+  await second.getByRole("button", { name: "Generate" }).click();
+  await expect.poll(() => keys.length).toBe(3);
+  expect(new Set(keys).size).toBe(1);
+  await expect(second.getByRole("article", { name: prompt })).toHaveCount(1);
+});
+
 test("a picture from Media starts a clip, and a failure keeps its reason", async ({
   page,
   request,

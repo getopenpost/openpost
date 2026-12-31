@@ -606,4 +606,23 @@ describe('new media in a conversation', () => {
 			expect(state.words).toEqual(['old title']);
 		}
 	});
+
+	it('imports nothing when the conversation is cleared while it asks for the result', async () => {
+		const { editor } = wordEditor();
+		const result = Promise.withResolvers<ReturnType<typeof finished>>();
+		const generator = maker(() => result.promise);
+		const add = vi.spyOn(editor, 'add');
+		const { ask } = recorded([answer('', [make()]), answer('It is being made.')]);
+		const chat = new EditorConversation({ editor, ask, generator });
+		const done = chat.send('Add some rain');
+		await vi.waitFor(() => expect(chat.question).not.toBeNull());
+		chat.question!.answer(chat.question!.choices[0]!);
+		await done;
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(generator.ended).toHaveBeenCalledOnce();
+		chat.clear();
+		result.resolve(finished(['clip']));
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(add).not.toHaveBeenCalled();
+	});
 });

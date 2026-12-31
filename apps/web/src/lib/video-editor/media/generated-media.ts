@@ -63,13 +63,13 @@ export async function placeGeneratedMedia(
 ): Promise<string | undefined> {
 	const frame = timelineStore.currentFrame;
 	const timeline = openTimeline();
-	let first: string | undefined;
+	// All or nothing, so that trying again never adds a file twice.
+	const files: MediaMetadata[] = [];
 	for (const id of mediaIds) {
 		const media = await importMedia(id);
 		if (!media || openTimeline() !== timeline)
 			throw new UserFacingError(m.editor_chat_generation_not_added());
-		const itemId = insertMediaAtFrame(media, frame);
-		first ??= itemId;
+		files.push(media);
 	}
-	return first;
+	return files.map((media) => insertMediaAtFrame(media, frame))[0];
 }

@@ -114,3 +114,71 @@ func TestFirstCommentDelivery(t *testing.T) {
 		})
 	}
 }
+
+// A worker that lost its lease can neither claim a first comment nor send one
+// it was about to send. Only the worker that holds the job now does, once.
+func TestFirstCommentBelongsToTheCurrentLease(t *testing.T) {
+	t.Parallel()
+	adapter := &firstCommentAdapter{}
+	srv := newProviderLifecycleTestServer(t, testdb.New(t), adapter, "youtube", models.ContentProfileShortVideo, "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.upload")
+	for _, row := range []any{
+		&models.PublicationSegment{ID: "source", PublicationID: "publication-1", Body: "Launch update"},
+		&models.RenditionSegment{ID: "post", RenditionID: "rendition-1", PublicationSegmentID: "source", Body: "Launch update", Status: models.RenditionStatusPublished, ExternalID: "external-post-id"},
+	} {
+		_, err := srv.db.NewInsert().Model(row).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	staleCtx, _ := srv.authorizedPublicationJob(t)
+	currentCtx, _ := srv.claimJob(t, srv.jobID)
+	stale, _ := providerwrite.JobExecutionFromContext(staleCtx)
+	current, _ := providerwrite.JobExecutionFromContext(currentCtx)
+	require.Equal(t, stale.ID, current.ID)
+	require.Equal(t, stale.LeaseGeneration+1, current.LeaseGeneration)
+
+	plan := &deliveryPlan{
+		deliveryTarget: &deliveryTarget{
+			publication: &models.Publication{ID: "publication-1", WorkspaceID: "ws-1"},
+			rendition:   &models.Rendition{ID: "rendition-1", Platform: "youtube"},
+			account:     &models.SocialAccount{ID: "account-1", AccountID: "youtube-account"},
+			provider:    adapter, providerKey: "youtube", token: "access-token",
+		},
+		segments: []preparedSegment{{id: "post", externalID: "external-post-id", firstComment: "More here"}},
+	}
+	segment := &plan.segments[0]
+	stored := func() []models.RenditionFirstComment {
+		var comments []models.RenditionFirstComment
+		require.NoError(t, srv.db.NewSelect().Model(&comments).Scan(t.Context()))
+		return comments
+	}
+
+	claimed, err := srv.service.claimFirstComment(staleCtx, plan, segment)
+	require.ErrorIs(t, err, providerwrite.ErrWriteInProgress)
+	require.False(t, claimed)
+	require.Empty(t, stored(), "a refused claim leaves nothing behind")
+	srv.service.publishFirstComments(staleCtx, plan)
+	require.Empty(t, adapter.comments)
+
+	claimed, err = srv.service.claimFirstComment(currentCtx, plan, segment)
+	require.NoError(t, err)
+	require.True(t, claimed)
+
+	// The lease can also move between a claim and its request.
+	srv.service.publishFirstComment(staleCtx, plan, segment, adapter)
+	require.Empty(t, adapter.comments)
+	comments := stored()
+	require.Len(t, comments, 1)
+	require.Equal(t, models.RenditionStatusPublishing, comments[0].Status, "the current worker's claim stays as it was")
+
+	srv.service.publishFirstComment(currentCtx, plan, segment, adapter)
+	require.Equal(t, []string{"external-post-id:More here"}, adapter.comments)
+	comments = stored()
+	require.Len(t, comments, 1)
+	require.Equal(t, models.RenditionStatusPublished, comments[0].Status)
+	require.Equal(t, "comment-id", comments[0].ExternalID)
+
+	claimed, err = srv.service.claimFirstComment(currentCtx, plan, segment)
+	require.NoError(t, err)
+	require.False(t, claimed, "a comment is claimed once")
+	srv.service.publishFirstComments(currentCtx, plan)
+	require.Len(t, adapter.comments, 1)
+}

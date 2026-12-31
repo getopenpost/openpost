@@ -2,7 +2,6 @@ package queue
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -113,10 +112,11 @@ func (h *failAmbiguousRaceHook) AfterQuery(ctx context.Context, event *bun.Query
 }
 
 // TestWorkerLeaseGenerationFencingRealPostgres drives real production worker.go
-// methods, providerwrite.RequireCurrentJobExecution, and RenditionFirstComment
-// claim-before-send against PostgreSQL using the SAME worker ID across
-// consecutive leases. Removing any lease_generation predicate in worker.go or
-// providerwrite/types.go causes the corresponding subtest to fail immediately.
+// methods and providerwrite.RequireCurrentJobExecution against PostgreSQL using
+// the SAME worker ID across consecutive leases. Removing any lease_generation
+// predicate in worker.go or providerwrite/types.go causes the corresponding
+// subtest to fail immediately. The publisher package tests its own use of that
+// fence, such as TestFirstCommentBelongsToTheCurrentLease.
 func TestWorkerLeaseGenerationFencingRealPostgres(t *testing.T) {
 	t.Parallel()
 	db := createTestDB(t)
@@ -437,115 +437,47 @@ func TestWorkerLeaseGenerationFencingRealPostgres(t *testing.T) {
 		require.Equal(t, sameLeaseWorkerID, after.LockedBy)
 	})
 
-	// First-comment claim-before-send + lease fencing against real Postgres.
-	t.Run("first-comment claim-before-send is fenced by lease_generation and at-most-once", func(t *testing.T) {
-		_, err := db.NewInsert().Model(&models.User{ID: "fc-user", Email: "fc@example.test"}).Exec(ctx)
-		require.NoError(t, err)
-		_, err = db.NewInsert().Model(&models.Workspace{ID: "fc-ws", Name: "FC Workspace"}).Exec(ctx)
-		require.NoError(t, err)
-		_, err = db.NewInsert().Model(&models.SocialAccount{
-			ID: "fc-acc", WorkspaceID: "fc-ws", Slug: "fc-acc", Platform: "linkedin",
-			AccountID: "p-fc", AccountUsername: "fc", AccessTokenEnc: []byte("tok"), IsActive: true, CapabilityState: "{}",
-		}).Exec(ctx)
-		require.NoError(t, err)
-		_, err = db.NewInsert().Model(&models.Publication{
-			ID: "fc-pub", WorkspaceID: "fc-ws", CreatedByID: "fc-user", Title: "FC",
-			SourceContent: "FC", MetadataJSON: "{}", ReleasePlanJSON: "{}",
-		}).Exec(ctx)
-		require.NoError(t, err)
-		_, err = db.NewInsert().Model(&models.PublicationSegment{
-			ID: "fc-pseg", PublicationID: "fc-pub", Position: 0, Body: "FC", SettingsJSON: "{}",
-		}).Exec(ctx)
-		require.NoError(t, err)
-		_, err = db.NewInsert().Model(&models.Rendition{
-			ID: "fc-ren", PublicationID: "fc-pub", SocialAccountID: "fc-acc", TargetKey: "linkedin:fc",
-			Platform: "linkedin", Status: models.RenditionStatusPublished, SettingsJSON: "{}",
-		}).Exec(ctx)
-		require.NoError(t, err)
-		_, err = db.NewInsert().Model(&models.RenditionSegment{
-			ID: "fc-rseg", RenditionID: "fc-ren", PublicationSegmentID: "fc-pseg", Position: 0,
-			Body: "FC", Status: models.RenditionStatusPublished, SettingsJSON: "{}", SourceOverridesJSON: "[]",
-		}).Exec(ctx)
-		require.NoError(t, err)
-
-		insertDueJob(t, db, "guard-fc", jobregistry.TypeWorkflowRun)
-
-		claimComment := func(execCtx context.Context, segID string) (bool, error) {
-			claimed := false
-			err := db.RunInTx(execCtx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+	// Guard 6 as its callers use it: first in their transaction, with the job
+	// taken from the execution context.
+	t.Run("RequireCurrentJobExecution admits only the current lease to a fenced transaction", func(t *testing.T) {
+		insertDueJob(t, db, "guard-tx", jobregistry.TypeWorkflowRun)
+		fenced := func(execCtx context.Context) (entered bool, err error) {
+			err = db.RunInTx(execCtx, nil, func(txCtx context.Context, tx bun.Tx) error {
 				if err := providerwrite.RequireCurrentJobExecution(txCtx, tx, ""); err != nil {
 					return err
 				}
-				res, err := tx.NewInsert().Model(&models.RenditionFirstComment{
-					RenditionSegmentID: segID, Status: models.RenditionStatusPublishing,
-				}).On("CONFLICT (rendition_segment_id) DO NOTHING").Exec(txCtx)
-				if err != nil {
-					return err
-				}
-				rows, err := res.RowsAffected()
-				claimed = rows == 1
-				return err
+				entered = true
+				return nil
 			})
-			return claimed, err
+			return entered, err
 		}
 
 		staleWorker := NewWorker(db, sameLeaseWorkerID, time.Hour, Services{Storage: stubStorage{}})
 		staleWorker.heartbeatTick = make(chan time.Time)
-
-		releaseGen2 := make(chan struct{})
-		var releaseOnce sync.Once
-		release := func() { releaseOnce.Do(func() { close(releaseGen2) }) }
-		defer release()
-
 		var gen2Done <-chan bool
-		commentPosts := 0
-		var fcCheckErr error
-
+		var staleEntered, currentEntered bool
+		var staleErr, currentErr, hijackErr error
 		staleWorker.executors[jobregistry.ExecuteWorkflow] = func(staleCtx context.Context, job *models.Job) error {
-			var gen2Ctx context.Context
-			gen2Ready := make(chan struct{})
-			var hijackErr error
-			_, gen2Done, hijackErr = hijackLeaseSameWorker(ctx, db, job.ID, jobregistry.ExecuteWorkflow, func(g2Ctx context.Context, _ *models.Job) error {
-				gen2Ctx = g2Ctx
-				close(gen2Ready)
-				<-releaseGen2
+			checked := make(chan struct{})
+			_, gen2Done, hijackErr = hijackLeaseSameWorker(ctx, db, job.ID, jobregistry.ExecuteWorkflow, func(gen2Ctx context.Context, _ *models.Job) error {
+				defer close(checked)
+				staleEntered, staleErr = fenced(staleCtx)
+				currentEntered, currentErr = fenced(gen2Ctx)
 				return nil
 			})
-			if hijackErr != nil {
-				fcCheckErr = hijackErr
-				return hijackErr
+			if hijackErr == nil {
+				<-checked
 			}
-			<-gen2Ready
-
-			// Stale gen 1 cannot claim first comment.
-			claimed, err := claimComment(staleCtx, "fc-rseg")
-			if !errors.Is(err, providerwrite.ErrWriteInProgress) || claimed {
-				fcCheckErr = fmt.Errorf("stale gen1 claimComment = (%v, %v), want (false, ErrWriteInProgress)", claimed, err)
-				return fcCheckErr
-			}
-
-			// Active gen 2 claims once and posts once.
-			claimed, err = claimComment(gen2Ctx, "fc-rseg")
-			if err != nil || !claimed {
-				fcCheckErr = fmt.Errorf("active gen2 claimComment = (%v, %v), want (true, nil)", claimed, err)
-				return fcCheckErr
-			}
-			commentPosts++
-
-			// Re-claiming the same segment under active gen 2 returns false (at-most-once).
-			claimedAgain, err := claimComment(gen2Ctx, "fc-rseg")
-			if err != nil || claimedAgain {
-				fcCheckErr = fmt.Errorf("duplicate gen2 claimComment = (%v, %v), want (false, nil)", claimedAgain, err)
-				return fcCheckErr
-			}
-			return nil
+			return hijackErr
 		}
 
 		require.True(t, staleWorker.processNextJobIfAvailable(ctx))
-		require.NoError(t, fcCheckErr)
-		release()
+		require.NoError(t, hijackErr)
 		require.True(t, <-gen2Done)
-		require.Equal(t, 1, commentPosts)
+		require.ErrorIs(t, staleErr, providerwrite.ErrWriteInProgress)
+		require.False(t, staleEntered)
+		require.NoError(t, currentErr)
+		require.True(t, currentEntered)
 	})
 }
 

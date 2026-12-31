@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -30,6 +31,12 @@ func FuzzVideoProjectApplyOperations(f *testing.F) {
 		`{"name":"With\u0000Nul","nested":{"rootFolderHandle":"secret","keep":"yes"}}`,
 		MutationSet, "project:meta", "/name", `"Clean\u0000Name"`,
 	)
+	// Escaped backslash text, which reads as \u0000 and holds no NUL.
+	f.Add(`{}`, MutationSet, "project:meta", "/name", `"\\u0000"`)
+	f.Add(`{"\\u0000":"\\u0000"}`, MutationSet, "project:meta", "/name", `"x"`)
+	// Real NULs, in a value, a nested value and a key.
+	f.Add(`{}`, MutationSet, "project:meta", "/name", `"\u0000"`)
+	f.Add(`{}`, MutationSet, "project:meta", "/nested", `{"k\u0000ey":["a\u0000b","\\\u0000"]}`)
 	f.Add(`not-json`, MutationSet, "project:meta", "/name", `"x"`)
 	f.Add(`[]`, MutationSet, "project:meta", "/0", `"x"`)
 	f.Add(`{}`, MutationDelete, "project:meta", "/", ``)
@@ -53,6 +60,23 @@ func FuzzVideoProjectApplyOperations(f *testing.F) {
 					return true
 				}
 			}
+		}
+		return false
+	}
+
+	var hasNUL func(any) bool
+	hasNUL = func(v any) bool {
+		switch node := v.(type) {
+		case string:
+			return strings.ContainsRune(node, '\x00')
+		case map[string]any:
+			for k, child := range node {
+				if strings.ContainsRune(k, '\x00') || hasNUL(child) {
+					return true
+				}
+			}
+		case []any:
+			return slices.ContainsFunc(node, hasNUL)
 		}
 		return false
 	}
@@ -105,8 +129,12 @@ func FuzzVideoProjectApplyOperations(f *testing.F) {
 			if len(out) > MaxDocumentBytes {
 				t.Fatalf("applyOperations exceeded MaxDocumentBytes")
 			}
-			if bytes.Contains(out, []byte(`\u0000`)) {
-				t.Fatalf("applyOperations left JSON NUL escape in output")
+			var decoded any
+			if err := json.Unmarshal(out, &decoded); err != nil {
+				t.Fatalf("unmarshal applied doc failed: %v", err)
+			}
+			if hasNUL(decoded) {
+				t.Fatalf("applyOperations left a NUL character in %s", out)
 			}
 		}
 		_ = validErr

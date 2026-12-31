@@ -3,17 +3,153 @@
 	"extends": ["//"],
 	"tasks": {
 		"check": {
+			"dependsOn": [
+				"^check",
+				"check:i18n",
+				"check:theme-icons",
+				"check:avc-kernel",
+				"check:planar-kernel",
+				"check:audio-kernel",
+				"check:mcp-video-commands",
+				"check:types"
+			],
 			"inputs": [
 				"$TURBO_DEFAULT$",
-				"$TURBO_ROOT$/scripts/posthog-source-maps.ts",
+				"$TURBO_ROOT$/scripts/ensure-i18n.mjs",
+				"$TURBO_ROOT$/scripts/posthog-source-maps.ts"
+			]
+		},
+		"check:typecheck": {
+			"dependsOn": ["^build"],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/scripts/ensure-i18n.mjs",
+				"$TURBO_ROOT$/scripts/posthog-source-maps.ts"
+			],
+			"outputs": [],
+			"passThroughEnv": ["OPENPOST_CHECK_PREPARED"]
+		},
+		"check:i18n": {
+			"inputs": [
+				"$TURBO_ROOT$/scripts/check-i18n.mjs",
+				"$TURBO_ROOT$/scripts/i18n-source-usage.mjs",
+				"$TURBO_ROOT$/scripts/translation-coverage.mjs",
+				"$TURBO_ROOT$/config/i18n-distinct-messages.json",
+				"messages/*.json",
+				"project.inlang/settings.json",
+				"src/**/*.{js,svelte,ts}",
+				"!src/lib/paraglide/**"
+			],
+			"outputs": []
+		},
+		"check:theme-icons": {
+			"inputs": [
+				"$TURBO_ROOT$/scripts/generate-theme-icon-packs.mjs",
+				"$TURBO_ROOT$/packages/dither/src/**",
+				"$TURBO_ROOT$/packages/ui/src/lib/themes/contracts.ts",
+				"$TURBO_ROOT$/packages/ui/src/lib/themes/icons/types.ts",
+				"$TURBO_ROOT$/packages/ui/src/lib/themes/icons/packs/**",
+				"$TURBO_ROOT$/apps/mobile/assets/theme-icons/**",
+				"$TURBO_ROOT$/apps/mobile/src/theme/contract.ts",
+				"$TURBO_ROOT$/apps/mobile/src/theme/freeze.ts",
+				"$TURBO_ROOT$/apps/mobile/src/theme/icon-packs.ts",
+				"$TURBO_ROOT$/apps/mobile/src/theme/icon-packs/**",
+				"$TURBO_ROOT$/apps/mobile/src/theme/native-tab-icon-sources.generated.ts"
+			],
+			"outputs": []
+		},
+		"check:avc-kernel": {
+			"inputs": [
+				"$TURBO_ROOT$/scripts/generate-avc-kernel.mjs",
+				"src/lib/video-editor/export/avc/kernel/assembly/**",
+				"src/lib/video-editor/export/avc/kernel/kernel-binary.ts"
+			],
+			"outputs": []
+		},
+		"check:planar-kernel": {
+			"inputs": [
+				"$TURBO_ROOT$/scripts/generate-planar-kernel.mjs",
+				"src/lib/video-editor/media/planar-kernel/assembly/**",
+				"src/lib/video-editor/media/planar-kernel/kernel-binary.ts"
+			],
+			"outputs": []
+		},
+		"check:audio-kernel": {
+			"inputs": [
+				"$TURBO_ROOT$/scripts/generate-audio-kernel.mjs",
+				"src/lib/video-editor/audio/audio-kernel/assembly/**",
+				"src/lib/video-editor/audio/audio-kernel/kernel-binary.ts"
+			],
+			"outputs": []
+		},
+		"check:mcp-video-commands": {
+			"dependsOn": ["^build"],
+			"inputs": [
 				"$TURBO_ROOT$/scripts/generate-mcp-video-commands.mjs",
 				"$TURBO_ROOT$/apps/server/internal/api/handlers/mcp_video_commands.json",
-				"$TURBO_ROOT$/apps/server/internal/api/handlers/mcp_image_commands.json"
-			]
+				"$TURBO_ROOT$/apps/server/internal/api/handlers/mcp_image_commands.json",
+				"tsconfig.json",
+				"messages/en.json",
+				"src/routes/video-editor/*/+page.svelte",
+				"src/lib/editor-agent/**/*.{ts,js,json,css}",
+				"src/lib/editor-color-grade/**/*.{ts,js,json,css}",
+				"src/lib/image-editor/**/*.{ts,js,json,css}",
+				"src/lib/query/**/*.{ts,js,json,css}",
+				"src/lib/stores/**/*.{ts,js,json,css}",
+				"src/lib/video-editor/**/*.{ts,js,json,css}",
+				"!src/lib/**/*.test.*",
+				"src/lib/abortable.ts",
+				"src/lib/api/client.ts",
+				"src/lib/app-path.ts",
+				"src/lib/auth/webauthn.ts",
+				"src/lib/browser-connection.ts",
+				"src/lib/cleanup.ts",
+				"src/lib/clipboard.ts",
+				"src/lib/components/editor-density/scrub-math.ts",
+				"src/lib/components/editor-density/section-state.ts",
+				"src/lib/composer/unsaved-draft-storage.ts",
+				"src/lib/crypto-random-uuid.ts",
+				"src/lib/design-fonts.ts",
+				"src/lib/edition.ts",
+				"src/lib/editor-font-identity.ts",
+				"src/lib/editor-fonts.ts",
+				"src/lib/errors.ts",
+				"src/lib/feedback-diagnostics.ts",
+				"src/lib/feedback-label.ts",
+				"src/lib/i18n.ts",
+				"src/lib/media-upload-client.ts",
+				"src/lib/media-url.ts",
+				"src/lib/media/*.ts",
+				"src/lib/performance/*.ts",
+				"src/lib/publication-invalidation.ts",
+				"src/lib/safe-storage.ts",
+				"src/lib/server-connection.svelte.ts",
+				"src/lib/start-answers.ts",
+				"src/lib/start-reads.ts",
+				"src/lib/themes/bundled-fonts.ts",
+				"src/lib/themes/fonts/*.css",
+				"src/lib/toast.ts",
+				"src/lib/video/prepare.ts",
+				"src/lib/voice-note/device-data.ts",
+				"$TURBO_ROOT$/packages/editor-shared/src/**",
+				"$TURBO_ROOT$/packages/query-catalog/src/**",
+				"$TURBO_ROOT$/packages/telemetry/src/**",
+				"$TURBO_ROOT$/packages/video-project/src/**"
+			],
+			"outputs": []
+		},
+		"check:types": {
+			"inputs": [
+				"$TURBO_ROOT$/scripts/aot-tool.mjs",
+				"$TURBO_ROOT$/packages/api-contract/src/schema.d.ts",
+				"openapi.json"
+			],
+			"outputs": []
 		},
 		"test": {
 			"inputs": [
 				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/scripts/ensure-i18n.mjs",
 				"$TURBO_ROOT$/scripts/posthog-source-maps.ts",
 				"$TURBO_ROOT$/tests/app/fixtures/product-screenshots/study-sos-demo.mp4"
 			]
@@ -21,6 +157,7 @@
 		"test:server": {
 			"inputs": [
 				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/scripts/ensure-i18n.mjs",
 				"$TURBO_ROOT$/scripts/posthog-source-maps.ts",
 				"$TURBO_ROOT$/tests/app/fixtures/product-screenshots/study-sos-demo.mp4"
 			]
@@ -28,6 +165,7 @@
 		"test:browser": {
 			"inputs": [
 				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/scripts/ensure-i18n.mjs",
 				"$TURBO_ROOT$/scripts/posthog-source-maps.ts",
 				"$TURBO_ROOT$/tests/app/fixtures/product-screenshots/study-sos-demo.mp4"
 			]
@@ -35,6 +173,7 @@
 		"test:production": {
 			"inputs": [
 				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/scripts/ensure-i18n.mjs",
 				"$TURBO_ROOT$/scripts/posthog-source-maps.ts",
 				"$TURBO_ROOT$/tests/app/fixtures/product-screenshots/study-sos-demo.mp4"
 			]

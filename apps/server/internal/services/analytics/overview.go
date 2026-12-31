@@ -201,10 +201,6 @@ type Overview struct {
 	AccountDailyReport *AccountDailyReport `json:"account_daily_report,omitempty"`
 }
 
-func (s *Service) Overview(ctx context.Context, workspaceID string, days int) (Overview, error) {
-	return s.OverviewWithOptions(ctx, workspaceID, days, OverviewOptions{})
-}
-
 type OverviewOptions struct {
 	From       string
 	To         string

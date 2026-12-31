@@ -70,12 +70,6 @@ func NewService(db *bun.DB, encryptor *servicecrypto.TokenEncryptor) *Service {
 	}}
 }
 
-func (s *Service) SetHTTPClient(client *http.Client) {
-	if client != nil {
-		s.httpClient = client
-	}
-}
-
 func (s *Service) Create(ctx context.Context, input CreateInput) (*CreateResult, error) {
 	if s.encryptor == nil || strings.TrimSpace(input.InstallationID) == "" || strings.TrimSpace(input.WorkspaceID) == "" {
 		return nil, ErrInvalidSubscription

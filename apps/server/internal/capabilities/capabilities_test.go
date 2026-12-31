@@ -28,14 +28,14 @@ func TestValidateInstagramRejectsUnsupportedCollaboratorCombinations(t *testing.
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			issues := ValidateOutput(ProviderInstagram, test.outputProfile, test.fallbackProfile, "Caption", "", "", test.media, test.settings)
+			issues := ValidateSegmentOutput(ProviderInstagram, test.outputProfile, test.fallbackProfile, "Caption", "", "", test.media, test.media, test.settings)
 			requireIssueCode(t, issues, test.code)
 		})
 	}
 }
 
 func TestValidateOutputQuoteWithURLRetainsEntitlementError(t *testing.T) {
-	issues := ValidateOutput(ProviderX, "x.post", models.ContentProfileShortText, "Read https://example.com/post", "", "", nil,
+	issues := ValidateSegmentOutput(ProviderX, "x.post", models.ContentProfileShortText, "Read https://example.com/post", "", "", nil, nil,
 		map[string]any{"url": "https://example.com/post", "quote_url": "https://x.com/person/status/123"})
 	requireNoIssueCode(t, issues, "unsupported_setting")
 	requireIssueCode(t, issues, "setting_unavailable")
@@ -164,11 +164,13 @@ func TestYouTubeExplicitDescriptionWinsOverDestinationSetting(t *testing.T) {
 
 func TestRequiredDemoBlocksDeliveryUntilVideoAttached(t *testing.T) {
 	settings := map[string]any{"attachment_requirement": map[string]any{"kind": "video", "brief": "Show the new drag interaction."}}
-	issues := ValidateOutput("x", "x.video", "short_video", "This is how it works.", "", "", nil, settings)
+	issues := ValidateSegmentOutput("x", "x.video", "short_video", "This is how it works.", "", "", nil, nil, settings)
 	require.True(t, hasAttachmentIssue(issues), "a missing demo must block scheduling and delivery")
-	issues = ValidateOutput("x", "x.video", "short_video", "This is how it works.", "", "", []MediaItem{{ID: "image", MimeType: "image/png"}}, settings)
+	image := []MediaItem{{ID: "image", MimeType: "image/png"}}
+	issues = ValidateSegmentOutput("x", "x.video", "short_video", "This is how it works.", "", "", image, image, settings)
 	require.True(t, hasAttachmentIssue(issues), "a screenshot does not fulfill a video requirement")
-	issues = ValidateOutput("x", "x.video", "short_video", "This is how it works.", "", "", []MediaItem{{ID: "demo", MimeType: "video/mp4", AnalysisStatus: "ready", Size: 1024, Width: 1920, Height: 1080, DurationMS: 10000}}, settings)
+	video := []MediaItem{{ID: "demo", MimeType: "video/mp4", AnalysisStatus: "ready", Size: 1024, Width: 1920, Height: 1080, DurationMS: 10000}}
+	issues = ValidateSegmentOutput("x", "x.video", "short_video", "This is how it works.", "", "", video, video, settings)
 	require.False(t, hasAttachmentIssue(issues))
 	for _, issue := range issues {
 		require.NotEqual(t, "error", issue.Severity, "matching media must restore complete readiness: %+v", issues)

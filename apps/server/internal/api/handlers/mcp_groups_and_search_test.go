@@ -276,7 +276,7 @@ func TestMCPSearchOperationsGroupsSynonymsAndVideoCommands(t *testing.T) {
 	t.Parallel()
 
 	// "what groups are there" answers with one line per group.
-	groupsRes, rpcErr := searchMCPOperations(map[string]any{"query": "what groups are there"})
+	groupsRes, rpcErr := (&MCPHandler{}).searchMCPOperations(t.Context(), "", map[string]any{"query": "what groups are there"})
 	require.Nil(t, rpcErr)
 	groupsText := groupsRes.(map[string]any)["content"].([]mcpContent)[0].Text
 	groupsData := groupsRes.(map[string]any)["structuredContent"].(map[string]any)["groups"].([]map[string]any)
@@ -286,7 +286,7 @@ func TestMCPSearchOperationsGroupsSynonymsAndVideoCommands(t *testing.T) {
 	}
 
 	// Group filter restricts results to that group.
-	linksRes, rpcErr := searchMCPOperations(map[string]any{"group": "links", "limit": 10})
+	linksRes, rpcErr := (&MCPHandler{}).searchMCPOperations(t.Context(), "", map[string]any{"group": "links", "limit": 10})
 	require.Nil(t, rpcErr)
 	linkOps := linksRes.(map[string]any)["structuredContent"].(map[string]any)["operations"].([]map[string]any)
 	require.NotEmpty(t, linkOps)
@@ -335,7 +335,7 @@ func TestMCPSearchOperationsGroupsSynonymsAndVideoCommands(t *testing.T) {
 
 	for _, tc := range expectations {
 		t.Run(tc.query, func(t *testing.T) {
-			res, err := searchMCPOperations(map[string]any{"query": tc.query})
+			res, err := (&MCPHandler{}).searchMCPOperations(t.Context(), "", map[string]any{"query": tc.query})
 			require.Nil(t, err)
 			structured := res.(map[string]any)["structuredContent"].(map[string]any)
 			raw, _ := json.Marshal(structured)
@@ -352,7 +352,7 @@ func TestMCPSearchOperationsGroupsSynonymsAndVideoCommands(t *testing.T) {
 	}
 
 	// Video commands include how to call via video_edit and note open editor requirement.
-	lutRes, rpcErr := searchMCPOperations(map[string]any{"query": "color.lut"})
+	lutRes, rpcErr := (&MCPHandler{}).searchMCPOperations(t.Context(), "", map[string]any{"query": "color.lut"})
 	require.Nil(t, rpcErr)
 	lut := lutRes.(map[string]any)["structuredContent"].(map[string]any)["operations"].([]map[string]any)[0]
 	require.Equal(t, "video_edit", lut["via_tool"])
@@ -360,7 +360,7 @@ func TestMCPSearchOperationsGroupsSynonymsAndVideoCommands(t *testing.T) {
 	require.Contains(t, lut["description"].(string), "video_edit")
 
 	// Read-only search hides video commands and mutation tools.
-	readLut, rpcErr := searchMCPOperations(map[string]any{"query": "color.lut"}, mcpOperationQuery)
+	readLut, rpcErr := (&MCPHandler{}).searchMCPOperations(t.Context(), "", map[string]any{"query": "color.lut"}, mcpOperationQuery)
 	require.Nil(t, rpcErr)
 	for _, op := range readLut.(map[string]any)["structuredContent"].(map[string]any)["operations"].([]map[string]any) {
 		require.Equal(t, string(mcpOperationQuery), op["executionTool"])
@@ -404,7 +404,7 @@ func TestMCPSearchFindsEveryEmbeddedEditorCommandAndRanksOpenEditorFirst(t *test
 		require.NotEmpty(t, cmd.Description, "embedded video command %q must have a description", cmd.ID)
 		require.Less(t, len(cmd.Description), 300, "embedded video command %q description exceeds 299 chars", cmd.ID)
 
-		res, rpcErr := searchMCPOperations(map[string]any{"query": cmd.ID, "group": "video", "limit": 5})
+		res, rpcErr := (&MCPHandler{}).searchMCPOperations(t.Context(), "", map[string]any{"query": cmd.ID, "group": "video", "limit": 5})
 		require.Nil(t, rpcErr, cmd.ID)
 		structured := res.(map[string]any)["structuredContent"].(map[string]any)
 		raw, err := json.Marshal(structured)
@@ -442,7 +442,7 @@ func TestMCPSearchFindsEveryEmbeddedEditorCommandAndRanksOpenEditorFirst(t *test
 		require.NotEmpty(t, cmd.Description, "embedded image command %q must have a description", cmd.ID)
 		require.Less(t, len(cmd.Description), 300, "embedded image command %q description exceeds 299 chars", cmd.ID)
 
-		res, rpcErr := searchMCPOperations(map[string]any{"query": cmd.ID, "group": "image", "limit": 5})
+		res, rpcErr := (&MCPHandler{}).searchMCPOperations(t.Context(), "", map[string]any{"query": cmd.ID, "group": "image", "limit": 5})
 		require.Nil(t, rpcErr, cmd.ID)
 		structured := res.(map[string]any)["structuredContent"].(map[string]any)
 		raw, err := json.Marshal(structured)
@@ -471,7 +471,7 @@ func TestMCPSearchFindsEveryEmbeddedEditorCommandAndRanksOpenEditorFirst(t *test
 		{"bold text style", "text.style", 2},
 	}
 	for _, tc := range imagePhrases {
-		res, rpcErr := searchMCPOperations(map[string]any{"query": tc.query, "limit": 5})
+		res, rpcErr := (&MCPHandler{}).searchMCPOperations(t.Context(), "", map[string]any{"query": tc.query, "limit": 5})
 		require.Nil(t, rpcErr, tc.query)
 		ops := res.(map[string]any)["structuredContent"].(map[string]any)["operations"].([]map[string]any)
 		require.NotEmpty(t, ops, tc.query)
@@ -585,7 +585,7 @@ func TestMCPEvalHelperSignatures(t *testing.T) {
 	require.Contains(t, instr, "search_operations")
 	require.NotContains(t, instr, "Each edit needs an explicit project ID")
 
-	res, rpcErr := searchMCPOperations(map[string]any{"query": "cut a clip"}, mcpOperationQuery, mcpOperationExecute)
+	res, rpcErr := (&MCPHandler{}).searchMCPOperations(t.Context(), "", map[string]any{"query": "cut a clip"}, mcpOperationQuery, mcpOperationExecute)
 	require.Nil(t, rpcErr)
 	structured := res.(map[string]any)["structuredContent"].(map[string]any)
 	ops := structured["operations"].([]map[string]any)

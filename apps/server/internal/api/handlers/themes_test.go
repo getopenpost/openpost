@@ -46,7 +46,7 @@ func TestThemeHTTPLifecyclePreservesAdvancedManifestAndServesOpaqueAssets(t *tes
 		"media_type": "image/png", "content_base64": base64.StdEncoding.EncodeToString(decorationBytes),
 	})
 
-	manifest := themes.BuiltIns()["dither-orange"]
+	manifest := builtInTheme(t, "dither-orange")
 	manifest.IconPack = themes.IconPhosphor
 	manifest.Schemes.Light.Typography.Body.Family = "Roboto"
 	manifest.Schemes.Light.Typography.Body.Weight = 400
@@ -76,7 +76,7 @@ func TestThemeHTTPLifecyclePreservesAdvancedManifestAndServesOpaqueAssets(t *tes
 	require.Equal(t, http.StatusOK, assignmentResponse.Code, assignmentResponse.Body.String())
 
 	draftOnlyResponse := themeRequest(t, e, http.MethodPost, "/api/v1/themes", map[string]any{
-		"organization_id": "org-1", "name": "Draft only", "manifest": themes.BuiltIns()["dither-green"],
+		"organization_id": "org-1", "name": "Draft only", "manifest": builtInTheme(t, "dither-green"),
 	})
 	require.Equal(t, http.StatusOK, draftOnlyResponse.Code, draftOnlyResponse.Body.String())
 	libraryResponse := themeRequest(t, e, http.MethodGet, "/api/v1/themes?organization_id=org-1", nil)
@@ -94,7 +94,7 @@ func TestThemeHTTPLifecyclePreservesAdvancedManifestAndServesOpaqueAssets(t *tes
 	require.Equal(t, http.StatusOK, catalogResponse.Code, catalogResponse.Body.String())
 	var catalog themes.ThemeSummaryPage
 	require.NoError(t, json.Unmarshal(catalogResponse.Body.Bytes(), &catalog))
-	require.Len(t, catalog.Items, len(themes.BuiltIns())+1, "draft-only themes stay out of the published catalog")
+	require.Len(t, catalog.Items, len(themes.New(db).ListBuiltIns())+1, "draft-only themes stay out of the published catalog")
 	publishedSummary := catalog.Items[len(catalog.Items)-1]
 	require.Equal(t, themeID, publishedSummary.Reference.ID)
 	require.Zero(t, publishedSummary.DraftRevision)
@@ -179,7 +179,7 @@ func TestThemeHTTPLifecyclePreservesAdvancedManifestAndServesOpaqueAssets(t *tes
 
 	guardedAssetDelete := themeRequest(t, e, http.MethodDelete, "/api/v1/theme-assets/"+decoration.ID+"?organization_id=org-1&confirm=true", nil)
 	require.Equal(t, http.StatusConflict, guardedAssetDelete.Code, guardedAssetDelete.Body.String())
-	updatedManifest := themes.BuiltIns()["dither-orange"]
+	updatedManifest := builtInTheme(t, "dither-orange")
 	updatedManifest.Description = "Published update"
 	updatedResponse := themeRequest(t, e, http.MethodPut, "/api/v1/themes/"+url.PathEscape(themeID)+"/draft", map[string]any{
 		"organization_id": "org-1", "expected_revision": 1, "name": "Launch kit", "manifest": updatedManifest,
@@ -409,6 +409,14 @@ func newThemeTestServer(t *testing.T) (*echo.Echo, *bun.DB, huma.API) {
 	storage := mediastore.NewLocalStorage(t.TempDir(), "/theme-assets")
 	NewThemeHandler(db, themeTestAuthenticator{}, storage).RegisterRoutes(api)
 	return e, db, api
+}
+
+func builtInTheme(t *testing.T, id string) themes.BuiltInFamily {
+	t.Helper()
+	families := themes.New(nil).ListBuiltIns()
+	index := slices.IndexFunc(families, func(family themes.BuiltInFamily) bool { return family.ID == id })
+	require.NotEqual(t, -1, index, "built-in theme %s", id)
+	return families[index]
 }
 
 func uploadThemeAsset(t *testing.T, e *echo.Echo, body map[string]any) themes.ThemeAssetRecord {

@@ -203,6 +203,8 @@ func composeBuiltIn(revision string, style builtInStyle, color builtInColor, ton
 	}, nil
 }
 
+// builtIn returns a fresh copy so callers cannot mutate the code-owned
+// manifests used by later resolutions.
 func builtIn(id string) (BuiltInFamily, bool) {
 	encoded, ok := builtInCatalog().families[id]
 	if !ok {
@@ -213,18 +215,6 @@ func builtIn(id string) (BuiltInFamily, bool) {
 		panic(fmt.Sprintf("decode validated built-in theme %q: %v", id, err))
 	}
 	return family, true
-}
-
-// BuiltIns returns fresh copies so callers cannot mutate the code-owned
-// manifests used by later resolutions.
-func BuiltIns() map[string]BuiltInFamily {
-	order := builtInCatalog().order
-	result := make(map[string]BuiltInFamily, len(order))
-	for _, id := range order {
-		family, _ := builtIn(id)
-		result[id] = family
-	}
-	return result
 }
 
 // DefaultScheme returns the default theme's manifest for scheme.

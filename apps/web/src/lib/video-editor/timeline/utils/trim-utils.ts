@@ -273,7 +273,11 @@ export function calculateTrimSourceUpdate(
 			timelineFps,
 			effectiveSourceFps
 		);
-		return { sourceStart: sourceStart + sourceFramesDelta };
+		// Keep at least 1 source frame and clamp to media bounds.
+		const maxSourceStart = (sourceEnd ?? sourceDuration ?? Infinity) - 1;
+		return {
+			sourceStart: Math.max(0, Math.min(maxSourceStart, sourceStart + sourceFramesDelta))
+		};
 	}
 
 	// Trimming end: update sourceEnd. For clips with explicit sourceEnd, update

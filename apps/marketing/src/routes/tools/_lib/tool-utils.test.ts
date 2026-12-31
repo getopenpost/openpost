@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
 	counterPlatforms,
@@ -7,6 +8,7 @@ import {
 import { toolArticles } from '../_articles';
 import {
 	COUNTER_PLATFORMS,
+	THREAD_PLATFORMS,
 	buildPostingPlan,
 	describeLookupFailure,
 	formatLinkedInText,
@@ -151,5 +153,90 @@ describe('public text tools', () => {
 				expect(guideText.some((text: string) => text.includes('does not publish to'))).toBe(false);
 			}
 		}
+	});
+});
+
+describe('thread splitter', () => {
+	// The same cases on every run. OPENPOST_PBT_SEED=<n> explores others.
+	const settings = {
+		seed: Number(process.env.OPENPOST_PBT_SEED) || 0x5eed1234,
+		numRuns: 100
+	};
+	const word = fc.oneof(
+		fc.stringMatching(/^[a-z]{1,9}[.,!?]?$/),
+		fc.integer({ min: 1, max: 90 }).map((length) => 'a'.repeat(length)),
+		fc.constantFrom('日本語', 'مرحبا', 'שלום', 'e\u0301te\u0301', 'Node.js', 'openpo.st', '1/2'),
+		fc.constantFrom('🚀', '👩‍👩‍👧‍👦', '🇵🇹', '❤️', 'क्षक्ष', '\u200d'),
+		fc.constantFrom('https://a.co', '@alice@mas.to', `https://example.com/${'b'.repeat(30)}?q=1`),
+		fc
+			.tuple(
+				fc.stringMatching(/^[a-z]{1,40}$/),
+				fc.constantFrom('https://a.co', '@bob@example.social')
+			)
+			.map((glued) => glued.join('('))
+	);
+	const text = fc
+		.array(fc.tuple(word, fc.constantFrom(' ', '  ', '\n', '\n\n', '\r\n', '\t')), {
+			minLength: 1,
+			maxLength: 14
+		})
+		.map((pairs) => pairs.flat().join(''));
+	const platform = fc.constantFrom(...THREAD_PLATFORMS.map((item) => item.key));
+	const suffix = (index: number, total: number, numbering: boolean) =>
+		numbering ? `\n\n${index}/${total}` : '';
+	const characters = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+	const words = (value: string) => value.normalize('NFC').split(/\s+/u).filter(Boolean);
+
+	it('fits, numbers and keeps every word for any text, platform and limit', async () => {
+		await fc.assert(
+			fc.property(
+				text,
+				platform,
+				fc.integer({ min: 6, max: 90 }),
+				fc.boolean(),
+				(value, key, limit, numbering) => {
+					const parts = splitSmartThread(value, key, limit, numbering);
+					const room =
+						limit - platformTextCount(suffix(parts.length, parts.length, numbering), key);
+					const heaviest = Math.max(
+						...Array.from(characters.segment(value.normalize('NFC')), ({ segment }) =>
+							platformTextCount(segment, key)
+						)
+					);
+
+					parts.forEach((part, index) => {
+						expect(part.text).toBe(part.content + suffix(index + 1, parts.length, numbering));
+						expect(part.count).toBe(platformTextCount(part.text, key));
+						expect(part.content.trim()).not.toBe('');
+						// A limit too small for one character and its number cannot be met.
+						if (heaviest <= room) expect(part.count).toBeLessThanOrEqual(limit);
+					});
+
+					const written = parts.flatMap((part) => words(part.content));
+					expect(written.join('')).toBe(words(value).join(''));
+					for (const kept of words(value)) {
+						if (platformTextCount(kept, key) <= room) expect(written).toContain(kept);
+					}
+				}
+			),
+			settings
+		);
+	});
+
+	it('counts the part number inside a limit as small as 20', () => {
+		const parts = splitSmartThread('a'.repeat(60), 'x', 20, true);
+		expect(Math.max(...parts.map((part) => part.count))).toBeLessThanOrEqual(20);
+	});
+
+	it.each(['x', 'mastodon'] as const)('moves a link inside a long %s word whole', (key) => {
+		const link = `https://example.com/${'b'.repeat(40)}`;
+		const parts = splitSmartThread(`${'a'.repeat(490)}(${link}`, key, 500, false);
+		expect(parts.at(-1)!.content).toBe(link);
+		expect(parts.every((part) => part.count <= 500)).toBe(true);
+	});
+
+	it('keeps the space after a word too long for one part', () => {
+		const parts = splitSmartThread(`${'a'.repeat(30)} next`, 'bluesky', 25, false);
+		expect(parts.map((part) => part.content)).toEqual(['a'.repeat(25), 'aaaaa next']);
 	});
 });

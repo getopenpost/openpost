@@ -7159,6 +7159,7 @@
 		multiple={composerMediaLimit > 1}
 		purpose={isThread ? 'thread_segment' : 'post_media'}
 		loadMemeEditor={() => import('./meme-generator.svelte')}
+		loadGeneratePanel={() => import('./media-generation/generate-panel.svelte')}
 		compactNavigation
 		autoConfirmUploads
 		initialMode={mediaPickerInitialMode}

@@ -8,12 +8,13 @@
 	import { Button } from '@openpost/ui/components/button';
 	import * as Tabs from '@openpost/ui/components/tabs';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { mediaGenerationConnectionQuery } from '#lib/query/media-generation.ts';
 	import type { MediaUploadResult } from '#lib/media-upload-client.ts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { VideoConstraint } from '#lib/video/types.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	type SourceMode = 'device' | 'camera' | 'stock';
+	type SourceMode = 'device' | 'camera' | 'stock' | 'generate';
 
 	let {
 		open = $bindable(false),
@@ -71,6 +72,13 @@
 			(stockProviders.isError || (stockProviders.data?.providers?.length ?? 0) > 0)
 	);
 
+	const generation = createQuery(() => ({
+		...mediaGenerationConnectionQuery(workspaceId),
+		enabled: open && Boolean(workspaceId)
+	}));
+	// Admins see the tab before there is a key, because they can add one there.
+	const canGenerate = $derived(Boolean(generation.data?.configured || generation.data?.can_manage));
+
 	function initialize(): void {
 		untrack(() => {
 			source =
@@ -115,7 +123,10 @@
 <Dialog.Root bind:open={() => open, requestOpen}>
 	<Dialog.Content
 		mobileLayout="fullscreen"
-		class="flex flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+		class={[
+			'flex flex-col gap-0 overflow-hidden p-0',
+			source === 'generate' ? 'sm:max-w-4xl' : 'sm:max-w-2xl'
+		]}
 	>
 		<div class="contents" {@attach initialize}></div>
 		<Dialog.Header class="shrink-0 border-b px-5 py-4 pe-14">
@@ -143,6 +154,12 @@
 						<Tabs.Trigger value="stock">
 							<ThemeIcon role="image" />
 							{m.stock_media()}
+						</Tabs.Trigger>
+					{/if}
+					{#if canGenerate}
+						<Tabs.Trigger value="generate">
+							<ThemeIcon role="sparkles" />
+							{m.common_generate()}
 						</Tabs.Trigger>
 					{/if}
 				</Tabs.List>
@@ -181,27 +198,14 @@
 		{/if}
 
 		<div class="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
-			{#key source}
-				{#await import('#lib/components/media-acquisition-panel.svelte')}
+			{#if source === 'generate'}
+				{#await import('#lib/components/media-generation/generate-panel.svelte')}
 					<div role="status">
 						<span class="sr-only">{m.common_loading()}</span>
 						<Skeleton class="min-h-57 rounded-2xl" />
 					</div>
-				{:then module}
-					<module.default
-						bind:this={panel}
-						mode={source}
-						{workspaceId}
-						{accept}
-						{maxFiles}
-						{retentionClass}
-						{tagId}
-						{videoConstraints}
-						{initialFiles}
-						{onInitialFilesConsumed}
-						{onDeviceFiles}
-						onUploaded={completeUpload}
-					/>
+				{:then { default: GeneratePanel }}
+					<GeneratePanel {workspaceId} {accept} />
 				{:catch}
 					<InlineNotice tone="error" message={m.media_picker_load_failed()}>
 						{#snippet actions()}
@@ -211,7 +215,39 @@
 						{/snippet}
 					</InlineNotice>
 				{/await}
-			{/key}
+			{:else}
+				{#key source}
+					{#await import('#lib/components/media-acquisition-panel.svelte')}
+						<div role="status">
+							<span class="sr-only">{m.common_loading()}</span>
+							<Skeleton class="min-h-57 rounded-2xl" />
+						</div>
+					{:then module}
+						<module.default
+							bind:this={panel}
+							mode={source}
+							{workspaceId}
+							{accept}
+							{maxFiles}
+							{retentionClass}
+							{tagId}
+							{videoConstraints}
+							{initialFiles}
+							{onInitialFilesConsumed}
+							{onDeviceFiles}
+							onUploaded={completeUpload}
+						/>
+					{:catch}
+						<InlineNotice tone="error" message={m.media_picker_load_failed()}>
+							{#snippet actions()}
+								<Button variant="outline" onclick={() => window.location.reload()}
+									>{m.common_refresh()}</Button
+								>
+							{/snippet}
+						</InlineNotice>
+					{/await}
+				{/key}
+			{/if}
 		</div>
 	</Dialog.Content>
 </Dialog.Root>

@@ -26,6 +26,17 @@ export interface ChatPlace {
 	page?: string;
 }
 
+/** Where a generated file goes. The names are those the model uses. */
+export interface ChatDestination {
+	/** The sequence that was open, which has its own frames. */
+	sequence?: string;
+	after_item?: string;
+	frame?: number;
+	page_id?: string;
+	layer_id?: string;
+	background?: boolean;
+}
+
 /** A change the person can take back. */
 export interface ChatEdit {
 	requestID: string;
@@ -44,10 +55,16 @@ export interface ChatStep {
 	/** Small pictures as data URLs. */
 	before?: string;
 	after?: string;
+	/** A generation this step waits for, and where its result goes. */
+	making?: { run: string; destination: ChatDestination };
+	/** Why it failed, when there is more to say than that it did. */
+	problem?: string;
 }
 
 export interface ChatQuestion {
 	text: string;
+	/** What exactly is being agreed to. */
+	detail?: string;
 	choices: string[];
 }
 
@@ -106,6 +123,12 @@ export interface ChatEditor {
 	/** Where these edits are now. `gone` means the editor cannot tell any more. */
 	standing: (edits: readonly ChatEdit[]) => Promise<'applied' | 'undone' | 'gone'>;
 	attach: (file: File) => Promise<{ id: string; name: string }>;
+	/** Finds a file the model named and returns its Media ID, saving it to Media when needed. */
+	source: (reference: string, limit: { maxSeconds?: number }) => Promise<string>;
+	/** Settles where a result will go, while the project still looks as the person described it. */
+	destination: (wanted: ChatDestination) => ChatDestination;
+	/** Brings a finished file into the project and returns the edit that shows it. */
+	add: (mediaIDs: readonly string[], destination: ChatDestination) => Promise<ChatCall>;
 }
 
 /** `match` keeps to the project, `auto` lets the assistant choose, anything else is a saved style. */

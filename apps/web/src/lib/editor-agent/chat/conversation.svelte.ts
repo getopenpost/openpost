@@ -4,10 +4,12 @@
  * its operations run here, in the tab that shows them, and their results go
  * back with the next question.
  */
+import { OpenPostQueryError } from '@openpost/query-catalog';
 import { m } from '#lib/paraglide/messages.js';
 import { isAbortError } from '#lib/errors.ts';
 import { EditorAgentOperationError } from '../browser-relay';
 import { readPicture, samePicture, thumbnail } from './pictures';
+import { readWantedGeneration, type ChatGenerator } from './generation';
 import { ChatError, type ChatAnswer } from './stream';
 import type {
 	ChatAttachment,
@@ -27,6 +29,7 @@ const MAX_ANSWERS = 12;
 const REMEMBERED_TURNS = 10;
 const JOB_WAIT_MS = 35_000;
 const JOB_CHECK_MS = 700;
+const GENERATION_CHECK_MS = 4_000;
 
 const EDITS = new Set(['video_edit', 'image_edit', 'library_apply']);
 const READS = new Set([
@@ -64,6 +67,8 @@ export interface ConversationOptions {
 		onText: (text: string) => void,
 		signal: AbortSignal
 	) => Promise<ChatAnswer>;
+	/** Makes new media. Without it the model has no tool for that. */
+	generator?: ChatGenerator;
 	/** Earlier turns of this project. */
 	turns?: ChatTurn[];
 	onChange?: (turns: ChatTurn[]) => void;
@@ -98,6 +103,11 @@ function lossText(loss: ChatLoss): string {
 	});
 }
 
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- The model wrote it.
+function stepLabel(summary: unknown): string {
+	return typeof summary === 'string' && summary.trim() ? summary.trim() : m.editor_chat_step_edit();
+}
+
 export class EditorConversation {
 	turns = $state<ChatTurn[]>([]);
 	question = $state<PendingQuestion | null>(null);
@@ -107,9 +117,12 @@ export class EditorConversation {
 
 	#options: ConversationOptions;
 	#stop: AbortController | null = null;
+	/** Ends when the project closes. Generations go on without it and stay in Media. */
+	#open = new AbortController();
 	/** The current request in full, kept to try again after a lost connection. */
 	#wire: WireMessage[] = [];
 	#context = '';
+	#adding = false;
 
 	constructor(options: ConversationOptions) {
 		this.#options = options;
@@ -117,6 +130,9 @@ export class EditorConversation {
 		this.turns = (options.turns ?? []).map((turn) =>
 			turn.state === 'working' ? { ...turn, state: 'stopped' } : turn
 		);
+		for (const turn of this.turns)
+			for (const step of turn.steps)
+				if (step.making && step.state === 'running') void this.#follow(turn, step);
 	}
 
 	get lastRequest(): string {
@@ -185,6 +201,12 @@ export class EditorConversation {
 		this.#stop?.abort();
 	}
 
+	/** The project closes: ends the request and leaves what is being made to Media. */
+	close(): void {
+		this.stop();
+		this.#open.abort();
+	}
+
 	clear(): void {
 		this.stop();
 		this.#stop = null;
@@ -218,8 +240,14 @@ export class EditorConversation {
 	#history(): WireMessage[] {
 		return this.turns.slice(-REMEMBERED_TURNS).flatMap((turn): WireMessage[] => {
 			const done = turn.steps.filter((step) => step.state === 'done').map((step) => step.label);
+			const making = turn.steps.filter((step) => step.making && step.state !== 'done');
 			const notes = [
 				turn.reply,
+				...making.map((step) =>
+					step.state === 'running'
+						? `[Still being made: ${step.label}]`
+						: `[Not made: ${step.label}. ${step.problem ?? ''}]`
+				),
 				done.length
 					? `[Done: ${done.join('; ')}${turn.undone ? '. This was undone afterwards' : ''}]`
 					: '',
@@ -250,7 +278,8 @@ export class EditorConversation {
 				turn.problem = error instanceof ChatError ? error.problem : 'failed';
 			}
 		} finally {
-			for (const step of turn.steps) if (step.state === 'running') step.state = 'failed';
+			for (const step of turn.steps)
+				if (step.state === 'running' && !step.making) step.state = 'failed';
 			if (this.#stop === stop) {
 				this.#stop = null;
 				this.question = null;
@@ -344,6 +373,8 @@ export class EditorConversation {
 				);
 			}
 			if (EDITS.has(call.operation)) return await this.#edit(turn, call, signal, reply);
+			if (call.operation === 'estimate_generation' || call.operation === 'generate_media')
+				return reply(JSON.stringify(await this.#generate(turn, call, signal)));
 			this.thinking = true;
 			// The chat models read pictures and text, so sound stays as its measured facts.
 			const {
@@ -406,21 +437,104 @@ export class EditorConversation {
 		});
 	}
 
+	/** Prices a generation and, once the person agrees, starts it. It goes on after the request. */
+	async #generate(
+		turn: ChatTurn,
+		call: ChatCall,
+		signal: AbortSignal
+	): Promise<Record<string, unknown>> {
+		const { editor, generator } = this.#options;
+		if (!generator) throw new Error('This editor cannot generate media');
+		const { summary, ...args } = call.arguments;
+		const priced = await generator.price(args, editor, signal);
+		signal.throwIfAborted();
+		if (call.operation === 'estimate_generation')
+			return { cost_usd: priced.costMicrousd / 1_000_000 };
+		const destination = editor.destination(readWantedGeneration(args).place);
+		const yes = m.common_generate();
+		const said = await this.#question(
+			{
+				text: priced.question,
+				detail: priced.detail,
+				choices: [yes, m.editor_chat_generate_no()]
+			},
+			signal
+		);
+		signal.throwIfAborted();
+		if (said !== yes)
+			return { status: 'not_started', person_answered: said, note: 'Nothing was made or paid.' };
+		this.thinking = true;
+		const run = await generator.start(priced, crypto.randomUUID());
+		turn.steps.push({
+			id: call.id,
+			label: stepLabel(summary),
+			state: 'running',
+			making: { run, destination }
+		});
+		void this.#follow(turn, turn.steps.at(-1)!);
+		this.#save();
+		return {
+			status: 'being_made',
+			note: 'It takes seconds for a picture and minutes for a video, and adds itself to the project when ready.'
+		};
+	}
+
+	/** Waits for a generation, then adds it as one edit of the request that asked for it. */
+	async #follow(turn: ChatTurn, step: ChatStep): Promise<void> {
+		const { generator, editor } = this.#options;
+		const { signal } = this.#open;
+		const making = step.making;
+		if (!generator || !making) return;
+		// A cleared conversation no longer changes the project.
+		const wanted = () => !signal.aborted && this.turns.some((entry) => entry.id === turn.id);
+		const fail = (problem: string) => {
+			step.state = 'failed';
+			step.problem = problem;
+			this.#save();
+		};
+		let run: Awaited<ReturnType<ChatGenerator['ended']>> = null;
+		while (!run) {
+			await pause(GENERATION_CHECK_MS, signal);
+			if (!wanted()) return;
+			try {
+				run = await generator.ended(making.run, signal);
+			} catch (error) {
+				// Signed out or gone is final. Anything else may pass.
+				if (!(error instanceof OpenPostQueryError) || (error.status ?? 500) >= 500) continue;
+				return fail(m.editor_chat_generation_lost());
+			}
+		}
+		if (!run.result_media_ids.length) return fail(run.error_message);
+		// Two edits at once would each read a project the other is changing.
+		while (this.busy || this.#adding) {
+			await pause(JOB_CHECK_MS, signal);
+			if (!wanted()) return;
+		}
+		this.#adding = true;
+		try {
+			const call = await editor.add(run.result_media_ids, making.destination);
+			if (!wanted()) return;
+			await this.#edit(turn, call, signal, () => ({ role: 'tool', content: '' }), step);
+			turn.undone = undefined;
+			this.#save();
+		} catch {
+			if (wanted()) fail(m.editor_chat_generation_not_added());
+		} finally {
+			this.#adding = false;
+		}
+	}
+
 	async #edit(
 		turn: ChatTurn,
 		call: ChatCall,
 		signal: AbortSignal,
-		reply: (content: string, images?: string[]) => WireMessage
+		reply: (content: string, images?: string[]) => WireMessage,
+		waiting?: ChatStep
 	): Promise<WireMessage> {
 		const { editor } = this.#options;
 		const { summary, ...args } = call.arguments;
-		turn.steps.push({
-			id: call.id,
-			label:
-				typeof summary === 'string' && summary.trim() ? summary.trim() : m.editor_chat_step_edit(),
-			state: 'running'
-		});
-		const step = turn.steps.at(-1)!;
+		if (!waiting) turn.steps.push({ id: call.id, label: stepLabel(summary), state: 'running' });
+		const step = waiting ?? turn.steps.at(-1)!;
 		this.thinking = false;
 		// The id tells the edit apart in the editor's history.
 		let request: ChatCall = { ...call, id: crypto.randomUUID(), arguments: args };

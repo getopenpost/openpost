@@ -1,6 +1,7 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type -- Operation arguments and results are the open JSON records of the MCP contract. */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EditorConversation, type ChatRequest } from './conversation.svelte.ts';
+import type { ChatGenerator } from './generation';
 import { ChatError, readChatAnswer, type ChatAnswer } from './stream';
 import type { ChatCall, ChatEditor, ChatLoss, ChatTurn } from './types';
 
@@ -64,7 +65,10 @@ function wordEditor(words: string[] = ['old title']) {
 			history.some((entry) => edits.some((edit) => edit.requestID === entry.id))
 				? 'applied'
 				: 'undone',
-		attach: async (file) => ({ id: 'media-1', name: file.name })
+		attach: async (file) => ({ id: 'media-1', name: file.name }),
+		source: async (reference) => reference,
+		destination: (wanted) => ({ frame: 12, ...wanted }),
+		add: async (mediaIDs) => call('added', 'video_edit', { words: [...state.words, ...mediaIDs] })
 	};
 	return { editor, state, human: (next: string[]) => change('human', next) };
 }
@@ -428,5 +432,145 @@ describe('the answer stream', () => {
 		await expect(readChatAnswer(stream(lines(...events)), () => {})).rejects.toMatchObject({
 			problem
 		});
+	});
+});
+
+/** A provider that answers when the test says so. */
+function maker(ended: ChatGenerator['ended']) {
+	const generator: ChatGenerator = {
+		price: vi.fn(async () => ({
+			request: { workspace_id: 'ws', model: 'sample', mode: 'write', prompt: 'Rain' },
+			costMicrousd: 150_000,
+			question: 'Generate with Sample for about $0.15?',
+			detail: 'Rain'
+		})),
+		start: vi.fn(async () => 'run-1'),
+		ended: vi.fn(ended)
+	};
+	return generator;
+}
+
+const finished = (result_media_ids: string[], error_message = '') => ({
+	id: 'run-1',
+	workspace_id: 'ws',
+	model: 'sample',
+	model_name: 'Sample',
+	mode: 'write',
+	type: 'video',
+	prompt: 'Rain',
+	inputs: {},
+	options: {},
+	state: result_media_ids.length ? ('completed' as const) : ('failed' as const),
+	error_message,
+	result_media_ids,
+	cost_microusd: null,
+	created_at: '',
+	updated_at: ''
+});
+
+const make = (id = 'make') =>
+	call(id, 'generate_media', { summary: 'Rain on glass', model: 'sample', mode: 'write' });
+
+describe('new media in a conversation', () => {
+	beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+	afterEach(() => void vi.useRealTimers());
+
+	it('starts nothing until the person agrees to the price', async () => {
+		const { editor, state } = wordEditor();
+		const generator = maker(async () => finished(['clip']));
+		const { ask, sent } = recorded([answer('', [make()]), answer('All right.')]);
+		const chat = new EditorConversation({ editor, ask, generator });
+		const done = chat.send('Add some rain');
+		await vi.waitFor(() => expect(chat.question?.text).toContain('$0.15'));
+		expect(generator.start).not.toHaveBeenCalled();
+		// Words are not a yes: they go back to the model, which prices again.
+		await chat.send('yes, but longer');
+		await done;
+		expect(generator.start).not.toHaveBeenCalled();
+		expect(sent[1]?.messages.at(-1)?.content).toContain('yes, but longer');
+		expect(state.words).toEqual(['old title']);
+	});
+
+	it('goes on after the request, then adds the result as an edit to undo', async () => {
+		const { editor, state } = wordEditor();
+		const waits = [null, null, finished(['clip'])];
+		const generator = maker(async () => waits.shift() ?? null);
+		const { ask, sent } = recorded([
+			answer('', [make()]),
+			answer('It is being made.'),
+			answer('Yes.')
+		]);
+		const saved: ChatTurn[][] = [];
+		const chat = new EditorConversation({
+			editor,
+			ask,
+			generator,
+			onChange: (turns) => saved.push(turns)
+		});
+		const done = chat.send('Add some rain');
+		await vi.waitFor(() => expect(chat.question).not.toBeNull());
+		chat.question!.answer(chat.question!.choices[0]!);
+		await done;
+		expect(chat.turns[0]).toMatchObject({ state: 'done', reply: 'It is being made.' });
+		expect(chat.turns[0]?.steps[0]).toMatchObject({ label: 'Rain on glass', state: 'running' });
+		await chat.send('Is it there yet?');
+		expect(JSON.stringify(sent.at(-1)?.messages)).toContain('Still being made: Rain on glass');
+
+		await vi.advanceTimersByTimeAsync(13_000);
+		expect(state.words).toEqual(['old title', 'clip']);
+		expect(chat.turns[0]?.steps[0]).toMatchObject({ state: 'done' });
+		expect(saved.at(-1)?.[0]?.edits).toHaveLength(1);
+		expect(await chat.undo(chat.turns[0]!)).toBe('undone');
+		expect(state.words).toEqual(['old title']);
+		expect(generator.start).toHaveBeenCalledTimes(1);
+	});
+
+	it('finds a generation again after a reload and says why one failed', async () => {
+		const { editor, state } = wordEditor();
+		const kept: ChatTurn = {
+			id: 'turn',
+			request: 'Add some rain',
+			files: [],
+			reply: 'It is being made.',
+			steps: [
+				{
+					id: 'make',
+					label: 'Rain on glass',
+					state: 'running',
+					making: { run: 'run-1', destination: { frame: 12 } }
+				}
+			],
+			edits: [],
+			state: 'done'
+		};
+		const generator = maker(async () => finished([], 'The model could not make this.'));
+		const chat = new EditorConversation({
+			editor,
+			ask: recorded([]).ask,
+			generator,
+			turns: [kept]
+		});
+		await vi.advanceTimersByTimeAsync(4_000);
+		expect(chat.turns[0]?.steps[0]).toMatchObject({
+			state: 'failed',
+			problem: 'The model could not make this.'
+		});
+		expect(state.words).toEqual(['old title']);
+	});
+
+	it('leaves the result in Media when the conversation is cleared or the project closes', async () => {
+		for (const leave of ['clear', 'close'] as const) {
+			const { editor, state } = wordEditor();
+			const generator = maker(async () => finished(['clip']));
+			const { ask } = recorded([answer('', [make()]), answer('It is being made.')]);
+			const chat = new EditorConversation({ editor, ask, generator });
+			const done = chat.send('Add some rain');
+			await vi.waitFor(() => expect(chat.question).not.toBeNull());
+			chat.question!.answer(chat.question!.choices[0]!);
+			await done;
+			chat[leave]();
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(state.words).toEqual(['old title']);
+		}
 	});
 });

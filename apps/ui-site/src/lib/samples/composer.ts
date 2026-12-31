@@ -159,5 +159,6 @@ export const composerSamples: Samples = {
 		post: { ai_evaluated: false, findings: [], fingerprint: 'sample' }
 	},
 	'/workspaces/{workspace_id}/mentions': { get: [] },
-	'/image-generations/config': { get: { available: false, default_model: '', models: [] } }
+	'/image-generations/config': { get: { available: false, default_model: '', models: [] } },
+	'/media-generation/connection': { get: { configured: false, can_manage: false } }
 };

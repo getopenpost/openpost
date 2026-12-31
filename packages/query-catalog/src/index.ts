@@ -23,6 +23,7 @@ export * from "./people";
 export * from "./invitations";
 export * from "./keys";
 export * from "./media";
+export * from "./media-generation";
 export * from "./notifications";
 export * from "./options";
 export * from "./organizations";

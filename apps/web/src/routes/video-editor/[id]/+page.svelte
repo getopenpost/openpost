@@ -204,6 +204,8 @@
 		const storage = cloudStorage ? 'cloud' : 'local';
 		return createVideoChatEditor({
 			projectID: agentProjectID,
+			workspaceID: workspaceID ?? '',
+			importMedia: (id) => shell.imports.importWorkspaceMedia(id, { workspaceId: workspaceID }),
 			handle: (request) => handleAgentRequest(request, workspaceID, storage),
 			importFiles: (files) => shell.imports.importFiles(files)
 		});

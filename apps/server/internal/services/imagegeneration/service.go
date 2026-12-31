@@ -25,13 +25,17 @@ type DirectImages interface {
 	GenerateImage(context.Context, ai.ImageRequest) (ai.ImageResponse, error)
 }
 
+// WorkspaceImages opens the models behind a Workspace key.
+type WorkspaceImages func(ctx context.Context, workspaceID string) (ai.ImageProvider, error)
+
 type Service struct {
-	direct   DirectImages
-	db       *bun.DB
-	provider ai.ImageProvider
-	storage  mediastore.BlobStorage
-	importer MediaImporter
-	notifier AIWorkNotifier
+	direct          DirectImages
+	workspaceImages WorkspaceImages
+	db              *bun.DB
+	provider        ai.ImageProvider
+	storage         mediastore.BlobStorage
+	importer        MediaImporter
+	notifier        AIWorkNotifier
 }
 
 // AIWorkNotifier tells the requester about an image that outlasted their wait,
@@ -47,6 +51,10 @@ func New(db *bun.DB, provider ai.ImageProvider, storage mediastore.BlobStorage, 
 // SetOpenAI routes new requests directly to OpenAI. Existing requests keep
 // their original provider, including fal results still awaiting reconciliation.
 func (s *Service) SetOpenAI(direct DirectImages) { s.direct = direct }
+
+// SetWorkspaceImages adds the models a Workspace key opens. They need no
+// server-wide provider.
+func (s *Service) SetWorkspaceImages(open WorkspaceImages) { s.workspaceImages = open }
 
 // SetNotifier connects the notice a requester gets when a slow image ends.
 func (s *Service) SetNotifier(notifier AIWorkNotifier) { s.notifier = notifier }
@@ -66,6 +74,13 @@ func (s *Service) Available() bool {
 	return s != nil && (s.provider != nil || s.direct != nil) && s.storage != nil && s.importer != nil
 }
 
+func (s *Service) offers(request ImageGenerationRequest) bool {
+	if request.Provider == "" {
+		return s.Available()
+	}
+	return s != nil && s.workspaceImages != nil && s.storage != nil && s.importer != nil
+}
+
 func authorize(ctx context.Context, db bun.IDB, actor workspaceaccess.ActorFacts, workspaceID string, level workspaceaccess.Level) (workspaceaccess.StoredAuthority, error) {
 	decision, err := workspaceaccess.NewAuthorizer(db).Authorize(ctx, workspaceID, actor, level)
 	if err != nil {
@@ -78,7 +93,7 @@ func authorize(ctx context.Context, db bun.IDB, actor workspaceaccess.ActorFacts
 }
 
 func (s *Service) Create(ctx context.Context, actor workspaceaccess.ActorFacts, key string, request ImageGenerationRequest) (ImageGenerationRun, error) {
-	if !s.Available() {
+	if !s.offers(request) {
 		return ImageGenerationRun{}, ErrUnavailable
 	}
 	request.Prompt = strings.TrimSpace(request.Prompt)
@@ -119,10 +134,7 @@ func (s *Service) Create(ctx context.Context, actor workspaceaccess.ActorFacts, 
 			return err
 		}
 		now := time.Now().UTC()
-		endpoint := ai.ImageEndpoint(request.Model, request.Operation != "generate")
-		if s.direct != nil {
-			endpoint = ai.OpenAIImageEndpoint(request.Operation != "generate")
-		}
+		endpoint := s.endpoint(request)
 		stored = record{ID: uuid.NewString(), WorkspaceID: request.WorkspaceID, UserID: actor.UserID, ProjectID: request.ProjectID, IdempotencyKey: key, Fingerprint: fingerprint, RequestJSON: string(encoded), AuthorityJSON: string(proof), SourceMediaID: request.SourceMediaID, Endpoint: endpoint, State: "queued", BillingState: "pending", CreatedAt: now, UpdatedAt: now}
 		if _, err = tx.NewInsert().Model(&stored).Exec(ctx); err != nil {
 			return err
@@ -132,6 +144,19 @@ func (s *Service) Create(ctx context.Context, actor workspaceaccess.ActorFacts, 
 		return err
 	})
 	return project(stored), err
+}
+
+// endpoint pins the provider a request goes to, whatever is configured later.
+func (s *Service) endpoint(request ImageGenerationRequest) string {
+	edit := request.Operation != "generate"
+	switch {
+	case request.Provider != "":
+		return workspaceEndpoint(request)
+	case s.direct != nil:
+		return ai.OpenAIImageEndpoint(edit)
+	default:
+		return ai.ImageEndpoint(request.Model, edit)
+	}
 }
 
 func (s *Service) checkSource(ctx context.Context, db bun.IDB, request ImageGenerationRequest) error {
@@ -193,5 +218,5 @@ func (s *Service) List(ctx context.Context, actor workspaceaccess.ActorFacts, wo
 func project(stored record) ImageGenerationRun {
 	var request ImageGenerationRequest
 	_ = json.Unmarshal([]byte(stored.RequestJSON), &request)
-	return ImageGenerationRun{SourceMediaID: stored.SourceMediaID, ID: stored.ID, WorkspaceID: stored.WorkspaceID, ProjectID: stored.ProjectID, PageID: request.PageID, Operation: request.Operation, Prompt: request.Prompt, Model: request.Model, State: stored.State, ErrorMessage: stored.ErrorMessage, ResultMediaID: stored.ResultMediaID, TargetLayerID: request.TargetLayerID, TargetFingerprint: request.TargetFingerprint, CostMicrousd: stored.CostMicrousd, BillingState: stored.BillingState, CreatedAt: stored.CreatedAt}
+	return ImageGenerationRun{SourceMediaID: stored.SourceMediaID, ID: stored.ID, WorkspaceID: stored.WorkspaceID, ProjectID: stored.ProjectID, PageID: request.PageID, Operation: request.Operation, Prompt: request.Prompt, Model: request.Model, Provider: request.Provider, State: stored.State, ErrorMessage: stored.ErrorMessage, ResultMediaID: stored.ResultMediaID, TargetLayerID: request.TargetLayerID, TargetFingerprint: request.TargetFingerprint, CostMicrousd: stored.CostMicrousd, BillingState: stored.BillingState, CreatedAt: stored.CreatedAt}
 }

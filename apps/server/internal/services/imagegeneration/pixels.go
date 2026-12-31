@@ -50,6 +50,12 @@ func validateRequestContext(r ImageGenerationRequest) error {
 }
 
 func validateImageOptions(r ImageGenerationRequest) error {
+	if r.Provider != "" {
+		return validateWorkspaceModel(r)
+	}
+	if r.Mode != "" || len(r.Options) > 0 {
+		return ErrInvalid
+	}
 	if !slices.Contains([]string{"generate", "edit", "fill"}, r.Operation) || ai.ImageEndpoint(r.Model, r.Operation != "generate") == "" {
 		return ErrInvalid
 	}
@@ -60,11 +66,15 @@ func validateImageOptions(r ImageGenerationRequest) error {
 }
 
 func decodeBoundedImage(data []byte) (image.Image, error) {
-	if len(data) == 0 || len(data) > 32*1024*1024 {
+	return decodeImage(data, 32*1024*1024, 16_000_000)
+}
+
+func decodeImage(data []byte, maxBytes int, maxPixels int64) (image.Image, error) {
+	if len(data) == 0 || len(data) > maxBytes {
 		return nil, ErrInvalid
 	}
 	config, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || !slices.Contains([]string{"png", "jpeg", "webp"}, format) || config.Width < 1 || config.Height < 1 || int64(config.Width)*int64(config.Height) > 16_000_000 {
+	if err != nil || !slices.Contains([]string{"png", "jpeg", "webp"}, format) || config.Width < 1 || config.Height < 1 || int64(config.Width)*int64(config.Height) > maxPixels {
 		return nil, ErrInvalid
 	}
 	decoded, _, err := image.Decode(bytes.NewReader(data))
@@ -109,7 +119,7 @@ func pngBytes(img image.Image) ([]byte, error) {
 }
 
 func (s *Service) providerInput(ctx context.Context, request ImageGenerationRequest) (ai.ImageRequest, error) {
-	input := ai.ImageRequest{Endpoint: ai.ImageEndpoint(request.Model, request.Operation != "generate"), Prompt: request.Prompt, Quality: request.Quality, Size: request.Size, Background: request.Background}
+	input := ai.ImageRequest{Model: request.Model, Mode: request.Mode, Options: request.Options, Endpoint: ai.ImageEndpoint(request.Model, request.Operation != "generate"), Prompt: request.Prompt, Quality: request.Quality, Size: request.Size, Background: request.Background}
 	if request.Operation == "generate" {
 		return input, nil
 	}
@@ -153,7 +163,12 @@ func (s *Service) providerInput(ctx context.Context, request ImageGenerationRequ
 // The provider mask guides inference. Clipping the output separately is what
 // guarantees that a fill never changes pixels outside the author's selection.
 func outputPNG(data []byte, request ImageGenerationRequest) ([]byte, error) {
-	output, err := decodeBoundedImage(data)
+	maxBytes, maxPixels := 32*1024*1024, int64(16_000_000)
+	if request.Provider != "" {
+		// Workspace models also make 4K images, which pass 16 million pixels.
+		maxBytes, maxPixels = 50*1024*1024, 40_000_000
+	}
+	output, err := decodeImage(data, maxBytes, maxPixels)
 	if err != nil {
 		return nil, err
 	}

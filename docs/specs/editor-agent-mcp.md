@@ -26,6 +26,8 @@ The model gets three things beyond its tools. The parts of `editorAssistantParts
 
 Undo of one request works while its history entries are the latest ones. A request that removes more than half of the footage, or deletes pages with content, is undone at once, shown to the person, and runs again only after they agree. Conversations stay in the browser tab, scoped to the person, Workspace and project.
 
+While the Workspace has a [generation key](../development/media-generation.md), the model also gets `list_generation_models`, `estimate_generation` and `generate_media`, with one more page of instructions. `list_generation_models` runs on the server. The other two run in the tab: it saves the frame, page or file the model named to Media, prices the request, and starts nothing until the person chooses **Generate**. Any other answer goes back to the model. The generation then belongs to the step that asked for it, not to the request: the tab checks it until it ends, survives a reload, and adds the result as one agent edit once no request is running. A cleared conversation or a closed project leaves the result in Media.
+
 ## Document and history contract
 
 - Stable project, sequence, page, item and layer IDs identify targets. Display aliases never identify edits.

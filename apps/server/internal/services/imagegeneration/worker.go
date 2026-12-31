@@ -81,9 +81,17 @@ func terminal(state string) bool {
 }
 
 func (s *Service) advance(ctx context.Context, stored *record) error {
-	if stored.imageProvider() == "fal" && s.provider == nil {
+	provider, err := s.providerFor(ctx, stored)
+	if errors.Is(err, ai.ErrMediaKey) && !terminal(stored.State) {
+		return s.workspaceSubmitError(ctx, stored, err)
+	}
+	if err != nil {
 		return ErrUnavailable
 	}
+	if stored.imageProvider() != "openai" && provider == nil {
+		return ErrUnavailable
+	}
+	stored.provider = provider
 	if terminal(stored.State) {
 		return s.reconcileCost(ctx, stored)
 	}
@@ -105,14 +113,14 @@ func (s *Service) advance(ctx context.Context, stored *record) error {
 }
 
 func (s *Service) advanceFal(ctx context.Context, stored *record, request ImageGenerationRequest, authority workspaceaccess.StoredAuthority) error {
-	if stored.State == "submitting" && stored.ProviderRequestID == "" {
+	if stored.State == "submitting" && stored.ProviderRequestID == "" && !stored.usesWorkspaceKey() {
 		stored.State, stored.ErrorMessage, stored.BillingState = "unknown", "The provider may have accepted this request, but its receipt was not received. Check fal before starting another generation.", "unknown"
 		return s.end(ctx, stored)
 	}
 	if stored.ProviderRequestID == "" {
 		return s.submit(ctx, stored, request, authority)
 	}
-	status, err := s.provider.ImageStatus(ctx, stored.Endpoint, stored.ProviderRequestID)
+	status, err := stored.provider.ImageStatus(ctx, stored.Endpoint, stored.ProviderRequestID)
 	if err != nil {
 		if time.Since(stored.CreatedAt) > 24*time.Hour {
 			return s.fail(ctx, stored, "The provider result could not be recovered. The request receipt is retained for support.")
@@ -120,7 +128,10 @@ func (s *Service) advanceFal(ctx context.Context, stored *record, request ImageG
 		return ErrPending
 	}
 	if status.Failed {
-		return s.fail(ctx, stored, "fal could not create this image. Review the prompt or try another image.")
+		if status.Message != "" {
+			return s.fail(ctx, stored, status.Message)
+		}
+		return s.fail(ctx, stored, stored.providerName()+" could not create this image. Review the prompt or try another image.")
 	}
 	if status.State != "completed" {
 		stored.State = status.State
@@ -141,6 +152,7 @@ func (s *Service) submit(ctx context.Context, stored *record, request ImageGener
 		return s.fail(ctx, stored, "Workspace access no longer allows image generation.")
 	}
 	input, err := s.providerInput(ctx, request)
+	input.RequestID = stored.ID
 	if err != nil {
 		return s.fail(ctx, stored, "The source image or selection is no longer available or exceeds the image limits.")
 	}
@@ -150,6 +162,10 @@ func (s *Service) submit(ctx context.Context, stored *record, request ImageGener
 	}
 	stored.State = "submitting"
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		// The ledger holds what the instance pays. A Workspace key pays for itself.
+		if stored.usesWorkspaceKey() {
+			return saveRecord(ctx, tx, stored)
+		}
 		if err := aiusage.RecordImageDispatch(ctx, tx, aiusage.EditorIdentity{WorkspaceID: stored.WorkspaceID, UserID: stored.UserID, ProjectID: stored.ProjectID, RunID: "image:" + stored.ID}, authority.OrganizationID, stored.imageProvider(), model, operation); err != nil {
 			return err
 		}
@@ -161,10 +177,13 @@ func (s *Service) submit(ctx context.Context, stored *record, request ImageGener
 	if stored.imageProvider() == "openai" {
 		return s.submitOpenAI(ctx, stored, input, request, authority)
 	}
-	receipt, submitErr := s.provider.SubmitImage(ctx, input)
+	receipt, submitErr := stored.provider.SubmitImage(ctx, input)
 	// Persist receipts even if the worker is shutting down or the request timed out.
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
+	if submitErr != nil && stored.usesWorkspaceKey() {
+		return s.workspaceSubmitError(writeCtx, stored, submitErr)
+	}
 	if submitErr != nil {
 		if errors.Is(submitErr, ai.ErrImageRejected) {
 			return s.fail(writeCtx, stored, "fal rejected this request. Review the prompt, image and provider configuration before trying again.")
@@ -185,7 +204,7 @@ func (s *Service) importResult(ctx context.Context, stored *record, request Imag
 	if err := s.save(ctx, stored); err != nil {
 		return err
 	}
-	content, err := s.provider.ImageResult(ctx, stored.Endpoint, stored.ProviderRequestID)
+	content, err := stored.provider.ImageResult(ctx, stored.Endpoint, stored.ProviderRequestID)
 	if err != nil {
 		return s.deliveryFailure(ctx, stored)
 	}
@@ -244,7 +263,7 @@ func (s *Service) reconcileCost(ctx context.Context, stored *record) error {
 	if stored.imageProvider() == "openai" || stored.ProviderRequestID == "" || stored.BillingState != "pending" {
 		return nil
 	}
-	cost, err := s.provider.ImageCost(ctx, stored.Endpoint, stored.ProviderRequestID)
+	cost, err := stored.provider.ImageCost(ctx, stored.Endpoint, stored.ProviderRequestID)
 	if err == nil && cost != nil {
 		stored.CostMicrousd, stored.BillingState = cost, "reported"
 		return s.save(ctx, stored)
@@ -296,6 +315,9 @@ func saveOutcome(ctx context.Context, tx bun.Tx, stored *record) error {
 func (r *record) imageProvider() string {
 	if r.Endpoint == ai.OpenAIImageEndpoint(false) || r.Endpoint == ai.OpenAIImageEndpoint(true) {
 		return "openai"
+	}
+	if r.usesWorkspaceKey() {
+		return workspaceProvider
 	}
 	return "fal"
 }

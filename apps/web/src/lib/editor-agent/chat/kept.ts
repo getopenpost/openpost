@@ -25,7 +25,21 @@ const turn = z.object({
 				})
 				.optional(),
 			before: z.string().optional(),
-			after: z.string().optional()
+			after: z.string().optional(),
+			making: z
+				.object({
+					run: z.string(),
+					destination: z.object({
+						sequence: z.string().optional(),
+						after_item: z.string().optional(),
+						frame: z.number().optional(),
+						page_id: z.string().optional(),
+						layer_id: z.string().optional(),
+						background: z.boolean().optional()
+					})
+				})
+				.optional(),
+			problem: z.string().optional()
 		})
 	),
 	edits: z.array(z.object({ requestID: z.string(), before: z.string(), after: z.string() })),

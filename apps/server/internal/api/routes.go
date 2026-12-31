@@ -38,6 +38,7 @@ import (
 	"github.com/openpost/backend/internal/services/instancesettings"
 	"github.com/openpost/backend/internal/services/mastodonapps"
 	"github.com/openpost/backend/internal/services/mcpoauth"
+	"github.com/openpost/backend/internal/services/mediageneration"
 	"github.com/openpost/backend/internal/services/mediasigner"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/memegeneration"
@@ -79,6 +80,7 @@ type RouteDeps struct {
 	PublicationHandlers          *PublicationHandlers
 	AccountFeatures              *accountfeatures.Service
 	ImageGeneration              *imagegeneration.Service
+	MediaGeneration              *mediageneration.Service
 	WorkflowService              *workflows.Service
 	DB                           *bun.DB
 	Readiness                    *Readiness
@@ -352,6 +354,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	publications.build.RegisterRoutes(api)
 	handlers.NewRepurposeHandler(deps.RepurposeSuggestions, deps.Authenticator).RegisterRoutes(api)
 	handlers.NewImageGenerationHandler(deps.ImageGeneration, deps.Authenticator).RegisterRoutes(api)
+	handlers.NewMediaGenerationHandler(deps.MediaGeneration, deps.Authenticator).RegisterRoutes(api)
 	registerWorkflowRoutes(api, deps, publications)
 	discoveryHandler := handlers.NewPublicationDiscoveryHandler(deps.DB, deps.Authenticator, deps.PublicationDiscovery)
 	discoveryHandler.SetPlanningRuns(deps.PlanningRuns)
@@ -367,7 +370,9 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	handlers.NewVideoProjectHandler(deps.DB, deps.Authenticator, deps.MediaStorage).RegisterRoutes(api)
 	handlers.NewEditorAgentHandler(deps.DB, deps.Authenticator).RegisterRoutes(api)
 	handlers.NewEditorPreferencesHandler(deps.DB, deps.Authenticator).RegisterRoutes(api)
-	handlers.NewEditorAgentAssistantHandler(deps.DB, deps.Authenticator, deps.Entitlement, deps.EditorAgentGenerator, deps.EditorAgentModel, deps.Edition).RegisterRoutes(api)
+	assistantHandler := handlers.NewEditorAgentAssistantHandler(deps.DB, deps.Authenticator, deps.Entitlement, deps.EditorAgentGenerator, deps.EditorAgentModel, deps.Edition)
+	assistantHandler.SetMediaGeneration(deps.MediaGeneration)
+	assistantHandler.RegisterRoutes(api)
 	handlers.NewRepostHandler(deps.DB, deps.RepostService, deps.Authenticator).RegisterRoutes(api)
 	commentHandler := handlers.NewCommentHandler(deps.DB, deps.Authenticator, deps.Providers, deps.TokenEncryptor)
 	providerRegistrars = append(providerRegistrars, commentHandler.SetProvider)
@@ -493,6 +498,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	if deps.MCPHandler != nil {
 		deps.MCPHandler.SetTrackedLinks(deps.TrackedLinks)
 		deps.MCPHandler.SetAnalytics(deps.AnalyticsService)
+		deps.MCPHandler.SetMediaGeneration(deps.MediaGeneration)
 		deps.MCPHandler.SetPublishingHandlers(capabilityResolverHandler, destinationOptionsHandler)
 		providerRegistrars = append(providerRegistrars, deps.MCPHandler.SetProvider)
 	}

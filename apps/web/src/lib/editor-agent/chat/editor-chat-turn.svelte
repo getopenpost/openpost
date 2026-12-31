@@ -86,7 +86,11 @@
 						<span class="min-w-0 flex-1 break-words" dir="auto">
 							{step.label}
 							{#if step.state === 'failed'}
-								<span class="block text-destructive">{m.editor_chat_step_failed()}</span>
+								<span class="block text-destructive"
+									>{step.problem || m.editor_chat_step_failed()}</span
+								>
+							{:else if step.making && step.state === 'running'}
+								<span class="block" role="status">{m.editor_chat_making()}</span>
 							{/if}
 						</span>
 					</button>

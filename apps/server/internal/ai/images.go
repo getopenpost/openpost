@@ -14,11 +14,17 @@ type ImageRequest struct {
 	Model, UserID                               string
 	Endpoint, Prompt, Quality, Size, Background string
 	Source, Mask                                []byte
+	// Mode, Options and RequestID apply to providers that describe their own
+	// models. RequestID makes a repeated submission safe.
+	Mode, RequestID string
+	Options         map[string]any
 }
 
 type ImageStatus struct {
 	State  string
 	Failed bool
+	// Message is what the provider says about a failure, when it says anything.
+	Message string
 }
 
 type ImageModel struct {

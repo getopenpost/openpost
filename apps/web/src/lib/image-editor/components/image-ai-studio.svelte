@@ -8,7 +8,9 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Textarea } from '@openpost/ui/components/textarea';
 	import AppSelect from '#lib/components/app-select.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import ConnectDialog from '#lib/components/media-generation/connect-dialog.svelte';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { auth } from '#lib/stores/auth.ts';
 	import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
@@ -20,6 +22,19 @@
 		type ImageGenerationRequest,
 		type ImageGenerationRun
 	} from '#lib/query/image-generation.ts';
+	import OptionField from '#lib/components/media-generation/option-field.svelte';
+	import {
+		buildRequest,
+		imageMode,
+		keepValues,
+		modeFields,
+		usableModels,
+		type OptionValues
+	} from '#lib/media-generation/form.ts';
+	import {
+		mediaGenerationConnectionQuery,
+		mediaGenerationModelsQuery
+	} from '#lib/query/media-generation.ts';
 	import { prepareImageAIRequest, applyImageAIResult } from '../ai-images';
 	import { useImageEditor } from '../editor.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -39,10 +54,13 @@
 	} = $props();
 	const editor = useImageEditor();
 	let prompt = $state('');
-	let model = $state<ImageGenerationRequest['model']>('gpt-image-2.5-flare');
+	/** A built-in model by ID, or a model of the workspace key as `workspace:<id>`. */
+	let chosenModel = $state('gpt-image-2.5-flare');
+	let options = $state.raw<OptionValues>({});
 	let quality = $state<ImageGenerationRequest['quality']>('high');
 	let size = $state<ImageGenerationRequest['size']>('square_hd');
 	let background = $state<ImageGenerationRequest['background']>('auto');
+	let connecting = $state(false);
 	let busy = $state(false);
 	let error = $state('');
 	let notice = $state('');
@@ -70,7 +88,49 @@
 					: false
 	}));
 	const runs = $derived(history.data ?? []);
-	const models = $derived(config.data?.models ?? []);
+	const connection = createQuery(() => ({
+		...mediaGenerationConnectionQuery(editor.workspaceID),
+		enabled: open && !guestMode && Boolean(editor.workspaceID)
+	}));
+	const connected = $derived(connection.data?.configured ?? false);
+	const catalog = createQuery(() => ({
+		...mediaGenerationModelsQuery(editor.workspaceID),
+		enabled: open && connected
+	}));
+	const builtIn = $derived(config.data?.available ? (config.data.models ?? []) : []);
+	const workspaceModels = $derived.by(() => {
+		// Filling a selection needs a mask, which only the built-in models take.
+		const task = operation;
+		if (task === 'fill') return [];
+		return usableModels(catalog.data ?? [], 'image').flatMap((item) => {
+			const mode = imageMode(item, task);
+			return mode ? [{ id: `workspace:${item.id}`, model: item, mode }] : [];
+		});
+	});
+	const workspaceModel = $derived(
+		workspaceModels.find((item) => item.id === chosenModel) ??
+			(builtIn.length === 0 ? workspaceModels[0] : undefined)
+	);
+	const model = $derived(
+		workspaceModel?.id ??
+			builtIn.find((item) => item.id === chosenModel)?.id ??
+			builtIn[0]?.id ??
+			''
+	);
+	const modelOptions = $derived([
+		...builtIn.map((item) => ({ value: item.id, label: item.name })),
+		...workspaceModels.map((item) => ({
+			value: item.id,
+			label: item.model.name,
+			group: 'Studio Router'
+		}))
+	]);
+	const available = $derived(builtIn.length > 0 || connected);
+	const workspaceFields = $derived.by(() => {
+		if (!workspaceModel) return [];
+		const fields = modeFields(workspaceModel.mode);
+		return [...fields.main, ...fields.more];
+	});
 	const selected = $derived(runs.find((run) => run.id === selectedID) ?? runs[0]);
 	const seenResult = $derived(
 		open && selected && ['completed', 'failed', 'unknown'].includes(selected.state)
@@ -130,6 +190,27 @@
 			}).format(run.cost_microusd / 1_000_000);
 		return run.billing_state === 'pending' ? m.image_ai_cost_pending() : m.image_ai_cost_unknown();
 	}
+	function chooseModel(next: string) {
+		chosenModel = next;
+		const target = workspaceModels.find((item) => item.id === next);
+		if (target) options = keepValues(target.mode, options);
+	}
+	function workspaceSettings(target: (typeof workspaceModels)[number]) {
+		const request = buildRequest(
+			editor.workspaceID,
+			target.model.id,
+			target.mode,
+			prompt,
+			{},
+			options
+		);
+		return {
+			provider: 'studiorouter' as const,
+			model: request.model,
+			mode: request.mode,
+			options: request.options
+		};
+	}
 	async function submit() {
 		if (busy) return;
 		busy = true;
@@ -143,7 +224,7 @@
 				const request = await prepareImageAIRequest(editor, {
 					operation,
 					prompt,
-					model,
+					...(workspaceModel ? workspaceSettings(workspaceModel) : { model }),
 					quality,
 					size,
 					background
@@ -260,7 +341,18 @@
 										>{m.common_retry()}</Button
 									></InlineNotice
 								>
-							{:else if !config.data?.available}<InlineNotice message={m.image_ai_unconfigured()} />
+							{:else if !available}
+								{#if connection.data?.can_manage}
+									<EmptyState
+										themeIconRole="sparkles"
+										title={m.generation_connect_title()}
+										description={m.generation_connect_body()}
+										actionLabel={m.generation_key_add()}
+										onAction={() => (connecting = true)}
+										size="sm"
+										headingLevel={3}
+									/>
+								{:else}<InlineNotice message={m.image_ai_unconfigured()} />{/if}
 							{:else}
 								<form
 									class="space-y-3"
@@ -314,9 +406,9 @@
 									<details class="group">
 										<summary
 											class="cursor-pointer py-2 text-xs text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:py-3"
-											>{models.find((item) => item.id === model)?.name} · {qualityOptions.find(
-												(item) => item.value === quality
-											)?.label}</summary
+											>{modelOptions.find((item) => item.value === model)?.label}{workspaceModel
+												? ''
+												: ` · ${qualityOptions.find((item) => item.value === quality)?.label}`}</summary
 										>
 										<div class="grid gap-3 py-2">
 											<label class="grid gap-1 text-xs"
@@ -324,51 +416,61 @@
 													size="sm"
 													value={model}
 													ariaLabel={m.image_ai_model()}
-													options={models.map((item) => ({ value: item.id, label: item.name }))}
-													onValueChange={(value) => {
-														if (
-															value === 'gpt-image-2.5-flare' ||
-															value === 'gpt-image-2.5-sunburst'
-														)
-															model = value;
-													}}
+													options={modelOptions}
+													onValueChange={chooseModel}
 												/></label
 											>
-											<label class="grid gap-1 text-xs"
-												><span>{m.common_quality()}</span><AppSelect
-													size="sm"
-													value={quality}
-													ariaLabel={m.common_quality()}
-													options={qualityOptions}
-													onValueChange={(value) =>
-														(quality =
-															qualityOptions.find((item) => item.value === value)?.value ?? 'high')}
-												/></label
-											>
-											{#if operation === 'generate'}<label class="grid gap-1 text-xs"
-													><span>{m.image_ai_shape()}</span><AppSelect
+											{#if workspaceModel}
+												{#each workspaceFields as option (option.name)}
+													<OptionField
+														{option}
+														compact
+														value={options[option.name]}
+														onchange={(value) => {
+															const { [option.name]: _previous, ...rest } = options;
+															options =
+																value === undefined ? rest : { ...rest, [option.name]: value };
+														}}
+													/>
+												{/each}
+											{:else}
+												<label class="grid gap-1 text-xs"
+													><span>{m.common_quality()}</span><AppSelect
 														size="sm"
-														value={size}
-														ariaLabel={m.image_ai_shape()}
-														options={sizeOptions}
+														value={quality}
+														ariaLabel={m.common_quality()}
+														options={qualityOptions}
 														onValueChange={(value) =>
-															(size =
-																sizeOptions.find((item) => item.value === value)?.value ??
-																'square_hd')}
+															(quality =
+																qualityOptions.find((item) => item.value === value)?.value ??
+																'high')}
 													/></label
-												>{/if}
-											<label class="grid gap-1 text-xs"
-												><span>{m.common_background()}</span><AppSelect
-													size="sm"
-													value={background}
-													ariaLabel={m.common_background()}
-													options={backgroundOptions}
-													onValueChange={(value) =>
-														(background =
-															backgroundOptions.find((item) => item.value === value)?.value ??
-															'auto')}
-												/></label
-											>
+												>
+												{#if operation === 'generate'}<label class="grid gap-1 text-xs"
+														><span>{m.image_ai_shape()}</span><AppSelect
+															size="sm"
+															value={size}
+															ariaLabel={m.image_ai_shape()}
+															options={sizeOptions}
+															onValueChange={(value) =>
+																(size =
+																	sizeOptions.find((item) => item.value === value)?.value ??
+																	'square_hd')}
+														/></label
+													>{/if}
+												<label class="grid gap-1 text-xs"
+													><span>{m.common_background()}</span><AppSelect
+														size="sm"
+														value={background}
+														ariaLabel={m.common_background()}
+														options={backgroundOptions}
+														onValueChange={(value) =>
+															(background =
+																backgroundOptions.find((item) => item.value === value)?.value ??
+																'auto')}
+													/></label
+												>
+											{/if}
 										</div>
 									</details>
 									<Button
@@ -378,6 +480,7 @@
 											Boolean(pendingRequest) ||
 											generating ||
 											!targetReady ||
+											!model ||
 											!prompt.trim()}
 										>{busy
 											? m.common_preparing_image()
@@ -495,3 +598,5 @@
 		</Sheet.Portal>
 	{/if}
 </Sheet.Root>
+
+<ConnectDialog bind:open={connecting} workspaceId={editor.workspaceID} />

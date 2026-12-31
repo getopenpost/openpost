@@ -21,11 +21,31 @@ export async function imageAITargetFingerprint(
 	return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+/** A page as a PNG at full size, whatever the design exports as. */
+export async function imagePageFile(
+	document: ImageEditorDocument,
+	page: ImageEditorPage
+): Promise<File> {
+	const snapshot = cloneImageEditorDocument(document);
+	snapshot.export_defaults.format = 'png';
+	const target = snapshot.pages.find((entry) => entry.id === page.id)!;
+	const { blob } = await renderImageEditorPage(snapshot, target, 0);
+	return new File([blob], 'page.png', { type: 'image/png' });
+}
+
 export async function prepareImageAIRequest(
 	editor: ImageEditorController,
 	settings: Pick<
 		ImageGenerationRequest,
-		'operation' | 'prompt' | 'model' | 'quality' | 'size' | 'background'
+		| 'operation'
+		| 'prompt'
+		| 'model'
+		| 'provider'
+		| 'mode'
+		| 'options'
+		| 'quality'
+		| 'size'
+		| 'background'
 	>
 ): Promise<ImageGenerationRequest> {
 	const document = editor.document;

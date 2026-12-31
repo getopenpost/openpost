@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { mediaGeneration } from "./e2e-media-generation";
 
 const httpPort = Number(process.env.OPENPOST_APP_E2E_BOUNDARY_PORT ?? 18182);
 const smtpPort = Number(process.env.OPENPOST_APP_E2E_SMTP_PORT ?? 18183);
@@ -104,6 +105,8 @@ const server = Bun.serve({
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/health") return new Response("ok");
+    const generated = await mediaGeneration(request);
+    if (generated) return generated;
     if (url.pathname === "/__e2e/email-code") {
       const code = verificationCodes.get((url.searchParams.get("email") ?? "").toLowerCase());
       return code ? json({ code }) : json({ error: "not found" }, { status: 404 });

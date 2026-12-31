@@ -11,7 +11,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryClient } from '#lib/query/client.ts';
 	import { editorAssistantStatusOptions } from '#lib/query/editor-agent.ts';
+	import { auth } from '#lib/stores/auth.ts';
 	import { askServer } from './ask-server';
+	import { createChatGenerator } from './generation';
 	import { EditorConversation, type ConversationOptions } from './conversation.svelte.ts';
 	import EditorChatPreferences from './editor-chat-preferences.svelte';
 	import EditorChatTurn from './editor-chat-turn.svelte';
@@ -30,6 +32,7 @@
 		preferencesOpen = $bindable(false),
 		loadEditor,
 		ask,
+		generator,
 		conversation = $bindable(null)
 	}: {
 		workspaceID: string;
@@ -41,6 +44,7 @@
 		loadEditor: () => Promise<ChatEditor>;
 		/** Answers without a server, for tests. */
 		ask?: ConversationOptions['ask'];
+		generator?: ConversationOptions['generator'];
 		conversation?: EditorConversation | null;
 	} = $props();
 
@@ -98,6 +102,7 @@
 						sessionID: () => sessionID,
 						style: () => style
 					}),
+				generator: generator ?? createChatGenerator(workspaceID, () => $auth.user?.id ?? ''),
 				onChange: (turns) => {
 					if (active) chats.save(kind, projectID, turns);
 				},
@@ -124,7 +129,7 @@
 	});
 	onDestroy(() => {
 		active = false;
-		conversation?.stop();
+		conversation?.close();
 	});
 
 	// A request written on the start page goes out as soon as the assistant can answer.
@@ -336,6 +341,14 @@
 					<p id="{uid}-question" class="text-sm font-medium break-words" dir="auto">
 						{question.text}
 					</p>
+					{#if question.detail}
+						<p
+							class="max-h-40 overflow-y-auto text-xs break-words whitespace-pre-wrap text-muted-foreground"
+							dir="auto"
+						>
+							{question.detail}
+						</p>
+					{/if}
 					<div class="flex flex-wrap gap-1.5">
 						{#each new Set(question.choices) as choice (choice)}
 							<Button

@@ -148,6 +148,12 @@ const definitions: readonly SettingsSearchDefinition[] = [
 		label: m.engagement_triage_title,
 		words: 'inbox spam'
 	},
+	{
+		tab: 'general',
+		target: 'media-generation',
+		label: m.generation_settings_title,
+		words: 'studio router video image audio key'
+	},
 	{ tab: 'general', target: 'workspace-danger', label: m.workspace_delete_confirm },
 	{
 		tab: 'schedule',

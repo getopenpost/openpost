@@ -2,6 +2,8 @@
 
 `services/imagegeneration` owns Image Editor generation, selected-image edits and masked fills. The authenticated Huma API admits requests with a user- and Workspace-scoped idempotency key. Saved jobs perform inference. `ai.ImageProvider` owns fal I/O, and the normal Media pipeline owns generated files.
 
+A request with `provider` set uses a model of the [Workspace key](media-generation.md) through the same runs, review and undo. The rest of this page covers the built-in models.
+
 The default is GPT Image 2.5 Flare; the shared server catalogue also exposes Sunburst. Sources and masks are normalized to PNG. Source reads cross `BlobStorage`, accept only ready library images in the same Workspace, and are bounded to 32 MiB and 16 million pixels. Fill output is clipped server-side to the submitted mask, regardless of the model's changes outside it.
 
 ## Paid dispatch and recovery

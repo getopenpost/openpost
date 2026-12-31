@@ -50,6 +50,12 @@
 		localModel,
 		preferredModelBackend
 	} from '#lib/video-editor/local-ai/model-manifest.ts';
+	import GeneratePanel from '#lib/components/media-generation/generate-panel.svelte';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import {
+		placeGeneratedMedia,
+		saveCurrentFrame
+	} from '#lib/video-editor/media/generated-media.ts';
 	import LocalMusicPanel from './local-music-panel.svelte';
 	import LocalWorkProgress from './local-work-progress.svelte';
 	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
@@ -100,7 +106,8 @@
 	let error = $state('');
 	let generations = $state<Generation[]>([]);
 	const shell = getEditorShell();
-	let activeTab = $state<'voice' | 'music'>('voice');
+	let activeTab = $state<'voice' | 'music' | 'media'>('voice');
+	const workspaceId = $derived(shell.env.workspaceId ?? workspaceCtx.currentWorkspace?.id ?? '');
 	let scriptTextarea = $state<HTMLTextAreaElement | null>(null);
 	let abortController: AbortController | null = null;
 	let sourceTextItemId = $state<string | null>(null);
@@ -273,6 +280,14 @@
 		}
 	}
 
+	async function placeGenerated(mediaIds: string[]): Promise<void> {
+		const target = workspaceId;
+		const itemId = await placeGeneratedMedia(mediaIds, (id) =>
+			shell.imports.importWorkspaceMedia(id, { workspaceId: target })
+		);
+		if (itemId) shell.selectInserted(itemId);
+	}
+
 	function remove(generation: Generation): void {
 		URL.revokeObjectURL(generation.url);
 		generations = generations.filter((candidate) => candidate.id !== generation.id);
@@ -297,12 +312,16 @@
 <div class="flex h-full min-h-0 flex-col" data-testid="local-ai-panel">
 	<EditorTabs
 		value={activeTab}
-		onValueChange={(value) => (activeTab = value === 'music' ? 'music' : 'voice')}
+		onValueChange={(value) =>
+			(activeTab = value === 'music' || value === 'media' ? value : 'voice')}
 		class="shrink-0 border-b border-[var(--video-editor-border)]"
 	>
 		<TabsList aria-label={m.video_editor_local_ai_mode()}>
 			<TabsTrigger value="voice">{m.video_editor_local_ai_voice()}</TabsTrigger>
 			<TabsTrigger value="music">{m.video_editor_local_music()}</TabsTrigger>
+			{#if workspaceId}
+				<TabsTrigger value="media">{m.generation_editor_tab()}</TabsTrigger>
+			{/if}
 		</TabsList>
 	</EditorTabs>
 	{#if activeTab === 'voice'}
@@ -558,6 +577,18 @@
 					</article>
 				{/each}
 			</div>
+		</div>
+	{:else if activeTab === 'media'}
+		<div class="min-h-0 flex-1 overflow-y-auto p-2">
+			{#key workspaceId}
+				<GeneratePanel
+					{workspaceId}
+					compact
+					useLabel={m.video_editor_stock_add_playhead()}
+					captureFrame={() => saveCurrentFrame(workspaceId)}
+					onuse={placeGenerated}
+				/>
+			{/key}
 		</div>
 	{:else}
 		<div class="min-h-0 flex-1">

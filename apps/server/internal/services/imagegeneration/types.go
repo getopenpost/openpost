@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/models"
 	"github.com/uptrace/bun"
 )
@@ -22,19 +23,22 @@ var (
 
 //nolint:revive // This name identifies the request in the shared API schema.
 type ImageGenerationRequest struct {
-	WorkspaceID       string `json:"workspace_id" minLength:"1" maxLength:"200"`
-	ProjectID         string `json:"project_id" minLength:"1" maxLength:"200"`
-	PageID            string `json:"page_id" minLength:"1" maxLength:"200"`
-	Operation         string `json:"operation" enum:"generate,edit,fill"`
-	Prompt            string `json:"prompt" minLength:"1" maxLength:"8000"`
-	Model             string `json:"model" enum:"gpt-image-2.5-flare,gpt-image-2.5-sunburst"`
-	Quality           string `json:"quality" enum:"low,medium,high,xhigh,max,auto"`
-	Size              string `json:"size" enum:"square_hd,portrait_4_3,portrait_16_9,landscape_4_3,landscape_16_9,auto"`
-	Background        string `json:"background" enum:"auto,opaque,transparent"`
-	SourceMediaID     string `json:"source_media_id,omitempty" maxLength:"200"`
-	MaskPNG           string `json:"mask_png,omitempty" maxLength:"5592408" doc:"Base64 PNG; transparent pixels are selected. Fill only."`
-	TargetLayerID     string `json:"target_layer_id,omitempty" maxLength:"200"`
-	TargetFingerprint string `json:"target_fingerprint,omitempty" maxLength:"100" doc:"Browser snapshot fingerprint used to prevent stale application"`
+	WorkspaceID       string         `json:"workspace_id" minLength:"1" maxLength:"200"`
+	ProjectID         string         `json:"project_id" minLength:"1" maxLength:"200"`
+	PageID            string         `json:"page_id" minLength:"1" maxLength:"200"`
+	Operation         string         `json:"operation" enum:"generate,edit,fill"`
+	Prompt            string         `json:"prompt" minLength:"1" maxLength:"8000"`
+	Model             string         `json:"model" minLength:"1" maxLength:"200"`
+	Provider          string         `json:"provider,omitempty" enum:"studiorouter" doc:"Use a model of the workspace key instead of a built-in one"`
+	Mode              string         `json:"mode,omitempty" maxLength:"200" doc:"Mode of a workspace model"`
+	Options           map[string]any `json:"options,omitempty" doc:"Options of a workspace model. Quality, size and background do not apply to it."`
+	Quality           string         `json:"quality" enum:"low,medium,high,xhigh,max,auto"`
+	Size              string         `json:"size" enum:"square_hd,portrait_4_3,portrait_16_9,landscape_4_3,landscape_16_9,auto"`
+	Background        string         `json:"background" enum:"auto,opaque,transparent"`
+	SourceMediaID     string         `json:"source_media_id,omitempty" maxLength:"200"`
+	MaskPNG           string         `json:"mask_png,omitempty" maxLength:"5592408" doc:"Base64 PNG; transparent pixels are selected. Fill only."`
+	TargetLayerID     string         `json:"target_layer_id,omitempty" maxLength:"200"`
+	TargetFingerprint string         `json:"target_fingerprint,omitempty" maxLength:"100" doc:"Browser snapshot fingerprint used to prevent stale application"`
 }
 
 //nolint:revive // This name identifies the run in the shared API schema.
@@ -47,6 +51,7 @@ type ImageGenerationRun struct {
 	Operation         string    `json:"operation"`
 	Prompt            string    `json:"prompt"`
 	Model             string    `json:"model"`
+	Provider          string    `json:"provider,omitempty"`
 	State             string    `json:"state"`
 	ErrorMessage      string    `json:"error_message"`
 	ResultMediaID     string    `json:"result_media_id"`
@@ -68,6 +73,8 @@ type record struct {
 	LeaseToken                                                                              string
 	LeaseExpiresAt                                                                          *time.Time
 	CreatedAt, UpdatedAt                                                                    time.Time
+	// provider is opened for one worker run and never stored.
+	provider ai.ImageProvider `bun:"-"`
 }
 
 type MediaImport struct {

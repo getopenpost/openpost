@@ -20,6 +20,7 @@
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import MediaAcquisitionPanel from './media-acquisition-panel.svelte';
+	import { mediaGenerationConnectionQuery } from '#lib/query/media-generation.ts';
 	import MediaThumbnail from './media-thumbnail.svelte';
 	import { mediaThumbSizeForCSS, mediaThumbTierURL } from '#lib/media-thumbnail.ts';
 	import { formatVideoDuration } from '#lib/media-presentation.ts';
@@ -59,6 +60,7 @@
 		showCreate = true,
 		compactNavigation = false,
 		loadMemeEditor,
+		loadGeneratePanel,
 		desktopSize = 'default',
 		presentation = 'dialog',
 		initialMode = 'library',
@@ -107,9 +109,17 @@
 				{ flush: () => Promise<boolean> }
 			>;
 		}>;
+		/** Adds the Generate tab. The panel picks files with this window, so it is passed in. */
+		loadGeneratePanel?: () => Promise<{
+			default: Component<{
+				workspaceId: string;
+				accept?: readonly string[];
+				onuse?: (mediaIds: string[]) => void | Promise<void>;
+			}>;
+		}>;
 		desktopSize?: 'default' | 'compact';
 		presentation?: 'dialog' | 'sheet';
-		initialMode?: 'library' | 'upload' | 'camera' | 'stock' | 'meme';
+		initialMode?: 'library' | 'upload' | 'camera' | 'stock' | 'generate' | 'meme';
 		memeInitialIdea?: string;
 		memeInitialCandidate?: MemeSuggestionCandidate;
 		memeInitialPreview?: string;
@@ -150,7 +160,9 @@
 	let actionLoading = $state(false);
 	let error = $state('');
 	let loadedForWorkspace = $state('');
-	let pickerMode = $state<'library' | 'device' | 'camera' | 'stock' | 'meme'>('library');
+	let pickerMode = $state<'library' | 'device' | 'camera' | 'stock' | 'generate' | 'meme'>(
+		'library'
+	);
 	let pendingInitialMeme = $state(false);
 	let memeAvailability = $state<'idle' | 'checking' | 'available' | 'unavailable' | 'degraded'>(
 		'idle'
@@ -241,6 +253,15 @@
 
 	const canUseCamera = $derived(mimeTypeAllowed('image'));
 	const canUseStock = $derived(mimeTypeAllowed('image') || mimeTypeAllowed('video'));
+	const generation = createQuery(() => ({
+		...mediaGenerationConnectionQuery(workspaceId),
+		enabled: open && Boolean(loadGeneratePanel) && Boolean(workspaceId)
+	}));
+	// Admins see the tab before there is a key, because they can add one there.
+	const canGenerate = $derived(
+		Boolean(loadGeneratePanel) &&
+			Boolean(generation.data?.configured || generation.data?.can_manage)
+	);
 	const canProbeMeme = $derived(Boolean(loadMemeEditor) && mimeTypeAllowed('image'));
 	const canUseMeme = $derived(
 		canProbeMeme && (memeAvailability === 'available' || memeAvailability === 'degraded')
@@ -454,10 +475,18 @@
 		}
 	}
 
-	async function handleUploaded(results: MediaUploadResult[]): Promise<void> {
+	function handleUploaded(results: MediaUploadResult[]): Promise<void> {
+		return addSaved(
+			results.map((item) => item.id),
+			autoConfirmUploads
+		);
+	}
+
+	/** Selects files that were just saved to Media and, when asked, adds them right away. */
+	async function addSaved(savedIDs: string[], confirm: boolean): Promise<void> {
 		if (!open) return;
 		const origin = session;
-		const uploadedIDs = results.map((item) => item.id).filter(Boolean);
+		const uploadedIDs = savedIDs.filter(Boolean);
 		selectedIDs = multiple
 			? [...new Set([...selectedIDs, ...uploadedIDs])].slice(0, maxSelection)
 			: uploadedIDs.slice(0, 1);
@@ -466,7 +495,7 @@
 			queryClient.invalidateQueries({ queryKey: mediaQueryKeys.lists(workspaceId) }),
 			queryClient.invalidateQueries({ queryKey: mediaQueryKeys.tags(workspaceId) })
 		]);
-		if (!autoConfirmUploads || origin !== session || ids !== selectedIDs || !open) return;
+		if (!confirm || origin !== session || ids !== selectedIDs || !open) return;
 		let available = media;
 		if (selectedIDs.some((id) => !available.some((item) => item.id === id))) {
 			const fetched = await queryClient.fetchInfiniteQuery(
@@ -632,6 +661,16 @@
 						{m.stock_media()}
 					</TabsTrigger>
 				{/if}
+				{#if !useCompactNavigation && canGenerate}
+					<TabsTrigger
+						value="generate"
+						class="flex-none px-3 [@media(pointer:coarse)]:min-h-11"
+						disabled={actionLoading || selectedIDs.length >= maxSelection}
+					>
+						<ThemeIcon role="sparkles" />
+						{m.common_generate()}
+					</TabsTrigger>
+				{/if}
 				{#if !useCompactNavigation && canUseMeme}
 					<TabsTrigger
 						value="meme"
@@ -713,6 +752,15 @@
 							{m.common_search_stock_media()}
 						</DropdownMenu.Item>
 					{/if}
+					{#if canGenerate}
+						<DropdownMenu.Item
+							disabled={actionLoading || selectedIDs.length >= maxSelection}
+							onclick={() => selectPickerMode('generate')}
+						>
+							<ThemeIcon role="sparkles" class="size-4" />
+							{m.common_generate()}
+						</DropdownMenu.Item>
+					{/if}
 					{#if canUseMeme}
 						<DropdownMenu.Item
 							disabled={actionLoading || selectedIDs.length >= maxSelection}
@@ -722,7 +770,7 @@
 							{m.common_make_a_meme()}
 						</DropdownMenu.Item>
 					{/if}
-					{#if (canUseCamera || canUseStock || canUseMeme) && (showCreate || onCreateVideo)}
+					{#if (canUseCamera || canUseStock || canGenerate || canUseMeme) && (showCreate || onCreateVideo)}
 						<DropdownMenu.Separator />
 					{/if}
 					{#if showCreate && mimeTypeAllowed('image')}
@@ -1009,6 +1057,26 @@
 							{/snippet}
 						</InlineNotice>
 					</div>
+				{/await}
+			{/if}
+		</div>
+	{:else if pickerMode === 'generate'}
+		<div class="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+			{#if loadGeneratePanel}
+				{#await loadGeneratePanel()}
+					<PageLoading label={m.common_loading()} />
+				{:then module}
+					{#key workspaceId}
+						<module.default {workspaceId} {accept} onuse={(ids) => addSaved(ids, true)} />
+					{/key}
+				{:catch}
+					<InlineNotice tone="error" message={m.media_picker_load_failed()}>
+						{#snippet actions()}
+							<Button variant="outline" onclick={() => window.location.reload()}>
+								{m.common_refresh()}
+							</Button>
+						{/snippet}
+					</InlineNotice>
 				{/await}
 			{/if}
 		</div>

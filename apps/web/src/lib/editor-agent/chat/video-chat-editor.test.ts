@@ -8,7 +8,8 @@ import type { Project, TimelineItem, TimelineTrack } from '#lib/video-editor/pro
 import { commandHistory } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
 import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 import { handleVideoAgentRequest } from '../video-executor.svelte';
-import type { ChatEdit } from './types';
+import type { MediaMetadata } from '@openpost/editor-shared/media';
+import type { ChatDestination, ChatEdit } from './types';
 import { createVideoChatEditor } from './video-chat-editor.svelte';
 
 const track: TimelineTrack = {
@@ -40,7 +41,9 @@ function clip(id: string, from: number, extra: Partial<TimelineItem> = {}): Time
 const editor = createVideoChatEditor({
 	projectID: 'project',
 	handle: (request) => handleVideoAgentRequest(request),
-	importFiles: async () => []
+	workspaceID: 'ws',
+	importFiles: async () => [],
+	importMedia: async () => null
 });
 
 let unregister: () => void = () => {};
@@ -117,4 +120,42 @@ it('never undoes what the person did after the request', async () => {
 	expect(await editor.undo(edits)).toBe('undone');
 	expect(words()).toBe('Words of title');
 	expect(timelineStore.itemById.has('outro')).toBe(true);
+});
+
+it('puts a finished clip after the one it follows, wherever that is by then', async () => {
+	const imported = { id: 'made', fileName: 'made.mp4' };
+	const adding = createVideoChatEditor({
+		projectID: 'project',
+		workspaceID: 'ws',
+		handle: (request) => handleVideoAgentRequest(request),
+		importFiles: async () => [],
+		// SAFETY: only the id of the imported file is read here.
+		importMedia: async () => imported as MediaMetadata
+	});
+	const start = async (destination: ChatDestination) => {
+		const request = await adding.add(['media'], destination);
+		return JSON.stringify(request.arguments);
+	};
+	const after = adding.destination({ after_item: 'title' });
+	expect(after.frame).toBe(60);
+	expect(adding.destination({}).frame).toBe(45);
+	expect(() => adding.destination({ after_item: 'nowhere' })).toThrow('nowhere');
+	timelineStore.setAll({
+		tracks: [track],
+		items: [clip('title', 30), clip('outro', 90)],
+		currentFrame: 0,
+		fps: 30
+	});
+	expect(await start(after)).toContain('{"media":"made","at":{"frames":90}}');
+	timelineStore.setAll({ tracks: [track], items: [], currentFrame: 0, fps: 30 });
+	expect(await start(after)).toContain('"at":{"frames":60}');
+	await expect(start({ ...after, sequence: 'another' })).rejects.toThrow('Another sequence');
+	await expect(editor.add(['media'], after)).rejects.toThrow('Another project');
+});
+
+it('sends only files it can name', async () => {
+	const media = '0f2d6c1e-1111-4222-8333-444455556666';
+	expect(await editor.source(media, {})).toBe(media);
+	await expect(editor.source('title', {})).rejects.toThrow('has no file');
+	await expect(editor.source('holiday.mp4', {})).rejects.toThrow('holiday.mp4');
 });

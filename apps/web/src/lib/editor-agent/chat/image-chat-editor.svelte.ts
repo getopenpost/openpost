@@ -6,7 +6,7 @@ import { imageActions } from '#lib/image-editor/actions/registry.ts';
 import { cloneImageEditorDocument } from '#lib/image-editor/document.ts';
 import type { ImageEditorController } from '#lib/image-editor/editor.svelte.ts';
 import { renderImageEditorPreview } from '#lib/image-editor/static-renderer.ts';
-import type { ImageEditorLayer } from '#lib/image-editor/types.ts';
+import type { ImageEditorLayer, ImageEditorPage } from '#lib/image-editor/types.ts';
 import { compactImagePages } from '../image-inspect';
 import { touchedIDs } from './call-targets';
 import {
@@ -37,6 +37,8 @@ export function createImageChatEditor(options: {
 	editor: ImageEditorController;
 	handle: EditorAgentConnection['handle'];
 	upload: (file: File) => Promise<{ id: string; name: string }>;
+	/** Saves the picture of a page to Media for a while, as an input. */
+	savePage: (page: ImageEditorPage) => Promise<string>;
 }): ChatEditor {
 	const { editor, handle } = options;
 	const pages = () => editor.document?.pages ?? [];
@@ -160,6 +162,48 @@ export function createImageChatEditor(options: {
 			if (now === edits[0]?.before) return 'undone';
 			return now === edits.at(-1)?.after ? 'applied' : 'gone';
 		},
-		attach: options.upload
+		attach: options.upload,
+		async source(reference) {
+			if (reference === 'page' || reference.startsWith('page:')) {
+				const id = reference.slice('page:'.length) || editor.activePageID;
+				const page = pages().find((entry) => entry.id === id);
+				if (!page) throw new Error(`There is no page ${id}`);
+				return options.savePage(page);
+			}
+			const layer = pages()
+				.flatMap((page) => page.layers)
+				.find((entry) => entry.id === reference);
+			if (layer && !layer.image)
+				throw new Error(`${reference} is not a picture. Use "page" for the page as it looks.`);
+			return layer?.image?.media_id ?? reference;
+		},
+		destination({ layer_id, page_id, background }) {
+			const page = pages().find((entry) =>
+				layer_id
+					? entry.layers.some((layer) => layer.id === layer_id && layer.image)
+					: entry.id === (page_id ?? editor.activePageID)
+			);
+			if (!page) throw new Error(`${layer_id ?? page_id} is not in this design`);
+			return { layer_id, page_id: page.id, background };
+		},
+		async add(mediaIDs, { layer_id, page_id, background }) {
+			editor.refreshMediaLibrary();
+			return {
+				id: crypto.randomUUID(),
+				operation: 'image_edit',
+				arguments: {
+					actions: mediaIDs.map((media, index) => {
+						if (layer_id && index === 0)
+							return { kind: 'image.replace', args: { layer_id, media } };
+						if (background && index === 0)
+							return {
+								kind: 'page.background',
+								args: { page_ids: [page_id], background: { image: media } }
+							};
+						return { kind: 'image.add', args: { media, page_id } };
+					})
+				}
+			};
+		}
 	};
 }

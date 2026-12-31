@@ -212,7 +212,7 @@ func limitItems(items []any, inputs map[string]any) ([]any, error) {
 }
 
 func itemFieldReference(field string) string {
-	if strings.HasPrefix(field, "[") {
+	if strings.HasPrefix(field, "[") && referenceSyntax.MatchString("item"+field) {
 		return "item" + field
 	}
 	return "item." + field

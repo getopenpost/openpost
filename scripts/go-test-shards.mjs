@@ -23,32 +23,13 @@ export function parseShard(value) {
   return { index, count };
 }
 
-function isIdentChar(code) {
-  return (
-    (code >= 48 && code <= 57) || // 0-9
-    (code >= 65 && code <= 90) || // A-Z
-    (code >= 97 && code <= 122) || // a-z
-    code === 95 // _
-  );
-}
+const topLevelTestPattern = /^func ((?:Test|Fuzz)(?:[A-Z0-9_][A-Za-z0-9_]*)?)\(/gm;
 
 export function testNamesInSource(source) {
   const results = [];
-  const needle = "func Test";
-  let position = source.indexOf(needle);
-  while (position !== -1) {
-    if (position === 0 || source.charCodeAt(position - 1) === 10) {
-      const nameStart = position + 5; // "Test..."
-      let cursor = nameStart + 4;
-      while (cursor < source.length && isIdentChar(source.charCodeAt(cursor))) {
-        cursor += 1;
-      }
-      if (cursor < source.length && source.charCodeAt(cursor) === 40) {
-        const name = source.slice(nameStart, cursor);
-        if (name !== "TestMain") results.push(name);
-      }
-    }
-    position = source.indexOf(needle, position + 9);
+  for (const match of source.matchAll(topLevelTestPattern)) {
+    const name = match[1];
+    if (name !== "TestMain") results.push(name);
   }
   return results;
 }

@@ -26,13 +26,10 @@
  * │       ├── {sanitized-name}.{ext}  |  source.link.json
  * │       ├── thumbnail.jpg
  * │       └── cache/
- * │           ├── filmstrip/{meta.json,N.jpg}
- * │           ├── waveform/{meta.json,multi-res.bin}
- * │           ├── decoded-audio/{left-N.bin,right-N.bin}
- * │           ├── preview-audio.wav
- * │           └── ai/{transcript,captions,scenes}.json
- * ├── recordings/                       # crash-safe recorder chunks + finished takes
- * └── content/proxies/{proxyKey}/       # shared proxies (keyed by content fingerprint)
+ * │           ├── embedded-subtitles.json
+ * │           ├── reverse/{key}.webm
+ * │           └── ai/{transcript,scene-browser}.json
+ * └── content/
  * ```
  *
  * Ported from FreeCut (MIT) — paths.ts, trimmed to OpenPost's v1 surface.
@@ -46,7 +43,6 @@ export const INDEX_FILENAME = 'index.json';
 
 export const PROJECTS_DIR = 'projects';
 export const MEDIA_DIR = 'media';
-export const RECORDINGS_DIR = 'recordings';
 export const CONTENT_DIR = 'content';
 /**
  * Final render outputs land here (`{workspace}/exports/`) so they're easy to
@@ -68,21 +64,13 @@ const PROJECT_RENDER_QUEUE_FILENAME = 'render-queue.json';
 const PROJECT_TRASHED_MARKER_FILENAME = '.openpost-trashed.json';
 
 const MEDIA_METADATA_FILENAME = 'metadata.json';
-export const MEDIA_THUMBNAIL_FILENAME = 'thumbnail.jpg';
+const MEDIA_THUMBNAIL_FILENAME = 'thumbnail.jpg';
 const MEDIA_CACHE_DIR = 'cache';
 
-const CACHE_WAVEFORM_DIR = 'waveform';
-const CACHE_FILMSTRIP_DIR = 'filmstrip';
-const CACHE_DECODED_AUDIO_DIR = 'decoded-audio';
 const CACHE_AI_DIR = 'ai';
 const CACHE_SCENE_THUMBS_DIR = 'scene-thumbs';
 const CACHE_REVERSE_DIR = 'reverse';
 const CACHE_EMBEDDED_SUBTITLES_FILENAME = 'embedded-subtitles.json';
-/** Non-browser audio codecs are decoded once to WAV and reused for preview. */
-const CACHE_PREVIEW_AUDIO_FILENAME = 'preview-audio.wav';
-/** Header-indexed multi-res binary for timeline waveform rendering. */
-const CACHE_WAVEFORM_MULTI_RES_FILENAME = 'multi-res.bin';
-const CACHE_META_FILENAME = 'meta.json';
 
 /* ------------------------------ Projects ------------------------------ */
 
@@ -226,61 +214,20 @@ export function sanitizeWorkspaceFileName(fileName: string): string {
 /* ------------------------------- Caches ------------------------------- */
 
 /** Segments for `media/{id}/cache/`. */
-export function mediaCacheDir(id: string): string[] {
+function mediaCacheDir(id: string): string[] {
 	return [...mediaDir(id), MEDIA_CACHE_DIR];
-}
-
-export function waveformDir(mediaId: string): string[] {
-	return [...mediaCacheDir(mediaId), CACHE_WAVEFORM_DIR];
-}
-
-/** Segments for `media/{id}/cache/waveform/multi-res.bin`. */
-export function waveformMultiResPath(mediaId: string): string[] {
-	return [...waveformDir(mediaId), CACHE_WAVEFORM_MULTI_RES_FILENAME];
-}
-
-/** Segments for `media/{id}/cache/filmstrip/`. */
-export function filmstripDir(mediaId: string): string[] {
-	return [...mediaCacheDir(mediaId), CACHE_FILMSTRIP_DIR];
-}
-
-/** Segments for `media/{id}/cache/filmstrip/{N}.{ext}` — one frame per second. */
-export function filmstripFramePath(mediaId: string, frameIndex: number, ext: string): string[] {
-	return [...filmstripDir(mediaId), `${frameIndex}.${ext}`];
-}
-
-/** Segments for `media/{id}/cache/filmstrip/meta.json`. */
-export function filmstripMetaPath(mediaId: string): string[] {
-	return [...filmstripDir(mediaId), CACHE_META_FILENAME];
-}
-
-/** Segments for `media/{id}/cache/preview-audio.wav`. */
-export function previewAudioPath(mediaId: string): string[] {
-	return [...mediaCacheDir(mediaId), CACHE_PREVIEW_AUDIO_FILENAME];
-}
-
-export function decodedAudioDir(mediaId: string): string[] {
-	return [...mediaCacheDir(mediaId), CACHE_DECODED_AUDIO_DIR];
-}
-
-export function decodedAudioBinPath(
-	mediaId: string,
-	channel: 'left' | 'right',
-	binIndex: number
-): string[] {
-	return [...decodedAudioDir(mediaId), `${channel}-${binIndex}.bin`];
 }
 
 /**
  * Segments for `media/{id}/cache/ai/` — home for AI-derived analysis outputs
  * (transcripts, captions, scene cuts). One file per kind.
  */
-export function aiOutputsDir(mediaId: string): string[] {
+function aiOutputsDir(mediaId: string): string[] {
 	return [...mediaCacheDir(mediaId), CACHE_AI_DIR];
 }
 
 /** Segments for `media/{id}/cache/ai/{kind}.json`. */
-export function aiOutputPath(mediaId: string, kind: string): string[] {
+function aiOutputPath(mediaId: string, kind: string): string[] {
 	return [...aiOutputsDir(mediaId), `${kind}.json`];
 }
 
@@ -314,42 +261,6 @@ export function sceneTextEmbeddingsPath(mediaId: string): string[] {
 
 export function sceneImageEmbeddingsPath(mediaId: string): string[] {
 	return [...aiOutputsDir(mediaId), 'scene-image-embeddings.bin'];
-}
-
-export function cacheMetaPath(dir: string[]): string[] {
-	return [...dir, CACHE_META_FILENAME];
-}
-
-/* ----------------------------- Recordings ----------------------------- */
-
-/** Segments for `recordings/` — finished recorder takes before import. */
-export function recordingsDir(): string[] {
-	return [RECORDINGS_DIR];
-}
-
-/** Segments for `recordings/{sanitizedName}`. */
-export function recordingFilePath(fileName: string): string[] {
-	return [RECORDINGS_DIR, sanitizeWorkspaceFileName(fileName)];
-}
-
-/* ------------------------- Shared proxy store ------------------------- */
-
-const CONTENT_PROXIES_DIR = 'proxies';
-
-export function proxiesRoot(): string[] {
-	return [CONTENT_DIR, CONTENT_PROXIES_DIR];
-}
-
-export function proxyFilePath(proxyKey: string): string[] {
-	return [...proxiesRoot(), proxyKey, 'proxy.mp4'];
-}
-
-export function proxyMetaPath(proxyKey: string): string[] {
-	return [...proxiesRoot(), proxyKey, 'meta.json'];
-}
-
-export function proxyDir(proxyKey: string): string[] {
-	return [...proxiesRoot(), proxyKey];
 }
 
 /* ----------------------- Render outputs (root) ------------------------ */

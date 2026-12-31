@@ -3,10 +3,6 @@
 	"private": true,
 	"type": "module",
 	"exports": {
-		".": {
-			"types": "./src/index.ts",
-			"default": "./src/index.ts"
-		},
 		"./abort": {
 			"types": "./src/abort.ts",
 			"default": "./src/abort.ts"

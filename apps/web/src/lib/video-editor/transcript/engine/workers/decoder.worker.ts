@@ -137,8 +137,7 @@ function awaitResume(): Promise<void> {
 }
 
 /**
- * Reusable planar scratch buffers + mono downmix preserving opposite-phase stereo protection
- * (matching `downmixToMono` in `@openpost/editor-shared/transcript`).
+ * Reusable planar scratch buffers + mono downmix preserving opposite-phase stereo protection.
  */
 class ChannelDownmixer {
 	private planes: Float32Array[] = [];

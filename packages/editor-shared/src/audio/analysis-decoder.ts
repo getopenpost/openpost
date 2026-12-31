@@ -1,31 +1,5 @@
 import { ALL_FORMATS, AudioSampleSink, BlobSource, Input, type InputAudioTrack } from 'mediabunny';
 import { ensureAc3DecoderForCodec } from '../media/ac3-decoder';
-import { throwIfAborted } from '../abort';
-
-/** Decode a source-time range with channels and timestamp gaps intact for analysis. */
-export async function decodeAudioBlobRangeForAnalysis(
-	blob: Blob,
-	startSeconds = 0,
-	endSeconds = Number.POSITIVE_INFINITY,
-	signal?: AbortSignal,
-	audioTrackIndex?: number
-): Promise<import('../audio/audio-silence').AudioBufferLike> {
-	throwIfAborted(signal);
-	const input = new Input({
-		formats: ALL_FORMATS,
-		source: new BlobSource(blob)
-	});
-	try {
-		const track =
-			audioTrackIndex === undefined
-				? await input.getPrimaryAudioTrack()
-				: (await input.getAudioTracks())[audioTrackIndex];
-		if (!track) throw new Error('No audio track');
-		return await decodeTrackRange(track, startSeconds, endSeconds, signal);
-	} finally {
-		input.dispose?.();
-	}
-}
 
 const ANALYSIS_CHUNK_SECONDS = 16;
 
@@ -51,8 +25,7 @@ export async function* decodeAudioChunksForAnalysis(blob: Blob, audioTrackIndex?
 async function decodeTrackRange(
 	track: InputAudioTrack,
 	startSeconds: number,
-	endSeconds: number,
-	signal?: AbortSignal
+	endSeconds: number
 ): Promise<import('./audio-silence').AudioBufferLike> {
 	await ensureAc3DecoderForCodec(track.codec);
 	const duration = await track.computeDuration();
@@ -66,7 +39,6 @@ async function decodeTrackRange(
 	let channelCount = track.numberOfChannels || 1;
 	for await (const sample of sink.samples(start, end)) {
 		try {
-			throwIfAborted(signal);
 			if (chunks.length > 0 && sample.sampleRate !== sampleRate) {
 				throw new Error('Audio sample rate changed during range decoding');
 			}
@@ -109,7 +81,6 @@ async function decodeTrackRange(
 			sample.close();
 		}
 	}
-	throwIfAborted(signal);
 	const length = Math.max(totalFrames, Math.round((end - start) * sampleRate));
 	const channels = Array.from({ length: channelCount }, () => new Float32Array(length));
 	for (const chunk of chunks) {

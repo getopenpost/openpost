@@ -164,17 +164,3 @@ export const subscribeToTheme = (listener: () => void): (() => void) => {
     }
   };
 };
-
-/**
- * Resolve `names` now and again whenever the theme changes. Returns the
- * unsubscribe function. Framework adapters wrap this in their own state.
- */
-export const watchDitherColors = (
-  names: readonly DitherColor[],
-  el: Element | null | undefined,
-  onChange: (colors: readonly Rgba[]) => void,
-): (() => void) => {
-  const read = () => onChange(names.map((name) => resolveColor(name, el)));
-  read();
-  return subscribeToTheme(read);
-};

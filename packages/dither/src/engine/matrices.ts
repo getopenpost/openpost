@@ -92,7 +92,3 @@ export const thresholdAt = (matrix: DitherMatrix, x: number, y: number) => {
   const map = getThresholdMap(matrix);
   return map.thresholds[wrap(y, map.size) * map.size + wrap(x, map.size)] ?? 0;
 };
-
-/** Whether a cell is inked for a tone in [0, 1]. */
-export const isInked = (matrix: DitherMatrix, x: number, y: number, tone: number) =>
-  tone > thresholdAt(matrix, x, y);

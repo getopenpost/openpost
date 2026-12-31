@@ -1,8 +1,8 @@
 /**
  * The dither engine, ported from dithercn (MIT, see ../../NOTICE.md):
  * threshold matrices with blue noise, theme colours, fill ramps, SVG
- * pattern geometry, image dithering, a visibility-aware frame loop and a
- * WebGL field shader. Framework-free; UI packages wrap it.
+ * pattern geometry, a visibility-aware frame loop and a WebGL field shader.
+ * Framework-free; UI packages wrap it.
  */
 export {
   BAYER_2,
@@ -11,33 +11,27 @@ export {
   BLUE_NOISE_64,
   DITHER_MATRICES,
   getThresholdMap,
-  isInked,
   thresholdAt,
 } from "./matrices.js";
 export type { DitherMatrix, ThresholdMap } from "./matrices.js";
 export { cssColor, DEFAULT_PALETTE, DITHER_COLOR_NAMES, DITHER_COLORS, MOTION } from "./tokens.js";
 export type { DitherColor, DitherColorName, DitherPalette, Rgba } from "./tokens.js";
-export { readDitherCell, resolveColor, subscribeToTheme, watchDitherColors } from "./color.js";
+export { readDitherCell, resolveColor, subscribeToTheme } from "./color.js";
 export { createFrameLoop, prefersReducedMotion, watchReducedMotion } from "./motion.js";
 export type { FrameLoop, FrameLoopCallback, FrameLoopOptions, FrameLoopState } from "./motion.js";
 export {
   BLOOM_LEVELS,
   BLOOMS,
-  bloomFilter,
   bloomLayerStyle,
-  bloomStyle,
   ditherRamp,
   FILL_VARIANTS,
-  fillStyle,
   fillTile,
   SERIES_COLORS,
-  seriesColor,
   styleString,
 } from "./style.js";
 export type {
   Bloom,
   FillEdge,
-  FillStyleOptions,
   FillTile,
   FillVariant,
   RampOptions,
@@ -61,13 +55,3 @@ export type {
   MountedDitherShader,
   ShaderUniformValue,
 } from "./shader.js";
-export { DITHER_METHODS, ditherImage } from "./diffuse.js";
-export type {
-  DiffuseOptions,
-  DiffusionMethod,
-  DitherMethod,
-  ImagePalette,
-  OrderedMethod,
-  PaletteColor,
-  PixelBuffer,
-} from "./diffuse.js";

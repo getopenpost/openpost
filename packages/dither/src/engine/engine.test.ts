@@ -1,12 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { gradientMask, gradientSvg, ditherThreshold, type DitherDirection } from "../paint";
 import { resolveColor, subscribeToTheme } from "./color";
-import { DITHER_METHODS, ditherImage, type ImagePalette } from "./diffuse";
 import { ditherMask, ditherPath } from "./mask";
 import { DITHER_MATRICES, getThresholdMap } from "./matrices";
 import { watchReducedMotion } from "./motion";
 import { ditherMaskStyle, fillPatternSpec } from "./pattern";
-import { ditherRamp, fillStyle, styleString } from "./style";
+import { ditherRamp, styleString } from "./style";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -105,7 +104,7 @@ describe("ditherPath and ditherMask quantization and caching", () => {
     expect(styleA["mask-size"]).toBe("8px");
   });
 
-  test("fillPatternSpec, ditherRamp, fillStyle, and styleString produce exact geometry and CSS", () => {
+  test("fillPatternSpec, ditherRamp, and styleString produce exact geometry and CSS", () => {
     for (const edge of ["top", "bottom", "left", "right"] as const) {
       const spec = fillPatternSpec({
         fill: "gradient",
@@ -117,10 +116,6 @@ describe("ditherPath and ditherMask quantization and caching", () => {
       expect(spec.width).toBe(tile.width * 2);
       expect(spec.height).toBe(tile.height * 2);
     }
-
-    const dottedA = fillStyle("dotted", { color: "ink", cell: 2 });
-    const dottedB = fillStyle("dotted", { color: "blue", cell: 2 });
-    expect(dottedA["mask-image"]).toBe(dottedB["mask-image"]);
 
     expect(styleString({ a: "1", b: "2" }, undefined, { c: "3" })).toBe("a: 1; b: 2; c: 3");
   });
@@ -339,170 +334,5 @@ describe("paint.ts byte-for-byte identity", () => {
     expect(gradientMask({ kind: "button", length: 44 })).toBe(
       `url("data:image/svg+xml,${encodeURIComponent(referenceGradientSvg({ kind: "button", length: 44 }))}")`,
     );
-  });
-});
-
-describe("diffuse.ts pixel accuracy", () => {
-  test("dithers 2-color and multi-color palettes deterministically across all 6 methods", () => {
-    if (typeof globalThis.ImageData === "undefined") {
-      const original = Object.getOwnPropertyDescriptor(globalThis, "ImageData");
-      cleanups.push(() => {
-        if (original) Object.defineProperty(globalThis, "ImageData", original);
-        else Reflect.deleteProperty(globalThis, "ImageData");
-      });
-      Object.defineProperty(globalThis, "ImageData", {
-        configurable: true,
-        value: class {
-          constructor(
-            public readonly data: Uint8ClampedArray,
-            public readonly width: number,
-            public readonly height: number,
-          ) {}
-        },
-      });
-    }
-
-    const width = 16;
-    const height = 12;
-    const input = new Uint8ClampedArray(width * height * 4);
-    for (let y = 0; y < height; y += 1) {
-      for (let x = 0; x < width; x += 1) {
-        const i = (y * width + x) * 4;
-        input[i] = Math.round((x / (width - 1)) * 255);
-        input[i + 1] = Math.round((y / (height - 1)) * 255);
-        input[i + 2] = Math.round(((x + y) / (width + height - 2)) * 255);
-        input[i + 3] = 200;
-      }
-    }
-
-    const multiPalette: ImagePalette = [
-      [0, 0, 0],
-      [1, 0, 0],
-      [0, 1, 0],
-      [1, 1, 1],
-    ];
-
-    const refNearest = (palette: ImagePalette, r: number, g: number, b: number) => {
-      let best = 0;
-      let bestDistance = Infinity;
-      for (let i = 0; i < palette.length; i += 1) {
-        const c = palette[i]!;
-        const dr = r - c[0];
-        const dg = g - c[1];
-        const db = b - c[2];
-        const d = 0.3 * dr * dr + 0.59 * dg * dg + 0.11 * db * db;
-        if (d < bestDistance) {
-          bestDistance = d;
-          best = i;
-        }
-      }
-      return best;
-    };
-
-    const refDiffusion = (
-      palette: ImagePalette,
-      kernel: readonly (readonly [number, number, number])[],
-      serpentine: boolean,
-    ) => {
-      const out = new Uint8ClampedArray(input.length);
-      const work = new Float32Array(width * height * 3);
-      for (let index = 0; index < width * height; index += 1) {
-        for (let channel = 0; channel < 3; channel += 1) {
-          work[index * 3 + channel] = (input[index * 4 + channel] ?? 0) / 255;
-        }
-      }
-      for (let y = 0; y < height; y += 1) {
-        const reverse = serpentine && y % 2 === 1;
-        for (let step = 0; step < width; step += 1) {
-          const x = reverse ? width - 1 - step : step;
-          const index = y * width + x;
-          const r = work[index * 3]!;
-          const g = work[index * 3 + 1]!;
-          const b = work[index * 3 + 2]!;
-          const color = palette[refNearest(palette, r, g, b)]!;
-          out[index * 4] = color[0] * 255;
-          out[index * 4 + 1] = color[1] * 255;
-          out[index * 4 + 2] = color[2] * 255;
-          out[index * 4 + 3] = input[index * 4 + 3]!;
-          const error = [r - color[0], g - color[1], b - color[2]] as const;
-          for (const [dx, dy, weight] of kernel) {
-            const nx = reverse ? x - dx : x + dx;
-            const ny = y + dy;
-            if (nx < 0 || nx >= width || ny >= height) continue;
-            const target = (ny * width + nx) * 3;
-            for (let c = 0; c < 3; c += 1) {
-              work[target + c] = work[target + c]! + error[c]! * weight;
-            }
-          }
-        }
-      }
-      return out;
-    };
-
-    const refOrdered = (palette: ImagePalette, method: "bayer4" | "bayer8" | "blue-noise") => {
-      const out = new Uint8ClampedArray(input.length);
-      const map = getThresholdMap(method);
-      const spread = 1 / (palette.length - 1);
-      for (let y = 0; y < height; y += 1) {
-        for (let x = 0; x < width; x += 1) {
-          const offset = (y * width + x) * 4;
-          const threshold = map.thresholds[(y % map.size) * map.size + (x % map.size)] ?? 0.5;
-          const shift = (0.5 - threshold) * spread;
-          const r = input[offset]! / 255 + shift;
-          const g = input[offset + 1]! / 255 + shift;
-          const b = input[offset + 2]! / 255 + shift;
-          const color = palette[refNearest(palette, r, g, b)]!;
-          out[offset] = color[0] * 255;
-          out[offset + 1] = color[1] * 255;
-          out[offset + 2] = color[2] * 255;
-          out[offset + 3] = input[offset + 3]!;
-        }
-      }
-      return out;
-    };
-
-    const kernels = {
-      atkinson: [
-        [1, 0, 1 / 8],
-        [2, 0, 1 / 8],
-        [-1, 1, 1 / 8],
-        [0, 1, 1 / 8],
-        [1, 1, 1 / 8],
-        [0, 2, 1 / 8],
-      ],
-      "floyd-steinberg": [
-        [1, 0, 7 / 16],
-        [-1, 1, 3 / 16],
-        [0, 1, 5 / 16],
-        [1, 1, 1 / 16],
-      ],
-      "sierra-lite": [
-        [1, 0, 2 / 4],
-        [-1, 1, 1 / 4],
-        [0, 1, 1 / 4],
-      ],
-    } as const;
-
-    const bwPalette: ImagePalette = [
-      [0, 0, 0],
-      [1, 1, 1],
-    ];
-
-    for (const method of DITHER_METHODS) {
-      for (const palette of [bwPalette, multiPalette] as const) {
-        if (method === "bayer4" || method === "bayer8" || method === "blue-noise") {
-          const actual = ditherImage({ data: input, width, height }, { method, palette });
-          expect(actual.data).toEqual(refOrdered(palette, method));
-        } else {
-          for (const serpentine of [true, false]) {
-            const actual = ditherImage(
-              { data: input, width, height },
-              { method, palette, serpentine },
-            );
-            expect(actual.data).toEqual(refDiffusion(palette, kernels[method], serpentine));
-          }
-        }
-      }
-    }
   });
 });

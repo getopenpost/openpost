@@ -35,6 +35,26 @@ export function staysOnPage(
 	return type === 'popstate' && delta < 0 && -delta <= layers;
 }
 
+/** Puts something else on this entry. The entries open layers added stay counted, also after a reload. */
+function inPlace() {
+	const state = untrack(() => page.state);
+	return { replace: true, state, persistState: Boolean(state.layers) };
+}
+
+/** Takes an address for the entry the page is stepping to. False while it stands still. */
+let keepForLanding = (_address: string): boolean => false;
+
+/** Gives the page on screen another address without loading it again. */
+export async function replaceAddress(url: string): Promise<void> {
+	if (keepForLanding(new URL(url, location.href).href)) return;
+	await goto(url, { ...inPlace(), shallow: true });
+}
+
+/** Loads another page in place of the one on screen. */
+export function replacePage(url: string): Promise<void> {
+	return goto(url, inPlace());
+}
+
 /**
  * On phones, Back closes the top dialog, panel, sheet or menu before it leaves the page.
  *
@@ -49,19 +69,27 @@ export function closeLayersOnBack(): void {
 	let open = 0;
 	let started = false;
 	let navigating: URL | undefined;
-	/** Our own move through history, not the reader's. */
-	let travelling = false;
+	/** The steps of our own move through history, not the reader's. */
+	let travelling = 0;
 	/** A navigation our own move cut short. */
 	let stopped: URL | undefined;
 	let wentBack = false;
 	/** The document is being replaced. Moving through history now would cancel that load. */
 	let leaving = false;
 	let position: number | undefined;
-	/** The loaded page, the layer entries under it, and the address it should have. */
-	let visit = { page: '', layers: 0, address: '' };
+	/** The page that belongs here, its address, and the layer entries it still has. */
+	let visit = { page: '', address: '', layers: 0 };
 	const entries = () => page.state.layers ?? 0;
 	const updates = new LayerHistoryUpdates(reconcile);
 	const settle = () => updates.schedule();
+
+	// Between a step and its landing `page.state` still belongs to the entry above. A change to it
+	// would pass for the landing, and the next step would go one entry too far.
+	keepForLanding = (address) => {
+		if (!travelling && !(wentBack && entries())) return false;
+		visit.address = address;
+		return true;
+	};
 
 	function leave() {
 		leaving = true;
@@ -69,7 +97,7 @@ export function closeLayersOnBack(): void {
 	}
 
 	function travel(delta: number) {
-		travelling = true;
+		travelling = delta;
 		history.go(delta);
 	}
 
@@ -85,17 +113,6 @@ export function closeLayersOnBack(): void {
 			// counts as arrived, so a Forward press straight after it is seen as one.
 			position = forward ? from : here && here.index - extra;
 			travel(forward ? 1 : -extra);
-		} else if (visit.page === page.url.href && visit.address !== shownAddress()) {
-			const { address } = visit;
-			// Asked for once, should a guard refuse it.
-			visit.address = shownAddress();
-			await goto(address, {
-				state: page.state,
-				shallow: true,
-				replace: true,
-				persistState: true
-			});
-			return true;
 		} else if (extra < 0) {
 			// Kept across reloads, so an entry whose layer is gone is still recognised and left.
 			await goto(new URL(location.href), {
@@ -154,7 +171,8 @@ export function closeLayersOnBack(): void {
 		};
 		const onPageShow = (event: PageTransitionEvent) => {
 			if (!event.persisted) return;
-			leaving = travelling = false;
+			leaving = false;
+			travelling = 0;
 			settle();
 		};
 		window.addEventListener('popstate', onPopState);
@@ -177,23 +195,28 @@ export function closeLayersOnBack(): void {
 	});
 
 	async function arrive() {
-		const loaded = page.url.href;
-		const layerClosed =
-			(travelling || wentBack) && visit.page === loaded && visit.layers > entries();
-		visit = {
-			page: loaded,
-			layers: entries(),
-			address: layerClosed ? visit.address : shownAddress()
-		};
-		if (travelling) {
-			travelling = false;
+		const here = { page: page.url.href, address: shownAddress(), layers: entries() };
+		const ownStep = travelling;
+		const byReader = wentBack;
+		travelling = 0;
+		wentBack = false;
+		// Known at once, so a Back press straight after a Forward one is not taken for another.
+		if (!here.layers) position = historyPosition()?.index;
+		const samePage = visit.page === here.page;
+		// Our own steps down stay among the page's entries. The reader's may go past them.
+		const sameVisit = visit.layers !== here.layers && (ownStep < 0 || (byReader && samePage));
+		visit = sameVisit ? { ...here, address: visit.address } : here;
+		// This entry may be older than the address. After a reload the router even takes it for the
+		// page it was made for, so then the right one is loaded in its place.
+		if (visit.address !== here.address)
+			void (samePage ? replaceAddress(visit.address) : replacePage(visit.address));
+		if (ownStep) {
 			if (stopped) {
 				const url = stopped;
 				stopped = navigating = undefined;
 				return void goto(url);
 			}
-		} else if (wentBack) {
-			wentBack = false;
+		} else if (byReader) {
 			// Layers close from the top, and each needs the one above it gone.
 			for (let left = open - entries(); left > 0; left -= 1) {
 				dismissTopLayer();

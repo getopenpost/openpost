@@ -73,7 +73,7 @@
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import { staysOnPage } from '#lib/back-to-close.svelte.ts';
+	import { replaceAddress, staysOnPage } from '#lib/back-to-close.svelte.ts';
 	import { takeFirstPost } from '#lib/first-post.ts';
 	import { handOverStartWriting, rememberStartPlace } from '#lib/start-writing.ts';
 	import { MediaQuery, SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -3438,7 +3438,7 @@
 				message: m.compose_workspace_context_reset(),
 				workspaceId: value
 			});
-			goto(resolve('/'), { shallow: true, replace: true, state: page.state });
+			void replaceAddress(resolve('/'));
 		}
 		void loadAccounts(value);
 	}

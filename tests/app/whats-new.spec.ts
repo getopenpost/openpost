@@ -3,8 +3,6 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { authenticatePage, createWorkspace, registerUser } from "./helpers";
 
-test.use({ serviceWorkers: "block" });
-
 test("release highlights follow the installed version and can be reopened after dismissal", async ({
   page,
   request,

@@ -62,6 +62,34 @@ func TestFilterAndSortItemsSupportBracketedFieldPaths(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, filteredList, 1)
 	require.Equal(t, "mid", filteredList[0].([]any)[1])
+
+	// Legacy free-text field keys starting with '[' (not bracket reference syntax)
+	// must continue resolving as dot-path keys.
+	legacyBracketItems := []any{
+		map[string]any{"[USD] Price": float64(30), "name": "C"},
+		map[string]any{"[USD] Price": float64(10), "name": "A"},
+		map[string]any{"[USD] Price": float64(20), "name": "B"},
+	}
+	filteredLegacy, err := filterItems(legacyBracketItems, map[string]any{
+		"field":    "[USD] Price",
+		"operator": "at_least",
+		"right":    float64(20),
+	})
+	require.NoError(t, err)
+	require.Len(t, filteredLegacy, 2)
+	require.Equal(t, "C", filteredLegacy[0].(map[string]any)["name"])
+	require.Equal(t, "B", filteredLegacy[1].(map[string]any)["name"])
+
+	sortedLegacy, err := sortItems(legacyBracketItems, map[string]any{
+		"field":     "[USD] Price",
+		"direction": "ascending",
+	})
+	require.NoError(t, err)
+	require.Equal(t, []any{"A", "B", "C"}, []any{
+		sortedLegacy[0].(map[string]any)["name"],
+		sortedLegacy[1].(map[string]any)["name"],
+		sortedLegacy[2].(map[string]any)["name"],
+	})
 }
 
 func TestEqualValuesNormalizesNumericTypesSymmetricallyAndRejectsNonFinite(t *testing.T) {

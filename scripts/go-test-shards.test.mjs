@@ -47,13 +47,14 @@ test("every backend test runs in exactly one shard", () => {
     );
     for (const shard of byEntry) assert.ok(shard.length > 0, "no entry shard may run empty");
 
-    const patterns = Array.from(
-      { length: count },
-      (_, index) => new RegExp(shardRunPattern("apps/server", `${index + 1}/${count}`)),
-    );
+    const patterns = byEntry.map((shard) => new RegExp(runPattern(shard)));
     for (const name of names) {
       const matched = patterns.filter((pattern) => pattern.test(name)).length;
       assert.equal(matched, 1, `test ${name} matched ${matched} shards in ${count}-way split`);
+    }
+    if (count === 2) {
+      assert.equal(shardRunPattern("apps/server", "1/2"), runPattern(byEntry[0]));
+      assert.equal(shardRunPattern("apps/server", "2/2"), runPattern(byEntry[1]));
     }
   }
 });

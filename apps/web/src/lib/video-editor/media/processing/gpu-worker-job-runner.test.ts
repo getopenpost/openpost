@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { MediaMetadata, ProjectAssetImporter } from '@openpost/editor-shared/media';
 import {
 	GpuWorkerJobRunner,
@@ -45,8 +45,17 @@ function media(id: string): MediaMetadata {
 	return { id, fileName: `${id}.mp4`, fps: 30, mimeType: 'video/mp4' } as MediaMetadata;
 }
 
-async function settle(): Promise<void> {
-	for (let i = 0; i < 10; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+async function waitForRunRequest(
+	workers: readonly FakeWorker[],
+	workerIndex = 0,
+	expectedRuns = 1
+): Promise<FakeWorker> {
+	await vi.waitFor(() => {
+		const worker = workers[workerIndex];
+		expect(worker).toBeDefined();
+		expect(worker!.posted.filter((message) => message.type === 'run')).toHaveLength(expectedRuns);
+	});
+	return workers[workerIndex]!;
 }
 
 function setup(overrides: Partial<GpuWorkerJobDependencies> = {}) {
@@ -130,9 +139,8 @@ describe('GpuWorkerJobRunner', () => {
 	it('imports a completed render with adapter file name and tags, then releases the lease', async () => {
 		const { runner, workers, lease, removedScratch, imports } = setup();
 		const result = runner.enqueue(media('clip'), 'project', 2);
-		await settle();
+		const worker = await waitForRunRequest(workers);
 
-		const worker = workers[0]!;
 		const request = worker.lastRequest();
 		expect(request).toEqual({ type: 'run', jobId: request.jobId, size: 6 });
 		worker.reply({ type: 'complete', jobId: request.jobId, result: { label: 'done' } });
@@ -152,8 +160,7 @@ describe('GpuWorkerJobRunner', () => {
 			return media('asset');
 		};
 		const result = runner.enqueue(media('clip'), 'project', 4, importAsset);
-		await settle();
-		const worker = workers[0]!;
+		const worker = await waitForRunRequest(workers);
 		worker.reply({ type: 'complete', jobId: worker.lastRequest().jobId, result: { label: 'x' } });
 
 		await expect(result).resolves.toMatchObject({ id: 'asset' });
@@ -164,18 +171,17 @@ describe('GpuWorkerJobRunner', () => {
 		const { runner, workers, finishedTasks } = setup();
 		const first = runner.enqueue(media('first'), 'project', 2);
 		const second = runner.enqueue(media('second'), 'project', 2);
-		await settle();
-		expect(workers[0]!.posted).toHaveLength(1);
+		const worker = await waitForRunRequest(workers);
+		expect(worker.posted).toHaveLength(1);
 
 		runner.cancel('second');
 		await expect(second).rejects.toMatchObject({ name: 'AbortError' });
 		expect(finishedTasks).toEqual(['upscale:second']);
 		expect(runner.isGenerating('second')).toBe(false);
 
-		const worker = workers[0]!;
 		worker.reply({ type: 'complete', jobId: worker.lastRequest().jobId, result: { label: 'ok' } });
 		await expect(first).resolves.toBeDefined();
-		await settle();
+		await vi.waitFor(() => expect(runner.isGenerating('first')).toBe(false));
 		expect(worker.posted).toHaveLength(1);
 	});
 
@@ -183,8 +189,7 @@ describe('GpuWorkerJobRunner', () => {
 		const { runner, workers, lease, removedScratch } = setup();
 		const first = runner.enqueue(media('first'), 'project', 2);
 		const second = runner.enqueue(media('second'), 'project', 2);
-		await settle();
-		const worker = workers[0]!;
+		const worker = await waitForRunRequest(workers);
 		const firstJobId = worker.lastRequest().jobId;
 
 		runner.cancel('first');
@@ -193,7 +198,7 @@ describe('GpuWorkerJobRunner', () => {
 
 		worker.reply({ type: 'cancelled', jobId: firstJobId });
 		await expect(first).rejects.toMatchObject({ name: 'AbortError' });
-		await settle();
+		await waitForRunRequest(workers, 0, 2);
 		expect(removedScratch).toContain(firstJobId);
 		expect(lease).toEqual({ acquired: 2, released: 1 });
 		expect(worker.lastRequest().type).toBe('run');
@@ -207,19 +212,17 @@ describe('GpuWorkerJobRunner', () => {
 		const { runner, workers, lease, removedScratch } = setup();
 		const first = runner.enqueue(media('first'), 'project', 2);
 		const second = runner.enqueue(media('second'), 'project', 2);
-		await settle();
-		const crashed = workers[0]!;
+		const crashed = await waitForRunRequest(workers);
 		const firstJobId = crashed.lastRequest().jobId;
 
 		crashed.crash('GPU device lost');
 		await expect(first).rejects.toThrow('GPU device lost');
-		await settle();
+		const replacement = await waitForRunRequest(workers, 1, 1);
 
 		expect(crashed.terminated).toBe(true);
 		expect(removedScratch).toContain(firstJobId);
 		expect(lease).toEqual({ acquired: 2, released: 1 });
 		expect(workers).toHaveLength(2);
-		const replacement = workers[1]!;
 		replacement.reply({
 			type: 'complete',
 			jobId: replacement.lastRequest().jobId,
@@ -229,21 +232,21 @@ describe('GpuWorkerJobRunner', () => {
 	});
 
 	it('rolls back a generated import when the job is cancelled while importing', async () => {
-		let finishImport: (value: MediaMetadata) => void = () => {};
+		const importStarted = Promise.withResolvers<void>();
+		const importFinished = Promise.withResolvers<MediaMetadata>();
 		const { runner, workers, rolledBack, lease } = setup({
-			importVideo: () =>
-				new Promise((resolve) => {
-					finishImport = resolve;
-				})
+			importVideo: () => {
+				importStarted.resolve();
+				return importFinished.promise;
+			}
 		});
 		const result = runner.enqueue(media('clip'), 'project', 2);
-		await settle();
-		const worker = workers[0]!;
+		const worker = await waitForRunRequest(workers);
 		worker.reply({ type: 'complete', jobId: worker.lastRequest().jobId, result: { label: 'x' } });
-		await settle();
+		await importStarted.promise;
 
 		runner.cancel('clip');
-		finishImport(media('late'));
+		importFinished.resolve(media('late'));
 
 		await expect(result).rejects.toMatchObject({ name: 'AbortError' });
 		expect(rolledBack).toEqual(['late']);
@@ -252,19 +255,19 @@ describe('GpuWorkerJobRunner', () => {
 
 	it('removes a project asset from the pool when cancelled while importing', async () => {
 		const { runner, workers, removedFromPool, rolledBack } = setup();
-		let finishImport: (value: MediaMetadata) => void = () => {};
-		const importAsset: ProjectAssetImporter = () =>
-			new Promise((resolve) => {
-				finishImport = resolve;
-			});
+		const importStarted = Promise.withResolvers<void>();
+		const importFinished = Promise.withResolvers<MediaMetadata>();
+		const importAsset: ProjectAssetImporter = () => {
+			importStarted.resolve();
+			return importFinished.promise;
+		};
 		const result = runner.enqueue(media('clip'), 'project', 2, importAsset);
-		await settle();
-		const worker = workers[0]!;
+		const worker = await waitForRunRequest(workers);
 		worker.reply({ type: 'complete', jobId: worker.lastRequest().jobId, result: { label: 'x' } });
-		await settle();
+		await importStarted.promise;
 
 		runner.cancel('clip');
-		finishImport(media('late-asset'));
+		importFinished.resolve(media('late-asset'));
 
 		await expect(result).rejects.toMatchObject({ name: 'AbortError' });
 		expect(removedFromPool).toEqual(['late-asset']);
@@ -274,7 +277,7 @@ describe('GpuWorkerJobRunner', () => {
 	it('unload terminates the worker, rejects active work and releases the lease', async () => {
 		const { runner, workers, lease } = setup();
 		const result = runner.enqueue(media('clip'), 'project', 2);
-		await settle();
+		await waitForRunRequest(workers);
 
 		runner.unload();
 

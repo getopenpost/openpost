@@ -62,8 +62,8 @@ func TestCheckAccountsForFailureRefusalAndCancellation(t *testing.T) {
 		require.Empty(t, result.Defects)
 		require.Equal(t, int64(11), result.Generation.Usage.TotalTokens)
 	}
-	calls, err := usage.ListDecisions(t.Context(), "ws", 10)
-	require.NoError(t, err)
+	var calls []aiusage.DecisionCall
+	require.NoError(t, db.NewSelect().Model(&calls).Where("workspace_id = ?", "ws").Scan(t.Context()))
 	require.Len(t, calls, 3)
 	for _, call := range calls {
 		require.Equal(t, call.ProviderRequestID, call.State)

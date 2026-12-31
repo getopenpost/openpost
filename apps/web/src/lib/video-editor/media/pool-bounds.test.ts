@@ -8,6 +8,7 @@ class MockWaveformWorker {
 	static created = 0;
 	static active = 0;
 	static maxActive = 0;
+	static pending: Array<() => void> = [];
 	onmessage: ((event: MessageEvent<WaveformWorkerResponse>) => void) | null = null;
 	onerror: ((event: ErrorEvent) => void) | null = null;
 
@@ -22,7 +23,7 @@ class MockWaveformWorker {
 			MockWaveformWorker.maxActive,
 			MockWaveformWorker.active
 		);
-		setTimeout(() => {
+		MockWaveformWorker.pending.push(() => {
 			this.onmessage?.(
 				new MessageEvent('message', {
 					data: {
@@ -53,7 +54,7 @@ class MockWaveformWorker {
 					}
 				})
 			);
-		}, 15);
+		});
 	}
 
 	terminate(): void {
@@ -99,16 +100,21 @@ describe('bounded pools for thumbnails and waveforms', () => {
 	it('bounds concurrent ThumbnailUrlCache loads and skips stale queued items', async () => {
 		let inFlight = 0;
 		let peakInFlight = 0;
-		let totalLoaded = 0;
+		const started: string[] = [];
+		const pending = new Map<string, PromiseWithResolvers<string>>();
 		const published = new Map<string, string | null>();
 		const cache = new ThumbnailUrlCache(
 			async (id) => {
 				inFlight += 1;
 				peakInFlight = Math.max(peakInFlight, inFlight);
-				await new Promise((resolve) => setTimeout(resolve, 10));
-				inFlight -= 1;
-				totalLoaded += 1;
-				return `https://example.test/${id}.jpg`;
+				started.push(id);
+				const gate = Promise.withResolvers<string>();
+				pending.set(id, gate);
+				try {
+					return await gate.promise;
+				} finally {
+					inFlight -= 1;
+				}
 			},
 			(id, url) => published.set(id, url),
 			4
@@ -116,14 +122,28 @@ describe('bounded pools for thumbnails and waveforms', () => {
 
 		const allIds = Array.from({ length: 24 }, (_, i) => `item-${i}`);
 		cache.sync(allIds, 1);
-		// Immediately narrow to only 6 active items before queued ones start.
+		expect(started).toEqual(['item-0', 'item-1', 'item-2', 'item-3']);
+		expect(inFlight).toBe(4);
+
+		// Narrow to only 6 active items before queued ones start.
 		cache.sync(allIds.slice(0, 6), 1);
 
-		await vi.waitFor(() => expect(published.get('item-5')).toBe('https://example.test/item-5.jpg'));
-		await new Promise((resolve) => setTimeout(resolve, 40));
+		for (const id of ['item-0', 'item-1', 'item-2', 'item-3']) {
+			pending.get(id)!.resolve(`https://example.test/${id}.jpg`);
+		}
+		await vi.waitFor(() =>
+			expect(started).toEqual(['item-0', 'item-1', 'item-2', 'item-3', 'item-4', 'item-5'])
+		);
+		expect(inFlight).toBe(2);
 
-		expect(peakInFlight).toBeLessThanOrEqual(4);
-		expect(totalLoaded).toBeLessThanOrEqual(10);
+		for (const id of ['item-4', 'item-5']) {
+			pending.get(id)!.resolve(`https://example.test/${id}.jpg`);
+		}
+		await vi.waitFor(() => expect(published.get('item-5')).toBe('https://example.test/item-5.jpg'));
+
+		expect(inFlight).toBe(0);
+		expect(peakInFlight).toBe(4);
+		expect(started).toEqual(['item-0', 'item-1', 'item-2', 'item-3', 'item-4', 'item-5']);
 		cache.dispose();
 	});
 
@@ -131,6 +151,7 @@ describe('bounded pools for thumbnails and waveforms', () => {
 		MockWaveformWorker.created = 0;
 		MockWaveformWorker.active = 0;
 		MockWaveformWorker.maxActive = 0;
+		MockWaveformWorker.pending = [];
 		vi.stubGlobal('Worker', MockWaveformWorker);
 
 		const items = Array.from({ length: 6 }, (_, i) => {
@@ -139,9 +160,16 @@ describe('bounded pools for thumbnails and waveforms', () => {
 			return fakeAudioMedia(id);
 		});
 
-		const results = await Promise.all(items.map((media) => getWaveform(media)));
+		const pendingResults = Promise.all(items.map((media) => getWaveform(media)));
+		for (let wave = 0; wave < 3; wave++) {
+			await vi.waitFor(() => expect(MockWaveformWorker.pending).toHaveLength(2));
+			expect(MockWaveformWorker.active).toBe(2);
+			for (const finish of MockWaveformWorker.pending.splice(0)) finish();
+		}
+
+		const results = await pendingResults;
 		expect(results.every((data) => data.isComplete)).toBe(true);
-		expect(MockWaveformWorker.maxActive).toBeLessThanOrEqual(2);
-		expect(MockWaveformWorker.created).toBeLessThanOrEqual(2);
+		expect(MockWaveformWorker.maxActive).toBe(2);
+		expect(MockWaveformWorker.created).toBe(2);
 	});
 });

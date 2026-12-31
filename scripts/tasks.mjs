@@ -4,6 +4,7 @@ import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 
+import { agentCommand, compactDiagnostics, reproduceCommand } from "./agent-output.mjs";
 import { missingMobileDependencies } from "./check-mobile-install.mjs";
 import { shardRunPattern } from "./go-test-shards.mjs";
 import {
@@ -19,6 +20,8 @@ import { ensureTestPostgres, sanitizedTestPostgresEnv } from "./test-postgres.mj
 
 const root = path.resolve(import.meta.dir, "..");
 let resolvedTestPostgresEnv = null;
+// Set for the whole process tree, so a task that runs other tasks stays compact.
+let agentOutput = false;
 const [command, rawScope, ...flags] = process.argv.slice(2);
 const scope = rawScope?.startsWith("--") ? undefined : rawScope;
 const options = new Set(rawScope?.startsWith("--") ? [rawScope, ...flags] : flags);
@@ -30,6 +33,7 @@ const browserScopes = ["e2e", "e2e-app"];
 const installWorkspace = bun("install", "--frozen-lockfile");
 const prepareDocsWorkspace = bunRun("--filter", "@openpost/docs", "prepare");
 const generateTranslations = bunRun("--filter", "@openpost/web", "generate:i18n");
+const ensureFreshTranslations = bunRun("--filter", "@openpost/web", "generate:i18n:fresh");
 
 // Expo is a separate install. Knip loads its Metro config before the mobile source checks.
 const installMobile = bun("install", "--frozen-lockfile", { cwd: "apps/mobile" });
@@ -218,6 +222,9 @@ if (import.meta.main) {
     if (local && [...options].some((option) => option !== "--plan")) {
       throw new Error(localHelp());
     }
+    if (local) delete process.env.OPENPOST_AGENT_OUTPUT;
+    else if (options.has("--agent")) process.env.OPENPOST_AGENT_OUTPUT = "1";
+    agentOutput = process.env.OPENPOST_AGENT_OUTPUT === "1";
     process.env.PATH = localToolPath(root);
     process.env.GOTOOLCHAIN ??= "auto";
     const plan =
@@ -228,21 +235,28 @@ if (import.meta.main) {
         : resolvePlan(
             command,
             scope,
-            (flags[0] === "--" ? flags.slice(1) : flags).filter((flag) => flag !== "--plan"),
+            (flags[0] === "--" ? flags.slice(1) : flags).filter(
+              (flag) => flag !== "--plan" && flag !== "--agent",
+            ),
           );
     if (options.has("--plan")) {
       console.log(JSON.stringify(publicPlan(plan), null, 2));
     } else {
       if (command === "setup" || command === "dev") await ensureLocalTools();
-      if (plan.affected) console.log(JSON.stringify(publicPlan(plan), null, 2));
+      if (plan.affected) {
+        console.log(
+          agentOutput ? affectedSummary(plan) : JSON.stringify(publicPlan(plan), null, 2),
+        );
+      }
       await execute(plan);
       if (plan.command !== "dev" && plan.command !== "doctor") await pruneTurboCache();
       if (plan.affected) {
         console.log(
           plan.affected.files.length || plan.affected.fallback
-            ? "check:affected: selected checks passed"
-            : "check:affected: no local changes selected",
+            ? `${plan.command}: selected checks passed`
+            : `${plan.command}: no local changes selected`,
         );
+        if (plan.affected.hint) console.log(plan.affected.hint);
         console.log(`Omitted: ${plan.affected.omitted.join("; ")}. ${plan.affected.proof}`);
       }
     }
@@ -351,7 +365,210 @@ function affectedPathPhases(selection) {
   return phases;
 }
 
-function affectedPlan(selection) {
+/** What was selected, in the few lines an agent needs to trust the result. */
+function affectedSummary({ affected, phases }) {
+  const { fallback, files, reasons } = affected;
+  const shown = files.slice(0, 5).join(", ");
+  return [
+    `${files.length} changed file${files.length === 1 ? "" : "s"}${files.length ? `: ${shown}` : ""}${files.length > 5 ? ", …" : ""}`,
+    ...(fallback ? [`Full preflight: ${reasons.join("; ")}`] : []),
+    ...(files.length || fallback ? [`${phases.flat().length} checks`] : []),
+  ].join("\n");
+}
+
+/** Lints only the changed files, or for Go only the packages that hold them. */
+function changedLintStages({ server, cli, sites, web, webSvelte }) {
+  // A selection can consist of files the linter's own configuration ignores.
+  const lint = (...args) => bun("lint", "--no-script", "--no-error-on-unmatched-pattern", ...args);
+  const webSteps = [
+    ...(web.length ? [lint(...web, { cwd: "apps/web" })] : []),
+    ...(webSvelte.length
+      ? [lint("--config", "eslint.config.js", ...webSvelte, { cwd: "apps/web" })]
+      : []),
+    ...(sites.length ? [lint("--config", "apps/web/.oxlintrc.json", ...sites)] : []),
+  ];
+  // golangci-lint takes one lock per machine, so another checkout's lint would fail this one.
+  const goLint = (...args) =>
+    commandStep("golangci-lint", "run", "--allow-parallel-runners", ...args);
+  const goSteps = [
+    ...(server.length
+      ? [goLint("--build-tags", "dev", ...server, { cwd: "apps/server", prepareEmbed: true })]
+      : []),
+    ...(cli.length ? [goLint(...cli, { cwd: "apps/cli" })] : []),
+  ];
+  return [
+    ...(webSteps.length ? [stage("changed web lint", webSteps)] : []),
+    ...(goSteps.length ? [stage("changed Go lint", goSteps)] : []),
+  ];
+}
+
+function relativeTo(directory, files) {
+  return files
+    .map((file) => path.posix.relative(directory, file))
+    .map((file) => (file.startsWith("../") ? file : `./${file}`));
+}
+
+/** The checks and tests closest to the change, meant to run after every edit. */
+function fastPlan(selection) {
+  const { extraChecks, files, focus, scopes } = selection;
+  const { go: goFocus, packages, sites, web, webChecks } = focus;
+  const prepare = [];
+  // Vite and Chromium cost far more than the rest, so they wait until it passes.
+  const component = [];
+  // Side by side, so one run reports every kind of mistake.
+  const main = [
+    ...affectedPathPhases(selection).flat(),
+    ...changedLintStages(selection.lintFiles),
+    ...extraChecks.map((name) => checks[name]).filter(Boolean),
+  ];
+
+  if (web || sites.length || packages.length) {
+    prepare.push(
+      stage("web preparation", [
+        ensureFreshTranslations,
+        bunX("turbo", "run", "build", "--filter", "@openpost/ui"),
+        // The video command check syncs while `bun check` reads the generated types. After
+        // this one it only rewrites the notes `svelte-kit sync` keeps for itself.
+        ...(webChecks.includes("check:mcp-video-commands") ||
+        !existsSync(path.join(root, "apps/web/node_modules/$app/tsconfig.json"))
+          ? [bunRun("--filter", "@openpost/web", "sync")]
+          : []),
+      ]),
+    );
+  }
+  if (goFocus) {
+    const { needsDatabase, reverseDependents } = goFocus;
+    // Vet type-checks code and tests without linking a test binary per package.
+    main.push(
+      stage("backend types", [
+        go("vet", "-tags", "dev", ...goFocus.packages, ...reverseDependents, {
+          cwd: "apps/server",
+        }),
+      ]),
+    );
+    const tests = go("test", "-tags", "dev", ...goFocus.packages, { cwd: "apps/server" });
+    main.push(
+      needsDatabase ? postgresTestStage("backend tests", tests) : stage("backend tests", [tests]),
+    );
+  }
+  if (web?.typecheckFiles?.length) {
+    main.push(
+      stage("frontend types", [
+        bun(
+          "check",
+          "--no-script",
+          "--no-follow-imports",
+          "--no-pretty",
+          ...relativeTo("apps/web", web.typecheckFiles),
+          { cwd: "apps/web" },
+        ),
+      ]),
+    );
+  }
+  // One Turbo process builds shared output before anything reads it.
+  const typeTasks = [
+    ...(web && !web.typecheckFiles ? ["@openpost/web#check:typecheck"] : []),
+    ...webChecks.map((name) => `@openpost/web#${name}`),
+    ...sites.map((site) =>
+      site === "marketing" ? "@openpost/site#check" : "@openpost/ui-site#check",
+    ),
+  ];
+  if (typeTasks.length) {
+    // Both of these run `svelte-kit sync`, which reads and rewrites `route_meta_data.json`
+    // every time and fails when another sync has only half written it.
+    const bothSync = ["check:typecheck", "check:mcp-video-commands"].every((name) =>
+      typeTasks.includes(`@openpost/web#${name}`),
+    );
+    main.push(
+      stage("web checks", [
+        bunX("turbo", "run", ...typeTasks, "--concurrency", bothSync ? "1" : "2", {
+          env: { OPENPOST_CHECK_PREPARED: "1" },
+        }),
+      ]),
+    );
+  }
+  if (packages.length) {
+    main.push(
+      stage("changed packages", [
+        bunX(
+          "turbo",
+          "run",
+          "check",
+          "test",
+          "--concurrency",
+          "2",
+          ...packages.flatMap((name) => ["--filter", `./packages/${name}`]),
+        ),
+      ]),
+    );
+  }
+  if (web) {
+    const cwd = "apps/web";
+    const { browser, serverBunEligible, serverVitest } = web;
+    if (serverBunEligible.length) {
+      main.push(
+        stage("related web tests", [
+          commandStep("bun", "test", "--timeout=30000", ...relativeTo(cwd, serverBunEligible), {
+            cwd,
+          }),
+        ]),
+      );
+    }
+    const heavier = [
+      ...(serverVitest.length
+        ? [bunX("vitest", "run", "--project", "server", ...relativeTo(cwd, serverVitest), { cwd })]
+        : []),
+      ...(browser.length
+        ? [
+            commandStep(
+              "node",
+              "scripts/component-browser-tests.mjs",
+              ...browser.map((file) => file.slice(`${cwd}/`.length)),
+              // One batch at a time also shares one warm dependency cache.
+              { cwd, env: { OPENPOST_COMPONENT_BATCH_CONCURRENCY: "1" } },
+            ),
+          ]
+        : []),
+    ];
+    if (heavier.length) component.push(stage("related component tests", heavier));
+  }
+  if (scopes.includes("marketing")) {
+    main.push(
+      stage("marketing tests", [
+        commandStep("bun", "run", "test:server", { cwd: "apps/marketing" }),
+      ]),
+    );
+  }
+  for (const scope of ["cli", "docs", "mobile", "ui-site"]) {
+    if (!scopes.includes(scope)) continue;
+    if (scope === "mobile") {
+      main.push(stage("mobile source checks", [...mobileInstallSteps(), mobileCheck]));
+      continue;
+    }
+    if (scope !== "ui-site") main.push(...checkPlan(scope, { skipContracts: true }).phases.flat());
+    main.push(...testPlan(scope).phases.flat());
+  }
+  for (const [label, tests] of [
+    ["affected script tests", selection.scriptTests],
+    ["affected build tests", selection.buildTests],
+  ]) {
+    if (tests.length) main.push(stage(label, [bunTest("--timeout=30000", ...tests)]));
+  }
+  if (selection.needsFallow) main.push(...fallowPlan().phases.flat());
+
+  return {
+    ...plan(
+      "check:fast",
+      undefined,
+      files.length ? [prepare, main, component].filter((phase) => phase.length > 0) : [],
+    ),
+    affected: selection,
+    keepGoing: true,
+  };
+}
+
+export function affectedPlan(selection) {
+  if (selection.fast && !selection.fallback) return fastPlan(selection);
   const phases = affectedPathPhases(selection);
   if (selection.fallback) {
     const full = resolvePlan("preflight");
@@ -381,6 +598,7 @@ function affectedPlan(selection) {
     }
   };
   if (selection.files.length) {
+    phases.at(-1).push(...changedLintStages(selection.lintFiles));
     // Run targeted extra checks (contracts, changelog, workflows, npm/n8n, etc.)
     const extraStages = (selection.extraChecks ?? []).map((name) => checks[name]).filter(Boolean);
     if (extraStages.length) {
@@ -412,7 +630,7 @@ function affectedPlan(selection) {
       } else {
         append(
           plan("check", "affected-translations", [
-            [stage("frontend translations", [generateTranslations])],
+            [stage("frontend translations", [ensureFreshTranslations])],
           ]),
         );
         parallelScopeChecks.push(
@@ -672,7 +890,7 @@ function checkPlan(requestedScope, { skipContracts = false } = {}) {
   }
 
   const contracts = checks.contracts;
-  const translations = stage("frontend translations", [generateTranslations]);
+  const translations = stage("frontend translations", [ensureFreshTranslations]);
   const frontend = stage("frontend types", [
     bunX("turbo", "run", "check", "--filter", "@openpost/web", {
       env: { OPENPOST_CHECK_PREPARED: "1" },
@@ -931,7 +1149,7 @@ function buildPlan(requestedScope) {
 async function execute(taskPlan) {
   for (const phase of taskPlan.phases) {
     const controller = new AbortController();
-    const running = phase.map((item) => runStage(item, controller));
+    const running = phase.map((item) => runStage(item, controller, taskPlan.keepGoing));
     if (taskPlan.command === "dev" && !taskPlan.scope && phase.length > 1) {
       running.push(
         announceDevServer(root, controller.signal)
@@ -964,59 +1182,83 @@ async function pruneTurboCache() {
   );
 }
 
-async function runStage(taskStage, controller) {
+async function runStage(taskStage, controller, keepGoing = false) {
   const started = performance.now();
-  console.log(`\n▶ ${taskStage.label}`);
+  const seconds = () => ((performance.now() - started) / 1_000).toFixed(2);
+  if (!agentOutput) console.log(`\n▶ ${taskStage.label}`);
   for (const step of taskStage.steps) {
     if (controller.signal.aborted) return 1;
-    const status = await runStep(step, controller.signal);
+    const output = agentOutput ? [] : undefined;
+    const status = await runStep(step, controller.signal, output);
     if (step.timeoutMs === 0) controller.abort();
     if (status !== 0) {
-      controller.abort();
-      console.error(`✗ ${taskStage.label}`);
+      const interrupted = controller.signal.aborted;
+      if (!keepGoing) controller.abort();
+      if (!agentOutput) {
+        console.error(`✗ ${taskStage.label}`);
+      } else if (!interrupted) {
+        // One write per stage, so parallel stages never mix their lines.
+        const lines = compactDiagnostics(
+          step.argv && agentCommand(step.argv),
+          output.join("").replaceAll(`${root}/`, ""),
+        );
+        const nested = lines.some((line) => line.startsWith("Repro: "));
+        console.error(
+          [
+            `✗ ${taskStage.label} (${seconds()}s)`,
+            ...lines,
+            ...(nested ? [] : [`Repro: ${reproduceCommand(step, root)}`]),
+          ].join("\n"),
+        );
+      }
       return status;
     }
   }
-  console.log(`✓ ${taskStage.label} (${((performance.now() - started) / 1_000).toFixed(2)}s)`);
+  console.log(`✓ ${taskStage.label} (${seconds()}s)`);
   return 0;
 }
 
-async function runStep(step, signal) {
+async function runStep(step, signal, output) {
   if (step.type === "task") {
     return spawn(
       ["bun", "scripts/tasks.mjs", step.task, ...(step.scope ? [step.scope] : [])],
-      {},
+      { output },
       signal,
     );
   }
-  if (step.type === "gofmt") return runGofmt(step, signal);
-  if (step.type === "actionlint") return runActionlint(step, signal);
-  if (step.type === "backend-build") return runBackendBuild(signal);
-  if (step.type === "postgres-check") return checkTestPostgres();
+  if (step.type === "postgres-check") return checkTestPostgres((line) => report(line, output));
+  if (step.type === "gofmt") return runGofmt(step, signal, output);
+  if (step.type === "actionlint") return runActionlint(step, signal, output);
+  if (step.type === "backend-build") return runBackendBuild(signal, output);
   if (step.prepareEmbed) {
     const directory = path.join(root, "apps/server/cmd/openpost/public");
     await mkdir(directory, { recursive: true });
     await Bun.write(path.join(directory, ".gitkeep"), "");
   }
-  return spawn(step.argv, step, signal);
+  return spawn(agentOutput ? agentCommand(step.argv) : step.argv, { ...step, output }, signal);
+}
+
+function report(line, output) {
+  if (output) output.push(`${line}\n`);
+  else console.error(line);
 }
 
 // Go clones a template per test and Playwright recreates a suite database.
 // Both use the checkout cluster locally. CI must supply its own server.
-async function checkTestPostgres() {
+async function checkTestPostgres(fail) {
   if (!process.env.CI) {
     try {
       const pg = ensureTestPostgres({ root });
       resolvedTestPostgresEnv = pg.env;
       return 0;
     } catch (error) {
-      console.error(`Failed to ensure local test PostgreSQL: ${error.message}`);
+      fail(`Failed to ensure local test PostgreSQL: ${error.message}`);
       return 1;
     }
   }
   const raw = process.env.OPENPOST_TEST_POSTGRES_URL;
   if (!raw) {
-    console.error(
+    fail(
       "CI requires OPENPOST_TEST_POSTGRES_URL pointing to PostgreSQL 17 with a role that can create databases.",
     );
     return 1;
@@ -1025,7 +1267,7 @@ async function checkTestPostgres() {
   try {
     url = new URL(raw);
   } catch {
-    console.error("OPENPOST_TEST_POSTGRES_URL is not a valid PostgreSQL URL.");
+    fail("OPENPOST_TEST_POSTGRES_URL is not a valid PostgreSQL URL.");
     return 1;
   }
   try {
@@ -1038,41 +1280,41 @@ async function checkTestPostgres() {
     resolvedTestPostgresEnv = sanitizedTestPostgresEnv(raw, { root });
     return 0;
   } catch {
-    console.error(
+    fail(
       `PostgreSQL is not accepting connections at ${url.hostname}:${url.port || 5432}. Check the CI PostgreSQL service and OPENPOST_TEST_POSTGRES_URL.`,
     );
     return 1;
   }
 }
 
-async function runGofmt(step, signal) {
+async function runGofmt(step, signal, output) {
   const files = await gitFiles(step.directory, ".go");
   if (files.length === 0) return 0;
-  if (!step.check) return spawn(["gofmt", "-w", ...files], {}, signal);
+  if (!step.check) return spawn(["gofmt", "-w", ...files], { output }, signal);
   const result = await capture(["gofmt", "-l", ...files]);
   if (result.stdout.trim()) {
-    process.stderr.write(result.stdout);
+    report(result.stdout.trimEnd(), output);
     return 1;
   }
   return result.status;
 }
 
-async function runActionlint(step, signal) {
+async function runActionlint(step, signal, output) {
   const local = Bun.which("actionlint", { PATH: process.env.PATH });
   if (local) {
     const version = await capture([local, "-version"]);
     if (version.status === 0 && version.stdout.split("\n")[0]?.trim() === step.version) {
-      return spawn([local], {}, signal);
+      return spawn([local], { output }, signal);
     }
   }
   return spawn(
     ["go", "run", `github.com/rhysd/actionlint/cmd/actionlint@v${step.version}`],
-    {},
+    { output },
     signal,
   );
 }
 
-async function runBackendBuild(signal) {
+async function runBackendBuild(signal, output) {
   const revision = (await capture(["git", "rev-parse", "HEAD"])).stdout.trim();
   const dirty =
     (await capture(["git", "diff", "--quiet"])).status !== 0 ||
@@ -1087,7 +1329,7 @@ async function runBackendBuild(signal) {
       "openpost",
       "./cmd/openpost",
     ],
-    { cwd: "apps/server" },
+    { cwd: "apps/server", output },
     signal,
   );
 }
@@ -1111,6 +1353,7 @@ async function spawn(argv, step = {}, signal) {
       cwd: step.cwd ? path.join(root, step.cwd) : root,
       env: { ...baseEnv, ...step.env },
       input: step.input,
+      onOutput: step.output && ((text) => step.output.push(text)),
       timeoutMs: step.timeoutMs ?? DEFAULT_STEP_TIMEOUT_MS,
     },
     signal,
@@ -1231,6 +1474,7 @@ function help() {
     "Local setup and web-only scopes: bun run setup --help",
     "Focused tests: bun run test -- backend <Go packages and flags> or e2e-app <Playwright files and flags>",
     "Affected: bun run check:affected [--base REV] [--plan]",
+    "After each edit: bun run check:fast [--base REV] [--plan] [--full]",
     `Surface scopes: ${surfaceScopes.join(", ")}`,
     `Browser test scopes: ${browserScopes.join(", ")}`,
     `Policy selectors: ${Object.keys(checks).join(", ")}`,

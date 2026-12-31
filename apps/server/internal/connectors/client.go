@@ -138,10 +138,6 @@ func NewClient(installation InstallationConfig, options ClientOptions) (*Client,
 	}, nil
 }
 
-func (c *Client) Installation() InstallationConfig {
-	return c.installation
-}
-
 func (c *Client) Manifest(ctx context.Context) (Manifest, error) {
 	var response Manifest
 	if err := c.doJSON(ctx, http.MethodGet, "/v1/manifest", nil, &response); err != nil {

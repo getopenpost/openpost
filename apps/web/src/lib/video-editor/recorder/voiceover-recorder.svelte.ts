@@ -52,19 +52,8 @@ export interface VoiceoverRecorderDevice {
 	elapsedMs(): number;
 }
 
-export interface VoiceoverRecorderDependencies {
-	createRecorder(): VoiceoverRecorderDevice;
-	createAudioContext(): AudioContext | null;
-	enumerateDevices(): Promise<MediaDeviceInfo[]>;
-	isSupported(): boolean;
-	recordingExtension(mimeType: string): string;
-	startMonitor(options: MicRecorderOptions): Promise<MicMonitorHandle>;
-	importAudio: typeof importRecordedAudio;
-	insertOnNewTrack: typeof insertVoiceoverOnNewTrack;
-}
-
-const productionDependencies: VoiceoverRecorderDependencies = {
-	createRecorder: () => new MicRecorder(),
+const dependencies = {
+	createRecorder: (): VoiceoverRecorderDevice => new MicRecorder(),
 	createAudioContext: createBestEffortAudioContext,
 	enumerateDevices: enumerateMicrophones,
 	isSupported: hasMicRecordingSupport,
@@ -73,8 +62,6 @@ const productionDependencies: VoiceoverRecorderDependencies = {
 	importAudio: importRecordedAudio,
 	insertOnNewTrack: insertVoiceoverOnNewTrack
 };
-
-let dependencies = productionDependencies;
 
 interface StoredVoiceoverPreferences {
 	selectedDeviceId?: string | null;
@@ -568,18 +555,6 @@ class VoiceoverRecorderController {
 		state.elapsedMs = 0;
 		state.level = 0;
 		state.recordStartFrame = 0;
-	}
-
-	__resetForTesting(): void {
-		this.cancel();
-		this.stopMonitor();
-		state.error = null;
-		this.projectAssetImporter = undefined;
-		dependencies = productionDependencies;
-	}
-
-	__setDependenciesForTesting(next: VoiceoverRecorderDependencies): void {
-		dependencies = next;
 	}
 }
 

@@ -3,7 +3,6 @@ import type { ItemEffect } from './types';
 import {
 	applyColorGradePresetToStack,
 	lookWhiteBalanceInPrimaries,
-	replaceColorGradeInStack,
 	snapshotColorGrade,
 	whiteBalanceFromPick,
 	withoutColorGradeEffects
@@ -16,45 +15,6 @@ function grade(id: string, effectId = 'gpu-color-wheels'): ItemEffect {
 }
 
 describe('color grade stacks', () => {
-	it('replaces color effects in place and preserves non-grade effects', () => {
-		const current: ItemEffect[] = [
-			grade('keep', 'gpu-vignette'),
-			grade('old-wheels'),
-			{
-				id: 'blur',
-				type: 'gpu',
-				effectId: 'gpu-gaussian-blur',
-				params: {},
-				enabled: true
-			},
-			grade('old-curves', 'gpu-curves')
-		];
-		let id = 0;
-		const next = replaceColorGradeInStack(
-			current,
-			[
-				{ effectId: 'gpu-color-wheels', params: { gain: 1.4 }, enabled: true },
-				{
-					effectId: 'gpu-curves',
-					params: { masterShadowY: 0.1 },
-					enabled: false
-				}
-			],
-			() => `new-${++id}`
-		);
-
-		expect(next.map((effect) => effect.id)).toEqual(['keep', 'new-1', 'new-2', 'blur']);
-		expect(snapshotColorGrade(next)).toEqual([
-			{ effectId: 'gpu-color-wheels', params: { gain: 1.4 }, enabled: true },
-			{
-				effectId: 'gpu-curves',
-				params: { masterShadowY: 0.1 },
-				enabled: false
-			}
-		]);
-		expect(withoutColorGradeEffects(next).map((effect) => effect.id)).toEqual(['keep', 'blur']);
-	});
-
 	it('applies a saved grade preset FreeCut-style: strips grade, appends fresh enabled entries', () => {
 		const current: ItemEffect[] = [
 			grade('keep', 'gpu-vignette'),
@@ -66,8 +26,13 @@ describe('color grade stacks', () => {
 				params: {},
 				enabled: true
 			},
-			grade('old-curves', 'gpu-curves')
+			{ ...grade('old-curves', 'gpu-curves'), enabled: false }
 		];
+		expect(snapshotColorGrade(current)).toEqual([
+			{ effectId: 'gpu-color-wheels', params: { lift: 0.2 }, enabled: true },
+			{ effectId: 'gpu-curves', params: { lift: 0.2 }, enabled: false }
+		]);
+
 		let id = 0;
 		const next = applyColorGradePresetToStack(
 			current,
@@ -82,6 +47,10 @@ describe('color grade stacks', () => {
 		// Non-grade effects keep their order; old grade entries are gone; the
 		// preset grade is appended with fresh ids and forced enabled.
 		expect(next.map((effect) => effect.id)).toEqual(['keep', 'blur', 'preset-1']);
+		expect(snapshotColorGrade(next)).toEqual([
+			{ effectId: 'gpu-color-wheels', params: { gain: 1.4 }, enabled: true }
+		]);
+		expect(withoutColorGradeEffects(next).map((effect) => effect.id)).toEqual(['keep', 'blur']);
 		const applied = next[2];
 		expect(applied?.type).toBe('gpu');
 		if (applied?.type !== 'gpu') throw new Error('expected applied gpu effect');

@@ -2,7 +2,6 @@
 
 import type { PicturePatch } from '../../media/planar-picture';
 import { allocate, bytesAt, release, shortsAt, wordsAt } from './kernel/memory.ts';
-import type { Planes } from './picture.ts';
 
 /** A patch at macroblock size: which macroblocks it shows in. */
 interface PatchMap {
@@ -35,35 +34,6 @@ function mapPatch(patch: PicturePatch): PatchMap {
 	return { x, y, width, height, shows };
 }
 
-/** The same arithmetic as `blendPicturePatch`, for part of one plane. */
-function blend(
-	plane: Uint8Array,
-	x: number,
-	y: number,
-	size: number,
-	values: Uint16Array,
-	alphas: Uint8Array,
-	patchX: number,
-	patchY: number,
-	width: number,
-	height: number
-): void {
-	const left = Math.max(x, patchX);
-	const right = Math.min(x + size, patchX + width);
-	const bottom = Math.min(y + size, patchY + height);
-	for (let row = Math.max(y, patchY); row < bottom; row++) {
-		let source = (row - patchY) * width + left - patchX;
-		let target = (row - y) * size + left - x;
-		const end = target + right - left;
-		for (; target < end; target++, source++) {
-			const alpha = alphas[source];
-			if (alpha === 0) continue;
-			const sum = plane[target] * (255 - alpha) + values[source] + 128;
-			plane[target] = (sum + (sum >> 8)) >> 8;
-		}
-	}
-}
-
 const maps = new WeakMap<PicturePatch, PatchMap>();
 
 /**
@@ -90,27 +60,6 @@ export function coverMacroblocks(
 		}
 	}
 	return count;
-}
-
-/** Draw the patches, bottom first, on the samples of one macroblock. */
-export function blendMacroblock(
-	patches: readonly PicturePatch[],
-	mbX: number,
-	mbY: number,
-	samples: Planes
-): void {
-	const x = mbX * 16;
-	const y = mbY * 16;
-	for (const patch of patches) {
-		if (patch.x >= x + 16 || patch.x + patch.width <= x) continue;
-		if (patch.y >= y + 16 || patch.y + patch.height <= y) continue;
-		const { luma, lumaAlpha, u, v, chromaAlpha, width, height } = patch;
-		blend(samples.y, x, y, 16, luma, lumaAlpha, patch.x, patch.y, width, height);
-		const left = patch.x >> 1;
-		const top = patch.y >> 1;
-		blend(samples.u, x >> 1, y >> 1, 8, u, chromaAlpha, left, top, width >> 1, height >> 1);
-		blend(samples.v, x >> 1, y >> 1, 8, v, chromaAlpha, left, top, width >> 1, height >> 1);
-	}
 }
 
 /** Where a patch lies in the kernel's memory. */

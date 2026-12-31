@@ -219,9 +219,3 @@ export function buildCueText(
 	const code = alignment ? assCodeForAlignment(alignment) : undefined;
 	return code ? `{\\an${code}}${result}` : result;
 }
-
-export function toggleCueFormat(text: string, format: keyof CueFormatFlags): string {
-	const parsed = parseSubtitleCueText(text);
-	const current = getCueFormatFlags(parsed);
-	return buildCueText(parsed.plainText, { ...current, [format]: !current[format] }, text);
-}

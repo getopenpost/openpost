@@ -100,14 +100,22 @@ type waitResult struct {
 	elapsed time.Duration
 }
 
+// startWait returns once the wait has read the journal head, so a change
+// committed afterwards can only be seen by waking up.
 func startWait(t *testing.T, db *bun.DB, cursor string) <-chan waitResult {
 	t.Helper()
+	headRead := testdb.AfterQuery(db, "inbox_heads")
 	done := make(chan waitResult, 1)
 	go func() {
 		start := time.Now()
 		page, err := inboxchanges.Wait(t.Context(), db, "w", cursor, 20*time.Second, func(context.Context) error { return nil })
 		done <- waitResult{page, err, time.Since(start)}
 	}()
+	select {
+	case <-headRead:
+	case result := <-done:
+		t.Fatalf("wait returned without reading the journal: %v", result.err)
+	}
 	return done
 }
 
@@ -122,15 +130,14 @@ func TestWaitWakesOnCommitFromAnotherProcess(t *testing.T) {
 	require.NoError(t, err)
 
 	done := startWait(t, waiter, start.Cursor)
-	time.Sleep(200 * time.Millisecond)
-	committed := time.Now()
 	require.NoError(t, writer.RunInTx(t.Context(), nil, func(ctx context.Context, tx bun.Tx) error { return appendChange(ctx, tx, "m1") }))
 	select {
 	case result := <-done:
 		require.NoError(t, result.err)
 		require.Len(t, result.page.Changes, 1)
-		require.Less(t, time.Since(committed), 500*time.Millisecond)
-	case <-time.After(5 * time.Second):
+		// Without a notification only the safety re-check, 15 seconds in, would find it.
+		require.Less(t, result.elapsed, 5*time.Second)
+	case <-time.After(10 * time.Second):
 		t.Fatal("wait did not return after a committed change")
 	}
 }
@@ -147,7 +154,6 @@ func TestWaitSeesChangeMissedWhileListenerWasDisconnected(t *testing.T) {
 	require.NoError(t, err)
 
 	done := startWait(t, waiter, start.Cursor)
-	time.Sleep(200 * time.Millisecond)
 	_, err = writer.NewRaw(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND query LIKE 'LISTEN %'`).Exec(t.Context())
 	require.NoError(t, err)
 	require.Eventually(t, func() bool {

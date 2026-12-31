@@ -90,6 +90,7 @@ export default {};`;
   ],
 });
 
+let loadedFiles;
 let videoContents;
 let videoCount;
 let imageContents;
@@ -125,6 +126,7 @@ try {
   const imageCatalog = buildMcpImageCommandCatalog(imageActions);
   imageCount = imageCatalog.length;
   imageContents = serializeMcpVideoCommandCatalog(imageCatalog);
+  loadedFiles = [...server.environments.ssr.moduleGraph.idToModuleMap.keys()];
 } finally {
   await server.close();
 }
@@ -161,5 +163,46 @@ if (!process.argv.includes("--check")) {
       );
     }
   }
+  const undeclared = await undeclaredInputs([
+    editorPagePath,
+    path.join(webRoot, "messages/en.json"),
+    ...loadedFiles,
+  ]);
+  if (undeclared.length > 0) {
+    console.error(
+      `apps/web/turbo.json: add what the commands now load to the inputs of check:mcp-video-commands, or its cache misses their edits:\n${undeclared.map((file) => `  ${file}`).join("\n")}`,
+    );
+    stale = true;
+  }
   if (stale) process.exit(1);
+}
+
+// Turbo skips this check while its declared inputs are unchanged, so they must
+// cover every file the commands load. The lockfile covers installed packages.
+async function undeclaredInputs(files) {
+  const { tasks } = JSON.parse(await readFile(path.join(webRoot, "turbo.json"), "utf8"));
+  const task = tasks["check:mcp-video-commands"];
+  const globs = (excluded) =>
+    task.inputs
+      .filter((input) => input.startsWith("!") === excluded)
+      .map((input) => input.replace(/^!/u, ""))
+      .map((input) =>
+        input.startsWith("$TURBO_ROOT$/")
+          ? input.slice("$TURBO_ROOT$/".length)
+          : path.posix.join("apps/web", input),
+      )
+      .map((input) => new Bun.Glob(input));
+  // `^build` puts the built UI packages in the hash through their own inputs.
+  if (task.dependsOn.includes("^build"))
+    task.inputs.push("$TURBO_ROOT$/packages/{dither,ui}/dist/**");
+  const [included, excluded] = [globs(false), globs(true)];
+  return [...new Set(files.map((file) => file.split("?")[0]))]
+    .filter((file) => file.startsWith(`${root}${path.sep}`))
+    .map((file) => path.relative(root, file).split(path.sep).join("/"))
+    .filter((file) => !file.split("/").includes("node_modules"))
+    .filter(
+      (file) =>
+        !included.some((glob) => glob.match(file)) || excluded.some((glob) => glob.match(file)),
+    )
+    .sort();
 }

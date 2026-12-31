@@ -147,14 +147,6 @@ func (d *Deduplicator) PendingSummaries() []Report {
 	return summaries
 }
 
-// Reset drops all aggregation state. It is used when reporting is disabled so
-// no stale counts survive a preference change.
-func (d *Deduplicator) Reset() {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.entries = make(map[DedupeKey]*dedupeEntry)
-}
-
 func (d *Deduplicator) evictLocked() {
 	var oldest DedupeKey
 	var oldestTime time.Time

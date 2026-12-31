@@ -421,14 +421,6 @@ export class EditorLayout {
 		this.openLeftPanel(this.leftGroupPanel[group]);
 	}
 
-	toggleLeftPanel(panel: LeftPanel): void {
-		if (this.leftPanel === panel && !this.leftSidebarRail) {
-			this.toggleLeftSidebar();
-			return;
-		}
-		this.openLeftPanel(panel);
-	}
-
 	toggleLeftGroup(group: LeftRailGroup): void {
 		if (leftGroupForPanel(this.leftPanel) === group && !this.leftSidebarRail) {
 			this.toggleLeftSidebar();

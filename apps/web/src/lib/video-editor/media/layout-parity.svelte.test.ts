@@ -17,7 +17,7 @@ import {
 } from '../timeline/bento-layout';
 import { buildPhotoMotionKeyframes } from '../timeline/photo-slideshow';
 import { resolveKeyframedItemAt } from '../timeline/animated-properties';
-import { readImageExif } from './exif';
+import { parseImageExif } from './exif';
 
 const WIDTH = 384;
 const HEIGHT = 216;
@@ -419,7 +419,7 @@ describe('layout preview, export canvas, and planar memory compositor parity', (
 		const exifBytes = injectExifIntoJpeg(rawBytes, 6, '2026:08:20 11:22:33');
 		const exifBlob = new Blob([exifBytes], { type: 'image/jpeg' });
 
-		const meta = await readImageExif(exifBlob);
+		const meta = parseImageExif(exifBytes);
 		expect(meta.orientation).toBe(6);
 		expect(meta.recordedAt).toBe(new Date(2026, 7, 20, 11, 22, 33).toISOString());
 

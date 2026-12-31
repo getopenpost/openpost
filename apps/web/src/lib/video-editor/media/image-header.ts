@@ -172,14 +172,10 @@ function parseWebp(bytes: Uint8Array, exif: ImageExifMetadata): ImageHeaderInfo 
 	};
 }
 
-export function parseImageHeaderAndExifBytes(bytes: Uint8Array): ImageHeaderProbe {
+function parseImageHeaderAndExifBytes(bytes: Uint8Array): ImageHeaderProbe {
 	const exif = parseImageExif(bytes);
 	const header = parseJpeg(bytes, exif) ?? parsePng(bytes) ?? parseWebp(bytes, exif);
 	return { header, exif };
-}
-
-export function parseImageHeaderBytes(bytes: Uint8Array): ImageHeaderInfo | null {
-	return parseImageHeaderAndExifBytes(bytes).header;
 }
 
 export async function probeImageHeaderWithExif(blob: Blob): Promise<ImageHeaderProbe> {
@@ -187,8 +183,4 @@ export async function probeImageHeaderWithExif(blob: Blob): Promise<ImageHeaderP
 		await blob.slice(0, Math.min(blob.size, IMAGE_HEADER_BYTES)).arrayBuffer()
 	);
 	return parseImageHeaderAndExifBytes(bytes);
-}
-
-export async function probeImageHeader(blob: Blob): Promise<ImageHeaderInfo | null> {
-	return (await probeImageHeaderWithExif(blob)).header;
 }

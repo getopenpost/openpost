@@ -137,8 +137,8 @@ func TestDecisionEvaluateRecordsNullableUsageRefusalsInvalidOutputAndCancellatio
 	}), req)
 	require.ErrorIs(t, err, context.Canceled)
 
-	calls, err := svc.ListDecisions(t.Context(), wsID, 20)
-	require.NoError(t, err)
+	var calls []DecisionCall
+	require.NoError(t, svc.db.NewSelect().Model(&calls).Where("workspace_id = ?", wsID).Scan(t.Context()))
 	require.Len(t, calls, 4)
 
 	byKey := make(map[string]DecisionCall, len(calls))

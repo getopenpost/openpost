@@ -27,7 +27,7 @@ export interface KeptRange extends SourceRange {
 
 const EPSILON = 1e-3;
 
-/** Sorted, clamped and merged ranges, dropping ones shorter than `minimum` seconds. */
+/** Sorted, clamped and merged ranges, then without any still shorter than `minimum` seconds. */
 function normalizeRanges(
 	ranges: readonly SourceRange[],
 	duration: number,
@@ -38,7 +38,7 @@ function normalizeRanges(
 			start: Math.max(0, Math.min(duration, Math.min(range.start, range.end))),
 			end: Math.max(0, Math.min(duration, Math.max(range.start, range.end)))
 		}))
-		.filter((range) => range.end - range.start >= minimum)
+		.filter((range) => range.end > range.start)
 		.toSorted((left, right) => left.start - right.start);
 	const merged: SourceRange[] = [];
 	for (const range of clamped) {
@@ -46,7 +46,7 @@ function normalizeRanges(
 		if (last && range.start <= last.end + EPSILON) last.end = Math.max(last.end, range.end);
 		else merged.push({ ...range });
 	}
-	return merged;
+	return merged.filter((range) => range.end - range.start >= minimum);
 }
 
 export function addRange(
@@ -70,7 +70,7 @@ export function subtractRange(
 			return [
 				{ start: kept.start, end: Math.min(kept.end, start) },
 				{ start: Math.max(kept.start, end), end: kept.end }
-			];
+			].filter((piece) => piece.end > piece.start);
 		}),
 		duration
 	);

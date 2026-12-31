@@ -167,10 +167,6 @@ class FilmstripCacheService {
 		return this.cache.get(mediaId)?.filmstrip ?? null;
 	}
 
-	hasPendingExtraction(mediaId: string): boolean {
-		return this.pendingExtractions.has(mediaId) || this.loadingPromises.has(mediaId);
-	}
-
 	/** Stop queued or active derived-frame work without dropping completed frames. */
 	abort(mediaId: string): void {
 		this.requestCancel(mediaId);

@@ -166,30 +166,48 @@ function sentenceSegments(value: string): string[] {
 	return sentences;
 }
 
+// Cut in two, a link or a Fediverse mention stops working and counts differently.
+const unbreakablePattern = new RegExp(`${linkPattern.source}|@\\w+@[\\w.-]+`, 'giu');
+
+/** The smallest pieces a long word may be cut into: whole links and mentions, else characters. */
+function breakableUnits(value: string, limit: number, platform: PlatformKey): string[] {
+	const units: string[] = [];
+	let cursor = 0;
+	for (const match of value.matchAll(unbreakablePattern)) {
+		if (platformTextCount(match[0], platform) > limit) continue;
+		// Spread into push, a very long word exceeds the engine's argument limit.
+		for (const character of graphemes(value.slice(cursor, match.index))) units.push(character);
+		units.push(match[0]);
+		cursor = match.index + match[0].length;
+	}
+	return units.concat(graphemes(value.slice(cursor)));
+}
+
 function splitOversizeToken(value: string, limit: number, platform: PlatformKey): string[] {
 	const pieces: string[] = [];
 	let current = '';
 	let currentCount = 0;
-	const additive = platform !== 'x' || !/[./:]/u.test(value);
-	const graphemeWeights = new Map<string, number>();
-	const weight = (grapheme: string) => {
-		let count = graphemeWeights.get(grapheme);
+	// X and Mastodon count links and mentions by their own rules, so measure the whole piece.
+	const additive = (platform !== 'x' && platform !== 'mastodon') || !/[./:@]/u.test(value);
+	const weights = new Map<string, number>();
+	const weight = (unit: string) => {
+		let count = weights.get(unit);
 		if (count === undefined) {
-			count = platformTextCount(grapheme, platform);
-			graphemeWeights.set(grapheme, count);
+			count = platformTextCount(unit, platform);
+			weights.set(unit, count);
 		}
 		return count;
 	};
-	for (const grapheme of graphemes(value)) {
+	for (const unit of breakableUnits(value, limit, platform)) {
 		const nextCount = additive
-			? currentCount + weight(grapheme)
-			: platformTextCount(current + grapheme, platform);
+			? currentCount + weight(unit)
+			: platformTextCount(current + unit, platform);
 		if (current && nextCount > limit) {
 			pieces.push(current);
-			current = grapheme;
-			currentCount = additive ? weight(grapheme) : platformTextCount(grapheme, platform);
+			current = unit;
+			currentCount = weight(unit);
 		} else {
-			current += grapheme;
+			current += unit;
 			currentCount = nextCount;
 		}
 	}
@@ -215,7 +233,7 @@ function splitUnit(value: string, limit: number, platform: PlatformKey): string[
 		}
 		const pieces = splitOversizeToken(token.trim(), limit, platform);
 		output.push(...pieces.slice(0, -1));
-		current = pieces.at(-1) ?? '';
+		current = (pieces.at(-1) ?? '') + token.slice(token.trimEnd().length);
 	}
 	if (current.trim()) output.push(current.trim());
 	return output;
@@ -285,15 +303,16 @@ export function splitSmartThread(
 	numbering: boolean
 ): ThreadPart[] {
 	if (!value.trim()) return [];
-	let expectedParts = 1;
 	let parts: string[] = [];
 
-	for (let attempt = 0; attempt < 6; attempt += 1) {
-		const suffix = numbering ? `\n\n${expectedParts}/${expectedParts}` : '';
-		const contentLimit = Math.max(20, limit - platformTextCount(suffix, platform));
+	// Leave room for the widest number, and for one more digit whenever the
+	// thread turns out to need it. There are never more parts than characters.
+	for (let digits = 1; digits <= String(value.length).length; digits += 1) {
+		const total = '9'.repeat(digits);
+		const suffix = numbering ? `\n\n${total}/${total}` : '';
+		const contentLimit = Math.max(1, limit - platformTextCount(suffix, platform));
 		parts = splitWithoutNumbering(value, contentLimit, platform);
-		if (!numbering || parts.length === expectedParts) break;
-		expectedParts = parts.length;
+		if (!numbering || String(parts.length).length <= digits) break;
 	}
 
 	return parts.map((content, index) => {

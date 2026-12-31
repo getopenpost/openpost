@@ -22,10 +22,10 @@ func TestThreadSegmentValidatesRenditionSettingsAgainstDestinationShape(t *testi
 // never offers are still reported.
 func TestInactiveSettingIsNormalizedAway(t *testing.T) {
 	for _, spoiler := range []any{false, true} {
-		issues := ValidateOutput(ProviderThreads, "threads.post", models.ContentProfileShortText, "Text only", "", "", nil, map[string]any{"spoiler": spoiler})
+		issues := ValidateSegmentOutput(ProviderThreads, "threads.post", models.ContentProfileShortText, "Text only", "", "", nil, nil, map[string]any{"spoiler": spoiler})
 		requireNoIssueCode(t, issues, "unsupported_setting")
 	}
-	issues := ValidateOutput(ProviderThreads, "threads.post", models.ContentProfileShortText, "Text only", "", "", nil, map[string]any{"not_a_threads_setting": true})
+	issues := ValidateSegmentOutput(ProviderThreads, "threads.post", models.ContentProfileShortText, "Text only", "", "", nil, nil, map[string]any{"not_a_threads_setting": true})
 	requireIssueCode(t, issues, "unsupported_setting")
 }
 

@@ -321,23 +321,6 @@ func (s *Service) EndMute(ctx context.Context, actor MuteActor, muteID string) e
 	return nil
 }
 
-func (s *Service) ResolveEffectiveMute(ctx context.Context, userID, workspaceID string) (Mute, error) {
-	var row models.UserNotificationMute
-	workspaceID = strings.TrimSpace(workspaceID)
-	query := s.scopedActiveMuteQuery(s.db, userID, workspaceID, true, s.now().UTC()).Model(&row)
-	if workspaceID != "" {
-		query = query.
-			OrderExpr("CASE WHEN scope = ? AND workspace_id = ? THEN 0 ELSE 1 END", MuteScopeWorkspace, workspaceID)
-	}
-	query = query.Order("ends_at DESC").Limit(1)
-	if err := query.Scan(ctx); errors.Is(err, sql.ErrNoRows) {
-		return Mute{}, nil
-	} else if err != nil {
-		return Mute{}, err
-	}
-	return s.muteView(ctx, s.db, row)
-}
-
 func (s *Service) scopedActiveMuteQuery(db bun.IDB, userID, workspaceID string, workspaceKnown bool, now time.Time) *bun.SelectQuery {
 	query := db.NewSelect().Model((*models.UserNotificationMute)(nil)).
 		Where("user_id = ? AND ended_at IS NULL AND starts_at <= ? AND ends_at > ?", strings.TrimSpace(userID), now, now)
@@ -580,23 +563,9 @@ type emailDeliveryJob struct {
 	QueueRunwayDays     int               `json:"queue_runway_days,omitempty"`
 }
 
-func (s *Service) EnqueueWorkspaceInvitation(ctx context.Context, input WorkspaceInvitationEmailInput) (EmailDelivery, error) {
-	var delivery EmailDelivery
-	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		var err error
-		delivery, err = s.enqueueWorkspaceInvitation(txCtx, tx, input)
-		return err
-	})
-	return delivery, err
-}
-
 // EnqueueWorkspaceInvitationTx stores an invitation email in the caller's
 // transaction so its delivery metadata can commit atomically with the job.
 func (s *Service) EnqueueWorkspaceInvitationTx(ctx context.Context, tx bun.Tx, input WorkspaceInvitationEmailInput) (EmailDelivery, error) {
-	return s.enqueueWorkspaceInvitation(ctx, tx, input)
-}
-
-func (s *Service) enqueueWorkspaceInvitation(ctx context.Context, db bun.IDB, input WorkspaceInvitationEmailInput) (EmailDelivery, error) {
 	if s.email == nil || s.encryptor == nil || s.publicURL == "" {
 		return EmailDelivery{Status: EmailDeliveryUnavailable}, nil
 	}
@@ -604,7 +573,7 @@ func (s *Service) enqueueWorkspaceInvitation(ctx context.Context, db bun.IDB, in
 		return EmailDelivery{Status: EmailDeliveryFailed}, fmt.Errorf("workspace invitation delivery facts are required")
 	}
 	workspaceID := strings.TrimSpace(input.WorkspaceID)
-	if err := organizationguard.LockWorkspace(ctx, db, workspaceID); err != nil {
+	if err := organizationguard.LockWorkspace(ctx, tx, workspaceID); err != nil {
 		return EmailDelivery{Status: EmailDeliveryFailed}, err
 	}
 	if !publicHTTPURLValid(s.publicURL) {
@@ -625,7 +594,7 @@ func (s *Service) enqueueWorkspaceInvitation(ctx context.Context, db bun.IDB, in
 	if err != nil {
 		return EmailDelivery{Status: EmailDeliveryFailed}, fmt.Errorf("encode workspace invitation email job: %w", err)
 	}
-	if _, _, err := jobregistry.Enqueue(ctx, db, jobregistry.Spec{Type: JobTypeEmailDelivery, Payload: string(payload), RunAt: s.now(), ID: jobID, Coalesce: true}); err != nil {
+	if _, _, err := jobregistry.Enqueue(ctx, tx, jobregistry.Spec{Type: JobTypeEmailDelivery, Payload: string(payload), RunAt: s.now(), ID: jobID, Coalesce: true}); err != nil {
 		return EmailDelivery{Status: EmailDeliveryFailed}, err
 	}
 	return EmailDelivery{Status: EmailDeliveryQueued, JobID: jobID}, nil

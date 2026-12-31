@@ -37,7 +37,7 @@ func TestYouTubeCacheExpiresBeforeThirtyDaysOnOverview(t *testing.T) {
 	}
 	s := NewService(db, nil)
 	s.now = func() time.Time { return now }
-	_, err = s.Overview(t.Context(), account.WorkspaceID, 0)
+	_, err = s.OverviewWithOptions(t.Context(), account.WorkspaceID, 0, OverviewOptions{})
 	require.NoError(t, err)
 	for _, model := range []any{(*models.AnalyticsAccountSnapshot)(nil), (*models.AnalyticsAccountDailyReport)(nil), (*models.ImportedPost)(nil), (*models.EngagementItem)(nil)} {
 		count, err := db.NewSelect().Model(model).Where("id = ?", "expired").Count(t.Context())

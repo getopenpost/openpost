@@ -14,6 +14,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/posttext"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/stretchr/testify/require"
@@ -116,6 +117,56 @@ func TestCheckMeasuresTheTextThatGoesOut(t *testing.T) {
 	}
 	require.Empty(t, check(t, "@guest_x"))
 	require.Equal(t, []string{"dynamic_text_limit"}, check(t, "@guest_with_a_long_handle"), "277 characters are written, 296 go out")
+}
+
+// Posts stored before selections had to be trimmed can hold a label such as
+// "@Launch crew " with its space. They still save and pass the check.
+func TestStoredMentionWithTrailingSpaceStaysEditable(t *testing.T) {
+	srv := newMCPTestServer(t)
+	application := srv.handler.publicationHandler().publicationApplication()
+	_, err := srv.db.NewInsert().Model(&models.SocialAccount{ID: "discord-1", WorkspaceID: "ws-1", Platform: "discord", AccountID: "100", Slug: "discord", AccessTokenEnc: []byte("token"), IsActive: true}).Exec(t.Context())
+	require.NoError(t, err)
+	const body = "Hey @Launch crew !"
+	segment := func(id, text string) []PublicationSegmentInput {
+		return []PublicationSegmentInput{{ID: id, Body: body, Settings: map[string]any{"mentions": map[string]any{"version": 1, "spans": []map[string]any{{
+			"start": 4, "end": 4 + len(text), "text": text, "target": map[string]any{"provider": "discord", "kind": "role", "id": "555"},
+		}}}}}}
+	}
+	create := func(text string) (PublicationResponse, error) {
+		return application.Create(t.Context(), "user-1", CreatePublicationBody{WorkspaceID: "ws-1", SourceText: body, SocialAccountIDs: []string{"discord-1"}, Segments: segment("", text)})
+	}
+	_, err = create("@Launch crew ")
+	require.ErrorContains(t, err, "cannot start or end with a space")
+
+	post, err := create("@Launch crew")
+	require.NoError(t, err)
+	update := func(segments []PublicationSegmentInput) error {
+		err := application.Update(t.Context(), "user-1", post.ID, PublicationUpdateBody{ExpectedRevision: post.Revision, Segments: segments})
+		if err == nil {
+			post.Revision++
+		}
+		return err
+	}
+	sourceID := post.Segments[0].ID
+	require.ErrorContains(t, update(segment(sourceID, "@Launch crew ")), "cannot start or end with a space")
+
+	// Store the label the way an earlier release accepted it.
+	_, err = srv.db.NewUpdate().Model((*models.PublicationSegment)(nil)).
+		Set("settings_json = ?", mustJSON(segment(sourceID, "@Launch crew ")[0].Settings)).Where("id = ?", sourceID).Exec(t.Context())
+	require.NoError(t, err)
+	for name, segments := range map[string][]PublicationSegmentInput{
+		"mentions sent back": segment(sourceID, "@Launch crew "),
+		"text only":          {{ID: sourceID, Body: body}},
+	} {
+		require.NoError(t, update(segments), name)
+		var stored models.PublicationSegment
+		require.NoError(t, srv.db.NewSelect().Model(&stored).Where("id = ?", sourceID).Scan(t.Context()))
+		mentions, err := posttext.Read(decodeStoredSettings(stored.SettingsJSON))
+		require.NoError(t, err)
+		require.Equal(t, "@Launch crew ", mentions.Spans[0].Text, name)
+		_, err = application.Validate(t.Context(), "user-1", post.ID)
+		require.NoError(t, err, name)
+	}
 }
 
 func TestCheckRefusesWhatDeliveryWouldRefuse(t *testing.T) {

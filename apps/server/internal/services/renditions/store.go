@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/posttext"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/publications"
 	"github.com/uptrace/bun"
@@ -265,6 +266,12 @@ func Save(ctx context.Context, tx bun.Tx, stored, next *Post, now time.Time) err
 }
 
 func compare(stored, next *Post, now time.Time) (*changes, error) {
+	known := stored.mentions()
+	for _, mentions := range next.mentions() {
+		if err := posttext.RequireTrimmed(mentions, known...); err != nil {
+			return nil, invalidErr(err)
+		}
+	}
 	diff := &changes{}
 	diff.compareSources(stored, next)
 	diff.variants.remove = stored.Removed(next)

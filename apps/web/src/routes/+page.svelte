@@ -4,6 +4,7 @@
 	import { goto, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolveAppPath } from '#lib/app-path.ts';
+	import { staysOnPage } from '#lib/back-to-close.svelte.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
@@ -15,9 +16,9 @@
 	// These addresses lose their parameters once the composer has read them.
 	if (page.url.search !== '') sidebarPreferences.requestComposer();
 
-	onNavigate(({ to, shallow, type }) => {
-		if (shallow && type === 'goto') return;
-		if (to?.url.pathname !== '/') sidebarPreferences.leaveComposer();
+	onNavigate((navigation) => {
+		if (staysOnPage(navigation)) return;
+		if (navigation.to?.url.pathname !== '/') sidebarPreferences.leaveComposer();
 	});
 
 	// The first screen of a visit arrives whole instead of filling in piece by piece. Its text box

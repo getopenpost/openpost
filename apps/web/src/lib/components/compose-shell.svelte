@@ -94,7 +94,7 @@
 		if (composerResetCounter === addressedReset) return;
 		addressedReset = composerResetCounter;
 		if (untrack(() => page.shallow && page.url.pathname === resolve('/')))
-			void goto(resolve('/'), { shallow: true, replace: true });
+			void goto(resolve('/'), { shallow: true, replace: true, state: page.state });
 	});
 
 	function forgetToolDraft(token: string) {
@@ -104,7 +104,7 @@
 	function handleComposerReset() {
 		toolDraftConsumed = true;
 		toolDraft = null;
-		goto(resolve('/'), { shallow: true, replace: true });
+		goto(resolve('/'), { shallow: true, replace: true, state: page.state });
 	}
 
 	function handlePublicationDraftCreated(id: string) {
@@ -113,7 +113,8 @@
 		toolDraft = null;
 		goto(resolveAppPath(`/publications/${encodeURIComponent(id)}`), {
 			shallow: true,
-			replace: true
+			replace: true,
+			state: page.state
 		});
 	}
 </script>

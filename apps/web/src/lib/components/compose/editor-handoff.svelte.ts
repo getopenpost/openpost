@@ -1,6 +1,7 @@
 import { fitSourceSize } from '#lib/image-editor/page-dimensions.ts';
 import { toUserMessage } from '#lib/errors.ts';
 import { goto } from '$app/navigation';
+import { page } from '$app/state';
 import { resolveAppPath } from '#lib/app-path.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { clearEditorHandoff, storeEditorHandoff, loadEditorHandoff } from '#lib/editor-handoff.ts';
@@ -75,7 +76,8 @@ export class ComposerEditorHandoff {
 		clean.searchParams.delete('workspace_id');
 		goto(resolveAppPath(`${clean.pathname}${clean.search}${clean.hash}`), {
 			shallow: true,
-			replace: true
+			replace: true,
+			state: page.state
 		});
 	};
 
@@ -131,7 +133,8 @@ export class ComposerEditorHandoff {
 		clean.searchParams.delete('editor_handoff_cancelled');
 		goto(resolveAppPath(`${clean.pathname}${clean.search}${clean.hash}`), {
 			shallow: true,
-			replace: true
+			replace: true,
+			state: page.state
 		});
 	};
 

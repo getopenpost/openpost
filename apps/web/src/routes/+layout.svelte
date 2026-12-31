@@ -27,7 +27,7 @@
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { provideUiMessages } from '@openpost/ui/messages';
-	import { closeLayersOnBack } from '#lib/back-to-close.svelte.ts';
+	import { closeLayersOnBack, staysOnPage } from '#lib/back-to-close.svelte.ts';
 	import { onboardingPathForPlan, paddleTransactionIDFromSearchParams } from '#lib/billing.ts';
 	import { safeSameOriginRedirect } from '#lib/redirects.ts';
 	import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
@@ -126,8 +126,11 @@
 	// dialog. The navigation is cancelled first and replayed once the user
 	// chooses to discard; closing the tab falls back to the browser prompt.
 	let navigationConfirmed = false;
+	/** Kept for `afterNavigate`, when the entries that tell are gone. */
+	let staying = false;
 	beforeNavigate((navigation) => {
-		if (navigation.shallow && navigation.type === 'goto') return;
+		staying = staysOnPage(navigation);
+		if (staying) return;
 
 		if (navigationConfirmed) {
 			navigationConfirmed = false;
@@ -146,7 +149,7 @@
 	});
 
 	afterNavigate((navigation) => {
-		if (navigation.shallow && navigation.type === 'goto') return;
+		if (navigation.shallow && (staying || navigation.type === 'goto')) return;
 
 		captureTelemetryPageView(navigation.to?.route.id ?? '/unknown');
 		if (page.status < 400) markHealthyNavigation();

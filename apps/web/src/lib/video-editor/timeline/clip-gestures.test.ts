@@ -126,6 +126,38 @@ describe('trimming and stretching', () => {
 			4
 		);
 	});
+
+	it('keeps at least one source frame when start-trimming slow or lower-fps clips to one frame', () => {
+		const slowClip = video('slow', 't', 0, 20, {
+			sourceStart: 10,
+			sourceEnd: 20,
+			sourceDuration: 100,
+			sourceFps: 30,
+			speed: 0.5
+		});
+		const slowTrimmed = {
+			...slowClip,
+			...planTrimGesture(slowClip, 'start', 19, [slowClip], 30, [], 0).patch
+		};
+		expect(slowTrimmed.durationInFrames).toBe(1);
+		expect(slowTrimmed.sourceStart).toBe(19);
+		expect(slowTrimmed.sourceStart).toBeLessThan(slowTrimmed.sourceEnd!);
+
+		const lowerFpsClip = video('low-fps', 't', 0, 5, {
+			sourceStart: 10,
+			sourceEnd: 12,
+			sourceDuration: 100,
+			sourceFps: 24,
+			speed: 1
+		});
+		const lowerFpsTrimmed = {
+			...lowerFpsClip,
+			...planTrimGesture(lowerFpsClip, 'start', 4, [lowerFpsClip], 60, [], 0).patch
+		};
+		expect(lowerFpsTrimmed.durationInFrames).toBe(1);
+		expect(lowerFpsTrimmed.sourceStart).toBe(11);
+		expect(lowerFpsTrimmed.sourceStart).toBeLessThan(lowerFpsTrimmed.sourceEnd!);
+	});
 });
 
 describe('moving clips', () => {

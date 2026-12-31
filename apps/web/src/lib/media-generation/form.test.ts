@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type {
 	MediaGenerationMode,
 	MediaGenerationModel,
+	MediaGenerationOption,
 	MediaGenerationRun
 } from '@openpost/query-catalog';
 import {
@@ -92,13 +93,26 @@ describe('generation form', () => {
 		expect(isComplete(write, 'Rain', {}, {})).toBe(true);
 		expect(isComplete(mix, 'Rain', {}, {})).toBe(false);
 		expect(isComplete(mix, '', { pictures: ['a'] }, {})).toBe(true);
+		const needs = (option: Partial<MediaGenerationOption>) => ({
+			...write,
+			options: [{ name: 'loop', type: 'boolean', required: true, ...option }]
+		});
+		expect(isComplete(needs({}), 'Rain', {}, {})).toBe(false);
+		expect(isComplete(needs({ default: false }), 'Rain', {}, {})).toBe(true);
 	});
 
 	it('carries over what the next mode also takes', () => {
 		expect(keepValues(mix, { duration: 4, audio: false })).toEqual({ duration: 4 });
 		expect(keepValues(mix, { duration: 9 })).toEqual({});
 		expect(keepValues(write, { steps: 15 })).toEqual({});
+		expect(keepValues(mix, { duration: 'abc' })).toEqual({});
+		expect(keepValues(mix, { duration: 2.5 })).toEqual({});
+		expect(keepValues(write, { audio: 'false' })).toEqual({});
 		expect(keepFiles(mix, { pictures: ['a'], other: ['b'] })).toEqual({ pictures: ['a'] });
+		expect(keepFiles(mix, { pictures: ['a', 'b', 'c', 'd'], guide: ['e', 'f'] })).toEqual({
+			pictures: ['a', 'b', 'c'],
+			guide: ['e']
+		});
 	});
 
 	it('keeps the type of a choice', () => {

@@ -558,6 +558,39 @@ describe('new media in a conversation', () => {
 		expect(state.words).toEqual(['old title']);
 	});
 
+	it('starts a new request only after a finished result is in the project', async () => {
+		const { editor, state } = wordEditor();
+		const placing = Promise.withResolvers<void>();
+		const add = editor.add;
+		vi.spyOn(editor, 'add').mockImplementation(async (...args) => {
+			await placing.promise;
+			return add(...args);
+		});
+		const facts = vi.spyOn(editor, 'facts');
+		const generator = maker(async () => finished(['clip']));
+		const { ask } = recorded([
+			answer('', [make()]),
+			answer('It is being made.'),
+			answer('', [call('edit', 'video_edit', { words: ['new title', 'clip'] })]),
+			answer('Done.')
+		]);
+		const chat = new EditorConversation({ editor, ask, generator });
+		const done = chat.send('Add some rain');
+		await vi.waitFor(() => expect(chat.question).not.toBeNull());
+		chat.question!.answer(chat.question!.choices[0]!);
+		await done;
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect(editor.add).toHaveBeenCalledTimes(1);
+		const next = chat.send('Change the title');
+		await vi.advanceTimersByTimeAsync(2_000);
+		expect(facts).toHaveBeenCalledTimes(1);
+		placing.resolve();
+		await vi.advanceTimersByTimeAsync(2_000);
+		await next;
+		expect(chat.turns[0]?.steps[0]).toMatchObject({ state: 'done' });
+		expect(state.words).toEqual(['new title', 'clip']);
+	});
+
 	it('leaves the result in Media when the conversation is cleared or the project closes', async () => {
 		for (const leave of ['clear', 'close'] as const) {
 			const { editor, state } = wordEditor();

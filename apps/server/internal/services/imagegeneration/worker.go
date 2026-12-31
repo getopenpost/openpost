@@ -82,18 +82,19 @@ func terminal(state string) bool {
 
 func (s *Service) advance(ctx context.Context, stored *record) error {
 	provider, err := s.providerFor(ctx, stored)
-	if errors.Is(err, ai.ErrMediaKey) && !terminal(stored.State) {
-		return s.workspaceSubmitError(ctx, stored, err)
-	}
-	if err != nil {
+	keyGone := errors.Is(err, ai.ErrMediaKey)
+	if err != nil && !keyGone {
 		return ErrUnavailable
 	}
-	if stored.imageProvider() != "openai" && provider == nil {
+	if stored.imageProvider() != "openai" && provider == nil && !keyGone {
 		return ErrUnavailable
 	}
 	stored.provider = provider
 	if terminal(stored.State) {
 		return s.reconcileCost(ctx, stored)
+	}
+	if keyGone {
+		return s.workspaceKeyGone(ctx, stored)
 	}
 	var request ImageGenerationRequest
 	var authority workspaceaccess.StoredAuthority
@@ -263,10 +264,13 @@ func (s *Service) reconcileCost(ctx context.Context, stored *record) error {
 	if stored.imageProvider() == "openai" || stored.ProviderRequestID == "" || stored.BillingState != "pending" {
 		return nil
 	}
-	cost, err := stored.provider.ImageCost(ctx, stored.Endpoint, stored.ProviderRequestID)
-	if err == nil && cost != nil {
-		stored.CostMicrousd, stored.BillingState = cost, "reported"
-		return s.save(ctx, stored)
+	// Without its key the cost cannot be read, but the wait for it still ends.
+	if stored.provider != nil {
+		cost, err := stored.provider.ImageCost(ctx, stored.Endpoint, stored.ProviderRequestID)
+		if err == nil && cost != nil {
+			stored.CostMicrousd, stored.BillingState = cost, "reported"
+			return s.save(ctx, stored)
+		}
 	}
 	if time.Since(stored.CreatedAt) > 72*time.Hour {
 		stored.BillingState = "unknown"

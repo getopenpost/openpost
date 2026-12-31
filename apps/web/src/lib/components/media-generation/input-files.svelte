@@ -86,7 +86,7 @@
 			</div>
 		{/each}
 		{#if room > 0}
-			<Button variant="outline" {size} onclick={() => (picking = true)}>
+			<Button variant="outline" {size} disabled={capturing} onclick={() => (picking = true)}>
 				<ThemeIcon role="media" />
 				{files.length > 0 && !input.list ? m.common_replace() : m.generation_choose()}
 			</Button>

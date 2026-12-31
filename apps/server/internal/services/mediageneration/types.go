@@ -115,8 +115,8 @@ type MediaImport struct {
 	Position                   int
 	Provider, Filename, Recipe string
 	ContentType, SourceMediaID string
-	Size                       int64
-	Content                    io.Reader
+	// Open downloads the file. It is not called for media that is already saved.
+	Open func(context.Context) (content io.ReadCloser, size int64, err error)
 }
 
 type MediaImporter interface {

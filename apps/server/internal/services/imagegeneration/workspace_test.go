@@ -1,11 +1,15 @@
 package imagegeneration
 
 import (
+	"bytes"
 	"context"
 	"image"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/stretchr/testify/require"
 )
@@ -70,6 +74,78 @@ func TestWorkspaceModelReportsWhyItStopped(t *testing.T) {
 	failed, err = s.Get(t.Context(), actor, run.ID)
 	require.NoError(t, err)
 	require.Contains(t, failed.ErrorMessage, "API key")
+}
+
+func TestWorkspaceRunEndsHonestlyWithoutItsKey(t *testing.T) {
+	s, _, _, actor := testImageService(t)
+	workspace := &imageProvider{}
+	var openError error
+	s.SetWorkspaceImages(func(context.Context, string) (ai.ImageProvider, error) {
+		if openError != nil {
+			return nil, openError
+		}
+		return workspace, nil
+	})
+	create := func(key string) string {
+		run, err := s.Create(t.Context(), actor, key, workspaceRequest())
+		require.NoError(t, err)
+		return run.ID
+	}
+	get := func(id string) ImageGenerationRun {
+		run, err := s.Get(t.Context(), actor, id)
+		require.NoError(t, err)
+		require.Equal(t, "failed", run.State)
+		return run
+	}
+	age := func(id string, by time.Duration) {
+		_, err := s.db.NewUpdate().Model((*record)(nil)).Set("created_at = ?", time.Now().Add(-by)).Where("id = ?", id).Exec(t.Context())
+		require.NoError(t, err)
+	}
+
+	accepted := create("submission-1")
+	require.ErrorIs(t, s.HandleJob(t.Context(), runPayload(accepted)), ErrPending)
+	openError = ai.ErrMediaKey
+	for range 2 {
+		require.ErrorIs(t, s.HandleJob(t.Context(), runPayload(accepted)), ErrBillingPending)
+	}
+	require.Equal(t, "pending", get(accepted).BillingState)
+	age(accepted, 73*time.Hour)
+	require.NoError(t, s.HandleJob(t.Context(), runPayload(accepted)))
+	require.Equal(t, "unknown", get(accepted).BillingState)
+
+	openError, workspace.submitError = nil, ai.ErrMediaUnavailable
+	unanswered, silent := create("submission-2"), create("submission-3")
+	require.ErrorIs(t, s.HandleJob(t.Context(), runPayload(unanswered)), ErrPending)
+	age(silent, 2*workspaceSubmitWindow)
+	require.NoError(t, s.HandleJob(t.Context(), runPayload(silent)))
+	require.Equal(t, "unknown", get(silent).BillingState, "it may have arrived")
+	openError = ai.ErrMediaKey
+	require.NoError(t, s.HandleJob(t.Context(), runPayload(unanswered)))
+	require.Equal(t, "unknown", get(unanswered).BillingState, "it may have arrived")
+	unsent := create("submission-4")
+	require.NoError(t, s.HandleJob(t.Context(), runPayload(unsent)))
+	require.Equal(t, "not_charged", get(unsent).BillingState)
+}
+
+func TestWorkspaceModelsEditTheirOwnLargeResults(t *testing.T) {
+	s, provider, _, actor := testImageService(t)
+	s.SetWorkspaceImages(func(context.Context, string) (ai.ImageProvider, error) { return provider, nil })
+	large, err := pngBytes(imageOf(4096, 4096))
+	require.NoError(t, err)
+	path, err := s.storage.Save(t.Context(), "large.png", bytes.NewReader(large))
+	require.NoError(t, err)
+	_, err = s.db.NewInsert().Model(&models.MediaAttachment{ID: "large", WorkspaceID: "ws", FilePath: path, MimeType: "image/png", Width: 4096, Height: 4096, Size: int64(len(large)), AssetKind: "library", ProcessingStatus: "ready"}).Exec(t.Context())
+	require.NoError(t, err)
+	r := workspaceRequest()
+	r.Operation, r.SourceMediaID, r.TargetLayerID, r.TargetFingerprint = "edit", "large", "layer", strings.Repeat("a", 64)
+	_, err = s.Create(t.Context(), actor, "submission-1", r)
+	require.NoError(t, err)
+	input, err := s.providerInput(t.Context(), r)
+	require.NoError(t, err)
+	require.NotEmpty(t, input.Source)
+	r.Provider = ""
+	_, err = s.providerInput(t.Context(), r)
+	require.ErrorIs(t, err, ErrInvalid, "built-in models keep their limits")
 }
 
 func TestWorkspaceModelRequestsAreChecked(t *testing.T) {

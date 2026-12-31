@@ -86,7 +86,12 @@ export function isComplete(
 	const required = mode.inputs.filter((input) => input.required);
 	return (
 		required.every(filled) &&
-		mode.options.every((option) => !option.required || values[option.name] !== undefined) &&
+		mode.options.every(
+			(option) =>
+				!option.required ||
+				values[option.name] !== undefined ||
+				optionValueSchema.safeParse(option.default).success
+		) &&
 		(prompt.trim() !== '' || required.length > 0)
 	);
 }
@@ -132,21 +137,23 @@ export function keepValues(mode: MediaGenerationMode, values: OptionValues): Opt
 }
 
 function takes(option: MediaGenerationOption, value: OptionValue): boolean {
-	if (option.values && !option.values.includes(value)) return false;
-	const numeric = option.type === 'integer' || option.type === 'number';
-	return !numeric || !outside(option, Number(value));
+	if (option.values) return option.values.includes(value);
+	return valueSchema(option).safeParse(value).success;
 }
 
-function outside(option: MediaGenerationOption, value: number): boolean {
-	return value < (option.min ?? -Infinity) || value > (option.max ?? Infinity);
+function valueSchema(option: MediaGenerationOption) {
+	const [min, max] = [option.min ?? -Infinity, option.max ?? Infinity];
+	if (option.type === 'integer') return z.int().min(min).max(max);
+	if (option.type === 'number') return z.number().min(min).max(max);
+	return option.type === 'boolean' ? z.boolean() : z.string();
 }
 
-/** Keeps chosen files where the mode has an input of the same name. */
+/** Keeps chosen files where the mode has an input of the same name, as many as it takes. */
 export function keepFiles(mode: MediaGenerationMode, files: InputFiles): InputFiles {
 	return Object.fromEntries(
 		mode.inputs.flatMap((input) => {
 			const chosen = files[input.name];
-			return chosen?.length ? [[input.name, input.list ? chosen : chosen.slice(0, 1)]] : [];
+			return chosen?.length ? [[input.name, chosen.slice(0, input.list ? input.max : 1)]] : [];
 		})
 	);
 }

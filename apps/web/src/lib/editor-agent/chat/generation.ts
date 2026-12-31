@@ -7,6 +7,7 @@ import {
 	type MediaGenerationRun
 } from '@openpost/query-catalog';
 import { z } from 'zod';
+import { isAbortError } from '#lib/errors.ts';
 import { getLocaleTag } from '#lib/i18n.ts';
 import {
 	fieldLabel,
@@ -116,13 +117,16 @@ export function createChatGenerator(workspaceId: string, actorId: () => string):
 			};
 		},
 		async start({ request }, key) {
+			const actor = actorId();
 			try {
-				return (await createMediaGeneration(request, actorId(), key)).id;
+				return (await createMediaGeneration(request, actor, key)).id;
 			} catch (error) {
 				if (error instanceof OpenPostQueryError && (error.status ?? 500) < 500) throw error;
+				// The key belongs to the account that said yes. Another one would pay again.
+				if (isAbortError(error) || actorId() !== actor) throw error;
 				// The answer was lost, so the generation may have started. The key finds it again.
 				try {
-					return (await createMediaGeneration(request, actorId(), key)).id;
+					return (await createMediaGeneration(request, actor, key)).id;
 				} catch {
 					throw new Error(
 						'No answer came back, so it may have started. Ask the person to look in Media before another try.'

@@ -2,6 +2,14 @@
 	Makes videos, images and audio with the workspace key. The form comes from
 	the provider's model list, so a new model or setting shows up by itself.
 -->
+<script module lang="ts">
+	/**
+	 * Requests of an account whose answer was lost. They keep their key when the panel closes, so
+	 * trying again never pays twice.
+	 */
+	const unanswered = new Map<string, string>();
+</script>
+
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -101,8 +109,6 @@
 	let price = $state<number>();
 	let pricing = $state(false);
 	let priceError = $state('');
-	/** A request whose answer was lost keeps its key, so trying again never pays twice. */
-	let unanswered: { body: string; key: string } | undefined;
 
 	const kinds = $derived(
 		acceptedKinds(accept).filter((kind) => usableModels(catalog.data ?? [], kind).length > 0)
@@ -208,17 +214,20 @@
 
 	async function generate() {
 		if (!request || starting) return;
-		const body = requestBody;
-		const key = unanswered?.body === body ? unanswered.key : crypto.randomUUID();
+		const asked = `${actorId} ${requestBody}`;
+		const key = unanswered.get(asked) ?? crypto.randomUUID();
+		unanswered.set(asked, key);
 		starting = true;
 		error = '';
 		try {
 			await createMediaGeneration(request, actorId, key);
-			unanswered = undefined;
+			unanswered.delete(asked);
 		} catch (cause) {
 			if (isAbortError(cause)) return;
-			const answered = cause instanceof OpenPostQueryError && (cause.status ?? 500) < 500;
-			unanswered = answered ? undefined : { body, key };
+			// Without an answer it may have started, and then it is in the list.
+			if (cause instanceof OpenPostQueryError && (cause.status ?? 500) < 500)
+				unanswered.delete(asked);
+			else void history.refetch();
 			error = toUserMessage(cause, m.generation_start_failed());
 		} finally {
 			starting = false;

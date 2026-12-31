@@ -135,11 +135,12 @@ func (s *Service) providerInput(ctx context.Context, request ImageGenerationRequ
 		return input, err
 	}
 	defer reader.Close()
-	data, err := io.ReadAll(io.LimitReader(reader, 32*1024*1024+1))
+	maxBytes, maxPixels := imageLimits(request)
+	data, err := io.ReadAll(io.LimitReader(reader, int64(maxBytes)+1))
 	if err != nil {
 		return input, err
 	}
-	source, err := decodeBoundedImage(data)
+	source, err := decodeImage(data, maxBytes, maxPixels)
 	if err != nil {
 		return input, err
 	}
@@ -160,14 +161,19 @@ func (s *Service) providerInput(ctx context.Context, request ImageGenerationRequ
 	return input, nil
 }
 
+// imageLimits bounds sources and results alike, so a result can be edited again.
+func imageLimits(request ImageGenerationRequest) (maxBytes int, maxPixels int64) {
+	if request.Provider != "" {
+		// Workspace models also make 4K images, which pass 16 million pixels.
+		return 50 * 1024 * 1024, 40_000_000
+	}
+	return 32 * 1024 * 1024, 16_000_000
+}
+
 // The provider mask guides inference. Clipping the output separately is what
 // guarantees that a fill never changes pixels outside the author's selection.
 func outputPNG(data []byte, request ImageGenerationRequest) ([]byte, error) {
-	maxBytes, maxPixels := 32*1024*1024, int64(16_000_000)
-	if request.Provider != "" {
-		// Workspace models also make 4K images, which pass 16 million pixels.
-		maxBytes, maxPixels = 50*1024*1024, 40_000_000
-	}
+	maxBytes, maxPixels := imageLimits(request)
 	output, err := decodeImage(data, maxBytes, maxPixels)
 	if err != nil {
 		return nil, err

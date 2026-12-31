@@ -197,8 +197,13 @@ func (h *MediaHandler) ImportGeneratedMedia(ctx context.Context, input mediagene
 		return "", err
 	}
 	if !saved {
+		content, size, err := input.Open(ctx)
+		if err != nil {
+			return "", err
+		}
+		defer content.Close()
 		upload := mediaUploadBytesInput{
-			StableID: mediaID, WorkspaceID: input.WorkspaceID, Filename: input.Filename, DeclaredMimeType: input.ContentType, Size: input.Size,
+			StableID: mediaID, WorkspaceID: input.WorkspaceID, Filename: input.Filename, DeclaredMimeType: input.ContentType, Size: size,
 			Source: generatedMediaSource, AssetKind: "library", RetentionClass: "library", ParentMediaID: h.existingParent(ctx, input),
 		}
 		limit, err := h.prepareReaderUpload(ctx, &upload)
@@ -206,11 +211,11 @@ func (h *MediaHandler) ImportGeneratedMedia(ctx context.Context, input mediagene
 			return "", err
 		}
 		if strings.HasPrefix(input.ContentType, "image/") {
-			if upload.Content, err = io.ReadAll(io.LimitReader(input.Content, limit)); err == nil {
+			if upload.Content, err = io.ReadAll(io.LimitReader(content, limit)); err == nil {
 				_, err = h.processUploadBytes(ctx, upload)
 			}
 		} else {
-			_, err = h.processStreamUpload(ctx, upload, input.Content, limit)
+			_, err = h.processStreamUpload(ctx, upload, content, limit)
 		}
 		if err != nil {
 			return "", err

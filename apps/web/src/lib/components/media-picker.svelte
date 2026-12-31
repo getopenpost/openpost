@@ -755,6 +755,9 @@
 					{#if canGenerate}
 						<DropdownMenu.Item
 							disabled={actionLoading || selectedIDs.length >= maxSelection}
+							reason={selectedIDs.length >= maxSelection
+								? m.media_picker_selection_limit({ maximum: maxSelection })
+								: m.common_loading()}
 							onclick={() => selectPickerMode('generate')}
 						>
 							<ThemeIcon role="sparkles" class="size-4" />

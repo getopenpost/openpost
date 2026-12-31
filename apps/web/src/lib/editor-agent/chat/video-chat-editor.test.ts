@@ -1,8 +1,10 @@
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { editorCommands } from '#lib/video-editor/commands/registry.ts';
 import { timelineCommands } from '#lib/video-editor/commands/timeline-commands.ts';
 import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
 import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+import * as generatedMedia from '#lib/video-editor/media/generated-media.ts';
+import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 import type { Project, TimelineItem, TimelineTrack } from '#lib/video-editor/project/types.ts';
 import { commandHistory } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
@@ -151,6 +153,46 @@ it('puts a finished clip after the one it follows, wherever that is by then', as
 	expect(await start(after)).toContain('"at":{"frames":60}');
 	await expect(start({ ...after, sequence: 'another' })).rejects.toThrow('Another sequence');
 	await expect(editor.add(['media'], after)).rejects.toThrow('Another project');
+});
+
+it('leaves another sequence alone when it opens during the import', async () => {
+	const importing = Promise.withResolvers<MediaMetadata>();
+	const adding = createVideoChatEditor({
+		projectID: 'project',
+		workspaceID: 'ws',
+		handle: (request) => handleVideoAgentRequest(request),
+		importFiles: async () => [],
+		importMedia: () => importing.promise
+	});
+	const added = adding.add(['media'], adding.destination({}));
+	const open = vi.spyOn(sequenceStore, 'activeSequenceId', 'get').mockReturnValue('another');
+	// SAFETY: only the id of the imported file is read here.
+	importing.resolve({ id: 'made' } as MediaMetadata);
+	await expect(added).rejects.toThrow('Another sequence');
+	open.mockRestore();
+});
+
+it('sends a linked file again after it was saved again', async () => {
+	const file = (fileLastModified: number) =>
+		// SAFETY: these are the only fields the Assistant reads.
+		({
+			id: 'linked',
+			fileName: 'cut.mp4',
+			fileSize: 10,
+			fileLastModified,
+			duration: 2
+		}) as MediaMetadata;
+	const upload = vi
+		.spyOn(generatedMedia, 'saveProjectMedia')
+		.mockImplementation(async (_workspace, media) => `upload-${media.fileLastModified}`);
+	mediaPool.upsert(file(1), 'ready');
+	expect(await editor.source('linked', {})).toBe('upload-1');
+	expect(await editor.source('linked', {})).toBe('upload-1');
+	mediaPool.upsert(file(2), 'ready');
+	expect(await editor.source('linked', {})).toBe('upload-2');
+	expect(upload).toHaveBeenCalledTimes(2);
+	upload.mockRestore();
+	mediaPool.remove('linked');
 });
 
 it('sends only files it can name', async () => {

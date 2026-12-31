@@ -266,6 +266,9 @@ export class EditorConversation {
 		this.thinking = true;
 		this.#save();
 		try {
+			// Something finished is just being added, and two edits at once would collide.
+			while (this.#adding && !stop.signal.aborted) await pause(JOB_CHECK_MS, stop.signal);
+			stop.signal.throwIfAborted();
 			await prepare?.(stop.signal);
 			stop.signal.throwIfAborted();
 			await this.#answers(turn, stop.signal);

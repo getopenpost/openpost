@@ -55,7 +55,8 @@ With a [Studio Router key](/guides/media-library#generate-videos-images-and-audi
   </Step>
   <Step title="Generate and wait.">
     `generate_media` returns a generation. Check it with `get_generation`. Images take seconds and
-    videos take minutes.
+    videos take minutes. Pass the same `idempotency_key` when you retry a request, so it starts only
+    one generation.
   </Step>
   <Step title="Use the file.">
     Attach `result_media_ids` to a post, or bring them into an open video project with

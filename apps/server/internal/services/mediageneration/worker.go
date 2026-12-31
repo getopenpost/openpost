@@ -101,9 +101,14 @@ func (s *Service) submit(ctx context.Context, stored *record, request MediaGener
 	}
 	stored.ProviderJobID, stored.State = job.ID, StateGenerating
 	// Keep the job ID even when the worker is shutting down.
-	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	writeCtx, cancel := outlive(ctx)
 	defer cancel()
 	return job, save(writeCtx, s.db, stored)
+}
+
+// outlive allows a last write after the job was stopped or ran out of time.
+func outlive(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 }
 
 // settleError ends the run when repeating the call cannot help.
@@ -155,11 +160,14 @@ func (s *Service) saveResults(ctx context.Context, stored *record, request Media
 		}
 		mediaID, err := s.importOutput(ctx, stored, request, position, output)
 		if err != nil {
+			// A transfer that took too long is a wait like any other, not a failed attempt.
+			writeCtx, cancel := outlive(ctx)
+			defer cancel()
 			if time.Since(stored.CreatedAt) > resultWindow {
-				return s.fail(ctx, stored, messageNotSaved)
+				return s.fail(writeCtx, stored, messageNotSaved)
 			}
 			stored.ErrorMessage = messageSaving
-			if err := save(ctx, s.db, stored); err != nil {
+			if err := save(writeCtx, s.db, stored); err != nil {
 				return err
 			}
 			return pending{time.Minute}
@@ -176,30 +184,6 @@ func (s *Service) saveResults(ctx context.Context, stored *record, request Media
 }
 
 func (s *Service) importOutput(ctx context.Context, stored *record, request MediaGenerationRequest, position int, output ai.MediaOutput) (string, error) {
-	body, err := s.provider.DownloadMedia(ctx, output, maxResultBytes)
-	if err != nil {
-		return "", err
-	}
-	defer body.Close()
-	// Media needs the size before it stores a file.
-	file, err := os.CreateTemp("", "openpost-generation-*")
-	if err != nil {
-		return "", err
-	}
-	defer func() {
-		_ = file.Close()
-		_ = os.Remove(file.Name())
-	}()
-	size, err := io.Copy(file, io.LimitReader(body, maxResultBytes+1))
-	if err != nil {
-		return "", err
-	}
-	if size == 0 || size > maxResultBytes {
-		return "", ai.ErrMediaUnavailable
-	}
-	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		return "", err
-	}
 	recipe, err := json.Marshal(struct {
 		Request   MediaGenerationRequest `json:"request"`
 		ModelName string                 `json:"model_name"`
@@ -211,8 +195,42 @@ func (s *Service) importOutput(ctx context.Context, stored *record, request Medi
 	return s.importer.ImportGeneratedMedia(ctx, MediaImport{
 		WorkspaceID: stored.WorkspaceID, UserID: stored.UserID, RunID: stored.ID, Position: position, Provider: stored.Provider,
 		Filename: filename(request.Prompt, stored.ModelName, position, output.ContentType), Recipe: string(recipe),
-		ContentType: output.ContentType, SourceMediaID: onlyInput(request), Size: size, Content: file,
+		ContentType: output.ContentType, SourceMediaID: onlyInput(request),
+		Open: func(ctx context.Context) (io.ReadCloser, int64, error) { return s.download(ctx, output) },
 	})
+}
+
+// download keeps the file on disk, because Media needs the size before it stores one.
+func (s *Service) download(ctx context.Context, output ai.MediaOutput) (io.ReadCloser, int64, error) {
+	body, err := s.provider.DownloadMedia(ctx, output, maxResultBytes)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer body.Close()
+	created, err := os.CreateTemp("", "openpost-generation-*")
+	if err != nil {
+		return nil, 0, err
+	}
+	file := temporaryFile{created}
+	size, err := io.Copy(file, io.LimitReader(body, maxResultBytes+1))
+	if err == nil && (size == 0 || size > maxResultBytes) {
+		err = ai.ErrMediaUnavailable
+	}
+	if err == nil {
+		_, err = file.Seek(0, io.SeekStart)
+	}
+	if err != nil {
+		_ = file.Close()
+		return nil, 0, err
+	}
+	return file, size, nil
+}
+
+// temporaryFile is gone once it is closed.
+type temporaryFile struct{ *os.File }
+
+func (f temporaryFile) Close() error {
+	return errors.Join(f.File.Close(), os.Remove(f.Name()))
 }
 
 // onlyInput names the file a result was made from when there is exactly one.

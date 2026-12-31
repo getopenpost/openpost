@@ -174,7 +174,8 @@ func (s *Service) checkSource(ctx context.Context, db bun.IDB, request ImageGene
 	if !source.TrashedAt.IsZero() || source.ProcessingStatus != "ready" || source.AssetKind != "library" {
 		return ErrAccess
 	}
-	if source.Size > 32*1024*1024 || source.Width <= 0 || source.Height <= 0 || int64(source.Width)*int64(source.Height) > 16_000_000 {
+	maxBytes, maxPixels := imageLimits(request)
+	if source.Size > int64(maxBytes) || source.Width <= 0 || source.Height <= 0 || int64(source.Width)*int64(source.Height) > maxPixels {
 		return ErrInvalid
 	}
 	switch source.MimeType {

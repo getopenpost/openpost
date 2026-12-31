@@ -91,6 +91,48 @@ test("a clip made in the composer joins the post", async ({ page, request }) => 
   });
 });
 
+test("a generation whose answer was lost is not paid for twice", async ({ page, request }) => {
+  await studio(page, request);
+  const prompt = `Fog lifts ${randomUUID()}`;
+  await page.route(
+    "**/api/v1/media-generations",
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await page.goto("/media");
+  const generate = async () => {
+    await page.getByRole("button", { name: "Add media", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("tab", { name: "Generate" }).click();
+    await dialog.getByLabel("Prompt").fill(prompt);
+    await dialog.getByRole("button", { name: "Generate" }).click();
+    return dialog;
+  };
+  const first = await generate();
+  await expect(first.getByRole("alert")).toBeVisible();
+  await expect(first.getByRole("article", { name: prompt })).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(first).toHaveCount(0);
+  const answered = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/media-generations") && response.request().method() === "POST",
+  );
+  const again = await generate();
+  expect((await answered).ok()).toBe(true);
+  const card = again.getByRole("article", { name: prompt });
+  await expect(card.locator("video")).toBeVisible({ timeout: 60_000 });
+  await expect(card).toHaveCount(1);
+  const boundary = Number(process.env.OPENPOST_APP_E2E_PORT ?? 18180) + 12;
+  const sent = await request.get(`http://127.0.0.1:${boundary}/studiorouter/requests`);
+  const made = ((await sent.json()) as { prompt?: string }[]).filter(
+    (entry) => entry.prompt === prompt,
+  );
+  expect(made).toHaveLength(1);
+});
+
 test("a picture from Media starts a clip, and a failure keeps its reason", async ({
   page,
   request,
@@ -141,11 +183,17 @@ test("the Image Editor draws with a workspace model and keeps its review step", 
   test.setTimeout(120_000);
   const { workspace } = await studio(page, request);
   await page.setViewportSize({ width: 1440, height: 900 });
+  const models = "**/api/v1/media-generation/models*";
+  await page.route(models, (route) => route.fulfill({ status: 503, json: {} }));
   await page.goto(`/image-editor/new?workspace=${workspace.id}`);
   await page.getByRole("button", { name: "New design", exact: true }).click();
   await expect(page.getByRole("application", { name: "Design canvas" })).toBeVisible();
   await page.getByRole("button", { name: "AI images" }).click();
   const panel = page.getByRole("dialog", { name: "AI images" });
+  await expect(panel).toContainText("Could not load the models.", { timeout: 30_000 });
+  await page.unroute(models);
+  await panel.getByRole("button", { name: "Try again" }).click();
+  await expect(panel).not.toContainText("Could not load the models.");
   await panel.getByLabel("Describe your image").fill("A tiled wall in the sun");
   await panel.locator("summary").click();
   await panel.getByLabel("Shape").click();

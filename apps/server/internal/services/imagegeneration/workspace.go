@@ -14,6 +14,8 @@ import (
 const (
 	workspaceProvider     = "studiorouter"
 	workspaceSubmitWindow = time.Hour
+
+	messageWorkspaceKey = "Studio Router does not accept this API key. Replace it in Settings."
 )
 
 func workspaceEndpoint(r ImageGenerationRequest) string { return r.Provider + "/" + r.Mode }
@@ -60,9 +62,20 @@ func (s *Service) workspaceSubmitError(ctx context.Context, stored *record, err 
 	case errors.As(err, &refused):
 		return s.fail(ctx, stored, refused.Message)
 	case errors.Is(err, ai.ErrMediaKey):
-		return s.fail(ctx, stored, "Studio Router does not accept this API key. Replace it in Settings.")
+		return s.fail(ctx, stored, messageWorkspaceKey)
 	case time.Since(stored.CreatedAt) > workspaceSubmitWindow:
+		// The request may have arrived even though its answer did not.
+		stored.BillingState = "unknown"
 		return s.fail(ctx, stored, "Studio Router did not answer. Try again later.")
 	}
 	return ErrPending
+}
+
+// workspaceKeyGone ends a run whose key was removed.
+func (s *Service) workspaceKeyGone(ctx context.Context, stored *record) error {
+	if stored.State == "submitting" && stored.ProviderRequestID == "" {
+		// An earlier request went out and its answer was lost.
+		stored.BillingState = "unknown"
+	}
+	return s.fail(ctx, stored, messageWorkspaceKey)
 }

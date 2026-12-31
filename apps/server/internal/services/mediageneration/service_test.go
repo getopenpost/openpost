@@ -30,6 +30,8 @@ type provider struct {
 	submitError    error
 	jobError       error
 	downloadError  error
+	downloads      []string
+	onDownload     func(url string)
 	submitted      map[string]ai.MediaRequest
 	job            ai.MediaJob
 }
@@ -72,7 +74,14 @@ func (p *provider) SubmitMedia(_ context.Context, key, id string, request ai.Med
 func (p *provider) MediaJob(context.Context, string, string) (ai.MediaJob, error) {
 	return p.job, p.jobError
 }
-func (p *provider) DownloadMedia(context.Context, ai.MediaOutput, int64) (io.ReadCloser, error) {
+func (p *provider) DownloadMedia(ctx context.Context, output ai.MediaOutput, _ int64) (io.ReadCloser, error) {
+	p.downloads = append(p.downloads, output.URL)
+	if p.onDownload != nil {
+		p.onDownload(output.URL)
+	}
+	if ctx.Err() != nil {
+		return nil, ai.ErrMediaUnavailable
+	}
 	return io.NopCloser(strings.NewReader("file")), p.downloadError
 }
 
@@ -82,9 +91,17 @@ type importer struct {
 }
 
 func (i *importer) ImportGeneratedMedia(ctx context.Context, input MediaImport) (string, error) {
-	i.saved = append(i.saved, input)
 	id := "result-" + string(rune('a'+input.Position))
-	_, err := i.db.NewInsert().Model(&models.MediaAttachment{ID: id, WorkspaceID: input.WorkspaceID, FilePath: id, FileHash: id, MimeType: input.ContentType, AssetKind: "library", ProcessingStatus: "ready"}).On("CONFLICT DO NOTHING").Exec(ctx)
+	if saved, err := i.db.NewSelect().Model((*models.MediaAttachment)(nil)).Where("id = ?", id).Exists(ctx); err != nil || saved {
+		return id, err
+	}
+	content, _, err := input.Open(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer content.Close()
+	i.saved = append(i.saved, input)
+	_, err = i.db.NewInsert().Model(&models.MediaAttachment{ID: id, WorkspaceID: input.WorkspaceID, FilePath: id, FileHash: id, MimeType: input.ContentType, AssetKind: "library", ProcessingStatus: "ready"}).On("CONFLICT DO NOTHING").Exec(ctx)
 	return id, err
 }
 
@@ -209,6 +226,34 @@ func TestGenerationSurvivesInterruptionsAndIsPaidForOnce(t *testing.T) {
 	editor := workspaceaccess.ActorFacts{UserID: "editor", SessionID: "session-2"}
 	_, err = f.Get(t.Context(), editor, run.ID)
 	require.ErrorIs(t, err, ErrNotFound)
+}
+
+func TestSavingGoesOnWhereAnAttemptRanOutOfTime(t *testing.T) {
+	f := setup(t)
+	f.connect(t)
+	run, err := f.Create(t.Context(), f.admin, "submission-1", request())
+	require.NoError(t, err)
+	f.pending(t, run.ID)
+	f.provider.job = ai.MediaJob{ID: "job", State: ai.MediaJobSucceeded, Outputs: []ai.MediaOutput{{URL: "a", ContentType: "video/mp4"}, {URL: "b", ContentType: "video/mp4"}}}
+	attempt, stop := context.WithCancel(t.Context())
+	defer stop()
+	f.provider.onDownload = func(url string) {
+		if url == "b" {
+			stop()
+		}
+	}
+	_, waiting := IsPending(f.HandleJob(attempt, payload(run.ID)))
+	require.True(t, waiting, "a stopped transfer does not use up an attempt")
+	saving, err := f.Get(t.Context(), f.admin, run.ID)
+	require.NoError(t, err)
+	require.Equal(t, messageSaving, saving.ErrorMessage)
+
+	f.provider.onDownload = nil
+	require.NoError(t, f.HandleJob(t.Context(), payload(run.ID)))
+	done, err := f.Get(t.Context(), f.admin, run.ID)
+	require.NoError(t, err)
+	require.Equal(t, []string{"result-a", "result-b"}, done.ResultMediaIDs)
+	require.Equal(t, []string{"a", "b", "b"}, f.provider.downloads, "a saved file is not downloaded again")
 }
 
 func TestGenerationShowsWhatTheProviderSays(t *testing.T) {
@@ -376,6 +421,11 @@ func TestWorkspaceImagesFillTheModelsOwnInput(t *testing.T) {
 	id, err := images.SubmitImage(t.Context(), ai.ImageRequest{Model: "sample-video", Mode: "mix", Prompt: "Blue", RequestID: "image-run", Source: []byte("pixels")})
 	require.NoError(t, err)
 	require.Equal(t, map[string]any{"pictures": []string{"https://files.test/image/png/pixels"}}, f.provider.submitted["image-run"].Inputs)
+	var refused *ai.MediaRefused
+	_, err = images.SubmitImage(t.Context(), ai.ImageRequest{Model: "sample-video", Mode: "write", Prompt: "Blue", RequestID: "no-input", Source: []byte("pixels")})
+	require.ErrorAs(t, err, &refused, "a source is never dropped")
+	require.Equal(t, 1, f.provider.uploads)
+	require.NotContains(t, f.provider.submitted, "no-input")
 	f.provider.job = ai.MediaJob{ID: id, State: ai.MediaJobFailed, Message: "Try another prompt."}
 	status, err := images.ImageStatus(t.Context(), "", id)
 	require.NoError(t, err)

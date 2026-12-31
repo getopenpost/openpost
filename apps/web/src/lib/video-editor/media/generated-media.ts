@@ -6,7 +6,9 @@ import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { UserFacingError } from '#lib/errors.ts';
 import { uploadMediaFile } from '#lib/media-upload-client.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { queryMediaMetadata } from '#lib/query/media.ts';
 import { captureFrameNumber } from '../commands/cut-commands';
+import { editorSession } from '../editor.svelte';
 import { activeExportableSequence } from '../export/active-sequence.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { insertMediaAtFrame } from '../timeline/actions/insert-media';
@@ -37,7 +39,12 @@ export async function saveCurrentFrame(
 /** The Media ID of a project file, which is uploaded first when Media does not have it. */
 export async function saveProjectMedia(workspaceId: string, media: MediaMetadata): Promise<string> {
 	const saved = media.tags.find((tag) => tag.startsWith(WORKSPACE_MEDIA_TAG));
-	if (saved) return saved.slice(WORKSPACE_MEDIA_TAG.length);
+	if (saved) {
+		const id = saved.slice(WORKSPACE_MEDIA_TAG.length);
+		const known = await queryMediaMetadata(workspaceId, [id], { force: true });
+		// A file in the trash has no address. The project still has its own copy.
+		if (known.media.some((item) => item.id === id && item.url)) return id;
+	}
 	const blob = await resolveMediaBlob(media);
 	const uploaded = await uploadMediaFile({
 		workspaceId,
@@ -47,16 +54,20 @@ export async function saveProjectMedia(workspaceId: string, media: MediaMetadata
 	return uploaded.id;
 }
 
+const openTimeline = () => `${editorSession.project?.id} ${sequenceStore.activeSequenceId}`;
+
 /** Imports finished files into the project and puts them at the playhead. Returns the first item. */
 export async function placeGeneratedMedia(
 	mediaIds: readonly string[],
 	importMedia: (mediaId: string) => Promise<MediaMetadata | null>
 ): Promise<string | undefined> {
 	const frame = timelineStore.currentFrame;
+	const timeline = openTimeline();
 	let first: string | undefined;
 	for (const id of mediaIds) {
 		const media = await importMedia(id);
-		if (!media) return first;
+		if (!media || openTimeline() !== timeline)
+			throw new UserFacingError(m.editor_chat_generation_not_added());
 		const itemId = insertMediaAtFrame(media, frame);
 		first ??= itemId;
 	}

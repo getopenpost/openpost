@@ -260,9 +260,11 @@ export function createVideoChatEditor(options: {
 				throw new Error(
 					`${media.fileName} is ${Math.round(media.duration)} s long and this input takes ${maxSeconds} s at most`
 				);
-			const saved = sent.get(media.id) ?? saveProjectMedia(workspaceID, media);
-			sent.set(media.id, saved);
-			saved.catch(() => sent.delete(media.id));
+			// A linked file can be saved again under the same ID.
+			const version = [media.id, media.fileSize, media.fileLastModified].join();
+			const saved = sent.get(version) ?? saveProjectMedia(workspaceID, media);
+			sent.set(version, saved);
+			saved.catch(() => sent.delete(version));
 			return saved;
 		},
 		destination({ after_item, frame }) {
@@ -283,7 +285,8 @@ export function createVideoChatEditor(options: {
 				if (!media) throw new Error('Another project is open');
 				files.push(media.id);
 			}
-			// The clip it follows may have moved since.
+			// Importing takes a while, and the sequence or the clip it follows may have changed since.
+			if (sequence !== openSequence()) throw new Error('Another sequence is open');
 			const start = (after_item !== undefined && endOf(after_item)) || (frame ?? 0);
 			return {
 				id: crypto.randomUUID(),

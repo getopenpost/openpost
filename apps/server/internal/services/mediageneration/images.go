@@ -36,26 +36,36 @@ func (w *workspaceImages) SubmitImage(ctx context.Context, input ai.ImageRequest
 		if err != nil {
 			return "", err
 		}
+		slot, found := imageInput(mode)
+		if !found {
+			return "", &ai.MediaRefused{Message: "This model cannot edit an image."}
+		}
 		link, err := w.service.provider.UploadMedia(ctx, w.key, "image/png", int64(len(input.Source)), bytes.NewReader(input.Source))
 		if err != nil {
 			return "", err
 		}
-		for _, slot := range mode.Inputs {
-			if slot.Type != "image" || (!slot.Required && request.Inputs != nil) {
-				continue
-			}
-			if slot.List {
-				request.Inputs = map[string]any{slot.Name: []string{link}}
-			} else {
-				request.Inputs = map[string]any{slot.Name: link}
-			}
-			if slot.Required {
-				break
-			}
+		if slot.List {
+			request.Inputs = map[string]any{slot.Name: []string{link}}
+		} else {
+			request.Inputs = map[string]any{slot.Name: link}
 		}
 	}
 	job, err := w.service.provider.SubmitMedia(ctx, w.key, input.RequestID, request)
 	return job.ID, err
+}
+
+// imageInput finds where a mode takes a picture, preferring one it needs.
+func imageInput(mode ai.GenerationMode) (slot ai.GenerationInput, found bool) {
+	for _, input := range mode.Inputs {
+		if input.Type != "image" || (found && !input.Required) {
+			continue
+		}
+		slot, found = input, true
+		if input.Required {
+			break
+		}
+	}
+	return slot, found
 }
 
 func (w *workspaceImages) ImageStatus(ctx context.Context, _, id string) (ai.ImageStatus, error) {

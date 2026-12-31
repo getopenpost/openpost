@@ -159,7 +159,8 @@ func TestGeneratedFilesLandInMediaOnce(t *testing.T) {
 	require.Equal(t, video, content)
 
 	// A worker that stopped before storing the end imports the same files again.
-	again, err := srv.handler.mediaHandler.ImportGeneratedMedia(t.Context(), mediageneration.MediaImport{WorkspaceID: "ws-1", UserID: "user-1", RunID: run.ID, Position: 0, ContentType: "video/mp4", Filename: "x.mp4", Size: 1, Content: bytes.NewReader([]byte{1}), Recipe: "{}"})
+	unopened := func(context.Context) (io.ReadCloser, int64, error) { return nil, 0, io.ErrUnexpectedEOF }
+	again, err := srv.handler.mediaHandler.ImportGeneratedMedia(t.Context(), mediageneration.MediaImport{WorkspaceID: "ws-1", UserID: "user-1", RunID: run.ID, Position: 0, ContentType: "video/mp4", Filename: "x.mp4", Open: unopened, Recipe: "{}"})
 	require.NoError(t, err)
 	require.Equal(t, run.ResultMediaIDs[0], again)
 	recipes, err := srv.db.NewSelect().Model((*models.MediaGenerationRecipe)(nil)).Where("kind = 'ai_media'").Count(t.Context())

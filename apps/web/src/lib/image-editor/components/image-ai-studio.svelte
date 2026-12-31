@@ -354,6 +354,11 @@
 									/>
 								{:else}<InlineNotice message={m.image_ai_unconfigured()} />{/if}
 							{:else}
+								{#if catalog.error}<InlineNotice tone="error" message={m.generation_load_failed()}
+										><Button variant="outline" size="sm" onclick={() => catalog.refetch()}
+											>{m.common_retry()}</Button
+										></InlineNotice
+									>{/if}
 								<form
 									class="space-y-3"
 									onsubmit={(event) => {

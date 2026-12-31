@@ -1,11 +1,10 @@
 <script lang="ts">
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import { goto, onNavigate } from '$app/navigation';
-	import { resolve } from '$app/paths';
+	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import { staysOnPage } from '#lib/back-to-close.svelte.ts';
+	import { replacePage, staysOnPage } from '#lib/back-to-close.svelte.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
@@ -15,7 +14,7 @@
 
 	// A new post takes its own address once it is saved, on the same history entry. Coming back to
 	// that entry finds a fresh page without the post, so the post opens at its address instead.
-	const savedPost = page.shallow?.url.pathname === resolve('/') ? undefined : page.shallow?.url;
+	const savedPost = page.shallow?.route?.id === '/publications/[id]' ? page.shallow.url : undefined;
 	const openComposer = sidebarPreferences.shouldOpenComposer(page.url.search !== '');
 	// These addresses lose their parameters once the composer has read them.
 	if (page.url.search !== '') sidebarPreferences.requestComposer();
@@ -35,18 +34,16 @@
 		if (workspaceId && hasStartReads())
 			await Promise.race([
 				composer.loadComposerStart(workspaceId),
-				new Promise((done) => setTimeout(done, LONGEST_WAIT_MS))
+				new Promise((resolve) => setTimeout(resolve, LONGEST_WAIT_MS))
 			]);
 		return composer;
 	}
 
 	$effect(() => {
-		if (savedPost) return void goto(savedPost.href, { replace: true });
+		if (savedPost) return void replacePage(savedPost.href);
 		const workspace = workspaceCtx.currentWorkspace;
 		if (!openComposer || (workspace && !workspace.can_edit))
-			void goto(resolveAppPath(appEntryPath(workspace, sidebarPreferences.landing)), {
-				replaceState: true
-			});
+			void replacePage(resolveAppPath(appEntryPath(workspace, sidebarPreferences.landing)));
 	});
 </script>
 

@@ -149,7 +149,10 @@
 	});
 
 	afterNavigate((navigation) => {
-		if (navigation.shallow && (staying || navigation.type === 'goto')) return;
+		// Used once: the router skips `beforeNavigate` for a navigation that overtakes another.
+		const stayed = staying;
+		staying = false;
+		if (navigation.shallow && (stayed || navigation.type === 'goto')) return;
 
 		captureTelemetryPageView(navigation.to?.route.id ?? '/unknown');
 		if (page.status < 400) markHealthyNavigation();

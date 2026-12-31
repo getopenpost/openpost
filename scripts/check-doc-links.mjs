@@ -8,8 +8,6 @@ export const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.met
 
 const excludedPrefixes = [
   ".agents/",
-  ".hermes/",
-  "docs/research/",
   "apps/web/static/image-editor-models/",
 ];
 

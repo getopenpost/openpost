@@ -195,8 +195,6 @@ test.describe("not found", () => {
 });
 
 test.describe("chunk recovery navigation", () => {
-  test.use({ serviceWorkers: "block" });
-
   test("one dropped app entry download recovers without asking", async ({ page }) => {
     const entry = "**/_app/immutable/entry/app.*.js";
     let drops = 0;

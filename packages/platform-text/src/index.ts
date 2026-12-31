@@ -28,11 +28,12 @@ const DOMAIN_LABEL = "[\\p{L}\\p{M}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\
 const DOMAIN = `${DOMAIN_LABEL}(?:\\.${DOMAIN_LABEL})+`;
 // A link with its scheme, an email address, or a bare domain. Only start a bare
 // domain at the first label: retrying every suffix of a long dotted string
-// makes invalid domains quadratic. The server also links email.
+// makes invalid domains quadratic. After "_" or "@" only "www." opens a link.
+// The server also links email.
 const X_LINK_PATTERN = new RegExp(
   `(?:(?:https?|s?ftp|ssh|git|wss?)://|mailto:)${LINK_TAIL}` +
     `|(?<![a-z0-9._%+-])[a-z0-9._%+-]+@(?<email>${DOMAIN})` +
-    `|(?<![@\\p{L}\\p{M}\\p{N}_])(?<![\\p{L}\\p{M}\\p{N}]\\.)(?<domain>${DOMAIN})`,
+    `|(?<![\\p{L}\\p{M}\\p{N}])(?<![\\p{L}\\p{M}\\p{N}]\\.)(?:(?<![@_])|(?=www\\.))(?<domain>${DOMAIN})`,
   "giu",
 );
 const X_DOMAIN_TAIL_PATTERN = new RegExp(`(?::[0-9]+)?(?:/(?:${LINK_TAIL})?)?`, "iuy");
@@ -216,7 +217,7 @@ function* xLinks(text: string): Generator<[start: number, end: number]> {
     let end = match.index + match[0].length;
     if (host) {
       const hostStart = end - host.length;
-      const hostLength = publicDomainLength(host);
+      const hostLength = publicDomainLength(host, text[end]);
       if (!hostLength) {
         // "Shipped.https://example.com": the last label can still open a link.
         X_LINK_PATTERN.lastIndex = hostStart + host.lastIndexOf(".") + 1;
@@ -233,8 +234,11 @@ function* xLinks(text: string): Generator<[start: number, end: number]> {
   }
 }
 
-/** The part of a dotted name that ends in a top-level domain, as in "example.com-based". */
-function publicDomainLength(host: string): number {
+/**
+ * The part of a dotted name that ends in a top-level domain, as in
+ * "example.com-based". `next` is the character after the name.
+ */
+function publicDomainLength(host: string, next: string | undefined): number {
   for (let dot = host.lastIndexOf("."); dot > 0; dot = host.lastIndexOf(".", dot - 1)) {
     const label = host.slice(dot + 1).split(".", 1)[0];
     const punycode = /^xn--[a-z0-9-]+/i.exec(label)?.[0];
@@ -251,7 +255,11 @@ function publicDomainLength(host: string): number {
         : [ascii]
       : Array.from({ length: label.length }, (_, cut) => label.slice(0, label.length - cut));
     const name = names.find((candidate) => TOP_LEVEL_DOMAINS.has(candidate.toLowerCase()));
-    if (name) return dot + 1 + name.length;
+    if (!name) continue;
+    const length = dot + 1 + name.length;
+    // "_" is part of a Latin word, so "example.com_" does not end in "com".
+    if (ascii && next === "_" && length === host.length) continue;
+    return length;
   }
   return 0;
 }

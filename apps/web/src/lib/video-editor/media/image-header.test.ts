@@ -1,12 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-	IMAGE_HEADER_BYTES,
-	parseImageHeaderBytes,
-	probeImageHeader,
-	probeImageHeaderWithExif
-} from './image-header';
+import { IMAGE_HEADER_BYTES, probeImageHeaderWithExif } from './image-header';
 
-function buildJpeg(width: number, height: number, orientation?: number): Uint8Array {
+function buildJpeg(width: number, height: number, orientation?: number): Uint8Array<ArrayBuffer> {
 	const parts: number[] = [0xff, 0xd8];
 	if (orientation !== undefined) {
 		// Minimal APP1 EXIF with little-endian TIFF + 1 IFD entry (tag 0x0112 Orientation).
@@ -197,7 +192,7 @@ function buildPhoneJpegWithLargeApp1AndIcc(
 	return out;
 }
 
-function buildWebpVp8x(width: number, height: number, animated: boolean): Uint8Array {
+function buildWebpVp8x(width: number, height: number, animated: boolean): Uint8Array<ArrayBuffer> {
 	const w = width - 1;
 	const h = height - 1;
 	return new Uint8Array([
@@ -235,36 +230,66 @@ function buildWebpVp8x(width: number, height: number, animated: boolean): Uint8A
 }
 
 describe('image-header parser', () => {
-	it('reads JPEG dimensions and applies EXIF orientation swaps without animation checks', () => {
-		expect(parseImageHeaderBytes(buildJpeg(4000, 3000))).toEqual({
+	it('reads JPEG dimensions and applies EXIF orientation swaps without animation checks', async () => {
+		expect(
+			(await probeImageHeaderWithExif(new Blob([buildJpeg(4000, 3000)], { type: 'image/jpeg' })))
+				.header
+		).toEqual({
 			width: 4000,
 			height: 3000,
 			maybeAnimated: false
 		});
-		expect(parseImageHeaderBytes(buildJpeg(4000, 3000, 6))).toEqual({
+		expect(
+			(await probeImageHeaderWithExif(new Blob([buildJpeg(4000, 3000, 6)], { type: 'image/jpeg' })))
+				.header
+		).toEqual({
 			width: 3000,
 			height: 4000,
 			maybeAnimated: false
 		});
 	});
 
-	it('distinguishes static PNG and WebP from animated APNG and WebP', () => {
-		expect(parseImageHeaderBytes(buildPng(1920, 1080, false))).toEqual({
+	it('distinguishes static PNG and WebP from animated APNG and WebP', async () => {
+		expect(
+			(
+				await probeImageHeaderWithExif(
+					new Blob([buildPng(1920, 1080, false)], { type: 'image/png' })
+				)
+			).header
+		).toEqual({
 			width: 1920,
 			height: 1080,
 			maybeAnimated: false
 		});
-		expect(parseImageHeaderBytes(buildPng(1920, 1080, true))).toEqual({
+		expect(
+			(
+				await probeImageHeaderWithExif(
+					new Blob([buildPng(1920, 1080, true)], { type: 'image/png' })
+				)
+			).header
+		).toEqual({
 			width: 1920,
 			height: 1080,
 			maybeAnimated: true
 		});
-		expect(parseImageHeaderBytes(buildWebpVp8x(800, 600, false))).toEqual({
+		expect(
+			(
+				await probeImageHeaderWithExif(
+					new Blob([buildWebpVp8x(800, 600, false)], { type: 'image/webp' })
+				)
+			).header
+		).toEqual({
 			width: 800,
 			height: 600,
 			maybeAnimated: false
 		});
-		expect(parseImageHeaderBytes(buildWebpVp8x(800, 600, true))).toEqual({
+		expect(
+			(
+				await probeImageHeaderWithExif(
+					new Blob([buildWebpVp8x(800, 600, true)], { type: 'image/webp' })
+				)
+			).header
+		).toEqual({
 			width: 800,
 			height: 600,
 			maybeAnimated: true
@@ -274,14 +299,16 @@ describe('image-header parser', () => {
 	it('reads phone JPEGs with a full 64 KB APP1 EXIF block plus an ICC segment', async () => {
 		const jpeg = buildPhoneJpegWithLargeApp1AndIcc(4032, 3024, 6, 32_768);
 		expect(jpeg.byteLength).toBeGreaterThan(96_000);
-		const info = await probeImageHeader(new Blob([jpeg], { type: 'image/jpeg' }));
-		expect(info).toEqual({ width: 3024, height: 4032, maybeAnimated: false });
+		const { header } = await probeImageHeaderWithExif(new Blob([jpeg], { type: 'image/jpeg' }));
+		expect(header).toEqual({ width: 3024, height: 4032, maybeAnimated: false });
 	});
 
 	it('treats PNGs with a large iCCP chunk before acTL (or truncated before IDAT) as maybeAnimated', async () => {
 		// Large iCCP pushing acTL beyond 64 KB but still within 256 KB.
 		const largeIccpApng = buildPng(1920, 1080, true, 120_000);
-		expect(await probeImageHeader(new Blob([largeIccpApng], { type: 'image/png' }))).toEqual({
+		expect(
+			(await probeImageHeaderWithExif(new Blob([largeIccpApng], { type: 'image/png' }))).header
+		).toEqual({
 			width: 1920,
 			height: 1080,
 			maybeAnimated: true
@@ -289,7 +316,9 @@ describe('image-header parser', () => {
 
 		// Huge iCCP pushing both acTL and IDAT past the 256 KB slice: scan ends before IDAT -> maybeAnimated: true.
 		const hugeIccpApng = buildPng(1920, 1080, true, 300_000);
-		expect(await probeImageHeader(new Blob([hugeIccpApng], { type: 'image/png' }))).toEqual({
+		expect(
+			(await probeImageHeaderWithExif(new Blob([hugeIccpApng], { type: 'image/png' }))).header
+		).toEqual({
 			width: 1920,
 			height: 1080,
 			maybeAnimated: true
@@ -357,18 +386,6 @@ describe('image-header parser', () => {
 		expect(probed.header).toEqual({ width: 3000, height: 4000, maybeAnimated: false });
 		expect(probed.exif.orientation).toBe(6);
 		expect(probed.exif.recordedAt).toBe('2026-07-14T13:30:45.000Z');
-		expect(sliceSpy).toHaveBeenCalledTimes(1);
-		expect(sliceSpy).toHaveBeenCalledWith(0, IMAGE_HEADER_BYTES);
-	});
-
-	it('reads only the bounded 256 KB header slice instead of the whole multi-megabyte photo', async () => {
-		const header = new Uint8Array(buildJpeg(4000, 3000));
-		const body = new Uint8Array(512 * 1024);
-		const blob = new Blob([header, body], { type: 'image/jpeg' });
-		const sliceSpy = vi.spyOn(blob, 'slice');
-
-		const info = await probeImageHeader(blob);
-		expect(info).toEqual({ width: 4000, height: 3000, maybeAnimated: false });
 		expect(sliceSpy).toHaveBeenCalledTimes(1);
 		expect(sliceSpy).toHaveBeenCalledWith(0, IMAGE_HEADER_BYTES);
 	});

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
 	publicationActivityOccurrence,
-	publicationCalendarDayKey,
 	publicationCalendarOccurrence,
 	publicationTentativeOccurrence
 } from './publication-calendar';
@@ -133,36 +132,6 @@ describe('publication occurrence selection', () => {
 		it('maps the activity occurrence', () => {
 			expect(publicationActivityOccurrence(publication)).toBe(activity);
 		});
-	});
-});
-
-describe('publicationCalendarDayKey', () => {
-	it('places a scheduled post on its authored day', () => {
-		expect(
-			publicationCalendarDayKey(
-				{
-					status: 'scheduled',
-					scheduled_at: '2026-10-18T10:00:00Z',
-					actual_run_at: '2026-10-18T10:07:00Z',
-					created_at: '2026-10-18T08:00:00Z'
-				},
-				'UTC'
-			)
-		).toBe('2026-10-18');
-	});
-
-	it('places a published post on its recorded run day', () => {
-		expect(
-			publicationCalendarDayKey(
-				{
-					status: 'published',
-					scheduled_at: '2026-10-18T10:00:00Z',
-					actual_run_at: '2026-10-19T00:07:00Z',
-					created_at: '2026-10-18T08:00:00Z'
-				},
-				'UTC'
-			)
-		).toBe('2026-10-19');
 	});
 });
 

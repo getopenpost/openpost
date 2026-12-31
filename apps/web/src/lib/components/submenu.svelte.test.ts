@@ -30,8 +30,29 @@ describe.each(menus)('a submenu of a $kind', ({ kind, open }) => {
 	});
 
 	it('opens in full view on hover and runs what is chosen', async () => {
+		const topMenu = row('Arrange').element().closest<HTMLElement>('[role="menu"]');
+		expect(topMenu).not.toBeNull();
+		await expect
+			.poll(() => {
+				const maxHeight = getComputedStyle(topMenu!).maxHeight;
+				const parsed = Number.parseFloat(maxHeight);
+				return maxHeight !== 'none' && parsed > 0 && parsed <= 600;
+			})
+			.toBe(true);
+
 		await row('Arrange').hover();
 		await expect.poll(() => onTop('Bring forward')).toBe(true);
+		const subMenu = row('Bring forward').element().closest<HTMLElement>('[role="menu"]');
+		expect(subMenu).not.toBeNull();
+		expect(subMenu).not.toBe(topMenu);
+		await expect
+			.poll(() => {
+				const maxHeight = getComputedStyle(subMenu!).maxHeight;
+				const parsed = Number.parseFloat(maxHeight);
+				return maxHeight !== 'none' && parsed > 0 && parsed <= 600;
+			})
+			.toBe(true);
+
 		await row('Bring forward').click();
 		expect(onChoose).toHaveBeenCalledOnce();
 		await expect.element(row('Arrange')).not.toBeInTheDocument();

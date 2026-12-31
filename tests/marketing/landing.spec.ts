@@ -164,12 +164,13 @@ test.describe("landing page", () => {
     await dismissTelemetryConsent(page);
     const quotes = page.getByRole("region", { name: "From people who had other things to do" });
     const sources = quotes.getByRole("link", { name: /quote by/ });
-    await expect(sources.first()).toBeVisible();
-    const all = await sources.count();
-    expect(all).toBeGreaterThan(5);
+    // The button counts the quotes the page was given, so the wall has to show exactly that many.
+    const more = quotes.getByText(/^Show \d+ more quotes$/);
+    const all = 5 + Number((await more.textContent())!.match(/\d+/)![0]);
+    await expect(sources).toHaveCount(all);
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(sources).toHaveCount(5);
-    await quotes.getByText(`Show ${all - 5} more quotes`, { exact: true }).click();
+    await more.click();
     await expect(sources).toHaveCount(all);
   });
 

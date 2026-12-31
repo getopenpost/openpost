@@ -6,21 +6,124 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import {
+  assignTestEntryShards,
+  discoverGoTestEntries,
   discoverGoTests,
   parseShard,
   runPattern,
+  shardRunPattern,
+  shardTestEntries,
   shardTests,
   testNamesInSource,
 } from "./go-test-shards.mjs";
 
 test("every backend test runs in exactly one shard", () => {
   const names = discoverGoTests("apps/server");
-  for (const count of [1, 4, 7]) {
-    const shards = Array.from({ length: count }, (_, index) =>
+  const entries = discoverGoTestEntries("apps/server");
+  assert.deepEqual(
+    entries.map((entry) => entry.name),
+    names,
+    "entry discovery and name discovery must return the exact same set",
+  );
+
+  for (const count of [1, 2, 3, 4, 7]) {
+    const byName = Array.from({ length: count }, (_, index) =>
       shardTests(names, { index: index + 1, count }),
     );
-    assert.deepEqual(shards.flat().sort(), names, `${count} shards must cover every test once`);
-    for (const shard of shards) assert.ok(shard.length > 0, "no shard may run empty");
+    assert.deepEqual(
+      byName.flat().sort(),
+      names,
+      `${count} name shards must cover every test once`,
+    );
+    for (const shard of byName) assert.ok(shard.length > 0, "no name shard may run empty");
+
+    const byEntry = Array.from({ length: count }, (_, index) =>
+      shardTestEntries(entries, { index: index + 1, count }),
+    );
+    assert.deepEqual(
+      byEntry.flat().sort(),
+      names,
+      `${count} entry shards must cover every test once with zero drops or duplicates`,
+    );
+    for (const shard of byEntry) assert.ok(shard.length > 0, "no entry shard may run empty");
+
+    const patterns = Array.from(
+      { length: count },
+      (_, index) => new RegExp(shardRunPattern("apps/server", `${index + 1}/${count}`)),
+    );
+    for (const name of names) {
+      const matched = patterns.filter((pattern) => pattern.test(name)).length;
+      assert.equal(matched, 1, `test ${name} matched ${matched} shards in ${count}-way split`);
+    }
+  }
+});
+
+test("stratified sharding splits heavy packages evenly across 2 and 4 shards", () => {
+  const entries = discoverGoTestEntries("apps/server");
+  const backupEntries = entries.filter((entry) =>
+    entry.pkg.endsWith("internal/services/instancebackup"),
+  );
+  assert.ok(backupEntries.length >= 4, "expected instancebackup tests");
+
+  for (const count of [2, 4]) {
+    const shards = assignTestEntryShards(entries, count).map((list) => new Set(list));
+    const backupCounts = shards.map(
+      (shard) => backupEntries.filter((entry) => shard.has(entry.name)).length,
+    );
+    assert.ok(
+      Math.max(...backupCounts) - Math.min(...backupCounts) <= 1,
+      `instancebackup tests must split evenly across ${count} shards, got ${backupCounts.join(", ")}`,
+    );
+    assert.ok(
+      backupCounts.every((n) => n > 0),
+      `every shard should share instancebackup work in ${count}-way split`,
+    );
+
+    const handlerEntries = entries.filter((entry) => entry.pkg.endsWith("internal/api/handlers"));
+    const handlerWeights = shards.map((shard) =>
+      handlerEntries
+        .filter((entry) => shard.has(entry.name))
+        .reduce((sum, entry) => sum + entry.weight, 0),
+    );
+    assert.ok(
+      Math.max(...handlerWeights) / Math.min(...handlerWeights) < 1.15,
+      `handlers weights must stay balanced across ${count} shards, got ${handlerWeights.map((w) => w.toFixed(1)).join(", ")}`,
+    );
+  }
+});
+
+test("duplicate test names across packages stay in one shard without drops or duplicates", () => {
+  const directory = mkdtempSync(path.join(tmpdir(), "openpost-go-dups-"));
+  try {
+    const pkgA = path.join(directory, "apps/server/pkg_a");
+    const pkgB = path.join(directory, "apps/server/pkg_b");
+    mkdirSync(pkgA, { recursive: true });
+    mkdirSync(pkgB, { recursive: true });
+    writeFileSync(
+      path.join(pkgA, "a_test.go"),
+      "func TestShared(t *testing.T) {}\nfunc TestOnlyA(t *testing.T) {}\n",
+    );
+    writeFileSync(
+      path.join(pkgB, "b_test.go"),
+      "func TestShared(t *testing.T) {}\nfunc TestOnlyB(t *testing.T) {}\n",
+    );
+    const gitEnv = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_SYSTEM: "/dev/null",
+    };
+    execFileSync("git", ["init", "--quiet", directory], { env: gitEnv });
+    execFileSync("git", ["add", "."], { cwd: directory, env: gitEnv });
+
+    const entries = discoverGoTestEntries("apps/server", directory);
+    assert.deepEqual(
+      entries.map((entry) => entry.name),
+      ["TestOnlyA", "TestOnlyB", "TestShared"],
+    );
+    const shards = assignTestEntryShards(entries, 2);
+    assert.deepEqual(shards.flat().sort(), ["TestOnlyA", "TestOnlyB", "TestShared"]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 

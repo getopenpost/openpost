@@ -336,16 +336,11 @@ func isMetaTerminalMediaCode(code string) bool {
 	}
 }
 
-// MetaFailureMessage returns a curated user-facing message for a normalized
-// Meta error code. Unknown codes get an empty string so callers fall back to
+// MetaFailureMessageForItem returns a curated user-facing message for a
+// normalized Meta error code, naming the one-based media item that failed
+// when item > 0. Unknown codes get an empty string so callers fall back to
 // their generic message. Messages are fixed strings: provider response text
 // never flows into them.
-func MetaFailureMessage(code string) string {
-	return MetaFailureMessageForItem(code, 0)
-}
-
-// MetaFailureMessageForItem is MetaFailureMessage naming the one-based media
-// item that failed, when the code concerns one item.
 func MetaFailureMessageForItem(code string, item int) string {
 	if code == MetaMediaDownloadFailedCode {
 		subject := "the media"

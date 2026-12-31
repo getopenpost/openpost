@@ -139,6 +139,7 @@ func seedEncryptedColumns(t *testing.T, db *bun.DB, key string) []encryptedFixtu
 }
 
 func TestRotateReencryptsEveryPersistedCiphertextAndVerifiesCurrentKey(t *testing.T) {
+	t.Parallel()
 	const oldKey = "old-encryption-key-with-at-least-thirty-two-characters"
 	db := rotationTestDB(t)
 	fixtures := seedEncryptedColumns(t, db, oldKey)
@@ -204,6 +205,7 @@ func TestRotateReencryptsEveryPersistedCiphertextAndVerifiesCurrentKey(t *testin
 }
 
 func TestRotateRollsBackWhenAnyCiphertextCannotBeVerified(t *testing.T) {
+	t.Parallel()
 	const oldKey = "old-encryption-key-with-at-least-thirty-two-characters"
 	db := rotationTestDB(t)
 	legacyUser := legacyCiphertext(t, oldKey, "legacy-user-secret")
@@ -237,6 +239,7 @@ func TestRotateRollsBackWhenAnyCiphertextCannotBeVerified(t *testing.T) {
 }
 
 func TestVerifyFailsClosedBeforePreviousKeysAreRemoved(t *testing.T) {
+	t.Parallel()
 	db := rotationTestDB(t)
 	previousWriter, err := servicecrypto.NewTokenEncryptorWithKeyring(
 		"previous",
@@ -264,6 +267,7 @@ func TestVerifyFailsClosedBeforePreviousKeysAreRemoved(t *testing.T) {
 }
 
 func TestProbeDecryptsOneValuePerFamilyWithoutWriting(t *testing.T) {
+	t.Parallel()
 	const key = "old-encryption-key-with-at-least-thirty-two-characters"
 	db := rotationTestDB(t)
 	fixtures := seedEncryptedColumns(t, db, key)
@@ -277,6 +281,7 @@ func TestProbeDecryptsOneValuePerFamilyWithoutWriting(t *testing.T) {
 }
 
 func TestRotateInsideATransactionRollsBackEveryBatch(t *testing.T) {
+	t.Parallel()
 	const oldKey = "old-encryption-key-with-at-least-thirty-two-characters"
 	db := rotationTestDB(t)
 	for index := 0; index < rotationBatchSize+1; index++ {
@@ -301,10 +306,12 @@ func TestRotateInsideATransactionRollsBackEveryBatch(t *testing.T) {
 }
 
 func TestZernioWebhookReceiptsErasedPayloadsAllowProbeRotateAndVerify(t *testing.T) {
+	t.Parallel()
 	const oldKey = "old-encryption-key-with-at-least-thirty-two-characters"
 	const newKey = "new-encryption-key-with-at-least-thirty-two-characters"
 
 	t.Run("mixed_erased_and_encrypted", func(t *testing.T) {
+		t.Parallel()
 		db := rotationTestDB(t)
 		_, err := db.ExecContext(t.Context(), `INSERT INTO zernio_webhook_receipts (id, payload_encrypted) VALUES ('a-erased', '\x'::bytea)`)
 		require.NoError(t, err)
@@ -349,6 +356,7 @@ func TestZernioWebhookReceiptsErasedPayloadsAllowProbeRotateAndVerify(t *testing
 	})
 
 	t.Run("all_erased", func(t *testing.T) {
+		t.Parallel()
 		db := rotationTestDB(t)
 		_, err := db.ExecContext(t.Context(), `INSERT INTO zernio_webhook_receipts (id, payload_encrypted) VALUES ('erased-1', '\x'::bytea), ('erased-2', '\x'::bytea)`)
 		require.NoError(t, err)

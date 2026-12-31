@@ -14,6 +14,8 @@ Open the dev server through `localhost`, not `127.0.0.1`; Next dev blocks the sc
 
 Sections, in reader order: Guides, Video Editor, Image Editor, Automations (`workflows/`), AI assistants (`mcp/`), Developers (`automate/`), API reference, Self-hosting. Each folder's `meta.json` sets its order. The API reference is generated from `apps/web/openapi.json`; never edit those pages.
 
+The sidebar, its icons and the dither textures are generated into `.generated/` when the server starts or the site builds. After changing a title, description, icon or `meta.json` with `bun run dev` running, run `bun scripts/generate-page-tree.ts` to update the sidebar.
+
 Keep a page's URL. When a page moves or splits, add three static lines to `public/_redirects` (`/old`, `/old/` and `/old.md`, the last pointing at the new `.md` copy) and keep any linked heading on the new page. `scripts/check-doc-redirects.mjs` fails when a target page or heading is missing, or when a rule shadows a page that now exists.
 
 A new page that is not written yet is a stub: front matter, then `<Callout type="todo">` with a link to wherever the content lives today.

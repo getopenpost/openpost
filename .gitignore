@@ -56,7 +56,7 @@ apps/docs/public/assets/screenshots/*
 apps/docs/public/assets/screenshots/mobile-gallery-*.png
 apps/docs/public/openapi.json
 apps/docs/public/og/
-apps/docs/.generated/openapi.json
+apps/docs/.generated/
 apps/docs/.next/
 apps/docs/.source/
 apps/docs/out/

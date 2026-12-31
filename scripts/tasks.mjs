@@ -104,7 +104,11 @@ const checks = {
   docs: stage("documentation policy", [
     prepareDocsWorkspace,
     bunRun("--filter", "@openpost/docs", "check"),
-    bunTest("apps/docs/lib/api-document.test.ts", "apps/docs/lib/search-ranking.test.ts"),
+    bunTest(
+      "apps/docs/lib/api-document.test.ts",
+      "apps/docs/lib/page-tree.test.ts",
+      "apps/docs/lib/search-ranking.test.ts",
+    ),
     bun("scripts/check-doc-links.mjs"),
     bun("scripts/check-doc-redirects.mjs"),
   ]),

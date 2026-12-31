@@ -162,8 +162,9 @@ func TestOverviewReportsPostsPublishedOutsideOpenPost(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, elsewhere.Content)
 
-	export, err := service.BuildExport(t.Context(), "workspace-1", ExportOptions{Days: 7, GroupBy: ExportGroupPlatform, Metrics: []string{"views"}})
+	prepared, err := service.PrepareExport(t.Context(), "workspace-1", ExportOptions{Days: 7, GroupBy: ExportGroupPlatform, Metrics: []string{"views"}})
 	require.NoError(t, err)
+	export := prepared.Dataset()
 	require.Len(t, export.Posts.Rows, 4)
 	require.Equal(t, []any{"2026-09-25 12:00", "Words of recent", "test-a", "name-test-a", "", "https://example.com/recent", int64(13), int64(1040), "2026-09-30T12:00:00Z"}, export.Posts.Rows[0])
 	groups := map[any][]any{}

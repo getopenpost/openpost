@@ -94,7 +94,8 @@ test("a failed settings download leaves navigation usable and can recover", asyn
     "false",
   );
   await page.waitForLoadState("networkidle");
-  await page.route("**/*.js", (route) => route.abort("failed"));
+  let dropped = true;
+  await page.route("**/*.js", (route) => (dropped ? route.abort("failed") : route.continue()));
   await page.locator('[data-settings-tab="security"]').click();
   await expect(page.getByText("Could not load settings. Refresh to try again.")).toBeVisible();
   await expect(page.getByTestId("settings-navigation")).toBeVisible();
@@ -106,7 +107,7 @@ test("a failed settings download leaves navigation usable and can recover", asyn
   await expect(page.getByText("Could not load settings. Refresh to try again.")).toHaveCount(0);
   await page.locator('[data-settings-tab="security"]').click();
   await expect(page.getByText("Could not load settings. Refresh to try again.")).toBeVisible();
-  await page.unroute("**/*.js");
+  dropped = false;
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await expect(page).toHaveURL(/tab=security/);
   await expect(page.locator('[data-slot="page-content"]').first()).toHaveAttribute(

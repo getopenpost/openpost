@@ -6,6 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 
+declare global {
+  interface Window {
+    finishEncoding?: () => void;
+  }
+}
+
 let fixtures: string;
 test.beforeAll(async () => {
   fixtures = await mkdtemp(join(tmpdir(), "openpost-media-tools-"));
@@ -204,11 +210,21 @@ test("blocked and corrupt sources do not produce partial downloads", async ({ pa
 });
 
 test("cancelling a conversion leaves the source ready for another attempt", async ({ page }) => {
+  // Two seconds of video can finish before Cancel is pressed, so the encoder holds its last frames.
+  await page.addInitScript(() => {
+    const flush = VideoEncoder.prototype.flush;
+    VideoEncoder.prototype.flush = async function () {
+      await new Promise<void>((resolve) => (window.finishEncoding = resolve));
+      return flush.call(this);
+    };
+  });
   await page.goto("/tools/video-compressor");
   await dismissTelemetryConsent(page);
   await page.getByLabel("Choose a media file").setInputFiles(join(fixtures, "large.mp4"));
   await page.getByRole("button", { name: "Compress video", exact: true }).click();
+  await page.waitForFunction(() => typeof window.finishEncoding === "function");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.evaluate(() => window.finishEncoding!());
   await expect(page.getByRole("status").filter({ hasText: "Conversion cancelled" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Compress video", exact: true })).toBeEnabled();
   await expect(page.getByRole("button", { name: /^Download / })).toHaveCount(0);

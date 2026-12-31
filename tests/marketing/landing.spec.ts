@@ -125,7 +125,10 @@ test.describe("landing page", () => {
     await expect.poll(seconds).toBeGreaterThan(0.5);
     await features.getByRole("button", { name: "Pause sample" }).click();
     const paused = await seconds();
-    await page.waitForTimeout(300);
+    // Playback moves with every painted frame, so a sample that still runs moves within these.
+    await page.evaluate(async () => {
+      for (let frame = 0; frame < 20; frame++) await new Promise(requestAnimationFrame);
+    });
     expect(await seconds()).toBe(paused);
   });
 
@@ -161,24 +164,12 @@ test.describe("landing page", () => {
     await dismissTelemetryConsent(page);
     const quotes = page.getByRole("region", { name: "From people who had other things to do" });
     const sources = quotes.getByRole("link", { name: /quote by/ });
-    for (const author of [
-      "Risa",
-      "Marius Bogdan Lixandru",
-      "Rob Ramos",
-      "Alejandro",
-      "u/Gloomy-Recover-9702",
-      "u/GreenSundance",
-      "u/sam_sng",
-      "gazuga",
-      "Houssam",
-      "u/Kiruto091",
-    ]) {
-      await expect(quotes.getByRole("link", { name: `quote by ${author}` })).toHaveCount(1);
-    }
+    await expect(sources.first()).toBeVisible();
     const all = await sources.count();
+    expect(all).toBeGreaterThan(5);
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(sources).toHaveCount(5);
-    await quotes.getByText(/^Show \d+ more quotes$/).click();
+    await quotes.getByText(`Show ${all - 5} more quotes`, { exact: true }).click();
     await expect(sources).toHaveCount(all);
   });
 

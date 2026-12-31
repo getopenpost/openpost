@@ -219,7 +219,8 @@ test.describe("chunk recovery navigation", () => {
     page.on("request", (request) => {
       if (request.isNavigationRequest()) loads++;
     });
-    await page.route(entry, (route) => route.abort("failed"));
+    let dropped = true;
+    await page.route(entry, (route) => (dropped ? route.abort("failed") : route.continue()));
     await page.goto("/login");
     const fallback = page.getByTestId("app-startup-error");
     await expect(
@@ -228,7 +229,7 @@ test.describe("chunk recovery navigation", () => {
     const retry = fallback.getByRole("button", { name: "Try again" });
     await expect(retry).toBeFocused();
     expect(loads).toBe(3);
-    await page.unroute(entry);
+    dropped = false;
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
     await expect(fallback).toHaveCount(0);
@@ -451,7 +452,6 @@ test.describe("workspace switcher", () => {
     });
     await dialog.getByRole("button", { name: "Create workspace" }).click();
     expect(await (await createResponse).json()).toMatchObject({ id: acceptedID });
-    await page.unroute("**/api/v1/workspaces");
 
     await expect(dialog).toBeHidden();
     await expect(workspaceButton).toContainText(newName);

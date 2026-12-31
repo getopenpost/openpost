@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.50.1] - 2026-12-31
+
+### Fixed
+
+- **Character counts match what gets published:** Links on X and Mastodon now count the way the publisher counts them. File names such as `file.txt` and `Node.js` no longer count as links on X, and links with brackets, apostrophes or a port count as one link. Threads counts symbols such as ★ the same in every browser.
+- **Saved Mastodon mentions:** A name saved for one instance is used there, even when a name for all of Mastodon was saved first.
+- **Dialogs on a phone:** Closing a dialog or menu while you write a new post, by hand or with Back, keeps the post open on the same account. It used to load the post again once the draft had been saved, and could leave the editor when both happened at once. A page you open while a dialog closes stays open, and a copied tab no longer steps out of OpenPost.
+- Deleting a destination that has already published or is currently publishing is now refused, and removing a thread part referenced by a published joined destination is refused without blocking removal of parts added later.
+- Unsupported native poll options or invalid durations no longer leave partial poll settings or appended questions on a saved draft.
+- New mentions cannot start or end with a space, while posts that already have such a mention still save and publish as before. Mentions reject control characters in provider keys, trimmed empty legacy mention ranges stay valid for delivery, and tracked links follow left-to-right URL detection on UTF-8 rune boundaries so embedded URLs inside another address are not rewritten.
+- Workflow filter and sort steps support bracketed field paths such as `["a.b"]` and `[0]`, keep reading a field really named `[0]`, and condition equality normalizes `int`, `float64`, and `json.Number` values symmetrically while rejecting non-finite numbers.
+- **Video projects:** Saving no longer sends settings that only came back in another order, and a recording cropped to its very edge keeps a visible picture.
+- **Quick trim:** Short ranges that touch are joined instead of dropped, and removing a range no longer adds footage you did not select.
+- **Back to a new post:** Leaving a post you just started and pressing Back, or reloading the page under an open dialog on a phone, opens that post again, also when you jump back past another new post. It used to show an empty editor at the post's address, as if the text were gone.
+- **Thread splitter:** Every part fits the limit you set, including its part number. Links and Mastodon mentions inside a long word stay whole, and the space after a word that had to be cut is kept.
+- **Video editor:** Trimming the start of a slowed-down or lower-frame-rate clip down to a single frame now keeps a valid source frame instead of collapsing the clip to an empty source range.
+- **Workflow labels:** Fields with dots or spaces in their names are labelled correctly.
+
 ## [9.50.0] - 2026-12-31
 
 ### Added

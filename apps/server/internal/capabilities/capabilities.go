@@ -1720,10 +1720,6 @@ func NormalizeResolvedSettings(provider, profile string, settings map[string]any
 	return settings
 }
 
-func ValidateOutput(provider, outputProfile, fallbackProfile, body, title, description string, media []MediaItem, settings map[string]any) []ValidationIssue {
-	return ValidateSegmentOutput(provider, outputProfile, fallbackProfile, body, title, description, media, media, settings)
-}
-
 // ValidateSegmentOutput validates one segment of a destination whose segments
 // together carry destinationMedia. Destination-scoped settings belong to the
 // whole rendition, so they apply when the destination's combined media shape

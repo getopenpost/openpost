@@ -1,6 +1,5 @@
-import { staticActionTexture } from "@openpost/ui/static-action";
 import { ArrowUpRight } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 /** A key or key combination: `<Kbd>⌘ K</Kbd>`. */
 export function Kbd({ children }: { children: ReactNode }) {
@@ -38,7 +37,6 @@ export function SectionHero({
           href={href}
           data-static-action
           data-dither-button="always"
-          style={staticActionTexture as CSSProperties}
         >
           {action}
           <ArrowUpRight size={16} aria-hidden="true" />

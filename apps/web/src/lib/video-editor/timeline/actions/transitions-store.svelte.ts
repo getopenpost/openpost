@@ -19,12 +19,6 @@ export const transitionsStore = {
 	forItem(itemId: string): TimelineTransition | undefined {
 		return transitions.find((t) => t.fromItemId === itemId || t.toItemId === itemId);
 	},
-	incomingFor(itemId: string): TimelineTransition | undefined {
-		return transitions.find((transition) => transition.toItemId === itemId);
-	},
-	outgoingFor(itemId: string): TimelineTransition | undefined {
-		return transitions.find((transition) => transition.fromItemId === itemId);
-	},
 	between(fromItemId: string, toItemId: string): TimelineTransition | undefined {
 		return transitions.find(
 			(transition) => transition.fromItemId === fromItemId && transition.toItemId === toItemId

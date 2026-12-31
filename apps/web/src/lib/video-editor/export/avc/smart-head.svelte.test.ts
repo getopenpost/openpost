@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import bUrl from '../fixtures/avc-smart-head-b.264?url';
-import pUrl from '../fixtures/avc-smart-head-p.264?url';
 import refsUrl from '../fixtures/avc-smart-head-refs.264?url';
 import { annexBNals, joinNals, nalType } from './bits.ts';
 import { GopSplicer } from './gop-splicer.ts';
@@ -9,10 +8,9 @@ import { createPlanes, releasePlanes, type Planes } from './picture.ts';
 import {
 	buildSmartHeadBridgePackets,
 	planSmartHeadBridge,
-	rewriteSmartHeadGroup,
 	type CodedPacket
 } from './smart-head.ts';
-import { createJoinState, StreamJoiner, StreamJoinError } from './stream-joiner.ts';
+import { createJoinState, StreamJoiner } from './stream-joiner.ts';
 
 // A moving gradient at 160x128 and 30 fps from x264, one keyframe, `b-adapt=0:b-pyramid=none`.
 // `p` has 24 pictures and one reference, `refs` has 20 and four references. `b` has 46 with two
@@ -104,53 +102,7 @@ function psnr(a: Uint8Array, b: Uint8Array): number {
 	return error === 0 ? Infinity : 10 * Math.log10((255 * 255) / error);
 }
 
-/** Cut before display frame `cut` and compare every picture that is left with the source. */
-async function expectCleanCut({ description, packets }: Stream, cut: number): Promise<void> {
-	const joiner = new StreamJoiner([description]);
-	const head = rewriteSmartHeadGroup(joiner, 0, packets, cut / FPS);
-	const splicer = new GopSplicer(joiner, 0);
-	try {
-		const coded = splicer.splice(
-			head.map(({ data }) => ({ packet: data, grayscale: false, patches: [] })),
-			createJoinState()
-		);
-		const source = await decode(description, packets);
-		const output = await decode(
-			joiner.description,
-			coded.map((data, index) => ({ data, timestamp: head[index]!.timestamp }))
-		);
-		expect(source).toHaveLength(packets.length);
-		expect(output).toHaveLength(packets.length - cut);
-		for (const [index, [y, u, v]] of output.entries()) {
-			const [wantedY, wantedU, wantedV] = source[cut + index]!;
-			expect(psnr(y!, wantedY!), `Y of picture ${index}`).toBeGreaterThan(36);
-			expect(psnr(u!, wantedU!), `U of picture ${index}`).toBeGreaterThan(38);
-			expect(psnr(v!, wantedV!), `V of picture ${index}`).toBeGreaterThan(38);
-		}
-	} finally {
-		splicer.release();
-	}
-}
-
 describe('smart-head', () => {
-	it('starts a clean stream in the middle of a group of P-frames', async () => {
-		await expectCleanCut(await load(pUrl), 10);
-	});
-
-	it('starts at a P-frame of a B-frame stream, skipping all B ancestors', async () => {
-		await expectCleanCut(await load(bUrl, 2, 25), 9);
-	});
-
-	it('follows picture order counts that wrap across B-frames nothing refers to', async () => {
-		await expectCleanCut(await load(bUrl, 2), 6);
-	});
-
-	it('refuses a cut when later pictures refer to dropped ones', async () => {
-		const { description, packets } = await load(refsUrl);
-		const joiner = new StreamJoiner([description]);
-		expect(() => rewriteSmartHeadGroup(joiner, 0, packets, 10 / FPS)).toThrow(StreamJoinError);
-	});
-
 	it('bridges multi-reference P cuts, B-frame cuts, and smart tails with exact frames and high PSNR', async () => {
 		const verifyBridge = async (stream: Stream, cut: number, endInclusive?: number) => {
 			const joiner = new StreamJoiner([stream.description]);
@@ -262,5 +214,7 @@ describe('smart-head', () => {
 		await verifyBridge(bStream, 0, 22);
 		// Combined B-frame smart head + trailing B-frame smart tail.
 		await verifyBridge(bStream, 7, 23);
+		// Full B-frame stream where picture order counts wrap across unreferenced B-frames.
+		await verifyBridge(await load(bUrl, 2), 6);
 	});
 });

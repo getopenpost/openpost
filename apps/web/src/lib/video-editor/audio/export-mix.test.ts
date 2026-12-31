@@ -220,6 +220,32 @@ describe('exported audio', () => {
 			expect(sliced[0]?.durationSeconds).toBeCloseTo(1);
 			// Sliced at 1 sec: original starts at 0.333, so skipped 0.666 translates to source offset 1.666
 			expect(sliced[0]?.sourceOffsetSeconds).toBeCloseTo(1.666, 2);
+
+			const longClip = planMixdown(
+				[item({ from: 0, durationInFrames: 3000 })],
+				[track('t', 0)],
+				fps
+			);
+			const withGainPoints = [
+				{
+					...longClip[0]!,
+					gainPoints: [
+						{ whenSeconds: 0, value: 1 },
+						{ whenSeconds: 97, value: 1 },
+						{ whenSeconds: 100, value: 0 }
+					]
+				}
+			];
+			const tailSlice = sliceMixEntries(withGainPoints, 96, 100);
+			expect(tailSlice).toHaveLength(1);
+			expect(tailSlice[0]?.whenSeconds).toBe(0);
+			expect(tailSlice[0]?.sourceOffsetSeconds).toBe(96);
+			expect(tailSlice[0]?.durationSeconds).toBe(4);
+			expect(tailSlice[0]?.gainPoints).toEqual([
+				{ whenSeconds: 0, value: 1 },
+				{ whenSeconds: 1, value: 1 },
+				{ whenSeconds: 4, value: 0 }
+			]);
 		});
 
 		it('respects mute, solo, gain, fades and speed', () => {

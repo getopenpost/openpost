@@ -155,9 +155,3 @@ export function releasePooledVideosForUrl(src: string): void {
 		disposeEntry(entry);
 	}
 }
-
-export function clearVideoPool(): void {
-	for (const entry of [...allEntries]) {
-		disposeEntry(entry);
-	}
-}

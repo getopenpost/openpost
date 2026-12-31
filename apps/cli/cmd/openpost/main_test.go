@@ -28,7 +28,7 @@ func TestJSONProblemDetails(t *testing.T) {
 	root.SetArgs([]string{"--instance", server.URL, "--token", "op_cli_test", "--json", "post", "validate", "p"})
 	var stderr bytes.Buffer
 	root.SetErr(&stderr)
-	if run(root) == 0 {
+	if runContext(t.Context(), root) == 0 {
 		t.Fatal("validation failure exited successfully")
 	}
 	var problem struct {
@@ -94,7 +94,7 @@ func TestEditorExitCodesAndJSONErrors(t *testing.T) {
 			root.SetArgs([]string{"--instance", server.URL, "--token", "op_cli_test", "--json", "editor", "status"})
 			var stderr bytes.Buffer
 			root.SetErr(&stderr)
-			got := run(root)
+			got := runContext(t.Context(), root)
 			if got != tc.wantCode {
 				t.Fatalf("exit code = %d, want %d (stderr=%s)", got, tc.wantCode, stderr.String())
 			}

@@ -31,7 +31,6 @@ import (
 	"github.com/openpost/backend/internal/services/mediaanalysis"
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/mediastore"
-	"github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/services/videoprocessing"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -153,7 +152,6 @@ type mediaDirectUploadTestServer struct {
 	echo    *echo.Echo
 	db      *bun.DB
 	storage *fakeDirectUploadStorage
-	usage   *usage.Service
 }
 
 type fakeDirectUploadStorage struct {
@@ -244,16 +242,14 @@ func newMediaDirectUploadTestServerWithAuthenticator(
 	db := newMediaTestDB(t, "ws-1", models.WorkspaceRoleAdmin)
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
-	usageSvc := usage.NewService(db)
 	handler := NewMediaHandler(db, storage, nil, authenticator, nil)
-	handler.SetUsage(usageSvc)
 	handler.SetEntitlement(entitlement)
 	handler.RegisterRoutes(api)
 	handler.RegisterLegacyRoutes(e)
 	NewVideoProjectHandler(db, authenticator, storage).RegisterRoutes(api)
 
 	fakeStorage, _ := storage.(*fakeDirectUploadStorage)
-	return &mediaDirectUploadTestServer{echo: e, db: db, storage: fakeStorage, usage: usageSvc, handler: handler}
+	return &mediaDirectUploadTestServer{echo: e, db: db, storage: fakeStorage, handler: handler}
 }
 
 type mutableMediaScopeAuthenticator struct {

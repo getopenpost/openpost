@@ -36,7 +36,7 @@ func TestRemoteAvailabilityPreservesPublishedHistory(t *testing.T) {
 		adapter.contentErr = failure
 		calls := adapter.contentCalls
 		require.NoError(t, service.syncRendition(ctx, r.ID))
-		overview, err := service.Overview(ctx, account.WorkspaceID, 30)
+		overview, err := service.OverviewWithOptions(ctx, account.WorkspaceID, 30, OverviewOptions{})
 		require.NoError(t, err)
 		require.Equal(t, calls+1, adapter.contentCalls)
 		require.Equal(t, 1, overview.Summary.Published)

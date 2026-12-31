@@ -12,8 +12,6 @@ export const LEFT = 1;
 export const TOP = 2;
 export const TOP_RIGHT = 4;
 export const TOP_LEFT = 8;
-
-export const packVector = (x: number, y: number): number => (y << 16) | (x & 0xffff);
 export const vectorX = (packed: number): number => (packed << 16) >> 16;
 export const vectorY = (packed: number): number => packed >> 16;
 

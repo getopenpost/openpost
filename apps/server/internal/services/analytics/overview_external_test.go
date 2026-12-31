@@ -158,7 +158,7 @@ func TestOverviewReportsPostsPublishedOutsideOpenPost(t *testing.T) {
 	require.True(t, old.published.Equal(scoped.RangeStart))
 	require.EqualValues(t, 50, scoped.PeriodTotals.Visibility.Value)
 
-	elsewhere, err := service.Overview(t.Context(), "workspace-2", 0)
+	elsewhere, err := service.OverviewWithOptions(t.Context(), "workspace-2", 0, OverviewOptions{})
 	require.NoError(t, err)
 	require.Empty(t, elsewhere.Content)
 

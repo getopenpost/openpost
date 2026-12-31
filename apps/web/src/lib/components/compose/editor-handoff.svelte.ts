@@ -2,6 +2,7 @@ import { fitSourceSize } from '#lib/image-editor/page-dimensions.ts';
 import { toUserMessage } from '#lib/errors.ts';
 import { goto } from '$app/navigation';
 import { resolveAppPath } from '#lib/app-path.ts';
+import { replaceAddress } from '#lib/back-to-close.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { clearEditorHandoff, storeEditorHandoff, loadEditorHandoff } from '#lib/editor-handoff.ts';
 import { type SettingDefinition } from './composer-host';
@@ -73,10 +74,7 @@ export class ComposerEditorHandoff {
 		const clean = new URL(this.host.pageURL.href);
 		clean.searchParams.delete('media_id');
 		clean.searchParams.delete('workspace_id');
-		goto(resolveAppPath(`${clean.pathname}${clean.search}${clean.hash}`), {
-			shallow: true,
-			replace: true
-		});
+		void replaceAddress(resolveAppPath(`${clean.pathname}${clean.search}${clean.hash}`));
 	};
 
 	applyInitialMediaHandoff = async (mediaIds: string[]) => {
@@ -129,10 +127,7 @@ export class ComposerEditorHandoff {
 		const clean = new URL(this.host.pageURL.href);
 		clean.searchParams.delete('image_editor_return');
 		clean.searchParams.delete('editor_handoff_cancelled');
-		goto(resolveAppPath(`${clean.pathname}${clean.search}${clean.hash}`), {
-			shallow: true,
-			replace: true
-		});
+		void replaceAddress(resolveAppPath(`${clean.pathname}${clean.search}${clean.hash}`));
 	};
 
 	private requireSavedComposerBeforeHandoff = async (): Promise<void> => {

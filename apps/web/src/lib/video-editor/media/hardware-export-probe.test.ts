@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Project } from '../project/types';
 import {
 	applyExecutionPlanToSettings,
-	buildExportEncoderConfigs,
 	chooseExportExecutionPlan,
 	clearHardwareExportProbeCache,
 	inspectProjectEffects,
@@ -142,32 +141,6 @@ afterEach(() => {
 });
 
 describe('hardware export probe and planner', () => {
-	it('builds quality-preserving hardware encoder configs with VBR, quality latencyMode, and framerate', () => {
-		const configs = buildExportEncoderConfigs({
-			codec: 'avc',
-			width: 1920,
-			height: 1080,
-			bitrate: 12_000_000,
-			fps: 60,
-			hardwareAcceleration: 'prefer-hardware'
-		});
-		expect(configs[0]).toMatchObject({
-			codec: 'avc1.640028',
-			width: 1920,
-			height: 1080,
-			bitrate: 12_000_000,
-			framerate: 60,
-			bitrateMode: 'variable',
-			latencyMode: 'quality',
-			hardwareAcceleration: 'prefer-hardware',
-			alpha: 'discard',
-			avc: { format: 'avc' }
-		});
-		// Includes fallback variants when a driver rejects bitrateMode or latencyMode.
-		expect(configs.some((c) => c.bitrateMode === 'constant')).toBe(true);
-		expect(configs.some((c) => c.codec.startsWith('avc1.4d40'))).toBe(true);
-	});
-
 	it('probes Intel laptop (2 hard sessions) without exceeding its session cap', async () => {
 		vi.useFakeTimers();
 		const standin = new HardwareCodecStandin(

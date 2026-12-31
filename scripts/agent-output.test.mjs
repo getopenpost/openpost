@@ -36,6 +36,80 @@ test("a failing Go test keeps its own lines and says where they are", () => {
   ]);
 });
 
+test("a failing Go parent keeps its own diagnostics when a subtest also fails", () => {
+  const output = events([
+    ["run", "TestParent"],
+    ["output", "TestParent", "=== RUN   TestParent\n"],
+    ["output", "TestParent", "    parent_test.go:10: PARENT_CAUSE\n"],
+    ["output", "TestParent/child", "=== RUN   TestParent/child\n"],
+    ["output", "TestParent/child", "    parent_test.go:14: CHILD_CAUSE\n"],
+    ["output", "TestParent/child", "    --- FAIL: TestParent/child (0.00s)\n"],
+    ["fail", "TestParent/child"],
+    ["output", "TestParent", "--- FAIL: TestParent (0.00s)\n"],
+    ["fail", "TestParent"],
+    ["output", undefined, "FAIL\n"],
+    ["fail", undefined],
+  ]);
+
+  assert.deepEqual(compactDiagnostics(goTest, output), [
+    "  internal/text/parent_test.go:14: CHILD_CAUSE",
+    "    --- FAIL: TestParent/child (0.00s)",
+    "  internal/text/parent_test.go:10: PARENT_CAUSE",
+  ]);
+});
+
+test("Go test timeouts, background panics, os.Exit, and TestMain teardown keep their cause", () => {
+  const timeoutOutput = events([
+    ["run", "TestPassing"],
+    ["output", "TestPassing", "    passing_test.go:5: PASSING_NOISE\n"],
+    ["pass", "TestPassing"],
+    ["run", "TestSlow"],
+    ["output", "TestSlow", "=== RUN   TestSlow\n"],
+    ["output", "TestSlow", "panic: test timed out after 10ms\n"],
+    ["output", undefined, "FAIL\texample.com/org/server/internal/text\t0.02s\n"],
+    ["fail", undefined],
+  ]);
+  const timeoutLines = compactDiagnostics(goTest, timeoutOutput);
+  assert.ok(timeoutLines.includes("panic: test timed out after 10ms"));
+  assert.ok(
+    timeoutLines.some((line) => line.startsWith("FAIL\texample.com/org/server/internal/text")),
+  );
+  assert.ok(!timeoutLines.some((line) => line.includes("PASSING_NOISE")));
+
+  const bgPanicOutput = events([
+    ["run", "TestBg"],
+    ["output", "TestBg", "panic: BG_PANIC\n"],
+    ["output", undefined, "FAIL\texample.com/org/server/internal/text\t0.01s\n"],
+    ["fail", undefined],
+  ]);
+  assert.ok(compactDiagnostics(goTest, bgPanicOutput).includes("panic: BG_PANIC"));
+
+  const osExitOutput = events([
+    ["run", "TestExit"],
+    ["output", "TestExit", "    exit_test.go:9: ABOUT_TO_EXIT\n"],
+    ["output", undefined, "FAIL\texample.com/org/server/internal/text\t0.01s\n"],
+    ["fail", undefined],
+  ]);
+  const osExitLines = compactDiagnostics(goTest, osExitOutput);
+  assert.ok(osExitLines.includes("  internal/text/exit_test.go:9: ABOUT_TO_EXIT"));
+
+  const teardownOutput = events([
+    ["run", "TestPassing"],
+    ["output", "TestPassing", "    passing_test.go:5: PASSING_NOISE\n"],
+    ["pass", "TestPassing"],
+    ["run", "TestFails"],
+    ["output", "TestFails", "    fails_test.go:12: TEST_CAUSE\n"],
+    ["fail", "TestFails"],
+    ["output", undefined, "TEARDOWN_FAILED: db cleanup\n"],
+    ["output", undefined, "FAIL\texample.com/org/server/internal/text\t0.01s\n"],
+    ["fail", undefined],
+  ]);
+  const teardownLines = compactDiagnostics(goTest, teardownOutput);
+  assert.ok(teardownLines.includes("  internal/text/fails_test.go:12: TEST_CAUSE"));
+  assert.ok(teardownLines.includes("TEARDOWN_FAILED: db cleanup"));
+  assert.ok(!teardownLines.some((line) => line.includes("PASSING_NOISE")));
+});
+
 test("a failing Go test in the module's root package keeps a relative path", () => {
   const event = { Package: "example.com/org/cli", Test: "TestRun" };
   const output = [

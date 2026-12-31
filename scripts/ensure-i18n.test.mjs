@@ -148,14 +148,63 @@ test("rejects a production layout, a missing language and unreadable settings", 
 });
 
 test("a failed compile leaves the translations stale", async (t) => {
-  const { root, later, ensure } = fixture(t);
+  const { root, write, ensure } = fixture(t);
   await settle();
   ensure();
-  later("apps/web/messages/en.json");
+  await settle();
+  write("apps/web/messages/en.json", "{ }");
+  await settle();
   assert.throws(() =>
     ensureTranslations(root, () => {
       throw new Error("generate:i18n failed");
     }),
   );
   assert.equal(staleTranslations(root), "apps/web/messages/en.json is newer");
+});
+
+test("a partial compile that writes en.js before failing leaves the translations stale", async (t) => {
+  const { root, write, ensure } = fixture(t);
+  await settle();
+  ensure();
+  await settle();
+  write("apps/web/messages/en.json", "{ }");
+  await settle();
+  assert.throws(() =>
+    ensureTranslations(root, () => {
+      write("apps/web/src/lib/paraglide/messages/en.js", "// partial output");
+      throw new Error("generate:i18n failed");
+    }),
+  );
+  assert.equal(staleTranslations(root), "apps/web/messages/en.json is newer");
+
+  // Even on a fresh checkout where all Paraglide outputs were written before throwing,
+  // the missing success stamp keeps translations stale.
+  const fresh = fixture(t);
+  await settle();
+  assert.throws(() =>
+    ensureTranslations(fresh.root, () => {
+      for (const name of ["_index", ...locales]) {
+        for (const extension of ["js", "d.ts"]) {
+          fresh.write(`apps/web/src/lib/paraglide/messages/${name}.${extension}`);
+        }
+      }
+      for (const file of ["messages.js", "runtime.js", "runtime.d.ts"]) {
+        fresh.write(`apps/web/src/lib/paraglide/${file}`);
+      }
+      throw new Error("generate:i18n failed");
+    }),
+  );
+  assert.equal(staleTranslations(fresh.root), "compile stamp is missing");
+});
+
+test("reclaims a stale compile lock left by a dead process", async (t) => {
+  const { root, ensure } = fixture(t);
+  const lockDir = path.join(root, "node_modules/.cache/openpost-i18n-stamp.lock");
+  mkdirSync(lockDir, { recursive: true });
+  writeFileSync(path.join(lockDir, "pid"), "999999999\n");
+  const past = new Date(Date.now() - 1000);
+  utimesSync(lockDir, past, past);
+  await settle();
+  assert.notEqual(ensure(), null);
+  assert.equal(staleTranslations(root), null);
 });

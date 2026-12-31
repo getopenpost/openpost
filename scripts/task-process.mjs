@@ -4,6 +4,7 @@ export const DEFAULT_STEP_TIMEOUT_MS = 30 * 60_000;
 const activeProcessGroups = new Set();
 let stopping = false;
 const SERVER_DRAIN_MS = 30_000;
+const OUTPUT_DRAIN_MS = 1_000;
 
 function killProcessGroup(group, signal) {
   try {
@@ -51,6 +52,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 export async function spawnTaskProcess(argv, options = {}, signal) {
   if (signal?.aborted) return 1;
   const timeoutMs = options.timeoutMs ?? DEFAULT_STEP_TIMEOUT_MS;
+  const drainTimeoutMs = options.drainTimeoutMs ?? OUTPUT_DRAIN_MS;
   const child = Bun.spawn(argv, {
     cwd: options.cwd,
     env: options.env ?? process.env,
@@ -59,12 +61,32 @@ export async function spawnTaskProcess(argv, options = {}, signal) {
     stderr: options.onOutput ? "pipe" : "inherit",
     detached: true,
   });
+  const readers = options.onOutput ? [child.stdout.getReader(), child.stderr.getReader()] : [];
+  let activeReaders = readers.length;
+  let drainExpired = false;
+  const cancelReaders = () => {
+    drainExpired = true;
+    return Promise.all(readers.map((reader) => reader.cancel().catch(() => {})));
+  };
   const output = options.onOutput
     ? Promise.all(
-        [child.stdout, child.stderr].map(async (stream) => {
+        readers.map(async (reader) => {
           const decoder = new TextDecoder();
-          for await (const chunk of stream) {
-            options.onOutput(decoder.decode(chunk, { stream: true }));
+          try {
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              options.onOutput(decoder.decode(value, { stream: true }));
+            }
+            if (!drainExpired) {
+              const tail = decoder.decode();
+              if (tail) options.onOutput(tail);
+            }
+          } catch (error) {
+            if (!drainExpired) throw error;
+          } finally {
+            activeReaders -= 1;
+            reader.releaseLock();
           }
         }),
       )
@@ -92,8 +114,22 @@ export async function spawnTaskProcess(argv, options = {}, signal) {
   signal?.addEventListener("abort", abort, { once: true });
   try {
     const status = await child.exited;
-    // A descendant that outlives the step keeps the pipe open; do not wait for it.
-    if (output) await Promise.race([output, Bun.sleep(1_000)]);
+    // A descendant that outlives the step keeps the pipe open; stop reading and
+    // release the pipes once the drain deadline expires so Bun can exit.
+    if (output) {
+      let drainTimer;
+      const drained = await Promise.race([
+        output.then(() => true),
+        new Promise((resolve) => {
+          drainTimer = setTimeout(() => resolve(false), drainTimeoutMs);
+        }),
+      ]);
+      clearTimeout(drainTimer);
+      if (!drained) {
+        await cancelReaders();
+        await output;
+      }
+    }
     if (timedOut) {
       process.stderr.write(
         `✗ ${argv.join(" ")} exceeded ${Math.round(timeoutMs / 1_000)}s and was stopped\n`,
@@ -106,6 +142,10 @@ export async function spawnTaskProcess(argv, options = {}, signal) {
     if (timer !== undefined) clearTimeout(timer);
     if (killTimer !== undefined) clearTimeout(killTimer);
     signal?.removeEventListener("abort", abort);
+    if (activeReaders > 0) {
+      await cancelReaders();
+      await output?.catch(() => {});
+    }
     if (timeoutMs === 0 && signal?.aborted) await terminateProcessGroup(group);
     else if (timedOut || signal?.aborted) await stopProcessGroup(group);
     activeProcessGroups.delete(group);

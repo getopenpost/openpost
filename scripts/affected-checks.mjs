@@ -518,7 +518,9 @@ function focusSelection({ changedPackages, files, goPackages, root, scopes, defe
     if (goPackages.size === 0) throw new Error("no Go package owns the changed server files");
     focus.go = goReverseDependents([...goPackages], path.join(root, "apps/server"));
     if (focus.go.reverseDependents.length) {
-      deferred.add("tests of Go packages that depend on the change");
+      deferred.add(
+        "tests of Go packages that depend on the change, and types of Go packages that import it only indirectly",
+      );
     }
   }
 

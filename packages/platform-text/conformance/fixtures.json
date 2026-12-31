@@ -401,6 +401,22 @@
       "platform": "tiktok",
       "text": "👨‍👩‍👧‍👦",
       "expected": 11
-    }
+    },
+    { "platform": "x", "text": "Built with Node.js", "expected": 18 },
+    { "platform": "x", "text": "check file.txt now", "expected": 18 },
+    { "platform": "x", "text": "Shipped.https://example.com/a", "expected": 31 },
+    { "platform": "x", "text": "https://example.com/a[1]", "expected": 23 },
+    { "platform": "x", "text": "https://example.com/it's", "expected": 23 },
+    { "platform": "x", "text": "See example.com:8080/a.", "expected": 28 },
+    { "platform": "x", "text": "example.com#a", "expected": 25 },
+    { "platform": "x", "text": "ftp://example.com/a", "expected": 23 },
+    { "platform": "x", "text": "mailto:hi@example.com", "expected": 23 },
+    { "platform": "x", "text": "見て例え.みんなで", "expected": 25 },
+    { "platform": "x", "text": "a.xn--p1aiİ", "expected": 24 },
+    { "platform": "mastodon", "text": "https://example.com/a[1]", "expected": 23 },
+    { "platform": "mastodon", "text": "https://example.com/it's", "expected": 23 },
+    { "platform": "mastodon", "text": "https://example.com/a…", "expected": 24 },
+    { "platform": "mastodon", "text": "ftp://example.com/a", "expected": 19 },
+    { "platform": "threads", "text": "★", "expected": 3 }
   ]
 }

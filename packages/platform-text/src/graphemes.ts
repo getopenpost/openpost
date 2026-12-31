@@ -10,6 +10,11 @@ const Properties =
     ? Graphemer
     : (Graphemer as unknown as { default: typeof Graphemer }).default;
 
+/** An emoji code point in the same Unicode version the server counts with, not the browser's. */
+export function isPictographic(character: string): boolean {
+  return Properties.getEmojiProperty(character.codePointAt(0)!) === EXTENDED_PICTOGRAPHIC;
+}
+
 function isControl(property: number): boolean {
   return property === Break.CR || property === Break.LF || property === Break.CONTROL;
 }
@@ -25,7 +30,7 @@ export function* unicode15Graphemes(text: string): Generator<string> {
   for (const character of text) {
     const codePoint = character.codePointAt(0)!;
     const property = Properties.getGraphemeBreakProperty(codePoint);
-    const pictographic = Properties.getEmojiProperty(codePoint) === EXTENDED_PICTOGRAPHIC;
+    const pictographic = isPictographic(character);
     let joins = false;
     if (offset > 0) {
       if (previous === Break.CR && property === Break.LF) {

@@ -92,11 +92,13 @@ it.each([
 			duration: 1,
 			sampleRate: 24000
 		});
+		let scanGate: PromiseWithResolvers<void> | null = null;
 		if (!linked) {
 			// Loading exposes the project before media recovery finishes; keep this case in that gap.
 			const originalScan = mediaRecovery.scan.bind(mediaRecovery);
+			scanGate = Promise.withResolvers<void>();
 			vi.spyOn(mediaRecovery, 'scan').mockImplementation(async (...args) => {
-				await new Promise((resolve) => setTimeout(resolve, 500));
+				await scanGate!.promise;
 				return originalScan(...args);
 			});
 		}
@@ -108,60 +110,66 @@ it.each([
 				wrapperProps: { client: queryClient }
 			}
 		);
-		await expect.poll(() => editorSession.project?.id).toBe(project.id);
-		const title = screen.getByRole('button', { name: /^Hello\./ });
-		await expect.element(title).toBeVisible();
-		if (timelineStore.linkedSelectionEnabled !== linked)
-			await userEvent.keyboard('{Shift>}l{/Shift}');
-		expect(timelineStore.linkedSelectionEnabled).toBe(linked);
-		await title.click();
-		await screen.getByRole('button', { name: 'Text actions', exact: true }).click();
-		await screen.getByRole('menuitem', { name: 'Create voice from text', exact: true }).click();
-		if (!link) await screen.getByRole('button', { name: 'Use playhead', exact: true }).click();
-		await screen.getByRole('button', { name: 'Generate voiceover', exact: true }).click();
-		await screen
-			.getByRole('button', {
-				name: link ? 'Add and link' : 'Add at playhead',
-				exact: true
-			})
-			.click();
-		await expect
-			.poll(() => timelineStore.items.filter((item) => item.type === 'audio').length)
-			.toBe(1);
-		const audio = timelineStore.items.find((item) => item.type === 'audio')!;
-		if (link) {
-			expect(audio.linkedGroupId).toEqual(expect.any(String));
-			expect(audio.linkedGroupId).toBe(timelineStore.itemById.get('title')?.linkedGroupId);
-		} else expect(audio.linkedGroupId).toBeUndefined();
-		await expect.element(title).toHaveAttribute('aria-pressed', String(linked && link));
-		await screen
-			.getByRole('button', { name: /^controlled-voice\.wav\./ })
-			.element()
-			.focus();
-		// Enter starts keyboard move mode; the arrow moves the clip and Enter commits it.
-		await userEvent.keyboard('{Enter}');
-		await userEvent.keyboard('{ArrowRight}');
-		await userEvent.keyboard('{Enter}');
-		await expect.poll(() => timelineStore.itemById.get(audio.id)?.from).toBe(link ? 11 : 1);
-		expect(timelineStore.itemById.get('title')?.from).toBe(linked && link ? 11 : 10);
-		const modifier = navigator.platform.includes('Mac') ? 'Meta' : 'Control';
-		await userEvent.keyboard(`{${modifier}>}z{/${modifier}}`);
-		await expect.poll(() => timelineStore.itemById.get(audio.id)?.from).toBe(link ? 10 : 0);
-		expect(timelineStore.itemById.get('title')?.from).toBe(10);
-		await editorSession.flushAutosave();
-		const stored = await getProject(project.id);
-		expect(stored?.timeline?.items.find((item) => item.id === audio.id)?.from).toBe(link ? 10 : 0);
-		expect(stored?.timeline?.items.find((item) => item.id === 'title')?.from).toBe(10);
-		for (const width of linked && link ? [1280, 390, 320] : []) {
-			await page.viewport(width, 850);
-			for (const dark of [false, true]) {
-				document.documentElement.classList.toggle('dark', dark);
-				await page.screenshot({
-					path: `__screenshots__/lc001-${linked}-${link}-${width}-${dark ? 'dark' : 'light'}.png`
-				});
+		try {
+			await expect.poll(() => editorSession.project?.id).toBe(project.id);
+			const title = screen.getByRole('button', { name: /^Hello\./ });
+			await expect.element(title).toBeVisible();
+			if (timelineStore.linkedSelectionEnabled !== linked)
+				await userEvent.keyboard('{Shift>}l{/Shift}');
+			expect(timelineStore.linkedSelectionEnabled).toBe(linked);
+			await title.click();
+			await screen.getByRole('button', { name: 'Text actions', exact: true }).click();
+			await screen.getByRole('menuitem', { name: 'Create voice from text', exact: true }).click();
+			if (!link) await screen.getByRole('button', { name: 'Use playhead', exact: true }).click();
+			await screen.getByRole('button', { name: 'Generate voiceover', exact: true }).click();
+			await screen
+				.getByRole('button', {
+					name: link ? 'Add and link' : 'Add at playhead',
+					exact: true
+				})
+				.click();
+			await expect
+				.poll(() => timelineStore.items.filter((item) => item.type === 'audio').length)
+				.toBe(1);
+			const audio = timelineStore.items.find((item) => item.type === 'audio')!;
+			if (link) {
+				expect(audio.linkedGroupId).toEqual(expect.any(String));
+				expect(audio.linkedGroupId).toBe(timelineStore.itemById.get('title')?.linkedGroupId);
+			} else expect(audio.linkedGroupId).toBeUndefined();
+			await expect.element(title).toHaveAttribute('aria-pressed', String(linked && link));
+			await screen
+				.getByRole('button', { name: /^controlled-voice\.wav\./ })
+				.element()
+				.focus();
+			// Enter starts keyboard move mode; the arrow moves the clip and Enter commits it.
+			await userEvent.keyboard('{Enter}');
+			await userEvent.keyboard('{ArrowRight}');
+			await userEvent.keyboard('{Enter}');
+			await expect.poll(() => timelineStore.itemById.get(audio.id)?.from).toBe(link ? 11 : 1);
+			expect(timelineStore.itemById.get('title')?.from).toBe(linked && link ? 11 : 10);
+			const modifier = navigator.platform.includes('Mac') ? 'Meta' : 'Control';
+			await userEvent.keyboard(`{${modifier}>}z{/${modifier}}`);
+			await expect.poll(() => timelineStore.itemById.get(audio.id)?.from).toBe(link ? 10 : 0);
+			expect(timelineStore.itemById.get('title')?.from).toBe(10);
+			await editorSession.flushAutosave();
+			const stored = await getProject(project.id);
+			expect(stored?.timeline?.items.find((item) => item.id === audio.id)?.from).toBe(
+				link ? 10 : 0
+			);
+			expect(stored?.timeline?.items.find((item) => item.id === 'title')?.from).toBe(10);
+			for (const width of linked && link ? [1280, 390, 320] : []) {
+				await page.viewport(width, 850);
+				for (const dark of [false, true]) {
+					document.documentElement.classList.toggle('dark', dark);
+					await page.screenshot({
+						path: `__screenshots__/lc001-${linked}-${link}-${width}-${dark ? 'dark' : 'light'}.png`
+					});
+				}
 			}
+		} finally {
+			scanGate?.resolve();
+			document.documentElement.classList.remove('dark');
+			await screen.unmount();
 		}
-		document.documentElement.classList.remove('dark');
-		await screen.unmount();
 	}
 );

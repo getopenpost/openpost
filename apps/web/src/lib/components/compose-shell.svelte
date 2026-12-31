@@ -5,9 +5,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
+	import { replaceAddress } from '#lib/back-to-close.svelte.ts';
 	import ComposeTextPost from './compose-text-post.svelte';
 	import { OnDemand } from '#lib/on-demand.svelte.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
@@ -88,13 +88,15 @@
 	});
 
 	// A saved draft moves the address to its own page without leaving this one, so a fresh post
-	// has to move it back.
+	// has to move it back. Always, because the address of a draft saved under a dialog may still be
+	// on its way here.
 	let addressedReset = initialComposerResetCounter;
 	$effect(() => {
 		if (composerResetCounter === addressedReset) return;
 		addressedReset = composerResetCounter;
-		if (untrack(() => page.shallow && page.url.pathname === resolve('/')))
-			void goto(resolve('/'), { shallow: true, replace: true });
+		untrack(() => {
+			if (page.url.pathname === resolve('/')) void replaceAddress(resolve('/'));
+		});
 	});
 
 	function forgetToolDraft(token: string) {
@@ -104,17 +106,14 @@
 	function handleComposerReset() {
 		toolDraftConsumed = true;
 		toolDraft = null;
-		goto(resolve('/'), { shallow: true, replace: true });
+		void replaceAddress(resolve('/'));
 	}
 
 	function handlePublicationDraftCreated(id: string) {
 		toolDraftConsumed = true;
 		if (loadedToolDraftToken) forgetToolDraft(loadedToolDraftToken);
 		toolDraft = null;
-		goto(resolveAppPath(`/publications/${encodeURIComponent(id)}`), {
-			shallow: true,
-			replace: true
-		});
+		void replaceAddress(resolveAppPath(`/publications/${encodeURIComponent(id)}`));
 	}
 </script>
 

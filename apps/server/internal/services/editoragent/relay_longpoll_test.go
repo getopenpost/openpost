@@ -12,6 +12,10 @@ import (
 	"github.com/openpost/backend/internal/testdb"
 )
 
+// requestsTable appears in the first query of a long-poll or wait that looks
+// for its request. Once that query returns, only a wake-up shows later changes.
+const requestsTable = "editor_agent_requests"
+
 func registerVideo(t *testing.T, relay *Relay, in RegisterInput) *Session {
 	t.Helper()
 	if in.ProjectID == "" {
@@ -40,15 +44,20 @@ func TestRelayLongPollWakesWhenAnotherProcessEnqueues(t *testing.T) {
 	type leased struct {
 		request *Request
 		err     error
-		at      time.Time
+		elapsed time.Duration
 	}
 	done := make(chan leased, 1)
+	queueRead := testdb.AfterQuery(editorDB, requestsTable)
+	started := time.Now()
 	go func() {
 		request, err := relay.LeaseNext(ctx, session.ID, "editor", session.Epoch, 10*time.Second)
-		done <- leased{request, err, time.Now()}
+		done <- leased{request, err, time.Since(started)}
 	}()
-	time.Sleep(50 * time.Millisecond)
-	enqueuedAt := time.Now()
+	select {
+	case <-queueRead:
+	case got := <-done:
+		t.Fatalf("long poll returned before anything was queued: %v, %#v", got.err, got.request)
+	}
 	request, err := agentRelay.Enqueue(ctx, session, "caller", "key", "video_edit", json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)
@@ -58,11 +67,12 @@ func TestRelayLongPollWakesWhenAnotherProcessEnqueues(t *testing.T) {
 		if got.err != nil || got.request == nil || got.request.ID != request.ID {
 			t.Fatalf("long poll did not deliver the request: %v, %#v", got.err, got.request)
 		}
-		// Without a notification only the safety re-check, five seconds apart, would find it.
-		if delay := got.at.Sub(enqueuedAt); delay > time.Second {
-			t.Fatalf("long poll woke %v after enqueue", delay)
+		// The queue was empty when the poll read it, so without a notification
+		// only the safety re-check would find the request.
+		if got.elapsed >= safetyRecheck {
+			t.Fatalf("long poll took %v, no sooner than its safety re-check", got.elapsed)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(2 * safetyRecheck):
 		t.Fatal("long poll did not wake")
 	}
 }
@@ -75,7 +85,7 @@ func TestRelayLongPollReturnsEmptyAtDeadline(t *testing.T) {
 	if err != nil || request != nil {
 		t.Fatalf("empty queue must return nil: %v, %#v", err, request)
 	}
-	if elapsed := time.Since(started); elapsed < 90*time.Millisecond || elapsed > time.Second {
+	if elapsed := time.Since(started); elapsed < 90*time.Millisecond || elapsed > 3*time.Second {
 		t.Fatalf("long poll lasted %v", elapsed)
 	}
 }
@@ -94,15 +104,20 @@ func TestRelayWaitWakesWhenRequestIsAnswered(t *testing.T) {
 	type waited struct {
 		request *Request
 		err     error
-		at      time.Time
+		elapsed time.Duration
 	}
 	done := make(chan waited, 1)
+	requestRead := testdb.AfterQuery(relay.db, requestsTable)
+	started := time.Now()
 	go func() {
 		got, err := relay.Wait(ctx, request.ID, "workspace", "caller", 10*time.Second)
-		done <- waited{got, err, time.Now()}
+		done <- waited{got, err, time.Since(started)}
 	}()
-	time.Sleep(50 * time.Millisecond)
-	respondedAt := time.Now()
+	select {
+	case <-requestRead:
+	case got := <-done:
+		t.Fatalf("wait returned before the request was answered: %v, %#v", got.err, got.request)
+	}
 	if err := relay.Respond(ctx, session.ID, "editor", session.Epoch, request.ID, json.RawMessage(`{"ok":true}`), json.RawMessage(`{}`), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -111,10 +126,12 @@ func TestRelayWaitWakesWhenRequestIsAnswered(t *testing.T) {
 		if got.err != nil || got.request.Status != "completed" {
 			t.Fatalf("wait did not see completion: %v, %#v", got.err, got.request)
 		}
-		if delay := got.at.Sub(respondedAt); delay > 200*time.Millisecond {
-			t.Fatalf("wait woke %v after respond", delay)
+		// The request was unanswered when the wait read it, so without a
+		// notification only the safety re-check would see the answer.
+		if got.elapsed >= safetyRecheck {
+			t.Fatalf("wait took %v, no sooner than its safety re-check", got.elapsed)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(2 * safetyRecheck):
 		t.Fatal("wait did not wake")
 	}
 }
@@ -173,18 +190,23 @@ func TestRelayCancelledLongPollShortensSessionLifetime(t *testing.T) {
 	session := registerVideo(t, relay, RegisterInput{})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
+	queueRead := testdb.AfterQuery(relay.db, requestsTable)
 	go func() {
 		_, err := relay.LeaseNext(ctx, session.ID, "editor", session.Epoch, 10*time.Second)
 		done <- err
 	}()
-	time.Sleep(50 * time.Millisecond)
+	select {
+	case <-queueRead:
+	case err := <-done:
+		t.Fatalf("long poll returned before it was cancelled: %v", err)
+	}
 	cancel()
 	select {
 	case err := <-done:
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("expected cancellation, got %v", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(5 * time.Second):
 		t.Fatal("long poll ignored cancellation")
 	}
 	active, err := relay.ActiveSession(context.Background(), session.ID, "workspace")

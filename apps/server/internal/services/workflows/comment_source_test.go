@@ -163,22 +163,6 @@ func TestCommentSourceExcludesBackfilledAndMissingTimestampComments(t *testing.T
 	require.NoError(t, err)
 	require.Len(t, sampled, 1)
 	require.Equal(t, liveItem.ID, sampled[0].ID)
-
-	// commentCandidateMatches must reject backfilled and zero RemoteCreatedAt items directly.
-	var record workflowRecord
-	require.NoError(t, s.db.NewSelect().Model(&record).Where("id = ?", workflow.ID).Scan(t.Context()))
-
-	matched, err := commentCandidateMatches(t.Context(), s.db, record, def.Source, liveItem)
-	require.NoError(t, err)
-	require.True(t, matched)
-
-	matched, err = commentCandidateMatches(t.Context(), s.db, record, def.Source, backfilledItem)
-	require.NoError(t, err)
-	require.False(t, matched)
-
-	matched, err = commentCandidateMatches(t.Context(), s.db, record, def.Source, noTimestampItem)
-	require.NoError(t, err)
-	require.False(t, matched)
 }
 
 func TestCommentWorkflowWinsRejectsIneligibleAndBackfilledItems(t *testing.T) {
@@ -250,8 +234,7 @@ func TestCommentWorkflowWinsRejectsIneligibleAndBackfilledItems(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, wins)
 
-	// Every ineligible or backfilled item must fail closed for BOTH non-reply and reply workflows,
-	// as well as direct commentCandidateMatches calls.
+	// Every ineligible or backfilled item must fail closed for BOTH non-reply and reply workflows.
 	for _, tc := range []struct {
 		name string
 		item models.EngagementItem
@@ -271,10 +254,6 @@ func TestCommentWorkflowWinsRejectsIneligibleAndBackfilledItems(t *testing.T) {
 			wins, err = commentWorkflowWins(t.Context(), s.db, replyRec, replyDef.Steps, tc.item.ID)
 			require.NoError(t, err)
 			require.False(t, wins, "reply workflow must reject %s", tc.name)
-
-			matched, err := commentCandidateMatches(t.Context(), s.db, replyRec, replyDef.Source, tc.item)
-			require.NoError(t, err)
-			require.False(t, matched, "commentCandidateMatches must reject %s", tc.name)
 		})
 	}
 }

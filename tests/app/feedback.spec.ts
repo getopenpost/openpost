@@ -60,13 +60,18 @@ test("send feedback marks part of the page before the form opens", async ({ page
   });
   // An API failure before a reload still counts as a recent error.
   const failedOnce = page.waitForResponse((response) => response.status() === 500);
-  await page.route(
-    /\/api\/v1\/publications(\?|$)/,
-    (route) => route.fulfill({ status: 500, json: { detail: "e2e failure" } }),
-    { times: 1 },
-  );
+  let failed = false;
+  await page.route(/\/api\/v1\/publications(\?|$)/, (route) => {
+    if (failed) return route.continue();
+    failed = true;
+    return route.fulfill({ status: 500, json: { detail: "e2e failure" } });
+  });
   await page.goto("/publications");
   await failedOnce;
+  // The page notes the failure when it reads the answer, a moment after the network has it.
+  await page.waitForFunction(() =>
+    Object.values(sessionStorage).some((kept: string) => kept.includes('"status":500')),
+  );
   await page.reload();
   await expect(page.getByTestId("sidebar-new-post")).toBeVisible();
 

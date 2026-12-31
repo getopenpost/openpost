@@ -953,6 +953,171 @@ function validateRepresentationLinks(
   }
 }
 
+function decodeHTMLAttribute(value) {
+  if (!value || !value.includes("&")) return value;
+  const fragment = parseFragment(`<a v="${value.replaceAll('"', "&quot;")}"></a>`);
+  return attribute(fragment.childNodes[0], "v") ?? value;
+}
+
+function stripIgnoredRawTagBodies(html) {
+  if (typeof HTMLRewriter !== "function") return html;
+  return new HTMLRewriter()
+    .on("script, style", {
+      text(chunk) {
+        chunk.remove();
+      },
+    })
+    .transform(html);
+}
+
+function parseMarketingHTML(html) {
+  return parse(stripIgnoredRawTagBodies(html));
+}
+
+function extractHTMLInspectionWithParse5(html, { needHeadLinks = false } = {}) {
+  const document = parse(html);
+  const head = needHeadLinks ? element(document, "head") : undefined;
+  const headLinks = head
+    ? descendants(head)
+        .filter((node) => node.tagName === "link")
+        .map((node) => ({
+          rel: attribute(node, "rel"),
+          type: attribute(node, "type"),
+          href: attribute(node, "href"),
+        }))
+    : undefined;
+  return { fragments: htmlFragments(document), headLinks };
+}
+
+// Any other start tag closes the head, wherever `</head>` is written.
+const headElements = new Set([
+  "base",
+  "basefont",
+  "bgsound",
+  "link",
+  "meta",
+  "noframes",
+  "noscript",
+  "script",
+  "style",
+  "template",
+  "title",
+]);
+
+function extractHTMLInspection(html, { needHeadLinks = false } = {}) {
+  if (typeof HTMLRewriter !== "function") {
+    return extractHTMLInspectionWithParse5(html, { needHeadLinks });
+  }
+
+  // HTMLRewriter reports tags as written and builds no tree. It serves the pages
+  // our builds emit; markup whose tree can differ from its tags goes to parse5.
+  const fragments = new Set();
+  const headLinks = needHeadLinks ? [] : undefined;
+  let foreignDepth = 0;
+  let htmlTemplateDepth = 0;
+  let headDepth = 0;
+  let headTextDepth = 0;
+  let sawHead = false;
+  let fallbackToParse5 = false;
+
+  const onClose = (el, close) => {
+    const opened = el.tagName.toLowerCase();
+    el.onEndTag((end) => {
+      if (end.name.toLowerCase() !== opened) fallbackToParse5 = true;
+      close();
+    });
+  };
+
+  const rewriter = new HTMLRewriter()
+    .on("svg, math", {
+      element(el) {
+        if (el.selfClosing) return;
+        foreignDepth += 1;
+        onClose(el, () => {
+          foreignDepth -= 1;
+        });
+      },
+    })
+    .on("template", {
+      element(el) {
+        // Below `<svg>` or `<math>` a template is an HTML one only under an integration
+        // point such as `<desc>` or `<mtext>`, and HTML `<template />` stays open.
+        if (foreignDepth > 0 || el.selfClosing) {
+          fallbackToParse5 = true;
+          return;
+        }
+        // Capture `<template id="...">` itself before entering template contents.
+        if (htmlTemplateDepth === 0) {
+          const id = el.getAttribute("id");
+          if (id) fragments.add(decodeHTMLAttribute(id));
+        }
+        htmlTemplateDepth += 1;
+        onClose(el, () => {
+          htmlTemplateDepth -= 1;
+        });
+      },
+    })
+    .on("[id]", {
+      element(el) {
+        if (el.tagName.toLowerCase() === "template" || htmlTemplateDepth > 0) return;
+        const id = el.getAttribute("id");
+        if (id) fragments.add(decodeHTMLAttribute(id));
+      },
+    });
+
+  if (needHeadLinks) {
+    rewriter
+      .on("head", {
+        element(el) {
+          if (sawHead || el.selfClosing || foreignDepth > 0) {
+            fallbackToParse5 = true;
+            return;
+          }
+          sawHead = true;
+          headDepth += 1;
+          onClose(el, () => {
+            headDepth -= 1;
+          });
+        },
+        text(chunk) {
+          // Text directly in the head closes it, like any element it cannot hold.
+          if (headTextDepth > 0 || htmlTemplateDepth > 0) return;
+          if (/[^\t\n\f\r ]/u.test(chunk.text)) fallbackToParse5 = true;
+        },
+      })
+      .on("head *", {
+        element(el) {
+          // An element keeps one end tag handler, and `<template>` already has its own.
+          if (htmlTemplateDepth > 0) return;
+          if (!headElements.has(el.tagName.toLowerCase())) {
+            fallbackToParse5 = true;
+          } else if (el.canHaveContent) {
+            headTextDepth += 1;
+            onClose(el, () => {
+              headTextDepth -= 1;
+            });
+          }
+        },
+      })
+      .on("link", {
+        element(el) {
+          if (headDepth === 0 || htmlTemplateDepth > 0) return;
+          headLinks.push({
+            rel: decodeHTMLAttribute(el.getAttribute("rel")) ?? undefined,
+            type: decodeHTMLAttribute(el.getAttribute("type")) ?? undefined,
+            href: decodeHTMLAttribute(el.getAttribute("href")) ?? undefined,
+          });
+        },
+      });
+  }
+
+  rewriter.transform(html);
+  if (fallbackToParse5 || (needHeadLinks && (!sawHead || headDepth !== 0))) {
+    return extractHTMLInspectionWithParse5(html, { needHeadLinks });
+  }
+  return { fragments, headLinks };
+}
+
 function htmlFragments(sourceOrDocument) {
   const document =
     typeof sourceOrDocument === "string" ? parse(sourceOrDocument) : sourceOrDocument;
@@ -993,60 +1158,72 @@ async function verifyWrittenArtifacts(projection, generatedPages, corpus) {
   }
 }
 
-function validateHTMLDiscovery(sourceOrDocument, page) {
-  const document =
-    typeof sourceOrDocument === "string" ? parse(sourceOrDocument) : sourceOrDocument;
-  const head = element(document, "head");
-  const links = descendants(head).filter((node) => node.tagName === "link");
+function validateHTMLDiscoveryLinks(links, page) {
   const markdownURL = artifactURL(page);
   const discoveryPath = new URL("llms.txt", artifactBaseURL(page)).pathname;
   const hasMarkdown = links.some(
     (link) =>
-      attribute(link, "rel") === "alternate" &&
-      attribute(link, "type") === "text/markdown" &&
-      absoluteUrl(attribute(link, "href"), page.canonical) === markdownURL,
+      link.rel === "alternate" &&
+      link.type === "text/markdown" &&
+      absoluteUrl(link.href, page.canonical) === markdownURL,
   );
   const hasDiscovery = links.some(
     (link) =>
-      attribute(link, "rel") === "alternate" &&
-      attribute(link, "type") === "text/plain" &&
-      new URL(attribute(link, "href"), page.canonical).pathname === discoveryPath,
+      link.rel === "alternate" &&
+      link.type === "text/plain" &&
+      new URL(link.href, page.canonical).pathname === discoveryPath,
   );
   if (!hasMarkdown || !hasDiscovery) {
     throw new Error(`${page.canonical}: canonical HTML is missing Agent-readable discovery links`);
   }
 }
 
+function validateHTMLDiscovery(sourceOrDocument, page) {
+  const document =
+    typeof sourceOrDocument === "string" ? parse(sourceOrDocument) : sourceOrDocument;
+  const head = element(document, "head");
+  const links = descendants(head)
+    .filter((node) => node.tagName === "link")
+    .map((node) => ({
+      rel: attribute(node, "rel"),
+      type: attribute(node, "type"),
+      href: attribute(node, "href"),
+    }));
+  validateHTMLDiscoveryLinks(links, page);
+}
+
 export async function generateAgentSurface(projection) {
   const knownFragmentsByCanonical = new Map();
-  const neededHTMLPaths = new Set();
+  const discoveryHeadLinksByPath = new Map();
+  const neededDiscoveryPaths = new Set();
   for (const page of projection.pages) {
-    if (projection.surface === "marketing") neededHTMLPaths.add(path.resolve(page.sourcePath));
-    if (page.discoveryHTMLPath) neededHTMLPaths.add(path.resolve(page.discoveryHTMLPath));
+    if (page.discoveryHTMLPath) neededDiscoveryPaths.add(path.resolve(page.discoveryHTMLPath));
   }
-  const parsedHTMLCache = new Map();
-  await mapWithConcurrency(projection.fragmentSources ?? [], 32, async (target) => {
-    await requireSource(target.sourcePath);
-    const resolvedPath = path.resolve(target.sourcePath);
-    const document = parse(await readFile(target.sourcePath, "utf8"));
-    knownFragmentsByCanonical.set(normalizedPublicURL(target.canonical), htmlFragments(document));
-    if (neededHTMLPaths.has(resolvedPath)) {
-      parsedHTMLCache.set(resolvedPath, document);
-    }
-  });
 
+  if (projection.surface !== "marketing") {
+    await mapWithConcurrency(projection.fragmentSources ?? [], 32, async (target) => {
+      await requireSource(target.sourcePath);
+      const resolvedPath = path.resolve(target.sourcePath);
+      const needHeadLinks = neededDiscoveryPaths.has(resolvedPath);
+      const { fragments, headLinks } = extractHTMLInspection(
+        await readFile(target.sourcePath, "utf8"),
+        { needHeadLinks },
+      );
+      knownFragmentsByCanonical.set(normalizedPublicURL(target.canonical), fragments);
+      if (needHeadLinks) {
+        discoveryHeadLinksByPath.set(resolvedPath, headLinks);
+      }
+    });
+  }
+
+  const marketingVisitedPaths = new Set();
   const generatedPages = await mapWithConcurrency(projection.pages, 32, async (page) => {
     let rendered;
     let marketingDocument;
     if (projection.surface === "marketing") {
-      const resolvedSourcePath = path.resolve(page.sourcePath);
-      marketingDocument = parsedHTMLCache.get(resolvedSourcePath);
-      if (marketingDocument) {
-        parsedHTMLCache.delete(resolvedSourcePath);
-      } else {
-        await requireSource(page.sourcePath);
-        marketingDocument = parse(await readFile(page.sourcePath, "utf8"));
-      }
+      await requireSource(page.sourcePath);
+      marketingVisitedPaths.add(path.resolve(page.sourcePath));
+      marketingDocument = parseMarketingHTML(await readFile(page.sourcePath, "utf8"));
       rendered = marketingRepresentation(marketingDocument, page);
     } else {
       await requireSource(page.sourcePath);
@@ -1068,14 +1245,16 @@ export async function generateAgentSurface(projection) {
     }
     if (page.discoveryHTMLPath) {
       const resolvedDiscoveryPath = path.resolve(page.discoveryHTMLPath);
-      let discoveryDocumentNode = parsedHTMLCache.get(resolvedDiscoveryPath);
-      if (discoveryDocumentNode) {
-        parsedHTMLCache.delete(resolvedDiscoveryPath);
+      let headLinks = discoveryHeadLinksByPath.get(resolvedDiscoveryPath);
+      if (headLinks) {
+        discoveryHeadLinksByPath.delete(resolvedDiscoveryPath);
       } else {
         await requireSource(page.discoveryHTMLPath);
-        discoveryDocumentNode = parse(await readFile(page.discoveryHTMLPath, "utf8"));
+        ({ headLinks } = extractHTMLInspection(await readFile(page.discoveryHTMLPath, "utf8"), {
+          needHeadLinks: true,
+        }));
       }
-      validateHTMLDiscovery(discoveryDocumentNode, generated);
+      validateHTMLDiscoveryLinks(headLinks, generated);
     } else if (projection.surface === "marketing") {
       validateHTMLDiscovery(marketingDocument, generated);
     }
@@ -1087,6 +1266,19 @@ export async function generateAgentSurface(projection) {
     }
     return generated;
   });
+
+  if (projection.surface === "marketing") {
+    const remainingFragmentSources = (projection.fragmentSources ?? []).filter(
+      (target) =>
+        !knownFragmentsByCanonical.has(normalizedPublicURL(target.canonical)) ||
+        !marketingVisitedPaths.has(path.resolve(target.sourcePath)),
+    );
+    await mapWithConcurrency(remainingFragmentSources, 32, async (target) => {
+      await requireSource(target.sourcePath);
+      const { fragments } = extractHTMLInspection(await readFile(target.sourcePath, "utf8"));
+      knownFragmentsByCanonical.set(normalizedPublicURL(target.canonical), fragments);
+    });
+  }
 
   const knownCanonicalSet = new Set((projection.knownCanonicalURLs ?? []).map(normalizedPublicURL));
   for (const generated of generatedPages) {

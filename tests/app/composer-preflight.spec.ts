@@ -121,6 +121,7 @@ for (const width of [1280, 390, 320]) {
     await page.getByRole("button", { name: /You mention a comment/ }).click();
     await expect(page.locator("#destination-setting-first_comment")).toBeFocused();
     await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(checks).toBe(1);
     await clickComposerDeliveryAction(page, "Schedule");
     await expect(page.getByTestId("schedule-dialog-shell")).toBeVisible();

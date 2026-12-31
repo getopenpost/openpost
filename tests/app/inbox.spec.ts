@@ -27,10 +27,12 @@ test("Inbox refresh recovers offline and ignores errors after leaving Messages",
     await pending.promise;
     await route.abort();
   });
-  await page.route("**/api/v1/engagement/refresh", (route) =>
-    route.fulfill({ json: { status: "queued", queued: 1, job_ids: [] } }),
-  );
-  await page.route("**/api/v1/engagement/refresh", (route) => route.abort(), { times: 1 });
+  let offline = true;
+  await page.route("**/api/v1/engagement/refresh", (route) => {
+    if (!offline) return route.fulfill({ json: { status: "queued", queued: 1, job_ids: [] } });
+    offline = false;
+    return route.abort();
+  });
   await page.goto("/inbox/messages");
   const started = page.waitForRequest("**/api/v1/messages/refresh");
   await page.getByRole("button", { name: "Refresh messages", exact: true }).click();

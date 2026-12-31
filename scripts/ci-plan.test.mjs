@@ -346,3 +346,70 @@ test("shared editor and web library changes include their real consumers", () =>
   const library = planCI(["apps/web/src/lib/components/button.svelte"], manifest);
   assert.equal(library.marketing, true);
 });
+
+test("sparse plan checkout with only workspace manifests resolves consumers identically and fails closed", () => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "openpost-ci-sparse-plan-"));
+  const writePackage = (name, data) => {
+    mkdirSync(path.join(directory, name), { recursive: true });
+    writeFileSync(path.join(directory, name, "package.json"), JSON.stringify(data));
+  };
+  try {
+    writePackage("packages/sdk", { name: "@getopenpost/sdk" });
+    writePackage("packages/dither", { name: "@openpost/dither" });
+    writePackage("packages/ui", {
+      name: "@openpost/ui",
+      dependencies: { "@openpost/dither": "workspace:*" },
+    });
+    writePackage("apps/web", {
+      name: "@openpost/web",
+      dependencies: { "@openpost/ui": "workspace:*" },
+    });
+    writePackage("apps/mobile", {
+      name: "mobile",
+      dependencies: { "@openpost/dither": "file:../../packages/dither" },
+    });
+    writePackage("apps/marketing", {
+      name: "@openpost/site",
+      dependencies: { "@openpost/ui": "workspace:*" },
+    });
+    writePackage("apps/docs", {
+      name: "@openpost/docs",
+      dependencies: { "@openpost/ui": "workspace:*" },
+    });
+    writePackage("apps/ui-site", {
+      name: "@openpost/ui-site",
+      dependencies: { "@openpost/ui": "workspace:*" },
+    });
+
+    const sdkOnly = planCI(["packages/sdk/src/index.ts"], manifest, { repositoryRoot: directory });
+    assert.equal(sdkOnly.npm, true);
+    assert.equal(sdkOnly.frontend, false);
+    assert.equal(sdkOnly.android, false);
+
+    const dither = planCI(["packages/dither/src/index.ts"], manifest, {
+      repositoryRoot: directory,
+    });
+    assert.equal(dither.frontend, true);
+    assert.equal(dither.android, true);
+    assert.equal(dither.marketing, true);
+    assert.equal(dither.documentation, true);
+    assert.equal(dither.ui_site, true);
+
+    // A changed package whose manifest is absent in a sparse checkout must still fail closed.
+    const unknown = planCI(["packages/unregistered/src/index.ts"], manifest, {
+      repositoryRoot: directory,
+    });
+    for (const key of [
+      "frontend",
+      "android",
+      "application",
+      "image",
+      "marketing",
+      "documentation",
+    ]) {
+      assert.equal(unknown[key], true, key);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

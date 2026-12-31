@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 test("page options provide working document and assistant links", async ({ page }) => {
   const errors: string[] = [];
@@ -61,6 +61,17 @@ for (const width of [320]) {
   });
 }
 
+/** The first words typed on a page download the whole search index. Results need all of it. */
+async function firstSearch(page: Page, words: string) {
+  const searchIndex = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/docs/api/search",
+  );
+  await page.getByRole("combobox", { name: "Search" }).fill(words);
+  const response = await searchIndex;
+  expect(response.ok()).toBe(true);
+  expect(await response.finished()).toBeNull();
+}
+
 test("search filters keep guides, automation, and API reference separate", async ({ page }) => {
   await page.goto("/docs/");
   await page.getByRole("button", { name: /Search documentation/ }).click();
@@ -75,7 +86,7 @@ test("search filters keep guides, automation, and API reference separate", async
     "API reference",
     "Self-hosting",
   ]);
-  await page.getByRole("combobox", { name: "Search" }).fill("schedule");
+  await firstSearch(page, "schedule");
   await page.getByRole("button", { name: "All docs", exact: true }).focus();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Guides", exact: true })).toBeFocused();
@@ -103,7 +114,7 @@ test("search ranks guides above assistant and API pages", async ({ page }) => {
   await page.goto("/docs/");
   await page.getByRole("button", { name: /Search documentation/ }).click();
   await expect(page.getByRole("option", { name: "Schedule your first post" })).toBeVisible();
-  await page.getByRole("combobox", { name: "Search" }).fill("captions");
+  await firstSearch(page, "captions");
   await expect(page.getByRole("option").first()).toContainText("Video Editor");
   await page.getByRole("button", { name: /Close/i }).click();
   await expect(page.getByRole("combobox", { name: "Search" })).not.toBeVisible();

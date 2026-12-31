@@ -2,16 +2,19 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { assignBuiltInTheme, authenticatePage, createWorkspace, registerUser } from "./helpers";
 
-const everything = "**/*";
-
 /**
  * Keeps the real document but holds back everything it downloads. The downloads wait instead of
  * failing, because the page answers a failed one by starting over in the middle of a check.
+ * Returns what to call before the next load may download again.
  */
-function withholdDownloads(page: Page) {
-  return page.route(everything, async (route) => {
-    if (route.request().resourceType() === "document") await route.continue();
+async function withholdDownloads(page: Page) {
+  let withheld = true;
+  await page.route("**/*", async (route) => {
+    if (!withheld || route.request().resourceType() === "document") await route.continue();
   });
+  return () => {
+    withheld = false;
+  };
 }
 
 for (const scenario of [
@@ -113,13 +116,13 @@ test("a reload paints the workspace's own theme before the app downloads", async
   expect(applied.tabs).toBe("pill");
 
   // Only the document itself can paint.
-  await withholdDownloads(page);
+  const allowDownloads = await withholdDownloads(page);
   await page.reload({ waitUntil: "commit" });
   await expect(root).toHaveAttribute("data-theme-id", "soft-green");
   expect(await look()).toMatchObject({ tabs: applied.tabs, focal: applied.focal });
 
   // Once the app runs, its own theme takes over.
-  await page.unroute(everything);
+  allowDownloads();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Posts", level: 1 })).toBeVisible();
   await expect(page.locator("style#openpost-start-theme")).toHaveCount(0);

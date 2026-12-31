@@ -15,10 +15,12 @@ import {
 	transitionBlendsAtFrame
 } from '../media/render-plan';
 import {
+	hasVideoDecoder,
 	isEditable,
 	isSmartHeadSupported,
 	maxSpliceBitrate,
-	MIN_UNTAGGED_HEIGHT
+	MIN_UNTAGGED_HEIGHT,
+	WEBCODECS_SMART_HEAD_DISTANCE
 } from '../media/splice-job';
 import { parseAvcC, UNSPECIFIED_COLOUR, unsupportedEdit } from './avc/parameter-sets';
 import { StreamJoiner, StreamJoinError } from './avc/stream-joiner';
@@ -331,14 +333,19 @@ export function diagnoseSplices(input: SpliceDiagnosisInput): SpliceDiagnosis {
 					.find((value) => value !== null);
 				sourceEditReason.set(mediaId, {
 					code: 'source-h264-profile',
-					detail: reason ?? undefined
+					detail: reason ?? (probed.closedCuts !== null ? 'B-frames' : undefined)
 				});
 			}
 		}
+		const canSmartHead = isSmartHeadSupported(probed.description);
+		const browserDecodes = hasVideoDecoder();
 		spliceSources.set(mediaId, {
 			input: nextInput++,
 			editable,
-			canSmartHead: isSmartHeadSupported(probed.description),
+			canSmartHead,
+			maxSmartHeadDistance:
+				canSmartHead && browserDecodes ? WEBCODECS_SMART_HEAD_DISTANCE : undefined,
+			smartHeadAnyFrame: canSmartHead && browserDecodes,
 			times: probed.packetTimes,
 			keyframes: probed.keyframes,
 			closedCuts: probed.closedCuts

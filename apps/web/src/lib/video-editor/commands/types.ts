@@ -23,7 +23,7 @@ export type EditorCommandArgumentValue =
 	| boolean
 	| null
 	| undefined
-	| readonly string[]
+	| readonly EditorCommandArgumentValue[]
 	| EditorCommandArguments;
 export interface EditorCommandArguments {
 	readonly [name: string]: EditorCommandArgumentValue;

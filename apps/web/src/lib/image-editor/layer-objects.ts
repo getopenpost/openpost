@@ -237,6 +237,8 @@ export function createGradientBackground(
 		top: 0,
 		width,
 		height,
+		// A stroke, even one never drawn, would move the picture by half its width.
+		strokeWidth: 0,
 		opacity
 	});
 	setFabricRenderer(object, (context) => {

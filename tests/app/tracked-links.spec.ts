@@ -197,7 +197,10 @@ test("create a short link, inspect its results and open a historical post", asyn
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByText("bsky.app", { exact: true })).toBeVisible();
   await expect(report.getByText("Peak day", { exact: true })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // The charts measure their new width after the resize.
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(390);
   if (process.env.OPENPOST_CAPTURE_LINKS)
     await page.screenshot({
       animations: "disabled",

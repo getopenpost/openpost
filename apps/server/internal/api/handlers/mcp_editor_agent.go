@@ -6,15 +6,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/editoragent"
 	"github.com/openpost/backend/internal/services/editorpreferences"
+	"github.com/openpost/backend/internal/services/publicurl"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/uptrace/bun"
 )
 
 // editorStoryboardMaxSamples matches MAX_STORYBOARD_SAMPLES in the connected editor.
@@ -361,7 +365,7 @@ func mcpEditorExportStartTool() mcpOperationDefinition {
 	fields["destination"] = map[string]any{"type": "string", "enum": []string{"workspace_media", "project"}, "description": "Video only. project saves the file in the project's export storage, which for a project on this device is its exports folder. workspace_media also uploads it to Workspace Media and returns media_id for attaching to a Post. Defaults to project for projects on this device and workspace_media for cloud projects."}
 	fields["wait_seconds"] = map[string]any{"type": "integer", "minimum": 0, "maximum": editorExportMaxWaitSeconds, "default": editorExportMaxWaitSeconds, "description": "Wait this long for the file before replying. A longer export goes on; follow it with export_status."}
 	return editorAgentTool("export_start", "Export editor result",
-		"Export the exact authored revision and return the saved file, or its export_id while it is still running. Fails at once when export_preflight finds a blocker. Image output is uploaded to Workspace Media. The finished result carries saved_path and file_name, and media_id for Workspace Media exports. Video results also report render_path (instant when source packets were copied without re-encoding, instant-video when only the audio was re-encoded, render otherwise), reencoded_seconds, fallback_reason when a planned instant export rendered instead, and warnings. Requires the browser editor to remain open.",
+		"Export the exact authored revision and return the saved file, or its export_id while it is still running. Fails at once when export_preflight finds a blocker. Image output is uploaded to Workspace Media. The finished result carries saved_path and file_name, and for Workspace Media exports media_id and download_url, an open link for one hour. Video results also report render_path (instant when source packets were copied without re-encoding, instant-video when only the audio was re-encoded, render otherwise), reencoded_seconds, fallback_reason when a planned instant export rendered instead, and warnings. Requires the browser editor to remain open.",
 		mcpOperationExecute, fields)
 }
 
@@ -525,12 +529,13 @@ func mcpImageEditTool() mcpOperationDefinition {
 	fields := editorAgentEditFields(nil, 50)
 	fields["actions"].(map[string]any)["items"] = editorAgentBatchAction()
 	fields["dry_run"] = map[string]any{"type": "boolean", "description": "Check the whole list and return what each action would do, without changing the design."}
+	fields["preview"] = map[string]any{"type": "boolean", "description": "Also return a small picture of the changed page."}
 	return editorAgentTool("image_edit", "Edit image in the open browser",
 		"Apply up to 50 edits to the open Image Editor as one undo step. Each action is {kind, args}. Nothing changes unless every action is valid; the error lists all problems at once. Main commands: "+
 			"design.compose builds whole pages in one call, {\"kind\":\"design.compose\",\"args\":{\"format\":\"instagram-portrait\",\"pages\":[{\"background\":{\"image\":\"beach.jpg\"},\"stack\":\"bottom\",\"layers\":[{\"text\":\"Three slow mornings\",\"role\":\"title\",\"name\":\"Title\"}]}]}}; "+
-			"design.fill replaces texts and pictures by layer name, one card per row; design.copies makes other network sizes; design.check finds problems and returns fixes; background.remove cuts out a subject. "+
+			"design.fill replaces texts and pictures by layer name, one card per row; design.copies makes other network sizes; background.remove cuts out a subject. "+
 			"Others: text.*, image.*, shape.*, gradient.add, layer.*, page.*, grade.set, paint.*, template.*, brand.*, effects.*, design.checkpoint and design.versions. "+
-			"Read the argument schemas with editor_reference {editor_kind: \"image\", kind: \"command\", query: \"design.compose\"}. Layers are named by id or by name, pictures by media id or file name, and \"$1.id\" is the result of action 1. Look at the outcome with preview_render {all_pages: true}.",
+			"Read the argument schemas with editor_reference {editor_kind: \"image\", kind: \"command\", query: \"design.compose\"}. Layers are named by id or by name, pictures by media id or file name, and \"$1.id\" is the result of action 1. checks in the reply lists problems on the changed pages, with fixes to send back as actions. preview: true also shows the page.",
 		mcpOperationExecute, fields, "actions")
 }
 
@@ -565,7 +570,7 @@ func mcpEditorHistoryMutationTool(name, title, description string) mcpOperationD
 }
 
 func mcpEditorHistoryUndoTool() mcpOperationDefinition {
-	return mcpEditorHistoryMutationTool("editor_history_undo", "Undo latest agent edit", "Undo your latest change to the open project. In a video, repeat it to go further back. It never undoes what the person did.")
+	return mcpEditorHistoryMutationTool("editor_history_undo", "Undo latest agent edit", "Undo your latest change to the open project. Repeat it to go further back. It never undoes what the person did.")
 }
 
 func mcpEditorHistoryRedoTool() mcpOperationDefinition {
@@ -611,9 +616,11 @@ func (h *MCPHandler) dispatchEditorAgentOperation(ctx context.Context, relay *ed
 	case "export_status", "review_inspect":
 		seconds, _ := args["wait_seconds"].(float64)
 		delete(args, "wait_seconds")
-		return waitForEditorJob(ctx, relay, workspaceID, userID, operation, args, time.Duration(seconds)*time.Second)
+		reply, rpcErr := waitForEditorJob(ctx, relay, workspaceID, userID, operation, args, time.Duration(seconds)*time.Second)
+		return h.withExportLinks(ctx, workspaceID, reply, rpcErr)
 	case "export_start":
-		return startEditorExport(ctx, relay, workspaceID, userID, args)
+		reply, rpcErr := startEditorExport(ctx, relay, workspaceID, userID, args)
+		return h.withExportLinks(ctx, workspaceID, reply, rpcErr)
 	case "video_edit":
 		return runVideoEdit(ctx, relay, workspaceID, userID, args)
 	case "audio_analyze", "media_parts", "media_overview":
@@ -671,6 +678,49 @@ func startEditorExport(ctx context.Context, relay *editoragent.Relay, workspaceI
 	status := editorAgentTargetOf(args)
 	status["export_id"] = editorReplyResult(reply)["export_id"]
 	return waitForEditorJob(ctx, relay, workspaceID, userID, "export_status", status, time.Until(deadline))
+}
+
+// exportLinkTTL is long enough to save or open a file, and short enough to be harmless in a log.
+const exportLinkTTL = time.Hour
+
+// withExportLinks gives each finished file in Workspace Media a link that opens without signing in,
+// because an agent has no other way to save the file it just made.
+func (h *MCPHandler) withExportLinks(ctx context.Context, workspaceID string, reply any, rpcErr *mcpError) (any, *mcpError) {
+	wrapped, _ := reply.(map[string]any)
+	job := editorReplyResult(wrapped)
+	if rpcErr != nil || job["status"] != "completed" || h.mediaHandler == nil || h.mediaHandler.signer == nil || h.publicURL == "" {
+		return reply, rpcErr
+	}
+	result, _ := job["result"].(map[string]any)
+	files := map[string]map[string]any{}
+	keep := func(raw any) {
+		if file, ok := raw.(map[string]any); ok {
+			if id, _ := file["media_id"].(string); id != "" {
+				files[id] = file
+			}
+		}
+	}
+	keep(result)
+	pages, _ := result["files"].([]any)
+	for _, page := range pages {
+		keep(page)
+	}
+	if len(files) == 0 {
+		return reply, nil
+	}
+	var stored []models.MediaAttachment
+	err := h.db.NewSelect().Model(&stored).Column("id", "mime_type", "file_path").
+		Where("workspace_id = ?", workspaceID).Where("id IN (?)", bun.List(slices.Collect(maps.Keys(files)))).Scan(ctx)
+	if err != nil {
+		// The file is stored; only its link is missing.
+		return reply, nil
+	}
+	expires := time.Now().UTC().Add(exportLinkTTL)
+	for _, media := range stored {
+		files[media.ID]["download_url"] = publicurl.ResolveMediaURL(h.publicURL+"/media", nil, h.mediaHandler.signer, media, expires)
+	}
+	replaceEditorReplyResult(wrapped, job)
+	return reply, nil
 }
 
 // runVideoEdit gives slow commands time to finish. An edit that asks the person to look at the

@@ -17,6 +17,9 @@ import { createDefaultTracks } from '../project/defaults';
 import { mediaPool } from '../media/pool.svelte';
 import { execute } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { layoutTextBlock } from '../typography/text-block-layout';
+import { createCanvasTextMeasurer } from '../typography/text-measurer';
+import { resolveTextStyle } from '../typography/text-style';
 import { getCompositionControlCandidates } from './composition-controls';
 import { reusableBlockHold } from './reusable-block';
 import { sequenceStore } from './sequence-store.svelte';
@@ -146,28 +149,32 @@ function layerKeyframes(
 	return Object.fromEntries(tracks.filter(([, entry]) => entry));
 }
 
+/** How tall the words are at this width. */
+function textHeight(item: Parameters<typeof layoutTextBlock>[0], width: number): number {
+	const context = new OffscreenCanvas(1, 1).getContext('2d');
+	if (!context) return 0;
+	const measured = layoutTextBlock(item, width, 0, createCanvasTextMeasurer(context));
+	return Math.ceil(measured.totalHeight + resolveTextStyle(item).paddingY * 2);
+}
+
 function layerContent(layer: TemplateLayer, input: TemplateInput) {
 	const box = {
 		width: (layer.width ?? (layer.type === 'text' ? 0.9 : 0.3)) * input.width,
-		height: (layer.height ?? 0.3) * input.height
+		height: (layer.height ?? (layer.type === 'text' ? 0 : 0.3)) * input.height
 	};
 	if (layer.type === 'text') {
-		const fontSize = Math.max(1, Math.round((layer.fontSize ?? 0.1) * input.height));
-		const lines = layer.text.split('\n').length;
+		const content = {
+			type: 'text' as const,
+			text: layer.text,
+			fontSize: Math.max(1, Math.round((layer.fontSize ?? 0.1) * input.height)),
+			color: layer.color ?? '#ffffff',
+			textAlign: layer.align ?? ('center' as const),
+			...(layer.fontFamily && { fontFamily: layer.fontFamily }),
+			...(layer.fontWeight && { fontWeight: layer.fontWeight })
+		};
 		return {
-			box: {
-				width: box.width,
-				height: layer.height === undefined ? fontSize * 1.4 * lines : box.height
-			},
-			content: {
-				type: 'text' as const,
-				text: layer.text,
-				fontSize,
-				color: layer.color ?? '#ffffff',
-				textAlign: layer.align ?? ('center' as const),
-				...(layer.fontFamily && { fontFamily: layer.fontFamily }),
-				...(layer.fontWeight && { fontWeight: layer.fontWeight })
-			}
+			box: { width: box.width, height: Math.max(box.height, textHeight(content, box.width)) },
+			content
 		};
 	}
 	if (layer.type === 'shape')
@@ -181,6 +188,7 @@ function layerContent(layer: TemplateLayer, input: TemplateInput) {
 				strokeEnabled: layer.stroke !== undefined,
 				strokeColor: layer.stroke ?? '#ffffff',
 				strokeWidth: layer.strokeWidth ?? 8,
+				...(layer.cornerRadius !== undefined && { shapeCornerRadius: layer.cornerRadius }),
 				...(layer.shape === 'star' && {
 					shapePoints: 5,
 					shapeInnerRadius: 0.5
@@ -226,9 +234,8 @@ function layerItem(
 			height: Math.round(box.height),
 			rotation: layer.rotation ?? 0,
 			opacity: layer.opacity ?? 1,
-			...(layer.cornerRadius !== undefined && {
-				cornerRadius: layer.cornerRadius
-			})
+			...(layer.type !== 'shape' &&
+				layer.cornerRadius !== undefined && { cornerRadius: layer.cornerRadius })
 		},
 		keyframes: layerKeyframes(layer, input, fps, durationInFrames)
 	};

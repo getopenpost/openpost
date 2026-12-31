@@ -35,10 +35,11 @@
 		type DeletedWordGap,
 		type TranscriptSourceWord
 	} from '../../transcript/timeline-transcript.svelte';
-	import type {
-		SpeechCleanupCandidate,
-		SpeechCleanupCandidates,
-		SpeechCleanupKind
+	import {
+		isSureCut,
+		type SpeechCleanupCandidate,
+		type SpeechCleanupCandidates,
+		type SpeechCutKind
 	} from '../../transcript/speech-cleanup-candidates';
 	import {
 		formatSpeechSeconds,
@@ -61,7 +62,7 @@
 		gaps?: readonly DeletedWordGap[];
 		cleanup?: SpeechCleanupCandidates;
 		/** The cleanup chip whose candidates are highlighted inline. */
-		highlight?: SpeechCleanupKind | null;
+		highlight?: SpeechCutKind | null;
 		autoScroll?: boolean;
 		onedit: () => void;
 		ontextinserted?: (itemId: string) => void;
@@ -171,11 +172,11 @@
 	const marks = $derived.by(() => {
 		const byWord = new Map<
 			string,
-			{ kind: SpeechCleanupKind; edge: 'start' | 'end' | 'both' | null }
+			{ kind: SpeechCutKind; edge: 'start' | 'end' | 'both' | null }
 		>();
 		const pauses = new Map<number, SpeechCleanupCandidate>();
 		if (!highlight || !cleanup) return { byWord, pauses };
-		for (const candidate of cleanup[highlight]) {
+		for (const candidate of cleanup[highlight].filter(isSureCut)) {
 			if (candidate.kind === 'pause') {
 				pauses.set(wordIndexAtFrame(candidate.timelineFrame), candidate);
 				continue;
@@ -183,9 +184,9 @@
 			candidate.wordIds.forEach((id, index) => {
 				const last = candidate.wordIds.length - 1;
 				byWord.set(id, {
-					kind: candidate.kind,
+					kind: highlight,
 					edge:
-						candidate.kind !== 'repeat'
+						highlight !== 'repeat'
 							? null
 							: index === 0 && index === last
 								? 'both'

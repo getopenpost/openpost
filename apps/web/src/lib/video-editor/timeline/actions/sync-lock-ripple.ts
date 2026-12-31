@@ -6,6 +6,9 @@
 
 import type { TimelineItem, TimelineTrack } from '../../project/types';
 import { timelineStore } from '../stores/timeline-store.svelte';
+import { splitTimelineItem } from '../split-item';
+import { remapScreen } from '../../demo/demo-layout';
+import { synchronizeTranscriptCaptionsAfterSplit } from '../../transcript/split-transcript-captions';
 import { isTrackSyncLockEnabled } from '../utils/track-sync-lock';
 import { effectiveMediaTracks } from '../utils/track-groups';
 import { transitionsStore } from './transitions-store.svelte';
@@ -161,51 +164,15 @@ function followsSource(item: TimelineItem, mode: CaptionRippleMode): boolean {
 	return mode === 'source' && item.type === 'subtitle' && item.captionSource?.type === 'transcript';
 }
 
-function removeItemsOnTrackInterval(
-	trackId: string,
-	interval: TimeInterval,
-	captionMode: CaptionRippleMode,
-	preservedLinkedGroups: ReadonlySet<string>,
-	ignoredItemIds?: ReadonlySet<string>
-): RipplePropagationResult {
-	const affectedIds: string[] = [];
-	const removedIds: string[] = [];
-	const trackItems = timelineStore.itemsByTrackId.get(trackId) ?? [];
-	const overlapping = trackItems
-		.filter(
-			(item) =>
-				!ignoredItemIds?.has(item.id) &&
-				!followsSource(item, captionMode) &&
-				item.from < interval.end &&
-				item.from + item.durationInFrames > interval.start
-		)
-		.sort((left, right) => left.from - right.from);
-
-	for (const overlappingItem of overlapping) {
-		const current = timelineStore.itemById.get(overlappingItem.id);
-		if (!current || current.trackId !== trackId) continue;
-		let removed = current;
-		const endsAfterInterval = current.from + current.durationInFrames > interval.end;
-		if (current.from < interval.start) {
-			const split = splitItemWithBookkeeping(current.id, interval.start, preservedLinkedGroups);
-			if (!split) continue;
-			affectedIds.push(split.leftItem.id);
-			removed = split.rightItem;
-			if (endsAfterInterval) affectedIds.push(removed.id);
-		}
-		if (endsAfterInterval) {
-			const split = splitItemWithBookkeeping(removed.id, interval.end, preservedLinkedGroups);
-			if (!split) continue;
-			affectedIds.push(split.rightItem.id);
-			removed = split.leftItem;
-		}
-		timelineStore._removeItems([removed.id]);
-		removedIds.push(removed.id);
+function firstIntervalEndingAfter(intervals: readonly TimeInterval[], frame: number): number {
+	let lo = 0;
+	let hi = intervals.length;
+	while (lo < hi) {
+		const mid = (lo + hi) >>> 1;
+		if (intervals[mid]!.end <= frame) lo = mid + 1;
+		else hi = mid;
 	}
-	return {
-		affectedIds: uniqueIds(affectedIds),
-		removedIds: uniqueIds(removedIds)
-	};
+	return lo;
 }
 
 export function propagateRemovedIntervalsToSyncLockedTracks(params: {
@@ -216,57 +183,214 @@ export function propagateRemovedIntervalsToSyncLockedTracks(params: {
 }): RipplePropagationResult {
 	const intervals = normalizeRippleIntervals(params.intervals);
 	if (intervals.length === 0) return { affectedIds: [], removedIds: [] };
-	const candidateTrackIds = candidateTrackIdsFromState(
-		timelineStore.items,
-		timelineStore.tracks,
-		params.editedTrackIds
-	);
+	const items = timelineStore.items;
+	const tracks = timelineStore.tracks;
+	const candidateTrackIds = candidateTrackIdsFromState(items, tracks, params.editedTrackIds);
 	if (candidateTrackIds.length === 0) return { affectedIds: [], removedIds: [] };
-	const affectedIds: string[] = [];
-	const removedIds: string[] = [];
+	const candidateTrackSet = new Set(candidateTrackIds);
 	const preservedLinkedGroups = linkedGroupsWithinTracks(candidateTrackIds);
 	const captionMode = params.captionMode ?? 'track';
 	const ignoredItemIds = params.ignoredItemIds;
+	const fps = timelineStore.fps;
 
-	// Apply per-interval overlaps and batch the downstream shifts across all
-	// sync-locked tracks into one store publish per interval instead of one per track.
-	let removedFrames = 0;
-	for (const interval of intervals) {
-		const currentInterval = {
-			start: interval.start - removedFrames,
-			end: interval.end - removedFrames
-		};
-		const intervalLength = currentInterval.end - currentInterval.start;
-		if (intervalLength <= 0) continue;
-		for (const trackId of candidateTrackIds) {
-			const overlapResult = removeItemsOnTrackInterval(
-				trackId,
-				currentInterval,
-				captionMode,
-				preservedLinkedGroups,
-				ignoredItemIds
-			);
-			affectedIds.push(...overlapResult.affectedIds);
-			removedIds.push(...overlapResult.removedIds);
+	// Prefix sums of removed frames across disjoint sorted intervals: O(M) setup, O(log M) query.
+	const prefixRemoved = new Array<number>(intervals.length + 1);
+	prefixRemoved[0] = 0;
+	for (let i = 0; i < intervals.length; i++) {
+		prefixRemoved[i + 1] = prefixRemoved[i]! + (intervals[i]!.end - intervals[i]!.start);
+	}
+
+	const affectedIds: string[] = [];
+	const removedIds: string[] = [];
+	const rightmostByOldId = new Map<string, string>();
+	const splitCaptionOps: Array<{ left: TimelineItem; right: TimelineItem; frame: number }> = [];
+	const screenSplitOps: Array<{ oldId: string; rightId: string; frame: number }> = [];
+	const nextItems: TimelineItem[] = [];
+	let transcriptCaptions: TimelineItem[] = [];
+	let changed = false;
+
+	const clearLinkIfNeeded = (
+		piece: TimelineItem,
+		originalGroup: string | undefined
+	): TimelineItem =>
+		originalGroup && !preservedLinkedGroups.has(originalGroup)
+			? { ...piece, linkedGroupId: undefined }
+			: piece;
+
+	const processItem = (item: TimelineItem): void => {
+		if (
+			!candidateTrackSet.has(item.trackId) ||
+			ignoredItemIds?.has(item.id) ||
+			followsSource(item, captionMode)
+		) {
+			nextItems.push(item);
+			return;
 		}
-		const batchedMoves: Array<{ id: string; from: number }> = [];
-		for (const trackId of candidateTrackIds) {
-			const trackItems = timelineStore.itemsByTrackId.get(trackId);
-			if (!trackItems) continue;
-			for (let i = 0; i < trackItems.length; i++) {
-				const item = trackItems[i]!;
-				if (
-					ignoredItemIds?.has(item.id) ||
-					followsSource(item, captionMode) ||
-					item.from < currentInterval.end
-				)
-					continue;
-				batchedMoves.push({ id: item.id, from: Math.max(0, item.from - intervalLength) });
+		const itemEnd = item.from + item.durationInFrames;
+		const firstIdx = firstIntervalEndingAfter(intervals, item.from);
+		if (firstIdx >= intervals.length || intervals[firstIdx]!.start >= itemEnd) {
+			const shift = prefixRemoved[firstIdx]!;
+			if (shift > 0) {
+				nextItems.push({ ...item, from: Math.max(0, item.from - shift) });
 				affectedIds.push(item.id);
+				changed = true;
+			} else {
+				nextItems.push(item);
+			}
+			return;
+		}
+
+		// Item overlaps one or more intervals: split and shift in memory in one pass.
+		changed = true;
+		if (firstIdx > 0 && prefixRemoved[firstIdx]! > 0) {
+			affectedIds.push(item.id);
+		}
+		const originalLinkedGroupId = item.linkedGroupId;
+		let current: TimelineItem | null = item;
+		let lastRightId: string | null = null;
+		let wasSplit = false;
+		let k = firstIdx;
+
+		while (
+			current &&
+			k < intervals.length &&
+			intervals[k]!.start < current.from + current.durationInFrames
+		) {
+			const iv = intervals[k]!;
+			const curEnd = current.from + current.durationInFrames;
+			const endsAfterInterval = curEnd > iv.end;
+
+			if (current.from < iv.start) {
+				const halves = splitTimelineItem(current, iv.start - current.from, fps);
+				if (!halves) {
+					k++;
+					continue;
+				}
+				wasSplit = true;
+				lastRightId = halves.right.id;
+				if (
+					current.type === 'video' ||
+					current.type === 'audio' ||
+					current.type === 'composition'
+				) {
+					splitCaptionOps.push({ left: halves.left, right: halves.right, frame: iv.start });
+				}
+				if (current.demo?.role === 'screen') {
+					screenSplitOps.push({ oldId: current.id, rightId: halves.right.id, frame: iv.start });
+				}
+				const shiftLeft = prefixRemoved[k]!;
+				const keptLeft = clearLinkIfNeeded(
+					shiftLeft > 0
+						? { ...halves.left, from: Math.max(0, halves.left.from - shiftLeft) }
+						: halves.left,
+					originalLinkedGroupId
+				);
+				nextItems.push(keptLeft);
+				affectedIds.push(keptLeft.id);
+				current = halves.right;
+				if (endsAfterInterval) affectedIds.push(current.id);
+			}
+
+			if (endsAfterInterval) {
+				const halves = splitTimelineItem(current, iv.end - current.from, fps);
+				if (!halves) {
+					removedIds.push(current.id);
+					current = null;
+					break;
+				}
+				wasSplit = true;
+				lastRightId = halves.right.id;
+				if (
+					current.type === 'video' ||
+					current.type === 'audio' ||
+					current.type === 'composition'
+				) {
+					splitCaptionOps.push({ left: halves.left, right: halves.right, frame: iv.end });
+				}
+				if (current.demo?.role === 'screen') {
+					screenSplitOps.push({ oldId: current.id, rightId: halves.right.id, frame: iv.end });
+				}
+				removedIds.push(halves.left.id);
+				affectedIds.push(halves.right.id);
+				current = halves.right;
+				k++;
+			} else {
+				removedIds.push(current.id);
+				current = null;
+				break;
 			}
 		}
-		if (batchedMoves.length > 0) timelineStore._moveItems(batchedMoves);
-		removedFrames += intervalLength;
+
+		if (current) {
+			const shiftTail = prefixRemoved[k]!;
+			const movedTail =
+				shiftTail > 0 ? { ...current, from: Math.max(0, current.from - shiftTail) } : current;
+			const finalTail = wasSplit ? clearLinkIfNeeded(movedTail, originalLinkedGroupId) : movedTail;
+			nextItems.push(finalTail);
+			affectedIds.push(finalTail.id);
+		}
+		if (lastRightId) {
+			rightmostByOldId.set(item.id, lastRightId);
+		}
+	};
+
+	for (let i = 0; i < items.length; i++) {
+		const item = items[i]!;
+		if (item.type === 'subtitle' && item.captionSource?.type === 'transcript') {
+			transcriptCaptions.push(item);
+			continue;
+		}
+		processItem(item);
+	}
+
+	// Synchronize transcript captions against unshifted split ops before cutting/shifting them.
+	if (transcriptCaptions.length > 0) {
+		if (splitCaptionOps.length > 0) {
+			const locked = new Set(
+				effectiveMediaTracks(tracks)
+					.filter((track) => track.locked)
+					.map((track) => track.id)
+			);
+			const beforeCaptions = transcriptCaptions;
+			for (const op of splitCaptionOps) {
+				transcriptCaptions = synchronizeTranscriptCaptionsAfterSplit(
+					transcriptCaptions,
+					op.left,
+					op.right,
+					op.frame,
+					fps,
+					locked
+				);
+			}
+			if (transcriptCaptions !== beforeCaptions) changed = true;
+		}
+		for (let i = 0; i < transcriptCaptions.length; i++) {
+			processItem(transcriptCaptions[i]!);
+		}
+	}
+
+	if (!changed) return { affectedIds: [], removedIds: [] };
+
+	let finalItems = nextItems;
+	if (screenSplitOps.length > 0) {
+		for (const op of screenSplitOps) {
+			const ids = new Map([[op.oldId, op.rightId]]);
+			finalItems = finalItems.map((other) =>
+				other.from >= op.frame && (other.callout || other.demo?.role === 'camera')
+					? { ...other, ...remapScreen(other, ids) }
+					: other
+			);
+		}
+	}
+
+	timelineStore._setItems(finalItems);
+	if (rightmostByOldId.size > 0 && transitionsStore.list.length > 0) {
+		transitionsStore.setAll(
+			transitionsStore.list.map((transition) => {
+				const mapped = rightmostByOldId.get(transition.fromItemId);
+				return mapped ? { ...transition, fromItemId: mapped } : transition;
+			})
+		);
 	}
 	return {
 		affectedIds: uniqueIds(affectedIds),

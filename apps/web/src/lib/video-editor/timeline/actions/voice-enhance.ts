@@ -43,7 +43,8 @@ export function enhanceVoiceUpdates(
 		}
 		const strength =
 			options.strength ?? item.audioEnhanceVoice?.strength ?? ENHANCE_VOICE_DEFAULT_STRENGTH;
-		if (item.audioEnhanceVoice?.strength === strength) return [];
+		if (item.audioEnhanceVoice?.version === 2 && item.audioEnhanceVoice.strength === strength)
+			return [];
 		return [{ id: item.id, patch: enhanceVoicePatch(item, strength) }];
 	});
 }

@@ -421,6 +421,92 @@ describe('page resizing', () => {
 					})
 				).toBeNull();
 			});
+
+			it('keeps touching, overlapping and close layers together across thumbnail resizes', () => {
+				const thumbnail = blankImageEditorDocument({
+					...preset,
+					width_px: 1280,
+					height_px: 720
+				});
+				const badge: ImageEditorLayer = {
+					...rectangleLayer(),
+					id: 'badge',
+					name: 'Lecture Badge',
+					transform: defaultTransform(260, 54, 510, 32)
+				};
+				const badgeLabel: ImageEditorLayer = {
+					id: 'badge-label',
+					type: 'text',
+					name: 'Lecture Label',
+					visible: true,
+					locked: false,
+					opacity: 1,
+					transform: defaultTransform(260, 34, 510, 40),
+					text: {
+						text: 'LECTURE',
+						font_family: 'Manrope',
+						font_weight: 800,
+						font_style: 'normal',
+						font_size: 30,
+						color: '#ffffff',
+						align: 'center',
+						line_height: 1.1,
+						letter_spacing: 4,
+						stroke_width: 0,
+						shadow: { color: '#000000', blur: 0, offset_x: 0, offset_y: 0 }
+					}
+				};
+				const headline: ImageEditorLayer = {
+					...badgeLabel,
+					id: 'headline',
+					name: 'Headline',
+					transform: defaultTransform(1160, 110, 60, 102),
+					text: { ...badgeLabel.text!, text: 'COMPUTER\nNETWORKS', font_size: 110 }
+				};
+				// Packet sits 15px above topology (close, not overlapping) and 54px below headline;
+				// client and server overlap topology on left and right.
+				const topology = imageLayer('topology', 768, 292, 260, 378);
+				const client = imageLayer('client', 248, 171, 58, 430);
+				const server = imageLayer('server', 210, 177, 1012, 428);
+				const packet = imageLayer('packet', 148, 97, 568, 266);
+				thumbnail.pages[0].layers = [badge, badgeLabel, headline, topology, client, server, packet];
+
+				const baseDxPacket = packet.transform.x - topology.transform.x;
+				const baseDyPacket = packet.transform.y - topology.transform.y;
+				const baseDxClient = client.transform.x - topology.transform.x;
+				const baseDyClient = client.transform.y - topology.transform.y;
+				const baseDxServer = server.transform.x - topology.transform.x;
+				const baseDyServer = server.transform.y - topology.transform.y;
+				const baseDyBadge = badgeLabel.transform.y - badge.transform.y;
+
+				for (const [width, height] of [
+					[1080, 1080],
+					[1080, 1920],
+					[1200, 630]
+				] as const) {
+					const resized = resizeImageEditorDocument(thumbnail, { width, height, mode: 'smart' });
+					const rTop = layer(resized, 'topology').transform;
+					const rPack = layer(resized, 'packet').transform;
+					const rCli = layer(resized, 'client').transform;
+					const rSrv = layer(resized, 'server').transform;
+					const rBadge = layer(resized, 'badge').transform;
+					const rBadgeLabel = layer(resized, 'badge-label').transform;
+
+					const diagramScale = rTop.width / topology.transform.width;
+					expect(rPack.width / packet.transform.width).toBeCloseTo(diagramScale, 4);
+					expect(rPack.x - rTop.x).toBeCloseTo(baseDxPacket * diagramScale, 2);
+					expect(rPack.y - rTop.y).toBeCloseTo(baseDyPacket * diagramScale, 2);
+					expect(rCli.x - rTop.x).toBeCloseTo(baseDxClient * diagramScale, 2);
+					expect(rCli.y - rTop.y).toBeCloseTo(baseDyClient * diagramScale, 2);
+					expect(rSrv.x - rTop.x).toBeCloseTo(baseDxServer * diagramScale, 2);
+					expect(rSrv.y - rTop.y).toBeCloseTo(baseDyServer * diagramScale, 2);
+
+					const badgeScale = rBadge.width / badge.transform.width;
+					expect(rBadgeLabel.y - rBadge.y).toBeCloseTo(baseDyBadge * badgeScale, 2);
+					expectInsidePage(resized);
+					expect(validateImageEditorDocument(resized)).toEqual([]);
+				}
+			});
 		});
 	});
 });

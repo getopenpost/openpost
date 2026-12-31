@@ -88,15 +88,32 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'project.save',
-			agent: false,
 			label: labels.SAVE,
 			scope: 'global',
+			description:
+				'Save pending changes to the open project now and wait until the write finishes. Use before closing the editor or handing off so no edits stay unsaved. Returns saved and save_state.',
+			keywords: ['save', 'persist', 'flush', 'disk', 'write'],
+			exclusive: true,
 			shortcuts: ['SAVE'],
 			allowControls: true,
 			args: noArgs,
-			run: () => {
-				shell.save();
-				return ok();
+			run: async (ctx) => {
+				if (ctx.source !== 'agent') {
+					shell.save();
+					return ok();
+				}
+				if (!editorSession.project)
+					return commandFailure('unavailable', m.video_editor_command_reason_unavailable());
+				await editorSession.saveNow();
+				if (editorSession.saveError) {
+					return commandFailure('save-failed', editorSession.saveError);
+				}
+				return {
+					ok: true as const,
+					changed: false,
+					saved: true,
+					save_state: 'saved' as const
+				};
 			}
 		}),
 		defineEditorCommand({

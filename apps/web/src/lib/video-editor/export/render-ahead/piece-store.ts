@@ -636,6 +636,8 @@ interface PendingTouch {
 }
 
 const DEFERRED_EXPORT_FLUSH_DELAY_MS = 80;
+/** Share of the RAM cap that may wait during an export before it is written out. */
+const EXPORT_FLUSH_SHARE = 0.25;
 const TOUCH_FLUSH_DELAY_MS = 250;
 
 export class RenderAheadPieceStore {
@@ -1010,6 +1012,108 @@ export class RenderAheadPieceStore {
 		}
 	}
 
+	/**
+	 * Batch readiness check for many video segments: opens the project directory and lists its
+	 * entries once instead of issuing thousands of parallel OPFS IPC lookups on long timelines.
+	 */
+	async hasVideoSegments(
+		scope: string,
+		projectId: string,
+		checks: ReadonlyArray<{ hash: string; expectedEncoderConfigKey?: string }>
+	): Promise<boolean[]> {
+		if (checks.length === 0) return [];
+		const results = new Array<boolean>(checks.length).fill(false);
+		const unresolved: Array<{
+			index: number;
+			fileName: string;
+			expectedEncoderConfigKey?: string;
+		}> = [];
+		for (let i = 0; i < checks.length; i++) {
+			const check = checks[i]!;
+			const fileName = videoFileName(check.hash);
+			const inFlight = this.inFlightWrites.get(this.inFlightKey(scope, projectId, fileName));
+			if (inFlight && inFlight.kind === 'video') {
+				results[i] =
+					!check.expectedEncoderConfigKey ||
+					!inFlight.encoderConfigKey ||
+					inFlight.encoderConfigKey === check.expectedEncoderConfigKey;
+				continue;
+			}
+			unresolved.push({
+				index: i,
+				fileName,
+				expectedEncoderConfigKey: check.expectedEncoderConfigKey
+			});
+		}
+		if (unresolved.length === 0) return results;
+
+		const manifest = await this.loadManifest();
+		const projKey = projectManifestKey(scope, projectId);
+		const projectEntries = manifest.projects[projKey]?.entries;
+		const dir = await this.projectDir(scope, projectId, false);
+		if (!dir) return results;
+
+		let diskFiles: Map<string, PieceStoreFileHandle | null> | null = null;
+		if (dir.entries) {
+			diskFiles = new Map();
+			try {
+				for await (const [name, handle] of dir.entries()) {
+					diskFiles.set(name, isFileHandle(handle) ? handle : null);
+				}
+			} catch {
+				diskFiles = null;
+			}
+		}
+
+		for (const item of unresolved) {
+			const entry = projectEntries?.[item.fileName];
+			if (entry) {
+				if (
+					entry.rendererVersion !== RENDER_AHEAD_VERSION ||
+					entry.appVersion !== this.appVersion
+				) {
+					continue;
+				}
+				if (
+					item.expectedEncoderConfigKey &&
+					entry.encoderConfigKey &&
+					entry.encoderConfigKey !== item.expectedEncoderConfigKey
+				) {
+					continue;
+				}
+				if (diskFiles) {
+					results[item.index] = diskFiles.has(item.fileName);
+				} else {
+					try {
+						await dir.getFileHandle(item.fileName);
+						results[item.index] = true;
+					} catch {
+						results[item.index] = false;
+					}
+				}
+				continue;
+			}
+			if (diskFiles) {
+				const handle = diskFiles.get(item.fileName);
+				if (!handle) continue;
+				try {
+					const file = await handle.getFile();
+					results[item.index] = file.size > HEADER_PREFIX_BYTES;
+				} catch {
+					results[item.index] = false;
+				}
+			} else {
+				try {
+					const file = await (await dir.getFileHandle(item.fileName)).getFile();
+					results[item.index] = file.size > HEADER_PREFIX_BYTES;
+				} catch {
+					results[item.index] = false;
+				}
+			}
+		}
+		return results;
+	}
+
 	/** Check whether a cached audio mix exists without reading its packets. */
 	async hasAudio(scope: string, projectId: string, hash: string): Promise<boolean> {
 		const fileName = audioFileName(hash);
@@ -1245,9 +1349,9 @@ export class RenderAheadPieceStore {
 	}
 
 	/**
-	 * Defer OPFS disk flushes while an active export is writing its output file so cold exports
-	 * never contend with slow-disk fsyncs. Queued pieces remain immediately readable in RAM
-	 * (within the 64 MiB pending cap) and flush in one batched manifest update once export ends.
+	 * Collect pieces while an export is writing its output file, so that a short one never waits
+	 * for the disk. Queued pieces are readable in RAM at once. They are written in batches: when
+	 * the queue fills, and once the export ends.
 	 */
 	beginExportWriteBatch(): void {
 		this.exportBatchDepth += 1;
@@ -1290,7 +1394,7 @@ export class RenderAheadPieceStore {
 		};
 		this.pendingWriteBytes += approxBytes;
 		this.inFlightWrites.set(cacheKey, entry);
-		return new Promise<boolean>((resolve) => {
+		const saved = new Promise<boolean>((resolve) => {
 			this.deferredWrites.push({
 				scope,
 				projectId,
@@ -1304,6 +1408,10 @@ export class RenderAheadPieceStore {
 				resolve
 			});
 		});
+		// A long export makes far more than fits in RAM. Waiting for its end would drop the rest.
+		if (this.pendingWriteBytes >= this.maxPendingWriteBytes * EXPORT_FLUSH_SHARE)
+			this.enqueueDeferredFlush();
+		return saved;
 	}
 
 	private scheduleDeferredFlush(delayMs: number): void {

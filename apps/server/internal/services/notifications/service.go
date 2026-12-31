@@ -1438,17 +1438,6 @@ func notificationActions(payloadJSON string) []models.NotificationAction {
 	return safeActions(payload.Actions)
 }
 
-func (s *Service) UpdatePreferences(ctx context.Context, userID string, preferences Preferences) (Preferences, error) {
-	current, err := s.GetPreferenceSettings(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	settings, err := s.UpdatePreferenceSettings(ctx, MuteActor{UserID: userID}, PreferenceUpdate{
-		Preferences: preferences, DigestTime: current.DigestTime, DigestTimezone: current.DigestTimezone,
-	})
-	return settings.Preferences, err
-}
-
 func (s *Service) UpdatePreferenceSettings(ctx context.Context, actor MuteActor, update PreferenceUpdate) (PreferenceSettings, error) {
 	userID := strings.TrimSpace(actor.UserID)
 	if strings.TrimSpace(actor.CredentialWorkspaceID) != "" {

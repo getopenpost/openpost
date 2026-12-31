@@ -835,41 +835,64 @@ function resolveTrackGapClosePlan(
 
 	if (timelineStore.linkedSelectionEnabled) {
 		const effectiveTracksById = new Map(effectiveTracks.map((track) => [track.id, track]));
-		for (const update of plan.updates) {
-			const anchor = timelineStore.itemById.get(update.id);
-			if (!anchor) continue;
-			const shift = anchor.from - update.from;
-			for (const companion of getSynchronizedLinkedItems(timelineStore.items, anchor.id)) {
-				if (companion.id === anchor.id || companion.trackId === trackId) continue;
-				const companionTrack = effectiveTracksById.get(companion.trackId);
-				if (companionTrack?.locked) return null;
-				if (isTrackSyncLockEnabled(companionTrack)) continue;
-				updatesById.set(companion.id, {
-					id: companion.id,
-					from: Math.max(0, companion.from - shift)
-				});
-				linkedUpdateIds.add(companion.id);
+		const itemsByLinkedGroup = new Map<string, TimelineItem[]>();
+		let hasAnyLinkedAnchor = false;
+		for (let i = 0; i < plan.updates.length; i++) {
+			const anchor = timelineStore.itemById.get(plan.updates[i]!.id);
+			if (anchor?.linkedGroupId) {
+				hasAnyLinkedAnchor = true;
+				break;
+			}
+		}
+		if (hasAnyLinkedAnchor) {
+			for (let i = 0; i < timelineStore.items.length; i++) {
+				const item = timelineStore.items[i]!;
+				if (!item.linkedGroupId) continue;
+				const list = itemsByLinkedGroup.get(item.linkedGroupId);
+				if (list) list.push(item);
+				else itemsByLinkedGroup.set(item.linkedGroupId, [item]);
+			}
+			for (const update of plan.updates) {
+				const anchor = timelineStore.itemById.get(update.id);
+				if (!anchor?.linkedGroupId) continue;
+				const group = itemsByLinkedGroup.get(anchor.linkedGroupId);
+				if (!group || group.length < 2) continue;
+				const shift = anchor.from - update.from;
+				for (const companion of getSynchronizedLinkedItems(group, anchor.id)) {
+					if (companion.id === anchor.id || companion.trackId === trackId) continue;
+					const companionTrack = effectiveTracksById.get(companion.trackId);
+					if (companionTrack?.locked) return null;
+					if (isTrackSyncLockEnabled(companionTrack)) continue;
+					updatesById.set(companion.id, {
+						id: companion.id,
+						from: Math.max(0, companion.from - shift)
+					});
+					linkedUpdateIds.add(companion.id);
+				}
 			}
 		}
 	}
 
 	const updates = [...updatesById.values()];
-	const nextFromById = new Map(updates.map((update) => [update.id, update.from]));
-	for (const movedId of linkedUpdateIds) {
-		const moved = timelineStore.itemById.get(movedId);
-		if (!moved) continue;
-		const movedFrom = nextFromById.get(moved.id);
-		if (movedFrom === undefined) continue;
-		for (const other of timelineStore.items) {
-			if (other.id === moved.id || other.trackId !== moved.trackId) continue;
-			const otherFrom = nextFromById.get(other.id) ?? other.from;
-			const overlapsAfter =
-				movedFrom < otherFrom + other.durationInFrames &&
-				movedFrom + moved.durationInFrames > otherFrom;
-			const overlappedBefore =
-				moved.from < other.from + other.durationInFrames &&
-				moved.from + moved.durationInFrames > other.from;
-			if (overlapsAfter && !overlappedBefore) return null;
+	if (linkedUpdateIds.size > 0) {
+		const nextFromById = new Map(updates.map((update) => [update.id, update.from]));
+		for (const movedId of linkedUpdateIds) {
+			const moved = timelineStore.itemById.get(movedId);
+			if (!moved) continue;
+			const movedFrom = nextFromById.get(moved.id);
+			if (movedFrom === undefined) continue;
+			const trackItems = timelineStore.itemsByTrackId.get(moved.trackId) ?? [];
+			for (const other of trackItems) {
+				if (other.id === moved.id) continue;
+				const otherFrom = nextFromById.get(other.id) ?? other.from;
+				const overlapsAfter =
+					movedFrom < otherFrom + other.durationInFrames &&
+					movedFrom + moved.durationInFrames > otherFrom;
+				const overlappedBefore =
+					moved.from < other.from + other.durationInFrames &&
+					moved.from + moved.durationInFrames > other.from;
+				if (overlapsAfter && !overlappedBefore) return null;
+			}
 		}
 	}
 	return { ...plan, updates };

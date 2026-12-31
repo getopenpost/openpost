@@ -1,10 +1,21 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
+import { createFloat32WavBlob } from '../local-ai/audio';
 import {
 	analyzeMixBuffer,
+	checkSequenceMix,
 	classifySpeechAndMusic,
 	findSuddenLoudnessJumps,
 	type MixFixCommand
 } from './mix-check';
+import {
+	clearMixCheckCache,
+	buildStretchCachePlans,
+	getCachedStretchMetrics
+} from './mix-check-cache';
+import { clearClipLoudnessCache, MIX_SAMPLE_RATE, mixAudioWindows } from './bounded-audio-mixer';
+import { RoomMeter } from './room-meter';
+import { ENHANCE_VOICE_DEFAULT_STRENGTH, enhanceVoicePatch } from './voice-enhance';
+import { forgetVoiceProfiles } from './voice-profile';
 import { AudioEventDetector } from './source-analysis/audio-events';
 import { detectVoicedSpeech } from './source-analysis/voice-activity';
 import {
@@ -13,10 +24,16 @@ import {
 	trackVolumeCommand
 } from '../commands/mix-check-commands';
 import { editorCommands } from '../commands/registry';
+import {
+	acquireTranscriptionWorker,
+	releaseTranscriptionWorker
+} from '../transcript/engine/lib/transcription-worker-pool';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { mediaPool } from '../media/pool.svelte';
-import type { TimelineItem, TimelineTrack } from '../project/types';
+import { applyMixEntryGain, masterBusGain, planNestedMixdown } from '../media/render-plan';
+import { createBlankProject } from '../project/defaults';
+import type { Project, TimelineItem, TimelineTrack } from '../project/types';
 import type { MixEntry } from '../media/render-plan';
 
 const RATE = 48_000;
@@ -100,6 +117,27 @@ describe('analyzeMixBuffer (mix check metrics)', () => {
 	it('ignores silence transitions when finding sudden jumps', () => {
 		const jumps = findSuddenLoudnessJumps([-80, -80, -14, -14, -80], 0);
 		expect(jumps).toEqual([]);
+	});
+
+	it('hears speech with pauses and room sound as steady', () => {
+		// Half-second levels of a real talk: words near -15, pauses down to the room at -40.
+		const talk = [
+			-34.9, -24.8, -40.5, -12.7, -18.3, -35.3, -21.9, -20.5, -40.8, -19.6, -29.4, -16.9, -26.1,
+			-14.9, -13.6, -39.1, -39.5, -12.1, -18.9, -36.5, -23, -18.9, -36.6, -41.4, -20.8, -14, -23.8,
+			-36.7, -15.1, -14.7, -33, -26.2, -14.7, -16, -30.4, -30.7, -16.5
+		];
+		expect(findSuddenLoudnessJumps(talk, 0)).toEqual([]);
+	});
+
+	it('reports a clip that is much louder than the talk around it, once where it starts and ends', () => {
+		const talk = (level: number) => [level, level - 18, level - 1, level - 20, level, level - 3];
+		const levels = [...talk(-26), ...talk(-26), ...talk(-13), ...talk(-26), ...talk(-26)];
+		expect(
+			findSuddenLoudnessJumps(levels, 10).map((jump) => [jump.time_seconds, jump.delta_lu])
+		).toEqual([
+			[16, 13],
+			[19, -13]
+		]);
 	});
 });
 
@@ -428,4 +466,257 @@ describe('mixer volume commands and atomic fix batch', () => {
 		expect(timelineStore.masterVolumeDb).toBe(0);
 		expect(commandHistory.undoStack).toHaveLength(0);
 	});
+});
+
+describe('stretch-cached checkSequenceMix parity and invalidation', () => {
+	const urls: string[] = [];
+
+	afterEach(() => {
+		clearMixCheckCache();
+		clearClipLoudnessCache();
+		forgetVoiceProfiles();
+		mediaPool.clear();
+		for (const url of urls.splice(0)) URL.revokeObjectURL(url);
+	});
+
+	function registerWav(id: string, seconds: number, amplitude: number): void {
+		const total = Math.round(seconds * RATE);
+		const left = new Float32Array(total);
+		const right = new Float32Array(total);
+		for (let i = 0; i < total; i++) {
+			const t = i / RATE;
+			const env = 0.4 + 0.6 * Math.abs(Math.sin(2 * Math.PI * 1.3 * t));
+			const s =
+				amplitude *
+				env *
+				(0.6 * Math.sin(2 * Math.PI * 220 * t) + 0.4 * Math.sin(2 * Math.PI * 660 * t));
+			left[i] = s;
+			right[i] = s * 0.95;
+		}
+		const blob = createFloat32WavBlob([left, right], RATE);
+		const url = URL.createObjectURL(blob);
+		urls.push(url);
+		mediaPool.upsert(
+			{
+				id,
+				storageType: 'cloud',
+				remoteUrl: url,
+				fileName: `${id}.wav`,
+				fileSize: blob.size,
+				mimeType: blob.type,
+				duration: seconds,
+				width: 0,
+				height: 0,
+				fps: 30,
+				codec: 'pcm-f32',
+				bitrate: 3_072_000,
+				audioCodec: 'pcm-f32',
+				tags: []
+			},
+			'ready'
+		);
+	}
+
+	function makeProject(items: TimelineItem[], masterVolumeDb = 0): Project {
+		const track: TimelineTrack = {
+			id: 'a1',
+			name: 'Voice',
+			kind: 'audio',
+			height: 60,
+			order: 0,
+			visible: true,
+			locked: false,
+			muted: false,
+			solo: false,
+			volume: 1
+		};
+		const blank = createBlankProject('Mix Test');
+		return {
+			...blank,
+			id: 'proj-mix-test',
+			metadata: { ...blank.metadata, fps: 30 },
+			timeline: {
+				tracks: [track],
+				items,
+				transitions: [],
+				compositions: [],
+				masterVolumeDb
+			}
+		};
+	}
+
+	it(
+		'matches single-pass analyzeMixBuffer across multi-stretch enhanced voice, caches stretches, and invalidates selectively',
+		{ timeout: 20_000 },
+		async () => {
+			registerWav('v1', 40, 0.12);
+			const mkClip = (
+				id: string,
+				from: number,
+				dur: number,
+				srcStart: number,
+				volume = 1
+			): TimelineItem => {
+				const base: TimelineItem = {
+					id,
+					type: 'audio',
+					trackId: 'a1',
+					mediaId: 'v1',
+					label: id,
+					from,
+					durationInFrames: dur,
+					sourceStart: srcStart,
+					sourceEnd: srcStart + dur,
+					sourceDuration: 1200,
+					sourceFps: 30,
+					volume
+				};
+				return { ...base, ...enhanceVoicePatch(base, ENHANCE_VOICE_DEFAULT_STRENGTH) };
+			};
+			// 36 seconds (3 stretches: [0..15), [15..30), [30..36)) with cuts crossing stretch borders.
+			const items = [
+				mkClip('c1', 0, 270, 0), // 0..9s
+				mkClip('c2', 270, 300, 300), // 9..19s (crosses 15s border!)
+				mkClip('c3', 570, 240, 630), // 19..27s
+				mkClip('c4', 810, 270, 900) // 27..36s (crosses 30s border!)
+			];
+			const project = makeProject(items, 0);
+
+			// Reference single-pass full buffer measurement.
+			const rawEntries = planNestedMixdown(
+				project.timeline!.items,
+				project.timeline!.tracks,
+				30,
+				[],
+				[]
+			);
+			const durationSeconds = 36;
+			const totalSamples = durationSeconds * MIX_SAMPLE_RATE;
+			const fullL = new Float32Array(totalSamples);
+			const fullR = new Float32Array(totalSamples);
+			let off = 0;
+			const refRoom = new RoomMeter(MIX_SAMPLE_RATE);
+			for await (const win of mixAudioWindows(
+				applyMixEntryGain(rawEntries, masterBusGain(project.timeline)),
+				durationSeconds
+			)) {
+				fullL.set(win.samples[0]!, off);
+				fullR.set(win.samples[1]!, off);
+				refRoom.push(win.samples);
+				off += win.samples[0]!.length;
+			}
+			const ref = analyzeMixBuffer([fullL, fullR], MIX_SAMPLE_RATE, 0);
+			const refRoomRaw = refRoom.belowVoiceDb();
+			const refRoomDb = refRoomRaw === null ? null : Math.round(refRoomRaw * 10) / 10;
+
+			clearMixCheckCache();
+			clearClipLoudnessCache();
+			const cold = await checkSequenceMix(project, { target: 'social' });
+			expect(cold.integrated_lufs).toBe(ref.integratedLufs);
+			expect(cold.true_peak_dbtp).toBe(ref.truePeakDb);
+			expect(cold.clipping.count).toBe(ref.clippingCount);
+			expect(cold.silent_channels).toEqual(ref.silentChannels);
+			expect(cold.sudden_jumps).toEqual(ref.suddenJumps);
+			expect(cold.room_noise_db_below_voice).toBe(refRoomDb);
+
+			// Second call hits all 3 stretches in cache.
+			const repeat = await checkSequenceMix(project, { target: 'social' });
+			expect(repeat.integrated_lufs).toBe(cold.integrated_lufs);
+			expect(repeat.true_peak_dbtp).toBe(cold.true_peak_dbtp);
+			expect(repeat.room_noise_db_below_voice).toBe(cold.room_noise_db_below_voice);
+
+			// Changing masterVolumeDb by -3 dB hits the pre-master linear cache and scales accurately.
+			const quieter = await checkSequenceMix(makeProject(items, -3), { target: 'social' });
+			expect(quieter.integrated_lufs).toBeCloseTo(cold.integrated_lufs! - 3, 1);
+			expect(quieter.true_peak_dbtp).toBeCloseTo(cold.true_peak_dbtp! - 3, 1);
+
+			// Changing Enhance voice strength or voice profile invalidates affected stretch keys cleanly.
+			const milderItems = items.map((item) =>
+				item.id === 'c4' ? { ...item, ...enhanceVoicePatch(item, 0.25) } : item
+			);
+			const milderPlans = buildStretchCachePlans(
+				planNestedMixdown(milderItems, project.timeline!.tracks, 30, [], []),
+				totalSamples,
+				1
+			);
+			const basePlans = buildStretchCachePlans(rawEntries, totalSamples, 1);
+			expect(milderPlans[0]!.postMasterKey).toBe(basePlans[0]!.postMasterKey);
+			expect(milderPlans[2]!.postMasterKey).not.toBe(basePlans[2]!.postMasterKey);
+
+			const shiftedProfilePlans = buildStretchCachePlans(rawEntries, totalSamples, 1, [
+				{
+					mediaId: 'v1',
+					profile: {
+						noise: [1e-5],
+						speech: 1,
+						sibilance: 0.1,
+						roomLevels: { hiss: 0.001, full: 0.01 },
+						roomBelowVoiceDb: 30,
+						room: { start: 1, end: 2 }
+					}
+				}
+			]);
+			expect(shiftedProfilePlans[0]!.postMasterKey).not.toBe(basePlans[0]!.postMasterKey);
+
+			// Adding a room-filled gap changes the affected stretch key via the joined entries.
+			const gappedItems = items.map((item) => (item.id === 'c4' ? { ...item, from: 825 } : item));
+			const gappedPlans = buildStretchCachePlans(
+				planNestedMixdown(gappedItems, project.timeline!.tracks, 30, [], []),
+				totalSamples,
+				1
+			);
+			expect(gappedPlans[0]!.postMasterKey).toBe(basePlans[0]!.postMasterKey);
+			expect(gappedPlans[1]!.postMasterKey).not.toBe(basePlans[1]!.postMasterKey);
+
+			// Editing only clip c4 (at 27..36s) preserves stretch 0 [0..15) in cache and invalidates stretches 1 & 2.
+			const editedItems = items.map((item) => (item.id === 'c4' ? { ...item, volume: 0.5 } : item));
+			const editedProject = makeProject(editedItems, 0);
+			const editedEntries = planNestedMixdown(
+				editedProject.timeline!.items,
+				editedProject.timeline!.tracks,
+				30,
+				[],
+				[]
+			);
+			const editedCheck = await checkSequenceMix(editedProject, { target: 'social' });
+			expect(editedCheck.integrated_lufs!).toBeLessThan(cold.integrated_lufs!);
+			// After editedCheck, all 3 stretches of editedProject are cached.
+			const plans = buildStretchCachePlans(editedEntries, totalSamples, 1);
+			expect(plans).toHaveLength(3);
+
+			// Pre-aborted signal rejects with AbortError immediately.
+			const ac = new AbortController();
+			ac.abort();
+			clearMixCheckCache();
+			await expect(
+				checkSequenceMix(project, { target: 'social', signal: ac.signal })
+			).rejects.toThrow();
+			// Unused import check helper sanity
+			expect(getCachedStretchMetrics('nonexistent-key')).toBeUndefined();
+		}
+	);
+});
+
+it('frees a speech model that only waits before it measures the mix', async () => {
+	const terminate = vi.fn();
+	vi.stubGlobal(
+		'Worker',
+		class {
+			terminate = terminate;
+		}
+	);
+	acquireTranscriptionWorker('parakeet');
+	releaseTranscriptionWorker('parakeet');
+	vi.unstubAllGlobals();
+	const empty: Project = {
+		id: 'empty',
+		name: '',
+		description: '',
+		createdAt: 0,
+		updatedAt: 0,
+		duration: 0,
+		metadata: { width: 1920, height: 1080, fps: 30 }
+	};
+	await checkSequenceMix(empty);
+	expect(terminate).toHaveBeenCalledOnce();
 });

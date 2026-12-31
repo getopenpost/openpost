@@ -95,9 +95,34 @@ interface TimelineAnalysis {
 	maxWarmUp: number;
 	outputWeight: number;
 	primary: readonly FrameInterval[];
+	primaryPrefixMaxEnd: readonly number[];
 	primaryEdges: ReadonlySet<number>;
 	videos: readonly PreparedClip[];
+	videosPrefixMaxEnd: readonly number[];
 	transitions: readonly FrameInterval[];
+	transitionsPrefixMaxEnd: readonly number[];
+}
+
+function upperBound<T>(arr: readonly T[], value: number, keyOf: (item: T) => number): number {
+	let lo = 0;
+	let hi = arr.length;
+	while (lo < hi) {
+		const mid = (lo + hi) >>> 1;
+		if (keyOf(arr[mid]!) < value) lo = mid + 1;
+		else hi = mid;
+	}
+	return lo;
+}
+
+function buildPrefixMaxEnd<T>(arr: readonly T[], endOf: (item: T) => number): number[] {
+	const out = new Array<number>(arr.length);
+	let maxEnd = -Infinity;
+	for (let i = 0; i < arr.length; i++) {
+		const end = endOf(arr[i]!);
+		if (end > maxEnd) maxEnd = end;
+		out[i] = maxEnd;
+	}
+	return out;
 }
 
 function sourceFpsOf(item: TimelineItem, media: MediaMetadata | undefined, fps: number): number {
@@ -202,16 +227,24 @@ function analyzeTimeline(context: SegmentPlanContext, keyFrameSeconds: number): 
 		maxWarmUp,
 		outputWeight,
 		primary,
+		primaryPrefixMaxEnd: buildPrefixMaxEnd(primary, (interval) => interval.end),
 		primaryEdges,
 		videos,
-		transitions
+		videosPrefixMaxEnd: buildPrefixMaxEnd(videos, (clip) => clip.end),
+		transitions,
+		transitionsPrefixMaxEnd: buildPrefixMaxEnd(transitions, (interval) => interval.end)
 	};
 }
 
-function inAnyInterval(intervals: readonly FrameInterval[], frame: number): boolean {
-	for (const interval of intervals) {
-		if (interval.start > frame) break;
-		if (frame < interval.end) return true;
+function inAnyInterval(
+	intervals: readonly FrameInterval[],
+	prefixMaxEnd: readonly number[],
+	frame: number
+): boolean {
+	const stop = upperBound(intervals, frame + 1, (interval) => interval.start);
+	for (let i = stop - 1; i >= 0; i--) {
+		if (prefixMaxEnd[i]! <= frame) break;
+		if (frame < intervals[i]!.end) return true;
 	}
 	return false;
 }
@@ -221,14 +254,15 @@ function isSceneCutAt(analysis: TimelineAnalysis, timelineFrame: number): boolea
 	if (timelineFrame <= 0) return false;
 	if (!analysis.primaryEdges.has(timelineFrame)) return false;
 	if (
-		inAnyInterval(analysis.transitions, timelineFrame) ||
-		inAnyInterval(analysis.transitions, timelineFrame - 1)
+		inAnyInterval(analysis.transitions, analysis.transitionsPrefixMaxEnd, timelineFrame) ||
+		inAnyInterval(analysis.transitions, analysis.transitionsPrefixMaxEnd, timelineFrame - 1)
 	) {
 		return false;
 	}
-	for (const clip of analysis.primary) {
-		if (clip.start >= timelineFrame) break;
-		if (clip.end > timelineFrame) return false;
+	const stop = upperBound(analysis.primary, timelineFrame, (interval) => interval.start);
+	for (let i = stop - 1; i >= 0; i--) {
+		if (analysis.primaryPrefixMaxEnd[i]! <= timelineFrame) break;
+		if (analysis.primary[i]!.end > timelineFrame) return false;
 	}
 	return true;
 }
@@ -270,7 +304,7 @@ function boundaryCost(
 	outputFrame: number,
 	damage?: DamageMode
 ): number {
-	const { fps, startFrame, outputWeight, videos } = analysis;
+	const { fps, startFrame, outputWeight, videos, videosPrefixMaxEnd } = analysis;
 	const warmUp = warmUpAt(analysis, outputFrame, false, damage);
 	const timelineCut = startFrame + outputFrame;
 	const renderStart = timelineCut - warmUp;
@@ -278,8 +312,10 @@ function boundaryCost(
 	// Encoder open and container packet overhead plus warm-up compose/encode work.
 	let cost = 12 * outputWeight + warmUp * 1.2 * outputWeight;
 
-	for (const clip of videos) {
-		if (clip.from >= timelineCut) break;
+	const stop = upperBound(videos, timelineCut, (clip) => clip.from);
+	for (let i = stop - 1; i >= 0; i--) {
+		if (videosPrefixMaxEnd[i]! <= renderStart) break;
+		const clip = videos[i]!;
 		if (clip.end <= renderStart) continue;
 		// Previous segment decoder look-ahead discarded when splitting mid-clip.
 		if (clip.from < timelineCut && timelineCut < clip.end) {
@@ -307,14 +343,16 @@ function estimateSegmentWork(
 	warmUpFrames: number,
 	damage?: DamageMode
 ): number {
-	const { startFrame, outputWeight, videos } = analysis;
+	const { startFrame, outputWeight, videos, videosPrefixMaxEnd } = analysis;
 	const tStart = startFrame + firstFrame - warmUpFrames;
 	const tEnd = startFrame + firstFrame + frameCount;
 	const factor =
 		damage === 'static' ? 0.05 : damage === 'partial' ? 0.3 : damage === 'repeat' ? 0.55 : 1;
 	let work = (frameCount + warmUpFrames) * outputWeight * factor;
-	for (const clip of videos) {
-		if (clip.from >= tEnd) break;
+	const stop = upperBound(videos, tEnd, (clip) => clip.from);
+	for (let i = stop - 1; i >= 0; i--) {
+		if (videosPrefixMaxEnd[i]! <= tStart) break;
+		const clip = videos[i]!;
 		if (clip.end <= tStart) continue;
 		const overlap = Math.min(tEnd, clip.end) - Math.max(tStart, clip.from);
 		if (overlap > 0) work += overlap * clip.pixelWeight * (damage === 'static' ? 0.02 : 0.7);
@@ -370,8 +408,10 @@ function collectCandidates(
 	};
 
 	// 1. Primary clip cuts inside the piece.
-	for (const clip of primary) {
-		if (clip.start >= tPieceEnd) break;
+	const primaryStop = upperBound(primary, tPieceEnd, (clip) => clip.start);
+	for (let i = primaryStop - 1; i >= 0; i--) {
+		if (analysis.primaryPrefixMaxEnd[i]! <= tPieceStart) break;
+		const clip = primary[i]!;
 		if (clip.end <= tPieceStart) continue;
 		add(clip.start - startFrame);
 		add(clip.end - startFrame);
@@ -380,8 +420,10 @@ function collectCandidates(
 	// 2. Source keyframes of visible video clips, offset by warm-up so decoding starts on the key.
 	const midWarmUp = Math.min(WARM_UP_FRAMES, maxWarmUp);
 	const minSpacingFrames = MIN_KEYFRAME_CANDIDATE_SPACING_SECONDS * fps;
-	for (const clip of videos) {
-		if (clip.from >= tPieceEnd) break;
+	const videoStop = upperBound(videos, tPieceEnd, (clip) => clip.from);
+	for (let i = videoStop - 1; i >= 0; i--) {
+		if (analysis.videosPrefixMaxEnd[i]! <= tPieceStart) break;
+		const clip = videos[i]!;
 		if (clip.end <= tPieceStart || !clip.keyframes || !clip.plainForward) continue;
 		const segStart = Math.max(tPieceStart, clip.from);
 		const segEnd = Math.min(tPieceEnd, clip.end);
@@ -569,7 +611,10 @@ export function planEncodedPieces(
 			let cur = count - 1;
 			while (cur > 0) {
 				const parent = prev[cur]!;
-				ranges.push({ firstFrame: pts[parent]!, frameCount: pts[cur]! - pts[parent]! });
+				ranges.push({
+					firstFrame: pts[parent]!,
+					frameCount: pts[cur]! - pts[parent]!
+				});
 				cur = parent;
 			}
 			ranges.reverse();

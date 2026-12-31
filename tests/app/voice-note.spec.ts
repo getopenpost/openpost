@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page, type Request } from "@playwright/test";
 import { authenticatePage, createWorkspace, expectPostText, registerUser } from "./helpers";
 
 // Chromium's own fake microphone: a beep every second, and no permission dialog.
@@ -60,6 +60,12 @@ async function fakeSpeechModel(page: Page) {
   }, SAID);
 }
 
+/** The bar shows the download before the stand-in worker starts, so wait for the worker itself. */
+async function finishDownload(page: Page) {
+  await page.waitForFunction(() => typeof window.finishDownload === "function");
+  await page.evaluate(() => window.finishDownload!());
+}
+
 async function openAs(page: Page, request: APIRequestContext, name: string) {
   const auth = await registerUser(request, `voice-${randomUUID()}@example.com`);
   await createWorkspace(request, auth.token, name);
@@ -96,12 +102,13 @@ test("says a post out loud and undoes it as one step", async ({ page, request })
 
   await page.getByRole("button", { name: "Say it", exact: true }).click();
   const voice = page.getByTestId("voice-bar");
-  await expect(voice.getByText("0:02")).toBeVisible();
+  await expect(voice).toHaveAttribute("data-phase", "listening");
+  await expect(voice.getByText(/^0:0[2-9]$/)).toBeVisible();
   await page.keyboard.press("Space");
   await expect(voice).toContainText("stays on this device");
   await voice.getByRole("button", { name: "Download", exact: true }).click();
   await expect(voice.getByRole("progressbar")).toBeVisible();
-  await page.evaluate(() => window.finishDownload?.());
+  await finishDownload(page);
 
   await expect(voice).toHaveCount(0);
   await expectPostText(editor, `Kiln notes: ${SAID}`);
@@ -131,14 +138,16 @@ test("keeps a recording through a reload and lets Escape throw one away", async 
     }).toPass({ timeout: 20_000 });
   await open("Control+Alt+v");
   const voice = note.getByTestId("voice-bar");
-  await expect(voice.getByText("0:02")).toBeVisible();
+  await expect(voice).toHaveAttribute("data-phase", "listening");
+  await expect(voice.getByText(/^0:0[2-9]$/)).toBeVisible();
   await page.reload();
 
   await expect(page.locator("h1").first()).toBeVisible();
   await open("Control+Alt+n");
   await voice.getByRole("button", { name: "Write it down", exact: true }).click();
   await voice.getByRole("button", { name: "Download", exact: true }).click();
-  await page.evaluate(() => window.finishDownload?.());
+  await expect(voice.getByRole("progressbar")).toBeVisible();
+  await finishDownload(page);
   await expect(note.getByRole("textbox")).toHaveValue(SAID);
 
   await note.getByRole("button", { name: "Say it", exact: true }).click();
@@ -166,21 +175,25 @@ test("downloads the recorder and the speech engine on the first press", async ({
   page,
   request,
 }) => {
-  await page.addInitScript(() => performance.setResourceTimingBufferSize(5000));
+  await page.clock.install();
   await openAs(page, request, "Quiet composer");
-  const scripts = () =>
-    page.evaluate(
-      () =>
-        performance.getEntriesByType("resource").filter((e) => /\.js(\?|$)/.test(e.name)).length,
-    );
+  const scripts: Request[] = [];
+  page.on("request", (script) => {
+    if (script.resourceType() === "script") scripts.push(script);
+  });
   await page.goto("/");
   const say = page.getByRole("button", { name: "Say it", exact: true });
   await expect(say).toBeVisible();
-  await page.waitForLoadState("networkidle");
-  const before = await scripts();
+  // The app fetches its dialogs in quiet moments. The voice files wait for the press all the same.
+  await page.clock.runFor(20_000);
   await say.hover();
-  expect(await scripts()).toBe(before);
+  const before = scripts.length;
   await say.click();
   await expect(page.getByTestId("voice-bar")).toBeVisible();
-  expect(await scripts()).toBeGreaterThan(before);
+  // Each file is asked for once, so what the press asked for was not here before it.
+  const pressed = await Promise.all(
+    scripts.slice(before).map(async (script) => (await script.response())!.text()),
+  );
+  for (const part of ["MediaRecorder", "whisper.worker"])
+    expect(pressed.filter((code) => code.includes(part)).length, part).toBeGreaterThan(0);
 });

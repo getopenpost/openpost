@@ -7,6 +7,12 @@ import type {
 	AudioEqSettings,
 	ResolvedAudioEqSettings
 } from './types';
+import {
+	AUDIO_KERNEL_BLOCK_FRAMES,
+	AUDIO_KERNEL_LAYOUT,
+	getAudioKernel,
+	type AudioKernelRuntime
+} from './audio-kernel/kernel';
 
 export interface AudioEqFieldSource {
 	audioEqEnabled?: boolean;
@@ -1364,7 +1370,7 @@ class StreamingBiquad {
 	private y1 = 0;
 	private y2 = 0;
 
-	constructor(private readonly coefficients: BiquadCoefficients) {}
+	constructor(readonly coefficients: BiquadCoefficients) {}
 
 	process(samples: Float32Array): Float32Array {
 		const output = new Float32Array(samples.length);
@@ -1391,7 +1397,7 @@ class StreamingOnePole {
 	private x1 = 0;
 	private y1 = 0;
 
-	constructor(private readonly coefficients: OnePoleCoefficients) {}
+	constructor(readonly coefficients: OnePoleCoefficients) {}
 
 	process(samples: Float32Array): Float32Array {
 		const output = new Float32Array(samples.length);
@@ -1408,7 +1414,7 @@ class StreamingOnePole {
 }
 
 class StreamingLinearGain {
-	constructor(private readonly gain: number) {}
+	constructor(readonly gain: number) {}
 
 	process(samples: Float32Array): Float32Array {
 		const output = new Float32Array(samples.length);
@@ -1539,9 +1545,44 @@ function appendStreamingStage(
 	}
 }
 
+const WASM_EQ_MAX_STAGES = 64;
+const WASM_EQ_MONO_STRIDE = 10;
+const WASM_EQ_STEREO_STRIDE = 14;
+
+function packEqStages(filters: readonly StreamingEqFilter[], stride: number): Float64Array {
+	const packed = new Float64Array(filters.length * stride);
+	for (let s = 0; s < filters.length; s++) {
+		const base = s * stride;
+		const filter = filters[s]!;
+		if (filter instanceof StreamingBiquad) {
+			const c = filter.coefficients;
+			packed[base] = 0;
+			packed[base + 1] = c.b0;
+			packed[base + 2] = c.b1;
+			packed[base + 3] = c.b2;
+			packed[base + 4] = c.a1;
+			packed[base + 5] = c.a2;
+		} else if (filter instanceof StreamingOnePole) {
+			const c = filter.coefficients;
+			packed[base] = 1;
+			packed[base + 1] = c.b0;
+			packed[base + 2] = c.b1;
+			packed[base + 4] = c.a1;
+		} else {
+			packed[base] = 2;
+			packed[base + 1] = filter.gain;
+		}
+	}
+	return packed;
+}
+
 /** Stateful EQ chain for chunked preview/export work. Filter history survives chunk boundaries. */
 export class StreamingAudioEq {
 	private readonly filtersByChannel: StreamingEqFilter[][];
+	private readonly wasm: AudioKernelRuntime | null;
+	private readonly stageCount: number;
+	private readonly wasmStereoStages: Float64Array | null;
+	private readonly wasmMonoStages: Float64Array[] | null;
 
 	constructor(
 		channelCount: number,
@@ -1555,10 +1596,79 @@ export class StreamingAudioEq {
 			}
 			return filters;
 		});
+		const first = this.filtersByChannel[0] ?? [];
+		this.stageCount = first.length;
+		const rt =
+			this.stageCount > 0 && this.stageCount <= WASM_EQ_MAX_STAGES ? getAudioKernel() : null;
+		this.wasm = rt;
+		if (rt && channelCount === 2) {
+			this.wasmStereoStages = packEqStages(first, WASM_EQ_STEREO_STRIDE);
+			this.wasmMonoStages = null;
+		} else if (rt) {
+			this.wasmStereoStages = null;
+			this.wasmMonoStages = Array.from({ length: channelCount }, () =>
+				packEqStages(first, WASM_EQ_MONO_STRIDE)
+			);
+		} else {
+			this.wasmStereoStages = null;
+			this.wasmMonoStages = null;
+		}
 	}
 
 	// fallow-ignore-next-line unused-class-member -- bounded-audio-mixer.ts calls it through a non-null assertion.
 	process(channels: Float32Array[]): Float32Array[] {
+		if (this.stageCount === 0) return channels;
+		if (this.wasm) {
+			const { exports: k, f32, f64 } = this.wasm;
+			const stagesPtr = AUDIO_KERNEL_LAYOUT.SCRATCH_WORK;
+			const stagesIdx = stagesPtr >> 3;
+			const inLIdx = AUDIO_KERNEL_LAYOUT.SCRATCH_IN_L >> 2;
+			const inRIdx = AUDIO_KERNEL_LAYOUT.SCRATCH_IN_R >> 2;
+			if (this.wasmStereoStages && channels.length === 2) {
+				const left = channels[0]!;
+				const right = channels[1]!;
+				const frames = left.length;
+				if (frames === 0) return [new Float32Array(0), new Float32Array(0)];
+				const outL = new Float32Array(frames);
+				const outR = new Float32Array(frames);
+				f64.set(this.wasmStereoStages, stagesIdx);
+				for (let offset = 0; offset < frames; offset += AUDIO_KERNEL_BLOCK_FRAMES) {
+					const count = Math.min(AUDIO_KERNEL_BLOCK_FRAMES, frames - offset);
+					f32.set(left.subarray(offset, offset + count), inLIdx);
+					f32.set(right.subarray(offset, offset + count), inRIdx);
+					k.eqProcessStereo(
+						AUDIO_KERNEL_LAYOUT.SCRATCH_IN_L,
+						AUDIO_KERNEL_LAYOUT.SCRATCH_IN_R,
+						count,
+						stagesPtr,
+						this.stageCount
+					);
+					outL.set(f32.subarray(inLIdx, inLIdx + count), offset);
+					outR.set(f32.subarray(inRIdx, inRIdx + count), offset);
+				}
+				this.wasmStereoStages.set(
+					f64.subarray(stagesIdx, stagesIdx + this.wasmStereoStages.length)
+				);
+				return [outL, outR];
+			}
+			if (this.wasmMonoStages) {
+				return channels.map((channel, index) => {
+					const stageBuf = this.wasmMonoStages![index];
+					if (!stageBuf || channel.length === 0) return channel.slice();
+					const frames = channel.length;
+					const out = new Float32Array(frames);
+					f64.set(stageBuf, stagesIdx);
+					for (let offset = 0; offset < frames; offset += AUDIO_KERNEL_BLOCK_FRAMES) {
+						const count = Math.min(AUDIO_KERNEL_BLOCK_FRAMES, frames - offset);
+						f32.set(channel.subarray(offset, offset + count), inLIdx);
+						k.eqProcessChannel(AUDIO_KERNEL_LAYOUT.SCRATCH_IN_L, count, stagesPtr, this.stageCount);
+						out.set(f32.subarray(inLIdx, inLIdx + count), offset);
+					}
+					stageBuf.set(f64.subarray(stagesIdx, stagesIdx + stageBuf.length));
+					return out;
+				});
+			}
+		}
 		return channels.map((channel, index) => {
 			let output = channel;
 			for (const filter of this.filtersByChannel[index] ?? []) output = filter.process(output);

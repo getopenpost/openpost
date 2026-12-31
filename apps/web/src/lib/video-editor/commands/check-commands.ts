@@ -21,15 +21,20 @@ import {
 	type TimelineCheckMeasurements
 } from '../timeline/check-measurements-state';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { loadRecordingLevels, recordingLevels } from '../transcript/recording-levels.svelte';
 import {
 	loadTimelineTranscripts,
 	transcriptWordsByMedia
 } from '../transcript/timeline-transcript.svelte';
 import { createCanvasTextMeasurer, type TextMeasurer } from '../typography/text-measurer';
+import { isQuietAt } from '../transcript/sound-levels';
 import { defineEditorCommand } from './types';
 
 /** Measures sound and black edges only when the sequence holds clips to measure. */
-export async function loadTimelineCheckMeasurements(): Promise<TimelineCheckMeasurements> {
+export async function loadTimelineCheckMeasurements(options?: {
+	includeBlackEdges?: boolean;
+	edgeReadMs?: number;
+}): Promise<TimelineCheckMeasurements> {
 	const hasCheckableMedia = timelineStore.items.some(
 		(item) =>
 			(item.type === 'video' || item.type === 'audio') &&
@@ -44,7 +49,7 @@ export async function loadTimelineCheckMeasurements(): Promise<TimelineCheckMeas
 		};
 	}
 	const mod = await import('../timeline/check-measurements');
-	return mod.loadTimelineCheckMeasurements();
+	return mod.loadTimelineCheckMeasurements(options);
 }
 
 const checkIdSchema = z.enum(TIMELINE_CHECK_IDS);
@@ -61,6 +66,11 @@ const limitsSchema = z.strictObject({
 	mid_word_margin_seconds: z.number().min(0).max(0.5).optional()
 });
 
+/** One longer look costs an agent less than asking again for every second of reading. */
+const EDGE_READ_MS = 10_000;
+const DEFAULT_CHECK_LIMIT = 7;
+const MAX_CHECK_LIMIT = 100;
+
 const checkArgs = z.strictObject({
 	checks: z
 		.array(checkIdSchema)
@@ -72,7 +82,20 @@ const checkArgs = z.strictObject({
 		.optional()
 		.describe(
 			'Override thresholds such as min_clip_frames, max_cps, min_silence_seconds, max_volume_jump_db or max_scale_percent'
-		)
+		),
+	offset: z
+		.number()
+		.int()
+		.nonnegative()
+		.optional()
+		.describe('Starting finding index for paging; default 0'),
+	limit: z
+		.number()
+		.int()
+		.min(1)
+		.max(MAX_CHECK_LIMIT)
+		.optional()
+		.describe('Findings per page (1 to 100, default 7); check counts_by_check for totals')
 });
 
 let cachedCanvasMeasurer: TextMeasurer | null | undefined;
@@ -128,6 +151,10 @@ export function runLiveTimelineCheck(options?: {
 		mediaEntries,
 		offlineMediaIds,
 		transcriptWordsByMedia: words,
+		isQuietAt: (mediaId, seconds) => {
+			const levels = recordingLevels(mediaId);
+			return levels && isQuietAt(levels, seconds);
+		},
 		sourceSilencesByMedia: measurements.sourceSilencesByMedia,
 		sourceLoudnessByMedia: measurements.sourceLoudnessByMedia,
 		clipBlackEdgesByItem: measurements.clipBlackEdgesByItem,
@@ -143,22 +170,45 @@ export const checkTimelineCommand = defineEditorCommand({
 	label: m.video_editor_check_video,
 	scope: 'timeline',
 	description:
-		'Read-only audit of the active sequence for gaps, short clips, text overlap or legibility, safe areas, mid-word cuts, speech overlap, silences, volume jumps, caption drift, past-source or missing media, upscaling and black edges. Returns findings with frame, item_ids and safe fix commands.',
+		'Read-only audit of the active sequence for gaps, short clips, text overlap/safe area/readability, mid-word cuts, speech overlap, silences, volume jumps, caption drift, source/missing/upscaled media and black edges. Returns counts_by_check and paged findings (offset/limit) with fixes.',
 	keywords: ['audit', 'lint', 'verify', 'inspect', 'errors', 'quality', 'problems'],
 	args: checkArgs,
-	prepare: async () => {
-		await Promise.all([loadTimelineTranscripts(), loadTimelineCheckMeasurements()]);
+	prepare: async (args) => {
+		const includeBlackEdges = !args.checks || args.checks.includes('black_frames');
+		await Promise.all([
+			loadTimelineTranscripts(),
+			loadTimelineCheckMeasurements({ includeBlackEdges, edgeReadMs: EDGE_READ_MS })
+		]);
+		if (!args.checks || args.checks.includes('mid_word_cut'))
+			await loadRecordingLevels(
+				transcriptWordsByMedia(timelineStore.items, timelineStore.fps).keys()
+			);
 	},
 	run: (_ctx, args) => {
 		const report = runLiveTimelineCheck({
 			checks: args.checks,
 			limits: args.limits
 		});
+		const offset = args.offset ?? 0;
+		const limit = args.limit ?? DEFAULT_CHECK_LIMIT;
+		const countsByCheck: Partial<Record<TimelineCheckId, number>> = {};
+		for (let i = 0; i < report.findings.length; i++) {
+			const check = report.findings[i]!.check;
+			countsByCheck[check] = (countsByCheck[check] ?? 0) + 1;
+		}
+		const page = report.findings
+			.slice(offset, offset + limit)
+			.map(({ details: _details, ...rest }) => rest);
+		const hasMore = offset + limit < report.findings.length;
 		return {
 			ok: true as const,
 			changed: false,
 			count: report.count,
-			findings: report.findings.map(({ details: _details, ...rest }) => rest),
+			...(report.count > 0 && { counts_by_check: countsByCheck }),
+			offset,
+			has_more: hasMore,
+			...(hasMore && { next_offset: offset + limit }),
+			findings: page,
 			...(report.skipped.length > 0 && {
 				skipped: report.skipped.map(({ check, reason }) => ({ check, reason }))
 			})

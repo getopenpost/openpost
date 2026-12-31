@@ -429,7 +429,11 @@ function snapOption(
 	if (to === undefined) return undefined;
 	const deltaSeconds = to - from;
 	if (Math.sign(deltaSeconds) !== direction || Math.abs(deltaSeconds) < 1e-6) return undefined;
-	return { sourceSeconds: to, deltaSeconds, deltaFrames: Math.round(deltaSeconds * fps) };
+	return {
+		sourceSeconds: to,
+		deltaSeconds,
+		deltaFrames: Math.round(deltaSeconds * fps)
+	};
 }
 
 /** Timeline-shape facts shared by the video and audio-only rules. */
@@ -450,6 +454,13 @@ interface AudioSourceItem {
 
 /** Audio-bearing items the mixer would play in the range, before master gain. */
 function audioSources(facts: RangeFacts, allItems: readonly TimelineItem[]): AudioSourceItem[] {
+	const audioByLinkedGroup = new Map<string, TimelineItem[]>();
+	for (const candidate of allItems) {
+		if (candidate.type !== 'audio' || !candidate.linkedGroupId) continue;
+		const list = audioByLinkedGroup.get(candidate.linkedGroupId);
+		if (list) list.push(candidate);
+		else audioByLinkedGroup.set(candidate.linkedGroupId, [candidate]);
+	}
 	const sources: AudioSourceItem[] = [];
 	for (const item of facts.items) {
 		if (item.timer && !item.audioDetached) {
@@ -459,25 +470,27 @@ function audioSources(facts: RangeFacts, allItems: readonly TimelineItem[]): Aud
 		}
 		if ((item.type !== 'audio' && item.type !== 'video') || !item.mediaId) continue;
 		if (item.type === 'video' && item.audioDetached) continue;
-		if (item.type === 'video' && hasCompanion(item, allItems)) continue;
+		if (item.type === 'video' && hasCompanion(item, audioByLinkedGroup)) continue;
 		if (!mediaHasAudio(facts.mediaById.get(item.mediaId))) continue;
 		const track = facts.tracks.byId.get(item.trackId);
 		if (!isAudibleTrack(track, facts.tracks)) continue;
-		sources.push({ item, track: track!, gain: (item.volume ?? 1) * (track!.volume ?? 1) });
+		sources.push({
+			item,
+			track: track!,
+			gain: (item.volume ?? 1) * (track!.volume ?? 1)
+		});
 	}
 	return sources;
 }
 
-function hasCompanion(video: TimelineItem, items: readonly TimelineItem[]): boolean {
-	return Boolean(
-		video.linkedGroupId &&
-		items.some(
-			(candidate) =>
-				candidate.type === 'audio' &&
-				candidate.linkedGroupId === video.linkedGroupId &&
-				sameSourceWindow(candidate, video)
-		)
-	);
+function hasCompanion(
+	video: TimelineItem,
+	audioByLinkedGroup: ReadonlyMap<string, readonly TimelineItem[]>
+): boolean {
+	if (!video.linkedGroupId) return false;
+	const candidates = audioByLinkedGroup.get(video.linkedGroupId);
+	if (!candidates) return false;
+	return candidates.some((candidate) => sameSourceWindow(candidate, video));
 }
 
 function masterAudioChanged(project: Project, tracks: TrackContext): boolean {
@@ -742,7 +755,11 @@ function videoStreamRules(
 	parts.forEach((part, index) => {
 		const video = videos[index];
 		if (!video) {
-			blockers.push({ code: 'source-unread', itemIds: part.itemIds, frame: part.clipStartFrame });
+			blockers.push({
+				code: 'source-unread',
+				itemIds: part.itemIds,
+				frame: part.clipStartFrame
+			});
 			return;
 		}
 		const detail = first ? compareVideo(first, video) : null;
@@ -782,11 +799,17 @@ function audioStreamRules(
 	if (!first) return false;
 	const silent = parts.filter((_, index) => streams[index] === null);
 	if (silent.length > 0) {
-		audioBlockers.push({ code: 'muted-clip', itemIds: silent.flatMap((part) => part.itemIds) });
+		audioBlockers.push({
+			code: 'muted-clip',
+			itemIds: silent.flatMap((part) => part.itemIds)
+		});
 	}
 	const mismatch = streams.findIndex((stream) => stream !== null && !audioMatches(first, stream));
 	if (mismatch >= 0) {
-		audioBlockers.push({ code: 'audio-mismatch', itemIds: parts[mismatch]!.itemIds });
+		audioBlockers.push({
+			code: 'audio-mismatch',
+			itemIds: parts[mismatch]!.itemIds
+		});
 	}
 	if (!containerSupportsAudioCodec(format, first.codec)) {
 		audioBlockers.push({ code: 'audio-container', itemIds: [] });
@@ -942,7 +965,11 @@ function videoDrafts(
 	const clips = videos
 		.filter((item) => item.trackId === mainTrack)
 		.sort((left, right) => left.from - right.from);
-	const transitions = project.timeline?.transitions ?? [];
+	const transitionItemIds = new Set<string>();
+	for (const entry of project.timeline?.transitions ?? []) {
+		transitionItemIds.add(entry.fromItemId);
+		transitionItemIds.add(entry.toItemId);
+	}
 	const drafts: SourcePartDraft[] = [];
 	let cursor = startFrame;
 	for (const clip of clips) {
@@ -950,16 +977,33 @@ function videoDrafts(
 		cursor = Math.max(cursor, clip.from + clip.durationInFrames);
 		const media = clip.mediaId ? mediaById.get(clip.mediaId) : undefined;
 		if (!media || !clip.mediaId) {
-			blockers.push({ code: 'missing-media', itemIds: [clip.id], frame: clip.from });
+			blockers.push({
+				code: 'missing-media',
+				itemIds: [clip.id],
+				frame: clip.from
+			});
 			continue;
 		}
 		const frame = Math.max(startFrame, clip.from);
-		const showClip: InstantFix = { kind: 'show-on-timeline', itemIds: [clip.id] };
+		const showClip: InstantFix = {
+			kind: 'show-on-timeline',
+			itemIds: [clip.id]
+		};
 		if (!unmodifiedVideo(clip, media)) {
-			blockers.push({ code: 'edited-video', itemIds: [clip.id], frame, fix: showClip });
+			blockers.push({
+				code: 'edited-video',
+				itemIds: [clip.id],
+				frame,
+				fix: showClip
+			});
 		}
-		if (transitions.some((entry) => entry.fromItemId === clip.id || entry.toItemId === clip.id)) {
-			blockers.push({ code: 'transition', itemIds: [clip.id], frame, fix: showClip });
+		if (transitionItemIds.has(clip.id)) {
+			blockers.push({
+				code: 'transition',
+				itemIds: [clip.id],
+				frame,
+				fix: showClip
+			});
 		}
 		const window = sourceWindow(clip, media, fps, startFrame, endFrame);
 		drafts.push({
@@ -1021,7 +1065,11 @@ function planVideo(
 	audioReasons.push(...sourcePlan.audioBlockers);
 	let audioPlan: InstantAudioPlan = { mode: 'none', reasons: [] };
 	if (audioReasons.length > 0) {
-		audioPlan = { mode: 'encode', codec: defaultAudioCodecFor(format), reasons: audioReasons };
+		audioPlan = {
+			mode: 'encode',
+			codec: defaultAudioCodecFor(format),
+			reasons: audioReasons
+		};
 	} else if (heard.length > 0 && sourcePlan.parts[0]) {
 		audioPlan = {
 			mode: 'copy',
@@ -1088,7 +1136,11 @@ function outputGates(
 		blockers.push({
 			code: 'canvas-size',
 			itemIds,
-			fix: { kind: 'set-canvas-size', width: media.width, height: media.height }
+			fix: {
+				kind: 'set-canvas-size',
+				width: media.width,
+				height: media.height
+			}
 		});
 	} else if (
 		(settings.width ?? canvas.width) !== canvas.width ||
@@ -1097,7 +1149,11 @@ function outputGates(
 		blockers.push({
 			code: 'output-size',
 			itemIds: [],
-			fix: { kind: 'use-source-size', width: canvas.width, height: canvas.height }
+			fix: {
+				kind: 'use-source-size',
+				width: canvas.width,
+				height: canvas.height
+			}
 		});
 	}
 	const requested = settings.codec ?? defaultVideoCodecFor(format);
@@ -1142,12 +1198,24 @@ function timelineAudioReasons(
 	const reasons: InstantBlocker[] = [];
 	const clipById = new Map(allItems.map((item) => [item.id, item]));
 	const clips = drafts.flatMap((draft) => draft.itemIds).map((id) => clipById.get(id)!);
+	const draftClipById = new Map(clips.map((clip) => [clip.id, clip]));
+	const clipsByWindowKey = new Map<string, TimelineItem[]>();
+	const windowKey = (item: TimelineItem): string =>
+		`${item.mediaId ?? ''}|${item.from}|${item.durationInFrames}|${item.sourceStart ?? 0}|${item.sourceEnd ?? ''}|${item.sourceFps ?? 0}`;
+	for (const clip of clips) {
+		const key = windowKey(clip);
+		const list = clipsByWindowKey.get(key);
+		if (list) list.push(clip);
+		else clipsByWindowKey.set(key, [clip]);
+	}
 	const ownedClips = new Set<string>();
 	for (const source of heard) {
 		const owner =
 			source.item.type === 'video'
-				? clips.find((clip) => clip.id === source.item.id)
-				: clips.find((clip) => sameSourceWindow(clip, source.item));
+				? draftClipById.get(source.item.id)
+				: clipsByWindowKey
+						.get(windowKey(source.item))
+						?.find((clip) => sameSourceWindow(clip, source.item));
 		const frame = Math.max(facts.startFrame, source.item.from);
 		if (!owner || ownedClips.has(owner.id)) {
 			reasons.push({ code: 'other-audio', itemIds: [source.item.id], frame });
@@ -1167,7 +1235,11 @@ function timelineAudioReasons(
 	}
 	const silent = clips.filter((clip) => !ownedClips.has(clip.id)).map((clip) => clip.id);
 	if (ownedClips.size > 0 && silent.length > 0) {
-		reasons.push({ code: 'muted-clip', itemIds: silent, frame: clipById.get(silent[0]!)?.from });
+		reasons.push({
+			code: 'muted-clip',
+			itemIds: silent,
+			frame: clipById.get(silent[0]!)?.from
+		});
 	}
 	if (masterAudioChanged(project, facts.tracks))
 		reasons.push({ code: 'master-audio', itemIds: [] });
@@ -1193,7 +1265,10 @@ function planAudioOnly(
 	const lane = heard[0]!.track.id;
 	const extra = heard.filter((source) => source.track.id !== lane);
 	if (extra.length > 0) {
-		blockers.push({ code: 'other-audio', itemIds: extra.map((source) => source.item.id) });
+		blockers.push({
+			code: 'other-audio',
+			itemIds: extra.map((source) => source.item.id)
+		});
 	}
 	if (masterAudioChanged(project, facts.tracks))
 		blockers.push({ code: 'master-audio', itemIds: [] });
@@ -1205,11 +1280,19 @@ function planAudioOnly(
 		cursor = Math.max(cursor, item.from + item.durationInFrames);
 		const media = item.mediaId ? mediaById.get(item.mediaId) : undefined;
 		if (!item.mediaId || !media) {
-			blockers.push({ code: 'missing-media', itemIds: [item.id], frame: item.from });
+			blockers.push({
+				code: 'missing-media',
+				itemIds: [item.id],
+				frame: item.from
+			});
 			continue;
 		}
 		if (!sources.get(item.mediaId)?.audio) {
-			blockers.push({ code: 'source-unread', itemIds: [item.id], frame: item.from });
+			blockers.push({
+				code: 'source-unread',
+				itemIds: [item.id],
+				frame: item.from
+			});
 			continue;
 		}
 		if (source.gain === 0 || !unmodifiedAudio(item, source.track)) {
@@ -1231,7 +1314,12 @@ function planAudioOnly(
 		});
 	}
 	if (cursor < endFrame) blockers.push(gap(cursor, endFrame));
-	const sourcePlan = planSourceParts(drafts, sources, { format, fps, video: false, audio: 'copy' });
+	const sourcePlan = planSourceParts(drafts, sources, {
+		format,
+		fps,
+		video: false,
+		audio: 'copy'
+	});
 	// A matching codec always fits its own container; a different one is the single reason.
 	blockers.push(
 		...sourcePlan.blockers,

@@ -2,6 +2,7 @@ import type { SubComposition, TimelineItem } from '../project/types';
 import { cloneSubCompositionDocument } from '../project/project-clone';
 import { execute } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { mapAnimationFrames } from '../timeline/local-animation';
 import { trackRangeIsOpen } from '../timeline/track-occupancy';
 import { effectiveMediaTracks } from '../timeline/utils/track-groups';
 import { snapshotTimelineState } from '../timeline/utils/state-snapshot.svelte';
@@ -163,32 +164,7 @@ export function resizeReusableBlock(itemId: string, seconds: number): boolean {
 				...item,
 				from,
 				durationInFrames: mapFrame(item.from + item.durationInFrames) - from,
-				keyframes:
-					item.keyframes &&
-					Object.fromEntries(
-						Object.entries(item.keyframes).map(([key, track]) => [
-							key,
-							track && { ...track, frames: track.frames.map(mapLocal) }
-						])
-					),
-				vectorKeyframes:
-					item.vectorKeyframes &&
-					Object.fromEntries(
-						Object.entries(item.vectorKeyframes).map(([key, keys]) => [
-							key,
-							keys!.map((key) => ({ ...key, frame: mapLocal(key.frame) }))
-						])
-					),
-				motionLayers: item.motionLayers?.map((layer) => ({
-					...layer,
-					tracks: layer.tracks.map((track) => ({
-						...track,
-						keyframes: track.keyframes.map((key) => ({
-							...key,
-							frame: mapLocal(key.frame)
-						}))
-					}))
-				}))
+				...mapAnimationFrames(item, mapLocal)
 			};
 		});
 		copy.durationInFrames = duration;

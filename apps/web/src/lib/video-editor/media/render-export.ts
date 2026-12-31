@@ -129,12 +129,13 @@ import { blockSource } from './block-source';
 import { prepareDamageJob, type DamageJob } from './damage-job';
 import type { DamageSegmentEncoder, FrameStepKey } from './damage-segment';
 import { ENCODER_INPUT, joinedDecoderConfig, prepareSplices } from './splice-job';
-import type { SegmentSplicer } from './splice-segment';
+import type { SegmentSplicer, SpliceSourceReader } from './splice-segment';
 import type { SpliceStretch } from '../export/splice-plan';
 import { deepEqualValues, sameResolvedItem, type DamageMode } from '../export/static-plan';
 import {
 	KEY_FRAME_SECONDS,
 	SPLICE_FAILED,
+	SPLICE_FALLBACK_TO_ENCODER,
 	type EncodedVideoSegment,
 	type VideoSegment,
 	type VideoSegmentEncoder,
@@ -355,7 +356,15 @@ export class TimelineFrameRenderer {
 	private readonly videoTracks = new Map<string, Promise<InputVideoTrack | null>>();
 	private readonly decoders = new Map<string, ResilientVideoFrameDecoder>();
 	private readonly activeDecoders = new Set<string>();
-	private decoding!: Map<string, { key: string; end: number }>;
+	private decoding!: Map<
+		string,
+		{
+			key: string;
+			end: number;
+			clips?: readonly TimelineItem[];
+			maxSequentialGapSeconds?: number;
+		}
+	>;
 	private readonly imageCache = new Map<string, Promise<ImageBitmap>>();
 	private readonly inputs: Input[] = [];
 	private stackCompositor: CanvasStackCompositor | null = null;
@@ -509,7 +518,8 @@ export class TimelineFrameRenderer {
 	private async getDecoder(item: TimelineItem): Promise<ResilientVideoFrameDecoder | null> {
 		const mediaId = item.mediaId;
 		if (!mediaId) return null;
-		const { key } = this.decoding.get(item.id)!;
+		const plan = this.decoding.get(item.id)!;
+		const { key } = plan;
 		this.activeDecoders.add(key);
 		const videoTrack = await this.trackOf(mediaId, item.videoStreamIndex);
 		if (!videoTrack) return null;
@@ -526,7 +536,8 @@ export class TimelineFrameRenderer {
 				hardwareAcceleration: this.decoderHardwareAcceleration,
 				directGpuFrame: this.directGpuFrame,
 				sourceColorSpace,
-				sourceCodec: videoTrack.codec ?? mediaPool.get(mediaId)?.codec ?? null
+				sourceCodec: videoTrack.codec ?? mediaPool.get(mediaId)?.codec ?? null,
+				maxSequentialGapSeconds: plan.maxSequentialGapSeconds
 			}
 		);
 		this.decoders.set(key, decoder);
@@ -536,9 +547,19 @@ export class TimelineFrameRenderer {
 	/**
 	 * Which decoder each clip uses, and until which frame it goes on without a pause. Clips can
 	 * show different times of a source at once. Those that show the same times, like the parts of
-	 * a clip that was split or a blurred copy behind it, share one.
+	 * a clip that was split or a blurred copy behind it, share one. Non-overlapping abutting
+	 * jump cuts that advance monotonically within a small forward gap also reuse one decoder so
+	 * rendered cuts avoid re-decoding from the preceding keyframe at every splice point.
 	 */
-	private planDecoding(): Map<string, { key: string; end: number }> {
+	private planDecoding(): Map<
+		string,
+		{
+			key: string;
+			end: number;
+			clips?: readonly TimelineItem[];
+			maxSequentialGapSeconds?: number;
+		}
+	> {
 		const sharing = new Map<string, TimelineItem[]>();
 		for (const item of this.orderedItems) {
 			if (item.type !== 'video') continue;
@@ -548,16 +569,101 @@ export class TimelineFrameRenderer {
 			else sharing.set(key, [item]);
 		}
 		const ends = new Map<string, number>();
-		for (const { transition, window } of this.transitions)
+		const inTransition = new Set<string>();
+		for (const { transition, window } of this.transitions) {
 			ends.set(transition.fromItemId, window.endFrame);
-		const planned = new Map<string, { key: string; end: number }>();
+			inTransition.add(transition.fromItemId);
+			inTransition.add(transition.toItemId);
+		}
+		const planned = new Map<string, DecoderRun>();
 		for (const [key, items] of sharing) {
-			let run = { key, end: -Infinity };
+			let run: DecoderRun = { key, end: -Infinity };
 			for (const item of items.sort((left, right) => left.from - right.from)) {
 				if (item.from > run.end) run = { key, end: -Infinity };
 				const end = Math.max(item.from + item.durationInFrames, ends.get(item.id) ?? 0);
 				run.end = Math.max(run.end, end);
 				planned.set(item.id, run);
+			}
+		}
+
+		// Chain abutting forward jump cuts on the same source stream when stepping forward
+		// through the already-open decoder is cheaper than seeking back to an earlier IDR.
+		const byStream = new Map<string, TimelineItem[]>();
+		for (const item of this.orderedItems) {
+			if (
+				item.type !== 'video' ||
+				!item.mediaId ||
+				item.isReversed ||
+				hasVariableSpeed(item) ||
+				(item.speed ?? 1) <= 0 ||
+				inTransition.has(item.id)
+			) {
+				continue;
+			}
+			const streamKey = JSON.stringify([
+				item.mediaId,
+				item.videoStreamIndex,
+				item.demo?.role === 'screen'
+			]);
+			const list = byStream.get(streamKey);
+			if (list) list.push(item);
+			else byStream.set(streamKey, [item]);
+		}
+		for (const clips of byStream.values()) {
+			if (clips.length < 2) continue;
+			clips.sort((a, b) => a.from - b.from);
+			const gop = mediaPool.get(clips[0]!.mediaId!)?.gopInterval;
+			const maxJumpGap =
+				gop && Number.isFinite(gop) && gop > 0 ? Math.min(3.5, Math.max(1, gop * 0.45)) : 1;
+			const overlapsOther = new Set<string>();
+			let maxEnd = -Infinity;
+			let maxEndItem: TimelineItem | null = null;
+			for (const clip of clips) {
+				const clipEnd = clip.from + clip.durationInFrames;
+				if (clip.from < maxEnd && maxEndItem) {
+					overlapsOther.add(clip.id);
+					overlapsOther.add(maxEndItem.id);
+				}
+				if (clipEnd > maxEnd) {
+					maxEnd = clipEnd;
+					maxEndItem = clip;
+				}
+			}
+			let chain: {
+				key: string;
+				end: number;
+				clips: TimelineItem[];
+				maxSequentialGapSeconds: number;
+			} | null = null;
+			let prevEndSrc = -Infinity;
+			for (const clip of clips) {
+				const clipEnd = clip.from + clip.durationInFrames;
+				if (overlapsOther.has(clip.id)) {
+					chain = null;
+					continue;
+				}
+				const existing = planned.get(clip.id)!;
+				const startSrc = frameToSourceSeconds(clip, clip.from, this.fps);
+				const endSrc = frameToSourceSeconds(clip, Math.max(clip.from, clipEnd - 1), this.fps);
+				if (
+					chain &&
+					clip.from === chain.end &&
+					startSrc >= prevEndSrc - SAME_TIME &&
+					startSrc - prevEndSrc <= maxJumpGap
+				) {
+					chain.end = clipEnd;
+					chain.clips.push(clip);
+					planned.set(clip.id, chain);
+				} else {
+					chain = {
+						key: existing.key,
+						end: clipEnd,
+						clips: [clip],
+						maxSequentialGapSeconds: maxJumpGap
+					};
+					planned.set(clip.id, chain);
+				}
+				prevEndSrc = endSrc;
 			}
 		}
 		return planned;
@@ -657,10 +763,39 @@ export class TimelineFrameRenderer {
 	}
 
 	private *sourceTimestampsAfter(item: TimelineItem, frame: number): Generator<number> {
-		const { end } = this.decoding.get(item.id)!;
+		const plan = this.decoding.get(item.id)!;
+		if (plan.clips && plan.clips.length > 1) {
+			let startIdx = 0;
+			let lo = 0;
+			let hi = plan.clips.length - 1;
+			while (lo <= hi) {
+				const mid = (lo + hi) >>> 1;
+				if (plan.clips[mid]!.from < item.from) lo = mid + 1;
+				else {
+					startIdx = mid;
+					hi = mid - 1;
+				}
+			}
+			for (let i = startIdx; i < plan.clips.length; i++) {
+				const clip = plan.clips[i]!;
+				if (clip.from > this.lastExpectedFrame) break;
+				const firstF = clip === item ? frame + 1 : clip.from;
+				const lastF = Math.min(clip.from + clip.durationInFrames - 1, this.lastExpectedFrame);
+				if (lastF >= firstF) yield frameToSourceSeconds(clip, lastF, this.fps);
+			}
+			return;
+		}
+		const { end } = plan;
 		// The last expected frame can change while a decoder is working through this.
 		for (let next = frame + 1; next < end && next <= this.lastExpectedFrame; next++)
 			yield frameToSourceSeconds(item, next, this.fps);
+	}
+
+	/** Release open video decoders between render and splice work while keeping container tracks open. */
+	releaseDecoders(): void {
+		for (const decoder of this.decoders.values()) decoder.dispose();
+		this.decoders.clear();
+		this.activeDecoders.clear();
 	}
 
 	private async sourceForItem(
@@ -1023,7 +1158,11 @@ export class TimelineFrameRenderer {
 		fromMemory: boolean
 	): Promise<
 		| { repeated: true; key: FrameStepKey }
-		| { repeated: false; key: FrameStepKey | null; picture: VideoFrame | OffscreenCanvas }
+		| {
+				repeated: false;
+				key: FrameStepKey | null;
+				picture: VideoFrame | OffscreenCanvas;
+		  }
 	> {
 		const composer = fromMemory ? this.composer() : undefined;
 		return this.withFrameSources('RepeatCheck', async (animatedFrames) => {
@@ -1600,7 +1739,9 @@ export async function describeEncoder(
 ): Promise<Uint8Array | null> {
 	if (typeof VideoEncoder !== 'undefined' && settings.hardwareEncode === true) {
 		// SAFETY: Chromium reports deviceMemory on navigator; elsewhere it is undefined.
-		const { deviceMemory } = globalThis.navigator as Navigator & { deviceMemory?: number };
+		const { deviceMemory } = globalThis.navigator as Navigator & {
+			deviceMemory?: number;
+		};
 		const probeInput = {
 			codec: settings.codec,
 			width: settings.width,
@@ -1704,7 +1845,8 @@ export function descriptionBytes({ description }: VideoDecoderConfig): Uint8Arra
 
 /** Composes and encodes segments of one video, or copies them. Open sources stay open between. */
 export class TimelineSegmentRenderer {
-	private readonly renderer: TimelineFrameRenderer;
+	private renderer: TimelineFrameRenderer | null = null;
+	private readonly useGpuRing: boolean;
 	private readonly fps: number;
 	private readonly fromMemory: Promise<boolean>;
 	private readonly directPassthrough: boolean;
@@ -1712,6 +1854,9 @@ export class TimelineSegmentRenderer {
 	private splicer: SegmentSplicer | null = null;
 	private damager: DamageSegmentEncoder | null = null;
 	private persistentEncoder: DirectPacketEncoder | null = null;
+	private readonly spliceInputs: Input[] = [];
+	private readonly spliceTracks = new Map<string, Promise<InputVideoTrack | null>>();
+	private overlayIndex: ActiveItemsIndex | null = null;
 
 	constructor(
 		private readonly project: Project,
@@ -1739,17 +1884,78 @@ export class TimelineSegmentRenderer {
 						: settings.hardwareEncode !== undefined
 							? Promise.resolve(!settings.hardwareEncode && evenSize)
 							: encodesFromMemory(settings);
-		const useGpuRing =
+		this.useGpuRing =
 			!this.directPassthrough &&
 			(settings.composition === 'gpu' ||
 				(settings.composition === undefined && !this.joiner && settings.hardwareEncode === true));
-		this.renderer = new TimelineFrameRenderer(project, {
-			...settings,
-			opaque: true,
-			gpuRingSlots: useGpuRing ? 8 : 0,
-			decoderHardwareAcceleration: settings.decoderHardwareAcceleration,
-			directGpuFrame: useGpuRing
-		});
+	}
+
+	private ensureRenderer(): TimelineFrameRenderer {
+		if (!this.renderer) {
+			this.renderer = new TimelineFrameRenderer(this.project, {
+				...this.settings,
+				opaque: true,
+				gpuRingSlots: this.useGpuRing ? 8 : 0,
+				decoderHardwareAcceleration: this.settings.decoderHardwareAcceleration,
+				directGpuFrame: this.useGpuRing
+			});
+		}
+		return this.renderer;
+	}
+
+	private ensureOverlayIndex(): ActiveItemsIndex {
+		if (!this.overlayIndex) {
+			const items = this.project.timeline?.items ?? [];
+			const tracks = this.project.timeline?.tracks ?? [];
+			const visual = paintOrder(items, tracks).filter(
+				(item) =>
+					item.type === 'video' ||
+					item.type === 'image' ||
+					item.type === 'lottie' ||
+					item.type === 'text' ||
+					item.type === 'shape' ||
+					item.type === 'background' ||
+					item.type === 'composition' ||
+					(this.settings.burnSubtitles && item.type === 'subtitle')
+			);
+			this.overlayIndex = new ActiveItemsIndex(visual);
+		}
+		return this.overlayIndex;
+	}
+
+	private spliceTrackOf(mediaId: string): Promise<InputVideoTrack | null> {
+		if (this.renderer) return this.renderer.videoTrack(mediaId);
+		let pending = this.spliceTracks.get(mediaId);
+		if (!pending) {
+			pending = (async () => {
+				const media = mediaPool.get(mediaId);
+				if (!media) return null;
+				const blob = await resolveMediaBlob(media);
+				const input = new Input({
+					source: blockSource(blob),
+					formats: ALL_FORMATS
+				});
+				this.spliceInputs.push(input);
+				return input.getPrimaryVideoTrack();
+			})();
+			this.spliceTracks.set(mediaId, pending);
+		}
+		return pending;
+	}
+
+	private spliceReader(): SpliceSourceReader {
+		return {
+			videoTrack: (mediaId) => this.spliceTrackOf(mediaId),
+			coverPatches: (frame, clipId) => {
+				if (!this.renderer && this.ensureOverlayIndex().visibleAbove(frame, clipId).length === 0) {
+					return Promise.resolve([]);
+				}
+				return this.ensureRenderer().coverPatches(frame, clipId);
+			},
+			recyclePatches: (patches) => {
+				this.renderer?.recyclePatches(patches);
+			}
+		};
 	}
 
 	async encode(
@@ -1773,6 +1979,12 @@ export class TimelineSegmentRenderer {
 				);
 			} catch (error) {
 				if (isAbortError(error)) throw error;
+				if (this.settings.copyOnly) {
+					// Hand back to an encoding worker instead of opening an extra encoder session here.
+					throw new Error(
+						`${SPLICE_FALLBACK_TO_ENCODER}${error instanceof Error ? error.message : String(error)}`
+					);
+				}
 				// Whatever went wrong with copying, rendering is always correct. Frames that were already reported are not counted again.
 				return await this.render(
 					segment,
@@ -1828,7 +2040,7 @@ export class TimelineSegmentRenderer {
 				this.project,
 				this.settings,
 				joiner,
-				this.renderer,
+				this.ensureRenderer(),
 				this.fps,
 				{
 					acquire: () => this.acquirePersistentEncoder(),
@@ -1851,15 +2063,16 @@ export class TimelineSegmentRenderer {
 		signal?: AbortSignal
 	): Promise<EncodedVideoSegment> {
 		this.damager?.release();
+		this.renderer?.releaseDecoders();
 		if (!this.splicer) {
 			// Loaded here because it can fail, and rendering must not need it.
 			const { SegmentSplicer } = await import('./splice-segment');
 			const { startFrame } = this.settings;
-			this.splicer = new SegmentSplicer(joiner, this.renderer, this.fps, startFrame);
+			this.splicer = new SegmentSplicer(joiner, this.spliceReader(), this.fps, startFrame);
 		}
 		const copied = await this.splicer.splice(segment, stretch, onFrame, signal);
 		const timing = emptySegmentTimingStats();
-		timing.copiedFrames = segment.frameCount;
+		timing.copiedFrames = Math.max(0, segment.frameCount - copied.encodedFrames);
 		return { ...copied, timing };
 	}
 
@@ -1887,6 +2100,7 @@ export class TimelineSegmentRenderer {
 		// A decoder and an encoder take its place in memory.
 		this.splicer?.release();
 		this.damager?.release();
+		const renderer = this.ensureRenderer();
 		const { fps } = this;
 		const { firstFrame, frameCount } = segment;
 		// The encoder puts key frames at whole intervals, so the segment itself starts at one.
@@ -1895,7 +2109,7 @@ export class TimelineSegmentRenderer {
 			const encoder = this.acquirePersistentEncoder();
 			try {
 				const fromMemory = await this.fromMemory;
-				this.renderer.expectUntil(this.settings.startFrame + firstFrame + frameCount - 1);
+				renderer.expectUntil(this.settings.startFrame + firstFrame + frameCount - 1);
 				encoder.beginSegment(firstFrame);
 				let decodeAndComposeMs = 0;
 				const warmUp = segment.warmUpFrames ?? 0;
@@ -1906,15 +2120,15 @@ export class TimelineSegmentRenderer {
 					let picture: VideoFrame | OffscreenCanvas;
 					let kind: DirectFrameKind;
 					if (fromMemory) {
-						const rendered = await this.renderer.renderPictureWithKind(timelineFrame);
+						const rendered = await renderer.renderPictureWithKind(timelineFrame);
 						picture = rendered.frame;
 						kind = rendered.kind;
 					} else if (this.directPassthrough) {
-						const rendered = await this.renderer.renderDirectVideoFrame(timelineFrame);
+						const rendered = await renderer.renderDirectVideoFrame(timelineFrame);
 						picture = rendered.frame;
 						kind = rendered.kind;
 					} else {
-						picture = await this.renderer.renderGpuFrame(timelineFrame);
+						picture = await renderer.renderGpuFrame(timelineFrame);
 						kind = 'gpu';
 					}
 					decodeAndComposeMs += performance.now() - tCompose;
@@ -1958,11 +2172,11 @@ export class TimelineSegmentRenderer {
 		});
 		try {
 			const fromMemory = await this.fromMemory;
-			this.renderer.expectUntil(this.settings.startFrame + firstFrame + frameCount - 1);
+			renderer.expectUntil(this.settings.startFrame + firstFrame + frameCount - 1);
 			for (let frame = -(segment.warmUpFrames ?? 0); frame < frameCount; frame++) {
 				throwIfAborted(signal);
 				await encodeFrame(
-					this.renderer,
+					renderer,
 					source,
 					this.settings.startFrame + firstFrame + frame,
 					start + frame / fps,
@@ -1994,7 +2208,11 @@ export class TimelineSegmentRenderer {
 		this.persistentEncoder = null;
 		this.splicer?.release();
 		this.damager?.release();
-		this.renderer.dispose();
+		this.renderer?.dispose();
+		this.renderer = null;
+		for (const input of this.spliceInputs) input.dispose?.();
+		this.spliceInputs.length = 0;
+		this.spliceTracks.clear();
 	}
 }
 
@@ -2002,11 +2220,12 @@ export class TimelineSegmentRenderer {
 export function joinEncodedSegment(
 	segment: EncodedVideoSegment,
 	joiner: StreamJoiner,
-	join: readonly Uint8Array[]
+	join: readonly Uint8Array[],
+	joinNumber = segment.index
 ): EncodedVideoSegment {
 	if (!sameBytes(descriptionBytes(segment.decoderConfig), join[ENCODER_INPUT]!))
 		throw new Error(`${SPLICE_FAILED}encoder-settings-differ`);
-	const state = createJoinState(segment.index);
+	const state = createJoinState(joinNumber);
 	try {
 		return {
 			...segment,
@@ -2068,6 +2287,13 @@ async function writeSegments(
 		}
 	}
 	return encoded;
+}
+
+interface DecoderRun {
+	key: string;
+	end: number;
+	clips?: TimelineItem[];
+	maxSequentialGapSeconds?: number;
 }
 
 interface VideoTrackWriter {

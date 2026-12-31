@@ -92,7 +92,7 @@ function fixRecord(fix: InstantFix | undefined) {
 		case 'use-sidecar-captions':
 			return { kind: 'use_sidecar_captions', export_options: { captions: 'sidecar' } };
 		case 'show-on-timeline':
-			return { kind: 'inspect_items', item_ids: fix.itemIds };
+			return { kind: 'inspect_items', ...listedItems(fix.itemIds) };
 		default:
 			return null;
 	}
@@ -114,7 +114,7 @@ function spliceFixRecord(fix: SpliceFix | undefined) {
 				export_options: { width: fix.width, height: fix.height }
 			};
 		case 'show-on-timeline':
-			return { kind: 'inspect_items' as const, item_ids: fix.itemIds };
+			return { kind: 'inspect_items' as const, ...listedItems(fix.itemIds) };
 		default:
 			return null;
 	}
@@ -128,6 +128,28 @@ function spliceRefusalRecord(refusal: SpliceRefusal) {
 		detail: refusal.detail ?? null,
 		fix: spliceFixRecord(refusal.fix)
 	};
+}
+
+/** Item ids listed per reason; the first ones are enough to find what it is about. */
+const LISTED_ITEMS = 5;
+/** More cuts than this are not moved to keyframes: that changes the edit to save little. */
+const SNAPPED_CUTS = 20;
+
+function listedItems(ids: readonly string[]) {
+	const items = [...new Set(ids)];
+	return {
+		item_ids: items.slice(0, LISTED_ITEMS),
+		...(items.length > LISTED_ITEMS && { item_count: items.length })
+	};
+}
+
+/** One entry per code. A long edit has a reason for every cut, which nobody reads. */
+function byCode<T extends { code: string; item_ids: string[] }>(records: readonly T[]) {
+	return [...Map.groupBy(records, (record) => record.code).values()].map((same) => ({
+		...same[0]!,
+		...listedItems(same.flatMap((record) => record.item_ids)),
+		...(same.length > 1 && { count: same.length })
+	}));
 }
 
 interface AgentPreflightRecord {
@@ -170,6 +192,7 @@ export function agentPreflightRecord(
 ): AgentPreflightRecord {
 	const { plan, splice } = result;
 	const baseFixes = exportReasons(plan, Number.POSITIVE_INFINITY)
+		.filter((reason) => reason.kind !== 'cuts' || reason.cuts.length <= SNAPPED_CUTS)
 		.map((reason) =>
 			reason.kind === 'cuts'
 				? {
@@ -207,14 +230,14 @@ export function agentPreflightRecord(
 		can_export: result.canExport,
 		duration_seconds: plan.durationSeconds,
 		estimated_bytes: result.estimatedFileSizeBytes,
-		reencoded_seconds: plan.reencodedSeconds,
+		// Splicing keeps source pictures that the instant plan alone would encode again.
+		reencoded_seconds: plan.reencodedSeconds * (1 - (splice?.keptShare ?? 0)),
 		kept_pictures_share: splice ? splice.keptShare : plan.kind === 'render' ? 0 : 1,
-		blockers: plan.blockers.map((blocker) => ({
-			...blockerRecord(blocker),
-			fix: fixRecord(blocker.fix)
-		})),
-		splice_refusals: (splice?.refusals ?? []).map(spliceRefusalRecord),
-		audio_reencoded_because: plan.audioPlan.reasons.map(blockerRecord),
+		blockers: byCode(
+			plan.blockers.map((blocker) => ({ ...blockerRecord(blocker), fix: fixRecord(blocker.fix) }))
+		),
+		splice_refusals: byCode((splice?.refusals ?? []).map(spliceRefusalRecord)),
+		audio_reencoded_because: byCode(plan.audioPlan.reasons.map(blockerRecord)),
 		fixes: [...baseFixes, ...spliceFixes],
 		checks: result.checks
 			.filter((check) => check.severity !== 'ok')

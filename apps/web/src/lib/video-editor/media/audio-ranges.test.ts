@@ -47,6 +47,56 @@ describe('audioPacketRanges', () => {
 		// 320 s and the margin after it.
 		expect((ranges[1]!.firstPacket * 1024) / 48_000).toBeGreaterThan(325);
 	});
+
+	it('splits enhanced-voice timelines once recordingLufs is resolved, preferring clean cut borders', () => {
+		const cuts: MixEntry[] = [];
+		for (let i = 0; i < 120; i++) {
+			cuts.push(
+				entry({
+					itemId: `c${i}`,
+					whenSeconds: i * 3,
+					durationSeconds: 3,
+					noiseReduction: { enabled: true, amount: 44 },
+					loudness: {
+						targetLufs: -14,
+						ceilingDb: -1,
+						key: `k${i}`,
+						recording: 'rec',
+						recordingLufs: -22
+					}
+				})
+			);
+		}
+		const resolvedRanges = audioPacketRanges(cuts, 360, 8, { minRangeSeconds: 30 });
+		expect(resolvedRanges).toHaveLength(8);
+		expect(resolvedRanges[0]!.firstPacket).toBe(0);
+		expect(resolvedRanges.at(-1)!.endPacket).toBe(Math.ceil((360 * 48_000) / 1024) + 1);
+
+		// Without recordingLufs, stateful clips crossing a border block splitting inside clips.
+		const unresolved = cuts.map((c) => ({
+			...c,
+			loudness: { ...c.loudness!, recordingLufs: undefined }
+		}));
+		// A single long 360 s clip with unresolved recordingLufs stays in 1 range.
+		const singleUnresolved = [{ ...unresolved[0]!, durationSeconds: 360 }];
+		expect(audioPacketRanges(singleUnresolved, 360, 8, { minRangeSeconds: 30 })).toHaveLength(1);
+
+		// A long Enhance voice v2 clip splits across workers once recordingLufs is resolved.
+		const longVoiceV2 = [
+			entry({
+				durationSeconds: 360,
+				voice: { strength: 0.7 },
+				loudness: {
+					targetLufs: -14,
+					ceilingDb: -1,
+					key: 'v2',
+					recording: 'rec',
+					recordingLufs: -22
+				}
+			})
+		];
+		expect(audioPacketRanges(longVoiceV2, 360, 8, { minRangeSeconds: 30 })).toHaveLength(8);
+	});
 });
 
 describe('piecesInRange', () => {

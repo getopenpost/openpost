@@ -1,17 +1,65 @@
 import { decodeAudioChunksForAnalysis } from './analysis-decoder';
-import { detectSilentRanges, applySilenceTiming, type AudioSilenceRange } from './audio-silence';
+import {
+	detectSilentRanges,
+	applySilenceTiming,
+	type AudioBufferLike,
+	type AudioSilenceRange
+} from './audio-silence';
 import { intersectQuietRanges, nonSpeechRanges, SPEECH_FRAME_SAMPLES } from './speech-detection';
 import { resampleTo16kHz } from '../transcript/engine/lib/resampler';
-import type { AudioAnalysisRequest, AudioAnalysisResponse } from './analysis-types';
+import type {
+	AudioAnalysisOptions,
+	AudioAnalysisRequest,
+	AudioAnalysisResponse
+} from './analysis-types';
 
 function reply(message: AudioAnalysisResponse): void {
 	self.postMessage(message);
 }
 const LEVEL_WINDOW_MS = 20;
+/** Fine enough to place a cut between two words. */
+const PROFILE_WINDOW_MS = 10;
+
+/** RMS of the loudest channel per window. */
+function pushLevels(levels: number[], audio: AudioBufferLike, windowMs: number): void {
+	const channels = Array.from({ length: audio.numberOfChannels }, (_, index) =>
+		audio.getChannelData(index)
+	);
+	const windowSamples = Math.max(1, Math.round((audio.sampleRate * windowMs) / 1000));
+	for (let offset = 0; offset < audio.length; offset += windowSamples) {
+		const end = Math.min(audio.length, offset + windowSamples);
+		let maxRms = 0;
+		for (const channel of channels) {
+			let power = 0;
+			for (let sample = offset; sample < end; sample += 1) power += (channel[sample] ?? 0) ** 2;
+			maxRms = Math.max(maxRms, Math.sqrt(power / (end - offset)));
+		}
+		levels.push(maxRms);
+	}
+}
+
+async function profileTrack(blob: Blob): Promise<void> {
+	const levels: number[] = [];
+	for await (const { audio, start, duration } of decodeAudioChunksForAnalysis(blob)) {
+		// Every chunk starts at its own time, however many samples the one before it had.
+		levels.length = Math.round((start * 1000) / PROFILE_WINDOW_MS);
+		pushLevels(levels, audio, PROFILE_WINDOW_MS);
+		reply({ type: 'progress', progress: Math.min(0.99, (start + audio.duration) / duration) });
+	}
+	const profile = Float32Array.from(levels, (level) => level ?? 0);
+	self.postMessage(
+		{
+			type: 'levels',
+			step: PROFILE_WINDOW_MS / 1000,
+			levels: profile
+		} satisfies AudioAnalysisResponse,
+		{ transfer: [profile.buffer] }
+	);
+}
 
 async function analyzeTrack(
 	blob: Blob,
-	options: AudioAnalysisRequest['options'],
+	options: AudioAnalysisOptions,
 	audioTrackIndex: number | undefined,
 	onProgress: (progress: number) => void
 ): Promise<AudioSilenceRange[]> {
@@ -38,10 +86,10 @@ async function analyzeTrack(
 		for await (const chunk of decodeAudioChunksForAnalysis(blob, audioTrackIndex)) {
 			const { audio, start } = chunk;
 			duration = chunk.duration;
-			const channels = Array.from({ length: audio.numberOfChannels }, (_, index) =>
-				audio.getChannelData(index)
-			);
 			if (createModel) {
+				const channels = Array.from({ length: audio.numberOfChannels }, (_, index) =>
+					audio.getChannelData(index)
+				);
 				for (let channel = 0; channel < channels.length; channel += 1) {
 					const model = models[channel] ?? (models[channel] = await createModel());
 					const values = probabilities[channel] ?? (probabilities[channel] = []);
@@ -53,18 +101,7 @@ async function analyzeTrack(
 					}
 				}
 			} else {
-				const windowSamples = Math.max(1, Math.round((audio.sampleRate * LEVEL_WINDOW_MS) / 1000));
-				for (let offset = 0; offset < audio.length; offset += windowSamples) {
-					const end = Math.min(audio.length, offset + windowSamples);
-					let maxRms = 0;
-					for (const channel of channels) {
-						let power = 0;
-						for (let sample = offset; sample < end; sample += 1)
-							power += (channel[sample] ?? 0) ** 2;
-						maxRms = Math.max(maxRms, Math.sqrt(power / (end - offset)));
-					}
-					levels.push(maxRms);
-				}
+				pushLevels(levels, audio, LEVEL_WINDOW_MS);
 			}
 			onProgress(Math.min(0.99, (start + audio.duration) / duration));
 		}
@@ -105,6 +142,10 @@ self.onmessage = async (event: MessageEvent<AudioAnalysisRequest>) => {
 	try {
 		const { blob, options } = event.data;
 		reply({ type: 'progress', progress: 0 });
+		if (options.mode === 'levels') {
+			await profileTrack(blob);
+			return;
+		}
 		const tracks = options.audioTrackIndices ?? [undefined];
 		let ranges: AudioSilenceRange[] | undefined;
 		for (let index = 0; index < tracks.length; index += 1) {

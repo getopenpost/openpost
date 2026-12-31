@@ -22,14 +22,8 @@ import { checkOpenImageDesign } from './browser';
 import { resolveColor, resolveFont, resolveMedia } from './build';
 import { isBlankDesign, resolveSize } from './compose';
 import { replacePicture } from './content-actions';
-import {
-	contentArea,
-	fitTextToBox,
-	phoneMinimumFontSize,
-	transformBounds,
-	type Box
-} from './layout';
-import { requirePageRoom, resizeModeArg } from './page-actions';
+import { contentArea, fitTextToBox, readableFontSize, transformBounds, type Box } from './layout';
+import { copiedPageSummary, requirePageRoom, resizeModeArg } from './page-actions';
 import { findLayer, findPages, openDocument, pageSize, withSelection } from './targets';
 import {
 	colorArg,
@@ -159,7 +153,7 @@ function fillPages(
 				: fitTextToBox(
 						text,
 						{ width, height: roomBelow(page, layer.id, size) },
-						Math.min(phoneMinimumFontSize(size), text.font_size),
+						Math.min(readableFontSize(size), text.font_size),
 						context.measure
 					);
 			if (!fitted.fits) crowded.push(layer.id);
@@ -241,7 +235,7 @@ const fillArgs = z.strictObject({
 		.string()
 		.min(1)
 		.optional()
-		.describe('Template id or name (see library_search). Default: the pages of this design.'),
+		.describe('Template id or name (see library_read). Default: the pages of this design.'),
 	page_ids: pageIDsArg.optional().describe('Pages to fill. Default: every page.'),
 	values: fillValues.optional(),
 	rows: z
@@ -440,7 +434,7 @@ export const designActions = [
 	imageAction({
 		id: 'template.apply',
 		description:
-			'Add the pages of a template to this design, filled with values if given. A blank design is replaced. library_search lists templates, and library_inspect their slots and layers.',
+			'Add the pages of a template to this design, filled with values if given. A blank design is replaced. library_read lists templates and inspects their slots and layers.',
 		keywords: ['use template', 'load template', 'apply layout'],
 		args: fillArgs.pick({ page_ids: true, values: true }).extend({ template: z.string().min(1) }),
 		load: loadFillResources,
@@ -476,7 +470,7 @@ export const designActions = [
 	imageAction({
 		id: 'design.copies',
 		description:
-			'Make this design in other sizes and keep the original. as "designs" creates one new design per format; as "pages" adds the pages here. Example args: {"formats":["instagram-square","story-reel-slide","x-landscape"]}.',
+			'Make this design in other sizes and keep the original. as "designs" creates one new design per format; as "pages" adds pages here and returns their ids and layer maps. Example args: {"formats":["instagram-square","story-reel-slide","x-landscape"]}.',
 		keywords: [
 			'resize for platforms',
 			'repurpose',
@@ -501,7 +495,7 @@ export const designActions = [
 			}));
 			if (as === 'pages') {
 				requirePageRoom(context, ids.length * sizes.length);
-				const added: string[] = [];
+				const added: ImageEditorPage[] = [];
 				for (const { width, height, name } of sizes) {
 					const before = new Set(openDocument(context).pages.map((page) => page.id));
 					const result = resizeImageEditorPagesAsCopies(openDocument(context), ids, {
@@ -514,12 +508,14 @@ export const designActions = [
 					editor.mutate('Resize into copies', (draft) => {
 						draft.pages = result.document.pages;
 					});
-					added.push(
-						...openDocument(context).pages.flatMap((page) => (before.has(page.id) ? [] : [page.id]))
-					);
+					added.push(...openDocument(context).pages.filter((page) => !before.has(page.id)));
 				}
-				context.show(added[0]!);
-				return { id: added[0], page_ids: added };
+				context.show(added[0]!.id);
+				return {
+					id: added[0]!.id,
+					page_ids: added.map((page) => page.id),
+					pages: added.map(copiedPageSummary)
+				};
 			}
 			requireWorkspace(context);
 			context.after(async () => {

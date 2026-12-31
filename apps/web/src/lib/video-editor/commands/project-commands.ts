@@ -34,6 +34,7 @@ import {
 	updateMarker
 } from '../timeline/actions/items';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { loadNumberedWords, spokenFrames } from '../transcript/speech-workflow.svelte';
 import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
 import { shortcutCommandLabels as labels } from './shortcut-labels';
 import { commandFailure, defineEditorCommand } from './types';
@@ -212,11 +213,16 @@ const placeTemplateCommand = defineEditorCommand({
 	label: m.video_editor_command_template_place,
 	scope: 'timeline',
 	description:
-		'Insert a nested sequence or template (compositionId) at a sequence frame and optionally fill published fields by name or control id. Returns itemIds (first is visual); later clips do not move.',
+		'Insert a nested sequence or template (compositionId) at a sequence frame, or when numbered words are spoken, and optionally fill published fields by name or control id. Returns itemIds (first is visual); later clips do not move.',
 	keywords: ['insert', 'composition', 'motion graphic', 'lower third', 'title'],
 	args: z.object({
 		compositionId: z.string().min(1).describe('Sequence or template id from editor_context'),
-		frame: frame.describe('Start position in sequence frames'),
+		frame: frame.optional().describe('Start position in sequence frames'),
+		words: z
+			.string()
+			.min(1)
+			.optional()
+			.describe('Start when these numbered words do, such as "40", instead of at frame'),
 		trackId: z.string().min(1).optional().describe('Target track id; omit for automatic placement'),
 		fields: z
 			.record(z.string(), z.string().max(2000))
@@ -227,11 +233,19 @@ const placeTemplateCommand = defineEditorCommand({
 		(sequenceStore.compositionById.has(args.compositionId) &&
 			args.compositionId !== sequenceStore.activeSequenceId) ||
 		m.video_editor_command_reason_unavailable(),
+	prepare: async ({ words }) => {
+		if (words) await loadNumberedWords();
+	},
 	run: (_ctx, args) => {
 		const resolved = controlOverrides(args.compositionId, args.fields ?? {}, undefined);
 		if ('error' in resolved) return commandFailure('invalid-field', resolved.error);
+		const spoken = args.words ? spokenFrames(args.words) : undefined;
+		if (spoken && !spoken.ok) return commandFailure('invalid-words', spoken.message);
+		const start = args.frame ?? spoken?.start;
+		if (start === undefined || (spoken && args.frame !== undefined))
+			return commandFailure('invalid-start', 'give either frame or words');
 		const itemIds = execute('INSERT_TEMPLATE', () => {
-			const ids = nestSequence(args.compositionId, args.frame, args.trackId);
+			const ids = nestSequence(args.compositionId, start, args.trackId);
 			const visual = ids.find((id) => templateItem(id));
 			if (visual && Object.keys(resolved.overrides).length > 0)
 				updateItemProperties(visual, { compositionControlOverrides: resolved.overrides });

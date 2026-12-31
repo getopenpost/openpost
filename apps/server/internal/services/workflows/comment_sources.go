@@ -176,17 +176,6 @@ func commentPhraseMatches(body, keyword string) bool {
 	return strings.Contains(" "+strings.Join(words, " ")+" ", " "+strings.Join(phrase, " ")+" ")
 }
 
-func commentCandidateMatches(ctx context.Context, db bun.IDB, candidate workflowRecord, source Source, item models.EngagementItem) (bool, error) {
-	if !commentItemEligible(item) {
-		return false, nil
-	}
-	backfilled, err := commentItemBackfilled(ctx, db, item.ID)
-	if err != nil || backfilled {
-		return false, err
-	}
-	return commentCandidateMatchesEligible(ctx, db, candidate, source, item)
-}
-
 func commentCandidateMatchesEligible(ctx context.Context, db bun.IDB, candidate workflowRecord, source Source, item models.EngagementItem) (bool, error) {
 	if source.Kind != "comment_received" || !slices.Contains(source.AccountIDs, item.SocialAccountID) || candidate.SourceStartedAt == nil || item.RemoteCreatedAt.IsZero() || item.RemoteCreatedAt.Before(*candidate.SourceStartedAt) || item.CreatedAt.Before(*candidate.SourceStartedAt) {
 		return false, nil

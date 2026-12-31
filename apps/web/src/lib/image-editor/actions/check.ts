@@ -1,7 +1,8 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type -- Action results are open JSON records for the MCP reply; arguments are parsed by each action's schema. */
 /*
  * design.check: what a careful person would notice before posting. The rules read
- * the document; only contrast on pictures needs pixels, which the caller renders.
+ * the document; only contrast on pictures and pictures over words need pixels, which
+ * the caller draws small.
  */
 import { m } from '#lib/paraglide/messages.js';
 import { contrast } from '../brand-apply';
@@ -14,7 +15,18 @@ import type {
 	ImageEditorPage,
 	ImageEditorTextValue
 } from '../types';
-import { contentArea, phoneMinimumFontSize, transformBounds, type Box, type Size } from './layout';
+import {
+	contentArea,
+	isVideoThumbnail,
+	readableFontSize,
+	sharedArea,
+	THUMBNAIL_CAPITALS,
+	THUMBNAIL_COVERS,
+	transformBounds,
+	visibleBox,
+	type Box,
+	type Size
+} from './layout';
 import { effectivelyLocked } from './targets';
 import type { TextMeasurer } from './types';
 
@@ -22,8 +34,14 @@ type DesignCheckCode =
 	| 'outside_page'
 	| 'outside_safe_area'
 	| 'small_text'
+	| 'small_headline'
+	| 'many_words'
 	| 'low_contrast'
 	| 'overlapping_text'
+	| 'covered_text'
+	| 'under_video_length'
+	| 'under_hover_buttons'
+	| 'cut_off_picture'
 	| 'missing_font'
 	| 'stretched_picture'
 	| 'low_resolution'
@@ -38,8 +56,8 @@ export interface DesignCheck {
 	fix?: { kind: string; args: Record<string, unknown> };
 }
 
-/** A page without its text, at any scale. */
-export interface Backdrop extends Size {
+/** A drawn page at any scale. */
+export interface PagePixels extends Size {
 	data: Uint8ClampedArray;
 }
 
@@ -48,12 +66,12 @@ interface DesignCheckOptions {
 	signal?: AbortSignal;
 	measure: TextMeasurer;
 	fontMissing: (text: ImageEditorTextValue) => boolean;
-	/** Draws a page that has no text left. Null means the pixels are not available. */
-	backdrop: (
+	/** Draws a page with some of its layers. Null means the pixels are not available. */
+	draw: (
 		document: ImageEditorDocument,
 		page: ImageEditorPage,
 		signal?: AbortSignal
-	) => Promise<Backdrop | null>;
+	) => Promise<PagePixels | null>;
 }
 
 interface TextBox {
@@ -69,6 +87,13 @@ const STORY_BOTTOM = 0.17;
 const EDGE_SHARE = 0.025;
 /** Text at least this share of the page width is a headline, which needs less contrast. */
 const HEADLINE_SHARE = 0.05;
+const THUMBNAIL_WORDS = 5;
+/** A layer this large is scenery: parts of it may leave the page or lie under a corner. */
+const SCENERY_SHARE = 0.25;
+/** An outline thinner than this share of the letters does not separate them from what is behind. */
+const OUTLINE_SHARE = 0.02;
+/** Hiding the feet of two letters is little of a long word, and still looks like a mistake. */
+const COVERED_SHARE = 0.01;
 
 function visibleLayers(page: ImageEditorPage): ImageEditorLayer[] {
 	const byID = new Map(page.layers.map((layer) => [layer.id, layer]));
@@ -85,28 +110,8 @@ function visibleLayers(page: ImageEditorPage): ImageEditorLayer[] {
 }
 
 function textBox(layer: ImageEditorLayer, measure: TextMeasurer, locked: boolean): TextBox {
-	const text = layer.text!;
-	const curved = text.curve && text.curve.type !== 'none';
-	const measured = curved ? null : measure(text, layer.transform.width);
-	// The words count, not the box: a wide centred box may reach past the margins while its text does not.
-	const share = text.align === 'left' ? 0 : text.align === 'right' ? 1 : 0.5;
-	const transform = measured
-		? {
-				...layer.transform,
-				...(layer.transform.rotation === 0 && {
-					x: layer.transform.x + (measured.width - measured.ink) * share
-				}),
-				width: layer.transform.rotation === 0 ? measured.ink : measured.width,
-				height: measured.height
-			}
-		: layer.transform;
-	return { layer, text, box: transformBounds(transform), locked };
-}
-
-function overlap(left: Box, right: Box): number {
-	const width = Math.min(left.x + left.width, right.x + right.width) - Math.max(left.x, right.x);
-	const height = Math.min(left.y + left.height, right.y + right.height) - Math.max(left.y, right.y);
-	return width > 0 && height > 0 ? width * height : 0;
+	// The letters count, not the box: it may reach past the margins while its words do not.
+	return { layer, text: layer.text!, box: visibleBox(layer, measure), locked };
 }
 
 /** How far a box must move to be inside an area, or null when it is larger. */
@@ -126,7 +131,7 @@ function moveFix(entry: TextBox, move: { x: number; y: number } | null, others: 
 	// Moving one text onto another only trades one problem for the next.
 	if (
 		others.some(
-			(other) => other !== entry && overlap(other.box, moved) > overlap(other.box, entry.box)
+			(other) => other !== entry && sharedArea(other.box, moved) > sharedArea(other.box, entry.box)
 		)
 	)
 		return undefined;
@@ -144,7 +149,11 @@ function safeArea(page: Size): Box {
 	const side = Math.round(Math.min(page.width, page.height) * EDGE_SHARE);
 	const story = page.height / page.width > 1.6;
 	const top = story ? page.height * STORY_TOP : side;
-	const bottom = story ? page.height * STORY_BOTTOM : side;
+	const bottom = story
+		? page.height * STORY_BOTTOM
+		: isVideoThumbnail(page)
+			? THUMBNAIL_COVERS.bar.height
+			: side;
 	return { x: side, y: top, width: page.width - side * 2, height: page.height - top - bottom };
 }
 
@@ -176,25 +185,198 @@ function checkPlace(entry: TextBox, page: Size, others: TextBox[]) {
 	};
 }
 
-function checkSize(entry: TextBox, page: Size, others: TextBox[], measure: TextMeasurer) {
-	const minimum = phoneMinimumFontSize(page);
+/** Larger letters, when they fit the page and touch no other text. text.style makes the box taller. */
+function growFix(
+	entry: TextBox,
+	size: number,
+	page: Size,
+	others: TextBox[],
+	measure: TextMeasurer
+) {
+	if (entry.locked) return undefined;
 	const { layer, text, box } = entry;
-	if (text.font_size >= minimum) return null;
-	const grown = { ...text, font_size: minimum };
-	const measured = measure(grown, layer.transform.width);
-	const next = { ...box, width: Math.max(box.width, measured.ink), height: measured.height };
-	const area = contentArea(page, 0);
+	const grown = { ...text, font_size: size };
+	// A word that is wider than its box would stick out.
+	if (measure(grown, layer.transform.width).width > layer.transform.width + 0.5) return undefined;
+	const next = visibleBox({ ...layer, text: grown }, measure);
+	const move = moveInside(next, contentArea(page, 0));
 	const safe =
-		!entry.locked &&
-		moveInside(next, area)?.x === 0 &&
-		moveInside(next, area)?.y === 0 &&
-		others.every((other) => other === entry || overlap(other.box, next) <= overlap(other.box, box));
+		move?.x === 0 &&
+		move.y === 0 &&
+		others.every(
+			(other) => other === entry || sharedArea(other.box, next) <= sharedArea(other.box, box)
+		);
+	return safe ? { kind: 'text.style', args: { layer_ids: [layer.id], size } } : undefined;
+}
+
+function checkSize(entry: TextBox, page: Size, others: TextBox[], measure: TextMeasurer) {
+	const minimum = readableFontSize(page);
+	const { layer, text } = entry;
+	if (text.font_size >= minimum) return null;
+	const { name } = layer;
 	return {
 		code: 'small_text' as const,
 		layer_ids: [layer.id],
-		message: m.image_editor_check_small_text({ name: layer.name }),
-		fix: safe ? { kind: 'text.style', args: { layer_ids: [layer.id], size: minimum } } : undefined
+		message: isVideoThumbnail(page)
+			? m.image_editor_check_small_thumbnail_text({ name })
+			: m.image_editor_check_small_text({ name }),
+		fix: growFix(entry, minimum, page, others, measure)
 	};
+}
+
+/** Two rules of thumb for the words on a video thumbnail: few of them, and one line that is large. */
+function checkThumbnailWords(
+	texts: TextBox[],
+	page: Size,
+	measure: TextMeasurer
+): Omit<DesignCheck, 'page_id'>[] {
+	if (!isVideoThumbnail(page) || !texts.length) return [];
+	const found: Omit<DesignCheck, 'page_id'>[] = [];
+	const count = texts.reduce(
+		(sum, { text }) =>
+			sum + text.text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length,
+		0
+	);
+	if (count > THUMBNAIL_WORDS)
+		found.push({
+			code: 'many_words',
+			layer_ids: texts.map(({ layer }) => layer.id),
+			message: m.image_editor_check_many_words({ count })
+		});
+	const headline = texts.reduce((largest, entry) =>
+		entry.text.font_size > largest.text.font_size ? entry : largest
+	);
+	const { layer, text } = headline;
+	const capital = measure({ ...text, text: 'H', runs: undefined }, layer.transform.width).letters();
+	const height = capital.bottom - capital.top;
+	const wanted = page.height * THUMBNAIL_CAPITALS;
+	if (height < wanted * 0.98 && text.font_size >= readableFontSize(page))
+		found.push({
+			code: 'small_headline',
+			layer_ids: [layer.id],
+			message: m.image_editor_check_small_headline({ name: layer.name }),
+			fix: growFix(headline, Math.ceil((text.font_size * wanted) / height), page, texts, measure)
+		});
+	return found;
+}
+
+/** The shortest way out from under something YouTube draws over a corner. */
+function leaveCorner(box: Box, corner: Box): { x: number; y: number }[] {
+	const gap = 8;
+	return [
+		{ x: Math.floor(corner.x - gap - (box.x + box.width)), y: 0 },
+		{
+			x: 0,
+			y: corner.y
+				? Math.floor(corner.y - gap - (box.y + box.height))
+				: Math.ceil(corner.height + gap - box.y)
+		}
+	].toSorted((left, right) => Math.abs(left.x + left.y) - Math.abs(right.x + right.y));
+}
+
+function checkCorners(
+	page: Size,
+	texts: TextBox[],
+	layers: ImageEditorLayer[],
+	locked: (layer: ImageEditorLayer) => boolean
+): Omit<DesignCheck, 'page_id'>[] {
+	if (!isVideoThumbnail(page)) return [];
+	const { length, buttons } = THUMBNAIL_COVERS;
+	const area = safeArea(page);
+	const report = (
+		code: 'under_video_length' | 'under_hover_buttons',
+		{ layer, box, locked: fixed }: Pick<TextBox, 'layer' | 'box' | 'locked'>,
+		corner: Box
+	) => {
+		const move = leaveCorner(box, corner).find((step) => {
+			const moved = { ...box, x: box.x + step.x, y: box.y + step.y };
+			const inside = moveInside(moved, area);
+			return (
+				inside?.x === 0 &&
+				inside.y === 0 &&
+				texts.every(
+					(other) =>
+						other.layer === layer || sharedArea(other.box, moved) <= sharedArea(other.box, box)
+				)
+			);
+		});
+		const { name } = layer;
+		return {
+			code,
+			layer_ids: [layer.id],
+			message:
+				code === 'under_video_length'
+					? m.image_editor_check_under_length({ name })
+					: m.image_editor_check_under_buttons({ name }),
+			fix:
+				move && !fixed
+					? {
+							kind: 'layer.transform',
+							args: {
+								layer_ids: [layer.id],
+								...(move.x && { move_x: move.x }),
+								...(move.y && { move_y: move.y })
+							}
+						}
+					: undefined
+		};
+	};
+	const size = (box: Box) => Math.max(1, box.width * box.height);
+	return [
+		...texts.flatMap((entry) => [
+			...(sharedArea(entry.box, length) > size(entry.box) * 0.01
+				? [report('under_video_length', entry, length)]
+				: []),
+			...(sharedArea(entry.box, buttons) > size(entry.box) * 0.05
+				? [report('under_hover_buttons', entry, buttons)]
+				: [])
+		]),
+		...layers.flatMap((layer) => {
+			if (layer.text) return [];
+			const box = transformBounds(layer.transform);
+			// Scenery may lie there; a badge or a small picture is lost.
+			if (sharedArea(box, length) < size(box) * 0.12) return [];
+			return [report('under_video_length', { layer, box, locked: locked(layer) }, length)];
+		})
+	];
+}
+
+/** Pictures and shapes that the edge of the page cuts, unless they are large enough to be scenery. */
+function checkEdges(
+	page: Size,
+	layers: ImageEditorLayer[],
+	locked: (layer: ImageEditorLayer) => boolean
+): Omit<DesignCheck, 'page_id'>[] {
+	const whole = contentArea(page, 0);
+	return layers.flatMap((layer) => {
+		if (!layer.image) return [];
+		const box = transformBounds(layer.transform);
+		const area = box.width * box.height;
+		if (!area || area > page.width * page.height * SCENERY_SHARE) return [];
+		const cut = 1 - sharedArea(box, whole) / area;
+		// People stand on the lower edge on purpose, and a sliver is not missed.
+		const stands = box.x >= 0 && box.y >= 0 && box.x + box.width <= page.width;
+		if (cut < 0.04 || stands) return [];
+		const move = moveInside(box, safeArea(page));
+		return [
+			{
+				code: 'cut_off_picture' as const,
+				layer_ids: [layer.id],
+				message: m.image_editor_check_cut_off({ name: layer.name }),
+				fix:
+					move && !locked(layer)
+						? {
+								kind: 'layer.transform',
+								args: {
+									layer_ids: [layer.id],
+									...(move.x && { move_x: move.x }),
+									...(move.y && { move_y: move.y })
+								}
+							}
+						: undefined
+			}
+		];
+	});
 }
 
 /** The contrast that a fifth of the background behind the text falls under. */
@@ -202,7 +384,7 @@ function contrastBehind(
 	color: string,
 	box: Box,
 	page: Size,
-	backdrop: Backdrop
+	backdrop: PagePixels
 ): { ratio: number; light: number; dark: number } | null {
 	const scaleX = backdrop.width / page.width;
 	const scaleY = backdrop.height / page.height;
@@ -236,6 +418,20 @@ function contrastBehind(
 	return { ratio: low(color.slice(0, 7)), light: low('#ffffff'), dark: low('#111827') };
 }
 
+/** Letters with an outline that stands out from them read on anything. */
+function outlined({ layer, text }: TextBox, required: number): boolean {
+	const border = layer.effects?.stroke;
+	return [
+		{ width: text.stroke_width, color: text.stroke_color },
+		{ width: border?.position === 'inside' ? 0 : (border?.width ?? 0), color: border?.color }
+	].some(
+		({ width, color }) =>
+			color !== undefined &&
+			width >= text.font_size * OUTLINE_SHARE &&
+			contrast(text.color.slice(0, 7), color.slice(0, 7)) >= required
+	);
+}
+
 async function checkContrast(
 	document: ImageEditorDocument,
 	page: ImageEditorPage,
@@ -246,64 +442,145 @@ async function checkContrast(
 ): Promise<Omit<DesignCheck, 'page_id'>[]> {
 	const background = imageEditorPageBackground(page);
 	const plain = background.type === 'solid' && background.opacity === 1 && !page.color_grade;
-	const needsPixels =
-		!plain ||
-		texts.some(({ box }) =>
-			layers.some((layer) => !layer.text && overlap(transformBounds(layer.transform), box) > 0)
-		);
-	let backdrop: Backdrop | null = null;
-	if (needsPixels) {
-		if (options.signal?.aborted) return [];
-		const bare: ImageEditorPage = {
-			...page,
-			layers: page.layers.filter((layer) => !layer.text)
-		};
-		const copy: ImageEditorDocument = {
-			...document,
-			pages: document.pages.map((entry) => (entry.id === page.id ? bare : entry))
-		};
-		backdrop = await options.backdrop(copy, bare, options.signal);
-		if (options.signal?.aborted || !backdrop) return [];
-	}
-	return texts.flatMap((entry) => {
+	const drawn = new Map<number, PagePixels | null>();
+	const found: Omit<DesignCheck, 'page_id'>[] = [];
+	for (const entry of texts) {
 		const { layer, text, box } = entry;
-		// Words over their own highlight or outline are readable by design.
-		if (text.stroke_width > 0) return [];
-		const required = text.font_size >= size.width * HEADLINE_SHARE ? 3 : 4.5;
-		const solid = text.highlight_color ?? (backdrop ? null : (background.color ?? '#ffffff'));
-		const found = solid
-			? {
-					ratio: contrast(text.color.slice(0, 7), solid.slice(0, 7)),
-					light: contrast('#ffffff', solid.slice(0, 7)),
-					dark: contrast('#111827', solid.slice(0, 7))
-				}
-			: contrastBehind(text.color, box, size, backdrop!);
-		if (!found || found.ratio >= required) return [];
-		const better = found.light >= found.dark ? '#ffffff' : '#111827';
-		const best = Math.max(found.light, found.dark);
-		return [
-			{
-				code: 'low_contrast' as const,
-				layer_ids: [layer.id],
-				message: m.image_editor_check_low_contrast({ name: layer.name }),
-				fix: entry.locked
-					? undefined
-					: best >= required
-						? { kind: 'text.style', args: { layer_ids: [layer.id], color: better } }
-						: {
-								kind: 'text.style',
-								args: { layer_ids: [layer.id], color: '#ffffff', highlight: '#111827' }
-							}
+		const headline = text.font_size >= size.width * HEADLINE_SHARE;
+		const required = headline ? 3 : 4.5;
+		if (outlined(entry, required)) continue;
+		const position = page.layers.indexOf(layer);
+		const under = layers.filter(
+			(other) =>
+				!other.text &&
+				page.layers.indexOf(other) < position &&
+				sharedArea(transformBounds(other.transform), box) > 0
+		);
+		let behind: ReturnType<typeof contrastBehind>;
+		if (text.highlight_color || (plain && !under.length)) {
+			const solid = (text.highlight_color ?? background.color ?? '#ffffff').slice(0, 7);
+			behind = {
+				ratio: contrast(text.color.slice(0, 7), solid),
+				light: contrast('#ffffff', solid),
+				dark: contrast('#111827', solid)
+			};
+		} else {
+			const top = Math.max(-1, ...under.map((other) => page.layers.indexOf(other)));
+			if (!drawn.has(top)) {
+				if (options.signal?.aborted) return [];
+				drawn.set(
+					top,
+					await options.draw(
+						document,
+						{ ...page, layers: page.layers.slice(0, top + 1).filter((other) => !other.text) },
+						options.signal
+					)
+				);
 			}
-		];
+			const pixels = drawn.get(top);
+			behind = pixels ? contrastBehind(text.color, box, size, pixels) : null;
+		}
+		if (!behind || behind.ratio >= required) continue;
+		const color = behind.light >= behind.dark ? '#ffffff' : '#111827';
+		const readable = Math.max(behind.light, behind.dark) >= required;
+		// No single colour reads on a busy picture. Large letters take an outline, small ones a plate.
+		const look = readable
+			? { color }
+			: headline
+				? {
+						border: {
+							color: outlineColor(text.color),
+							width: Math.round(text.font_size * 0.06),
+							position: 'outside'
+						}
+					}
+				: { color: '#ffffff', highlight: '#111827' };
+		found.push({
+			code: 'low_contrast',
+			layer_ids: [layer.id],
+			message: m.image_editor_check_low_contrast({ name: layer.name }),
+			fix: entry.locked
+				? undefined
+				: {
+						// A border goes around the letters; the outline of a text would cover their edges.
+						kind: 'border' in look ? 'layer.effects' : 'text.style',
+						args: { layer_ids: [layer.id], ...look }
+					}
+		});
+	}
+	return found;
+}
+
+function outlineColor(letters: string): string {
+	const color = letters.slice(0, 7);
+	return contrast(color, '#111827') >= contrast(color, '#ffffff') ? '#111827' : '#ffffff';
+}
+
+/** Words behind a picture, a shape or paint. Boxes touch often; only covered letters count. */
+async function checkCovered(
+	document: ImageEditorDocument,
+	page: ImageEditorPage,
+	texts: TextBox[],
+	layers: ImageEditorLayer[],
+	options: DesignCheckOptions
+): Promise<Omit<DesignCheck, 'page_id'>[]> {
+	const found: Omit<DesignCheck, 'page_id'>[] = [];
+	const bare = (shown: ImageEditorLayer[]): ImageEditorPage => ({
+		...page,
+		background: { type: 'transparent', opacity: 0 },
+		color_grade: undefined,
+		layers: page.layers.flatMap(
+			(layer) => shown.find(({ id }) => id === layer.id) ?? (layer.type === 'group' ? [layer] : [])
+		)
 	});
+	for (const { layer, box, locked } of texts) {
+		const position = page.layers.indexOf(layer);
+		const over = layers.filter(
+			(other) =>
+				!other.text &&
+				page.layers.indexOf(other) > position &&
+				sharedArea(transformBounds(other.transform), box) > 0
+		);
+		if (!over.length) continue;
+		if (options.signal?.aborted) return [];
+		// Effects would count as letters: a shadow under a picture is no problem.
+		const letters = await options.draw(
+			document,
+			bare([{ ...layer, effects: undefined, text: withoutShadow(layer.text!) }]),
+			options.signal
+		);
+		const cover = await options.draw(document, bare(over), options.signal);
+		if (!letters || !cover) continue;
+		let all = 0;
+		let hidden = 0;
+		for (let offset = 3; offset < letters.data.length; offset += 4) {
+			if (letters.data[offset]! < 128) continue;
+			all += 1;
+			if (cover.data[offset]! >= 128) hidden += 1;
+		}
+		if (!all || hidden / all < COVERED_SHARE) continue;
+		found.push({
+			code: 'covered_text',
+			layer_ids: [layer.id, ...over.map((other) => other.id)],
+			message: m.image_editor_check_covered({ name: layer.name, other: over[0]!.name }),
+			fix:
+				locked || layer.parent_id
+					? undefined
+					: { kind: 'layer.order', args: { layer_ids: [layer.id], to: 'front' } }
+		});
+	}
+	return found;
+}
+
+function withoutShadow(text: ImageEditorTextValue): ImageEditorTextValue {
+	return { ...text, shadow: { color: '#00000000', blur: 0, offset_x: 0, offset_y: 0 } };
 }
 
 function checkOverlaps(texts: TextBox[], page: Size): Omit<DesignCheck, 'page_id'>[] {
 	const found: Omit<DesignCheck, 'page_id'>[] = [];
 	for (const [index, first] of texts.entries())
 		for (const second of texts.slice(index + 1)) {
-			const shared = overlap(first.box, second.box);
+			const shared = sharedArea(first.box, second.box);
 			const smaller = Math.min(
 				first.box.width * first.box.height,
 				second.box.width * second.box.height
@@ -342,11 +619,16 @@ function checkPicture(layer: ImageEditorLayer, locked: boolean): Omit<DesignChec
 			message: m.image_editor_check_stretched({ name: layer.name }),
 			fix: locked ? undefined : { kind: 'image.fit', args: { layer_ids: [layer.id], fit: 'fill' } }
 		});
-	if (Math.min(geometry.scaleX, geometry.scaleY) > 1.6)
+	const enlarged = Math.min(geometry.scaleX, geometry.scaleY);
+	if (enlarged > 1.6)
 		found.push({
 			code: 'low_resolution',
 			layer_ids: [layer.id],
-			message: m.image_editor_check_low_resolution({ name: layer.name })
+			message: m.image_editor_check_low_resolution({
+				name: layer.name,
+				width: Math.round(image.source_width * enlarged),
+				height: Math.round(image.source_height * enlarged)
+			})
 		});
 	return found;
 }
@@ -405,8 +687,12 @@ export async function checkImageDesign(
 		const found: (Omit<DesignCheck, 'page_id'> | null)[] = [
 			...texts.map((entry) => checkPlace(entry, size, texts)),
 			...checkOverlaps(texts, size),
+			...(await checkCovered(document, page, texts, layers, options)),
+			...checkCorners(size, texts, layers, locked),
+			...checkEdges(size, layers, locked),
 			...(await checkContrast(document, page, size, texts, layers, options)),
 			...texts.map((entry) => checkSize(entry, size, texts, options.measure)),
+			...checkThumbnailWords(texts, size, options.measure),
 			...texts.flatMap(({ layer, text }) =>
 				options.fontMissing(text)
 					? [

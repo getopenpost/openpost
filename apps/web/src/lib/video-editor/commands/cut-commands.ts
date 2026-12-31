@@ -9,6 +9,7 @@ import { downloadBlob } from '@openpost/editor-shared/download-blob';
 import { m } from '#lib/paraglide/messages.js';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
+import { folderErrorMessage, readFolderText } from '../media/folder-media';
 import { mediaPool } from '../media/pool.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
@@ -36,6 +37,7 @@ import { resolvePreviewCaptureFrame } from '../preview/capture-frame';
 import { timelinePreviewScrub } from '../preview/timeline-preview-scrub';
 import type { Project, TimelineItem } from '../project/types';
 import { shortcutCommandLabels as labels } from './shortcut-labels';
+import { summarizeIds, summarizeRecords } from './reply-summary';
 import { syncLockCutNotice } from './sync-lock-notice';
 import { commandFailure, defineEditorCommand } from './types';
 import { get } from 'svelte/store';
@@ -92,7 +94,16 @@ const extractInOutCommand = defineEditorCommand({
 				tone: 'info'
 			});
 		return {
-			...result,
+			ok: true as const,
+			frame: result.frame,
+			...summarizeIds(result.removed, {
+				listKey: 'removed',
+				countKey: 'removedCount',
+				sampleKey: 'removedSample',
+				maxFull: 12,
+				head: 5,
+				tail: 3
+			}),
 			changed: true,
 			sound: 'delete' as const,
 			notice: m.video_editor_extract_done({
@@ -252,7 +263,16 @@ const closeGapCommand = defineEditorCommand({
 			ok: true,
 			changed: true,
 			trackId,
-			syncLockCuts,
+			...summarizeRecords(syncLockCuts, {
+				listKey: 'syncLockCuts',
+				countKey: 'syncLockCutCount',
+				headKey: 'firstSyncLockCuts',
+				tailKey: 'lastSyncLockCuts',
+				maxFull: 8,
+				head: 3,
+				tail: 2,
+				omitEmpty: true
+			}),
 			...(notice && { notice, tone: 'info' as const, undoable: true })
 		};
 	}
@@ -304,14 +324,11 @@ const importCutListCommand = defineEditorCommand({
 	label: m.video_editor_cut_list_import,
 	scope: 'timeline',
 	description:
-		'Import source time ranges from cut-list text (csv-timecode, csv-seconds, tsv, edl or srt; default csv-timecode) for mediaId (defaults to first video clip/media) and place them on the timeline. Returns itemIds; text is required for agents.',
+		'Import source time ranges from cut-list text (csv-timecode, csv-seconds, tsv, edl or srt; default csv-timecode) for mediaId (defaults to first video clip/media) and place them on the timeline. Returns itemIds; pass text, or path of a file in the folder.',
 	keywords: ['csv', 'edl', 'markers', 'subclips', 'ranges', 'bulk cut'],
 	args: z.object({
-		text: z
-			.string()
-			.max(1_000_000)
-			.optional()
-			.describe('Cut-list text content (required for agents)'),
+		text: z.string().max(1_000_000).optional().describe('Cut-list text content; or pass path'),
+		path: z.string().min(1).optional().describe('Cut-list file in the connected folder'),
 		format: z.enum(CUT_LIST_FORMATS).optional().describe('Cut-list format; default csv-timecode'),
 		mediaId: z
 			.string()
@@ -326,11 +343,24 @@ const importCutListCommand = defineEditorCommand({
 		let text = args.text;
 		let format = args.format;
 		if (text === undefined) {
-			if (ctx.source === 'agent') return commandFailure('missing-text', 'text is required');
-			const file = await pickCutListFile();
-			if (!file) return commandFailure('cancelled', '', { silent: true });
-			text = await file.text();
-			format ??= cutListFormatForFile(file.name);
+			if (args.path !== undefined) {
+				try {
+					text = await readFolderText(args.path);
+				} catch (error) {
+					return commandFailure(
+						'missing-file',
+						folderErrorMessage(error, m.video_editor_folder_file_missing({ path: args.path }))
+					);
+				}
+				format ??= cutListFormatForFile(args.path);
+			} else {
+				if (ctx.source === 'agent')
+					return commandFailure('missing-text', 'text or path is required');
+				const file = await pickCutListFile();
+				if (!file) return commandFailure('cancelled', '', { silent: true });
+				text = await file.text();
+				format ??= cutListFormatForFile(file.name);
+			}
 		}
 		let ranges: CutRange[];
 		try {

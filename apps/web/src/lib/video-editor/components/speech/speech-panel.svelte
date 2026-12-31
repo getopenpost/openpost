@@ -47,8 +47,9 @@
 	import {
 		cleanupCuts,
 		cleanupCutSeconds,
-		SPEECH_CLEANUP_KINDS,
-		type SpeechCleanupKind
+		isSureCut,
+		SPEECH_CUT_KINDS,
+		type SpeechCutKind
 	} from '../../transcript/speech-cleanup-candidates';
 	import {
 		loadTimelineTranscripts,
@@ -78,7 +79,7 @@
 	const wide = new MediaQuery('(min-width: 1024px)');
 	const onedit = shell.scheduleAutosave;
 
-	let highlight = $state<SpeechCleanupKind | null>(null);
+	let highlight = $state<SpeechCutKind | null>(null);
 	let autoScroll = $state(true);
 	let reviewOpen = $state(false);
 	let reviewLoaded = $state(false);
@@ -127,7 +128,9 @@
 	const retryModel = $derived(largerTranscriptionModel(transcribedModel(audibleIds)));
 	const sensitivity = $derived(editorSettings.speechCleanupSensitivity);
 	const method = $derived(editorSettings.speechCleanupMethod);
-	const cleanup = $derived(words.length ? speechCleanup(words, sensitivity, method) : undefined);
+	const cleanup = $derived(
+		words.length ? speechCleanup(words, clipIds, sensitivity, method) : undefined
+	);
 	const scopeSet = $derived(new Set(clipIds));
 	const gaps = $derived(
 		words.length
@@ -141,11 +144,15 @@
 	const counts = $derived({
 		filler: cleanup?.filler.length ?? 0,
 		pause: cleanup?.pause.length ?? 0,
-		repeat: cleanup?.repeat.length ?? 0
-	} satisfies Record<SpeechCleanupKind, number>);
+		repeat: cleanup?.repeat.filter(isSureCut).length ?? 0
+	} satisfies Record<SpeechCutKind, number>);
 	const highlightSeconds = $derived(
 		highlight && cleanup
-			? cleanupCutSeconds(timelineStore.items, timelineStore.fps, cleanupCuts(cleanup[highlight]))
+			? cleanupCutSeconds(
+					timelineStore.items,
+					timelineStore.fps,
+					cleanupCuts(cleanup[highlight].filter(isSureCut))
+				)
 			: 0
 	);
 
@@ -208,7 +215,7 @@
 		}
 	}
 
-	function applyChip(kind: SpeechCleanupKind) {
+	function applyChip(kind: SpeechCutKind) {
 		const id =
 			kind === 'filler'
 				? 'speech.removeFillers'
@@ -225,13 +232,13 @@
 		highlight = null;
 	}
 
-	function chipLabel(kind: SpeechCleanupKind): string {
+	function chipLabel(kind: SpeechCutKind): string {
 		if (kind === 'filler') return m.video_editor_speech_fillers();
 		if (kind === 'pause') return m.video_editor_speech_pauses();
 		return m.video_editor_speech_repeats();
 	}
 
-	function chipHint(kind: SpeechCleanupKind): string {
+	function chipHint(kind: SpeechCutKind): string {
 		if (kind === 'filler') return m.video_editor_speech_fillers_hint();
 		if (kind === 'pause') return m.video_editor_speech_pauses_hint();
 		return m.video_editor_speech_repeats_hint();
@@ -475,7 +482,7 @@
 			role="group"
 			aria-label={m.video_editor_speech_cleanup()}
 		>
-			{#each SPEECH_CLEANUP_KINDS as kind (kind)}
+			{#each SPEECH_CUT_KINDS as kind (kind)}
 				{@const count = counts[kind]}
 				{@const pending = kind === 'pause' && cleanup?.pausesPending}
 				{@const none = count === 0 && !pending}
@@ -502,7 +509,7 @@
 					{/snippet}
 				</Tip>
 			{/each}
-			{#if counts.filler + counts.pause + counts.repeat > 0}
+			{#if counts.filler + counts.pause + (cleanup?.repeat.length ?? 0) > 0}
 				<div class="flex w-full items-center gap-1 pt-0.5">
 					{#if highlight && counts[highlight] > 0}
 						<Tip
@@ -519,7 +526,7 @@
 									onclick={() => applyChip(highlight!)}
 								>
 									{highlight === 'pause'
-										? m.video_editor_speech_shorten_pauses()
+										? m.video_editor_speech_shorten_all_pauses()
 										: m.video_editor_speech_remove_action_seconds({
 												action:
 													highlight === 'filler'

@@ -134,7 +134,7 @@ func TestEnableSetsWatermarkWithoutBackfill(t *testing.T) {
 	require.NoError(t, service.SyncAccount(context.Background(), "workspace-1", account.ID))
 	require.Equal(t, 1, countImported(t, db, account.ID))
 
-	posts, err := service.ListImported(context.Background(), "workspace-1", account.ID, 10)
+	posts, _, err := service.ListImportedPage(context.Background(), "workspace-1", account.ID, "", 10)
 	require.NoError(t, err)
 	require.Len(t, posts, 1)
 	require.Equal(t, "external", posts[0].Origin)
@@ -255,7 +255,7 @@ func TestSyncSkipsPostsPublishedThroughOpenPost(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, service.SyncAccount(context.Background(), "workspace-1", account.ID))
 
-	posts, err := service.ListImported(context.Background(), "workspace-1", account.ID, 10)
+	posts, _, err := service.ListImportedPage(context.Background(), "workspace-1", account.ID, "", 10)
 	require.NoError(t, err)
 	require.Len(t, posts, 1)
 	require.Equal(t, nativeURI, posts[0].ProviderPostID)
@@ -384,7 +384,7 @@ func TestImportsStayOutOfAnalyticsTables(t *testing.T) {
 
 	// The library read is DB-only: it works with a failing token source.
 	broken := NewService(db, &stubTokenSource{err: context.DeadlineExceeded})
-	posts, err := broken.ListImported(context.Background(), "workspace-1", account.ID, 10)
+	posts, _, err := broken.ListImportedPage(context.Background(), "workspace-1", account.ID, "", 10)
 	require.NoError(t, err)
 	require.Len(t, posts, 1)
 }
@@ -550,7 +550,7 @@ func TestNativeImportsExcludeConfirmedFacebookPhotoAlias(t *testing.T) {
 	require.NoError(t, err)
 	service.now = func() time.Time { return now.Add(time.Minute) }
 	require.NoError(t, service.SyncAccount(t.Context(), account.WorkspaceID, account.ID))
-	posts, err := service.ListImported(t.Context(), account.WorkspaceID, account.ID, 10)
+	posts, _, err := service.ListImportedPage(t.Context(), account.WorkspaceID, account.ID, "", 10)
 	require.NoError(t, err)
 	require.Len(t, posts, 1)
 	require.Equal(t, "page_feed-2", posts[0].ProviderPostID)

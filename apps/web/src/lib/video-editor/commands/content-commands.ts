@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { m } from '#lib/paraglide/messages.js';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
+import { folderErrorMessage, readFolderText } from '../media/folder-media';
 import { mediaPool } from '../media/pool.svelte';
 import type { TextStyleFields, TimelineItem } from '../project/types';
 import { projectFontAssets } from '../typography/project-font-assets';
@@ -371,20 +372,35 @@ const importSrtCaptionsCommand = defineEditorCommand({
 	label: m.video_editor_import_captions,
 	scope: 'timeline',
 	description:
-		'Import SRT subtitle text (up to 16000 characters) as a new subtitle layer on the timeline. Returns itemId; later clips do not move. Edit cues with caption.set or style with captions.style.',
+		'Import SRT or WebVTT subtitles as a new subtitle layer: path of a file in the connected folder, or srt text (up to 16000 characters). Returns itemId; later clips do not move. Edit cues with caption.set or style with captions.style.',
 	keywords: ['subtitles', 'srt', 'upload captions', 'import subtitles', 'closed captions'],
 	args: z.object({
-		srt: z.string().trim().min(1).max(16_000).describe('SRT subtitle content (max 16000 chars)')
+		srt: z
+			.string()
+			.trim()
+			.min(1)
+			.max(16_000)
+			.optional()
+			.describe('SRT subtitle content (max 16000 chars); path has no limit'),
+		path: z.string().min(1).optional().describe('Subtitle file in the folder, such as talk.srt')
 	}),
-	run: (ctx, args) => {
+	run: async (ctx, args) => {
+		if ((args.srt === undefined) === (args.path === undefined))
+			return commandFailure('invalid', 'Pass path or srt, one of them');
 		try {
-			const itemId = importCaptionFile(args.srt);
+			const itemId = importCaptionFile(args.srt ?? (await readFolderText(args.path!)), {
+				fileName: args.path?.split('/').at(-1)
+			});
 			updateSelection(ctx, () => editorSelection.selectItem(itemId));
 			return { ok: true, changed: true, itemId };
 		} catch (error) {
 			return commandFailure(
 				'invalid',
-				error instanceof Error ? error.message : 'Could not import captions'
+				args.path === undefined
+					? error instanceof Error
+						? error.message
+						: 'Could not import captions'
+					: folderErrorMessage(error, m.video_editor_folder_file_missing({ path: args.path }))
 			);
 		}
 	}

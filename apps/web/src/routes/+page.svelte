@@ -14,7 +14,9 @@
 
 	// A new post takes its own address once it is saved, on the same history entry. Coming back to
 	// that entry finds a fresh page without the post, so the post opens at its address instead.
-	const savedPost = page.shallow?.route?.id === '/publications/[id]' ? page.shallow.url : undefined;
+	const savedPostHere = () =>
+		page.shallow?.route?.id === '/publications/[id]' ? page.shallow.url : undefined;
+	let savedPost = $state.raw(savedPostHere());
 	const openComposer = sidebarPreferences.shouldOpenComposer(page.url.search !== '');
 	// These addresses lose their parameters once the composer has read them.
 	if (page.url.search !== '') sidebarPreferences.requestComposer();
@@ -22,6 +24,10 @@
 	onNavigate((navigation) => {
 		if (staysOnPage(navigation)) return;
 		if (navigation.to?.url.pathname !== '/') sidebarPreferences.leaveComposer();
+		// A jump through history from one new post to another keeps this page.
+		return () => {
+			savedPost = savedPostHere();
+		};
 	});
 
 	// The first screen of a visit arrives whole instead of filling in piece by piece. Its text box

@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { commitsInRange, releaseCommitsMissingFragments } from "./changelog-coverage.mjs";
@@ -41,40 +42,42 @@ const backgroundReleaseJobs = new Set([
 const command = process.argv[2] ?? "plan";
 const args = process.argv.slice(3);
 
-try {
-  switch (command) {
-    case "plan":
-      await plan();
-      break;
-    case "status":
-      await status();
-      break;
-    case "ship":
-    case "prod":
-      if (args.length > 0) {
-        throw new Error(
-          "ship releases committed HEAD; commit your work, then run it without arguments",
-        );
-      }
-      await ship();
-      break;
-    case "preflight":
-      await preflight();
-      break;
-    case "watch":
-      if (args.length === 0) throw new Error("pass one or more workflow run ids");
-      await watchRuns(args.map((id) => ({ id, label: `run ${id}` })));
-      break;
-    case "failures":
-      if (!args[0]) throw new Error("pass a workflow run id");
-      await printFailures(args[0]);
-      break;
-    default:
-      throw new Error(`unknown release command ${JSON.stringify(command)}`);
+if (import.meta.main) {
+  try {
+    switch (command) {
+      case "plan":
+        await plan();
+        break;
+      case "status":
+        await status();
+        break;
+      case "ship":
+      case "prod":
+        if (args.length > 0) {
+          throw new Error(
+            "ship releases committed HEAD; commit your work, then run it without arguments",
+          );
+        }
+        await ship();
+        break;
+      case "preflight":
+        await preflight();
+        break;
+      case "watch":
+        if (args.length === 0) throw new Error("pass one or more workflow run ids");
+        await watchRuns(args.map((id) => ({ id, label: `run ${id}` })));
+        break;
+      case "failures":
+        if (!args[0]) throw new Error("pass a workflow run id");
+        await printFailures(args[0]);
+        break;
+      default:
+        throw new Error(`unknown release command ${JSON.stringify(command)}`);
+    }
+  } catch (error) {
+    console.error(`release ${command}: ${error.message}`);
+    process.exitCode = 1;
   }
-} catch (error) {
-  console.error(`release ${command}: ${error.message}`);
-  process.exitCode = 1;
 }
 
 async function plan() {
@@ -152,8 +155,21 @@ function computeNextTag(latestTag, pendingMessage = "") {
   });
 }
 
-async function publishedStableReleaseTagAsync({ excludeTag } = {}) {
-  const result = await runOptionalAsync([
+export async function publishedStableReleaseTagAsync(
+  { excludeTag } = {},
+  { runGh = runOptionalAsync } = {},
+) {
+  // Fast path: GitHub lists releases newest-first, so page 1 almost always
+  // contains the latest published stable release without paginating hundreds
+  // of historical releases. Fall back to full pagination if needed.
+  const recent = await runGh(["gh", "api", "repos/{owner}/{repo}/releases?per_page=30"]);
+  if (!recent.ok) {
+    throw new Error(`could not list GitHub releases: ${recent.stderr.trim()}`);
+  }
+  const recentTag = selectPublishedStableRelease([JSON.parse(recent.stdout)], excludeTag);
+  if (recentTag) return recentTag;
+
+  const result = await runGh([
     "gh",
     "api",
     "--paginate",
@@ -520,8 +536,42 @@ async function ship() {
       ahead += 1;
     }
     phase(`Running local release checks since ${publishedTag}`);
-    await runLocalReleaseChecks(publishedTag);
-    runCapture(["bun", "scripts/release-notes.mjs", tag]);
+    // Release notes only read CHANGELOG.md, docs/changes/, and GitHub releases,
+    // so validate them concurrently with local checks before pushing. Redirect
+    // stderr to a temp file (no open pipes) so synchronous local checks never
+    // risk pipe-buffer deadlock, and preserve warnings even on exit 0.
+    const releaseNotesStderrPath = path.join(
+      os.tmpdir(),
+      `openpost-release-notes-${process.pid}-${Date.now()}.stderr`,
+    );
+    const releaseNotesChild = Bun.spawn(["bun", "scripts/release-notes.mjs", tag], {
+      cwd: root,
+      env: { ...process.env, GH_REPO: repository },
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: Bun.file(releaseNotesStderrPath),
+    });
+    try {
+      await runLocalReleaseChecks(publishedTag);
+      const releaseNotesExitCode = await releaseNotesChild.exited;
+      const releaseNotesStderr = readFileSync(releaseNotesStderrPath, "utf8");
+      if (releaseNotesStderr.length > 0) process.stderr.write(releaseNotesStderr);
+      if (releaseNotesExitCode !== 0) {
+        throw new Error(`release-notes exited with ${releaseNotesExitCode}`);
+      }
+    } catch (error) {
+      if (releaseNotesChild.exitCode === null) {
+        try {
+          releaseNotesChild.kill();
+          await releaseNotesChild.exited;
+        } catch {
+          // Process may have exited between checking exitCode and kill().
+        }
+      }
+      throw error;
+    } finally {
+      rmSync(releaseNotesStderrPath, { force: true });
+    }
 
     if (ahead > 0) {
       phase(`Pushing ${ahead} commit(s) to main`);
@@ -651,7 +701,7 @@ async function waitForTagRun(workflow, tag, revision) {
 // succeed and every other job except optional and background ones finished.
 async function watchRuns(
   runs,
-  { pollMs = 5_000, optional = new Set(), background = new Set(), completion = [] } = {},
+  { pollMs = 3_000, optional = new Set(), background = new Set(), completion = [] } = {},
 ) {
   const reported = new Set();
   let heartbeat = Date.now();

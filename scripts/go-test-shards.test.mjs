@@ -47,13 +47,14 @@ test("every backend test runs in exactly one shard", () => {
     );
     for (const shard of byEntry) assert.ok(shard.length > 0, "no entry shard may run empty");
 
-    const patterns = Array.from(
-      { length: count },
-      (_, index) => new RegExp(shardRunPattern("apps/server", `${index + 1}/${count}`)),
-    );
+    const patterns = byEntry.map((shard) => new RegExp(runPattern(shard)));
     for (const name of names) {
       const matched = patterns.filter((pattern) => pattern.test(name)).length;
       assert.equal(matched, 1, `test ${name} matched ${matched} shards in ${count}-way split`);
+    }
+    if (count === 2) {
+      assert.equal(shardRunPattern("apps/server", "1/2"), runPattern(byEntry[0]));
+      assert.equal(shardRunPattern("apps/server", "2/2"), runPattern(byEntry[1]));
     }
   }
 });
@@ -139,11 +140,17 @@ test("test discovery uses current nonignored files and ignores harnesses and hel
   const source = [
     "func TestMain(m *testing.M) {}",
     "func TestCreates(t *testing.T) {}",
+    "func Testhelper(t *testing.T) {}",
+    "func FuzzParser(f *testing.F) {}",
+    "func Fuzz(f *testing.F) {}",
+    "func Fuzzhelper(f *testing.F) {}",
     "func (s *suite) TestMethod() {}",
+    "func (s *suite) FuzzMethod() {}",
     "func helperTest(t *testing.T) {}",
     "  func TestIndented(t *testing.T) {}",
+    "  func FuzzIndented(f *testing.F) {}",
   ].join("\n");
-  assert.deepEqual(testNamesInSource(source), ["TestCreates"]);
+  assert.deepEqual(testNamesInSource(source), ["TestCreates", "FuzzParser", "Fuzz"]);
   const directory = mkdtempSync(path.join(tmpdir(), "openpost-go-discovery-"));
   try {
     const module = path.join(directory, "apps/server");
@@ -160,8 +167,24 @@ test("test discovery uses current nonignored files and ignores harnesses and hel
     execFileSync("git", ["add", "."], { cwd: directory, env: gitEnv });
     rmSync(path.join(module, "deleted_test.go"));
     writeFileSync(path.join(module, "new_test.go"), "func TestNew(t *testing.T) {}\n");
+    writeFileSync(path.join(module, "new_fuzz_test.go"), "func FuzzNew(f *testing.F) {}\n");
     writeFileSync(path.join(module, "ignored_test.go"), "func TestIgnored(t *testing.T) {}\n");
-    assert.deepEqual(discoverGoTests("apps/server", directory), ["TestCreates", "TestNew"]);
+    const discovered = discoverGoTests("apps/server", directory);
+    assert.deepEqual(discovered, ["Fuzz", "FuzzNew", "FuzzParser", "TestCreates", "TestNew"]);
+    for (const count of [2, 4]) {
+      const shards = Array.from({ length: count }, (_, index) =>
+        shardTests(discovered, { index: index + 1, count }),
+      );
+      const fuzzCovered = shards
+        .flat()
+        .filter((name) => name.startsWith("Fuzz"))
+        .sort();
+      assert.deepEqual(
+        fuzzCovered,
+        ["Fuzz", "FuzzNew", "FuzzParser"],
+        `${count} shards must execute every Fuzz target exactly once`,
+      );
+    }
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

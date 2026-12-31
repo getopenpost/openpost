@@ -110,7 +110,7 @@ func projectTrackedLinks(value posttext.Value, links []TrackedLink) (posttext.Va
 	var body strings.Builder
 	position := 0
 	for _, link := range links {
-		if link.Start < position || link.End > len(value.Body) || !utf8.RuneStart(value.Body[link.Start]) || !completeURL(value.Body[link.Start:], link.URL) {
+		if link.Start < position || link.End > len(value.Body) || !completeURLAt(value.Body, link.Start, link.URL) {
 			return posttext.Value{}, ErrTrackedLinkText
 		}
 		for i := range spans {
@@ -139,13 +139,15 @@ func projectTrackedLinks(value posttext.Value, links []TrackedLink) (posttext.Va
 // (، ؛ ؟ ۔) and CJK full-width marks, as in the web and mobile composers.
 const trailingPunctuation = ".,;:!?]}،؛؟۔。、，．！？；："
 
+func isURLStopRune(r rune) bool {
+	return unicode.IsSpace(r) || r == '\ufeff' || strings.ContainsRune(`<>"'`, r)
+}
+
 // completeURL reports whether text starts with exactly this web address, using
 // the composer's rule for where an address ends. An assignment can never
 // replace part of a longer address.
 func completeURL(text, address string) bool {
-	end := strings.IndexFunc(text, func(r rune) bool {
-		return unicode.IsSpace(r) || r == '\ufeff' || strings.ContainsRune(`<>"'`, r)
-	})
+	end := strings.IndexFunc(text, isURLStopRune)
 	if end < 0 {
 		end = len(text)
 	}
@@ -164,6 +166,87 @@ func completeURL(text, address string) bool {
 	return err == nil && parsed.Host != "" && (parsed.Scheme == "https" || parsed.Scheme == "http")
 }
 
+func httpSchemePrefixLen(text string) int {
+	switch {
+	case len(text) >= 8 && strings.EqualFold(text[:8], "https://"):
+		return 8
+	case len(text) >= 7 && strings.EqualFold(text[:7], "http://"):
+		return 7
+	default:
+		return 0
+	}
+}
+
+// nextURLToken finds the next left-to-right http(s):// token in text starting
+// at or after from, matching the web and mobile composer regex
+// (/https?:\/\/[^\s<>"']+/giu).
+func nextURLToken(text string, from int) (start, end int, ok bool) {
+	for i := from; i < len(text); {
+		if schemeLen := httpSchemePrefixLen(text[i:]); schemeLen > 0 {
+			relEnd := strings.IndexFunc(text[i:], isURLStopRune)
+			if relEnd < 0 {
+				relEnd = len(text) - i
+			}
+			if relEnd > schemeLen {
+				return i, i + relEnd, true
+			}
+			i += schemeLen
+			continue
+		}
+		_, size := utf8.DecodeRuneInString(text[i:])
+		i += size
+	}
+	return 0, 0, false
+}
+
+// completeURLAt reports whether byte offset start is the beginning of a
+// left-to-right composer URL token equal to address. This matches web and
+// mobile URL detection (allowing prefixes such as "Link:https://...",
+// "👉https://...", and CJK text) while rejecting nested addresses inside an
+// earlier URL (such as "https://b.test/https://a.test").
+func completeURLAt(text string, start int, address string) bool {
+	if start < 0 || start >= len(text) || !utf8.RuneStart(text[start]) {
+		return false
+	}
+	for cursor := 0; cursor <= start; {
+		matchStart, matchEnd, ok := nextURLToken(text, cursor)
+		if !ok || matchStart > start {
+			return false
+		}
+		if matchStart == start {
+			return completeURL(text[matchStart:matchEnd], address)
+		}
+		if matchEnd > start {
+			// start falls inside an earlier URL token (e.g. path or query value).
+			return false
+		}
+		cursor = matchEnd
+	}
+	return false
+}
+
+func unchangedTrackedText(before, after string) (int, int) {
+	prefix := 0
+	for prefix < min(len(before), len(after)) && before[prefix] == after[prefix] {
+		prefix++
+	}
+	for prefix > 0 && !utf8BoundaryInBoth(before, after, prefix, prefix) {
+		prefix--
+	}
+	suffix := 0
+	for suffix < min(len(before), len(after))-prefix && before[len(before)-1-suffix] == after[len(after)-1-suffix] {
+		suffix++
+	}
+	for suffix > 0 && !utf8BoundaryInBoth(before, after, len(before)-suffix, len(after)-suffix) {
+		suffix--
+	}
+	return prefix, suffix
+}
+
+func utf8BoundaryInBoth(before, after string, left, right int) bool {
+	return (left == len(before) || utf8.RuneStart(before[left])) && (right == len(after) || utf8.RuneStart(after[right]))
+}
+
 // RemapTrackedLinks follows assignments through a plain-text edit of the shared
 // body. An address the edit touched is dropped, so the original URL is used.
 // Accounts with their own text keep their offsets.
@@ -172,14 +255,7 @@ func RemapTrackedLinks(before, after string, settings map[string]any, ownText fu
 	if err != nil || len(links) == 0 || before == after {
 		return err
 	}
-	prefix := 0
-	for prefix < min(len(before), len(after)) && before[prefix] == after[prefix] {
-		prefix++
-	}
-	suffix := 0
-	for suffix < min(len(before), len(after))-prefix && before[len(before)-1-suffix] == after[len(after)-1-suffix] {
-		suffix++
-	}
+	prefix, suffix := unchangedTrackedText(before, after)
 	next := make([]TrackedLink, 0, len(links))
 	for _, link := range links {
 		if !ownText(link.AccountID) {
@@ -191,7 +267,7 @@ func RemapTrackedLinks(before, after string, settings map[string]any, ownText fu
 			default:
 				continue
 			}
-			if link.End > len(after) || !completeURL(after[link.Start:], link.URL) {
+			if link.Start < 0 || link.End > len(after) || !completeURLAt(after, link.Start, link.URL) {
 				continue
 			}
 		}

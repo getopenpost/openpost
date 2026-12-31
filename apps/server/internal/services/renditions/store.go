@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/posttext"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/publications"
 	"github.com/uptrace/bun"
@@ -155,7 +156,9 @@ func isEmptyJSON(value string) bool {
 }
 
 var (
-	errDeliveredRemoved = errors.New("One account has already published this post, so it has to stay. Duplicate the post to make a different version.")             //nolint:staticcheck,revive // Shown to people as written.
+	// ErrDeliveredRemoved is returned when an edit tries to remove a version that
+	// has already been published or is currently being delivered.
+	ErrDeliveredRemoved = errors.New("One account has already published this post, so it has to stay. Duplicate the post to make a different version.")             //nolint:staticcheck,revive // Shown to people as written.
 	errDeliveredSource  = errors.New("One account has already published this part of the post, so it has to stay. Duplicate the post to make a different version.") //nolint:staticcheck,revive // Shown to people as written.
 )
 
@@ -179,7 +182,7 @@ func (post *Post) Replace(variants []Variant, accounts map[string]models.SocialA
 	}
 	for i, stored := range post.Variants {
 		if stored.Delivered() && !kept[i] {
-			return publications.NewError(publications.ErrorInvalidLifecycleState, errDeliveredRemoved)
+			return publications.NewError(publications.ErrorInvalidLifecycleState, ErrDeliveredRemoved)
 		}
 	}
 	post.Variants = variants
@@ -263,6 +266,12 @@ func Save(ctx context.Context, tx bun.Tx, stored, next *Post, now time.Time) err
 }
 
 func compare(stored, next *Post, now time.Time) (*changes, error) {
+	known := stored.mentions()
+	for _, mentions := range next.mentions() {
+		if err := posttext.RequireTrimmed(mentions, known...); err != nil {
+			return nil, invalidErr(err)
+		}
+	}
 	diff := &changes{}
 	diff.compareSources(stored, next)
 	diff.variants.remove = stored.Removed(next)
@@ -270,19 +279,63 @@ func compare(stored, next *Post, now time.Time) (*changes, error) {
 	for _, variant := range stored.Variants {
 		storedVariants[variant.ID] = variant
 	}
+	for _, id := range diff.variants.remove {
+		if storedVariants[id].Delivered() {
+			return nil, publications.NewError(publications.ErrorInvalidLifecycleState, ErrDeliveredRemoved)
+		}
+	}
 	for i := range next.Variants {
 		variant := &next.Variants[i]
 		previous, exists := storedVariants[variant.ID]
-		if exists && variant.Delivered() {
-			for _, output := range variant.Outputs {
-				if slices.Contains(diff.sources.remove, output.PublicationSegmentID) {
-					return nil, publications.NewError(publications.ErrorInvalidLifecycleState, errDeliveredSource)
-				}
+		if exists && (previous.Delivered() || variant.Delivered()) {
+			if deliveredUsesRemovedSource(stored, previous, diff.sources.remove) || deliveredUsesRemovedSource(stored, *variant, diff.sources.remove) {
+				return nil, publications.NewError(publications.ErrorInvalidLifecycleState, errDeliveredSource)
 			}
 		}
 		diff.compareVariant(previous, variant, exists, now)
 	}
 	return diff, nil
+}
+
+func deliveredUsesRemovedSource(stored *Post, variant Variant, removed []string) bool {
+	if len(removed) == 0 {
+		return false
+	}
+	for _, output := range variant.Outputs {
+		if slices.Contains(removed, output.PublicationSegmentID) {
+			return true
+		}
+		for _, override := range ReadSourceOverrides(output.SourceOverridesJSON) {
+			if slices.Contains(removed, override.PublicationSegmentID) {
+				return true
+			}
+		}
+	}
+	// A joined single-output rendition (1 output for >1 sources) can inherit
+	// sources without listing each one in source_overrides, but only sources
+	// that already existed when that delivered output was last written. A
+	// thread part added after delivery was never part of it and remains removable.
+	if !joins(len(variant.Outputs), len(stored.Sources)) {
+		return false
+	}
+	output := variant.Outputs[0]
+	cutoff := output.UpdatedAt
+	if cutoff.IsZero() {
+		cutoff = output.CreatedAt
+	}
+	if cutoff.IsZero() {
+		cutoff = variant.CreatedAt
+	}
+	for _, source := range stored.Sources {
+		if !slices.Contains(removed, source.ID) {
+			continue
+		}
+		if !cutoff.IsZero() && !source.CreatedAt.IsZero() && source.CreatedAt.After(cutoff) {
+			continue
+		}
+		return true
+	}
+	return false
 }
 
 func (diff *changes) compareSources(stored, next *Post) {

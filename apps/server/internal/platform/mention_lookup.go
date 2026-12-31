@@ -89,7 +89,7 @@ func (m *MastodonAdapter) LookupMentions(ctx context.Context, token, query strin
 		target := posttext.MentionTarget{Provider: "mastodon", Kind: "person", ID: account.ID, Authority: posttext.Authority(m.compat.instanceURL), Handle: handle}
 		label := "@" + handle
 		metadata := &posttext.Mentions{Version: 1, Spans: []posttext.MentionSpan{{Start: 0, End: len(label), Text: label, Target: target}}}
-		if posttext.Validate(label, metadata) != nil {
+		if posttext.Validate(label, metadata) != nil || posttext.RequireTrimmed(metadata) != nil {
 			continue
 		}
 		result = append(result, MentionCandidate{Label: label, Detail: account.DisplayName, Target: target})
@@ -129,7 +129,7 @@ func (l *LinkedInAdapter) LookupMentions(ctx context.Context, token, query strin
 		}
 		target := posttext.MentionTarget{Provider: "linkedin", Kind: "page", ID: "urn:li:organization:" + company.ID.String(), Handle: company.VanityName}
 		mention := &posttext.Mentions{Version: 1, Spans: []posttext.MentionSpan{{Start: 0, End: len(company.LocalizedName), Text: company.LocalizedName, Target: target}}}
-		if posttext.Validate(company.LocalizedName, mention) != nil {
+		if posttext.Validate(company.LocalizedName, mention) != nil || posttext.RequireTrimmed(mention) != nil {
 			continue
 		}
 		result = append(result, MentionCandidate{Label: company.LocalizedName, Detail: company.VanityName, Target: target})

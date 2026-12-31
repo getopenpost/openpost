@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -11,9 +12,24 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationauth"
+	publicationservice "github.com/openpost/backend/internal/services/publications"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
+
+func requireInvalidLifecycleConflict(t *testing.T, err error, context string) {
+	t.Helper()
+	require.Error(t, err, context)
+	category, ok := publicationservice.CategoryOf(err)
+	require.True(t, ok, "expected categorized publication error (%s): %v", context, err)
+	require.Equal(t, publicationservice.ErrorInvalidLifecycleState, category, context)
+
+	httpErr := publicationMutationHTTPError(err, "fallback")
+	var problem *ErrorModel
+	require.ErrorAs(t, httpErr, &problem, context)
+	require.Equal(t, http.StatusConflict, problem.Status, context)
+	require.Equal(t, string(publicationservice.ErrorInvalidLifecycleState), problem.Code, context)
+}
 
 // savingTest is a workspace with two accounts and the ways a client can save.
 type savingTest struct {
@@ -258,9 +274,72 @@ func TestSavingNeverRewritesAPublishedVersion(t *testing.T) {
 	require.Error(t, err, "leaving a live account out of a save must not delete its record")
 	require.Len(t, f.post(t, post.ID).Renditions, 2)
 
+	_, err = f.app.RemoveVariant(ctx, "user-1", post.ID, saved.Revision, "account-1", "")
+	requireInvalidLifecycleConflict(t, err, "deleting a published destination must return HTTP 409 invalid_lifecycle_state")
+	require.Len(t, f.post(t, post.ID).Renditions, 2)
+
 	removed, err := f.app.RemoveVariant(ctx, "user-1", post.ID, saved.Revision, "account-2", "")
 	require.NoError(t, err)
 	require.Equal(t, models.PublicationStatusPublished, removed.Status, "nothing is left to publish")
+}
+
+func TestRemoveVariantRefusesPublishingDestination(t *testing.T) {
+	t.Parallel()
+	f := newSavingTest(t)
+	ctx := t.Context()
+	post := f.scheduled(t, CreatePublicationBody{SourceText: "Launch", SocialAccountIDs: []string{"account-1", "account-2"}})
+	live := versionIdentities(post)["account-1"]
+	_, err := f.db.NewUpdate().Model((*models.Rendition)(nil)).Set("status = ?", models.RenditionStatusPublishing).Where("id = ?", live.variant).Exec(ctx)
+	require.NoError(t, err)
+
+	_, err = f.app.RemoveVariant(ctx, "user-1", post.ID, post.Revision, "account-1", "")
+	requireInvalidLifecycleConflict(t, err, "deleting an in-flight publishing destination must return HTTP 409 invalid_lifecycle_state")
+	require.Len(t, f.post(t, post.ID).Renditions, 2)
+}
+
+// Adding a brand-new thread part after one account has already published a
+// 1-part post must not trap that new part as unremovable.
+func TestAddingAndRemovingThreadPartAfterPartialDeliverySucceeds(t *testing.T) {
+	t.Parallel()
+	f := newSavingTest(t)
+	ctx := t.Context()
+	post := f.scheduled(t, CreatePublicationBody{SourceText: "Part one", SocialAccountIDs: []string{"account-1", "account-2"}})
+	live := versionIdentities(post)["account-1"]
+	_, err := f.db.NewUpdate().Model((*models.Rendition)(nil)).Set("status = ?, external_id = ?", models.RenditionStatusPublished, "remote-1").Where("id = ?", live.variant).Exec(ctx)
+	require.NoError(t, err)
+	_, err = f.db.NewUpdate().Model((*models.RenditionSegment)(nil)).Set("status = ?, external_id = ?", models.RenditionStatusPublished, "remote-1").Where("rendition_id = ?", live.variant).Exec(ctx)
+	require.NoError(t, err)
+
+	// Step 1: Add a second thread part while account-1 is live and account-2 is still scheduled.
+	added, err := f.app.updateWithResponse(ctx, "user-1", post.ID, PublicationUpdateBody{
+		ExpectedRevision: post.Revision,
+		Segments: []PublicationSegmentInput{
+			{ID: post.Segments[0].ID, Body: "Part one"},
+			{Body: "Part two"},
+		},
+	})
+	require.NoError(t, err)
+	require.Len(t, added.Segments, 2)
+
+	// Step 2: Removing the original part (S1) while keeping only S2 must still return HTTP 409 invalid_lifecycle_state.
+	err = f.app.Update(ctx, "user-1", post.ID, PublicationUpdateBody{
+		ExpectedRevision: added.Revision,
+		Segments: []PublicationSegmentInput{
+			{ID: added.Segments[1].ID, Body: "Part two"},
+		},
+	})
+	requireInvalidLifecycleConflict(t, err, "removing the canonical source published by account-1 must return HTTP 409 invalid_lifecycle_state")
+
+	// Step 3: Removing the newly added second part (S2) while keeping S1 must succeed.
+	removed, err := f.app.updateWithResponse(ctx, "user-1", post.ID, PublicationUpdateBody{
+		ExpectedRevision: added.Revision,
+		Segments: []PublicationSegmentInput{
+			{ID: added.Segments[0].ID, Body: "Part one"},
+		},
+	})
+	require.NoError(t, err)
+	require.Len(t, removed.Segments, 1)
+	require.Equal(t, added.Segments[0].ID, removed.Segments[0].ID)
 }
 
 // Clients can change only the shared content. Every version that inherits it

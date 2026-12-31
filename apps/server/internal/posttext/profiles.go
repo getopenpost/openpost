@@ -2,6 +2,7 @@ package posttext
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -11,12 +12,13 @@ func ValidateProfiles(target MentionTarget) error {
 	if target.Provider != "workspace" || target.Kind != "profile" || target.ID == "" || len(target.ID) > 2048 || target.Authority != "" || target.Handle != "" || len(target.Profiles) == 0 || len(target.Profiles) > 32 {
 		return ErrInvalid
 	}
-	seen := map[string]bool{}
+	type profileKey struct{ provider, authority string }
+	seen := map[profileKey]bool{}
 	for _, profile := range target.Profiles {
 		if err := validateMentionProfile(profile); err != nil {
 			return err
 		}
-		key := profile.Provider + "\x00" + Authority(profile.Authority)
+		key := profileKey{provider: profile.Provider, authority: Authority(profile.Authority)}
 		if seen[key] {
 			return ErrInvalid
 		}
@@ -97,8 +99,15 @@ func ProjectEquivalentText(field, authored, projected string) string {
 	return field[:start] + strings.TrimSpace(projected) + field[start+len(text):]
 }
 
+func validProfileProvider(provider string) bool {
+	if provider == "" || len(provider) > 40 || provider == "workspace" || !utf8.ValidString(provider) {
+		return false
+	}
+	return !strings.ContainsFunc(provider, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) })
+}
+
 func validateMentionProfile(profile MentionProfile) error {
-	if profile.Provider == "" || len(profile.Provider) > 40 || profile.Provider == "workspace" || strings.ContainsAny(profile.Provider, " \t\r\n") || strings.TrimSpace(profile.Text) == "" || utf8.RuneCountInString(profile.Text) > 512 || !utf8.ValidString(profile.Text) {
+	if !validProfileProvider(profile.Provider) || strings.TrimSpace(profile.Text) == "" || utf8.RuneCountInString(profile.Text) > 512 || !utf8.ValidString(profile.Text) {
 		return ErrInvalid
 	}
 	if profile.Authority != "" && Authority(profile.Authority) == "" {

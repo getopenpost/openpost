@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -86,6 +88,9 @@ func Read(settings map[string]any) (*Mentions, error) {
 	return &mentions, nil
 }
 
+// Validate checks annotations against their text. It accepts a selection that
+// starts or ends with whitespace, because posts stored before RequireTrimmed
+// contain them and must still save, pass preflight and publish as they are.
 func Validate(body string, mentions *Mentions) error {
 	if mentions == nil {
 		return nil
@@ -114,6 +119,45 @@ func validMentionRange(body string, span MentionSpan, previous int) bool {
 		return false
 	}
 	return body[span.Start:span.End] == span.Text && strings.TrimSpace(span.Text) != "" && utf8.RuneCountInString(span.Text) <= 512
+}
+
+// RequireTrimmed refuses a new selection whose label starts or ends with
+// whitespace. A selection already in stored passes: a provider tag replaces
+// the whole label, so trimming it would change what an existing post sends.
+func RequireTrimmed(mentions *Mentions, stored ...*Mentions) error {
+	if mentions == nil {
+		return nil
+	}
+	for _, span := range mentions.Spans {
+		if !span.untrimmed() {
+			continue
+		}
+		if !slices.ContainsFunc(stored, func(known *Mentions) bool { return known.selects(span) }) {
+			return fmt.Errorf("%w: a selected mention cannot start or end with a space", ErrInvalid)
+		}
+	}
+	return nil
+}
+
+// untrimmed also covers the native labels a saved mention turns into.
+func (span MentionSpan) untrimmed() bool {
+	return strings.TrimSpace(span.Text) != span.Text || slices.ContainsFunc(span.Target.Profiles, func(profile MentionProfile) bool {
+		return profile.Target != nil && strings.TrimSpace(profile.Text) != profile.Text
+	})
+}
+
+func (mentions *Mentions) selects(span MentionSpan) bool {
+	return mentions != nil && slices.ContainsFunc(mentions.Spans, func(known MentionSpan) bool {
+		return known.Text == span.Text && reflect.DeepEqual(known.Target, span.Target)
+	})
+}
+
+// within moves a span from its authored text to a window that starts at offset.
+// The window only lacks outer whitespace, so a label never loses anything else.
+func (span MentionSpan) within(window string, offset int) MentionSpan {
+	span.Start, span.End = max(0, span.Start-offset), min(len(window), span.End-offset)
+	span.Text = window[span.Start:span.End]
+	return span
 }
 
 func validateTarget(target MentionTarget) error {
@@ -325,11 +369,7 @@ func Join(values []Value) (string, *Projection, error) {
 			projection.LegacyRanges = append(projection.LegacyRanges, ByteRange{Start: offset, End: offset + len(trimmed)})
 		} else {
 			for _, span := range value.Mentions.Spans {
-				span.Start -= leading
-				span.End -= leading
-				if span.Start < 0 || span.End > len(trimmed) {
-					return "", nil, ErrInvalid
-				}
+				span = span.within(trimmed, leading)
 				span.Start += offset
 				span.End += offset
 				projection.Spans = append(projection.Spans, span)

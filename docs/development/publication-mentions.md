@@ -24,7 +24,7 @@ Canonical segment `settings.mentions` and independent rendition segment `setting
 }
 ```
 
-This example annotates `Hi @alice`. Ranges are half-open UTF-8 byte offsets, never JavaScript UTF-16 offsets. Every range must match its text, end on Unicode boundaries, and remain ordered and nonoverlapping. A field supports at most 50 selected mentions. Provider identity includes authority for Mastodon. LinkedIn currently accepts organization URNs, not unrestricted member lookup.
+This example annotates `Hi @alice`. Ranges are half-open UTF-8 byte offsets, never JavaScript UTF-16 offsets. Every range must match its text, end on Unicode boundaries, and remain ordered and nonoverlapping. A field supports at most 50 selected mentions. A new selection cannot start or end with whitespace: `renditions.Save` refuses it through `posttext.RequireTrimmed`. Posts stored before that rule keep such labels unchanged through saves. Delivery encodes each label with its provider's mention syntax: Discord replaces the label with a mention tag, LinkedIn wraps the label text in a mention marker, and Bluesky keeps the text and adds a facet over it. Trimming a text for delivery trims a label at its edge with it. Provider identity includes authority for Mastodon. LinkedIn currently accepts organization URNs, not unrestricted member lookup.
 
 Missing metadata retains legacy provider behavior. Explicit `spans: []` removes selected tagging while keeping text. Bluesky automatic handle detection remains available for legacy text, including legacy sources in a joined output. A literal qualified Mastodon address can itself mention an account because the provider parses it.
 

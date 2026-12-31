@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import { createFloat32WavBlob } from '../local-ai/audio';
 import {
-	analyzeMixBuffer,
 	checkSequenceMix,
 	classifySpeechAndMusic,
 	findSuddenLoudnessJumps,
 	type MixFixCommand
 } from './mix-check';
+import { LoudnessMeter } from './loudness';
 import {
 	clearMixCheckCache,
 	buildStretchCachePlans,
@@ -81,39 +81,7 @@ function syntheticSpeechLike(seconds: number, rate = 16_000): Float32Array {
 	return out;
 }
 
-describe('analyzeMixBuffer (mix check metrics)', () => {
-	it('measures known loudness, clipping, silent channel and sudden jumps', () => {
-		const left = sineBuffer(4, 997, 0.25);
-		const right = sineBuffer(4, 997, 0.25);
-		const clean = analyzeMixBuffer([left, right], RATE);
-
-		expect(clean.integratedLufs).not.toBeNull();
-		expect(clean.integratedLufs!).toBeGreaterThan(-14);
-		expect(clean.integratedLufs!).toBeLessThan(-10);
-		expect(clean.truePeakDb!).toBeCloseTo(20 * Math.log10(0.25), 0);
-		expect(clean.clippingCount).toBe(0);
-		expect(clean.silentChannels).toEqual([]);
-		expect(clean.suddenJumps).toEqual([]);
-
-		const silentRight = new Float32Array(left.length);
-		const oneChannel = analyzeMixBuffer([left, silentRight], RATE);
-		expect(oneChannel.silentChannels).toEqual(['right']);
-
-		const clipped = sineBuffer(2, 997, 1.3);
-		const clipReport = analyzeMixBuffer([clipped, clipped], RATE);
-		expect(clipReport.clippingCount).toBeGreaterThan(100);
-		expect(clipReport.clippingEvents.length).toBeGreaterThan(0);
-
-		const quiet = sineBuffer(2, 997, 0.04);
-		const loud = sineBuffer(2, 997, 0.45);
-		const jumped = new Float32Array(quiet.length + loud.length);
-		jumped.set(quiet, 0);
-		jumped.set(loud, quiet.length);
-		const jumpReport = analyzeMixBuffer([jumped, jumped], RATE);
-		expect(jumpReport.suddenJumps.length).toBeGreaterThanOrEqual(1);
-		expect(jumpReport.suddenJumps[0]!.delta_lu).toBeGreaterThan(10);
-	});
-
+describe('findSuddenLoudnessJumps', () => {
 	it('ignores silence transitions when finding sudden jumps', () => {
 		const jumps = findSuddenLoudnessJumps([-80, -80, -14, -14, -80], 0);
 		expect(jumps).toEqual([]);
@@ -479,20 +447,8 @@ describe('stretch-cached checkSequenceMix parity and invalidation', () => {
 		for (const url of urls.splice(0)) URL.revokeObjectURL(url);
 	});
 
-	function registerWav(id: string, seconds: number, amplitude: number): void {
-		const total = Math.round(seconds * RATE);
-		const left = new Float32Array(total);
-		const right = new Float32Array(total);
-		for (let i = 0; i < total; i++) {
-			const t = i / RATE;
-			const env = 0.4 + 0.6 * Math.abs(Math.sin(2 * Math.PI * 1.3 * t));
-			const s =
-				amplitude *
-				env *
-				(0.6 * Math.sin(2 * Math.PI * 220 * t) + 0.4 * Math.sin(2 * Math.PI * 660 * t));
-			left[i] = s;
-			right[i] = s * 0.95;
-		}
+	function registerStereoWav(id: string, left: Float32Array, right: Float32Array): void {
+		const seconds = left.length / RATE;
 		const blob = createFloat32WavBlob([left, right], RATE);
 		const url = URL.createObjectURL(blob);
 		urls.push(url);
@@ -515,6 +471,80 @@ describe('stretch-cached checkSequenceMix parity and invalidation', () => {
 			},
 			'ready'
 		);
+	}
+
+	function registerWav(id: string, seconds: number, amplitude: number): void {
+		const total = Math.round(seconds * RATE);
+		const left = new Float32Array(total);
+		const right = new Float32Array(total);
+		for (let i = 0; i < total; i++) {
+			const t = i / RATE;
+			const env = 0.4 + 0.6 * Math.abs(Math.sin(2 * Math.PI * 1.3 * t));
+			const s =
+				amplitude *
+				env *
+				(0.6 * Math.sin(2 * Math.PI * 220 * t) + 0.4 * Math.sin(2 * Math.PI * 660 * t));
+			left[i] = s;
+			right[i] = s * 0.95;
+		}
+		registerStereoWav(id, left, right);
+	}
+
+	function detectSilentChannels(leftPeak: number, rightPeak: number): Array<'left' | 'right'> {
+		const toDb = (gain: number) => (gain <= 1e-9 ? -120 : 20 * Math.log10(gain));
+		if (leftPeak < 1e-4 && rightPeak < 1e-4) return ['left', 'right'];
+		const silent: Array<'left' | 'right'> = [];
+		if (leftPeak < 1e-4 || toDb(rightPeak) - toDb(leftPeak) > 40) silent.push('left');
+		if (rightPeak < 1e-4 || toDb(leftPeak) - toDb(rightPeak) > 40) silent.push('right');
+		return silent;
+	}
+
+	/** Single-pass reference oracle for multi-stretch cache parity verification. */
+	function measureSinglePassReference(
+		channels: Float32Array[],
+		sampleRate: number,
+		startSeconds = 0
+	) {
+		const left = channels[0] ?? new Float32Array(0);
+		const right = channels[1] ?? left;
+		const meter = new LoudnessMeter(sampleRate, channels.length, { truePeak: true });
+		meter.push(channels);
+		const round1 = (value: number) => (Number.isFinite(value) ? Math.round(value * 10) / 10 : null);
+		let clippingCount = 0;
+		let leftPeak = 0;
+		let rightPeak = 0;
+		for (let i = 0; i < left.length; i++) {
+			const lv = Math.abs(left[i]!);
+			const rv = Math.abs(right[i]!);
+			leftPeak = Math.max(leftPeak, lv);
+			rightPeak = Math.max(rightPeak, rv);
+			if (Math.max(lv, rv) > 1.0) clippingCount++;
+		}
+		return {
+			integratedLufs: round1(meter.integratedLoudness()),
+			truePeakDb: round1(meter.truePeakDb()),
+			clippingCount,
+			suddenJumps: findSuddenLoudnessJumps(meter.levels(5), startSeconds),
+			silentChannels: detectSilentChannels(leftPeak, rightPeak)
+		};
+	}
+
+	function singleAudioClip(id: string, mediaId: string, seconds: number): TimelineItem {
+		const frames = Math.round(seconds * 30);
+		return {
+			id,
+			type: 'audio',
+			trackId: 'a1',
+			mediaId,
+			label: id,
+			from: 0,
+			durationInFrames: frames,
+			sourceStart: 0,
+			sourceEnd: frames,
+			sourceDuration: frames,
+			sourceFps: 30,
+			volume: 1
+		};
 	}
 
 	function makeProject(items: TimelineItem[], masterVolumeDb = 0): Project {
@@ -545,8 +575,69 @@ describe('stretch-cached checkSequenceMix parity and invalidation', () => {
 		};
 	}
 
+	it('measures loudness and true peak cleanly on a stereo WAV without false issues', async () => {
+		const cleanTone = sineBuffer(1.5, 997, 0.25);
+		registerStereoWav('clean', cleanTone, cleanTone);
+		const clean = await checkSequenceMix(makeProject([singleAudioClip('c-clean', 'clean', 1.5)]), {
+			target: 'social'
+		});
+		expect(clean.integrated_lufs).not.toBeNull();
+		expect(clean.integrated_lufs!).toBeGreaterThan(-14);
+		expect(clean.integrated_lufs!).toBeLessThan(-10);
+		expect(clean.true_peak_dbtp!).toBeCloseTo(20 * Math.log10(0.25), 0);
+		expect(clean.clipping.detected).toBe(false);
+		expect(clean.clipping.count).toBe(0);
+		expect(clean.silent_channels).toEqual([]);
+		expect(clean.sudden_jumps).toEqual([]);
+	});
+
+	it('detects clipping and one-sided silent channels through checkSequenceMix', async () => {
+		// Clipped WAV (> 0 dBFS samples) must be caught by the production mix-check pipeline.
+		const clippedTone = sineBuffer(0.5, 997, 1.3);
+		registerStereoWav('clipped', clippedTone, clippedTone);
+		const clipped = await checkSequenceMix(
+			makeProject([singleAudioClip('c-clipped', 'clipped', 0.5)]),
+			{ target: 'social' }
+		);
+		expect(clipped.clipping.detected).toBe(true);
+		expect(clipped.clipping.count).toBeGreaterThan(100);
+		expect(clipped.clipping.max_over_db!).toBeGreaterThan(0);
+		expect(clipped.clipping.events.length).toBeGreaterThan(0);
+		expect(clipped.issue_details).toContainEqual(
+			expect.objectContaining({ kind: 'clipping', count: clipped.clipping.count })
+		);
+
+		// One-sided silent channel (audio on left, silence on right) must report ['right'].
+		const monoLeft = sineBuffer(0.5, 997, 0.25);
+		registerStereoWav('one-sided', monoLeft, new Float32Array(monoLeft.length));
+		const oneSided = await checkSequenceMix(
+			makeProject([singleAudioClip('c-one-sided', 'one-sided', 0.5)]),
+			{ target: 'social' }
+		);
+		expect(oneSided.silent_channels).toEqual(['right']);
+		expect(oneSided.issue_details).toContainEqual({ kind: 'silent_channel', channel: 'right' });
+	});
+
+	it('detects sudden loudness jumps through checkSequenceMix', async () => {
+		const quiet = sineBuffer(2, 997, 0.04);
+		const loud = sineBuffer(2, 997, 0.45);
+		const jumped = new Float32Array(quiet.length + loud.length);
+		jumped.set(quiet, 0);
+		jumped.set(loud, quiet.length);
+		registerStereoWav('jumped', jumped, jumped);
+		const jumpReport = await checkSequenceMix(
+			makeProject([singleAudioClip('c-jumped', 'jumped', 4)]),
+			{ target: 'social' }
+		);
+		expect(jumpReport.sudden_jumps.length).toBeGreaterThanOrEqual(1);
+		expect(jumpReport.sudden_jumps[0]!.delta_lu).toBeGreaterThan(10);
+		expect(jumpReport.issue_details).toContainEqual(
+			expect.objectContaining({ kind: 'sudden_jumps' })
+		);
+	});
+
 	it(
-		'matches single-pass analyzeMixBuffer across multi-stretch enhanced voice, caches stretches, and invalidates selectively',
+		'matches single-pass reference across multi-stretch enhanced voice, caches stretches, and invalidates selectively',
 		{ timeout: 20_000 },
 		async () => {
 			registerWav('v1', 40, 0.12);
@@ -605,7 +696,7 @@ describe('stretch-cached checkSequenceMix parity and invalidation', () => {
 				refRoom.push(win.samples);
 				off += win.samples[0]!.length;
 			}
-			const ref = analyzeMixBuffer([fullL, fullR], MIX_SAMPLE_RATE, 0);
+			const ref = measureSinglePassReference([fullL, fullR], MIX_SAMPLE_RATE, 0);
 			const refRoomRaw = refRoom.belowVoiceDb();
 			const refRoomDb = refRoomRaw === null ? null : Math.round(refRoomRaw * 10) / 10;
 

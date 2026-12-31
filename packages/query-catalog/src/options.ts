@@ -189,23 +189,6 @@ export function calendarPublicationsQueryOptions(
   };
 }
 
-export function failedJobsQueryOptions(
-  api: Pick<OpenPostQueryAPI, "listFailedJobs">,
-  workspaceId: string,
-  page: QueryPage,
-) {
-  const normalizedPage = { limit: page.limit, cursor: page.cursor ?? "" };
-  const queryKey = openPostQueryKeys.jobs.failedPage(workspaceId, normalizedPage);
-  return {
-    ...openPostQueryPolicy(liveQueryStaleTime),
-    refetchOnWindowFocus: true,
-    queryKey,
-    enabled: Boolean(workspaceId),
-    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
-      api.listFailedJobs(workspaceId, normalizedPage, signal),
-  };
-}
-
 export function failedJobsInfiniteQueryOptions(
   api: Pick<OpenPostQueryAPI, "listFailedJobs">,
   workspaceId: string,

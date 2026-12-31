@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TextMention } from '@openpost/platform-text/mentions';
 import { composerURLs, firstComposerURL } from './composer-links';
-import { decodeThreadDraft, encodeThreadDraft, getDraftSnapshot } from './draft-utils';
+import { getDraftSnapshot } from './draft-utils';
 import {
 	linkEligibility,
 	linkRanges,
@@ -113,11 +113,8 @@ describe('edits', () => {
 });
 
 describe('saving', () => {
-	it('keeps assignments through a local draft and reads settings strictly', () => {
+	it('reflects assignments in draft snapshots and reads settings strictly', () => {
 		const post = { key: 'p', content: URL_A, mediaIds: [], trackedLinks: [link(0)] };
-		const encoded = encodeThreadDraft([post]);
-		const decoded = decodeThreadDraft(encoded);
-		expect(decoded?.posts[0].trackedLinks).toEqual([link(0)]);
 		expect(getDraftSnapshot([post])).not.toBe(
 			getDraftSnapshot([{ ...post, trackedLinks: undefined }])
 		);

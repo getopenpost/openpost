@@ -9,7 +9,6 @@ import { planarEffects } from './planar-effects';
 import { planarPlacement } from './planar-placement';
 import {
 	buildDirectVideoCodecString,
-	buildDirectVideoEncoderConfigFallbacks,
 	resolveSupportedDirectEncoderConfig
 } from './direct-video-encoder';
 import type {
@@ -144,15 +143,6 @@ interface StoredProbeRecord {
 	capabilities: Omit<HardwareCapabilities, 'hwDescription' | 'probeMs'> & {
 		hwDescriptionHex: string | null;
 	};
-}
-
-/**
- * Build ordered WebCodecs VideoEncoderConfig candidates that preserve preset quality
- * (`bitrateMode: 'variable'`, `latencyMode: 'quality'`, accurate framerate, and MP4-ready
- * AVC/HEVC framing) by delegating directly to `direct-video-encoder.ts`.
- */
-export function buildExportEncoderConfigs(input: EncoderConfigInput): VideoEncoderConfig[] {
-	return buildDirectVideoEncoderConfigFallbacks(input);
 }
 
 export function resolveSupportedEncoderConfig(

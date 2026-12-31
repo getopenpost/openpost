@@ -92,6 +92,57 @@ func TestFilterAndSortItemsSupportBracketedFieldPaths(t *testing.T) {
 	})
 }
 
+// Saved workflows read a field that starts with '[' as a key of the item. Those
+// keys win over bracket syntax, which applies only where the item has none.
+func TestFilterAndSortItemsPreferLiteralBracketKeys(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, field string
+		item        func(value float64) any
+	}{
+		{"index-like key", `[0]`, func(value float64) any { return map[string]any{"[0]": value, "0": -value} }},
+		{"index-like key alone", `[0]`, func(value float64) any { return map[string]any{"[0]": value} }},
+		{"quoted-like key", `["x"]`, func(value float64) any { return map[string]any{`["x"]`: value, "x": -value} }},
+		{"quoted-like key with a dot", `["a.b"]`, func(value float64) any { return map[string]any{`["a.b"]`: value, "a.b": -value} }},
+		{"path below an index-like key", `[0].price`, func(value float64) any {
+			return map[string]any{"[0]": map[string]any{"price": value}, "0": map[string]any{"price": -value}}
+		}},
+		{"bracket syntax without the literal key", `["x"]`, func(value float64) any { return map[string]any{"x": value} }},
+		{"list index", `[0]`, func(value float64) any { return []any{value, -value} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			low, middle, high := tc.item(3), tc.item(5), tc.item(7)
+			filtered, err := filterItems([]any{high, low, middle}, map[string]any{"field": tc.field, "operator": "equals", "right": float64(7)})
+			require.NoError(t, err)
+			require.Equal(t, []any{high}, filtered)
+
+			sorted, err := sortItems([]any{high, low, middle}, map[string]any{"field": tc.field, "direction": "ascending"})
+			require.NoError(t, err)
+			require.Equal(t, []any{low, middle, high}, sorted)
+		})
+	}
+
+	for _, tc := range []struct {
+		name, field, want string
+		item              any
+	}{
+		{"null literal key", `[0]`, "is null", map[string]any{"[0]": nil, "0": float64(2)}},
+		{"missing everywhere", `[0]`, "is missing", map[string]any{"1": float64(2)}},
+		{"quoted prototype", `["__proto__"]`, "invalid field reference", map[string]any{"__proto__": float64(2)}},
+		{"prototype", `__proto__`, "invalid field reference", map[string]any{"__proto__": float64(2)}},
+		{"constructor below a literal key", `[0].constructor`, "invalid field reference", map[string]any{"[0]": map[string]any{"constructor": float64(2)}}},
+	} {
+		t.Run("reject/"+tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := filterItems([]any{tc.item}, map[string]any{"field": tc.field, "operator": "equals", "right": float64(2)})
+			require.ErrorContains(t, err, tc.want)
+			_, err = sortItems([]any{tc.item}, map[string]any{"field": tc.field, "direction": "ascending"})
+			require.ErrorContains(t, err, tc.want)
+		})
+	}
+}
+
 func TestEqualValuesNormalizesNumericTypesSymmetricallyAndRejectsNonFinite(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

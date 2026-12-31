@@ -218,11 +218,27 @@ func itemFieldReference(field string) string {
 	return "item." + field
 }
 
+// resolveItemField reads one field of a list item. Workflows saved before
+// bracket syntax name keys such as "[0]" as written, so a key the item really
+// has wins over that syntax.
+func resolveItemField(item any, field string) (any, error) {
+	reference := itemFieldReference(field)
+	if object, ok := item.(map[string]any); ok && strings.HasPrefix(field, "[") {
+		first, _, _ := strings.Cut(field, ".")
+		if _, literal := object[field]; literal {
+			reference = formatReferenceParts([]string{"item", field})
+		} else if _, literal := object[first]; literal {
+			reference = "item." + field
+		}
+	}
+	return resolveReference(reference, map[string]any{"item": item})
+}
+
 func filterItems(items []any, inputs map[string]any) ([]any, error) {
 	filtered := []any{}
-	fieldRef := itemFieldReference(textInput(inputs, "field"))
+	field := textInput(inputs, "field")
 	for _, item := range items {
-		value, err := resolveReference(fieldRef, map[string]any{"item": item})
+		value, err := resolveItemField(item, field)
 		if err != nil {
 			return nil, err
 		}
@@ -241,10 +257,9 @@ func filterItems(items []any, inputs map[string]any) ([]any, error) {
 func sortItems(items []any, inputs map[string]any) ([]any, error) {
 	values := make([]any, len(items))
 	field := textInput(inputs, "field")
-	fieldRef := itemFieldReference(field)
 	fieldType := ""
 	for i, item := range items {
-		value, err := resolveReference(fieldRef, map[string]any{"item": item})
+		value, err := resolveItemField(item, field)
 		if err != nil {
 			return nil, err
 		}

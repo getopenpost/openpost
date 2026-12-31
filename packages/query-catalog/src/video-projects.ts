@@ -59,21 +59,6 @@ export const videoProjectQueryKeys = {
     openPostWorkspaceKey(workspaceId, "video-projects", "detail", projectId, "assets"),
 };
 
-export function videoProjectListQueryOptions(
-  api: Pick<VideoProjectQueryAPI, "listVideoProjects">,
-  workspaceId: string,
-  includeTrash = false,
-) {
-  const queryKey = videoProjectQueryKeys.list(workspaceId, includeTrash);
-  return {
-    ...openPostQueryPolicy(queryStaleTime),
-    queryKey,
-    enabled: Boolean(workspaceId),
-    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
-      api.listVideoProjects(workspaceId, includeTrash, signal),
-  };
-}
-
 export function videoProjectSummariesQueryOptions(
   api: Pick<VideoProjectQueryAPI, "listVideoProjectSummaries">,
   workspaceId: string,

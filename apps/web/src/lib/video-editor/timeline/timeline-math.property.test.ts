@@ -388,6 +388,7 @@ describe('clips with a source', () => {
 						...calculateTrimSourceUpdate(item, handle, amount, trimmedEnd - from, fps)
 					};
 					expect(source.sourceStart).toBeGreaterThanOrEqual(0);
+					expect(source.sourceStart).toBeLessThan(source.sourceEnd!);
 					expect(source.sourceEnd).toBeLessThanOrEqual(source.sourceDuration!);
 				}
 			),

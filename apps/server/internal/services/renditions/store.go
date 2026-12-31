@@ -155,7 +155,9 @@ func isEmptyJSON(value string) bool {
 }
 
 var (
-	errDeliveredRemoved = errors.New("One account has already published this post, so it has to stay. Duplicate the post to make a different version.")             //nolint:staticcheck,revive // Shown to people as written.
+	// ErrDeliveredRemoved is returned when an edit tries to remove a version that
+	// has already been published or is currently being delivered.
+	ErrDeliveredRemoved = errors.New("One account has already published this post, so it has to stay. Duplicate the post to make a different version.")             //nolint:staticcheck,revive // Shown to people as written.
 	errDeliveredSource  = errors.New("One account has already published this part of the post, so it has to stay. Duplicate the post to make a different version.") //nolint:staticcheck,revive // Shown to people as written.
 )
 
@@ -179,7 +181,7 @@ func (post *Post) Replace(variants []Variant, accounts map[string]models.SocialA
 	}
 	for i, stored := range post.Variants {
 		if stored.Delivered() && !kept[i] {
-			return publications.NewError(publications.ErrorInvalidLifecycleState, errDeliveredRemoved)
+			return publications.NewError(publications.ErrorInvalidLifecycleState, ErrDeliveredRemoved)
 		}
 	}
 	post.Variants = variants
@@ -270,19 +272,42 @@ func compare(stored, next *Post, now time.Time) (*changes, error) {
 	for _, variant := range stored.Variants {
 		storedVariants[variant.ID] = variant
 	}
+	for _, id := range diff.variants.remove {
+		if storedVariants[id].Delivered() {
+			return nil, publications.NewError(publications.ErrorInvalidLifecycleState, ErrDeliveredRemoved)
+		}
+	}
 	for i := range next.Variants {
 		variant := &next.Variants[i]
 		previous, exists := storedVariants[variant.ID]
-		if exists && variant.Delivered() {
-			for _, output := range variant.Outputs {
-				if slices.Contains(diff.sources.remove, output.PublicationSegmentID) {
-					return nil, publications.NewError(publications.ErrorInvalidLifecycleState, errDeliveredSource)
-				}
+		if exists && (previous.Delivered() || variant.Delivered()) {
+			if deliveredUsesRemovedSource(stored, previous, diff.sources.remove) || deliveredUsesRemovedSource(stored, *variant, diff.sources.remove) {
+				return nil, publications.NewError(publications.ErrorInvalidLifecycleState, errDeliveredSource)
 			}
 		}
 		diff.compareVariant(previous, variant, exists, now)
 	}
 	return diff, nil
+}
+
+func deliveredUsesRemovedSource(stored *Post, variant Variant, removed []string) bool {
+	if len(removed) == 0 {
+		return false
+	}
+	if joins(len(variant.Outputs), len(stored.Sources)) {
+		return true
+	}
+	for _, output := range variant.Outputs {
+		if slices.Contains(removed, output.PublicationSegmentID) {
+			return true
+		}
+		for _, override := range ReadSourceOverrides(output.SourceOverridesJSON) {
+			if slices.Contains(removed, override.PublicationSegmentID) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (diff *changes) compareSources(stored, next *Post) {

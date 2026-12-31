@@ -146,13 +146,18 @@ func resolveNative(content Content, answers []string, provider, outputProfile, b
 	if !supported || field.UnavailableReason != "" {
 		return body, values, fmt.Errorf("this destination cannot publish a native poll. Choose a text version or post without the poll")
 	}
-	values["poll_options"] = strings.Join(answers, "\n")
-	if _, ok := fields["poll_question"]; ok {
-		values["poll_question"] = question
-	} else {
-		body = appendText(body, question)
+	nextBody := body
+	nextValues := maps.Clone(values)
+	if nextValues == nil {
+		nextValues = map[string]any{}
 	}
-	if err := resolveDuration(content.DurationSeconds, fields, values); err != nil {
+	nextValues["poll_options"] = strings.Join(answers, "\n")
+	if _, ok := fields["poll_question"]; ok {
+		nextValues["poll_question"] = question
+	} else {
+		nextBody = appendText(body, question)
+	}
+	if err := resolveDuration(content.DurationSeconds, fields, nextValues); err != nil {
 		return body, values, err
 	}
 	for _, option := range []struct {
@@ -165,9 +170,9 @@ func resolveNative(content Content, answers []string, provider, outputProfile, b
 		if _, ok := fields[option.key]; !ok {
 			return body, values, fmt.Errorf("this destination does not support %s. Customize its poll", strings.ReplaceAll(strings.TrimPrefix(option.key, "poll_"), "_", " "))
 		}
-		values[option.key] = true
+		nextValues[option.key] = true
 	}
-	return body, values, nil
+	return nextBody, nextValues, nil
 }
 
 func resolveDuration(seconds int, fields map[string]capabilities.SettingDefinition, values map[string]any) error {
@@ -202,6 +207,7 @@ func appendText(body, text string) string {
 
 // ResolveJoined keeps explicit omissions and text versions when a destination combines a thread.
 func ResolveJoined(sources []map[string]any, accountID, provider, outputProfile, body string, settings map[string]any) (string, map[string]any, error) {
+	nextBody, nextSettings := body, settings
 	for _, source := range sources {
 		draft, err := Decode(source)
 		if err != nil {
@@ -214,12 +220,12 @@ func ResolveJoined(sources []map[string]any, accountID, provider, outputProfile,
 		if mode == ModeNative || mode == ModeCustom || mode == ModeLegacy {
 			return body, settings, fmt.Errorf("native polls in a thread need separate destination posts. Choose a thread format or a text version")
 		}
-		body, settings, err = Resolve(source, accountID, provider, outputProfile, body, settings)
+		nextBody, nextSettings, err = Resolve(source, accountID, provider, outputProfile, nextBody, nextSettings)
 		if err != nil {
 			return body, settings, err
 		}
 	}
-	return body, settings, nil
+	return nextBody, nextSettings, nil
 }
 
 // AuthoredDestinationSettings removes fields generated from a canonical poll.

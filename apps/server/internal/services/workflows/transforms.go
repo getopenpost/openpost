@@ -211,10 +211,18 @@ func limitItems(items []any, inputs map[string]any) ([]any, error) {
 	return items, nil
 }
 
+func itemFieldReference(field string) string {
+	if strings.HasPrefix(field, "[") {
+		return "item" + field
+	}
+	return "item." + field
+}
+
 func filterItems(items []any, inputs map[string]any) ([]any, error) {
 	filtered := []any{}
+	fieldRef := itemFieldReference(textInput(inputs, "field"))
 	for _, item := range items {
-		value, err := resolveReference("item."+textInput(inputs, "field"), map[string]any{"item": item})
+		value, err := resolveReference(fieldRef, map[string]any{"item": item})
 		if err != nil {
 			return nil, err
 		}
@@ -233,9 +241,10 @@ func filterItems(items []any, inputs map[string]any) ([]any, error) {
 func sortItems(items []any, inputs map[string]any) ([]any, error) {
 	values := make([]any, len(items))
 	field := textInput(inputs, "field")
+	fieldRef := itemFieldReference(field)
 	fieldType := ""
 	for i, item := range items {
-		value, err := resolveReference("item."+field, map[string]any{"item": item})
+		value, err := resolveReference(fieldRef, map[string]any{"item": item})
 		if err != nil {
 			return nil, err
 		}

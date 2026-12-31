@@ -258,9 +258,27 @@ func TestSavingNeverRewritesAPublishedVersion(t *testing.T) {
 	require.Error(t, err, "leaving a live account out of a save must not delete its record")
 	require.Len(t, f.post(t, post.ID).Renditions, 2)
 
+	_, err = f.app.RemoveVariant(ctx, "user-1", post.ID, saved.Revision, "account-1", "")
+	require.Error(t, err, "deleting a published destination must be refused")
+	require.Len(t, f.post(t, post.ID).Renditions, 2)
+
 	removed, err := f.app.RemoveVariant(ctx, "user-1", post.ID, saved.Revision, "account-2", "")
 	require.NoError(t, err)
 	require.Equal(t, models.PublicationStatusPublished, removed.Status, "nothing is left to publish")
+}
+
+func TestRemoveVariantRefusesPublishingDestination(t *testing.T) {
+	t.Parallel()
+	f := newSavingTest(t)
+	ctx := t.Context()
+	post := f.scheduled(t, CreatePublicationBody{SourceText: "Launch", SocialAccountIDs: []string{"account-1", "account-2"}})
+	live := versionIdentities(post)["account-1"]
+	_, err := f.db.NewUpdate().Model((*models.Rendition)(nil)).Set("status = ?", models.RenditionStatusPublishing).Where("id = ?", live.variant).Exec(ctx)
+	require.NoError(t, err)
+
+	_, err = f.app.RemoveVariant(ctx, "user-1", post.ID, post.Revision, "account-1", "")
+	require.Error(t, err, "deleting an in-flight publishing destination must be refused")
+	require.Len(t, f.post(t, post.ID).Renditions, 2)
 }
 
 // Clients can change only the shared content. Every version that inherits it

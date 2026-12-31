@@ -119,5 +119,5 @@ Keep tests coupled to real production behavior and deterministic signals:
 
 - **No test-only production seams:** Do not add exported wrappers, setters, or `__*ForTesting` hooks to production code solely for tests. Exercise live production entry points or keep helper wiring inside test files.
 - **No `page.unroute()` or `{ times: 1 }` mid-test in Playwright:** Keep mocked routes registered for the lifetime of the test and switch responses with a test-local flag so Chromium never strands in-flight requests.
-- **No wall-clock upper bounds outside benchmarks, and no fixed sleeps to prove absence:** Synchronize on real state changes—such as `testdb.AfterQuery`, `testing/synctest.Test`, worker settlement, or DOM and network state—instead of `time.Sleep`, `setTimeout`, or timing assertions.
+- **No wall-clock upper bounds outside benchmarks, and no fixed sleeps to prove absence:** Synchronize on real state changes (such as `testdb.AfterQuery`, `testing/synctest.Test`, worker settlement, or DOM and network state) instead of `time.Sleep`, `setTimeout`, or timing assertions.
 - **Restore globals, timers, and spies in `finally` or `afterEach`:** Vitest's `server` project runs with `isolate: false`, so every `vi.stubGlobal`, fake timer, or spy must tear down immediately on exit rather than relying on `unstubGlobals` running before the next file's module imports.

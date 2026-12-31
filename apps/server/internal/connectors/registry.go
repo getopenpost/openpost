@@ -131,17 +131,6 @@ func (r *Registry) Installation(installationID string) (RegistryEntry, bool) {
 	return cloneRegistryEntry(entry), ok
 }
 
-func (r *Registry) AvailableForWorkspace(workspaceID string) []RegistryEntry {
-	entries := r.ForWorkspace(workspaceID)
-	result := entries[:0]
-	for _, entry := range entries {
-		if entry.Available {
-			result = append(result, entry)
-		}
-	}
-	return result
-}
-
 func (r *Registry) ForWorkspace(workspaceID string) []RegistryEntry {
 	if r == nil {
 		return nil

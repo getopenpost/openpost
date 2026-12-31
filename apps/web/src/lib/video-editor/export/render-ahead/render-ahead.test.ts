@@ -19,7 +19,7 @@ import {
 	estimateRemainingExportSeconds,
 	prepareExportPiecePlan
 } from './cached-export';
-import { StreamJoiner } from '../avc/stream-joiner';
+import { createJoinState, StreamJoiner } from '../avc/stream-joiner';
 import { partialEncoderDescription } from '../avc/partial-encoder';
 import { joinedDecoderConfig } from '../../media/splice-job';
 
@@ -323,7 +323,10 @@ describe('piece store binary codec, corruption recovery, budget eviction, and sc
 
 	it('never keeps a segment whose text was drawn without its font', async () => {
 		const { store } = makeMemoryStore();
-		const segment = { ...makeEncodedSegment(0, 0, 60, 30, 64), fallbackFonts: true };
+		const segment = {
+			...makeEncodedSegment(0, 0, 60, 30, 64),
+			fallbackFonts: true
+		};
 		const saved = await store.writeVideoSegment({
 			scope: 'local',
 			projectId: 'proj-a',
@@ -1075,6 +1078,33 @@ describe('environment guards and idle/dialog controller', () => {
 		expect(stats.projects[0]?.count).toBe(2);
 	});
 
+	it('keeps every piece of an export far larger than the RAM queue', async () => {
+		const { store } = makeMemoryStore({ maxPendingWriteBytes: 16_000 });
+		store.beginExportWriteBatch();
+		const saves: Array<Promise<boolean>> = [];
+		for (let index = 0; index < 40; index += 1) {
+			saves.push(
+				store.writeVideoSegment({
+					scope: 'local',
+					projectId: 'proj-long',
+					hash: `long-${index}`,
+					segment: makeEncodedSegment(index, index * 30, 30, 30, 500),
+					firstFrame: index * 30,
+					frameCount: 30,
+					fps: 30,
+					raw: true,
+					kind: 'encode',
+					runId: 'run-long'
+				})
+			);
+			expect(store.queuedWriteBytes).toBeLessThanOrEqual(16_000);
+			// Making the next piece takes longer than writing this one.
+			await new Promise((resolve) => setTimeout(resolve, 1));
+		}
+		store.endExportWriteBatch(0);
+		expect(await Promise.all(saves)).toEqual(saves.map(() => true));
+	});
+
 	it('preserves damage modes in stable pieces and caches already-joined damage segments without re-joining', async () => {
 		const project = makeProject([makeVideo('a', 0, 600)]);
 		const planned = planStableVideoSegments(
@@ -1176,6 +1206,91 @@ describe('environment guards and idle/dialog controller', () => {
 		expect(secondRun[0]?.packets).toHaveLength(1);
 	});
 
+	it('reuses the pieces after an edit that adds one before them, and never repeats a picture id', async () => {
+		const desc = partialEncoderDescription(1920, 1080);
+		const join = [desc, desc];
+		const joinedConfig = joinedDecoderConfig(new StreamJoiner(join));
+		const { store } = makeMemoryStore();
+		let rendered = 0;
+		const encoder = createCachedSegmentEncoder({
+			workspaceId: 'ws-shift',
+			quality: 'high',
+			store,
+			media: () => [],
+			limitsFor: () => ({ total: 1, encoding: 1 }),
+			openWorker: (_job, onEvent) => {
+				queueMicrotask(() => onEvent({ type: 'segment-ready' }));
+				return {
+					encode(segment) {
+						rendered += 1;
+						// The joiner has 128 picture ids to give to a piece.
+						const id = createJoinState(segment.joinIndex).segment % 128;
+						queueMicrotask(() =>
+							onEvent({
+								type: 'segment-encoded',
+								segment: {
+									index: segment.index,
+									encodedFrames: 2,
+									joined: true,
+									decoderConfig: joinedConfig,
+									packets: [
+										{
+											data: new Uint8Array(new ArrayBuffer(32)).fill(id),
+											type: 'key',
+											timestamp: segment.firstFrame / 30,
+											duration: 1 / 30
+										}
+									]
+								}
+							})
+						);
+					},
+					terminate() {}
+				};
+			}
+		});
+		const exportClips = async (sources: number[]) => {
+			const clips = sources.map((source, i) => makeVideo(`c${source}`, i * 60, 60, source));
+			const ids: number[] = [];
+			for await (const piece of encoder({
+				project: makeProject(clips),
+				settings: {
+					format: 'mp4',
+					codec: 'avc',
+					bitrate: 4_000_000,
+					width: 1920,
+					height: 1080,
+					startFrame: 0,
+					burnSubtitles: true,
+					quality: 'high',
+					join,
+					partialInput: 1,
+					hardwareEncode: false
+				},
+				pieces: clips.map((clip) => ({
+					firstFrame: clip.from,
+					frameCount: 60,
+					damage: 'static' as const
+				})),
+				totalFrames: clips.length * 60,
+				onProgress: () => undefined
+			}))
+				ids.push(piece.packets[0]!.data[0]!);
+			await store.flush();
+			expect(ids.filter((id, i) => id === ids[i - 1])).toEqual([]);
+			return ids.length;
+		};
+
+		const sources = Array.from({ length: 200 }, (_, i) => 1_000 + i * 90);
+		expect(await exportClips(sources)).toBe(200);
+		expect(rendered).toBe(200);
+
+		rendered = 0;
+		expect(await exportClips([...sources.slice(0, 3), 90_000, ...sources.slice(3)])).toBe(201);
+		// The new piece, and at most one neighbour whose picture id it happened to take.
+		expect(rendered).toBeLessThanOrEqual(2);
+	});
+
 	it('separates hardware and software piece keys and clears only hardware pieces on runtime failure', async () => {
 		const { store } = makeMemoryStore();
 		const project = makeProject([makeVideo('v1', 0, 300)]);
@@ -1259,7 +1374,11 @@ describe('environment guards and idle/dialog controller', () => {
 		});
 		await store.writeAudio('local', project.id, 'audio-hash-1', [
 			{
-				decoderConfig: { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2 },
+				decoderConfig: {
+					codec: 'mp4a.40.2',
+					sampleRate: 48000,
+					numberOfChannels: 2
+				},
 				packets: [{ data: new Uint8Array([1, 2, 3, 4]), timestamp: 0, duration: 0.02 }]
 			}
 		]);
@@ -1385,6 +1504,64 @@ describe('environment guards and idle/dialog controller', () => {
 			restore();
 			clearHardwareExportProbeCache();
 			resetDirectVideoEncoderCachesForTests();
+		}
+	});
+
+	it('batch-checks video segment readiness across in-flight, manifest, cross-tab disk, and missing entries', async () => {
+		const { root, store } = makeMemoryStore();
+		const otherTab = makeMemoryStore({ root }).store;
+
+		// Write h1 through store (manifest + disk), h2 through another tab (disk only), h3 deferred in RAM.
+		await store.writeVideoSegment({
+			scope: 'local',
+			projectId: 'proj-batch',
+			hash: 'h1',
+			segment: makeEncodedSegment(0, 0, 60),
+			firstFrame: 0,
+			frameCount: 60,
+			fps: 30,
+			raw: true,
+			kind: 'encode',
+			encoderConfigKey: 'cfg-a'
+		});
+		await otherTab.writeVideoSegment({
+			scope: 'local',
+			projectId: 'proj-batch',
+			hash: 'h2',
+			segment: makeEncodedSegment(1, 60, 60),
+			firstFrame: 60,
+			frameCount: 60,
+			fps: 30,
+			raw: true,
+			kind: 'encode',
+			encoderConfigKey: 'cfg-a'
+		});
+		store.beginExportWriteBatch();
+		const deferred = store.writeVideoSegment({
+			scope: 'local',
+			projectId: 'proj-batch',
+			hash: 'h3',
+			segment: makeEncodedSegment(2, 120, 60),
+			firstFrame: 120,
+			frameCount: 60,
+			fps: 30,
+			raw: true,
+			kind: 'encode',
+			encoderConfigKey: 'cfg-a'
+		});
+		try {
+			const flags = await store.hasVideoSegments('local', 'proj-batch', [
+				{ hash: 'h1', expectedEncoderConfigKey: 'cfg-a' },
+				{ hash: 'h1', expectedEncoderConfigKey: 'cfg-wrong' },
+				{ hash: 'h2', expectedEncoderConfigKey: 'cfg-a' },
+				{ hash: 'h3', expectedEncoderConfigKey: 'cfg-a' },
+				{ hash: 'h3', expectedEncoderConfigKey: 'cfg-wrong' },
+				{ hash: 'h-missing', expectedEncoderConfigKey: 'cfg-a' }
+			]);
+			expect(flags).toEqual([true, false, true, true, false, false]);
+		} finally {
+			store.endExportWriteBatch(0);
+			await deferred;
 		}
 	});
 });

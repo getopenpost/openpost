@@ -132,12 +132,21 @@ export function copyableDescription(
 	return untagged && settings.height < MIN_UNTAGGED_HEIGHT ? null : video.description;
 }
 
-export function isEditable(_video: ProbedVideoStream, description: Uint8Array): boolean {
+/** Max pictures from the preceding IDR for WebCodecs-backed smart heads (covers 250-frame GOPs). */
+export const WEBCODECS_SMART_HEAD_DISTANCE = 300;
+
+export function isEditable(video: ProbedVideoStream, description: Uint8Array): boolean {
+	if (video.closedCuts !== null) return false;
 	const { sps, pps } = parseAvcC(description);
 	return pps.every((set) => {
 		const parent = sps.find(({ id }) => id === set.spsId);
 		return parent !== undefined && unsupportedEdit(parent, set) === null;
 	});
+}
+
+/** Whether the browser decodes pictures itself, which makes long mid-GOP cuts quick. */
+export function hasVideoDecoder(): boolean {
+	return typeof VideoDecoder !== 'undefined';
 }
 
 /** Whether mid-GOP cuts can decode an I/P ancestor chain into a fresh IDR (includes plain CABAC B-frame streams). */
@@ -215,12 +224,17 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 	}
 	if (copyable.length === 0) return null;
 	// Check whether any stretch qualifies before loading WASM and probing the video encoder.
+	const browserDecodes = hasVideoDecoder();
 	const provisional = new Map<string, SpliceSource>();
 	for (const [index, { mediaId, video, description, nonRef }] of copyable.entries()) {
+		const canSmartHead = isSmartHeadSupported(description);
 		provisional.set(mediaId, {
 			input: index + 1,
 			editable: isEditable(video, description),
-			canSmartHead: isSmartHeadSupported(description),
+			canSmartHead,
+			maxSmartHeadDistance:
+				canSmartHead && browserDecodes ? WEBCODECS_SMART_HEAD_DISTANCE : undefined,
+			smartHeadAnyFrame: canSmartHead && browserDecodes,
 			times: video.packetTimes,
 			keyframes: video.keyframes,
 			closedCuts: video.closedCuts,
@@ -250,10 +264,14 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 	const sources = new Map<string, SpliceSource>();
 	for (const { mediaId, video, description, nonRef } of copyable) {
 		if (!usedMedia.has(mediaId) || !joins([...join, description])) continue;
+		const canSmartHead = isSmartHeadSupported(description);
 		sources.set(mediaId, {
 			input: join.length,
 			editable: isEditable(video, description),
-			canSmartHead: isSmartHeadSupported(description),
+			canSmartHead,
+			maxSmartHeadDistance:
+				canSmartHead && browserDecodes ? WEBCODECS_SMART_HEAD_DISTANCE : undefined,
+			smartHeadAnyFrame: canSmartHead && browserDecodes,
 			times: video.packetTimes,
 			keyframes: video.keyframes,
 			closedCuts: video.closedCuts,

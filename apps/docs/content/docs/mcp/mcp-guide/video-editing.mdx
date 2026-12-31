@@ -51,6 +51,41 @@ This batch adds a title, fades it in and marks the demo. Later actions can refer
 }
 ```
 
+## Edit a recording of someone speaking
+
+The editor transcribes, cuts, cleans the voice, checks and exports by itself, so the assistant does not need other programs for that. It can still use them. Diagrams, animations and other graphics can come from any tool: the assistant saves them as files in the project folder and places them.
+
+| Step                    | Commands                                                                                       |
+| ----------------------- | ---------------------------------------------------------------------------------------------- |
+| Read what was said      | `speech.transcribe` with the language, for example `{ "language": "pt" }`                      |
+| Keep the last good take | `speech.removeWords` with word numbers, `speech.removeRepeats`                                 |
+| Tighten it              | `speech.shortenPauses`, `speech.suggestCleanup`, `speech.cleanup`                              |
+| Hear the cuts           | `timeline.check`, then `speech.checkCuts`, which listens to the result and names damaged words |
+| Clean the voice         | `audio.enhanceVoice` with `{ "scope": "timeline", "enabled": true }`                           |
+| Give an idea room       | `speech.addPauses` after a word. The picture keeps moving and the room sound stays             |
+| Check the sound         | `audio.checkMix` measures loudness, peaks and jumps, and returns the fixes                     |
+
+To clean or grade a recording in another program, such as ffmpeg, save the result in the project folder, import it and call `media.useVersion`. Every cut keeps its moment and its words. A sound file replaces only the sound. The new file must be as long as the recording.
+
+```bash
+ffmpeg -i talk.mp4 -vn -af "aresample=async=1:first_pts=0,highpass=f=80,afftdn" talk-clean.wav
+```
+
+`first_pts=0` keeps the sound in step when it starts later than the picture.
+
+```json
+{
+  "actions": [
+    { "kind": "media.importFolder", "args": { "paths": ["talk-clean.wav"] } },
+    { "kind": "media.useVersion", "args": { "media": "talk.mp4", "version": "talk-clean.wav" } }
+  ]
+}
+```
+
+`captions.import_srt` and `cutList.import` also take the `path` of a file in that folder.
+
+Always name the language. The first transcription downloads a speech model of up to 1.2 GB to the browser. The recording stays on the computer.
+
 ## Place many exact clips and check the edit
 
 `timeline.place` places 1 to 400 clips in one undo step. The muted V2 clip starts one second before the V1 clip ends.
@@ -86,6 +121,21 @@ This batch adds a title, fades it in and marks the demo. Later actions can refer
   ]
 }
 ```
+
+A clip can also follow the speech. `words` shows it while those words are spoken, and `cues` puts moments of a finished animation on the words they belong to:
+
+```json
+{
+  "media": "graphics/price.webm",
+  "words": "40-52",
+  "cues": [
+    { "seconds": 1.2, "word": 43 },
+    { "seconds": 4.4, "word": 49 }
+  ]
+}
+```
+
+Between two moments the animation plays a little slower or faster. If you talk for longer, its last picture waits for the next word. Make each part settle before the next moment, so that nothing is moving while it waits.
 
 Run `timeline.check` or choose **Check video** in the Export menu. Review gaps, audio jumps, caption drift and black edges. Check the finished sequence with `preview_render`, `preview_storyboard` or `preview_audio`.
 

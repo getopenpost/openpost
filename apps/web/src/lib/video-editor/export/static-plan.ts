@@ -113,7 +113,10 @@ function hasEnabledMovingEffect(effects: readonly ItemEffect[] | undefined): boo
 	if (!effects?.length) return false;
 	for (const effect of effects) {
 		if (!effect.enabled) continue;
-		const params = { ...getGpuEffectDefaultParams(effect.effectId), ...effect.params };
+		const params = {
+			...getGpuEffectDefaultParams(effect.effectId),
+			...effect.params
+		};
 		if (gpuEffectMoves(effect.effectId, params)) return true;
 	}
 	return false;
@@ -445,7 +448,34 @@ export function analyzeTimelineStatics(input: StaticPlanInput): StaticTimelineAn
 			(burnSubtitles && item.type === 'subtitle')
 	);
 	const itemsById = new Map(visualItems.map((item) => [item.id, item]));
-	const transitions = prepareTransitionBlends(project.timeline?.transitions ?? [], itemsById);
+	const transitions = prepareTransitionBlends(project.timeline?.transitions ?? [], itemsById).sort(
+		(a, b) => a.window.startFrame - b.window.startFrame
+	);
+	const transitionPrefixMaxEnd: number[] = new Array(transitions.length);
+	let maxTrEnd = -Infinity;
+	for (let i = 0; i < transitions.length; i++) {
+		const end = transitions[i]!.window.endFrame;
+		if (end > maxTrEnd) maxTrEnd = end;
+		transitionPrefixMaxEnd[i] = maxTrEnd;
+	}
+	const hasTransitionAt = (frame: number): boolean => {
+		if (transitions.length === 0) return false;
+		let lo = 0;
+		let hi = transitions.length;
+		while (lo < hi) {
+			const mid = (lo + hi) >>> 1;
+			if (transitions[mid]!.window.startFrame <= frame) lo = mid + 1;
+			else hi = mid;
+		}
+		for (let idx = lo - 1; idx >= 0; idx--) {
+			if (transitionPrefixMaxEnd[idx]! <= frame) break;
+			const tr = transitions[idx]!;
+			if (frame >= tr.window.startFrame && frame < tr.window.endFrame) {
+				if (transitionBlendsAtFrame([tr], frame).size > 0) return true;
+			}
+		}
+		return false;
+	};
 	const motionContext: AnimatedItemMotionContext = {
 		fps,
 		frameWidth: projectWidth,
@@ -542,35 +572,58 @@ export function analyzeTimelineStatics(input: StaticPlanInput): StaticTimelineAn
 		};
 	});
 
+	// Sweep-line over enabled items sorted by start frame so each frame visits only items active on
+	// `f` or `f - 1` (`O(frames * activeItems)` instead of `O(frames * totalItems)`).
+	const byStart = prepared
+		.filter((p) => !p.item.disabled && p.item.durationInFrames > 0)
+		.sort((a, b) => a.item.from - b.item.from);
+	let nextStartIdx = 0;
+	const active: PreparedItem[] = [];
+	const hasAdjustments = adjustments.length > 0;
 	let repeatCount = 0;
 
 	for (let i = 0; i < totalFrames; i++) {
 		const f = startFrame + i;
 		const fPrev = f - 1;
 
+		while (nextStartIdx < byStart.length && byStart[nextStartIdx]!.item.from <= f) {
+			const candidate = byStart[nextStartIdx++]!;
+			if (candidate.item.from + candidate.item.durationInFrames > (i > 0 ? fPrev : f)) {
+				active.push(candidate);
+			}
+		}
+		let writeIdx = 0;
+		const minEnd = i > 0 ? fPrev : f;
+		for (let a = 0; a < active.length; a++) {
+			const entry = active[a]!;
+			if (entry.item.from + entry.item.durationInFrames > minEnd) {
+				active[writeIdx++] = entry;
+			}
+		}
+		active.length = writeIdx;
+
 		// Any active transition makes the frame full-motion.
-		if (
-			transitionBlendsAtFrame(transitions, f).size > 0 ||
-			(i > 0 && transitionBlendsAtFrame(transitions, fPrev).size > 0)
-		) {
+		if (hasTransitionAt(f) || (i > 0 && hasTransitionAt(fPrev))) {
 			fullMotion[i] = 1;
 			dynamicArea[i] = 1;
 			continue;
 		}
 
 		// Sequence-level colour grades.
-		const seqCur = sequenceColorGradeEffectsAtFrame(adjustments, f);
-		if (hasEnabledMovingEffect(seqCur)) {
-			fullMotion[i] = 1;
-			dynamicArea[i] = 1;
-			continue;
-		}
-		if (i > 0) {
-			const seqPrev = sequenceColorGradeEffectsAtFrame(adjustments, fPrev);
-			if (!sameEffects(seqPrev, seqCur)) {
+		if (hasAdjustments) {
+			const seqCur = sequenceColorGradeEffectsAtFrame(adjustments, f);
+			if (hasEnabledMovingEffect(seqCur)) {
 				fullMotion[i] = 1;
 				dynamicArea[i] = 1;
 				continue;
+			}
+			if (i > 0) {
+				const seqPrev = sequenceColorGradeEffectsAtFrame(adjustments, fPrev);
+				if (!sameEffects(seqPrev, seqCur)) {
+					fullMotion[i] = 1;
+					dynamicArea[i] = 1;
+					continue;
+				}
 			}
 		}
 
@@ -581,7 +634,7 @@ export function analyzeTimelineStatics(input: StaticPlanInput): StaticTimelineAn
 		let hasSubFpsVideo = false;
 		let hasFullRateDynamicVideo = false;
 
-		for (const p of prepared) {
+		for (const p of active) {
 			const visCur = isVisibleAtFrame(p.item, f);
 			const visPrev = i > 0 ? isVisibleAtFrame(p.item, fPrev) : false;
 			if (!visCur && !visPrev) continue;
@@ -718,7 +771,14 @@ export function analyzeTimelineStatics(input: StaticPlanInput): StaticTimelineAn
 		}
 	}
 
-	return { repeats, dynamicArea, largeStaticVideos, subFpsVideos, fullMotion, repeatCount };
+	return {
+		repeats,
+		dynamicArea,
+		largeStaticVideos,
+		subFpsVideos,
+		fullMotion,
+		repeatCount
+	};
 }
 
 /**

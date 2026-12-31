@@ -263,6 +263,7 @@ function isEntryCopyEligible(entry: MixEntry): boolean {
 	if (entry.audioEqStages.some(isAudioEqStageActive)) return false;
 	if (hasActiveAudioEffects(entry.audioEffects)) return false;
 	if (isNoiseReductionActive(entry.noiseReduction)) return false;
+	if (entry.voice) return false;
 	if (entry.loudness) return false;
 	return true;
 }

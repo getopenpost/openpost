@@ -3,6 +3,10 @@ import { isProfilingEnabled } from '#lib/performance/profiling.ts';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { Project } from '../project/types';
 import { loadProjectBundledTextFonts, pageFontFaces } from '../typography/text-fonts.svelte';
+import { isAudioEqStageActive } from '../audio/audio-eq';
+import { isNoiseReductionActive } from '../audio/audio-noise-reduction';
+import { prepareVoiceMix } from '../audio/bounded-audio-mixer';
+import { resolveEntriesRecordingLevelsParallel } from '../audio/mix-check-pool';
 import { exportStorageRoot } from '../workspace-fs/export-storage';
 import { ensureAudioEncoder } from './audio-encoders';
 import { audioPacketRanges } from './audio-ranges';
@@ -55,8 +59,10 @@ export interface RenderExecutionDependencies {
 	) => Promise<ImageSequenceResult>;
 }
 
-/** With fewer cores the picture takes longer than the sound. */
-const MIN_CORES_FOR_TWO_SOUND_WORKERS = 8;
+/** Minimum cores before splitting audio export across multiple workers. */
+const MIN_CORES_FOR_PARALLEL_SOUND = 4;
+const MAX_AUDIO_EXPORT_WORKERS = 8;
+const AUDIO_EXPORT_MIN_RANGE_SECONDS = 30;
 
 export const defaultRenderExecutionDependencies: RenderExecutionDependencies = {
 	workerAvailable: () => typeof Worker !== 'undefined',
@@ -69,12 +75,69 @@ export const defaultRenderExecutionDependencies: RenderExecutionDependencies = {
 	}
 };
 
-function cloneMedia(media: MediaMetadata): MediaMetadata {
-	const { fileHandle, ...serializable } = media;
+function cloneMedia(media: MediaMetadata, stripKeyframes = false): MediaMetadata {
+	const { fileHandle, keyframeTimestamps, ...serializable } = media;
+	const payload = stripKeyframes ? serializable : { ...serializable, keyframeTimestamps };
 	return {
 		// SAFETY: every metadata field except the separately restored file handle is JSON data.
-		...(JSON.parse(JSON.stringify(serializable)) as Omit<MediaMetadata, 'fileHandle'>),
+		...(JSON.parse(JSON.stringify(payload)) as Omit<MediaMetadata, 'fileHandle'>),
 		fileHandle
+	};
+}
+
+function collectProjectMediaIds(project: Project): Set<string> {
+	const ids = new Set<string>();
+	const scanItems = (items: readonly import('../project/types').TimelineItem[] | undefined) => {
+		if (!items) return;
+		for (const item of items) {
+			if (item.disabled) continue;
+			if (item.mediaId) ids.add(item.mediaId);
+			if (item.fontAssetId) ids.add(item.fontAssetId);
+			if (item.textSpans) {
+				for (const span of item.textSpans) {
+					if (span.fontAssetId) ids.add(span.fontAssetId);
+				}
+			}
+		}
+	};
+	scanItems(project.timeline?.items);
+	for (const comp of project.timeline?.compositions ?? []) {
+		scanItems(comp.items);
+	}
+	return ids;
+}
+
+/** Strip editor-only metadata and non-visual items before structured-cloning into video workers. */
+function trimProjectForVideoWorker(project: Project): Project {
+	const {
+		review: _review,
+		animationPresets: _presets,
+		quickTrim: _quickTrim,
+		rootFolderHandle: _rootHandle,
+		rootFolderName: _rootName,
+		timeline,
+		...rest
+	} = project;
+	if (!timeline) return rest;
+	const { markers: _markers, items, ...timelineRest } = timeline;
+	return {
+		...rest,
+		timeline: {
+			...timelineRest,
+			items: items.filter((item) => !item.disabled && item.type !== 'audio')
+		}
+	};
+}
+
+function audioProjectStub(project: Project): Project {
+	return {
+		id: project.id,
+		name: '',
+		description: '',
+		createdAt: 0,
+		updatedAt: 0,
+		duration: project.duration,
+		metadata: project.metadata
 	};
 }
 
@@ -88,16 +151,22 @@ export function startRenderWorkerMessage(
 		type: 'start',
 		requestId,
 		project,
-		media: dependencies.media().map(cloneMedia),
+		media: dependencies.media().map((entry) => cloneMedia(entry, false)),
 		fonts: pageFontFaces(),
 		workspaceRoot,
 		profiling: isProfilingEnabled()
 	};
 }
 
-export function createRenderWorker(dependencies: RenderExecutionDependencies): RenderWorkerPort {
+export function createRenderWorker(
+	dependencies: RenderExecutionDependencies,
+	useWarmPool = true
+): RenderWorkerPort {
 	try {
-		if (dependencies.createWorker === defaultRenderExecutionDependencies.createWorker) {
+		if (
+			useWarmPool &&
+			dependencies.createWorker === defaultRenderExecutionDependencies.createWorker
+		) {
 			const warm = acquireWarmRenderWorker();
 			if (warm) return warm;
 		}
@@ -111,9 +180,10 @@ export function createRenderWorker(dependencies: RenderExecutionDependencies): R
 export function openRenderWorker(
 	dependencies: RenderExecutionDependencies,
 	request: Extract<RenderExportWorkerRequest, { type: 'start' }>,
-	onResponse: (response: RenderExportWorkerResponse) => void
+	onResponse: (response: RenderExportWorkerResponse) => void,
+	useWarmPool = true
 ): RenderWorkerPort {
-	const worker = createRenderWorker(dependencies);
+	const worker = createRenderWorker(dependencies, useWarmPool);
 	const { requestId } = request;
 	const fail = (error: string): void => onResponse({ type: 'error', requestId, error });
 	worker.addEventListener('message', (event) => {
@@ -142,12 +212,34 @@ export function segmentWorkerOpener(
 	workspaceRoot: FileSystemDirectoryHandle,
 	dependencies: RenderExecutionDependencies
 ): OpenSegmentWorker {
+	let cachedSource: Project | null = null;
+	let cachedTrimmedProject: Project | null = null;
+	let cachedMedia: MediaMetadata[] | null = null;
+	let cachedFonts: ReturnType<typeof pageFontFaces> | null = null;
 	return (job, onEvent) => {
+		if (cachedSource !== job.project || !cachedTrimmedProject || !cachedMedia || !cachedFonts) {
+			cachedSource = job.project;
+			cachedTrimmedProject = trimProjectForVideoWorker(job.project);
+			const wantedMedia = collectProjectMediaIds(job.project);
+			const sourceMedia = job.media ?? dependencies.media();
+			const filtered =
+				wantedMedia.size > 0
+					? sourceMedia.filter((entry) => wantedMedia.has(entry.id))
+					: sourceMedia;
+			cachedMedia = filtered.map((entry) => cloneMedia(entry, true));
+			cachedFonts = pageFontFaces();
+		}
 		const requestId = crypto.randomUUID();
 		const worker = openRenderWorker(
 			dependencies,
 			{
-				...startRenderWorkerMessage(requestId, job.project, workspaceRoot, dependencies),
+				type: 'start',
+				requestId,
+				project: cachedTrimmedProject,
+				media: cachedMedia,
+				fonts: cachedFonts,
+				workspaceRoot,
+				profiling: isProfilingEnabled(),
 				mode: 'video-segments',
 				settings: job.settings
 			},
@@ -156,6 +248,7 @@ export function segmentWorkerOpener(
 					case 'segment-ready':
 					case 'segment-frame':
 					case 'segment-encoded':
+					case 'segment-splice-fallback':
 					case 'error':
 						onEvent(response);
 				}
@@ -177,16 +270,31 @@ export function oneWorkerAudioEncoder(
 	return async function* (job, signal) {
 		throwIfAborted(signal, 'Render cancelled');
 		const requestId = crypto.randomUUID();
+		// Audio workers never read timeline visuals, fonts, or pre-warmed video modules.
+		const audioMediaIds = new Set(
+			job.entries.map((entry) => entry.mediaId).filter((id): id is string => Boolean(id))
+		);
+		const audioMedia = dependencies
+			.media()
+			.filter((entry) => audioMediaIds.size === 0 || audioMediaIds.has(entry.id))
+			.map((entry) => cloneMedia(entry, true));
 		// The worker waits for an answer to each part, so one response is under way at most.
 		let arrival = Promise.withResolvers<RenderExportWorkerResponse>();
 		const worker = openRenderWorker(
 			dependencies,
 			{
-				...startRenderWorkerMessage(requestId, project, workspaceRoot, dependencies),
+				type: 'start',
+				requestId,
+				project: audioProjectStub(project),
+				media: audioMedia,
+				fonts: [],
+				workspaceRoot,
+				profiling: isProfilingEnabled(),
 				mode: 'audio',
 				job
 			},
-			(response) => arrival.resolve(response)
+			(response) => arrival.resolve(response),
+			false
 		);
 		const onAbort = (): void => arrival.resolve({ type: 'cancelled', requestId });
 		signal?.addEventListener('abort', onAbort, { once: true });
@@ -229,24 +337,65 @@ export function workerAudioEncoder(
 ): AudioEncoder {
 	const encode = oneWorkerAudioEncoder(project, workspaceRoot, dependencies);
 	return async function* (job, signal) {
-		const cores = navigator.hardwareConcurrency;
-		const splits =
-			cores >= MIN_CORES_FOR_TWO_SOUND_WORKERS && (await ensureAudioEncoder(job.codec));
-		const workerCount = job.durationSeconds >= 240 && cores >= 12 ? 4 : 2;
-		const ranges = splits ? audioPacketRanges(job.entries, job.durationSeconds, workerCount) : [];
+		// Resolve enhanced-voice profiles + cut joins and any missing per-recording loudness ONCE
+		// so every range worker skips Pass 1 and shares identical room fill and cut crossfades.
+		const hasEnhancedVoice = job.entries.some((entry) => entry.voice !== undefined);
+		const { entries: joinedEntries, voiceProfiles } = hasEnhancedVoice
+			? await prepareVoiceMix(job.entries, signal)
+			: { entries: job.entries, voiceProfiles: undefined };
+		const needsLoudnessResolution = joinedEntries.some(
+			(entry) => entry.loudness && entry.loudness.recordingLufs === undefined
+		);
+		const resolvedEntries = needsLoudnessResolution
+			? await resolveEntriesRecordingLevelsParallel(joinedEntries, signal, voiceProfiles)
+			: joinedEntries;
+		const resolvedJob: AudioEncodeJob =
+			resolvedEntries === job.entries && !hasEnhancedVoice
+				? job
+				: {
+						...job,
+						entries: resolvedEntries,
+						voiceProfiles,
+						cutsAlreadyJoined: hasEnhancedVoice || job.cutsAlreadyJoined
+					};
+
+		const cores = navigator.hardwareConcurrency || 4;
+		const hasVoiceProcessing = resolvedEntries.some(
+			(entry) =>
+				Boolean(entry.voice) ||
+				Boolean(entry.loudness) ||
+				isNoiseReductionActive(entry.noiseReduction) ||
+				entry.audioEqStages.some(isAudioEqStageActive) ||
+				entry.audioEffects.length > 0
+		);
+		const bundledAac = await ensureAudioEncoder(resolvedJob.codec);
+		const canSplit =
+			resolvedJob.codec === 'aac' &&
+			cores >= MIN_CORES_FOR_PARALLEL_SOUND &&
+			(bundledAac || hasVoiceProcessing);
+		const workerCount = Math.min(MAX_AUDIO_EXPORT_WORKERS, Math.max(2, Math.floor(cores / 2)));
+		const ranges = canSplit
+			? audioPacketRanges(resolvedEntries, resolvedJob.durationSeconds, workerCount, {
+					minRangeSeconds: AUDIO_EXPORT_MIN_RANGE_SECONDS
+				})
+			: [];
 		if (ranges.length < 2) {
-			yield* encode(job, signal);
+			yield* encode(resolvedJob, signal);
 			return;
 		}
 		const ending = new AbortController();
 		const stop = signal ? AbortSignal.any([signal, ending.signal]) : ending.signal;
-		const [first, ...later] = ranges.map((range) => encode({ ...job, range }, stop));
-		// Encoded sound is small, so later ranges wait here instead of holding up their worker.
-		const waiting = later.map(collect);
-		for (const parts of waiting) parts.catch(() => undefined);
+		const [first, ...later] = ranges.map((range) => encode({ ...resolvedJob, range }, stop));
+		// Encoded AAC is ~24 KB/s, so later ranges finish in parallel and release as each is muxed.
+		const waiting: Array<Promise<EncodedAudioPart[]> | null> = later.map(collect);
+		for (const parts of waiting) parts?.catch(() => undefined);
 		try {
 			yield* first!;
-			for (const parts of waiting) yield* await parts;
+			for (let i = 0; i < waiting.length; i++) {
+				const parts = await waiting[i]!;
+				waiting[i] = null;
+				yield* parts;
+			}
 		} finally {
 			ending.abort();
 		}
@@ -429,6 +578,7 @@ export async function resolveExportWorkerPlan(
 			composition: 'memory',
 			decoderHardwareAcceleration: 'no-preference',
 			maxInFlight: 4,
+			copyOnly: true,
 			encoderConfig: resolvedSwConfig ?? baseSettings.encoderConfig
 		};
 	};

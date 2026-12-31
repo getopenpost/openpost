@@ -21,8 +21,8 @@ import { EditorAgentOperationError } from './browser-relay';
 
 const MAX_FULL_LIMIT = 100;
 const MAX_COMPACT_LIMIT = 500;
-const DEFAULT_FULL_LIMIT = 100;
-const DEFAULT_COMPACT_LIMIT = 300;
+const DEFAULT_FULL_LIMIT = 25;
+const DEFAULT_COMPACT_LIMIT = 240;
 
 const inspectArgsSchema = z.object({
 	compact: z.boolean().optional(),
@@ -182,18 +182,21 @@ export function buildTimelineInspectResult(input: TimelineInspectInput) {
 		return true;
 	});
 
-	const selectedItemIds = new Set(selected.map((entry) => entry.id));
 	const hasFilters =
 		fromFrame !== undefined ||
 		toFrame !== undefined ||
 		trackFilterIds !== undefined ||
 		args.type !== undefined;
-	const filteredTransitions = hasFilters
-		? input.transitions.filter(
-				(transition) =>
-					selectedItemIds.has(transition.fromItemId) || selectedItemIds.has(transition.toItemId)
-			)
-		: input.transitions;
+	const filteredTransitions =
+		hasFilters && input.transitions.length > 0
+			? (() => {
+					const selectedItemIds = new Set(selected.map((entry) => entry.id));
+					return input.transitions.filter(
+						(transition) =>
+							selectedItemIds.has(transition.fromItemId) || selectedItemIds.has(transition.toItemId)
+					);
+				})()
+			: input.transitions;
 
 	if (compact && !args.item_id) {
 		const orderIndex = new Map(stackedMediaTracks(tracks).map((track, idx) => [track.id, idx]));
@@ -230,6 +233,7 @@ export function buildTimelineInspectResult(input: TimelineInspectInput) {
 			item_count: ordered.length,
 			offset,
 			has_more: offset + limit < ordered.length,
+			...(offset + limit < ordered.length && { next_offset: offset + limit }),
 			transitions: filteredTransitions
 				.slice(0, 100)
 				.map(
@@ -275,6 +279,10 @@ export function buildTimelineInspectResult(input: TimelineInspectInput) {
 		item_count: selected.length,
 		offset,
 		has_more: offset + limit < selected.length,
+		...(offset + limit < selected.length && {
+			next_offset: offset + limit,
+			hint: 'Pass compact: true, offset, or filter by track, type, from_seconds/to_seconds.'
+		}),
 		transitions: filteredTransitions.slice(0, 100),
 		transition_count: filteredTransitions.length,
 		markers: filteredMarkers.slice(0, 100),

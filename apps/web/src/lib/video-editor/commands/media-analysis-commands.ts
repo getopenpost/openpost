@@ -12,6 +12,7 @@ import { editorSession } from '../editor.svelte';
 import { mediaTaskId, mediaTasks } from '../media/media-tasks.svelte';
 import { mediaPool } from '../media/pool.svelte';
 import { captureSourceTranscriptStorage } from '../workspace-fs/source-transcripts';
+import { useMediaVersionCommand } from './media-version-command';
 import { commandFailure, defineEditorCommand } from './types';
 
 const MAX_FILES = 200;
@@ -115,4 +116,4 @@ export const goodMomentsCommand = defineEditorCommand({
 	}
 });
 
-export const mediaAnalysisCommands = [goodMomentsCommand];
+export const mediaAnalysisCommands = [goodMomentsCommand, useMediaVersionCommand];

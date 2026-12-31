@@ -22,7 +22,7 @@ export function expectedOutputFrames(
 export class AbsolutePhaseResampler {
 	private totalInputFed = 0;
 	private totalOutputEmitted = 0;
-	private pending = new Float32Array(0);
+	private pending: Float32Array = new Float32Array(0);
 	private pendingStartInputIndex = 0;
 
 	constructor(
@@ -32,10 +32,14 @@ export class AbsolutePhaseResampler {
 
 	processChunk(chunk: Float32Array, isLast: boolean): Float32Array {
 		if (chunk.length === 0 && !isLast) return new Float32Array(0);
-		const newPending = new Float32Array(this.pending.length + chunk.length);
-		newPending.set(this.pending, 0);
-		newPending.set(chunk, this.pending.length);
-		this.pending = newPending;
+		if (this.pending.length === 0) {
+			this.pending = chunk;
+		} else if (chunk.length > 0) {
+			const newPending = new Float32Array(this.pending.length + chunk.length);
+			newPending.set(this.pending, 0);
+			newPending.set(chunk, this.pending.length);
+			this.pending = newPending;
+		}
 		this.totalInputFed += chunk.length;
 		const desiredTotalOutput = expectedOutputFrames(
 			this.totalInputFed,
@@ -81,15 +85,11 @@ export class AbsolutePhaseResampler {
 					: -1;
 			const keepFrom = Math.max(0, Math.floor(lastEmittedSrcPos) - 1);
 			const discardCount = Math.max(0, keepFrom - this.pendingStartInputIndex);
-			if (discardCount > 0) {
-				this.pending = this.pending.slice(discardCount);
-				this.pendingStartInputIndex += discardCount;
-			}
-			if (this.pending.length > 8192) {
-				const maxKeep = 8192;
-				const drop = this.pending.length - maxKeep;
-				this.pending = this.pending.slice(drop);
-				this.pendingStartInputIndex += drop;
+			const keptLen = this.pending.length - discardCount;
+			const startIdx = keptLen > 8192 ? this.pending.length - 8192 : discardCount;
+			if (startIdx > 0 || this.pending === chunk) {
+				this.pending = this.pending.slice(startIdx);
+				this.pendingStartInputIndex += startIdx;
 			}
 		}
 		return outputFrames === output.length ? output : output.slice(0, outputFrames);

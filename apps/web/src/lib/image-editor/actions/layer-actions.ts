@@ -2,9 +2,17 @@
 import { z } from 'zod';
 import { cloneImageEditorLayer } from '../document';
 import { rotateImageEditorTransformAroundCenter } from '../crop';
-import type { ImageEditorTransform } from '../types';
+import type { ImageEditorPage, ImageEditorTransform } from '../types';
 import { changedEffects, effectArgs, layerMask, lookArgs } from './build';
-import { anchorShares, contentArea, resolveLength, transformBounds } from './layout';
+import { describeLayers } from './compose';
+import {
+	anchorShares,
+	contentArea,
+	resolveLength,
+	transformBounds,
+	unionBox,
+	visibleBox
+} from './layout';
 import {
 	changeLayer,
 	editableLayers,
@@ -18,6 +26,7 @@ import {
 import {
 	ANCHORS,
 	imageAction,
+	type ImageActionContext,
 	ImageActionError,
 	invalidAction,
 	layerIDArg,
@@ -25,6 +34,15 @@ import {
 	lengthArg,
 	pageIDsArg
 } from './types';
+
+function moveLayer(
+	context: ImageActionContext,
+	page: ImageEditorPage,
+	id: string,
+	update: Partial<ImageEditorTransform>
+): void {
+	withSelection(context, page, [id], () => context.editor.updateTransform(id, update));
+}
 
 export const layerActions = [
 	imageAction({
@@ -140,7 +158,8 @@ export const layerActions = [
 					context.editor.updateTransform(layer.id, update)
 				);
 			}
-			return { ids: targets.map(({ layer }) => layer.id) };
+			const ids = targets.map(({ layer }) => layer.id);
+			return { ids, layers: describeLayers(context, ids) };
 		}
 	}),
 	imageAction({
@@ -290,64 +309,79 @@ export const layerActions = [
 	imageAction({
 		id: 'layer.align',
 		description:
-			'Line up layers of one page: left, center_x, right, top, center_y or bottom. One layer aligns to the page; several align to each other unless to is "page" or "margins".',
+			'Line up layers of one page: left, center_x, right, top, center_y or bottom. One layer aligns to the page; several align to each other unless to is "page" or "margins". by "letters" lines up the words themselves instead of their wider text box.',
 		keywords: ['center', 'centre', 'line up', 'snap', 'left', 'right', 'top', 'bottom'],
 		args: z.strictObject({
 			layer_ids: layerIDsArg,
 			alignment: z.enum(['left', 'center_x', 'right', 'top', 'center_y', 'bottom']),
 			to: z.enum(['selection', 'page', 'margins']).optional(),
+			by: z.enum(['box', 'letters']).optional(),
 			margin: lengthArg.optional()
 		}),
-		run(context, { layer_ids, alignment, to, margin }) {
+		run(context, { layer_ids, alignment, to, by, margin }) {
 			const targets = editableLayers(context, layer_ids);
 			const page = samePage(targets, 'layer.align');
 			const ids = targets.map(({ layer }) => layer.id);
-			if (to === 'margins') {
-				const area = contentArea(pageSize(context, page), margin);
-				for (const { layer } of targets) {
-					const bounds = transformBounds(layer.transform);
-					const { x, y } = layer.transform;
-					const update =
-						alignment === 'left' || alignment === 'center_x' || alignment === 'right'
-							? {
-									x:
-										x -
-										bounds.x +
-										area.x +
-										(area.width - bounds.width) * { left: 0, center_x: 0.5, right: 1 }[alignment]
-								}
-							: {
-									y:
-										y -
-										bounds.y +
-										area.y +
-										(area.height - bounds.height) * { top: 0, center_y: 0.5, bottom: 1 }[alignment]
-								};
-					withSelection(context, page, [layer.id], () =>
-						context.editor.updateTransform(layer.id, update)
-					);
-				}
-			} else if (to === 'page')
-				for (const id of ids)
-					withSelection(context, page, [id], () => context.editor.alignSelected(alignment));
-			else withSelection(context, page, ids, () => context.editor.alignSelected(alignment));
-			return { ids };
+			const boxes = targets.map(({ layer }) =>
+				by === 'letters' ? visibleBox(layer, context.measure) : transformBounds(layer.transform)
+			);
+			const area =
+				(to ?? (targets.length > 1 ? 'selection' : 'page')) === 'selection'
+					? unionBox(boxes)
+					: contentArea(pageSize(context, page), to === 'margins' ? margin : 0);
+			const share = { left: 0, top: 0, center_x: 0.5, center_y: 0.5, right: 1, bottom: 1 }[
+				alignment
+			];
+			const across = alignment === 'left' || alignment === 'center_x' || alignment === 'right';
+			for (const [index, { layer }] of targets.entries()) {
+				const box = boxes[index]!;
+				const { x, y } = layer.transform;
+				moveLayer(
+					context,
+					page,
+					layer.id,
+					across
+						? { x: x + area.x - box.x + (area.width - box.width) * share }
+						: { y: y + area.y - box.y + (area.height - box.height) * share }
+				);
+			}
+			return { ids, layers: describeLayers(context, ids) };
 		}
 	}),
 	imageAction({
 		id: 'layer.distribute',
-		description: 'Space three or more layers of one page evenly between the first and the last.',
+		description:
+			'Space three or more layers of one page evenly between the first and the last, or put an exact gap in pixels between two or more, counted from the letters of a text.',
 		keywords: ['space evenly', 'even spacing', 'tidy up'],
 		args: z.strictObject({
-			layer_ids: layerIDsArg.min(3),
-			axis: z.enum(['horizontal', 'vertical'])
+			layer_ids: layerIDsArg.min(2),
+			axis: z.enum(['horizontal', 'vertical']),
+			gap: lengthArg.optional()
 		}),
-		run(context, { layer_ids, axis }) {
+		run(context, { layer_ids, axis, gap }) {
 			const targets = editableLayers(context, layer_ids);
 			const page = samePage(targets, 'layer.distribute');
 			const ids = targets.map(({ layer }) => layer.id);
-			withSelection(context, page, ids, () => context.editor.distributeSelected(axis));
-			return { ids };
+			if (gap === undefined && ids.length < 3)
+				invalidAction('Two layers need a gap; without one, name three or more');
+			if (gap === undefined) {
+				withSelection(context, page, ids, () => context.editor.distributeSelected(axis));
+				return { ids, layers: describeLayers(context, ids) };
+			}
+			const [start, length] =
+				axis === 'horizontal' ? (['x', 'width'] as const) : (['y', 'height'] as const);
+			const space = resolveLength(gap, pageSize(context, page)[length]);
+			const placed = targets
+				.map(({ layer }) => ({ layer, box: visibleBox(layer, context.measure) }))
+				.toSorted((left, right) => left.box[start] - right.box[start]);
+			let next = placed[0]!.box[start];
+			for (const { layer, box } of placed) {
+				moveLayer(context, page, layer.id, {
+					[start]: layer.transform[start] + next - box[start]
+				});
+				next += box[length] + space;
+			}
+			return { ids, layers: describeLayers(context, ids) };
 		}
 	}),
 	imageAction({
@@ -375,6 +409,7 @@ export const layerActions = [
 				changeLayer(context, target, {
 					effects: changedEffects(
 						context,
+						target.layer.type,
 						saved ? structuredClone(saved.effects) : reset ? undefined : target.layer.effects,
 						change
 					)

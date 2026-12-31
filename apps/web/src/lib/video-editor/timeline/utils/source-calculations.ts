@@ -88,7 +88,8 @@ export function sourceToTimelineFrames(
 	const safeSourceFps = normalizeFps(sourceFps, DEFAULT_TIMELINE_FPS);
 	const safeTimelineFps = normalizeFps(timelineFps, safeSourceFps);
 	const sourceSeconds = sourceFrames / safeSourceFps;
-	return Math.floor((sourceSeconds * safeTimelineFps) / speed);
+	// 247 / 30 * 30 is 246.99999999999997, and a cut there would leave one frame behind.
+	return Math.floor((sourceSeconds * safeTimelineFps) / speed + 1e-6);
 }
 
 export interface SourceWindowOverlapMapping {

@@ -21,7 +21,8 @@ import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.
 import { isTrackEffectivelyLocked } from '#lib/video-editor/timeline/utils/track-groups.ts';
 import {
 	loadNumberedWords,
-	numberedTranscript
+	numberedTranscript,
+	numberedWords
 } from '#lib/video-editor/transcript/speech-workflow.svelte.ts';
 import { timelineTranscript } from '#lib/video-editor/transcript/timeline-transcript.svelte.ts';
 import { EditorAgentOperationError } from './browser-relay';
@@ -242,9 +243,14 @@ export function inspectVideoItem(itemId: string, frame?: number) {
 	};
 }
 
+function roundTranscriptSeconds(frame: number, fps: number): number {
+	return Math.round((frame / Math.max(1, fps)) * 1000) / 1000;
+}
+
 /** The words on the timeline by number, or with `full` every field of each word. */
 export async function inspectVideoTranscript(args: {
 	itemId?: string;
+	words?: string;
 	offset: number;
 	limit: number;
 	full: boolean;
@@ -256,6 +262,49 @@ export async function inspectVideoTranscript(args: {
 		);
 	await loadNumberedWords();
 	const scope = args.itemId ? [args.itemId] : undefined;
+	if (args.words !== undefined) {
+		const named = numberedWords(args.words, scope);
+		if (!named.ok) throw new EditorAgentOperationError('invalid_operation', named.message);
+		const fps = timelineStore.fps;
+		const matched = named.words;
+		const page = matched.slice(args.offset, args.offset + args.limit);
+		const hasMore = args.offset + args.limit < matched.length;
+		const first = page[0];
+		const last = page.at(-1);
+		if (args.full) {
+			return {
+				fps,
+				word_count: matched.length,
+				...(hasMore && { next_offset: args.offset + args.limit }),
+				words: page.map((word) => ({
+					id: word.id,
+					number: word.number,
+					text: word.text,
+					item_id: word.sourceItemId,
+					media_id: word.mediaId,
+					source_start_seconds: word.start,
+					source_end_seconds: word.end,
+					timeline_start_frame: word.timelineStartFrame,
+					timeline_end_frame: word.timelineEndFrame
+				}))
+			};
+		}
+		return {
+			fps,
+			format: 'number:word start-end (timeline seconds)',
+			word_count: matched.length,
+			...(first &&
+				last && {
+					start_seconds: roundTranscriptSeconds(first.timelineStartFrame, fps),
+					end_seconds: roundTranscriptSeconds(last.timelineEndFrame, fps)
+				}),
+			...(hasMore && { next_offset: args.offset + args.limit }),
+			words: page.map(
+				(word) =>
+					`${word.number}:${word.text} ${roundTranscriptSeconds(word.timelineStartFrame, fps)}-${roundTranscriptSeconds(word.timelineEndFrame, fps)}`
+			)
+		};
+	}
 	const words = timelineTranscript(scope);
 	const untranscribed = words.length === 0 && {
 		next_step: 'These clips have no words yet. Run speech.transcribe.'

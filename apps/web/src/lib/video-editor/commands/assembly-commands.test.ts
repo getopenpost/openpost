@@ -76,8 +76,25 @@ it('says whether the clips themselves are heard', async () => {
 		clipSound: 'on'
 	});
 	expect(
-		await assemble({ mode: 'replace', segments: [{ ...clip, sound: 0.5 }, clip] })
+		await assemble({
+			mode: 'replace',
+			segments: [
+				{ ...clip, sound: 0.5 },
+				{ ...clip, sound: 0 }
+			]
+		})
 	).toMatchObject({ clipSound: 'in some clips' });
+});
+
+it('leaves the sound of the clips on unless the edit brings music', async () => {
+	const clip = { media: 'take.mp4', in: 10, seconds: 20 };
+	expect(await assemble({ segments: [clip] })).toMatchObject({ clipSound: 'on' });
+	expect(
+		await assemble({ mode: 'replace', segments: [clip], defaults: { sound: 0 } })
+	).toMatchObject({ clipSound: 'off' });
+	expect(
+		await assemble({ mode: 'replace', segments: [clip], music: [{ media: 'mix.mp3' }] })
+	).toMatchObject({ clipSound: 'off' });
 });
 
 it('puts a black and white preview of the same moment before each exercise', async () => {
@@ -92,7 +109,7 @@ it('puts a black and white preview of the same moment before each exercise', asy
 	expect(result).toMatchObject({
 		ok: true,
 		durationSeconds: 130,
-		clipSound: 'off',
+		clipSound: 'in some clips',
 		warnings: []
 	});
 
@@ -111,7 +128,7 @@ it('puts a black and white preview of the same moment before each exercise', asy
 		true,
 		false
 	]);
-	expect(clips.every((clip) => clip.volume === 0)).toBe(true);
+	expect(clips.map((clip) => clip.volume)).toEqual([1, 0, 1, 0, 1]);
 	expect(timers().map((timer) => [timer.from, timer.durationInFrames])).toEqual([
 		[300, 450],
 		[750, 1350],

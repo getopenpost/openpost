@@ -6,6 +6,7 @@ import { UserFacingError } from '#lib/errors.ts';
 import { render } from 'vitest-browser-svelte';
 import { listMemeTemplates, memeGeneratorAPI } from '#lib/meme-generator/api.ts';
 import MediaPicker from './media-picker.svelte';
+import ResavedOwner from './media-picker-resaved-owner.fixture.svelte';
 
 function makeMediaItem(index: number): MediaListItem {
 	const id = `media-${index + 1}`;
@@ -128,6 +129,31 @@ it('starts with the new workspace selection and ignores the last workspace confi
 		['media-2'],
 		[expect.objectContaining({ id: 'media-2' })]
 	);
+});
+
+it('keeps what was picked when the document behind it is saved meanwhile', async () => {
+	const screen = await render(
+		ResavedOwner,
+		{
+			onConfirm: vi.fn(),
+			services: {
+				listMedia: async () => ({ media: [makeMediaItem(0)], total: 1 }),
+				listTags: async () => ({ tags: [], can_edit: true }),
+				listTemplates: listMemeTemplates,
+				memeAPI: memeGeneratorAPI
+			}
+		},
+		{
+			wrapper: QueryClientProvider,
+			wrapperProps: { client: new QueryClient({ defaultOptions: openPostQueryDefaults }) }
+		}
+	);
+	const photo = page.getByRole('button', { name: 'Select photo-1.jpg' });
+	await photo.click();
+	screen.component.save();
+	await new Promise((resolve) => requestAnimationFrame(resolve));
+	await expect.element(photo).toHaveAttribute('aria-pressed', 'true');
+	await expect.element(page.getByRole('button', { name: 'Add media' })).toBeEnabled();
 });
 
 it('ignores a late editor error from the last workspace', async () => {

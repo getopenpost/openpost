@@ -1,5 +1,10 @@
 /* Places layers from words such as "bottom-left" or "row 2 of 3" instead of coordinates. */
-import type { ImageEditorCrop, ImageEditorTextValue, ImageEditorTransform } from '../types';
+import type {
+	ImageEditorCrop,
+	ImageEditorLayer,
+	ImageEditorTextValue,
+	ImageEditorTransform
+} from '../types';
 import { rotateImageEditorTransformAroundCenter } from '../crop';
 import type { Anchor, TextMeasurer } from './types';
 
@@ -177,6 +182,39 @@ export function transformBounds(transform: ImageEditorTransform): Box {
 	};
 }
 
+/**
+ * What people see of a layer. A text box is wider and taller than its letters, so
+ * distances to the box look uneven; a turned or curved text keeps its box.
+ */
+export function visibleBox(
+	layer: Pick<ImageEditorLayer, 'transform' | 'text'>,
+	measure: TextMeasurer
+): Box {
+	const { text, transform } = layer;
+	if (!text?.text.trim() || transform.rotation || (text.curve && text.curve.type !== 'none'))
+		return transformBounds(transform);
+	const measured = measure(text, transform.width);
+	const share = text.align === 'left' ? 0 : text.align === 'right' ? 1 : 0.5;
+	const { top, bottom } = measured.letters();
+	return {
+		x: transform.x + (measured.width - measured.ink) * share,
+		y: transform.y + top,
+		width: measured.ink,
+		height: bottom - top
+	};
+}
+
+export function unionBox(boxes: Box[]): Box {
+	const x = Math.min(...boxes.map((box) => box.x));
+	const y = Math.min(...boxes.map((box) => box.y));
+	return {
+		x,
+		y,
+		width: Math.max(...boxes.map((box) => box.x + box.width)) - x,
+		height: Math.max(...boxes.map((box) => box.y + box.height)) - y
+	};
+}
+
 export function containSize(source: Size, room: Size): Size {
 	const scale = Math.min(room.width / source.width, room.height / source.height);
 	return { width: source.width * scale, height: source.height * scale };
@@ -204,14 +242,50 @@ export function focusCrop(
 /** Text under 9 pixels on a phone, where a design is about 375 pixels wide, cannot be read. */
 const PHONE_WIDTH = 375;
 const PHONE_MINIMUM = 9;
+/** Letters this small on a video thumbnail are 8 pixels high in a list, where nobody reads them. */
+const THUMBNAIL_MINIMUM = 60;
+/** On a video thumbnail, capitals this share of its height still read clearly at 168 pixels wide (~11 px caps). */
+export const THUMBNAIL_CAPITALS = 0.12;
 
-export function phoneMinimumFontSize(page: Size): number {
+/** Video thumbnails are the one format people see far smaller than it is made. */
+export function isVideoThumbnail(page: Size): boolean {
+	return page.width === 1280 && page.height === 720;
+}
+
+/** Default title font size on a video thumbnail, matching design.check's small_headline bar. */
+export function thumbnailHeadlineSize(page: Size): number {
+	return Math.ceil((page.height * THUMBNAIL_CAPITALS) / 0.65);
+}
+
+/** The width of a video thumbnail on a home page, and in the list beside a video. */
+export const THUMBNAIL_VIEWS = [320, 168] as const;
+
+/** What YouTube draws over a thumbnail: the length of the video, the watched bar and the buttons on hover. */
+export const THUMBNAIL_COVERS = {
+	length: { x: 1060, y: 630, width: 220, height: 90 },
+	bar: { x: 0, y: 695, width: 1280, height: 25 },
+	buttons: { x: 1100, y: 0, width: 180, height: 90 }
+} as const satisfies Record<string, Box>;
+
+/** The smallest font size people can read where they will see the page. */
+export function readableFontSize(page: Size): number {
+	if (isVideoThumbnail(page)) return THUMBNAIL_MINIMUM;
 	return Math.ceil((page.width * PHONE_MINIMUM) / PHONE_WIDTH);
 }
+
+const MAXIMUM_FONT_SIZE = 1000;
+const UNWRAPPED_WIDTH = 1_000_000;
 
 interface FittedText extends Size {
 	fontSize: number;
 	fits: boolean;
+}
+
+/** Overlap of two boxes in square pixels. */
+export function sharedArea(left: Box, right: Box): number {
+	const width = Math.min(left.x + left.width, right.x + right.width) - Math.max(left.x, right.x);
+	const height = Math.min(left.y + left.height, right.y + right.height) - Math.max(left.y, right.y);
+	return width > 0 && height > 0 ? width * height : 0;
 }
 
 /** The largest size, up to the authored one, at which the text stays inside the box. */
@@ -246,4 +320,20 @@ export function fitTextToBox(
 		} else high = middle - 1;
 	}
 	return best;
+}
+
+/** The largest size at which the text fills the box. Without a height no line wraps to get there. */
+export function growTextToBox(
+	text: ImageEditorTextValue,
+	room: Size,
+	keepLines: boolean,
+	measure: TextMeasurer
+): FittedText {
+	let largest = MAXIMUM_FONT_SIZE;
+	if (keepLines) {
+		// Letters scale evenly, so one measurement of the unwrapped lines gives the size.
+		const { ink } = measure({ ...text, font_size: 100 }, UNWRAPPED_WIDTH);
+		largest = Math.max(1, Math.min(largest, Math.floor((100 * room.width) / Math.max(1, ink))));
+	}
+	return fitTextToBox({ ...text, font_size: largest }, room, 1, measure);
 }

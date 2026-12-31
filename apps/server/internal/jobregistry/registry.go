@@ -247,16 +247,6 @@ func EnqueueStorageCleanup(ctx context.Context, db bun.IDB, objectKeys []string,
 	return jobIDs, nil
 }
 
-// IdentityForPayload decodes the registered payload instead of inspecting its
-// serialized bytes. It is used by forward migrations as well as enqueue code.
-func IdentityForPayload(jobType, payload string) (Identity, error) {
-	definition, ok := Lookup(jobType)
-	if !ok || definition.identity == nil {
-		return Identity{}, fmt.Errorf("job type %q has no registered identity", jobType)
-	}
-	return definition.identity(payload)
-}
-
 func DecodeMediaCleanupPayload(payload string) (MediaCleanupPayload, error) {
 	var decoded MediaCleanupPayload
 	if err := json.Unmarshal([]byte(payload), &decoded); err != nil {
@@ -456,20 +446,6 @@ func enqueueMediaCleanupOnce(ctx context.Context, db bun.IDB, job *models.Job) (
 		return "", false, fmt.Errorf("load active media cleanup after enqueue conflict: %w", err)
 	}
 	return existing.ID, false, nil
-}
-
-// EnsureActiveDedupeIndex installs the cross-database uniqueness contract.
-// The forward migration backfills exact identities before calling this helper.
-func EnsureActiveDedupeIndex(ctx context.Context, db bun.IDB) error {
-	_, err := db.NewCreateIndex().
-		Index("jobs_active_dedupe_unique_idx").
-		Table("jobs").
-		Column("type", "scope_id", "dedupe_key").
-		Unique().
-		Where("status IN ('pending', 'processing') AND scope_id <> '' AND dedupe_key <> ''").
-		IfNotExists().
-		Exec(ctx)
-	return err
 }
 
 // MediaUploadVerifyPayload names a pending direct upload whose stored object a

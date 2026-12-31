@@ -116,9 +116,12 @@ func TestEmailNamesNetworksButNeverQuotesPeopleOrPosts(t *testing.T) {
 	service := seedSubjects(t)
 	sender := &recordingNotificationSender{}
 	service.email, service.publicURL = sender, "https://app.example"
-	_, err := service.UpdatePreferences(t.Context(), "user-1", Preferences{
-		TypePublishFailed: {InApp: true, EmailFrequency: EmailFrequencyImmediate},
-		TypeNewEngagement: {InApp: true, EmailFrequency: EmailFrequencyImmediate},
+	_, err := service.UpdatePreferenceSettings(t.Context(), MuteActor{UserID: "user-1"}, PreferenceUpdate{
+		Preferences: Preferences{
+			TypePublishFailed: {InApp: true, EmailFrequency: EmailFrequencyImmediate},
+			TypeNewEngagement: {InApp: true, EmailFrequency: EmailFrequencyImmediate},
+		},
+		DigestTime: "09:00", DigestTimezone: "UTC",
 	})
 	require.NoError(t, err)
 	failed, err := NewPublicationResultOutcome(PublicationResultFacts{RecipientUserID: "user-1", WorkspaceID: "workspace-1", PublicationID: "post", DeliveryID: "1", FailedDestinations: []string{"X @tejo", "LinkedIn Tejo"}})

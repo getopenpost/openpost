@@ -15,10 +15,11 @@ import (
 )
 
 const (
-	sessionLifetime = 45 * time.Second
-	requestLifetime = 24 * time.Hour
-	leaseLifetime   = 30 * time.Second
-	maxResultBytes  = 2 * 1024 * 1024
+	sessionLifetime   = 45 * time.Second
+	requestLifetime   = 24 * time.Hour
+	leaseLifetime     = 30 * time.Second
+	maxResultBytes    = 2 * 1024 * 1024
+	maxArgumentsBytes = maxResultBytes
 	// safetyRecheck bounds how long a waiter trusts notifications alone. It also
 	// re-offers a leased request whose lease lapsed, which no write announces.
 	safetyRecheck = 5 * time.Second
@@ -309,7 +310,7 @@ func (r *Request) matchesPayload(sessionID, operation string, arguments json.Raw
 }
 
 func (r *Relay) Enqueue(ctx context.Context, session *Session, callerID, requestKey, operation string, arguments json.RawMessage) (*Request, error) {
-	if session == nil || callerID == "" || requestKey == "" || operation == "" || !json.Valid(arguments) || len(arguments) > 256*1024 {
+	if session == nil || callerID == "" || requestKey == "" || operation == "" || !json.Valid(arguments) || len(arguments) > maxArgumentsBytes {
 		return nil, errors.New("invalid editor request")
 	}
 	var canonical any

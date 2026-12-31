@@ -391,13 +391,21 @@ func mcpOperationSearchDoc(operation mcpOperationDefinition, includeInputSchema,
 	}
 	if operation.RequiresEditor {
 		doc["requires_open_editor"] = true
-		switch operation.Group {
-		case mcpGroupVideo:
+		opName := stringValue(tool["name"])
+		videoOK := editorAgentKindCompatible(opName, "video")
+		imageOK := editorAgentKindCompatible(opName, "image")
+		switch {
+		case videoOK && imageOK:
+			doc["editor"] = "both"
+			if !strings.Contains(desc, "Video Editor") && !strings.Contains(desc, "Image Editor") && !strings.Contains(strings.ToLower(desc), "editor tab") {
+				doc["description"] = desc + " Requires an open Video or Image Editor tab."
+			}
+		case videoOK:
 			doc["editor"] = "video"
 			if !strings.Contains(desc, "Video Editor") {
 				doc["description"] = desc + " Requires an open Video Editor tab."
 			}
-		case mcpGroupImage:
+		case imageOK:
 			doc["editor"] = "image"
 			if !strings.Contains(desc, "Image Editor") {
 				doc["description"] = desc + " Requires an open Image Editor tab."
@@ -452,11 +460,21 @@ func mcpBuildSearchableOp(order int, op mcpOperationDefinition) mcpSearchableDoc
 	propNames := mcpSchemaPropertyNames(op.Descriptor["inputSchema"])
 
 	editorKind := ""
-	switch op.Group {
-	case mcpGroupVideo:
-		editorKind = "video"
-	case mcpGroupImage:
-		editorKind = "image"
+	if op.RequiresEditor {
+		videoOK := editorAgentKindCompatible(name, "video")
+		imageOK := editorAgentKindCompatible(name, "image")
+		if videoOK && !imageOK {
+			editorKind = "video"
+		} else if imageOK && !videoOK {
+			editorKind = "image"
+		}
+	} else {
+		switch op.Group {
+		case mcpGroupVideo:
+			editorKind = "video"
+		case mcpGroupImage:
+			editorKind = "image"
+		}
 	}
 
 	d := mcpSearchableDoc{

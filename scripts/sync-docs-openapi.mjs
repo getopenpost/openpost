@@ -4,14 +4,36 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(scriptDir, "..");
-const generatorEnvironment = docsGeneratorEnvironment();
-const source = path.join(root, "apps/web", "openapi.json");
+const defaultRoot = path.resolve(scriptDir, "..");
 
-async function runAsync(argv, cwd) {
+export function parseSyncDocsArgs(argv, root = defaultRoot) {
+  let outputRoot = root;
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === "--output-root") {
+      const next = argv[index + 1];
+      if (!next) throw new Error("Missing path after --output-root");
+      outputRoot = path.resolve(next);
+      index += 1;
+      continue;
+    }
+    if (arg.startsWith("--output-root=")) {
+      const value = arg.slice("--output-root=".length);
+      if (!value) throw new Error("Missing path after --output-root=");
+      outputRoot = path.resolve(value);
+      continue;
+    }
+    throw new Error(
+      `Unsupported argument: ${arg}\nUsage: bun scripts/sync-docs-openapi.mjs [--output-root <dir>]`,
+    );
+  }
+  return { root, outputRoot };
+}
+
+async function runAsync(argv, cwd, env) {
   const child = Bun.spawn(argv, {
     cwd,
-    env: generatorEnvironment,
+    env,
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -27,83 +49,177 @@ async function runAsync(argv, cwd) {
   return stdout;
 }
 
-await cachedDocsInputs({
-  root,
-  key: () => docsInputKey(root),
-  generate: async () => {
-    const serverDir = path.join(root, "apps/server");
-    const cliDir = path.join(root, "apps/cli");
-    const cliDocs = path.join(root, "apps/docs/content/docs/automate/cli/reference.mdx");
+export async function formatDocsOutputs({
+  root = defaultRoot,
+  outputRoot = root,
+  mdxFiles = [
+    "apps/docs/content/docs/guides/media-limits.mdx",
+    "apps/docs/content/docs/self-hosting/settings-reference.mdx",
+    "apps/docs/content/docs/mcp/mcp-guide/tool-reference.mdx",
+    "apps/docs/content/docs/automate/cli/reference.mdx",
+  ],
+  env = docsGeneratorEnvironment(),
+} = {}) {
+  // Format OpenAPI with the web formatter config and all 4 generated MDX files in
+  // one batched root bun fmt invocation in parallel. Pass --no-editorconfig so
+  // unhashed ancestor .editorconfig files (e.g. end_of_line = crlf) cannot alter
+  // generated outputs.
+  await Promise.all([
+    runAsync(
+      [
+        "bun",
+        "fmt",
+        "--no-script",
+        "--no-editorconfig",
+        "--config",
+        path.join(root, "apps/web/.oxfmtrc.json"),
+        "--write",
+        "apps/web/openapi.json",
+      ],
+      outputRoot,
+      env,
+    ),
+    runAsync(
+      [
+        "bun",
+        "fmt",
+        "--no-script",
+        "--no-editorconfig",
+        "--config",
+        path.join(root, ".oxfmtrc.json"),
+        "--write",
+        ...mdxFiles,
+      ],
+      outputRoot,
+      env,
+    ),
+  ]);
+}
 
-    // All five Go generators are read-only over source and write distinct files,
-    // so run them concurrently instead of paying five sequential Go startups.
-    // Pass -trimpath on the four generators that don't depend on runtime.Caller
-    // paths so temporary snapshot directories (openpost-contracts-*) reuse
-    // GOCACHE entries instead of writing a fresh ~107 MiB internal/memes archive
-    // on every snapshot run.
-    const [openapiStdout, mediaLimitsStdout, settingsStdout, mcpToolsStdout] = await Promise.all([
-      runAsync(["go", "run", "-trimpath", "./cmd/openpost-openapi"], serverDir),
-      runAsync(["go", "run", "./cmd/openpost-media-limits"], serverDir),
-      runAsync(["go", "run", "-trimpath", "./cmd/openpost-settings-reference"], serverDir),
-      runAsync(["go", "run", "-trimpath", "./cmd/openpost-mcp-tools"], serverDir),
-      runAsync(["go", "run", "-trimpath", "./cmd/openpost-docs", cliDocs], cliDir),
-    ]);
+export async function syncDocsOpenApi({
+  root = defaultRoot,
+  outputRoot = root,
+  env = process.env,
+} = {}) {
+  const generatorEnvironment = docsGeneratorEnvironment(env);
+  const source = path.join(outputRoot, "apps/web", "openapi.json");
+  return cachedDocsInputs({
+    root,
+    outputRoot,
+    key: () => docsInputKey(root, env),
+    generate: async () => {
+      const serverDir = path.join(root, "apps/server");
+      const cliDir = path.join(root, "apps/cli");
+      const cliDocs = path.join(outputRoot, "apps/docs/content/docs/automate/cli/reference.mdx");
 
-    const mdxTargets = [
-      ["apps/docs/content/docs/guides/media-limits.mdx", mediaLimitsStdout],
-      ["apps/docs/content/docs/self-hosting/settings-reference.mdx", settingsStdout],
-      ["apps/docs/content/docs/mcp/mcp-guide/tool-reference.mdx", mcpToolsStdout],
-    ];
+      // Compile all four server generators in one multi-package `go build`
+      // without `-trimpath` (concurrently with the CLI generator) so shared
+      // packages are never compiled twice on a cold GOCACHE, CI's warm
+      // non-trimpath GOCACHE is reused, and openpost-media-limits retains
+      // runtime.Caller(0) paths. Multi-package `go build` without `-o` discards
+      // binaries (writing zero files to the checkout), then parallel `go run`
+      // with `-ldflags=-s -w` reuses 100% of compiled package archives and runs
+      // cached stripped binaries directly from GOCACHE without copying ~440 MiB
+      // of temporary executables to disk.
+      const cliDocsPromise = runAsync(
+        ["go", "run", "-buildvcs=false", "-ldflags=-s -w", "./cmd/openpost-docs", cliDocs],
+        cliDir,
+        generatorEnvironment,
+      );
+      // Prevent unhandled rejection if cliDocsPromise rejects before Promise.all awaits it.
+      cliDocsPromise.catch(() => {});
+      try {
+        await runAsync(
+          [
+            "go",
+            "build",
+            "-buildvcs=false",
+            "-ldflags=-s -w",
+            "./cmd/openpost-openapi",
+            "./cmd/openpost-media-limits",
+            "./cmd/openpost-settings-reference",
+            "./cmd/openpost-mcp-tools",
+          ],
+          serverDir,
+          generatorEnvironment,
+        );
+      } catch (error) {
+        await cliDocsPromise.catch(() => {});
+        throw error;
+      }
 
-    await mkdir(path.dirname(source), { recursive: true });
-    await Promise.all([
-      writeFile(source, formatJSON(JSON.parse(openapiStdout)) + "\n"),
-      ...mdxTargets.map(([target, content]) => writeFile(path.join(root, target), content)),
-    ]);
+      const [openapiStdout, mediaLimitsStdout, settingsStdout, mcpToolsStdout] = await Promise.all([
+        runAsync(
+          ["go", "run", "-buildvcs=false", "-ldflags=-s -w", "./cmd/openpost-openapi"],
+          serverDir,
+          generatorEnvironment,
+        ),
+        runAsync(
+          ["go", "run", "-buildvcs=false", "-ldflags=-s -w", "./cmd/openpost-media-limits"],
+          serverDir,
+          generatorEnvironment,
+        ),
+        runAsync(
+          ["go", "run", "-buildvcs=false", "-ldflags=-s -w", "./cmd/openpost-settings-reference"],
+          serverDir,
+          generatorEnvironment,
+        ),
+        runAsync(
+          ["go", "run", "-buildvcs=false", "-ldflags=-s -w", "./cmd/openpost-mcp-tools"],
+          serverDir,
+          generatorEnvironment,
+        ),
+        cliDocsPromise,
+      ]);
 
-    // Format OpenAPI with the web formatter config and all 4 generated MDX files in
-    // one batched root bun fmt invocation in parallel.
-    await Promise.all([
-      runAsync(
-        [
-          "bun",
-          "fmt",
-          "--no-script",
-          "--config",
-          "apps/web/.oxfmtrc.json",
-          "--write",
-          "apps/web/openapi.json",
-        ],
+      const mdxTargets = [
+        ["apps/docs/content/docs/guides/media-limits.mdx", mediaLimitsStdout],
+        ["apps/docs/content/docs/self-hosting/settings-reference.mdx", settingsStdout],
+        ["apps/docs/content/docs/mcp/mcp-guide/tool-reference.mdx", mcpToolsStdout],
+      ];
+
+      await Promise.all([
+        mkdir(path.dirname(source), { recursive: true }),
+        ...mdxTargets.map(([target]) =>
+          mkdir(path.dirname(path.join(outputRoot, target)), { recursive: true }),
+        ),
+      ]);
+      await Promise.all([
+        writeFile(source, formatJSON(JSON.parse(openapiStdout)) + "\n"),
+        ...mdxTargets.map(([target, content]) => writeFile(path.join(outputRoot, target), content)),
+      ]);
+
+      await formatDocsOutputs({
         root,
-      ),
-      runAsync(
-        [
-          "bun",
-          "fmt",
-          "--no-script",
-          "--write",
+        outputRoot,
+        mdxFiles: [
           ...mdxTargets.map(([target]) => target),
           "apps/docs/content/docs/automate/cli/reference.mdx",
         ],
-        root,
-      ),
-    ]);
+        env: generatorEnvironment,
+      });
 
-    const targets = [
-      path.join(root, "apps/docs", ".generated", "openapi.json"),
-      path.join(root, "apps/docs", "public", "openapi.json"),
-    ];
-    await Promise.all(
-      targets.map(async (target) => {
-        await mkdir(path.dirname(target), { recursive: true });
-        await cp(source, target);
-      }),
-    );
-    console.log("Generated OpenAPI spec, docs references, and CLI reference.");
-  },
-});
+      const targets = [
+        path.join(outputRoot, "apps/docs", ".generated", "openapi.json"),
+        path.join(outputRoot, "apps/docs", "public", "openapi.json"),
+      ];
+      await Promise.all(
+        targets.map(async (target) => {
+          await mkdir(path.dirname(target), { recursive: true });
+          await cp(source, target);
+        }),
+      );
+      console.log("Generated OpenAPI spec, docs references, and CLI reference.");
+    },
+  });
+}
 
-function formatJSON(value, depth = 0) {
+if (import.meta.main) {
+  const { root, outputRoot } = parseSyncDocsArgs(process.argv.slice(2));
+  await syncDocsOpenApi({ root, outputRoot });
+}
+
+export function formatJSON(value, depth = 0) {
   if (value === null || typeof value !== "object") {
     return JSON.stringify(value);
   }

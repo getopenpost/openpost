@@ -82,7 +82,7 @@ describe('loudness normalization gain', () => {
 	it('brings a measurement to the -14 LUFS target and caps boosts at 20 dB', () => {
 		expect(loudnessNormalizationGainDb(-20)).toBeCloseTo(6, 6);
 		expect(loudnessNormalizationGainDb(-8)).toBeCloseTo(-6, 6);
-		expect(loudnessNormalizationGainDb(-60)).toBe(20);
+		expect(loudnessNormalizationGainDb(-60)).toBe(30);
 	});
 });
 

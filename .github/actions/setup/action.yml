@@ -9,10 +9,10 @@ inputs:
     description: Install Go from apps/server/go.mod
     default: "false"
   go-cache-scope:
-    description: Target scope for the Go build cache (e.g. linux-amd64, darwin-arm64)
-    default: "linux-amd64"
+    description: Target scope for the Go build cache (defaults to native GOOS-GOARCH, e.g. linux-amd64 or linux-arm64)
+    default: ""
   go-cache-save:
-    description: Save the Go module and build caches when the exact key missed
+    description: Save the Go module and build caches on main when the exact key missed
     default: "false"
   node:
     description: Install the pinned Node.js runtime
@@ -21,19 +21,25 @@ inputs:
     description: Run a frozen root Bun install
     default: "true"
   bun-cache-save:
-    description: Save the root Bun download cache when the lockfile key missed
-    default: "true"
+    description: Save the root Bun download cache on main when the lockfile key missed
+    default: "false"
   build-ui:
     description: Restore the UI Turbo cache and run the @openpost/ui postinstall build
     default: "true"
   turbo-cache-save:
-    description: Save the postinstall cache after a successful job with subsequent Turbo writes disabled
+    description: Save the postinstall cache on main after a successful job with subsequent Turbo writes disabled
     default: "false"
   chromium:
     description: "Playwright Chromium build: none, full (channel chromium) or shell (headless shell)"
     default: none
+  chromium-cache-save:
+    description: Save the Playwright Chromium cache on main when the version key missed
+    default: "false"
   media:
     description: Install the pinned static FFmpeg and ffprobe
+    default: "false"
+  media-cache-save:
+    description: Save the pinned FFmpeg cache on main when the script key missed
     default: "false"
 
 runs:
@@ -57,42 +63,50 @@ runs:
     - if: inputs.go == 'true'
       id: go-env
       shell: bash
+      env:
+        REQUESTED_GO_CACHE_SCOPE: ${{ inputs.go-cache-scope }}
       run: |
         gocache="$(go env GOCACHE)"
         gomodcache="$(go env GOMODCACHE)"
+        native_scope="$(go env GOOS)-$(go env GOARCH)"
+        scope="${REQUESTED_GO_CACHE_SCOPE:-$native_scope}"
         echo "GOCACHE=$gocache" >> "$GITHUB_ENV"
         echo "GOMODCACHE=$gomodcache" >> "$GITHUB_ENV"
         echo "gocache=$gocache" >> "$GITHUB_OUTPUT"
         echo "gomodcache=$gomodcache" >> "$GITHUB_OUTPUT"
-    - if: inputs.go == 'true' && inputs.go-cache-save == 'true'
+        echo "scope=$scope" >> "$GITHUB_OUTPUT"
+        echo "native_scope=$native_scope" >> "$GITHUB_OUTPUT"
+    # Pull requests and non-main refs restore caches read-only so they pay no
+    # upload tax and cannot poison shared main caches.
+    - if: inputs.go == 'true' && inputs.go-cache-save == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ${{ steps.go-env.outputs.gomodcache }}
           ${{ steps.go-env.outputs.gocache }}
-        key: go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache-scope }}-${{ hashFiles('apps/server/go.sum', 'apps/cli/go.sum') }}
+        key: go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-env.outputs.scope }}-${{ hashFiles('apps/server/go.sum', 'apps/cli/go.sum') }}
         restore-keys: |
-          go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache-scope }}-
-          go-build-v2-${{ runner.os }}-${{ runner.arch }}-linux-amd64-${{ hashFiles('apps/server/go.sum', 'apps/cli/go.sum') }}
-          go-build-v2-${{ runner.os }}-${{ runner.arch }}-linux-amd64-
-    - if: inputs.go == 'true' && inputs.go-cache-save != 'true'
+          go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-env.outputs.scope }}-
+          go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-env.outputs.native_scope }}-${{ hashFiles('apps/server/go.sum', 'apps/cli/go.sum') }}
+          go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-env.outputs.native_scope }}-
+    - if: inputs.go == 'true' && (inputs.go-cache-save != 'true' || github.event_name == 'pull_request' || github.ref != 'refs/heads/main')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ${{ steps.go-env.outputs.gomodcache }}
           ${{ steps.go-env.outputs.gocache }}
-        key: go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache-scope }}-${{ hashFiles('apps/server/go.sum', 'apps/cli/go.sum') }}
+        key: go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-env.outputs.scope }}-${{ hashFiles('apps/server/go.sum', 'apps/cli/go.sum') }}
         restore-keys: |
-          go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache-scope }}-
-          go-build-v2-${{ runner.os }}-${{ runner.arch }}-linux-amd64-${{ hashFiles('apps/server/go.sum', 'apps/cli/go.sum') }}
-          go-build-v2-${{ runner.os }}-${{ runner.arch }}-linux-amd64-
-    - if: inputs.install == 'true' && inputs.bun-cache-save == 'true'
+          go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-env.outputs.scope }}-
+          go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-env.outputs.native_scope }}-${{ hashFiles('apps/server/go.sum', 'apps/cli/go.sum') }}
+          go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-env.outputs.native_scope }}-
+    - if: inputs.install == 'true' && inputs.bun-cache-save == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.bun/install/cache
         key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
         restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-    - if: inputs.install == 'true' && inputs.bun-cache-save != 'true'
+    - if: inputs.install == 'true' && (inputs.bun-cache-save != 'true' || github.event_name == 'pull_request' || github.ref != 'refs/heads/main')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.bun/install/cache
@@ -104,12 +118,12 @@ runs:
       id: ui-cache
       shell: bash
       run: echo "key=turbo-ui-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', 'bunfig.toml', 'package.json', 'turbo.json', 'packages/ui/**', 'packages/dither/**', 'packages/platform-text/**') }}" >> "$GITHUB_OUTPUT"
-    - if: inputs.install == 'true' && inputs.build-ui == 'true' && inputs.turbo-cache-save == 'true'
+    - if: inputs.install == 'true' && inputs.build-ui == 'true' && inputs.turbo-cache-save == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .turbo/cache
         key: ${{ steps.ui-cache.outputs.key }}
-    - if: inputs.install == 'true' && inputs.build-ui == 'true' && inputs.turbo-cache-save != 'true'
+    - if: inputs.install == 'true' && inputs.build-ui == 'true' && (inputs.turbo-cache-save != 'true' || github.event_name == 'pull_request' || github.ref != 'refs/heads/main')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .turbo/cache
@@ -128,8 +142,13 @@ runs:
         version="$(bunx --no-install playwright --version | awk '{print $2}')"
         [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]
         echo "version=$version" >> "$GITHUB_OUTPUT"
-    - if: inputs.chromium != 'none'
+    - if: inputs.chromium != 'none' && inputs.chromium-cache-save == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ inputs.chromium }}-${{ steps.playwright.outputs.version }}
+    - if: inputs.chromium != 'none' && (inputs.chromium-cache-save != 'true' || github.event_name == 'pull_request' || github.ref != 'refs/heads/main')
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
         key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ inputs.chromium }}-${{ steps.playwright.outputs.version }}
@@ -139,8 +158,13 @@ runs:
         CHROMIUM: ${{ inputs.chromium }}
       run: timeout 300 bash scripts/ci-setup-tools.sh chromium "$CHROMIUM"
     # The script pins and verifies a static FFmpeg build; never use apt here.
-    - if: inputs.media == 'true'
+    - if: inputs.media == 'true' && inputs.media-cache-save == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/openpost-ffmpeg
+        key: ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/ci-setup-tools.sh') }}
+    - if: inputs.media == 'true' && (inputs.media-cache-save != 'true' || github.event_name == 'pull_request' || github.ref != 'refs/heads/main')
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/openpost-ffmpeg
         key: ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/ci-setup-tools.sh') }}

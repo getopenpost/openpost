@@ -554,6 +554,24 @@ describe('transitions and effects made by hand', () => {
 		expect(sequenceStore.compositions).toHaveLength(0);
 	});
 
+	it('never cuts off words that need more height than their box', async () => {
+		await agent('template.create', {
+			name: 'Title',
+			durationSeconds: 1,
+			layers: [
+				{ type: 'shape', name: 'Back', shape: 'rectangle', fill: '#000000', width: 1, height: 1 },
+				{ type: 'text', name: 'Words', text: 'I\nI\nI', fontSize: 0.2, height: 0.1 }
+			],
+			place: [{ frame: 60 }]
+		});
+		const frame = await exportedFrame(60);
+		const lit = (top: number, bottom: number) =>
+			Array.from({ length: bottom - top }, (_, row) => pixel(frame, 80, top + row)).some(
+				([red]) => red! > 128
+			);
+		expect([lit(12, 30), lit(36, 54), lit(60, 78)]).toEqual([true, true, true]);
+	});
+
 	it('creates a transition in the gallery, applies it, deletes it and brings it back', async () => {
 		const onapply = vi.fn();
 		await page.viewport(480, 800);

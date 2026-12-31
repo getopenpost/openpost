@@ -231,6 +231,7 @@ export interface VideoFingerprintContext {
 	compositionsById: ReadonlyMap<string, SubComposition>;
 	compositionKeyById: ReadonlyMap<string, string>;
 	mediaById: ReadonlyMap<string, MediaMetadata>;
+	normalizedMediaById: Map<string, Record<string, unknown>>;
 	trackById: ReadonlyMap<string, TimelineTrack>;
 	sortedTracks: readonly TimelineTrack[];
 	maskTrackIndex: ShapeMaskTrackIndex;
@@ -462,7 +463,11 @@ function definitionReadsTime(definition: CustomDefinition | undefined): boolean 
  * and custom definitions referencing `time` are conservatively treated as time-dependent.
  */
 function effectUsesAbsoluteTime(
-	effect: { effectId: string; enabled?: boolean; params?: Record<string, unknown> },
+	effect: {
+		effectId: string;
+		enabled?: boolean;
+		params?: Record<string, unknown>;
+	},
 	definitionsByReference: ReadonlyMap<string, CustomDefinition>
 ): boolean {
 	if (effect.enabled === false) return false;
@@ -800,6 +805,7 @@ export function createVideoFingerprintContext(
 		compositionsById,
 		compositionKeyById,
 		mediaById,
+		normalizedMediaById: new Map(),
 		...index,
 		timelineExtras,
 		projectRest
@@ -941,7 +947,10 @@ function normalizeTimelineGraph(input: {
 	);
 
 	// Pointer tracks referenced by selected demo items.
-	const usedPointerTracks: Array<{ id: string; canonical: Record<string, unknown> }> = [];
+	const usedPointerTracks: Array<{
+		id: string;
+		canonical: Record<string, unknown>;
+	}> = [];
 	const pointerTrackKeyById = new Map<string, string>();
 	for (const item of selectedItems) {
 		const ptId = item.demo?.role === 'screen' ? item.demo.cursor?.trackId : undefined;
@@ -1232,11 +1241,18 @@ export function buildVideoPieceFingerprintPayload(
 		}
 	}
 
-	// Media identities referenced by this piece.
+	// Media identities referenced by this piece (cached per pass context).
 	const normalizedMedia: Record<string, unknown> = {};
 	for (const id of [...referencedMediaIds].sort()) {
-		const entry = ctx.mediaById.get(id);
-		normalizedMedia[id] = entry ? normalizeMediaEntry(entry) : null;
+		let cached = ctx.normalizedMediaById.get(id);
+		if (cached === undefined) {
+			const entry = ctx.mediaById.get(id);
+			if (entry) {
+				cached = normalizeMediaEntry(entry);
+				ctx.normalizedMediaById.set(id, cached);
+			}
+		}
+		normalizedMedia[id] = cached ?? null;
 	}
 
 	// Output/encoder settings (omit startFrame because pieces are relative to their own start, and

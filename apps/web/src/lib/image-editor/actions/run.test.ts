@@ -4,6 +4,7 @@ import { ImageEditorController } from '../editor.svelte';
 import { imageEditorPageDimensions } from '../page-dimensions';
 import { readImageAction } from '#lib/editor-agent/image-legacy-actions.ts';
 import { imageActions } from './registry';
+import { checkImageDesign } from './check';
 import { runImageActions, type RequestedAction } from './run';
 import type { ImageActionMedia, ImageActionResources, TextMeasurer } from './types';
 
@@ -28,7 +29,9 @@ const measure: TextMeasurer = (text, width) => {
 	return {
 		width: Math.max(width, widest),
 		height: lines * text.font_size * text.line_height,
-		ink: widest
+		ink: widest,
+		lines,
+		letters: () => ({ top: 0, bottom: lines * text.font_size * text.line_height })
 	};
 };
 const picture = (id: string, width: number, height: number): [string, ImageActionMedia] => [
@@ -37,16 +40,18 @@ const picture = (id: string, width: number, height: number): [string, ImageActio
 ];
 const resources: ImageActionResources = {
 	media: new Map([picture('wide', 2000, 1000), picture('tall', 1000, 2000)]),
-	formats: [['story-reel-slide', 1080, 1920] as const, ['x-landscape', 1600, 900] as const].map(
-		([key, width_px, height_px]) => ({
-			key,
-			name: key,
-			width_px,
-			height_px,
-			default_format: 'png' as const,
-			profiles: []
-		})
-	),
+	formats: [
+		['story-reel-slide', 1080, 1920] as const,
+		['x-landscape', 1600, 900] as const,
+		['youtube-thumbnail', 1280, 720] as const
+	].map(([key, width_px, height_px]) => ({
+		key,
+		name: key,
+		width_px,
+		height_px,
+		default_format: 'png' as const,
+		profiles: []
+	})),
 	templates: []
 };
 
@@ -270,6 +275,37 @@ describe('design.compose', () => {
 		]);
 		expect(outcome.results[0]!.does_not_fit).toHaveLength(1);
 	});
+
+	it('chooses a thumbnail title size that agrees with design.check', async () => {
+		const outcome = await run([
+			{
+				kind: 'design.compose',
+				args: {
+					format: 'youtube-thumbnail',
+					mode: 'replace',
+					pages: [
+						{
+							background: '#0a1324',
+							layers: [{ text: 'COMPUTER NETWORKS', role: 'title', name: 'Headline' }]
+						}
+					]
+				}
+			}
+		]);
+		expect(outcome.problems).toEqual([]);
+		const found = await checkImageDesign(editor.document!, {
+			measure: (value, width) => ({
+				...measure(value, width),
+				letters: () => ({
+					top: value.font_size * 0.2,
+					bottom: value.font_size * 0.9
+				})
+			}),
+			fontMissing: () => false,
+			draw: async () => null
+		});
+		expect(found.map((entry) => entry.code)).not.toContain('small_headline');
+	});
 });
 
 describe('design.fill', () => {
@@ -397,5 +433,234 @@ describe('the image commands', () => {
 		);
 		expect(named('Locked').transform.x + named('Locked').transform.width).toBe(1040);
 		expect(pages[0]!.layers.some((layer) => layer.paint?.color === '#000000')).toBe(true);
+	});
+});
+
+describe('exact text layout', () => {
+	const named = (name: string) => layers().find((layer) => layer.name === name)!;
+
+	it('makes words fill their box, larger as well as smaller', async () => {
+		const outcome = await run([
+			{ kind: 'layer.delete', args: { layer_ids: ['Title'] } },
+			// Five letters of half their size across 1000 pixels: 400.
+			{
+				kind: 'text.add',
+				args: { text: 'Hello', name: 'Big', x: 0, y: 0, width: 1000, fit: 'fill' }
+			},
+			// The height decides here: one line of 1.2 in 120 pixels is 100.
+			{
+				kind: 'text.add',
+				args: {
+					text: 'Hello',
+					name: 'Low',
+					x: 0,
+					y: 600,
+					width: 1000,
+					height: 120,
+					line_height: 1.2,
+					fit: 'fill'
+				}
+			}
+		]);
+		expect(outcome.problems).toEqual([]);
+		expect(named('Big').text!.font_size).toBe(400);
+		expect(named('Low').text!.font_size).toBe(100);
+	});
+
+	it('grows and shrinks existing words to a box, and keeps a limit that is asked for', async () => {
+		await run([{ kind: 'text.fit', args: { layer_ids: ['Title'], width: 500, height: 300 } }]);
+		expect(named('Title').text!.font_size).toBe(200);
+		await run([{ kind: 'text.fit', args: { layer_ids: ['Title'], width: 500, max_size: 90 } }]);
+		expect(named('Title').text!.font_size).toBe(90);
+	});
+
+	it('lines up letters instead of boxes and says where they are', async () => {
+		// Hello is 200 wide in a box of 880, so centred letters start at 440.
+		const outcome = await run([
+			{
+				kind: 'layer.align',
+				args: { layer_ids: ['Title'], alignment: 'center_x', to: 'page', by: 'letters' }
+			}
+		]);
+		expect(named('Title').transform.x).toBe(440);
+		expect(outcome.results[0]).toMatchObject({
+			layers: [{ name: 'Title', letters: [440, 100, 200, 96] }]
+		});
+	});
+
+	it('puts a border around letters and inside pictures', async () => {
+		await run([
+			{ kind: 'image.add', args: { media: 'wide', name: 'Photo', border: { color: 'white' } } },
+			{
+				kind: 'layer.effects',
+				args: { layer_ids: ['Title'], border: { color: 'white', width: 8 } }
+			}
+		]);
+		expect(named('Title').effects?.stroke).toMatchObject({ position: 'outside', width: 8 });
+		expect(named('Photo').effects?.stroke?.position).not.toBe('outside');
+	});
+
+	it('puts an exact gap between layers', async () => {
+		await run([
+			{
+				kind: 'shape.add',
+				args: { kind: 'rectangle', name: 'Bar', x: 0, y: 500, width: 100, height: 20 }
+			},
+			{
+				kind: 'layer.distribute',
+				args: { layer_ids: ['Title', 'Bar'], axis: 'vertical', gap: 24 }
+			}
+		]);
+		// The words are 96 high and start at 100.
+		expect(named('Bar').transform.y).toBe(220);
+		const { problems } = await run([
+			{ kind: 'layer.distribute', args: { layer_ids: ['Title', 'Bar'], axis: 'vertical' } }
+		]);
+		expect(problems).toHaveLength(1);
+	});
+});
+
+describe('copied pages return layer ids', () => {
+	it('returns compact page id and layer name to id map from page.duplicate and design.copies', async () => {
+		const [first] = editor.document!.pages;
+		const dup = await run([
+			{ kind: 'page.duplicate', ref: 'dup', args: { page_ids: [first!.id] } },
+			{ kind: 'text.set', args: { layer_id: '$dup.pages[0].layers.Title', text: 'Duplicated' } }
+		]);
+		expect(dup.problems).toEqual([]);
+		const duplicatedPage = editor.document!.pages[1]!;
+		const dupTitle = duplicatedPage.layers.find((layer) => layer.name === 'Title')!;
+		const dupLocked = duplicatedPage.layers.find((layer) => layer.name === 'Locked')!;
+		expect(dup.results[0]).toMatchObject({
+			ids: [duplicatedPage.id],
+			pages: [
+				{
+					id: duplicatedPage.id,
+					layers: { Title: dupTitle.id, Locked: dupLocked.id }
+				}
+			]
+		});
+		expect(dupTitle.text?.text).toBe('Duplicated');
+
+		const copied = await run([
+			{
+				kind: 'design.copies',
+				ref: 'sq',
+				args: { formats: ['x-landscape'], page_ids: [first!.id], as: 'pages' }
+			},
+			{ kind: 'text.set', args: { layer_id: '$sq.pages[0].layers.Title', text: 'Resized' } }
+		]);
+		expect(copied.problems).toEqual([]);
+		const copiedPage = editor.document!.pages[1]!;
+		const copyTitle = copiedPage.layers.find((layer) => layer.name === 'Title')!;
+		const copyLocked = copiedPage.layers.find((layer) => layer.name === 'Locked')!;
+		expect(copied.results[0]).toMatchObject({
+			page_ids: [copiedPage.id],
+			pages: [
+				{
+					id: copiedPage.id,
+					layers: { Title: copyTitle.id, Locked: copyLocked.id }
+				}
+			]
+		});
+		expect(copyTitle.text?.text).toBe('Resized');
+	});
+});
+
+describe('gradient.style and text.fonts', () => {
+	it('edits an existing gradient in place without replacing the layer', async () => {
+		const added = await run([
+			{
+				kind: 'gradient.add',
+				args: {
+					name: 'Glow',
+					gradient: { type: 'radial', colors: ['#3b82f644', '#0a132400'], angle: 90 },
+					x: 100,
+					y: 200,
+					width: 500,
+					height: 300
+				}
+			}
+		]);
+		expect(added.problems).toEqual([]);
+		const glowID = String(added.results[0]!.id);
+		const beforeIndex = layers().findIndex((layer) => layer.id === glowID);
+
+		const styled = await run([
+			{
+				kind: 'gradient.style',
+				args: {
+					layer_ids: [glowID],
+					colors: ['#ffffff88', '#1d4ed800'],
+					angle: 45,
+					opacity: 0.75
+				}
+			}
+		]);
+		expect(styled.problems).toEqual([]);
+		expect(layers().findIndex((layer) => layer.id === glowID)).toBe(beforeIndex);
+		const updated = layers().find((layer) => layer.id === glowID)!;
+		expect(updated.opacity).toBe(0.75);
+		expect(updated.paint?.gradient?.type).toBe('radial');
+		expect(updated.paint?.gradient?.stops).toEqual([
+			{ offset: 0, color: '#ffffff88' },
+			{ offset: 1, color: '#1d4ed800' }
+		]);
+		// Rejects non-gradient layers.
+		const bad = await run([
+			{ kind: 'gradient.style', args: { layer_ids: ['Title'], opacity: 0.5 } }
+		]);
+		expect(bad.status).toBe('invalid');
+	});
+
+	it('lists bundled and workspace fonts with short filtered replies', async () => {
+		editor.setBrandKit({
+			id: 'kit',
+			workspace_id: 'workspace',
+			name: 'Brand',
+			exists: true,
+			can_edit: true,
+			revision: 1,
+			colors: [],
+			text_styles: [],
+			logos: [],
+			backgrounds: [],
+			effect_presets: [],
+			fonts: [
+				{
+					id: 'f1',
+					media_id: 'm1',
+					family: 'Acme Sans',
+					weight: 400,
+					style: 'normal'
+				},
+				{
+					id: 'f2',
+					media_id: 'm2',
+					family: 'Acme Sans',
+					weight: 700,
+					style: 'normal'
+				}
+			]
+		});
+		const all = await run([{ kind: 'text.fonts', args: {} }]);
+		expect(all.problems).toEqual([]);
+		const res = all.results[0]!;
+		expect(res.brand).toEqual(['Acme Sans (400, 700)']);
+		expect(res.bundled).toEqual(
+			expect.arrayContaining(['Manrope (sans)', 'Playfair Display (serif)'])
+		);
+		expect(JSON.stringify(res).length).toBeLessThan(1200);
+
+		const filtered = await run([{ kind: 'text.fonts', args: { query: 'serif' } }]);
+		expect(filtered.results[0]!.brand).toEqual([]);
+		expect(filtered.results[0]!.bundled).toEqual(
+			expect.arrayContaining(['Playfair Display (serif)', 'Georgia (serif)'])
+		);
+		expect(filtered.results[0]!.bundled).not.toContain('Manrope (sans)');
+
+		const brandOnly = await run([{ kind: 'text.fonts', args: { category: 'brand' } }]);
+		expect(brandOnly.results[0]!.brand).toEqual(['Acme Sans (400, 700)']);
+		expect(brandOnly.results[0]!.bundled).toEqual([]);
 	});
 });

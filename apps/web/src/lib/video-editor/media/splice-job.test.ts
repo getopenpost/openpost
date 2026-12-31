@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { annexBNals, nalType } from '../export/avc/bits';
 import { buildAvcC, parseSps, writeSps } from '../export/avc/parameter-sets';
 import type { ProbedVideoStream } from '../export/instant-sources';
-import { copyableDescription, maxSpliceBitrate } from './splice-job';
+import { copyableDescription, isEditable, maxSpliceBitrate } from './splice-job';
 
 function loadMainDescription() {
 	const url = new URL('../export/fixtures/avc-reconstruct-main.264', import.meta.url);
@@ -68,7 +68,10 @@ describe('maxSpliceBitrate and copyableDescription', () => {
 			)
 		).not.toBeNull();
 
-		const phone4k = makeVideo(desc, 42_560_000, { codedWidth: 3840, codedHeight: 2160 });
+		const phone4k = makeVideo(desc, 42_560_000, {
+			codedWidth: 3840,
+			codedHeight: 2160
+		});
 		expect(
 			copyableDescription(
 				phone4k,
@@ -87,7 +90,12 @@ describe('maxSpliceBitrate and copyableDescription', () => {
 
 	it('refuses HDR (PQ, HLG, BT.2020, full-range) and rotated streams', () => {
 		const sps = parseSps(spsNal);
-		const settings = { width: 1920, height: 1080, fps: 30, bitrate: 16_000_000 };
+		const settings = {
+			width: 1920,
+			height: 1080,
+			fps: 30,
+			bitrate: 16_000_000
+		};
 		for (const colour of [
 			{ fullRange: true, primaries: 1, transfer: 1, matrix: 1 },
 			{ fullRange: false, primaries: 9, transfer: 16, matrix: 9 },
@@ -100,5 +108,10 @@ describe('maxSpliceBitrate and copyableDescription', () => {
 		expect(
 			copyableDescription(makeVideo(desc, 8_000_000, { rotation: 90 }), settings, 'high')
 		).toBeNull();
+	});
+
+	it('marks B-frame streams as non-editable even when SPS omits maxReorderFrames', () => {
+		expect(isEditable(makeVideo(desc, 8_000_000, { closedCuts: null }), desc)).toBe(true);
+		expect(isEditable(makeVideo(desc, 8_000_000, { closedCuts: [0, 1] }), desc)).toBe(false);
 	});
 });

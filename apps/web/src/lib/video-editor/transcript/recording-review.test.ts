@@ -1,12 +1,7 @@
 import { expect, it, describe } from 'vitest';
 import type { TimelineItem, TimelineTrack } from '../project/types';
 import { protectRecordingRanges, recordingAnalysisItemIds } from './recording-review';
-import {
-	detectPauseCandidates,
-	fitWordsToSpeech,
-	speechInWindow,
-	transcriptCoverage
-} from './speech-coverage';
+import { fitWordsToSpeech, speechInWindow, transcriptCoverage } from './speech-coverage';
 
 describe('linked recording review', () => {
 	const tracks: TimelineTrack[] = ['screen-track', 'camera-track'].map((id, order) => ({
@@ -133,73 +128,6 @@ describe('speech evidence', () => {
 		{ start: 28.6, end: 29.15 },
 		{ start: 30.96, end: 36 }
 	];
-	const SETTINGS = { minSilenceMs: 900, paddingStartMs: 200, paddingEndMs: 200 };
-
-	describe('pause candidates', () => {
-		it('never proposes a transcript gap full of speech as one silent section', () => {
-			const { pauses, untranscribedSpeech } = detectPauseCandidates({
-				quietRanges: QUIET,
-				wordRanges: WORDS,
-				spans: [{ start: 0, end: 36 }],
-				settings: SETTINGS
-			});
-
-			// The quiet stretches inside the gap, plus the real pause between two transcribed words.
-			expect(
-				pauses.map((range) => [range.start, range.end].map((value) => value.toFixed(2)))
-			).toEqual([
-				['2.93', '4.96'],
-				['9.68', '11.10'],
-				['14.65', '16.87'],
-				['22.12', '23.91'],
-				['29.35', '30.46']
-			]);
-			expect(untranscribedSpeech).toEqual([
-				{ start: 1.8, end: 2.93 },
-				{ start: 4.96, end: 9.68 },
-				{ start: 11.1, end: 14.65 },
-				{ start: 16.87, end: 22.12 },
-				{ start: 23.91, end: 26.4 }
-			]);
-		});
-
-		it('keeps the speech next to words and drops pauses shorter than the minimum', () => {
-			const { pauses } = detectPauseCandidates({
-				quietRanges: [
-					{ start: 1, end: 3 },
-					{ start: 5, end: 5.5 }
-				],
-				wordRanges: [
-					{ start: 0, end: 1.5 },
-					{ start: 2.5, end: 5 },
-					{ start: 5.6, end: 6 }
-				],
-				spans: [{ start: 0, end: 6 }],
-				settings: { minSilenceMs: 500, paddingStartMs: 100, paddingEndMs: 100 }
-			});
-
-			expect(pauses).toHaveLength(1);
-			expect(pauses[0]!.start).toBeCloseTo(1.6);
-			expect(pauses[0]!.end).toBeCloseTo(2.4);
-		});
-
-		it('uses the audio evidence alone when there is no transcript', () => {
-			expect(
-				detectPauseCandidates({
-					quietRanges: QUIET,
-					wordRanges: [],
-					spans: [{ start: 10, end: 20 }],
-					settings: SETTINGS
-				})
-			).toEqual({
-				pauses: [
-					{ start: 10, end: 11.1 },
-					{ start: 14.65, end: 16.87 }
-				],
-				untranscribedSpeech: []
-			});
-		});
-	});
 
 	describe('word timings', () => {
 		it('ends a word where its sound ends, so the pause after it can be cut', () => {
@@ -224,14 +152,6 @@ describe('speech evidence', () => {
 				{ text: 'Pro', startSeconds: 12.88, endSeconds: 13.3 },
 				{ text: 'is', startSeconds: 13.3, endSeconds: 13.4 }
 			]);
-
-			const { pauses } = detectPauseCandidates({
-				quietRanges: [{ start: 11.08, end: 12.88 }],
-				wordRanges: words.map((word) => ({ start: word.startSeconds, end: word.endSeconds })),
-				spans: [{ start: 8, end: 15 }],
-				settings: { minSilenceMs: 500, paddingStartMs: 0, paddingEndMs: 0 }
-			});
-			expect(pauses).toEqual([{ start: 11.08, end: 12.88 }]);
 		});
 
 		it('gives the words beside a pause all of their sound, so a cut leaves none of it behind', () => {

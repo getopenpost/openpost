@@ -1,5 +1,5 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/require-safety-comment-for-type-assertion -- This browser executor validates MCP JSON fields before applying typed Image Editor controller actions. */
-import { IMAGE_EDITOR_LIMITS } from '#lib/image-editor/types.ts';
+import { IMAGE_EDITOR_LIMITS, type ImageEditorDocument } from '#lib/image-editor/types.ts';
 import type { ImageEditorController } from '#lib/image-editor/editor.svelte.ts';
 import {
 	EditorAgentOperationError,
@@ -9,8 +9,9 @@ import {
 	wantsEverything,
 	withCurrentRevision
 } from './browser-relay';
+import { imageEditorPageDimensions } from '#lib/image-editor/page-dimensions.ts';
 import { renderImageEditorPage } from '#lib/image-editor/static-renderer.ts';
-import { encodeEditorPreview } from './preview';
+import { renderImagePagePreview } from './image-preview';
 import { queryMediaMetadata } from '#lib/query/media.ts';
 import { uploadMediaFile } from '#lib/media-upload-client.ts';
 import {
@@ -30,6 +31,7 @@ import {
 	runImageActions,
 	type ActionProblem
 } from '#lib/image-editor/actions/run.ts';
+import { checkOpenImageDesign } from '#lib/image-editor/actions/browser.ts';
 import { effectivelyLocked } from '#lib/image-editor/actions/targets.ts';
 import { ImageActionError, type ImageActionServices } from '#lib/image-editor/actions/types.ts';
 import { agentArgumentSchema } from './argument-schema';
@@ -42,10 +44,38 @@ import { commandLines } from './signature';
 interface ImageAgentChange {
 	before: string;
 	after: string;
-	undone: boolean;
 }
 
-const latestAgentChanges = new WeakMap<ImageEditorController, ImageAgentChange>();
+/** What agents changed, newest last. Undo walks back only while nothing else came after. */
+interface ImageAgentHistory {
+	done: ImageAgentChange[];
+	undone: ImageAgentChange[];
+}
+
+const agentHistories = new WeakMap<ImageEditorController, ImageAgentHistory>();
+
+function agentHistory(editor: ImageEditorController): ImageAgentHistory {
+	const history = agentHistories.get(editor) ?? { done: [], undone: [] };
+	agentHistories.set(editor, history);
+	return history;
+}
+
+function recordAgentChange(editor: ImageEditorController, before: string, after: string): void {
+	if (before === after) return;
+	const history = agentHistory(editor);
+	history.done.push({ before, after });
+	history.undone = [];
+}
+
+function undoableChange(editor: ImageEditorController, revision: string) {
+	const change = agentHistory(editor).done.at(-1);
+	return change?.after === revision && editor.canUndo ? change : undefined;
+}
+
+function redoableChange(editor: ImageEditorController, revision: string) {
+	const change = agentHistory(editor).undone.at(-1);
+	return change?.before === revision && editor.canRedo ? change : undefined;
+}
 
 function authoredImageJSON(editor: ImageEditorController): string {
 	if (!editor.document) return 'null';
@@ -129,8 +159,55 @@ function problemsError(problems: ActionProblem[]): EditorAgentOperationError {
 	);
 }
 
+/** Pages checked and shown after one edit. A larger design has design.check and all_pages. */
+const REVIEWED_PAGES = 4;
+const REVIEWED_FINDINGS = 12;
+
+/** What an agent would otherwise ask for next: the problems of the pages it changed, and a look. */
+async function reviewChangedPages(
+	before: ImageEditorDocument,
+	after: ImageEditorDocument,
+	wantsPreview: boolean
+): Promise<Record<string, unknown>> {
+	const old = new Map(before.pages.map((page) => [page.id, editorCanonicalJSON(page)]));
+	const changed = after.pages.filter((page) => old.get(page.id) !== editorCanonicalJSON(page));
+	const ids = changed.map((page) => page.id);
+	const preview =
+		!wantsPreview || !ids.length
+			? {}
+			: await (
+					ids.length === 1
+						? renderImagePagePreview(after, changed[0]!)
+						: renderImagePageSheet(after, ids)
+				).catch(() => ({ preview_error: 'The page could not be drawn' }));
+	if (!ids.length || ids.length > REVIEWED_PAGES) return preview;
+	// The edit is already kept, so a check that fails must not look like a failed edit.
+	const found = await checkOpenImageDesign(after, ids).catch(() => null);
+	if (!found) return preview;
+	return {
+		...preview,
+		checks: found.slice(0, REVIEWED_FINDINGS).map(({ page_id, ...finding }) => ({
+			...(ids.length > 1 && { page_id }),
+			...finding
+		})),
+		...(found.length > REVIEWED_FINDINGS && { more_checks: found.length - REVIEWED_FINDINGS })
+	};
+}
+
+function pixelSize(document: ImageEditorDocument, pageID: string) {
+	const page = document.pages.find(({ id }) => id === pageID)!;
+	const { width, height } = imageEditorPageDimensions(document, page);
+	return { width_px: width, height_px: height };
+}
+
 function commandEntries(query: string) {
-	const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+	const words = query
+		.toLocaleLowerCase()
+		.split(/[\s,]+/)
+		.filter(Boolean);
+	// Commands asked for by name come alone, not with every command that mentions them.
+	const named = imageActions.filter(({ id }) => words.includes(id.toLocaleLowerCase()));
+	if (named.length && named.length === new Set(words).size) return named;
 	return imageActions.filter(({ id, description, keywords }) => {
 		const text = `${id} ${description} ${(keywords ?? []).join(' ')}`.toLocaleLowerCase();
 		return words.every((word) => text.includes(word));
@@ -209,18 +286,21 @@ async function handleRequest(
 			};
 		}
 		case 'editor_history_inspect': {
-			const change = latestAgentChanges.get(editor);
+			const undo = undoableChange(editor, revision);
+			const redo = redoableChange(editor, revision);
+			const { done, undone } = agentHistory(editor);
+			const latest = redo ?? done.at(-1) ?? undone.at(-1);
 			return {
 				project_id: editor.id,
 				revision,
-				can_undo_agent_change: Boolean(
-					change && !change.undone && change.after === revision && editor.canUndo
-				),
-				can_redo_agent_change: Boolean(
-					change && change.undone && change.before === revision && editor.canRedo
-				),
-				latest_agent_change: change
-					? { before_revision: change.before, after_revision: change.after, undone: change.undone }
+				can_undo_agent_change: Boolean(undo),
+				can_redo_agent_change: Boolean(redo),
+				latest_agent_change: latest
+					? {
+							before_revision: latest.before,
+							after_revision: latest.after,
+							undone: undone.includes(latest)
+						}
 					: null
 			};
 		}
@@ -268,7 +348,7 @@ async function handleRequest(
 					layer.text = imageStylePatch(layer.text, style);
 				}
 			}
-			const rendered = await renderImageEditorPage(document, document.pages[pageIndex]!, pageIndex);
+			const preview = await renderImagePagePreview(document, document.pages[pageIndex]!);
 			if (authoredImageJSON(editor) !== startingJSON)
 				throw new EditorAgentOperationError(
 					'stale_revision',
@@ -282,7 +362,7 @@ async function handleRequest(
 					request.operation === 'style_preview'
 						? 'proposed style on a copy; live design unchanged'
 						: 'static export renderer at preview resolution',
-				...(await encodeEditorPreview(rendered.blob))
+				...preview
 			};
 		}
 		case 'export_start': {
@@ -328,11 +408,12 @@ async function handleRequest(
 							page_id: pageID,
 							media_id: uploaded.id,
 							file_name: rendered.filename,
-							file_size: rendered.blob.size
+							file_size: rendered.blob.size,
+							...pixelSize(document, pageID)
 						});
 						progress((position + 1) / pageIDs.length, 'rendering');
 					}
-					const result = { project_id: projectID, revision, storage: 'workspace_media' };
+					const result = { storage: 'workspace_media' };
 					return files.length === 1 ? { ...result, ...files[0] } : { ...result, files };
 				})
 			};
@@ -374,20 +455,21 @@ async function handleRequest(
 					'stale_revision',
 					'Design changed before history operation'
 				);
-			const change = latestAgentChanges.get(editor);
 			const undo = request.operation === 'editor_history_undo';
-			if (
-				!change ||
-				(undo && (change.undone || change.after !== revision || !editor.canUndo)) ||
-				(!undo && (!change.undone || change.before !== revision || !editor.canRedo))
-			)
+			const change = undo ? undoableChange(editor, revision) : redoableChange(editor, revision);
+			if (!change)
 				throw new EditorAgentOperationError(
 					'history_conflict',
 					'A later change prevents this agent history operation'
 				);
-			if (undo) editor.undo();
-			else editor.redo();
-			change.undone = undo;
+			const history = agentHistory(editor);
+			if (undo) {
+				editor.undo();
+				history.undone.push(history.done.pop()!);
+			} else {
+				editor.redo();
+				history.done.push(history.undone.pop()!);
+			}
 			const nextRevision = await editorAuthoredRevision(JSON.parse(authoredImageJSON(editor)));
 			return {
 				status: undo ? 'undone' : 'redone',
@@ -661,8 +743,7 @@ async function handleRequest(
 				});
 			}
 			const nextRevision = await editorAuthoredRevision(JSON.parse(authoredImageJSON(editor)));
-			if (nextRevision !== revision)
-				latestAgentChanges.set(editor, { before: revision, after: nextRevision, undone: false });
+			recordAgentChange(editor, revision, nextRevision);
 			return {
 				status: nextRevision === revision ? 'no_change' : 'committed',
 				before_revision: revision,
@@ -756,14 +837,16 @@ async function handleRequest(
 				};
 			if (outcome.problems.length) throw problemsError(outcome.problems);
 			const { results } = outcome;
-			const nextRevision = await editorAuthoredRevision(JSON.parse(authoredImageJSON(editor)));
-			if (nextRevision !== revision)
-				latestAgentChanges.set(editor, { before: revision, after: nextRevision, undone: false });
+			const edited = JSON.parse(authoredImageJSON(editor)) as NonNullable<typeof editor.document>;
+			const nextRevision = await editorAuthoredRevision(edited);
+			recordAgentChange(editor, revision, nextRevision);
+			const before = JSON.parse(startingJSON) as typeof edited;
 			return {
 				status: nextRevision === revision ? 'no_change' : 'committed',
 				project_id: editor.id,
 				before_revision: revision,
 				after_revision: nextRevision,
+				...(await reviewChangedPages(before, edited, args.preview === true)),
 				changed_ids: changedIDs(results),
 				results,
 				preview_state: 'pending',

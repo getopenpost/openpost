@@ -217,7 +217,7 @@ describe('timeline.place', () => {
 		);
 
 		expect(res.ok).toBe(true);
-		if (!res.ok) return;
+		if (!res.ok || !res.entries || !res.itemIds) return;
 		expect(res.itemIds).toHaveLength(4);
 		expect(res.entries[0]).toMatchObject({
 			start: 0,
@@ -300,7 +300,7 @@ describe('timeline.place', () => {
 			{ source: 'agent' }
 		);
 		expect(stacked.ok).toBe(true);
-		if (!stacked.ok) return;
+		if (!stacked.ok || !stacked.entries) return;
 		expect(stacked.entries[0]!.track).toBe('V1');
 		expect(stacked.entries[1]!.track).toBe('V2');
 	});
@@ -962,7 +962,7 @@ describe('export receipt time map and export.mapTime', () => {
 			{ source: 'agent' }
 		);
 		expect(placed.ok).toBe(true);
-		if (!placed.ok) return;
+		if (!placed.ok || !placed.itemIds) return;
 		const [introId, bodyId, outroId] = placed.itemIds;
 
 		const snapshotProject: Project = {
@@ -1036,7 +1036,7 @@ describe('timeline_inspect scaling', () => {
 			id: crypto.randomUUID(),
 			operation: 'timeline_inspect',
 			status: 'running',
-			arguments: { project_id: editorSession.project!.id, compact: true }
+			arguments: { project_id: editorSession.project!.id, compact: true, limit: 300 }
 		});
 		// SAFETY: compact timeline_inspect returns items as string[] per the MCP contract.
 		const compactItems = compact.items as string[];

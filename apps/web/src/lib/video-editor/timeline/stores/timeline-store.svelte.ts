@@ -1,5 +1,4 @@
 import { effectiveMediaTracks } from '../utils/track-groups';
-import { sliceClipFades } from '../../media/clip-fades';
 /**
  * Timeline domain store — items, tracks, markers, playback settings, zoom.
  *
@@ -26,9 +25,7 @@ import type {
 } from '#lib/video-editor/project/types.ts';
 import type { AudioEqSettings } from '#lib/video-editor/audio/types.ts';
 import { clampTimelineZoom } from '#lib/video-editor/timeline/zoom.ts';
-import { calculateTrimSourceUpdate } from '../utils/trim-utils';
-import { calculateSplitSourceBoundaries } from '../utils/source-calculations';
-import { hasVariableSpeed, variableSpeedSplitBoundaries } from '../source-time-map';
+import { splitTimelineItem } from '../split-item';
 import { trimFocus } from '../../demo/focus-timeline.ts';
 import { remapScreen } from '../../demo/demo-layout.ts';
 import { synchronizeTranscriptCaptionsAfterSplit } from '../../transcript/split-transcript-captions';
@@ -440,77 +437,27 @@ export const timelineStore = {
 	): { leftItem: TimelineItem; rightItem: TimelineItem } | null {
 		const item = index.itemById.get(id);
 		if (!item) return null;
-		const relative = frame - item.from;
-		if (relative <= 0 || relative >= item.durationInFrames) return null;
-
 		const fps = state.settings.fps;
-		const rightDuration = item.durationInFrames - relative;
-		const leftDuration = relative;
-		const rightItem: TimelineItem = {
-			...item,
-			id: crypto.randomUUID(),
-			originId: item.originId ?? item.id,
-			from: frame,
-			durationInFrames: rightDuration,
-			label: item.label
-		};
-		Object.assign(rightItem, sliceClipFades(item, relative, item.durationInFrames, fps));
-		// Both halves carry the original's lineage so downstream range-removal
-		// can identify every piece of the clip that was edited.
-		const leftItem: TimelineItem = {
-			...item,
-			...sliceClipFades(item, 0, relative, fps),
-			durationInFrames: leftDuration,
-			originId: item.originId ?? rightItem.originId
-		};
-		let nextItems = index.items;
+		const halves = splitTimelineItem(item, frame - item.from, fps);
+		if (!halves) return null;
+		const { left: leftItem, right: rightItem } = halves;
+		let nextItems = replaceItems(index.items, new Map([[item.id, leftItem]]));
 		if (
-			rightItem.type === 'video' ||
-			rightItem.type === 'audio' ||
-			rightItem.type === 'composition'
+			options.synchronizeTranscriptCaptions !== false &&
+			(item.type === 'video' || item.type === 'audio' || item.type === 'composition')
 		) {
-			const sourceFps = item.sourceFps && item.sourceFps > 0 ? item.sourceFps : fps;
-			const boundaries = hasVariableSpeed(rightItem)
-				? variableSpeedSplitBoundaries(rightItem, leftDuration, fps)
-				: calculateSplitSourceBoundaries(
-						item.sourceStart ?? 0,
-						leftDuration,
-						rightDuration,
-						item.speed ?? 1,
-						fps,
-						sourceFps,
-						item.isReversed,
-						item.sourceEnd
-					);
-			leftItem.sourceStart = boundaries.left.sourceStart;
-			leftItem.sourceEnd = boundaries.left.sourceEnd;
-			rightItem.sourceStart = boundaries.right.sourceStart;
-			rightItem.sourceEnd = boundaries.right.sourceEnd;
-			nextItems = replaceItems(index.items, new Map([[item.id, leftItem]]));
-			if (options.synchronizeTranscriptCaptions !== false) {
-				nextItems = synchronizeTranscriptCaptionsAfterSplit(
-					nextItems,
-					leftItem,
-					rightItem,
-					frame,
-					fps,
-					new Set(
-						effectiveMediaTracks(tracks)
-							.filter((track) => track.locked)
-							.map((track) => track.id)
-					)
-				);
-			}
-		} else {
-			if (rightItem.type === 'image') {
-				Object.assign(
-					rightItem,
-					calculateTrimSourceUpdate(item, 'start', relative, rightDuration, fps)
-				);
-			} else if (rightItem.type === 'lottie') {
-				rightItem.lottiePhaseOffset = (item.lottiePhaseOffset ?? 0) + relative;
-			}
-			nextItems = replaceItems(index.items, new Map([[item.id, leftItem]]));
+			nextItems = synchronizeTranscriptCaptionsAfterSplit(
+				nextItems,
+				leftItem,
+				rightItem,
+				frame,
+				fps,
+				new Set(
+					effectiveMediaTracks(tracks)
+						.filter((track) => track.locked)
+						.map((track) => track.id)
+				)
+			);
 		}
 		if (item.demo?.role === 'screen') {
 			const ids = new Map([[item.id, rightItem.id]]);

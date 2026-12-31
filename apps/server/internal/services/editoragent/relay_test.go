@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -141,5 +142,23 @@ func TestRelayBrowserHeartbeatRenewsActiveRequestLease(t *testing.T) {
 	relay.now = func() time.Time { return start.Add(leaseLifetime + time.Second) }
 	if next, err := relay.LeaseNext(ctx, session.ID, "editor", session.Epoch, 0); err != nil || next != nil {
 		t.Fatalf("renewed request must not be leased twice: %v, %#v", err, next)
+	}
+}
+
+func TestRelayAcceptsLargeArgumentsUpToLimit(t *testing.T) {
+	ctx := context.Background()
+	relay := NewRelay(relayTestDB(t))
+	session, err := relay.Register(ctx, "workspace", "editor", RegisterInput{ProjectID: "project", EditorKind: "video"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A full two-hour cut list (~350 KB) must fit in one request.
+	large := json.RawMessage(`{"payload":"` + strings.Repeat("x", 350*1024) + `"}`)
+	if _, err := relay.Enqueue(ctx, session, "caller", "large-cut-list", "video_edit", large); err != nil {
+		t.Fatalf("expected 350 KB arguments to be accepted, got %v", err)
+	}
+	tooLarge := json.RawMessage(`{"payload":"` + strings.Repeat("x", maxArgumentsBytes+10) + `"}`)
+	if _, err := relay.Enqueue(ctx, session, "caller", "oversize-cut-list", "video_edit", tooLarge); err == nil {
+		t.Fatal("expected arguments over maxArgumentsBytes to be rejected")
 	}
 }

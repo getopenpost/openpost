@@ -1,10 +1,11 @@
 declare module 'onnxruntime-web' {
-	export type TensorData = Float32Array | BigInt64Array;
+	export type TensorData = Float32Array | Int32Array | BigInt64Array;
 
 	export class Tensor {
-		constructor(type: 'float32' | 'int64', data: TensorData, dims: readonly number[]);
+		constructor(type: 'float32' | 'int32' | 'int64', data: TensorData, dims: readonly number[]);
 		readonly data: TensorData;
 		readonly dims: readonly number[];
+		dispose(): void;
 	}
 
 	export class InferenceSession {
@@ -15,7 +16,11 @@ declare module 'onnxruntime-web' {
 				graphOptimizationLevel?: 'disabled' | 'basic' | 'extended' | 'all';
 			}
 		): Promise<InferenceSession>;
-		run(feeds: Record<string, Tensor>): Promise<Record<string, Tensor>>;
+		/** `fetches` names the outputs to compute; without it every output is. */
+		run(
+			feeds: Readonly<Record<string, Tensor>>,
+			fetches?: readonly string[]
+		): Promise<Record<string, Tensor>>;
 		release(): Promise<void>;
 	}
 }

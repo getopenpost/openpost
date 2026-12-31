@@ -28,9 +28,11 @@ Without a coding assistant, use the editor's [Assistant](/image-editor/ai-images
     font, adjusts its color for contrast and shrinks to fit.
   </Step>
   <Step title="Check every page.">
-    Run `design.check` for small, overlapping, low-contrast or off-page text and stretched or blurry
-    pictures. Review suggested fixes, then use `preview_render` with `all_pages` to see the pages
-    together.
+    The reply to each edit lists problems on the pages it changed, up to four: small, covered,
+    overlapping, low-contrast or off-page text, and stretched, cut off or blurry pictures. Each
+    finding can carry a fix to send back as the next action. Pass `preview: true` to get a picture
+    with the reply, or use `preview_render` with `all_pages` to see all pages together.
+    `design.check` checks any page on request.
   </Step>
 </Steps>
 
@@ -58,6 +60,18 @@ This example puts a title and body at the bottom of one page.
   ]
 }
 ```
+
+## Make a video thumbnail
+
+Use the format `youtube-thumbnail` and three to five words with `"fit": "fill"`, which makes them as large as their box allows. A `border` draws a line around the letters, so they stay readable on a picture.
+
+On a 1280 by 720 page the preview also shows the thumbnail 320 and 168 pixels wide, with the video length YouTube draws over it. The checks look for words too small to read at that size and for anything under the video length or the buttons in the corners. They cannot recognise faces, so look at the picture.
+
+After the export, use the media ID as `thumbnail_media_id` in the YouTube settings of a post.
+
+## Add a picture from your computer
+
+Files must be in the media library first. In a terminal, run [`openpost media upload`](/automate/cli/reference#openpost-media-upload), then use the file name in an action. For other ways, see [Add media](/mcp/mcp-guide/media).
 
 ## Make many cards from a list
 
@@ -102,11 +116,11 @@ Start with `image_inspect` and `view: "compact"`. Target layers by ID or unique 
 
 ## Undo an agent edit
 
-If `editor_history_inspect` returns `can_undo_agent_change`, use `editor_history` with `action: "undo"`. Later work can block undo. Use `"redo"` to restore the edit. For a named version, save with `design.checkpoint` and restore with `design.versions`.
+If `editor_history_inspect` returns `can_undo_agent_change`, use `editor_history` with `action: "undo"`. Repeat it to go further back through the assistant's edits. A change you made since then blocks undo. Use `"redo"` to restore the edit. For a named version, save with `design.checkpoint` and restore with `design.versions`.
 
 ## Export
 
-Run [export_start](/mcp/mcp-guide/tool-reference#export_start) with `page_id`, `page_ids` or `all_pages`. Choose `png`, `jpeg`, `webp` or `gif`. The browser uploads each rendered page to Workspace Media. Follow a pending `export_id` with `editor_job_status` or stop it with `editor_job_cancel`. Attach the returned media IDs to the post in page order.
+Run [export_start](/mcp/mcp-guide/tool-reference#export_start) with `page_id`, `page_ids` or `all_pages`. Choose `png`, `jpeg`, `webp` or `gif`. The browser uploads each rendered page to Workspace Media. Each finished file has a `download_url` that saves it without signing in. Anyone with the link can open that file for one hour. Follow a pending `export_id` with `editor_job_status` or stop it with `editor_job_cancel`. Attach the returned media IDs to the post in page order.
 
 <details>
 <summary>Limits and privacy</summary>

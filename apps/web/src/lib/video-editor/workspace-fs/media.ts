@@ -259,7 +259,8 @@ export async function deleteMedia(id: string): Promise<void> {
 			deleteHandle('media', id).catch((error) => {
 				logger.warn(`Failed to clean media handle for ${id}`, error);
 			}),
-			removeOpfsEntry('agent-analysis', id)
+			removeOpfsEntry('agent-analysis', id),
+			removeOpfsEntry('recording-levels', id)
 		]);
 	} catch (error) {
 		logger.error(`deleteMedia(${id}) failed`, error);

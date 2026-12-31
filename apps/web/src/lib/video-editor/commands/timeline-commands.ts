@@ -72,6 +72,7 @@ import { conformReversePreview } from '../media/reverse-conform-service';
 import { mediaPool } from '../media/pool.svelte';
 import { videoLibrary } from '../library/library-store.svelte';
 import { shortcutCommandLabels as labels } from './shortcut-labels';
+import { summarizeIds, summarizeRecords } from './reply-summary';
 import { syncLockCutNotice } from './sync-lock-notice';
 import { timerCommands } from './timer-commands';
 import { timelineToolCommands } from './track-commands';
@@ -486,8 +487,40 @@ function deleteCommand(id: string, ripple: boolean) {
 			});
 			if (!result.ok) return commandFailure(result.code, result.code, { silent: true });
 			updateSelection(ctx, () => editorSelection.selectItems([], null));
-			const success = { ...result, changed: true, sound: 'delete' as const };
-			const notice = syncLockCutNotice(result.syncLockCuts);
+			const { removed, shifted, syncLockCuts } = result;
+			const success = {
+				ok: true as const,
+				changed: true,
+				sound: 'delete' as const,
+				...summarizeIds(removed, {
+					listKey: 'removed',
+					countKey: 'removedCount',
+					sampleKey: 'removedSample',
+					maxFull: 12,
+					head: 5,
+					tail: 3
+				}),
+				...summarizeIds(shifted, {
+					listKey: 'shifted',
+					countKey: 'shiftedCount',
+					sampleKey: 'shiftedSample',
+					maxFull: 8,
+					head: 3,
+					tail: 2,
+					omitEmpty: true
+				}),
+				...summarizeRecords(syncLockCuts, {
+					listKey: 'syncLockCuts',
+					countKey: 'syncLockCutCount',
+					headKey: 'firstSyncLockCuts',
+					tailKey: 'lastSyncLockCuts',
+					maxFull: 8,
+					head: 3,
+					tail: 2,
+					omitEmpty: true
+				})
+			};
+			const notice = syncLockCutNotice(syncLockCuts);
 			if (!notice) return success;
 			return { ...success, notice, tone: 'info' as const, undoable: true };
 		}
@@ -1037,9 +1070,30 @@ export const trimClipCommand = defineEditorCommand({
 			};
 		}
 		const notice = result.syncLockCuts ? syncLockCutNotice(result.syncLockCuts) : undefined;
+		const { trimmed, shifted = [], syncLockCuts = [] } = result;
 		return {
-			...result,
+			ok: true as const,
+			trimmed,
 			changed: true,
+			...summarizeIds(shifted, {
+				listKey: 'shifted',
+				countKey: 'shiftedCount',
+				sampleKey: 'shiftedSample',
+				maxFull: 8,
+				head: 3,
+				tail: 2,
+				omitEmpty: true
+			}),
+			...summarizeRecords(syncLockCuts, {
+				listKey: 'syncLockCuts',
+				countKey: 'syncLockCutCount',
+				headKey: 'firstSyncLockCuts',
+				tailKey: 'lastSyncLockCuts',
+				maxFull: 8,
+				head: 3,
+				tail: 2,
+				omitEmpty: true
+			}),
 			...(notice && { notice, tone: 'info' as const, undoable: true })
 		};
 	}
@@ -1326,10 +1380,42 @@ export const setClipSpeedCommand = defineEditorCommand({
 		return {
 			ok: true,
 			changed: true,
-			itemIds: result.changed,
-			clips: result.clips,
-			shifted: result.shifted,
-			syncLockCuts: result.syncLockCuts,
+			...summarizeIds(result.changed, {
+				listKey: 'itemIds',
+				countKey: 'changedCount',
+				sampleKey: 'changedSample',
+				maxFull: 50,
+				head: 5,
+				tail: 3
+			}),
+			...summarizeRecords(result.clips, {
+				listKey: 'clips',
+				countKey: 'clipCount',
+				headKey: 'firstClips',
+				tailKey: 'lastClips',
+				maxFull: 50,
+				head: 3,
+				tail: 2
+			}),
+			...summarizeIds(result.shifted, {
+				listKey: 'shifted',
+				countKey: 'shiftedCount',
+				sampleKey: 'shiftedSample',
+				maxFull: 8,
+				head: 3,
+				tail: 2,
+				omitEmpty: true
+			}),
+			...summarizeRecords(result.syncLockCuts, {
+				listKey: 'syncLockCuts',
+				countKey: 'syncLockCutCount',
+				headKey: 'firstSyncLockCuts',
+				tailKey: 'lastSyncLockCuts',
+				maxFull: 8,
+				head: 3,
+				tail: 2,
+				omitEmpty: true
+			}),
 			...(notice && { notice, tone: 'info' as const, undoable: true })
 		};
 	}
@@ -1366,10 +1452,42 @@ export const setClipSpeedRampCommand = defineEditorCommand({
 		return {
 			ok: true,
 			changed: true,
-			itemIds: result.changed,
-			clips: result.clips,
-			shifted: result.shifted,
-			syncLockCuts: result.syncLockCuts,
+			...summarizeIds(result.changed, {
+				listKey: 'itemIds',
+				countKey: 'changedCount',
+				sampleKey: 'changedSample',
+				maxFull: 50,
+				head: 5,
+				tail: 3
+			}),
+			...summarizeRecords(result.clips, {
+				listKey: 'clips',
+				countKey: 'clipCount',
+				headKey: 'firstClips',
+				tailKey: 'lastClips',
+				maxFull: 50,
+				head: 3,
+				tail: 2
+			}),
+			...summarizeIds(result.shifted, {
+				listKey: 'shifted',
+				countKey: 'shiftedCount',
+				sampleKey: 'shiftedSample',
+				maxFull: 8,
+				head: 3,
+				tail: 2,
+				omitEmpty: true
+			}),
+			...summarizeRecords(result.syncLockCuts, {
+				listKey: 'syncLockCuts',
+				countKey: 'syncLockCutCount',
+				headKey: 'firstSyncLockCuts',
+				tailKey: 'lastSyncLockCuts',
+				maxFull: 8,
+				head: 3,
+				tail: 2,
+				omitEmpty: true
+			}),
 			...(notice && { notice, tone: 'info' as const, undoable: true })
 		};
 	}

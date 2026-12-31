@@ -189,7 +189,7 @@ func TestMetaNormalizesThreadsInvalidLinkAttachment4279047(t *testing.T) {
 	require.ErrorAs(t, err, &providerErr)
 	require.Equal(t, http.StatusBadRequest, providerErr.StatusCode)
 	require.Equal(t, "meta:invalid_link_attachment:4279047", providerErr.Code)
-	require.Contains(t, MetaFailureMessage(providerErr.Code), "invalid link attachment")
+	require.Contains(t, MetaFailureMessageForItem(providerErr.Code, 0), "invalid link attachment")
 }
 
 func TestFacebookRuploadMapsRobotsTxtCrawlerBlock(t *testing.T) {
@@ -220,7 +220,7 @@ func TestFacebookRuploadMapsRobotsTxtCrawlerBlock(t *testing.T) {
 	require.ErrorAs(t, err, &providerErr)
 	require.Equal(t, "meta:media_url_blocked_by_robots", providerErr.Code)
 	require.NotContains(t, err.Error(), "FileUrlProcessingError")
-	require.Contains(t, MetaFailureMessage(providerErr.Code), "meta-externalfetcher")
+	require.Contains(t, MetaFailureMessageForItem(providerErr.Code, 0), "meta-externalfetcher")
 }
 
 func TestFacebookExchangeCodeFailsWhenLongLivedExchangeFails(t *testing.T) {

@@ -6,14 +6,13 @@
  */
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { dbToLinearGain } from '../../media/clip-fades';
-import { mediaDurationInFrames, mediaTimelineKind } from '../../media/media-drop-placement';
+import { mediaDurationInFrames } from '../../media/media-drop-placement';
 import { resolveProjectMediaRef } from '../../media/resolve-media-ref';
 import type { ItemTransform, TimelineItem, TimelineTrack } from '../../project/types';
 import { sequenceStore } from '../../sequences/sequence-store.svelte';
 import { execute } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { trackTargets } from '../stores/track-target-store.svelte';
-import { planOpenTrackForRange, timelineRangesOverlap } from '../track-occupancy';
 import { DEFAULT_AUDIO_TRACK_HEIGHT, DEFAULT_VIDEO_TRACK_HEIGHT } from '../track-resize';
 import {
 	effectiveMediaTracks,
@@ -25,7 +24,7 @@ import {
 import { mediaClipItem } from './insert-media';
 import { nextTrackName } from './track-placement';
 
-export const MAX_PLACE_ENTRIES = 400;
+export const MAX_PLACE_ENTRIES = 2000;
 export const MAX_AUTO_TRACK_NUMBER = 24;
 
 export type PlaceOverlapMode = 'error' | 'above';
@@ -189,22 +188,139 @@ function ensureNleTrack(
 	return list[targetNumber - 1] ?? null;
 }
 
-/** Whether a track already holds an overlapping clip of compatible occupancy. */
-function trackCollision(
-	simItems: readonly SimulatedItem[],
-	trackId: string,
-	from: number,
-	durationInFrames: number,
-	trackKind: 'video' | 'audio'
-): SimulatedItem | undefined {
-	const candidate = { from, durationInFrames };
-	return simItems.find((item) => {
-		if (item.trackId !== trackId) return false;
-		if (trackKind === 'video' && (item.type === 'adjustment' || item.type === 'controller')) {
-			return false;
+/** Per-track sorted interval index for O(log N) collision checks and auto-track placement. */
+class SimTrackIndex {
+	private readonly exclusiveByTrack = new Map<
+		string,
+		{ items: SimulatedItem[]; maxDuration: number }
+	>();
+	private readonly audioByTrack = new Map<
+		string,
+		{ items: SimulatedItem[]; maxDuration: number }
+	>();
+
+	constructor(initial: readonly SimulatedItem[]) {
+		for (let i = 0; i < initial.length; i++) {
+			this.add(initial[i]!, false);
 		}
-		return timelineRangesOverlap(candidate, item);
-	});
+		for (const bucket of this.exclusiveByTrack.values())
+			bucket.items.sort((a, b) => a.from - b.from);
+		for (const bucket of this.audioByTrack.values()) bucket.items.sort((a, b) => a.from - b.from);
+	}
+
+	private bucketFor(
+		trackId: string,
+		kind: 'video' | 'audio'
+	): { items: SimulatedItem[]; maxDuration: number } | undefined {
+		return kind === 'audio' ? this.audioByTrack.get(trackId) : this.exclusiveByTrack.get(trackId);
+	}
+
+	add(item: SimulatedItem, keepSorted = true): void {
+		if (item.type === 'adjustment' || item.type === 'controller') return;
+		const map = item.type === 'audio' ? this.audioByTrack : this.exclusiveByTrack;
+		const bucket = map.get(item.trackId);
+		if (!bucket) {
+			map.set(item.trackId, { items: [item], maxDuration: item.durationInFrames });
+			return;
+		}
+		if (item.durationInFrames > bucket.maxDuration) bucket.maxDuration = item.durationInFrames;
+		const list = bucket.items;
+		if (!keepSorted || list.length === 0 || list[list.length - 1]!.from <= item.from) {
+			list.push(item);
+			return;
+		}
+		// Binary insertion keeps the track list sorted by `from`.
+		let lo = 0;
+		let hi = list.length;
+		while (lo < hi) {
+			const mid = (lo + hi) >>> 1;
+			if (list[mid]!.from <= item.from) lo = mid + 1;
+			else hi = mid;
+		}
+		list.splice(lo, 0, item);
+	}
+
+	findCollision(
+		trackId: string,
+		from: number,
+		durationInFrames: number,
+		trackKind: 'video' | 'audio'
+	): SimulatedItem | undefined {
+		const bucket = this.bucketFor(trackId, trackKind);
+		if (!bucket || bucket.items.length === 0 || durationInFrames <= 0) return undefined;
+		const list = bucket.items;
+		const end = from + durationInFrames;
+		// First item with item.from >= end; scan backwards bounded by maxDuration on this track.
+		let lo = 0;
+		let hi = list.length;
+		while (lo < hi) {
+			const mid = (lo + hi) >>> 1;
+			if (list[mid]!.from < end) lo = mid + 1;
+			else hi = mid;
+		}
+		const floor = from - bucket.maxDuration;
+		for (let i = lo - 1; i >= 0; i--) {
+			const item = list[i]!;
+			if (item.from + item.durationInFrames > from) return item;
+			if (item.from <= floor) break;
+		}
+		return undefined;
+	}
+}
+
+interface OpenTrackPlan {
+	track: TimelineTrack;
+	created: boolean;
+}
+
+function planOpenTrackIndexed(options: {
+	tracks: readonly TimelineTrack[];
+	index: SimTrackIndex;
+	kind: 'video' | 'audio';
+	from: number;
+	durationInFrames: number;
+	label: string;
+	preferredTrackId?: string;
+	createId: () => string;
+}): OpenTrackPlan {
+	const sameKind = stackedMediaTracks(options.tracks).filter(
+		(track) => (track.kind === 'audio') === (options.kind === 'audio')
+	);
+	const outward = options.kind === 'audio' ? sameKind : sameKind.toReversed();
+	const preferredIndex = options.preferredTrackId
+		? outward.findIndex((track) => track.id === options.preferredTrackId)
+		: -1;
+	const startIndex = Math.max(0, preferredIndex);
+	const candidates = outward
+		.slice(startIndex)
+		.filter(
+			(track) => !track.locked && (track.visible !== false || track.id === options.preferredTrackId)
+		);
+	const open = candidates.find(
+		(track) =>
+			!options.index.findCollision(track.id, options.from, options.durationInFrames, options.kind)
+	);
+	if (open) return { track: open, created: false };
+	const orders = options.tracks.map((track) => track.order);
+	return {
+		created: true,
+		track: {
+			id: options.createId(),
+			name: options.label,
+			kind: options.kind,
+			height: options.kind === 'video' ? DEFAULT_VIDEO_TRACK_HEIGHT : DEFAULT_AUDIO_TRACK_HEIGHT,
+			locked: false,
+			syncLock: true,
+			visible: true,
+			muted: false,
+			solo: false,
+			volume: 1,
+			order:
+				options.kind === 'video'
+					? (orders.length > 0 ? Math.min(...orders) : 0) - 1
+					: (orders.length > 0 ? Math.max(...orders) : -1) + 1
+		}
+	};
 }
 
 function resolveNamedTrack(
@@ -420,14 +536,16 @@ export function placeTimeline(options: {
 	// Work on a pure simulation of tracks and items so nothing mutates before validation succeeds.
 	const simTracks: TimelineTrack[] = timelineStore.tracks.map((track) => ({ ...track }));
 	const createdTracks: TimelineTrack[] = [];
-	const simItems: SimulatedItem[] = timelineStore.items.map((item) => ({
-		id: item.id,
-		trackId: item.trackId,
-		from: item.from,
-		durationInFrames: item.durationInFrames,
-		type: item.type,
-		label: item.label
-	}));
+	const simIndex = new SimTrackIndex(
+		timelineStore.items.map((item) => ({
+			id: item.id,
+			trackId: item.trackId,
+			from: item.from,
+			durationInFrames: item.durationInFrames,
+			type: item.type,
+			label: item.label
+		}))
+	);
 
 	const placedByIndex = new Map<number, { from: number; end: number }>();
 	const placedByKey = new Map<string, { from: number; end: number }>();
@@ -529,15 +647,14 @@ export function placeTimeline(options: {
 		let chosenTrack: TimelineTrack | null = null;
 		if (isAutoTrack) {
 			const preferredTrackId = trackTargets.resolve(simTracks, trackKind);
-			const plan = planOpenTrackForRange({
+			const plan = planOpenTrackIndexed({
 				kind: trackKind,
-				itemType: mediaTimelineKind(media),
 				from,
 				durationInFrames,
 				label: nextTrackName(simTracks, trackKind),
 				preferredTrackId,
 				tracks: effectiveMediaTracks(simTracks),
-				items: simItems,
+				index: simIndex,
 				createId: () => crypto.randomUUID()
 			});
 			if (plan.created) {
@@ -558,8 +675,7 @@ export function placeTimeline(options: {
 				addProblem(`track "${requestedTrack}" is locked`);
 				continue;
 			}
-			const collision = trackCollision(
-				simItems,
+			const collision = simIndex.findCollision(
 				resolvedTrack.track.id,
 				from,
 				durationInFrames,
@@ -567,15 +683,14 @@ export function placeTimeline(options: {
 			);
 			if (collision) {
 				if (overlapMode === 'above') {
-					const plan = planOpenTrackForRange({
+					const plan = planOpenTrackIndexed({
 						kind: trackKind,
-						itemType: mediaTimelineKind(media),
 						from,
 						durationInFrames,
 						label: nextTrackName(simTracks, trackKind),
 						preferredTrackId: resolvedTrack.track.id,
 						tracks: effectiveMediaTracks(simTracks),
-						items: simItems,
+						index: simIndex,
 						createId: () => crypto.randomUUID()
 					});
 					if (plan.created) {
@@ -617,7 +732,7 @@ export function placeTimeline(options: {
 		const name = entry.name ?? media.fileName;
 
 		const simId = `planned-${index}`;
-		simItems.push({
+		simIndex.add({
 			id: simId,
 			trackId: chosenTrack.id,
 			from,
@@ -665,6 +780,7 @@ export function placeTimeline(options: {
 		const badges = trackBadges(timelineStore.tracks);
 		const receipts: PlacedEntryReceipt[] = [];
 		const itemIds: string[] = [];
+		const newItems: TimelineItem[] = [];
 
 		for (const plan of planned) {
 			const base = mediaClipItem(plan.media, {
@@ -706,7 +822,7 @@ export function placeTimeline(options: {
 				}
 			}
 
-			timelineStore._addItem(item);
+			newItems.push(item);
 			itemIds.push(item.id);
 			const endFrame = item.from + item.durationInFrames;
 			receipts.push({
@@ -720,6 +836,10 @@ export function placeTimeline(options: {
 				track: badges.get(item.trackId) ?? item.trackId,
 				track_id: item.trackId
 			});
+		}
+
+		if (newItems.length > 0) {
+			timelineStore._setItems([...timelineStore.items, ...newItems]);
 		}
 
 		return {

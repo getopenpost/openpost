@@ -148,6 +148,7 @@
 	import { showToast } from '#lib/toast.ts';
 	import { hasLinkedAudioCompanion } from '#lib/video-editor/audio/transition-crossfade.ts';
 	import { resumeAudioMixer } from '#lib/video-editor/audio/audio-mixer.ts';
+	import { previewVoiceRooms } from '#lib/video-editor/audio/voice-rooms.svelte.ts';
 	import { planPreviewAudioLayers } from '#lib/video-editor/preview/audio-plan.ts';
 	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 	import { buildShapeMaskTrackIndex, shapeMasksForTrack } from '#lib/video-editor/shapes/masks.ts';
@@ -510,8 +511,9 @@
 	const previewDuckWindows = $derived(
 		previewMixPlan.length === 0 ? EMPTY_DUCK_WINDOWS : collectMixEntryDuckWindows(previewMixPlan)
 	);
+	const voiceRooms = previewVoiceRooms();
 	const nestedMixIntervals = $derived<FrameIntervalEntry<(typeof previewMixPlan)[number]>[]>(
-		previewMixPlan
+		[...previewMixPlan, ...voiceRooms.entries]
 			.filter(
 				(entry) =>
 					entry.itemId.includes('/') && mediaPool.get(entry.mediaId)?.audioCodecSupported !== false

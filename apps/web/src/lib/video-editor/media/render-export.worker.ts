@@ -10,9 +10,11 @@ import type {
 	WorkerVideoSegmentsStart
 } from './render-export-worker.types';
 import type { TextFontFace } from '../typography/text-fonts.svelte';
-import type { VideoSegment } from './render-segments';
+import { SPLICE_FALLBACK_TO_ENCODER, type VideoSegment } from './render-segments';
 
-type WorkerGlobalWithWindow = typeof globalThis & { window?: typeof globalThis };
+type WorkerGlobalWithWindow = typeof globalThis & {
+	window?: typeof globalThis;
+};
 // SAFETY: dedicated-worker globalThis accepts the optional compatibility alias declared above.
 const workerGlobal = globalThis as WorkerGlobalWithWindow;
 if (workerGlobal.window === undefined) {
@@ -50,12 +52,14 @@ function registerFontsOnce(
 
 async function warmWorker(fonts: readonly TextFontFace[]): Promise<void> {
 	try {
-		const [{ warmPlanarKernel }, { registerFontFaces }] = await Promise.all([
+		const [{ warmPlanarKernel }, { warmAudioKernel }, { registerFontFaces }] = await Promise.all([
 			import('./planar-kernel/kernel'),
+			import('../audio/audio-kernel/kernel'),
 			import('../typography/text-fonts.svelte'),
 			import('./render-export')
 		]);
 		warmPlanarKernel();
+		warmAudioKernel();
 		registerFontsOnce(fonts, registerFontFaces);
 		try {
 			new OffscreenCanvas(16, 16).getContext('2d')?.measureText('Hg');
@@ -186,7 +190,17 @@ async function serveSegments(
 						},
 						encoded.packets.map((packet) => packet.data.buffer)
 					),
-				(error) => respondError(requestId, error)
+				(error) => {
+					if (error instanceof Error && error.message.startsWith(SPLICE_FALLBACK_TO_ENCODER)) {
+						respond({
+							type: 'segment-splice-fallback',
+							requestId,
+							segmentIndex: segment.index
+						});
+						return;
+					}
+					respondError(requestId, error);
+				}
 			);
 	});
 	respond({ type: 'segment-ready', requestId });
@@ -194,21 +208,30 @@ async function serveSegments(
 
 /** Mix and encode the sound, one part ahead of what the page has written, until it is done. */
 async function encodeAudio({ requestId, job }: WorkerAudioStart): Promise<void> {
-	const { encodeMixedAudio } = await import('./export-audio');
-	const { signal } = new AbortController();
+	const [{ encodeMixedAudio }, { warmAudioKernel }] = await Promise.all([
+		import('./export-audio'),
+		import('../audio/audio-kernel/kernel')
+	]);
+	warmAudioKernel();
+	const controller = new AbortController();
+	activeRequests.set(requestId, controller);
 	let batchId = 0;
 	let written = Promise.resolve();
-	for await (const part of encodeMixedAudio(job)) {
+	try {
+		for await (const part of encodeMixedAudio(job, controller.signal)) {
+			await written;
+			written = waitForBatchAck(requestId, batchId, controller.signal);
+			respond(
+				{ type: 'audio-part', requestId, batchId, part },
+				part.packets.map((packet) => packet.data.buffer)
+			);
+			batchId += 1;
+		}
 		await written;
-		written = waitForBatchAck(requestId, batchId, signal);
-		respond(
-			{ type: 'audio-part', requestId, batchId, part },
-			part.packets.map((packet) => packet.data.buffer)
-		);
-		batchId += 1;
+		respond({ type: 'audio-complete', requestId });
+	} finally {
+		activeRequests.delete(requestId);
 	}
-	await written;
-	respond({ type: 'audio-complete', requestId });
 }
 
 async function closeProject(requestId: string): Promise<void> {
@@ -253,7 +276,11 @@ self.onmessage = async (event: MessageEvent<RenderExportWorkerRequest>) => {
 			.then(({ runHardwareProbeInCurrentThread }) => runHardwareProbeInCurrentThread(message.input))
 			.then(
 				(capabilities) =>
-					respond({ type: 'hardware-probe-result', requestId: message.requestId, capabilities }),
+					respond({
+						type: 'hardware-probe-result',
+						requestId: message.requestId,
+						capabilities
+					}),
 				(error) => respondError(message.requestId, error)
 			);
 		return;

@@ -35,7 +35,10 @@ class FakeWorker {
 	}
 	finish(codec = 'avc1', packetBytes = 0): void {
 		const { index } = this.asked.at(-1)!;
-		this.emit({ type: 'segment-encoded', segment: encoded(index, codec, packetBytes) });
+		this.emit({
+			type: 'segment-encoded',
+			segment: encoded(index, codec, packetBytes)
+		});
 	}
 }
 
@@ -46,7 +49,14 @@ function encoded(index: number, codec = 'avc1', packetBytes = 0): EncodedVideoSe
 		decoderConfig: { codec },
 		packets:
 			packetBytes > 0
-				? [{ data: new Uint8Array(packetBytes), type: 'key', timestamp: index, duration: 1 }]
+				? [
+						{
+							data: new Uint8Array(packetBytes),
+							type: 'key',
+							timestamp: index,
+							duration: 1
+						}
+					]
 				: []
 	};
 }
@@ -312,7 +322,12 @@ describe('video segments', () => {
 		// Three 4 s clips: smaller pieces would decode more of the recording and finish later.
 		const reelKfs = Array.from({ length: 40 }, (_, i) => i);
 		const reelMedia = [
-			makeMedia('p4k', { width: 3840, height: 2160, fps: 30, keyframeTimestamps: reelKfs })
+			makeMedia('p4k', {
+				width: 3840,
+				height: 2160,
+				fps: 30,
+				keyframeTimestamps: reelKfs
+			})
 		];
 		const reelItems = [0, 1, 2].map((i) =>
 			makeVideoItem(`r${i}`, {
@@ -325,7 +340,11 @@ describe('video segments', () => {
 				sourceHeight: 2160
 			})
 		);
-		const reelProject = makeProject({ fps: 30, duration: 12, items: reelItems });
+		const reelProject = makeProject({
+			fps: 30,
+			duration: 12,
+			items: reelItems
+		});
 		const reelSegs = planVideoSegments([{ firstFrame: 0, frameCount: 360 }], 30, 6, {
 			project: reelProject,
 			media: reelMedia,
@@ -380,7 +399,10 @@ describe('video segments', () => {
 		expect(hwMixed.total).toBe(8);
 
 		// 4K copying also respects memory limits.
-		const uhdMixed = segmentWorkerLimits(16, 8, true, { width: 3840, height: 2160 });
+		const uhdMixed = segmentWorkerLimits(16, 8, true, {
+			width: 3840,
+			height: 2160
+		});
 		expect(uhdMixed.encoding).toBe(2);
 		expect(uhdMixed.total).toBeLessThanOrEqual(3);
 	});
@@ -435,10 +457,20 @@ describe('video segments', () => {
 		const media = [makeMedia('m0', { fps, keyframeTimestamps: keyframes })];
 		const items = [
 			makeVideoItem('a', { from: 0, durationInFrames: 240, sourceStart: 0 }),
-			makeVideoItem('b', { from: 240, durationInFrames: 240, sourceStart: 300 })
+			makeVideoItem('b', {
+				from: 240,
+				durationInFrames: 240,
+				sourceStart: 300
+			})
 		];
 		const transitions: TimelineTransition[] = [
-			{ id: 't1', type: 'crossfade', fromItemId: 'a', toItemId: 'b', durationInFrames: 18 }
+			{
+				id: 't1',
+				type: 'crossfade',
+				fromItemId: 'a',
+				toItemId: 'b',
+				durationInFrames: 18
+			}
 		];
 		const project = makeProject({ fps, duration: 16, items, transitions });
 
@@ -468,7 +500,13 @@ describe('video segments', () => {
 		const singleClipProject = makeProject({
 			fps,
 			duration: 10,
-			items: [makeVideoItem('only', { from: 0, durationInFrames: 300, sourceStart: 0 })]
+			items: [
+				makeVideoItem('only', {
+					from: 0,
+					durationInFrames: 300,
+					sourceStart: 0
+				})
+			]
 		});
 		const midCopy = planVideoSegments(
 			[
@@ -496,8 +534,18 @@ describe('video segments', () => {
 		const screenKfs = Array.from({ length: 12 }, (_, i) => i * 4); // 4s GOP, 2560x1440
 		const camKfs = Array.from({ length: 60 }, (_, i) => i * 1.02); // ~1s GOP, 1920x1080
 		const media = [
-			makeMedia('screen', { width: 2560, height: 1440, fps, keyframeTimestamps: screenKfs }),
-			makeMedia('cam', { width: 1920, height: 1080, fps, keyframeTimestamps: camKfs })
+			makeMedia('screen', {
+				width: 2560,
+				height: 1440,
+				fps,
+				keyframeTimestamps: screenKfs
+			}),
+			makeMedia('cam', {
+				width: 1920,
+				height: 1080,
+				fps,
+				keyframeTimestamps: camKfs
+			})
 		];
 		const items = [
 			makeVideoItem('screen', {
@@ -550,9 +598,19 @@ describe('video segments', () => {
 	it('falls back cleanly when keyframe metadata is missing or sparse and cuts long tails smaller', () => {
 		const fps = 30;
 		// Sparse keyframes (30s apart) on a 180s timeline.
-		const media = [makeMedia('sparse', { fps, duration: 200, keyframeTimestamps: [0, 30, 60] })];
+		const media = [
+			makeMedia('sparse', {
+				fps,
+				duration: 200,
+				keyframeTimestamps: [0, 30, 60]
+			})
+		];
 		const items = [
-			makeVideoItem('long', { mediaId: 'sparse', from: 0, durationInFrames: 180 * fps })
+			makeVideoItem('long', {
+				mediaId: 'sparse',
+				from: 0,
+				durationInFrames: 180 * fps
+			})
 		];
 		const project = makeProject({ fps, duration: 180, items });
 		const segments = planVideoSegments([{ firstFrame: 0, frameCount: 180 * fps }], fps, 8, {
@@ -778,7 +836,11 @@ describe('video segments', () => {
 			splice: firstFrame === 180 ? copy : undefined
 		}));
 		const controller = new AbortController();
-		const { workers, done } = start(10, 3, { pieces, encoding: 2, signal: controller.signal });
+		const { workers, done } = start(10, 3, {
+			pieces,
+			encoding: 2,
+			signal: controller.signal
+		});
 		for (const worker of workers) worker.emit({ type: 'segment-ready' });
 		expect(workers.map(({ asked }) => asked.map(({ splice }) => splice !== undefined))).toEqual([
 			[false],
@@ -944,7 +1006,12 @@ describe('video segments', () => {
 
 		const keyframes = [0, 4, 8, 12, 16, 20, 24, 28, 32, 36];
 		const media = [
-			makeMedia('screen', { width: 2560, height: 1440, fps: 30, keyframeTimestamps: keyframes })
+			makeMedia('screen', {
+				width: 2560,
+				height: 1440,
+				fps: 30,
+				keyframeTimestamps: keyframes
+			})
 		];
 		const item: TimelineItem = {
 			id: 'scr',
@@ -966,13 +1033,24 @@ describe('video segments', () => {
 			updatedAt: 0,
 			duration: 38,
 			metadata: { width: 1920, height: 1080, fps: 30 },
-			timeline: { tracks: [makeTrack('v0', 0)], items: [item], transitions: [] }
+			timeline: {
+				tracks: [makeTrack('v0', 0)],
+				items: [item],
+				transitions: []
+			}
 		};
 		const probeSegs = planVideoSegments(
 			[{ firstFrame: 0, frameCount: 1140, damage: 'probe' }],
 			30,
 			6,
-			{ project, media, startFrame: 0, width: 1920, height: 1080, bitrate: 10_000_000 }
+			{
+				project,
+				media,
+				startFrame: 0,
+				width: 1920,
+				height: 1080,
+				bitrate: 10_000_000
+			}
 		);
 		expect(probeSegs.length).toBeGreaterThan(1);
 		expect(probeSegs.every((s) => s.damage === 'probe')).toBe(true);
@@ -988,7 +1066,14 @@ describe('video segments', () => {
 			[{ firstFrame: 0, frameCount: 1140, damage: 'partial' }],
 			30,
 			6,
-			{ project, media, startFrame: 0, width: 1920, height: 1080, bitrate: 10_000_000 }
+			{
+				project,
+				media,
+				startFrame: 0,
+				width: 1920,
+				height: 1080,
+				bitrate: 10_000_000
+			}
 		);
 		expect(partialSegs.every((s) => s.damage === 'partial' && s.warmUpFrames === 0)).toBe(true);
 	});
@@ -1050,7 +1135,10 @@ describe('video segments', () => {
 	});
 
 	it('isolates copy-only workers from hardware encoded segments and aggregates timing', async () => {
-		const workerAssignments: Array<{ index: number; segments: VideoSegment[] }> = [];
+		const workerAssignments: Array<{
+			index: number;
+			segments: VideoSegment[];
+		}> = [];
 		const open: OpenSegmentWorker = (_job, onEvent, workerIndex = 0) => {
 			const segments: VideoSegment[] = [];
 			const record = { index: workerIndex, segments };
@@ -1156,11 +1244,29 @@ describe('video segments', () => {
 		const raw: VideoSegment[] = [
 			{ index: 0, firstFrame: 0, frameCount: 120, warmUpFrames: 0 },
 			{ index: 1, firstFrame: 120, frameCount: 120, warmUpFrames: 3 },
-			{ index: 2, firstFrame: 240, frameCount: 300, damage: 'static', warmUpFrames: 0 },
+			{
+				index: 2,
+				firstFrame: 240,
+				frameCount: 300,
+				damage: 'static',
+				warmUpFrames: 0
+			},
 			{ index: 3, firstFrame: 540, frameCount: 120, warmUpFrames: 3 },
 			{ index: 4, firstFrame: 660, frameCount: 120, warmUpFrames: 3 },
-			{ index: 5, firstFrame: 780, frameCount: 120, damage: 'partial', warmUpFrames: 0 },
-			{ index: 6, firstFrame: 900, frameCount: 120, damage: 'repeat', warmUpFrames: 3 }
+			{
+				index: 5,
+				firstFrame: 780,
+				frameCount: 120,
+				damage: 'partial',
+				warmUpFrames: 0
+			},
+			{
+				index: 6,
+				firstFrame: 900,
+				frameCount: 120,
+				damage: 'repeat',
+				warmUpFrames: 3
+			}
 		];
 		const costs = raw.map((s) => s.frameCount + (s.warmUpFrames ?? 0));
 		const { segments } = coalesceHardwareSegments(raw, costs, {
@@ -1177,5 +1283,101 @@ describe('video segments', () => {
 			[900, 120, 'repeat']
 		]);
 		expect(segments.map((s) => s.index)).toEqual([0, 1, 2, 3, 4]);
+	});
+
+	it('re-dispatches failed copy-only splice segments to an encoding worker and terminates idle copy workers early', async () => {
+		interface WorkerRecord {
+			index: number;
+			asked: VideoSegment[];
+			terminated: boolean;
+			emit: (event: SegmentWorkerEvent) => void;
+		}
+		const workers: WorkerRecord[] = [];
+		const open: OpenSegmentWorker = (_job, emit, workerIndex = 0) => {
+			const record: WorkerRecord = {
+				index: workerIndex,
+				asked: [],
+				terminated: false,
+				emit
+			};
+			workers.push(record);
+			return {
+				encode: (seg) => record.asked.push(seg),
+				terminate: () => {
+					record.terminated = true;
+				}
+			};
+		};
+		const pieces: ExportPiece[] = [
+			{ firstFrame: 0, frameCount: 120 },
+			{
+				firstFrame: 120,
+				frameCount: 120,
+				splice: {
+					itemId: 's1',
+					mediaId: 'm1',
+					input: 1,
+					groups: [{ start: 0, advances: Array(120).fill(true) }]
+				}
+			},
+			{ firstFrame: 240, frameCount: 120 }
+		];
+		const job: VideoSegmentJob = {
+			project: makeProject({ fps: 30, duration: 12, items: [] }),
+			settings: {
+				format: 'mp4',
+				codec: 'avc',
+				bitrate: 10_000_000,
+				width: 1920,
+				height: 1080,
+				startFrame: 0,
+				burnSubtitles: false
+			},
+			totalFrames: 360,
+			pieces,
+			workerSettings: (index) => ({
+				format: 'mp4',
+				codec: 'avc',
+				bitrate: 10_000_000,
+				width: 1920,
+				height: 1080,
+				startFrame: 0,
+				burnSubtitles: false,
+				copyOnly: index >= 1
+			}),
+			onProgress: vi.fn()
+		};
+		const written: number[] = [];
+		const done = (async () => {
+			for await (const seg of encodeSegmentsInWorkers(
+				job,
+				{ total: 2, encoding: 1, hwEncoding: 1 },
+				open
+			)) {
+				written.push(seg.index);
+			}
+		})();
+
+		for (const w of workers) w.emit({ type: 'segment-ready' });
+		expect(workers[0]!.asked.map((s) => s.index)).toEqual([0]);
+		expect(workers[1]!.asked.map((s) => s.index)).toEqual([1]);
+
+		// Copy-only worker 1 cannot splice segment 1: it hands it back without `.splice`,
+		// and terminates immediately since no spliced segments remain.
+		workers[1]!.emit({ type: 'segment-splice-fallback', segmentIndex: 1 });
+		await settle();
+		expect(workers[1]!.terminated).toBe(true);
+
+		// Encoding worker 0 finishes segment 0, then receives segment 1 without `.splice`, then segment 2.
+		workers[0]!.emit({ type: 'segment-encoded', segment: encoded(0) });
+		await settle();
+		const fallbackSeg = workers[0]!.asked.at(-1)!;
+		expect(fallbackSeg.index).toBe(1);
+		expect(fallbackSeg.splice).toBeUndefined();
+		workers[0]!.emit({ type: 'segment-encoded', segment: encoded(1) });
+		await settle();
+		workers[0]!.emit({ type: 'segment-encoded', segment: encoded(2) });
+		await done;
+		expect(written).toEqual([0, 1, 2]);
 	});
 });

@@ -278,6 +278,9 @@ func TestStoredBytesBillableFilteringAndIndexOnlyScan(t *testing.T) {
 		if _, err := tx.ExecContext(txCtx, `SET LOCAL enable_seqscan = off`); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(txCtx, `SET LOCAL enable_bitmapscan = off`); err != nil {
+			return err
+		}
 		return tx.NewRaw(`EXPLAIN SELECT COALESCE(SUM(size), 0) FROM media_attachments WHERE workspace_id = 'workspace' AND COALESCE(asset_kind, '') NOT IN ('design_preview', 'template_preview') AND id != 'lib-1'`).Scan(txCtx, &plan)
 	})
 	require.NoError(t, err)

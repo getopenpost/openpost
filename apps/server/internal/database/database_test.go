@@ -2,6 +2,8 @@ package database_test
 
 import (
 	"encoding/json"
+	"os"
+	"os/exec"
 	"sync"
 	"testing"
 	"time"
@@ -95,11 +97,21 @@ func TestConnectionsUseUTCWithoutAStatementTimeout(t *testing.T) {
 }
 
 // Times read from the database come back in UTC whatever the process zone,
-// so callers need not normalize them.
+// so callers need not normalize them. Run the non-UTC check in a subprocess so
+// time.Local is set once before any pgxpool goroutine starts and never mutated
+// again, avoiding a data race under `go test -race`.
 func TestScannedTimesAreUTCWhateverTheProcessZone(t *testing.T) {
-	local := time.Local
+	if os.Getenv("OPENPOST_TEST_UTC_SCAN_SUBPROCESS") != "1" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestScannedTimesAreUTCWhateverTheProcessZone$")
+		cmd.Env = append(os.Environ(), "OPENPOST_TEST_UTC_SCAN_SUBPROCESS=1")
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", string(output))
+		return
+	}
+
 	time.Local = time.FixedZone("UTC+9", 9*60*60)
-	t.Cleanup(func() { time.Local = local })
+	_, offset := time.Now().Zone()
+	require.Equal(t, 9*60*60, offset, "subprocess must run with a non-UTC process zone")
 
 	db := testdb.Open(t, testdb.AdminURL(t))
 	var scanned time.Time

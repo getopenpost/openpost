@@ -8,6 +8,8 @@ on:
     paths-ignore: ["CHANGELOG.md", "docs/changes/**"]
   pull_request:
     branches: [main]
+    # Marking a draft PR ready for review must re-run CI with the full matrix.
+    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
     - cron: "23 3 * * *"
   workflow_dispatch:
@@ -24,11 +26,12 @@ concurrency:
 env:
   GITLEAKS_VERSION: "8.30.1"
   GITLEAKS_LINUX_X64_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+  GITLEAKS_LINUX_ARM64_SHA256: "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080"
 
 jobs:
   plan:
     name: Plan affected surfaces
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       mode: ${{ steps.plan.outputs.mode }}
@@ -49,9 +52,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          # Plan only reads the release-surface manifest, planning scripts, and
+          # workspace package manifests; git ls-files reads the full index.
           sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
+            /.github/actions/setup/
+            /package.json
+            /config/release-surfaces.json
+            /scripts/ci-plan.mjs
+            /scripts/release-surfaces.mjs
+            /scripts/published-release-tag.mjs
+            /packages/*/package.json
+            /apps/*/package.json
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
@@ -96,13 +107,15 @@ jobs:
   web-quality:
     name: Format, policy and security
     needs: plan
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Fallow and the secret scan compare changed files against a base.
+          # Secret scan and changelog checks inspect commit history without
+          # downloading historical blobs for unchanged files.
           fetch-depth: 0
+          filter: blob:none
       - uses: ./.github/actions/setup
         with:
           go: "true"
@@ -110,20 +123,40 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/docs-inputs
-          key: docs-inputs-v2-${{ runner.os }}-${{ hashFiles('apps/server/**/*.go', 'apps/cli/**/*.go', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs') }}
-          restore-keys: docs-inputs-v2-${{ runner.os }}-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          key: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/**/*.go', 'apps/server/go.mod', 'apps/server/go.sum', 'apps/server/internal/api/handlers/**', 'apps/server/internal/database/schema/*.sql', 'apps/server/internal/memes/**', '!apps/server/**/*_test.go', 'apps/server/internal/services/themes/*.json', 'apps/server/internal/workflowcode/qjs.wasm', 'apps/cli/**/*.go', '!apps/cli/**/*_test.go', 'apps/cli/go.mod', 'apps/cli/go.sum', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs', '.oxfmtrc.json', 'apps/web/.oxfmtrc.json') }}
+          restore-keys: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/aot
+          key: aot-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'bun.lock', 'scripts/aot-tool.mjs') }}
+      - if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/aot
           key: aot-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'bun.lock', 'scripts/aot-tool.mjs') }}
       - name: Install the pinned secret scanner
         shell: bash
         run: |
+          case "$(uname -m)" in
+            x86_64)
+              gitleaks_arch="x64"
+              gitleaks_sha256="$GITLEAKS_LINUX_X64_SHA256"
+              ;;
+            aarch64|arm64)
+              gitleaks_arch="arm64"
+              gitleaks_sha256="$GITLEAKS_LINUX_ARM64_SHA256"
+              ;;
+            *)
+              echo "Unsupported architecture for pinned gitleaks: $(uname -m)" >&2
+              exit 1
+              ;;
+          esac
           archive="$RUNNER_TEMP/gitleaks.tar.gz"
           curl --fail --location --silent --show-error --retry 5 --retry-all-errors \
-            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_${gitleaks_arch}.tar.gz" \
             --output "$archive"
-          printf '%s  %s\n' "$GITLEAKS_LINUX_X64_SHA256" "$archive" | sha256sum --check --status
+          printf '%s  %s\n' "$gitleaks_sha256" "$archive" | sha256sum --check --status
           tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - run: bun run format:check
@@ -149,7 +182,7 @@ jobs:
     name: Lint, types and dead code
     needs: plan
     if: needs.plan.outputs.frontend == 'true' || needs.plan.outputs.marketing == 'true' || needs.plan.outputs.ui_site == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -208,7 +241,7 @@ jobs:
   repository-tests:
     name: Repository script tests
     needs: plan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -234,18 +267,23 @@ jobs:
     name: Go lint and CLI
     needs: plan
     if: needs.plan.outputs.backend == 'true' || needs.plan.outputs.cli == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
+            /.github/actions/setup/
+            /package.json
+            /scripts/
+            /apps/server/
+            /apps/cli/
+            /apps/web/openapi.json
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           go: "true"
+          go-cache-save: "true"
           install: "false"
       - id: golangci
         uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
@@ -253,6 +291,7 @@ jobs:
         with:
           version: v2.15.0
           install-only: true
+          skip-save-cache: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
       # GitHub release downloads fail intermittently; the module proxy does not.
       - if: steps.golangci.outcome == 'failure'
         run: |
@@ -269,7 +308,7 @@ jobs:
     name: Backend tests${{ matrix.shard != 'all' && format(' ({0})', matrix.shard) || '' }}
     needs: plan
     if: needs.plan.outputs.backend == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
     # Every job that starts the server or runs Go tests needs PostgreSQL; the
     # role is a superuser so tests can clone databases.
@@ -299,16 +338,12 @@ jobs:
         shard: ${{ fromJSON(github.event_name == 'schedule' && '["1/4","2/4","3/4","4/4"]' || '["1/2","2/2"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           go: "true"
           install: "false"
           media: "true"
+          media-cache-save: ${{ startsWith(matrix.shard, '1/') && 'true' || 'false' }}
       - env:
           OPENPOST_GO_TEST_SHARD: ${{ matrix.shard != 'all' && matrix.shard || '' }}
           OPENPOST_GO_TEST_RACE: ${{ github.event_name == 'schedule' && '1' || '' }}
@@ -324,7 +359,7 @@ jobs:
     name: Hosted PostgreSQL and object storage
     needs: plan
     if: needs.plan.outputs.backend == 'true' || needs.plan.outputs.image == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     services:
       postgres:
@@ -354,8 +389,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
+            /.github/actions/setup/
+            /package.json
+            /apps/server/
+            /apps/cli/go.sum
+            /scripts/test-hosted-data-plane.sh
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
@@ -404,9 +442,14 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node: "true"
-          bun-cache-save: "false"
+          bun-cache-save: ${{ matrix.shard == 'unit' && 'true' || 'false' }}
+          turbo-cache-save: ${{ matrix.shard == 'unit' && 'true' || 'false' }}
           chromium: ${{ matrix.shard == 'unit' && 'shell' || 'full' }}
+          chromium-cache-save: ${{ (matrix.shard == 'unit' || startsWith(matrix.shard, '1/')) && 'true' || 'false' }}
       - working-directory: apps/web
+        env:
+          # Only postinstall populates the shared X64 UI cache saved by the unit shard.
+          TURBO_CACHE: "local:r"
         run: |
           bun run sync
           if [[ "${{ matrix.shard }}" == unit ]]; then
@@ -415,10 +458,10 @@ jobs:
           else
             bun run test:browser ${{ matrix.shard }}
           fi
-      # The component shards exercise development Svelte. Reuse one full
-      # Chromium installation for the production-only preview regressions.
+      # The component shards exercise development Svelte. Reuse the lightest
+      # full Chromium shard (3/4) for the production-only preview regressions.
       - name: Test production preview playback and timeline edits
-        if: startsWith(matrix.shard, '1/')
+        if: startsWith(matrix.shard, '3/')
         working-directory: apps/web
         run: bun run test:production
       - if: failure() && matrix.shard != 'unit'
@@ -433,14 +476,16 @@ jobs:
     name: Canonical frontend build
     needs: plan
     if: needs.plan.outputs.application == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
         with:
           node: "true"
-          bun-cache-save: "false"
+          # Save the ARM64 root Bun cache here rather than web-quality so knip's
+          # standalone apps/mobile install never bloats the shared root cache.
+          bun-cache-save: "true"
           turbo-cache-save: "true"
       - name: Build the canonical application artifact and source maps
         env:
@@ -454,7 +499,8 @@ jobs:
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_RUN_ID: ${{ github.run_id }}
         run: bun run build -- frontend
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: frontend-public-${{ github.sha }}-${{ github.run_attempt }}
           path: apps/server/cmd/openpost/public
@@ -467,7 +513,7 @@ jobs:
   e2e-server:
     name: Application browser server
     needs: plan
-    if: needs.plan.outputs.application == 'true'
+    if: needs.plan.outputs.application == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -497,12 +543,13 @@ jobs:
           retention-days: 3
 
   # Release tags only read caches saved on main, never from previous tags.
-  # Warm the cross-compile Go build caches off the critical path on main pushes
-  # so release.yml restores exact hits for darwin-arm64, windows-amd64, and CLI.
+  # Defer warming behind e2e-server on main pushes so Wave 1 peak demand drops
+  # from 21 to 18 (within the 20-runner free concurrency cap) without starving
+  # critical-path roots, while still finishing well before Wave 2.
   warm-release-caches:
     name: Warm release Go caches (${{ matrix.scope }})
-    needs: plan
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.plan.outputs.application == 'true' || needs.plan.outputs.backend == 'true' || needs.plan.outputs.cli == 'true')
+    needs: [plan, e2e-server]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.plan.outputs.application == 'true' || needs.plan.outputs.backend == 'true' || needs.plan.outputs.cli == 'true') && (needs.e2e-server.result == 'success' || needs.e2e-server.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -568,8 +615,8 @@ jobs:
   public-site:
     name: Public artifact contract
     needs: plan
-    if: needs.plan.outputs.marketing == 'true' || needs.plan.outputs.documentation == 'true' || needs.plan.outputs.application == 'true' || needs.plan.outputs.mode != 'filtered'
-    runs-on: ubuntu-24.04
+    if: needs.plan.outputs.marketing == 'true' || needs.plan.outputs.documentation == 'true' || needs.plan.outputs.mode != 'filtered' || (needs.plan.outputs.application == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true))
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 35
     env:
       VITE_OPENPOST_ENVIRONMENT: ${{ github.event_name == 'push' && 'production' || 'ci' }}
@@ -592,11 +639,18 @@ jobs:
           go: "true"
           node: "true"
           bun-cache-save: "false"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/docs-inputs
-          key: docs-inputs-v2-${{ runner.os }}-${{ hashFiles('apps/server/**/*.go', 'apps/cli/**/*.go', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs') }}
-          restore-keys: docs-inputs-v2-${{ runner.os }}-
+          key: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/**/*.go', 'apps/server/go.mod', 'apps/server/go.sum', 'apps/server/internal/api/handlers/**', 'apps/server/internal/database/schema/*.sql', 'apps/server/internal/memes/**', '!apps/server/**/*_test.go', 'apps/server/internal/services/themes/*.json', 'apps/server/internal/workflowcode/qjs.wasm', 'apps/cli/**/*.go', '!apps/cli/**/*_test.go', 'apps/cli/go.mod', 'apps/cli/go.sum', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs', '.oxfmtrc.json', 'apps/web/.oxfmtrc.json') }}
+          restore-keys: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-
+      - if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/docs-inputs
+          key: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/**/*.go', 'apps/server/go.mod', 'apps/server/go.sum', 'apps/server/internal/api/handlers/**', 'apps/server/internal/database/schema/*.sql', 'apps/server/internal/memes/**', '!apps/server/**/*_test.go', 'apps/server/internal/services/themes/*.json', 'apps/server/internal/workflowcode/qjs.wasm', 'apps/cli/**/*.go', '!apps/cli/**/*_test.go', 'apps/cli/go.mod', 'apps/cli/go.sum', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs', '.oxfmtrc.json', 'apps/web/.oxfmtrc.json') }}
+          restore-keys: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-
       # One Turbo graph builds marketing and documentation in parallel, then
       # composes the public site. Pushes use the production analytics
       # configuration; pull requests use the local fixture so the browser
@@ -607,7 +661,8 @@ jobs:
           VITE_POSTHOG_API_HOST: ${{ env.OPENPOST_MARKETING_POSTHOG_API_HOST }}
           VITE_POSTHOG_UI_HOST: ${{ env.OPENPOST_MARKETING_POSTHOG_UI_HOST }}
         run: bun run build -- public-site
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: marketing-static-${{ github.sha }}-${{ github.run_attempt }}
           path: apps/marketing/dist
@@ -615,20 +670,11 @@ jobs:
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 14
-      - if: needs.plan.outputs.public_proof == 'true'
+      - if: (needs.plan.outputs.public_proof == 'true' || needs.plan.outputs.documentation == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs-static-${{ github.sha }}-${{ github.run_attempt }}
           path: apps/docs/out
-          compression-level: 1
-          if-no-files-found: error
-          include-hidden-files: true
-          retention-days: 3
-      - if: needs.plan.outputs.documentation == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: public-site-${{ github.sha }}-${{ github.run_attempt }}
-          path: dist/public-site
           compression-level: 1
           if-no-files-found: error
           include-hidden-files: true
@@ -667,8 +713,8 @@ jobs:
   public-site-proof:
     name: Public artifact rebuild proof
     needs: [plan, public-site]
-    if: needs.plan.outputs.public_proof == 'true'
-    runs-on: ubuntu-24.04
+    if: needs.plan.outputs.public_proof == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     permissions:
       actions: read
@@ -697,8 +743,8 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/docs-inputs
-          key: docs-inputs-v2-${{ runner.os }}-${{ hashFiles('apps/server/**/*.go', 'apps/cli/**/*.go', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs') }}
-          restore-keys: docs-inputs-v2-${{ runner.os }}-
+          key: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/**/*.go', 'apps/server/go.mod', 'apps/server/go.sum', 'apps/server/internal/api/handlers/**', 'apps/server/internal/database/schema/*.sql', 'apps/server/internal/memes/**', '!apps/server/**/*_test.go', 'apps/server/internal/services/themes/*.json', 'apps/server/internal/workflowcode/qjs.wasm', 'apps/cli/**/*.go', '!apps/cli/**/*_test.go', 'apps/cli/go.mod', 'apps/cli/go.sum', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs', '.oxfmtrc.json', 'apps/web/.oxfmtrc.json') }}
+          restore-keys: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-
       - id: artifacts
         env:
           GH_TOKEN: ${{ github.token }}
@@ -730,7 +776,7 @@ jobs:
   browser-app:
     name: Application browser suite (${{ matrix.suite }})
     needs: [plan, frontend-build, e2e-server]
-    if: ${{ !cancelled() && needs.plan.outputs.application == 'true' && needs.frontend-build.result == 'success' && needs.e2e-server.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.outputs.application == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.frontend-build.result == 'success' && needs.e2e-server.result == 'success' }}
     permissions:
       actions: read
       contents: read
@@ -763,17 +809,13 @@ jobs:
         suite: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           bun-cache-save: "false"
           build-ui: "false"
           chromium: full
           media: "true"
+          media-cache-save: ${{ startsWith(matrix.suite, '1/') && 'true' || 'false' }}
       - id: artifact
         env:
           GH_TOKEN: ${{ github.token }}
@@ -812,7 +854,7 @@ jobs:
   browser-handoff:
     name: Application tool handoff suite
     needs: [plan, frontend-build, e2e-server, public-site]
-    if: ${{ !cancelled() && needs.plan.outputs.application == 'true' && needs.frontend-build.result == 'success' && needs.e2e-server.result == 'success' && needs.public-site.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.outputs.application == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.frontend-build.result == 'success' && needs.e2e-server.result == 'success' && needs.public-site.result == 'success' }}
     permissions:
       actions: read
       contents: read
@@ -840,11 +882,6 @@ jobs:
           --health-retries 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           bun-cache-save: "false"
@@ -893,16 +930,11 @@ jobs:
   browser-marketing:
     name: Marketing browser suite
     needs: [plan, public-site]
-    if: needs.plan.outputs.marketing == 'true'
+    if: needs.plan.outputs.marketing == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           bun-cache-save: "false"
@@ -942,29 +974,37 @@ jobs:
   browser-docs:
     name: Documentation browser suite
     needs: [plan, public-site]
-    if: needs.plan.outputs.documentation == 'true'
+    if: needs.plan.outputs.documentation == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           bun-cache-save: "false"
           build-ui: "false"
           chromium: shell
-      - id: artifact
+      - id: artifacts
         env:
           GH_TOKEN: ${{ github.token }}
-        run: echo "name=$(bun scripts/ci-artifacts.mjs resolve --repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" --prefix "public-site-${GITHUB_SHA}-")" >> "$GITHUB_OUTPUT"
+        run: |
+          {
+            echo "marketing=$(bun scripts/ci-artifacts.mjs resolve --repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" --prefix "marketing-static-${GITHUB_SHA}-")"
+            echo "docs=$(bun scripts/ci-artifacts.mjs resolve --repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" --prefix "docs-static-${GITHUB_SHA}-")"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ steps.artifact.outputs.name }}
-          path: dist/public-site
+          name: ${{ steps.artifacts.outputs.marketing }}
+          path: apps/marketing/dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ steps.artifacts.outputs.docs }}
+          path: apps/docs/out
+      - name: Compose public site from canonical artifacts
+        run: bun scripts/compose-public-site.mjs
       - name: Test the composed documentation
         env:
           OPENPOST_E2E_PREBUILT: "1"
@@ -983,7 +1023,7 @@ jobs:
     name: npm and n8n packages
     needs: plan
     if: needs.plan.outputs.npm == 'true' || needs.plan.outputs.n8n == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1030,23 +1070,25 @@ jobs:
     name: Native mobile source checks
     needs: plan
     if: needs.plan.outputs.android == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           install: "false"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
-          key: mobile-${{ runner.os }}-${{ hashFiles('apps/mobile/bun.lock') }}
-          restore-keys: mobile-${{ runner.os }}-
+          key: mobile-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock') }}
+          restore-keys: mobile-${{ runner.os }}-${{ runner.arch }}-
+      - if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: mobile-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock') }}
+          restore-keys: mobile-${{ runner.os }}-${{ runner.arch }}-
       - name: Install and check the standalone mobile app
         working-directory: apps/mobile
         run: |
@@ -1061,7 +1103,7 @@ jobs:
     name: Native mobile Android candidate
     needs: plan
     if: needs.plan.outputs.android == 'true' && needs.plan.outputs.mode != 'filtered'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
       CCACHE_BASEDIR: ${{ github.workspace }}
@@ -1096,19 +1138,26 @@ jobs:
             cmake;3.22.1
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
           cache-cleanup: on-success
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
-          key: mobile-${{ runner.os }}-${{ hashFiles('apps/mobile/bun.lock') }}
-          restore-keys: mobile-${{ runner.os }}-
+          key: mobile-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock') }}
+          restore-keys: mobile-${{ runner.os }}-${{ runner.arch }}-
       - run: timeout 180 bash scripts/ci-setup-tools.sh ccache
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/openpost-ccache
-          key: android-ccache-ndk27-v2-${{ runner.os }}-${{ hashFiles('apps/mobile/bun.lock', 'apps/mobile/app.json') }}
-          restore-keys: android-ccache-ndk27-v2-${{ runner.os }}-
+          key: android-ccache-ndk27-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock', 'apps/mobile/app.json') }}
+          restore-keys: android-ccache-ndk27-v2-${{ runner.os }}-${{ runner.arch }}-
+      - if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/openpost-ccache
+          key: android-ccache-ndk27-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock', 'apps/mobile/app.json') }}
+          restore-keys: android-ccache-ndk27-v2-${{ runner.os }}-${{ runner.arch }}-
       - run: echo "CCACHE_DIR=${RUNNER_TEMP}/openpost-ccache" >> "$GITHUB_ENV"
       - name: Install the standalone mobile app and check its release identity
         working-directory: apps/mobile
@@ -1158,14 +1207,14 @@ jobs:
   image:
     name: Production image (linux/${{ matrix.arch }})
     needs: [plan, frontend-build]
-    if: needs.plan.outputs.image == 'true'
+    if: needs.plan.outputs.image == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: amd64, runner: ubuntu-24.04 }
           - { arch: arm64, runner: ubuntu-24.04-arm }
     permissions:
       actions: read
@@ -1213,20 +1262,21 @@ jobs:
             fi
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Build the candidate once with BuildKit GHA cache
+          echo "repository=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - name: Build the candidate once with BuildKit registry cache
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: deploy/docker/Dockerfile
           platforms: linux/${{ matrix.arch }}
           load: true
-          tags: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}-${{ matrix.arch }}
+          tags: ghcr.io/${{ steps.version.outputs.repository }}:sha-${{ github.sha }}-${{ matrix.arch }}
           build-contexts: frontend_artifact=apps/server/cmd/openpost/public
           build-args: |
             VERSION=${{ steps.version.outputs.version }}
             COMMIT=${{ github.sha }}
-          cache-from: type=gha,scope=openpost-production-${{ matrix.arch }}
-          cache-to: ${{ github.event_name != 'pull_request' && format('type=gha,mode=max,scope=openpost-production-{0}', matrix.arch) || '' }}
+          cache-from: type=registry,ref=ghcr.io/${{ steps.version.outputs.repository }}:buildcache-${{ matrix.arch }}
+          cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && format('type=registry,ref=ghcr.io/{0}:buildcache-{1},mode=max,image-manifest=true,oci-mediatypes=true', steps.version.outputs.repository, matrix.arch) || '' }}
       - name: Smoke the candidate once
         shell: bash
         run: |
@@ -1237,7 +1287,7 @@ jobs:
       - name: Record the full final-image vulnerability report
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}-${{ matrix.arch }}
+          image-ref: ghcr.io/${{ steps.version.outputs.repository }}:sha-${{ github.sha }}-${{ matrix.arch }}
           scan-type: image
           scanners: vuln
           format: json
@@ -1249,7 +1299,7 @@ jobs:
       - name: Generate the final-image SPDX SBOM
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}-${{ matrix.arch }}
+          image-ref: ghcr.io/${{ steps.version.outputs.repository }}:sha-${{ github.sha }}-${{ matrix.arch }}
           scan-type: image
           # SBOM formats disable security scanning unless scanners are named.
           format: spdx-json
@@ -1307,7 +1357,7 @@ jobs:
     name: Production image index
     needs: [plan, image]
     if: needs.plan.outputs.image == 'true' && github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       actions: read
@@ -1385,7 +1435,9 @@ jobs:
 
   release-candidate:
     name: Release Candidate
-    if: always()
+    # Draft PRs skip heavy post-build suites, so never stamp a passing
+    # Release Candidate status onto a draft head SHA.
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
     needs:
       [
         plan,
@@ -1411,7 +1463,7 @@ jobs:
         image,
         image-index,
       ]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require every planned check

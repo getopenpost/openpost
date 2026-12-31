@@ -188,10 +188,6 @@ export function validateReleaseSurfaceManifest(manifest, trackedFiles, root = re
   return problems;
 }
 
-export function trackedReleasePaths(root = repositoryRoot) {
-  return readGitPaths(["ls-files", "--cached"], root).sort();
-}
-
 export function maintainedReleasePaths(root = repositoryRoot) {
   const deleted = new Set(readGitPaths(["ls-files", "--deleted"], root));
   return [

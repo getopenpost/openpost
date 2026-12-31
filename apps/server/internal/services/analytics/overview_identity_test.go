@@ -90,11 +90,11 @@ func TestOverviewConsolidatesOnlyVerifiedReconnections(t *testing.T) {
 	for _, id := range []string{"same-name", "other-instance"} {
 		seedExternalPost(t, db, externalPost{id, id, "threads", old.published, 20, 1}, now)
 	}
-	report, err := s.Overview(ctx, "workspace-1", 7)
+	report, err := s.OverviewWithOptions(ctx, "workspace-1", 7, OverviewOptions{})
 	require.NoError(t, err)
 	require.Len(t, report.Performance, 3)
 	add("ambiguous", "12345", "another", "", true)
-	report, err = s.Overview(ctx, "workspace-1", 7)
+	report, err = s.OverviewWithOptions(ctx, "workspace-1", 7, OverviewOptions{})
 	require.NoError(t, err)
 	require.Len(t, report.Performance, 5)
 	require.Len(t, report.Content, 5)

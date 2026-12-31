@@ -36,10 +36,6 @@ func main() {
 	os.Exit(code)
 }
 
-func run(root *cobra.Command) int {
-	return runContext(context.Background(), root)
-}
-
 func runContext(ctx context.Context, root *cobra.Command) int {
 	cmd, err := root.ExecuteContextC(ctx)
 	if err == nil {

@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
@@ -52,8 +51,12 @@ func TestInboxChangesReturnsClientClosedWhenClientCancelsLongPoll(t *testing.T) 
 
 	// Long-poll with a client-canceled context must not fail with 500.
 	pollCtx, cancel := context.WithCancel(ctx)
+	headRead := testdb.AfterQuery(db, "inbox_heads")
 	go func() {
-		time.Sleep(50 * time.Millisecond)
+		select {
+		case <-headRead:
+		case <-ctx.Done():
+		}
 		cancel()
 	}()
 	pollReq := httptest.NewRequestWithContext(pollCtx, http.MethodGet, "/api/v1/inbox/changes?workspace_id=ws-1&cursor="+page.Cursor+"&wait_seconds=25", nil)

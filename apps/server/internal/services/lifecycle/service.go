@@ -149,21 +149,6 @@ func normalizeEventInput(input EventInput) (EventInput, bool) {
 	return input, true
 }
 
-func (s *Service) ListForPublication(ctx context.Context, workspaceID, publicationID string, limit int) ([]models.PublicationLifecycleEvent, error) {
-	if limit <= 0 || limit > 200 {
-		limit = 100
-	}
-	var events []models.PublicationLifecycleEvent
-	err := s.db.NewSelect().
-		Model(&events).
-		Where("workspace_id = ?", workspaceID).
-		Where("publication_id = ?", publicationID).
-		Order("created_at DESC").
-		Limit(int64(limit)).
-		Scan(ctx)
-	return events, err
-}
-
 func (s *Service) eventByIdempotencyKey(ctx context.Context, key string) (*models.PublicationLifecycleEvent, error) {
 	var event models.PublicationLifecycleEvent
 	if err := s.db.NewSelect().Model(&event).Where("idempotency_key = ?", key).Scan(ctx); err != nil {

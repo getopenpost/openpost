@@ -46,7 +46,7 @@ func TestProxyForwardUsesBearerAndMCPPath(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	proxy := NewProxyWithVersion(srv.URL, "token-1", "v1.2.3")
+	proxy := NewProxyWithTools(srv.URL, "token-1", "v1.2.3", "")
 	resp, err := proxy.forward(context.Background(), []byte(`{"jsonrpc":"2.0","id":"a","method":"tools/list"}`))
 	if err != nil {
 		t.Fatalf("Forward: %v", err)
@@ -80,7 +80,7 @@ func TestProxyServeForwardsNegotiatedProtocolVersion(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	proxy := NewProxyWithVersion(srv.URL, "token", defaultVersion)
+	proxy := NewProxyWithTools(srv.URL, "token", defaultVersion, "")
 	var in bytes.Buffer
 	if err := writeFrame(&in, []byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}`), frameFormatNewline); err != nil {
 		t.Fatalf("writeFrame initialize: %v", err)
@@ -112,7 +112,7 @@ func TestProxyServePreservesLegacyContentLengthFraming(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	proxy := NewProxyWithVersion(srv.URL, "token", defaultVersion)
+	proxy := NewProxyWithTools(srv.URL, "token", defaultVersion, "")
 	var in bytes.Buffer
 	if err := writeFrame(&in, []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`), frameFormatContentLength); err != nil {
 		t.Fatalf("writeFrame legacy: %v", err)
@@ -134,7 +134,7 @@ func TestProxyServeWrapsHTTPErrorAsJSONRPCError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	proxy := NewProxyWithVersion(srv.URL, "bad-token", defaultVersion)
+	proxy := NewProxyWithTools(srv.URL, "bad-token", defaultVersion, "")
 	var in bytes.Buffer
 	if err := writeFrame(&in, []byte(`{"jsonrpc":"2.0","id":"req-1","method":"initialize"}`), frameFormatNewline); err != nil {
 		t.Fatalf("writeFrame: %v", err)
@@ -168,7 +168,7 @@ func TestProxyServeSkipsAcceptedNotificationResponse(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	proxy := NewProxyWithVersion(srv.URL, "token", defaultVersion)
+	proxy := NewProxyWithTools(srv.URL, "token", defaultVersion, "")
 	var in bytes.Buffer
 	if err := writeFrame(&in, []byte(`{"jsonrpc":"2.0","method":"notifications/initialized"}`), frameFormatNewline); err != nil {
 		t.Fatalf("writeFrame: %v", err)

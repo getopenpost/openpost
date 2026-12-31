@@ -175,7 +175,9 @@ function breakableUnits(value: string, limit: number, platform: PlatformKey): st
 	let cursor = 0;
 	for (const match of value.matchAll(unbreakablePattern)) {
 		if (platformTextCount(match[0], platform) > limit) continue;
-		units.push(...graphemes(value.slice(cursor, match.index)), match[0]);
+		// Spread into push, a very long word exceeds the engine's argument limit.
+		for (const character of graphemes(value.slice(cursor, match.index))) units.push(character);
+		units.push(match[0]);
 		cursor = match.index + match[0].length;
 	}
 	return units.concat(graphemes(value.slice(cursor)));

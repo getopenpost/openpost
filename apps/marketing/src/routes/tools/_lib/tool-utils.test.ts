@@ -235,6 +235,13 @@ describe('thread splitter', () => {
 		expect(parts.every((part) => part.count <= 500)).toBe(true);
 	});
 
+	// Node allows fewer function arguments than Bun, about 120,000.
+	it('splits a word of 150,000 characters before a link', () => {
+		const parts = splitSmartThread(`${'a'.repeat(150_000)}(https://a.co`, 'bluesky', 300, false);
+		expect(parts).toHaveLength(501);
+		expect(parts.at(-1)!.content).toBe('(https://a.co');
+	});
+
 	it('keeps the space after a word too long for one part', () => {
 		const parts = splitSmartThread(`${'a'.repeat(30)} next`, 'bluesky', 25, false);
 		expect(parts.map((part) => part.content)).toEqual(['a'.repeat(25), 'aaaaa next']);

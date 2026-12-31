@@ -1,7 +1,11 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "globalDependencies": ["package.json", "bun.lock", "bunfig.toml"],
-  "globalPassThroughEnv": ["PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH", "VITEST_MAX_WORKERS"],
+  "globalPassThroughEnv": [
+    "OPENPOST_AGENT_OUTPUT",
+    "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH",
+    "VITEST_MAX_WORKERS"
+  ],
   "tasks": {
     "dev": {
       "cache": false,

@@ -5,6 +5,8 @@ cd "$(git rev-parse --show-toplevel)"
 
 mode="worktree"
 hook_mode=0
+# Lints changed web, marketing and UI site files as well. The Git hooks never ask for it.
+lint=0
 case "$(basename "$0")" in
   pre-commit)
     mode="staged"
@@ -16,27 +18,29 @@ case "$(basename "$0")" in
     ;;
 esac
 
-if [ "$hook_mode" -eq 0 ] && [ "$#" -gt 1 ]; then
-  echo "Usage: scripts/changed-files-check.sh [--worktree|--staged|--pushed-range|--files0]" >&2
-  exit 2
-fi
-if [ "$hook_mode" -eq 0 ] && [ "$#" -eq 1 ]; then
-  case "$1" in
-    --files0) mode="files0" ;;
-    --worktree) mode="worktree" ;;
-    --staged) mode="staged" ;;
-    --pushed-range) mode="pushed-range" ;;
-    *)
-      echo "Usage: scripts/changed-files-check.sh [--worktree|--staged|--pushed-range|--files0]" >&2
-      exit 2
-      ;;
-  esac
+if [ "$hook_mode" -eq 0 ]; then
+  mode_flag=""
+  for argument in "$@"; do
+    if [ "$argument" = "--lint" ] && [ "$lint" -eq 0 ]; then
+      lint=1
+      continue
+    fi
+    case "$mode_flag$argument" in
+      --worktree | --staged | --pushed-range | --files0) mode_flag="$argument" ;;
+      *)
+        echo "Usage: scripts/changed-files-check.sh [--worktree|--staged|--pushed-range|--files0] [--lint]" >&2
+        exit 2
+        ;;
+    esac
+  done
+  [ -z "$mode_flag" ] || mode="${mode_flag#--}"
 fi
 
 declare -a seen=()
 declare -a files=() ranges=()
 declare -a go_files=() shell_files=() nix_files=()
 declare -a root_format=() frontend_format=() marketing_format=() ui_site_format=()
+declare -a frontend_lint=() svelte_lint=() site_lint=()
 
 add_file() {
   local file="$1"
@@ -194,6 +198,22 @@ for file in "${files[@]}"; do
       root_format+=("$file")
       ;;
   esac
+
+  if [ "$lint" -eq 1 ]; then
+    case "$file" in
+      *.js | *.mjs | *.cjs | *.ts | *.mts | *.cts | *.svelte)
+        case "$file" in
+          apps/web/*) frontend_lint+=("${file#apps/web/}") ;;
+          apps/marketing/* | apps/ui-site/*) site_lint+=("$file") ;;
+        esac
+        ;;
+    esac
+    case "$file" in
+      apps/web/src/*.svelte | apps/web/src/*.svelte.ts | apps/web/src/*.svelte.js)
+        svelte_lint+=("${file#apps/web/}")
+        ;;
+    esac
+  fi
 done
 
 jobs=()
@@ -223,6 +243,19 @@ if [ "${#marketing_format[@]}" -gt 0 ]; then
 fi
 if [ "${#ui_site_format[@]}" -gt 0 ]; then
   (cd apps/ui-site && bun fmt --no-script --check "${ui_site_format[@]#apps/ui-site/}") &
+  jobs+=("$!")
+fi
+# A linter's own configuration can ignore every file it is given.
+if [ "${#frontend_lint[@]}" -gt 0 ]; then
+  (cd apps/web && bun lint --no-script --no-error-on-unmatched-pattern "${frontend_lint[@]}") &
+  jobs+=("$!")
+fi
+if [ "${#svelte_lint[@]}" -gt 0 ]; then
+  (cd apps/web && bun lint --no-script --no-error-on-unmatched-pattern --config eslint.config.js "${svelte_lint[@]}") &
+  jobs+=("$!")
+fi
+if [ "${#site_lint[@]}" -gt 0 ]; then
+  (bun lint --no-script --no-error-on-unmatched-pattern --config apps/web/.oxlintrc.json "${site_lint[@]}") &
   jobs+=("$!")
 fi
 

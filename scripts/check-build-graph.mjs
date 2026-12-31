@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -95,6 +96,44 @@ for (const task of ["check", "test"]) {
     `frontend ${task} hash is missing the shared Vite configuration input`,
   );
 }
+// These run beside the type check, each cached on the few files it reads. A check
+// missing from `dependsOn`, or an input that moved, would pass without running.
+for (const task of [
+  "check:i18n",
+  "check:theme-icons",
+  "check:avc-kernel",
+  "check:planar-kernel",
+  "check:audio-kernel",
+  "check:mcp-video-commands",
+  "check:types",
+]) {
+  const inputs = frontendTurbo.tasks[task]?.inputs ?? [];
+  requireCondition(frontendPackage.scripts?.[task], `apps/web must keep the ${task} script`);
+  requireCondition(
+    frontendTurbo.tasks.check.dependsOn.includes(task),
+    `frontend check must depend on ${task}`,
+  );
+  requireCondition(
+    inputs.length > 0 && !inputs.includes("$TURBO_DEFAULT$"),
+    `frontend ${task} must name the files it reads`,
+  );
+  for (const input of inputs) {
+    if (/[*{!]/u.test(input)) continue;
+    const file = input.startsWith("$TURBO_ROOT$/")
+      ? input.slice("$TURBO_ROOT$/".length)
+      : `apps/web/${input}`;
+    requireCondition(
+      existsSync(path.join(root, file)),
+      `frontend ${task} hashes a missing ${file}`,
+    );
+  }
+}
+requireIncludes(frontendPackage.scripts?.check, "check:typecheck", "frontend check");
+requireIncludes(
+  frontendPackage.scripts?.["check:typecheck"],
+  "svelte-check",
+  "frontend type check",
+);
 requireCondition(
   frontendTurbo.tasks.build.env.includes("NODE_OPTIONS"),
   "frontend build must pass and hash user NODE_OPTIONS",

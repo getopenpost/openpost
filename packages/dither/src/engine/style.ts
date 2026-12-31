@@ -1,9 +1,7 @@
 import { LruCache } from "../lru.js";
 import { getThresholdMap } from "./matrices.js";
 import type { DitherMatrix } from "./matrices.js";
-import { ditherMask } from "./mask.js";
-import { cssColor } from "./tokens.js";
-import type { DitherColor, DitherColorName } from "./tokens.js";
+import type { DitherColorName } from "./tokens.js";
 
 /** Inline CSS declarations keyed by CSS property name, for any framework. */
 export type StyleMap = Readonly<Record<string, string>>;
@@ -60,10 +58,6 @@ export const SERIES_COLORS = [
   "red",
   "grey",
 ] as const satisfies readonly [DitherColorName, ...DitherColorName[]];
-
-/** The colour of series `index`: its own, or the next palette colour. */
-export const seriesColor = (color: DitherColor | undefined, index: number) =>
-  color ?? SERIES_COLORS[index % SERIES_COLORS.length] ?? "ink";
 
 /** Write one SVG path covering the inked cells of a grid, in cell units. */
 const cellsPath = (width: number, height: number, inked: (x: number, y: number) => boolean) => {
@@ -130,7 +124,6 @@ export interface RampTile {
 
 const MAX_RAMP_CACHE = 128;
 const rampCache = new LruCache<string, RampTile>(MAX_RAMP_CACHE);
-const rampUrlCache = new WeakMap<RampTile, string>();
 
 /**
  * A dithered ramp: coverage falls linearly from `from` at `edge` to `to`
@@ -174,108 +167,6 @@ export const ditherRamp = ({
   return tile;
 };
 
-const svgUrl = (width: number, height: number, path: string) => {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges"><path d="${path}"/></svg>`;
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
-};
-
-const DOTTED_MASK_URL = svgUrl(DOTTED.size, DOTTED.size, DOTTED.path);
-const HATCHED_MASK_URL = svgUrl(HATCHED.size, HATCHED.size, HATCHED.path);
-
-const rampMaskUrl = (ramp: RampTile): string => {
-  let url = rampUrlCache.get(ramp);
-  if (url === undefined) {
-    url = svgUrl(ramp.width, ramp.height, ramp.path);
-    rampUrlCache.set(ramp, url);
-  }
-  return url;
-};
-
-const EDGE_POSITION = {
-  bottom: "left bottom",
-  left: "left top",
-  right: "right top",
-  top: "left top",
-} as const satisfies Record<FillEdge, string>;
-
-export interface FillStyleOptions {
-  /** Colour, a palette name or any CSS colour. Default `ink`. */
-  color?: DitherColor;
-  /** Cell size: CSS pixels or any CSS length. Default `var(--dither-cell)`. */
-  cell?: number | string;
-  /** Gradient only: the dense side. Default `bottom`. */
-  edge?: FillEdge;
-  /** Gradient only: length of the fade in cells. Default 24. */
-  length?: number;
-  /** Gradient only: coverage at the edge. Default 1. */
-  from?: number;
-  /** Gradient only: coverage past the fade. Default 0.0625 (one cell in 16). */
-  to?: number;
-  /** Gradient only: threshold matrix. Default `bayer4`. */
-  matrix?: DitherMatrix;
-}
-
-const times = (cell: number | string, count: number) =>
-  typeof cell === "number" ? `${cell * count}px` : `calc(${cell} * ${count})`;
-
-/**
- * Inline styles that paint an element with a fill variant: a background
- * colour and, for every variant but `solid`, a tiled CSS mask. The element
- * needs a size; children are masked too, so put content in a sibling.
- *
- * ```tsx
- * <div className="absolute inset-0" style={fillStyle("gradient", { color: "green", edge: "left" })} />
- * ```
- */
-export const fillStyle = (
-  variant: FillVariant,
-  {
-    color = "ink",
-    cell = "var(--dither-cell, 2px)",
-    edge = "bottom",
-    length = 24,
-    from = 1,
-    to = 0.0625,
-    matrix = "bayer4",
-  }: FillStyleOptions = {},
-): StyleMap => {
-  const backgroundColor = cssColor(color);
-  if (variant === "solid") {
-    return { "background-color": backgroundColor };
-  }
-  if (variant === "dotted" || variant === "hatched") {
-    const { size } = fillTile(variant);
-    const image = variant === "dotted" ? DOTTED_MASK_URL : HATCHED_MASK_URL;
-    const tile = times(cell, size);
-    return {
-      "-webkit-mask-image": image,
-      "-webkit-mask-size": tile,
-      "background-color": backgroundColor,
-      "mask-image": image,
-      "mask-size": tile,
-    };
-  }
-  // A ramp along the edge, unioned with the plain floor level. Bayer sets
-  // nest, so the union is exact where both are anchored to the same edge.
-  const ramp = ditherRamp({ edge, from, length, matrix, to });
-  const { size } = getThresholdMap(matrix);
-  const image = `${rampMaskUrl(ramp)}, ${ditherMask(to, { matrix })}`;
-  const size2 = `${times(cell, ramp.width)} ${times(cell, ramp.height)}, ${times(cell, size)}`;
-  const repeat = `${edge === "top" || edge === "bottom" ? "repeat-x" : "repeat-y"}, repeat`;
-  const position = `${EDGE_POSITION[edge]}, ${EDGE_POSITION[edge]}`;
-  return {
-    "-webkit-mask-image": image,
-    "-webkit-mask-position": position,
-    "-webkit-mask-repeat": repeat,
-    "-webkit-mask-size": size2,
-    "background-color": backgroundColor,
-    "mask-image": image,
-    "mask-position": position,
-    "mask-repeat": repeat,
-    "mask-size": size2,
-  };
-};
-
 /** Blur radius and strength of each bloom level. */
 export const BLOOM_LEVELS = {
   high: { blur: 18, strength: 0.55 },
@@ -296,24 +187,4 @@ export const bloomLayerStyle = (bloom: Bloom): StyleMap | undefined => {
     filter: `blur(${blur}px)`,
     opacity: `calc(var(--dither-bloom, 1) * ${strength})`,
   };
-};
-
-/**
- * A CSS `filter` that glows around an element in `color`, for DOM pieces
- * (buttons, bars) where a copy of the fill is not handy. `undefined` when off.
- */
-export const bloomFilter = (color: DitherColor, bloom: Bloom): string | undefined => {
-  if (bloom === "off") {
-    return undefined;
-  }
-  const { blur, strength } = BLOOM_LEVELS[bloom];
-  const tint = (share: number) =>
-    `color-mix(in oklab, ${cssColor(color)} calc(var(--dither-bloom, 1) * ${Math.round(share * 100)}%), transparent)`;
-  return `drop-shadow(0 0 ${Math.round(blur / 3)}px ${tint(strength * 1.4)}) drop-shadow(0 0 ${blur}px ${tint(strength)})`;
-};
-
-/** `{ filter }` for `bloomFilter`, ready to spread into `style`. */
-export const bloomStyle = (color: DitherColor, bloom: Bloom): StyleMap => {
-  const filter = bloomFilter(color, bloom);
-  return filter === undefined ? {} : { filter };
 };

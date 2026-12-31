@@ -3,14 +3,10 @@ import { queryOptions } from '@tanstack/svelte-query';
 import {
 	availableThemeQueryOptions,
 	availableThemesQueryOptions,
-	builtInThemesQueryOptions,
 	openPostWorkspaceKey,
 	organizationThemeQueryOptions,
-	organizationThemesQueryOptions,
 	organizationThemesInfiniteQueryOptions,
-	resolvedThemeQueryOptions,
 	themeSettingsQueryOptions,
-	type ResolvedThemeScheme,
 	type ThemeQueryAPI
 } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
@@ -153,16 +149,6 @@ export function createThemeQueryAPI(transport: QueryTransport = client): ThemeQu
 
 export const themeQueryAPI = createThemeQueryAPI(client);
 
-export function themeBuiltInThemesOptions() {
-	return builtInThemesQueryOptions(themeQueryAPI);
-}
-export function themeOrganizationThemesOptions(
-	workspaceID: string,
-	organizationID: string,
-	cursor = ''
-) {
-	return organizationThemesQueryOptions(themeQueryAPI, workspaceID, organizationID, cursor);
-}
 export function themeOrganizationThemeOptions(
 	workspaceID: string,
 	organizationID: string,
@@ -175,9 +161,6 @@ export function themeAvailableThemesOptions(workspaceID: string) {
 }
 export function themeAvailableThemeOptions(workspaceID: string, themeID: string, revision: number) {
 	return availableThemeQueryOptions(themeQueryAPI, workspaceID, themeID, revision);
-}
-export function themeResolvedOptions(workspaceID: string, scheme: ResolvedThemeScheme) {
-	return resolvedThemeQueryOptions(themeQueryAPI, workspaceID, scheme);
 }
 /**
  * The fonts and pictures an organization already holds, by id, to show a theme before it is saved.

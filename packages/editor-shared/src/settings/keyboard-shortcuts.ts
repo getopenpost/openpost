@@ -424,11 +424,6 @@ function isTextInput(event: ShortcutEventData): boolean {
 	);
 }
 
-export function shortcutPrimaryToken(event: ShortcutEventData): string | null {
-	if (isTextInput(event)) return null;
-	return primaryToken(event);
-}
-
 function primaryToken(event: ShortcutEventData): string | null {
 	const code = event.code ?? '';
 	const codeToken = CODE_TOKENS.get(code);

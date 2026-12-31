@@ -1091,8 +1091,6 @@
 	"common_previous": "Predchádzajúca",
 	"common_next": "Ďalšia",
 	"common_page_of": "Strana {current} z {total}",
-	"media_usage_summary_one": "Používa ho 1 položka",
-	"media_usage_summary_many": "Počet položiek, ktoré ho používajú: {count}",
 	"media_usage_empty": "Toto médium sa nepoužíva v žiadnom príspevku.",
 	"media_upload_title": "Nahrať médiá",
 	"media_upload_device": "Zariadenie",

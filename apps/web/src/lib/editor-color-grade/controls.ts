@@ -72,23 +72,6 @@ export const EDITOR_COLOR_WHEELS = [
 	}
 ] as const;
 
-export const EDITOR_COLOR_PRIMARY_TOP_PARAMETERS = [
-	'temperature',
-	'tint',
-	'contrast',
-	'pivot',
-	'midDetail'
-] as const;
-
-export const EDITOR_COLOR_PRIMARY_BOTTOM_PARAMETERS = [
-	'colorBoost',
-	'shadows',
-	'highlights',
-	'saturation',
-	'hue',
-	'lumMix'
-] as const;
-
 export const EDITOR_COLOR_CURVE_CHANNELS = ['master', 'red', 'green', 'blue'] as const;
 export type EditorColorCurveChannel = (typeof EDITOR_COLOR_CURVE_CHANNELS)[number];
 

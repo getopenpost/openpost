@@ -89,6 +89,35 @@ test("reloading with a sheet open leaves no dead Back press", async ({ page, req
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
 
+test("a copied tab without the entries of its layers stays in the app", async ({
+  page,
+  request,
+}) => {
+  await openPosts(page, request);
+  await openMore(page);
+  const layer = await page.evaluate(() => history.state);
+
+  // A copy can start with the entry of an open sheet as its first one.
+  const copy = await page.context().newPage();
+  const more = copy.getByRole("button", { name: "More", exact: true });
+  await copy.goto(page.url());
+  await expect(more).toBeVisible();
+  await copy.evaluate((state) => history.replaceState(state, "", location.href), layer);
+  await copy.reload();
+  expect(await copy.evaluate(() => JSON.stringify(history.state))).toContain("layers");
+  await expect(more).toBeVisible();
+  // Outlasts the pause before layers settle, when the app would step back.
+  await copy.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
+  await expect(copy).toHaveURL(page.url());
+
+  const { menu, before } = await openMore(copy);
+  expect(before).toBe(0);
+  await copy.evaluate(() => history.back());
+  await expect(menu).toHaveCount(0);
+  await expect.poll(() => position(copy)).toBe(0);
+  await expect(copy).toHaveURL(page.url());
+});
+
 test("closing a sheet does not cancel a page load that follows it", async ({ page, request }) => {
   await openPosts(page, request);
   await openMore(page);
@@ -142,23 +171,32 @@ test.describe("a new post on a phone", () => {
 
   const text = (page: Page) => page.getByRole("textbox", { name: "Post text", exact: true });
 
-  /**
-   * Writes a new post for one account, two entries into this tab's history. `holdSave` keeps it
-   * unsaved, and so without an address of its own, until `save` is called.
-   */
+  /** Keeps a new post unsaved, and so without an address of its own, until the result is called. */
+  async function holdFirstSave(page: Page) {
+    let save = () => {};
+    const held = new Promise<void>((resolve) => (save = resolve));
+    await page.route("**/api/v1/publications", async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    });
+    return save;
+  }
+
+  async function write(page: Page, words: string) {
+    await text(page).fill(words);
+    const account = page.getByRole("tab", { name: /studio/ });
+    await account.click();
+    await expect(account).toHaveAttribute("aria-selected", "true");
+    return account;
+  }
+
+  /** Writes a new post for one account, two entries into this tab's history. */
   async function writePost(
     page: Page,
     request: Parameters<typeof registerUser>[0],
     { holdSave = false } = {},
   ) {
-    let save = () => {};
-    if (holdSave) {
-      const held = new Promise<void>((resolve) => (save = resolve));
-      await page.route("**/api/v1/publications", async (route) => {
-        if (route.request().method() === "POST") await held;
-        await route.continue();
-      });
-    }
+    const save = holdSave ? await holdFirstSave(page) : () => {};
     const { token } = await registerUser(request, `phone-post-${randomUUID()}@example.com`);
     const workspace = await createWorkspace(request, token, "Phone studio");
     const id = randomUUID();
@@ -169,11 +207,21 @@ test.describe("a new post on a phone", () => {
     await page.goto("/settings");
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
     await page.goto("/");
-    await text(page).fill("We shipped");
-    const account = page.getByRole("tab", { name: /studio/ });
-    await account.click();
-    await expect(account).toHaveAttribute("aria-selected", "true");
+    const account = await write(page, "We shipped");
     return { account, before: await position(page), save };
+  }
+
+  async function openToday(page: Page) {
+    await page.getByRole("link", { name: "Today", exact: true }).click();
+    await expect(page.getByTestId("today-page")).toBeVisible();
+  }
+
+  const newPost = (page: Page) =>
+    page.locator('[data-slot="mobile-bottom-nav"] button').filter({ hasText: "New" });
+
+  async function openNewPost(page: Page) {
+    await newPost(page).click();
+    await expect(text(page)).toHaveText("");
   }
 
   /** The first save gives the post its own address without loading another page. */
@@ -201,11 +249,33 @@ test.describe("a new post on a phone", () => {
   }
 
   /** The post is open on the entry it was written on. Its text comes first: a page still starting has no steady position. */
-  async function showsPost(page: Page, before: number, address: string) {
-    await expect(text(page)).toHaveText("We shipped");
+  async function showsPost(page: Page, before: number, address: string, words = "We shipped") {
+    await expect(text(page)).toHaveText(words);
     await expect.poll(() => position(page)).toBe(before);
     await expect(page).toHaveURL(address);
-    await expect(text(page)).toHaveText("We shipped");
+    await expect(text(page)).toHaveText(words);
+  }
+
+  /** A busy phone takes a moment to step back. Holds the app's own steps until the test takes them. */
+  const holdSteps = (page: Page) =>
+    page.evaluateHandle(() => {
+      const go = history.go.bind(history);
+      const held: (number | undefined)[] = [];
+      history.go = (delta) => void held.push(delta);
+      return { held, go };
+    });
+
+  /** Lets the held first save through and says which address it gives the post. */
+  async function finishSave(page: Page, save: () => void) {
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" && /\/publications$/.test(response.url()),
+    );
+    save();
+    const response = await saved;
+    expect(response.ok()).toBe(true);
+    const { id } = (await response.json()) as { id: string };
+    return new URL(`/publications/${id}`, page.url()).href;
   }
 
   const ways = {
@@ -271,39 +341,106 @@ test.describe("a new post on a phone", () => {
     const { account, before, save } = await writePost(page, request, { holdSave: true });
     await openSettings(page, before);
 
-    // A busy phone takes a moment to step back. Here it takes until the save is through.
-    const land = await page.evaluateHandle(() => {
-      const go = history.go.bind(history);
-      const steps: (number | undefined)[] = [];
-      history.go = (delta) => void steps.push(delta);
-      return { steps, land: () => steps.splice(0).forEach((delta) => go(delta)) };
-    });
+    const steps = await holdSteps(page);
     await page.keyboard.press("Escape");
-    await expect.poll(() => land.evaluate(({ steps }) => steps.length)).toBe(1);
-    const saved = page.waitForResponse(
-      (response) =>
-        response.request().method() === "POST" && /\/publications$/.test(response.url()),
-    );
-    save();
-    expect((await saved).ok()).toBe(true);
+    await expect.poll(() => steps.evaluate(({ held }) => held.length)).toBe(1);
+    const address = await finishSave(page, save);
     // Longer than the pause before layers settle, so a second step would be waiting by now.
-    await land.evaluate(async ({ land }) => {
+    await steps.evaluate(async ({ held, go }) => {
       await new Promise((resolve) => setTimeout(resolve, 300));
-      land();
+      for (const delta of held) go(delta);
     });
 
-    await takesAddress(page);
-    expect(await position(page)).toBe(before);
+    await expect(page).toHaveURL(address);
+    await expect.poll(() => position(page)).toBe(before);
     await expect(composer(page)).toBeAttached();
     await expect(account).toHaveAttribute("aria-selected", "true");
+  });
+
+  // The browser lands where it was heading when asked, under the dialog's entry. A step it only
+  // takes afterwards starts from the new page and lands on the dialog's entry itself.
+  for (const [landing, delta] of [
+    ["under the dialog", -2],
+    ["on the dialog's entry", -1],
+  ] as const) {
+    test(`a page opened while a dialog steps back stays when the step lands ${landing}`, async ({
+      page,
+      request,
+    }) => {
+      const { before, save } = await writePost(page, request, { holdSave: true });
+      await openSettings(page, before);
+      const steps = await holdSteps(page);
+      await page.keyboard.press("Escape");
+      await expect.poll(() => steps.evaluate(({ held }) => held.length)).toBe(1);
+      const address = await finishSave(page, save);
+      await openToday(page);
+
+      // Outlasts the landing, the pause before layers settle and any load they set off.
+      await steps.evaluate(async ({ go }, delta) => {
+        history.go = go;
+        go(delta);
+        await new Promise((resolve) => setTimeout(resolve, 800));
+      }, delta);
+      await expect(page).toHaveURL(/\/today$/);
+      await expect(page.getByTestId("today-page")).toBeVisible();
+
+      await page.goBack();
+      await showsPost(page, before, address);
+    });
+  }
+
+  test("a refused Back leaves the post its address and its layers", async ({ page, request }) => {
+    await writePost(page, request);
+    await takesAddress(page);
+    // The page to go back to has to be one the app opened itself, or there is nothing to refuse.
+    await openToday(page);
+    await openNewPost(page);
+    const before = await position(page);
+    const save = await holdFirstSave(page);
+    await write(page, "Another update");
+    await openSettings(page, before);
+
+    // Past the dialog and the post at once. The unsaved post holds the reader until it is saved, so
+    // the router steps back up again.
+    await page.evaluate(async () => {
+      for (const step of [() => history.go(-2), () => {}])
+        await new Promise((resolve) => {
+          window.addEventListener("popstate", resolve, { once: true });
+          step();
+        });
+    });
+    expect(await position(page)).toBe(before + 1);
+    await expect(comment(page)).toBeVisible();
+
+    const address = await finishSave(page, save);
+    await expect(page.getByTestId("today-page")).toBeVisible();
+    await page.goBack();
+    await showsPost(page, before, address, "Another update");
+  });
+
+  test("a jump back to an earlier post opens that post", async ({ page, request }) => {
+    const { before } = await writePost(page, request);
+    await takesAddress(page);
+    const first = page.url();
+    await openToday(page);
+    await openNewPost(page);
+    await write(page, "Another update");
+    await takesAddress(page);
+    const second = page.url();
+    expect(second).not.toBe(first);
+    const { before: later } = await openMore(page);
+
+    await page.evaluate(() => history.go(-3));
+    await showsPost(page, before, first);
+    await page.evaluate(() => history.go(2));
+    await showsPost(page, later, second, "Another update");
   });
 
   test("Back opens the post that was written here before leaving", async ({ page, request }) => {
     await writePost(page, request);
     await takesAddress(page);
     const address = page.url();
-    await page.getByRole("link", { name: "Today", exact: true }).click();
-    await expect(page.getByTestId("today-page")).toBeVisible();
+    await openToday(page);
 
     await page.goBack();
     await expect(page).toHaveURL(address);
@@ -408,18 +545,15 @@ test.describe("a new post on a phone", () => {
 
     // The last post's address follows its dialog down. The tap comes in the same turn as Back, and
     // the wait outlasts the pause before layers settle, because timers keep their order.
-    await page
-      .locator('[data-slot="mobile-bottom-nav"] button')
-      .filter({ hasText: "New" })
-      .evaluate(async (newPost: HTMLElement) => {
-        const landed = new Promise((resolve) =>
-          window.addEventListener("popstate", resolve, { once: true }),
-        );
-        history.back();
-        await landed;
-        newPost.click();
-        await new Promise((resolve) => setTimeout(resolve, 300));
-      });
+    await newPost(page).evaluate(async (newPost: HTMLElement) => {
+      const landed = new Promise((resolve) =>
+        window.addEventListener("popstate", resolve, { once: true }),
+      );
+      history.back();
+      await landed;
+      newPost.click();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
     await expect(text(page)).toHaveText("");
     expect(await position(page)).toBe(post.before);
     expect(new URL(page.url()).pathname).toBe("/");

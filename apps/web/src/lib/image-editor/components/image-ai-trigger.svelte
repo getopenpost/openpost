@@ -40,6 +40,8 @@
 		!guestMode &&
 			Boolean(config.data) &&
 			!config.data?.available &&
+			// The panel can try again when the connection could not be read.
+			!connection.isError &&
 			!connection.data?.configured &&
 			!connection.data?.can_manage
 	);
@@ -54,7 +56,8 @@
 		open = true;
 	}
 	export function openStudio() {
-		openFor(hasSelection ? 'fill' : canEditImage ? 'edit' : 'generate');
+		const canFill = hasSelection && config.data?.available !== false;
+		openFor(canFill ? 'fill' : canEditImage ? 'edit' : 'generate');
 	}
 </script>
 

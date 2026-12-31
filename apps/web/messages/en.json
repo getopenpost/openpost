@@ -6963,6 +6963,7 @@
 	"image_ai_generate": "Generate image",
 	"image_ai_edit": "AI edit image",
 	"image_ai_fill": "Fill selection",
+	"image_ai_fill_unavailable": "Fill selection needs image models set up on the server. Choose Generate or Edit instead.",
 	"image_ai_action": "Image action",
 	"image_ai_prompt": "Describe your image",
 	"image_ai_edit_prompt": "What should change?",

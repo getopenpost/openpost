@@ -220,19 +220,17 @@
 		const asked = `${actorId} ${requestBody}`;
 		const attempt = { key: unanswered.get(asked)?.key ?? crypto.randomUUID() };
 		unanswered.set(asked, attempt);
-		const settle = () => {
-			if (unanswered.get(asked) === attempt) unanswered.delete(asked);
-		};
 		starting = true;
 		error = '';
 		try {
 			await createMediaGeneration(request, actorId, attempt.key);
-			settle();
+			if (unanswered.get(asked) === attempt) unanswered.delete(asked);
 		} catch (cause) {
 			if (isAbortError(cause)) return;
-			// Without an answer it may have started, and then it is in the list.
-			if (cause instanceof OpenPostQueryError && (cause.status ?? 500) < 500) settle();
-			else void history.refetch();
+			// Without an answer it may have started, and then it is in the list. A refusal
+			// keeps the key too, because an earlier attempt may still be unanswered.
+			if (!(cause instanceof OpenPostQueryError) || (cause.status ?? 500) >= 500)
+				void history.refetch();
 			error = toUserMessage(cause, m.generation_start_failed());
 		} finally {
 			starting = false;

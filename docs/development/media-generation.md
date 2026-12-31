@@ -22,7 +22,7 @@ Keep model names, limits and prices out of the code. The form sends only values 
 
 A Workspace admin saves the key from a browser session. It is checked with the provider, encrypted, included in key rotation and never returned. A server key is optional and serves every Workspace without its own.
 
-Each run stores its provider and whose key started it, and finishes with that key even if another one is added meanwhile. Each run also stores what the provider charged. Runs on the server key appear in the AI spend report; the instance does not pay for the others, so they stay out.
+Each run stores its provider and whose key started it, and does not move between the server key and a Workspace key. A replaced Workspace key also serves the runs in progress, so use one from the same account or wait for them to finish. Each run also stores the cost the provider reported. Runs on the server key appear in the AI spend report, as unpriced when no cost is known; the instance does not pay for the others, so they stay out.
 
 ## Durable runs
 

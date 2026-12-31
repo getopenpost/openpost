@@ -136,6 +136,9 @@ func (s *Service) advanceFal(ctx context.Context, stored *record, request ImageG
 		return s.fail(ctx, stored, stored.providerName()+" could not create this image. Review the prompt or try another image.")
 	}
 	if status.State != "completed" {
+		if stored.usesAccount() && time.Since(stored.CreatedAt) > 24*time.Hour {
+			return s.fail(ctx, stored, "The provider did not finish this image.")
+		}
 		stored.State = status.State
 		if err = s.save(ctx, stored); err != nil {
 			return err
@@ -205,7 +208,8 @@ func recordDispatch(ctx context.Context, db bun.IDB, stored *record, request Ima
 		model, operation = request.Model, "image_"+request.Operation
 	}
 	identity := aiusage.EditorIdentity{WorkspaceID: stored.WorkspaceID, UserID: stored.UserID, ProjectID: stored.ProjectID, RunID: "image:" + stored.ID}
-	return aiusage.RecordGenerationDispatch(ctx, db, identity, organizationID, stored.imageProvider(), model, operation)
+	_, err := aiusage.RecordGenerationDispatch(ctx, db, identity, organizationID, stored.imageProvider(), model, operation)
+	return err
 }
 
 func (s *Service) importResult(ctx context.Context, stored *record, request ImageGenerationRequest, authority workspaceaccess.StoredAuthority) error {

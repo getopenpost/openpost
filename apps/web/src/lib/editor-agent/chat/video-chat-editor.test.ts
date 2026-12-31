@@ -206,7 +206,8 @@ it('leaves another sequence alone when it opens during the import', async () => 
 	another.mockRestore();
 });
 
-it('sends a linked file again after it was saved again', async () => {
+it('sends a linked file again after it was saved again or left Media', async () => {
+	const known = vi.spyOn(generatedMedia, 'inMedia').mockResolvedValue(true);
 	const file = (fileLastModified: number) =>
 		// SAFETY: these are the only fields the Assistant reads.
 		({
@@ -225,6 +226,10 @@ it('sends a linked file again after it was saved again', async () => {
 	mediaPool.upsert(file(2), 'ready');
 	expect(await editor.source('linked', {})).toBe('upload-2');
 	expect(upload).toHaveBeenCalledTimes(2);
+	known.mockResolvedValue(false);
+	expect(await editor.source('linked', {})).toBe('upload-2');
+	expect(upload).toHaveBeenCalledTimes(3);
+	known.mockRestore();
 	upload.mockRestore();
 	mediaPool.remove('linked');
 });

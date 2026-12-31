@@ -6,7 +6,11 @@ import { createExportableSequences } from '#lib/video-editor/export/exportable-s
 import { renderTimelineFrame } from '#lib/video-editor/media/render-export.ts';
 import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
-import { saveCurrentFrame, saveProjectMedia } from '#lib/video-editor/media/generated-media.ts';
+import {
+	inMedia,
+	saveCurrentFrame,
+	saveProjectMedia
+} from '#lib/video-editor/media/generated-media.ts';
 import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 import { resolveProjectMediaRef } from '#lib/video-editor/media/resolve-media-ref.ts';
 import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
@@ -262,6 +266,10 @@ export function createVideoChatEditor(options: {
 				);
 			// A linked file can be saved again under the same ID.
 			const version = [media.id, media.fileSize, media.fileLastModified].join();
+			const earlier = sent.get(version);
+			// The file may have gone to the trash since. The project still has its own copy.
+			if (earlier && !(await inMedia(workspaceID, await earlier)) && sent.get(version) === earlier)
+				sent.delete(version);
 			const saved = sent.get(version) ?? saveProjectMedia(workspaceID, media);
 			sent.set(version, saved);
 			saved.catch(() => sent.delete(version));

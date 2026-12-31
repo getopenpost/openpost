@@ -40,6 +40,13 @@ func (s *Service) OpenImages(ctx context.Context, workspaceID string, account ai
 type accountImages struct{ access }
 
 func (w *accountImages) SubmitImage(ctx context.Context, input ai.ImageRequest) (string, error) {
+	model, err := w.catalog.find(ctx, input.Model)
+	if err != nil {
+		return "", err
+	}
+	if model.ID != "" && model.Type != "image" {
+		return "", &ai.MediaRefused{Message: "This model does not make images."}
+	}
 	request := ai.MediaRequest{Model: input.Model, Mode: input.Mode, Prompt: input.Prompt, Options: input.Options}
 	if len(input.Source) > 0 {
 		mode, err := w.catalog.mode(ctx, input.Model, input.Mode)

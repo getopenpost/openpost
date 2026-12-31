@@ -8,10 +8,16 @@ import (
 	"github.com/uptrace/bun"
 )
 
-func RecordGenerationDispatch(ctx context.Context, db bun.IDB, identity EditorIdentity, organizationID, provider, model, operation string) error {
+// RecordGenerationDispatch reports whether this is the first time the run goes
+// to the provider.
+func RecordGenerationDispatch(ctx context.Context, db bun.IDB, identity EditorIdentity, organizationID, provider, model, operation string) (first bool, err error) {
 	call := EditorCall{ID: uuid.NewString(), OrganizationID: organizationID, WorkspaceID: identity.WorkspaceID, UserID: identity.UserID, ProjectID: identity.ProjectID, RunID: identity.RunID, Step: 1, RequestedModel: model, Model: model, Provider: provider, Operation: operation, State: "dispatched", CreatedAt: time.Now().UTC()}
-	_, err := db.NewInsert().Model(&call).On("CONFLICT (run_id, step) DO NOTHING").Exec(ctx)
-	return err
+	added, err := db.NewInsert().Model(&call).On("CONFLICT (run_id, step) DO NOTHING").Exec(ctx)
+	if err != nil {
+		return false, err
+	}
+	count, err := added.RowsAffected()
+	return count == 1, err
 }
 
 // SetGenerationOutcome does nothing for a run the ledger does not hold.

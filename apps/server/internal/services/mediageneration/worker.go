@@ -80,7 +80,7 @@ func (s *Service) HandleJob(ctx context.Context, payload string) error {
 				return err
 			}
 		}
-		return s.wait(stored)
+		return s.wait(ctx, stored)
 	}
 }
 
@@ -97,14 +97,18 @@ func (s *Service) submit(ctx context.Context, stored *record, request MediaGener
 		return ai.MediaJob{}, err
 	}
 	// The ledger holds what the instance pays. A Workspace key pays for itself.
+	first := false
 	if stored.ServerKey {
 		identity := aiusage.EditorIdentity{WorkspaceID: stored.WorkspaceID, UserID: stored.UserID, RunID: ledgerID(stored)}
-		if err := aiusage.RecordGenerationDispatch(ctx, s.db, identity, authority.OrganizationID, stored.Provider, request.Model, "media_generation"); err != nil {
+		if first, err = aiusage.RecordGenerationDispatch(ctx, s.db, identity, authority.OrganizationID, stored.Provider, request.Model, "media_generation"); err != nil {
 			return ai.MediaJob{}, err
 		}
 	}
 	job, err := at.SubmitMedia(ctx, at.key, stored.ID, prepared)
 	if err != nil {
+		// After an earlier attempt without an answer, a refusal proves nothing about its cost.
+		var refused *ai.MediaRefused
+		stored.uncharged = first && errors.As(err, &refused)
 		return ai.MediaJob{}, err
 	}
 	stored.ProviderJobID, stored.State = job.ID, StateGenerating
@@ -127,7 +131,6 @@ func (s *Service) settleError(ctx context.Context, stored *record, err error) er
 	var input *InputError
 	switch {
 	case errors.As(err, &refused):
-		stored.uncharged = stored.ProviderJobID == ""
 		return s.fail(ctx, stored, refused.Message)
 	case errors.As(err, &input):
 		return s.fail(ctx, stored, input.Message)
@@ -141,14 +144,17 @@ func (s *Service) settleError(ctx context.Context, stored *record, err error) er
 		if time.Since(stored.CreatedAt) > window {
 			return s.fail(ctx, stored, messageNoAnswer)
 		}
-		return s.wait(stored)
+		return s.wait(ctx, stored)
 	}
 	return err
 }
 
-// wait checks often at first, then less, because videos take minutes.
-func (s *Service) wait(stored *record) error {
+// wait checks often at first, then less, because videos take minutes. It ends
+// a run the provider never finishes.
+func (s *Service) wait(ctx context.Context, stored *record) error {
 	switch age := time.Since(stored.CreatedAt); {
+	case age > resultWindow:
+		return s.fail(ctx, stored, messageNotFinished)
 	case age < time.Minute:
 		return pending{4 * time.Second}
 	case age < 15*time.Minute:

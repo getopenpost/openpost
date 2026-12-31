@@ -338,11 +338,21 @@
 								<Button class="w-full" onclick={onSaveToOpenPost}
 									>{m.common_save_to_openpost()}</Button
 								>
-							{:else if config.isPending}<p role="status" class="text-sm text-muted-foreground">
+							{:else if config.isPending || (!available && connection.isLoading)}<p
+									role="status"
+									class="text-sm text-muted-foreground"
+								>
 									{m.common_loading()}
 								</p>
 							{:else if config.error}<InlineNotice tone="error" message={m.image_ai_failed()}
 									><Button variant="outline" size="sm" onclick={() => config.refetch()}
+										>{m.common_retry()}</Button
+									></InlineNotice
+								>
+							{:else if !available && connection.error}<InlineNotice
+									tone="error"
+									message={m.image_ai_failed()}
+									><Button variant="outline" size="sm" onclick={() => connection.refetch()}
 										>{m.common_retry()}</Button
 									></InlineNotice
 								>
@@ -394,7 +404,11 @@
 												class="size-12 rounded object-contain"
 											/><span class="min-w-0 truncate text-sm">{selectedLayer.name}</span>
 										</div>{/if}
-									{#if !targetReady}<p class="text-sm text-muted-foreground">
+									{#if operation === 'fill' && builtIn.length === 0}<p
+											class="text-sm text-muted-foreground"
+										>
+											{m.image_ai_fill_unavailable()}
+										</p>{:else if !targetReady}<p class="text-sm text-muted-foreground">
 											{operation === 'edit' ? m.image_ai_select_layer() : m.image_ai_select_area()}
 										</p>{/if}
 									<label class="grid gap-1.5 text-xs font-medium"

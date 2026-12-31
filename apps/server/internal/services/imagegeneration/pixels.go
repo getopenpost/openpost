@@ -113,6 +113,11 @@ func decodeMask(encoded string) (image.Image, error) {
 }
 
 func pngBytes(img image.Image) ([]byte, error) {
+	switch img.(type) {
+	case *image.YCbCr, *image.NYCbCrA:
+		// The encoder writes JPEG and WebP pixels with 16 bits, twice the size for the same picture.
+		img = imaging.Clone(img)
+	}
 	var output bytes.Buffer
 	err := png.Encode(&output, img)
 	return output.Bytes(), err
@@ -161,11 +166,14 @@ func (s *Service) providerInput(ctx context.Context, request ImageGenerationRequ
 	return input, nil
 }
 
+// maxMediaBytes is the largest picture Media takes.
+const maxMediaBytes = 50 << 20
+
 // imageLimits bounds sources and results alike, so a result can be edited again.
 func imageLimits(request ImageGenerationRequest) (maxBytes int, maxPixels int64) {
 	if request.Provider != "" {
 		// Workspace models also make 4K images, which pass 16 million pixels.
-		return 50 * 1024 * 1024, 40_000_000
+		return maxMediaBytes, 40_000_000
 	}
 	return 32 * 1024 * 1024, 16_000_000
 }
@@ -179,7 +187,12 @@ func outputPNG(data []byte, request ImageGenerationRequest) ([]byte, error) {
 		return nil, err
 	}
 	if request.Operation != "fill" {
-		return pngBytes(output)
+		content, err := pngBytes(output)
+		if err == nil && len(content) > maxMediaBytes {
+			// Media takes the picture as the provider sent it.
+			return data, nil
+		}
+		return content, err
 	}
 	mask, err := decodeMask(request.MaskPNG)
 	if err != nil {

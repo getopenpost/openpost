@@ -133,6 +133,31 @@ test("a generation whose answer was lost is not paid for twice", async ({ page, 
   expect(made).toHaveLength(1);
 });
 
+test("a refused retry keeps the key of a lost answer", async ({ page, request }) => {
+  await studio(page, request);
+  const prompt = `Snow melts ${randomUUID()}`;
+  const keys: (string | undefined)[] = [];
+  await page.route("**/api/v1/media-generations", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    keys.push(route.request().headers()["idempotency-key"]);
+    if (keys.length === 2) return route.fulfill({ status: 403, json: { detail: "No access" } });
+    const response = await route.fetch();
+    if (keys.length === 1) return route.abort();
+    await route.fulfill({ response });
+  });
+  await page.goto("/media");
+  await page.getByRole("button", { name: "Add media", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("tab", { name: "Generate" }).click();
+  await dialog.getByLabel("Prompt").fill(prompt);
+  for (const sent of [1, 2, 3]) {
+    await dialog.getByRole("button", { name: "Generate" }).click();
+    await expect.poll(() => keys.length).toBe(sent);
+  }
+  expect(new Set(keys).size).toBe(1);
+  await expect(dialog.getByRole("article", { name: prompt })).toHaveCount(1);
+});
+
 test("a lost answer keeps its key when an earlier panel is answered later", async ({
   page,
   request,
@@ -234,15 +259,26 @@ test("the Image Editor draws with a workspace model and keeps its review step", 
   await page.setViewportSize({ width: 1440, height: 900 });
   const models = "**/api/v1/media-generation/models*";
   await page.route(models, (route) => route.fulfill({ status: 503, json: {} }));
+  const connection = "**/api/v1/media-generation/connection*";
+  await page.route(connection, (route) => route.fulfill({ status: 503, json: {} }));
   await page.goto(`/image-editor/new?workspace=${workspace.id}`);
   await page.getByRole("button", { name: "New design", exact: true }).click();
   await expect(page.getByRole("application", { name: "Design canvas" })).toBeVisible();
   await page.getByRole("button", { name: "AI images" }).click();
   const panel = page.getByRole("dialog", { name: "AI images" });
+  await expect(panel.getByRole("button", { name: "Try again" })).toBeVisible({ timeout: 30_000 });
+  await expect(panel).not.toContainText("AI images are not turned on");
+  await page.unroute(connection);
+  await panel.getByRole("button", { name: "Try again" }).click();
   await expect(panel).toContainText("Could not load the models.", { timeout: 30_000 });
   await page.unroute(models);
   await panel.getByRole("button", { name: "Try again" }).click();
   await expect(panel).not.toContainText("Could not load the models.");
+  await panel.getByLabel("Image action").click();
+  await page.getByRole("option", { name: "Fill selection" }).click();
+  await expect(panel).toContainText("Fill selection needs image models set up on the server.");
+  await panel.getByLabel("Image action").click();
+  await page.getByRole("option", { name: "Generate" }).click();
   await panel.getByLabel("Describe your image").fill("A tiled wall in the sun");
   await panel.locator("summary").click();
   await panel.getByLabel("Shape").click();

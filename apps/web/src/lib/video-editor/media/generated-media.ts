@@ -36,14 +36,18 @@ export async function saveCurrentFrame(
 	return media.id;
 }
 
+/** Whether Media can still open a file. One in the trash has no address. */
+export async function inMedia(workspaceId: string, id: string): Promise<boolean> {
+	const known = await queryMediaMetadata(workspaceId, [id], { force: true });
+	return known.media.some((item) => item.id === id && item.url);
+}
+
 /** The Media ID of a project file, which is uploaded first when Media does not have it. */
 export async function saveProjectMedia(workspaceId: string, media: MediaMetadata): Promise<string> {
 	const saved = media.tags.find((tag) => tag.startsWith(WORKSPACE_MEDIA_TAG));
 	if (saved) {
 		const id = saved.slice(WORKSPACE_MEDIA_TAG.length);
-		const known = await queryMediaMetadata(workspaceId, [id], { force: true });
-		// A file in the trash has no address. The project still has its own copy.
-		if (known.media.some((item) => item.id === id && item.url)) return id;
+		if (await inMedia(workspaceId, id)) return id;
 	}
 	const blob = await resolveMediaBlob(media);
 	const uploaded = await uploadMediaFile({

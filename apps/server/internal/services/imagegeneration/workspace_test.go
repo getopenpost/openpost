@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"image"
+	"image/color"
+	"image/jpeg"
+	"math/rand/v2"
 	"strings"
 	"testing"
 	"time"
@@ -159,7 +162,16 @@ func TestWorkspaceRunEndsHonestlyWithoutItsKey(t *testing.T) {
 	require.NoError(t, s.HandleJob(t.Context(), runPayload(unsent)))
 	require.Equal(t, "not_charged", get(unsent).BillingState)
 
-	openError = nil
+	openError, workspace.submitError, workspace.state = nil, nil, "generating"
+	endless := create("submission-8")
+	for range 2 {
+		require.ErrorIs(t, s.HandleJob(t.Context(), runPayload(endless)), ErrPending)
+	}
+	age(endless, 25*time.Hour)
+	require.ErrorIs(t, s.HandleJob(t.Context(), runPayload(endless)), ErrBillingPending)
+	require.Equal(t, "pending", get(endless).BillingState)
+
+	workspace.submitError = ai.ErrMediaUnavailable
 	refused := create("submission-5")
 	require.ErrorIs(t, s.HandleJob(t.Context(), runPayload(refused)), ErrPending)
 	workspace.submitError = ai.ErrMediaKey
@@ -199,6 +211,27 @@ func TestWorkspaceModelsEditTheirOwnLargeResults(t *testing.T) {
 	r.Provider = ""
 	_, err = s.providerInput(t.Context(), r)
 	require.ErrorIs(t, err, ErrInvalid, "built-in models keep their limits")
+}
+
+func TestLargePhotosFitInMedia(t *testing.T) {
+	photo := func(side int) []byte {
+		img := image.NewNRGBA(image.Rect(0, 0, side, side))
+		_, _ = rand.NewChaCha8([32]byte{}).Read(img.Pix)
+		var content bytes.Buffer
+		require.NoError(t, jpeg.Encode(&content, img, nil))
+		return content.Bytes()
+	}
+	small, err := outputPNG(photo(64), workspaceRequest())
+	require.NoError(t, err)
+	config, format, err := image.DecodeConfig(bytes.NewReader(small))
+	require.NoError(t, err)
+	require.Equal(t, "png", format)
+	require.Equal(t, color.RGBAModel, config.ColorModel, "a photo has 8 bits per color")
+
+	sent := photo(6000)
+	saved, err := outputPNG(sent, workspaceRequest())
+	require.NoError(t, err)
+	require.True(t, bytes.Equal(sent, saved), "a PNG of this picture is larger than Media takes")
 }
 
 func TestWorkspaceModelRequestsAreChecked(t *testing.T) {

@@ -48,10 +48,16 @@ func (p *provider) MediaModels(context.Context) ([]ai.GenerationModel, error) {
 	if p.listError != nil {
 		return nil, p.listError
 	}
-	return []ai.GenerationModel{{ID: "sample-video", Name: "Sample Video", Type: "video", Modes: []ai.GenerationMode{
-		{ID: "write", Label: "From text"},
-		{ID: "mix", Label: "From pictures", Inputs: []ai.GenerationInput{{Name: "pictures", Type: "image", List: true, Required: true}, {Name: "sound", Type: "audio"}}},
-	}}}, nil
+	modes := func() []ai.GenerationMode {
+		return []ai.GenerationMode{
+			{ID: "write", Label: "From text"},
+			{ID: "mix", Label: "From pictures", Inputs: []ai.GenerationInput{{Name: "pictures", Type: "image", List: true, Required: true}, {Name: "sound", Type: "audio"}}},
+		}
+	}
+	return []ai.GenerationModel{
+		{ID: "sample-video", Name: "Sample Video", Type: "video", Modes: modes()},
+		{ID: "sample-image", Name: "Sample Image", Type: "image", Modes: modes()},
+	}, nil
 }
 
 func (p *provider) CheckMediaKey(_ context.Context, key string) error {
@@ -309,6 +315,24 @@ func TestGenerationGivesUpWhenTheProviderStaysSilent(t *testing.T) {
 	require.Equal(t, messageNoAnswer, run.ErrorMessage)
 }
 
+func TestGenerationThatNeverFinishesEnds(t *testing.T) {
+	f := setup(t)
+	const serverKey = "server-key"
+	f.sources[0].ServerKey, f.provider.serverKey = serverKey, serverKey
+	run, err := f.Create(t.Context(), f.admin, "submission-1", request())
+	require.NoError(t, err)
+	f.pending(t, run.ID)
+	f.provider.job = ai.MediaJob{ID: "job", State: ai.MediaJobRunning}
+	f.pending(t, run.ID)
+	_, err = f.db.NewUpdate().Model((*record)(nil)).Set("created_at = ?", time.Now().Add(-2*resultWindow)).Where("id = ?", run.ID).Exec(t.Context())
+	require.NoError(t, err)
+	require.NoError(t, f.HandleJob(t.Context(), payload(run.ID)))
+	run, err = f.Get(t.Context(), f.admin, run.ID)
+	require.NoError(t, err)
+	require.Equal(t, messageNotFinished, run.ErrorMessage)
+	require.Nil(t, f.cost(t, run.ID), "the provider may still charge for it")
+}
+
 func TestGenerationSendsEachInputFileOnce(t *testing.T) {
 	f := setup(t)
 	f.connect(t)
@@ -391,6 +415,16 @@ func (f fixture) spend(t *testing.T) []aiusage.EditorCall {
 	return calls
 }
 
+// cost is what the ledger holds for a failed run.
+func (f fixture) cost(t *testing.T, runID string) *int64 {
+	t.Helper()
+	var calls []aiusage.EditorCall
+	require.NoError(t, f.db.NewSelect().Model(&calls).Where("run_id = ?", "media:"+runID).Scan(t.Context()))
+	require.Len(t, calls, 1)
+	require.Equal(t, StateFailed, calls[0].State)
+	return calls[0].CostMicrousd
+}
+
 func TestServerKeyServesWorkspacesWithoutTheirOwn(t *testing.T) {
 	f := setup(t)
 	const serverKey = "server-key"
@@ -432,11 +466,15 @@ func TestServerKeyServesWorkspacesWithoutTheirOwn(t *testing.T) {
 	refused, err := f.Create(t.Context(), f.admin, "submission-3", request())
 	require.NoError(t, err)
 	require.NoError(t, f.HandleJob(t.Context(), payload(refused.ID)))
-	for _, call := range f.spend(t) {
-		if call.State == StateFailed {
-			require.Zero(t, *call.CostMicrousd, "a refused request costs nothing")
-		}
-	}
+	require.Zero(t, *f.cost(t, refused.ID), "a refused request costs nothing")
+
+	f.provider.submitError = ai.ErrMediaUnavailable
+	unanswered, err := f.Create(t.Context(), f.admin, "submission-5", request())
+	require.NoError(t, err)
+	f.pending(t, unanswered.ID)
+	f.provider.submitError = &ai.MediaRefused{Message: "Not enough credit."}
+	require.NoError(t, f.HandleJob(t.Context(), payload(unanswered.ID)))
+	require.Nil(t, f.cost(t, unanswered.ID), "the first attempt may have been paid for")
 
 	f.provider.submitError = nil
 	stranded, err := f.Create(t.Context(), f.admin, "submission-4", request())
@@ -511,7 +549,7 @@ func TestModelListIsReusedAndOutlivesAnOutage(t *testing.T) {
 	f.sources[0].catalog.due = time.Time{}
 	models, err := f.Models(t.Context(), f.admin, "ws")
 	require.NoError(t, err)
-	require.Len(t, models, 1)
+	require.Len(t, models, 2)
 
 	fresh := setup(t)
 	fresh.connect(t)
@@ -529,14 +567,17 @@ func TestImagesFillTheModelsOwnInput(t *testing.T) {
 	f.connect(t)
 	images, err := f.OpenImages(t.Context(), "ws", account)
 	require.NoError(t, err)
-	id, err := images.SubmitImage(t.Context(), ai.ImageRequest{Model: "sample-video", Mode: "mix", Prompt: "Blue", RequestID: "image-run", Source: []byte("pixels")})
+	id, err := images.SubmitImage(t.Context(), ai.ImageRequest{Model: "sample-image", Mode: "mix", Prompt: "Blue", RequestID: "image-run", Source: []byte("pixels")})
 	require.NoError(t, err)
 	require.Equal(t, map[string]any{"pictures": []string{"https://files.test/image/png/pixels"}}, f.provider.submitted["image-run"].Inputs)
 	var refused *ai.MediaRefused
-	_, err = images.SubmitImage(t.Context(), ai.ImageRequest{Model: "sample-video", Mode: "write", Prompt: "Blue", RequestID: "no-input", Source: []byte("pixels")})
+	_, err = images.SubmitImage(t.Context(), ai.ImageRequest{Model: "sample-image", Mode: "write", Prompt: "Blue", RequestID: "no-input", Source: []byte("pixels")})
 	require.ErrorAs(t, err, &refused, "a source is never dropped")
 	require.Equal(t, 1, f.provider.uploads)
 	require.NotContains(t, f.provider.submitted, "no-input")
+	_, err = images.SubmitImage(t.Context(), ai.ImageRequest{Model: "sample-video", Mode: "write", Prompt: "Blue", RequestID: "a-video"})
+	require.ErrorAs(t, err, &refused, "the Image Editor cannot use a video")
+	require.NotContains(t, f.provider.submitted, "a-video")
 	f.provider.job = ai.MediaJob{ID: id, State: ai.MediaJobFailed, Message: "Try another prompt."}
 	status, err := images.ImageStatus(t.Context(), "", id)
 	require.NoError(t, err)

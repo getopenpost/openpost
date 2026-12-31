@@ -160,5 +160,14 @@ export const composerSamples: Samples = {
 	},
 	'/workspaces/{workspace_id}/mentions': { get: [] },
 	'/image-generations/config': { get: { available: false, default_model: '', models: [] } },
-	'/media-generation/connection': { get: { configured: false, can_manage: false } }
+	'/media-generation/connection': {
+		get: {
+			configured: false,
+			can_manage: false,
+			workspace_key: false,
+			server_key: false,
+			provider: '',
+			providers: []
+		}
+	}
 };

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"image"
+	"image/jpeg"
 	"image/png"
 	"io"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/services/imagegeneration"
 	"github.com/openpost/backend/internal/services/mediageneration"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/stretchr/testify/require"
@@ -166,6 +168,17 @@ func TestGeneratedFilesLandInMediaOnce(t *testing.T) {
 	recipes, err := srv.db.NewSelect().Model((*models.MediaGenerationRecipe)(nil)).Where("kind = 'ai_media'").Count(t.Context())
 	require.NoError(t, err)
 	require.EqualValues(t, 2, recipes)
+}
+
+func TestGeneratedImagesKeepTheirFormat(t *testing.T) {
+	t.Parallel()
+	srv, _, _ := newGenerationTestServer(t)
+	var photo bytes.Buffer
+	require.NoError(t, jpeg.Encode(&photo, image.NewNRGBA(image.Rect(0, 0, 40, 30)), nil))
+	media, err := srv.handler.mediaHandler.ImportGeneratedImage(t.Context(), imagegeneration.MediaImport{WorkspaceID: "ws-1", RunID: "photo", Content: photo.Bytes(), Recipe: "{}"})
+	require.NoError(t, err)
+	require.Equal(t, "image/jpeg", media.MimeType)
+	require.Equal(t, "ai-image-photo.jpg", media.OriginalFilename)
 }
 
 func TestMCPGeneratesMedia(t *testing.T) {

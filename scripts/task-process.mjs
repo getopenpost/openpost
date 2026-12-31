@@ -2,6 +2,7 @@
 export const DEFAULT_STEP_TIMEOUT_MS = 30 * 60_000;
 
 const activeProcessGroups = new Set();
+let stopping = false;
 const SERVER_DRAIN_MS = 30_000;
 
 function killProcessGroup(group, signal) {
@@ -36,6 +37,7 @@ function stopActiveProcessGroups() {
 process.on("exit", stopActiveProcessGroups);
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.once(signal, async () => {
+    stopping = true;
     // Let the API stop its bundled PostgreSQL child before forcing any stragglers out.
     await Promise.all([...activeProcessGroups].map(terminateProcessGroup));
     process.exit(signal === "SIGINT" ? 130 : 143);
@@ -98,7 +100,8 @@ export async function spawnTaskProcess(argv, options = {}, signal) {
       );
       return 124;
     }
-    return status;
+    // Turbo leaves with 0 when it is told to stop, and unfinished work never passes.
+    return stopping || signal?.aborted ? status || 1 : status;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
     if (killTimer !== undefined) clearTimeout(killTimer);

@@ -113,6 +113,32 @@ test("a test with Vitest's own helpers stays with Vitest", (t) => {
   assert.deepEqual(relatedWebTests([`${lib}/limits.ts`], root).serverBunEligible, []);
 });
 
+test("a test stays with Vitest when a file it loads needs Vitest or a style sheet", (t) => {
+  const runner = (helper) => {
+    const root = fixture(t, {
+      [`${lib}/setup.ts`]: helper,
+      [`${lib}/limits.test.ts`]:
+        'import { it } from "vitest";\nimport "./limits";\nimport "./setup";\n',
+      [`${lib}/limits.css`]: ":root {}\n",
+    });
+    const { serverBunEligible, serverVitest } = relatedWebTests([`${lib}/limits.ts`], root);
+    assert.equal(
+      serverBunEligible.length + serverVitest.filter((file) => /limits/u.test(file)).length,
+      1,
+    );
+    return serverBunEligible.length ? "bun" : "vitest";
+  };
+
+  assert.equal(
+    runner('import { expect } from "vitest";\nexport const check = expect;\n'),
+    "vitest",
+  );
+  assert.equal(runner("export const wait = (expect) => expect.poll(() => 1);\n"), "vitest");
+  assert.equal(runner('import "./limits.css";\n'), "vitest");
+  // A variable called `vi` in application code is not Vitest's.
+  assert.equal(runner("export const energy = (vr, vi) => vr * vr + vi * vi;\n"), "bun");
+});
+
 test("a deleted file still selects the tests that import it", (t) => {
   const root = fixture(t, { [`${lib}/limits.ts`]: null });
 
@@ -146,6 +172,20 @@ test("the quick type check covers plain importers and counts the Svelte ones", (
   assert.equal(fastTypecheck([`${lib}/meter.svelte`], root), null);
   // `bun check` would report a component import in the changed file as an error.
   assert.equal(fastTypecheck([`${lib}/meter.svelte.test.ts`], root), null);
+});
+
+test("the quick type check declines a change it would cover only partly or not at all", (t) => {
+  const root = fixture(t);
+
+  for (const files of [
+    [],
+    ["packages/ui/src/lib/components/button/button.svelte"],
+    // Its importers are plain TypeScript, but the package itself is not in the web app's check.
+    ["packages/text/src/count.ts"],
+    ["packages/text/src/count.ts", `${lib}/limits.ts`],
+  ]) {
+    assert.equal(fastTypecheck(files, root), null, files.join(", "));
+  }
 });
 
 // `go list` prints the module, the package, its imports, and its test imports.

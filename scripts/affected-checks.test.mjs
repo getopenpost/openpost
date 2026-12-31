@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { affectedSelection } from "./affected-checks.mjs";
+import { affectedPlan } from "./tasks.mjs";
 
 function emptyRepository() {
   const root = mkdtempSync(path.join(tmpdir(), "openpost-affected-checks-"));
@@ -174,6 +175,8 @@ test("routes ui-site, shared UI/dither packages, and web source changes to ui-si
 });
 
 // Two apps, a shared package and a server, committed and clean.
+const sharedVideo = "tests/app/fixtures/product-screenshots/study-sos-demo.mp4";
+
 function fastRepository(t) {
   const { root, git, write } = emptyRepository();
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -184,7 +187,7 @@ function fastRepository(t) {
       surfaces: {
         repository: {
           description: "Everything else",
-          prefixes: ["apps/", "packages/", "scripts/", ".github/"],
+          prefixes: ["apps/", "packages/", "scripts/", "tests/", ".github/"],
         },
         delivery: { description: "Manifest", paths: ["config/release-surfaces.json"] },
       },
@@ -196,7 +199,14 @@ function fastRepository(t) {
   write("packages/text/src/index.ts", "export const count = 1;\n");
   write("packages/ui/package.json", manifest("@openpost/ui", workspace("@openpost/text")));
   write("apps/docs/package.json", manifest("@openpost/docs", workspace("@openpost/ui")));
-  write("apps/web/package.json", manifest("@openpost/web", workspace("@openpost/text")));
+  write("packages/query-catalog/package.json", manifest("@openpost/query-catalog"));
+  write(
+    "apps/web/package.json",
+    manifest(
+      "@openpost/web",
+      workspace("@openpost/text", "@openpost/ui", "@openpost/query-catalog"),
+    ),
+  );
   write(
     "apps/web/turbo.json",
     JSON.stringify({
@@ -223,6 +233,7 @@ function fastRepository(t) {
   write("apps/ui-site/src/page.ts", 'import "@openpost/web/lib/shared.ts";\n');
   write("scripts/generate-kernel.mjs", "export {};\n");
   write("scripts/lonely.mjs", "export {};\n");
+  write(sharedVideo, "video\n");
   write(".github/workflows/lint.yml", "on: push\n");
   git("add", ".");
   git("commit", "--quiet", "-m", "chore: fixture base");
@@ -262,6 +273,31 @@ test("fast mode leaves documentation out when it only uses the package indirectl
   assert.deepEqual(fast.focus.packages, ["text"]);
 });
 
+test("fast mode runs the web app's complete type check for a shared package", (t) => {
+  const { select } = fastRepository(t);
+  const commands = (files) => {
+    const selection = select(files, "--fast");
+    assert.deepEqual(selection.reasons, []);
+    return affectedPlan(selection)
+      .phases.flat()
+      .flatMap((stage) => stage.steps)
+      .map((step) => step.argv?.join(" ") ?? step.type);
+  };
+  const complete = (command) => command.includes("@openpost/web#check:typecheck");
+
+  for (const files of [
+    "packages/ui/src/lib/components/button/button.svelte",
+    "packages/query-catalog/src/inbox.ts",
+    ["packages/query-catalog/src/inbox.ts", "apps/web/src/lib/own.ts"],
+  ]) {
+    assert.ok(commands(files).some(complete), [files].flat().join(", "));
+  }
+  // The web app's own TypeScript keeps the quick one.
+  const own = commands("apps/web/src/lib/own.ts");
+  assert.ok(own.some((command) => /^bun check .*\.\/src\/lib\/own\.ts/u.test(command)));
+  assert.ok(!own.some(complete));
+});
+
 test("fast mode selects a generated-file check from the inputs Turbo hashes for it", (t) => {
   const { select } = fastRepository(t);
   const checks = (file) => select(file, "--fast").focus.webChecks;
@@ -291,6 +327,16 @@ test("fast mode runs the full preflight for whatever it cannot narrow", (t) => {
   assert.deepEqual(select("apps/web/src/lib/own.ts", "--fast", "--full").reasons, [
     "full preflight requested",
   ]);
+});
+
+test("fast mode runs the full preflight for the shared video, whatever changed beside it", (t) => {
+  const { select } = fastRepository(t);
+
+  for (const files of [[sharedVideo], [sharedVideo, "apps/web/src/lib/own.ts"]]) {
+    const plan = select(files, "--fast");
+    assert.match(plan.reasons.join("; "), /the web app reads a changed fixture/u);
+    assert.equal(plan.focus, null);
+  }
 });
 
 test("changed files are grouped by the linter that owns them", (t) => {

@@ -32,7 +32,7 @@ bun run check:fast
 It checks the format, lint, types and tests closest to the changed files, and prints one line for each check that passes. A failure prints its diagnostics and a `Repro:` command to run from the repository root. The end of the output lists what it left out.
 
 - Import and Go package graphs select the tests. The tests of the marketing and UI sites join only when the site reaches a changed file; its types wait for the affected checks unless the site itself changed.
-- A plain TypeScript edit checks the changed files and their TypeScript importers. A Svelte edit runs the web app's complete type check.
+- A plain TypeScript edit checks the changed files and their TypeScript importers. A Svelte, message or shared package edit runs the web app's complete type check.
 - Go edits vet the changed packages and the packages that import them, then test the changed packages. PostgreSQL starts only when those tests can reach it.
 - When more than 12 Chromium test files are related, it runs the nearest and counts the rest.
 - Configuration, workflows, dependency changes, paths without an owner and imports it cannot follow trigger full preflight. `--full` asks for it.

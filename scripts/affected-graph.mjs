@@ -35,6 +35,10 @@ const computedImport =
 const needsVite =
   /\$(?:app|env|service-worker)\b|lib\/paraglide|virtual:|import\.meta\.(?:env|glob|hot)|__OPENPOST_|\.svelte\b|["'][^"'\n]+\?(?:raw|url|worker|inline)\b/u;
 const needsVitest = /\bvi\b|@vitest-environment|vitest-browser|\bexpect\.(?:poll|soft)\b/u;
+// Application code may call a variable `vi`, so only a test file is searched for that name.
+const helperNeedsVitest =
+  /from\s*["']vitest["']|@vitest-environment|vitest-browser|\bexpect\.(?:poll|soft)\b/u;
+const importsStyles = /["'][^"'\n]+\.css["']/u;
 
 const directlyRelatedBrowserTests = 12;
 
@@ -309,7 +313,9 @@ function runsInBun(graph, file, known) {
     if (reached.endsWith(".svelte") || /\.svelte\.[jt]s$/u.test(reached)) return false;
     const source = graph.sources.get(reached);
     if (source === undefined) continue;
-    if (needsVite.test(source) || graph.unresolved.has(reached)) return false;
+    if (needsVite.test(source) || importsStyles.test(source)) return false;
+    if (reached !== file && helperNeedsVitest.test(source)) return false;
+    if (graph.unresolved.has(reached)) return false;
     for (const name of graph.imports.get(reached).installed) {
       if (shipsSvelte(graph, name, known)) return false;
     }
@@ -385,17 +391,20 @@ export function fastTypecheck(changedFiles, root, graph = scanImports(root, chan
     /\.[cm]?[jt]s$/u.test(file) &&
     !conventionFile.test(file) &&
     ![...graph.imports.get(file).all].some((target) => target.endsWith(".svelte"));
-  const changed = changedFiles.filter((file) => file.startsWith("apps/web/src/"));
-  if (!changed.every(plain)) return null;
+  const own = (file) => file.startsWith("apps/web/src/");
+  // An empty list would read as "nothing left to check" and skip the types altogether.
+  if (changedFiles.length === 0 || !changedFiles.every((file) => own(file) && plain(file))) {
+    return null;
+  }
   const importers = reverseImports(graph, "all");
   const direct = new Set(
     changedFiles
       .flatMap((file) => importers.get(file) ?? [])
-      .filter((file) => file.startsWith("apps/web/src/") && !graph.changed.has(file)),
+      .filter((file) => own(file) && !graph.changed.has(file)),
   );
   const checked = [...direct].filter(plain);
   return {
-    files: [...changed, ...checked].sort(),
+    files: [...changedFiles, ...checked].sort(),
     uncheckedImporters: direct.size - checked.length,
   };
 }

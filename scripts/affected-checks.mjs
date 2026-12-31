@@ -545,21 +545,22 @@ function focusSelection({ changedPackages, files, goPackages, root, scopes, defe
     files.some((file) => file.startsWith(`apps/${site}/`)),
   );
   focus.sites = ownSites;
-  if (shared.length === 0 && web.length === 0) {
-    if (scopes.has("frontend")) throw new Error("the web app reads a changed fixture");
-    return focus;
-  }
+  // Web tests read this from disk, which no import shows.
+  if (files.includes(sharedVideoFixture)) throw new Error("the web app reads a changed fixture");
+  if (shared.length === 0 && web.length === 0) return focus;
   const graph = scanImports(root, files);
   const reached = reachedWebFiles(root, graph);
   for (const site of ["marketing", "ui-site"]) {
     if (web.some((file) => reached[site].has(file))) scopes.add(site);
   }
   if (scopes.has("frontend")) {
-    // Anything beside plain TypeScript, such as a renamed message, can change
-    // the types of a Svelte file.
-    const typecheck = web.every((file) => file.startsWith("apps/web/src/"))
-      ? fastTypecheck(shared, root, graph)
-      : null;
+    // Anything beside the web app's own TypeScript, such as a renamed message or a
+    // shared package, can change the types of files that only the complete check reads.
+    const ownSource =
+      changedPackages.size === 0 &&
+      web.length > 0 &&
+      web.every((file) => file.startsWith("apps/web/src/"));
+    const typecheck = ownSource ? fastTypecheck(web, root, graph) : null;
     focus.web = {
       ...relatedWebTests(shared, root, graph),
       typecheckFiles: typecheck?.files ?? null,

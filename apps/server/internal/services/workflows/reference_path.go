@@ -48,11 +48,7 @@ func referenceParts(reference string) ([]string, error) {
 }
 
 func legacyReferenceParts(reference string) ([]string, error) {
-	// Older whole-value references allowed raw property names after dots,
-	// without bracket syntax. Any bracketed path must satisfy referenceSyntax.
-	if strings.ContainsAny(reference, "[]") {
-		return nil, invalid("invalid field reference")
-	}
+	// Older whole-value references allowed raw property names after dots.
 	parts := strings.Split(reference, ".")
 	if len(parts) < 2 || len(parts) > 8 || !stepIDPattern.MatchString(parts[0]) {
 		return nil, invalid("invalid field reference")

@@ -294,9 +294,6 @@ func deliveredUsesRemovedSource(stored *Post, variant Variant, removed []string)
 	if len(removed) == 0 {
 		return false
 	}
-	if joins(len(variant.Outputs), len(stored.Sources)) {
-		return true
-	}
 	for _, output := range variant.Outputs {
 		if slices.Contains(removed, output.PublicationSegmentID) {
 			return true
@@ -306,6 +303,30 @@ func deliveredUsesRemovedSource(stored *Post, variant Variant, removed []string)
 				return true
 			}
 		}
+	}
+	// A joined single-output rendition (1 output for >1 sources) can inherit
+	// sources without listing each one in source_overrides, but only sources
+	// that already existed when that delivered output was last written. A
+	// thread part added after delivery was never part of it and remains removable.
+	if !joins(len(variant.Outputs), len(stored.Sources)) {
+		return false
+	}
+	output := variant.Outputs[0]
+	cutoff := output.UpdatedAt
+	if cutoff.IsZero() {
+		cutoff = output.CreatedAt
+	}
+	if cutoff.IsZero() {
+		cutoff = variant.CreatedAt
+	}
+	for _, source := range stored.Sources {
+		if !slices.Contains(removed, source.ID) {
+			continue
+		}
+		if !cutoff.IsZero() && !source.CreatedAt.IsZero() && source.CreatedAt.After(cutoff) {
+			continue
+		}
+		return true
 	}
 	return false
 }

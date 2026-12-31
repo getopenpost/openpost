@@ -110,7 +110,7 @@ func projectTrackedLinks(value posttext.Value, links []TrackedLink) (posttext.Va
 	var body strings.Builder
 	position := 0
 	for _, link := range links {
-		if link.Start < position || link.End > len(value.Body) || !urlStartBoundary(value.Body, link.Start) || !completeURL(value.Body[link.Start:], link.URL) {
+		if link.Start < position || link.End > len(value.Body) || !completeURLAt(value.Body, link.Start, link.URL) {
 			return posttext.Value{}, ErrTrackedLinkText
 		}
 		for i := range spans {
@@ -139,13 +139,15 @@ func projectTrackedLinks(value posttext.Value, links []TrackedLink) (posttext.Va
 // (، ؛ ؟ ۔) and CJK full-width marks, as in the web and mobile composers.
 const trailingPunctuation = ".,;:!?]}،؛؟۔。、，．！？；："
 
+func isURLStopRune(r rune) bool {
+	return unicode.IsSpace(r) || r == '\ufeff' || strings.ContainsRune(`<>"'`, r)
+}
+
 // completeURL reports whether text starts with exactly this web address, using
 // the composer's rule for where an address ends. An assignment can never
 // replace part of a longer address.
 func completeURL(text, address string) bool {
-	end := strings.IndexFunc(text, func(r rune) bool {
-		return unicode.IsSpace(r) || r == '\ufeff' || strings.ContainsRune(`<>"'`, r)
-	})
+	end := strings.IndexFunc(text, isURLStopRune)
 	if end < 0 {
 		end = len(text)
 	}
@@ -164,20 +166,63 @@ func completeURL(text, address string) bool {
 	return err == nil && parsed.Host != "" && (parsed.Scheme == "https" || parsed.Scheme == "http")
 }
 
-// urlStartBoundary reports whether a standalone URL may begin at byte offset
-// start without splitting a word, identifier, or surrounding URL.
-func urlStartBoundary(text string, start int) bool {
-	if start == 0 {
-		return true
+func httpSchemePrefixLen(text string) int {
+	switch {
+	case len(text) >= 8 && strings.EqualFold(text[:8], "https://"):
+		return 8
+	case len(text) >= 7 && strings.EqualFold(text[:7], "http://"):
+		return 7
+	default:
+		return 0
 	}
-	if start < 0 || start > len(text) || !utf8.RuneStart(text[start]) {
+}
+
+// nextURLToken finds the next left-to-right http(s):// token in text starting
+// at or after from, matching the web and mobile composer regex
+// (/https?:\/\/[^\s<>"']+/giu).
+func nextURLToken(text string, from int) (start, end int, ok bool) {
+	for i := from; i < len(text); {
+		if schemeLen := httpSchemePrefixLen(text[i:]); schemeLen > 0 {
+			relEnd := strings.IndexFunc(text[i:], isURLStopRune)
+			if relEnd < 0 {
+				relEnd = len(text) - i
+			}
+			if relEnd > schemeLen {
+				return i, i + relEnd, true
+			}
+			i += schemeLen
+			continue
+		}
+		_, size := utf8.DecodeRuneInString(text[i:])
+		i += size
+	}
+	return 0, 0, false
+}
+
+// completeURLAt reports whether byte offset start is the beginning of a
+// left-to-right composer URL token equal to address. This matches web and
+// mobile URL detection (allowing prefixes such as "Link:https://...",
+// "👉https://...", and CJK text) while rejecting nested addresses inside an
+// earlier URL (such as "https://b.test/https://a.test").
+func completeURLAt(text string, start int, address string) bool {
+	if start < 0 || start >= len(text) || !utf8.RuneStart(text[start]) {
 		return false
 	}
-	prev, size := utf8.DecodeLastRuneInString(text[:start])
-	if prev == utf8.RuneError && size == 1 {
-		return false
+	for cursor := 0; cursor <= start; {
+		matchStart, matchEnd, ok := nextURLToken(text, cursor)
+		if !ok || matchStart > start {
+			return false
+		}
+		if matchStart == start {
+			return completeURL(text[matchStart:matchEnd], address)
+		}
+		if matchEnd > start {
+			// start falls inside an earlier URL token (e.g. path or query value).
+			return false
+		}
+		cursor = matchEnd
 	}
-	return unicode.IsSpace(prev) || prev == '\ufeff' || strings.ContainsRune("([{\"<'`", prev) || unicode.Is(unicode.Ps, prev) || unicode.Is(unicode.Pi, prev)
+	return false
 }
 
 func unchangedTrackedText(before, after string) (int, int) {
@@ -222,7 +267,7 @@ func RemapTrackedLinks(before, after string, settings map[string]any, ownText fu
 			default:
 				continue
 			}
-			if link.Start < 0 || link.End > len(after) || !urlStartBoundary(after, link.Start) || !completeURL(after[link.Start:], link.URL) {
+			if link.Start < 0 || link.End > len(after) || !completeURLAt(after, link.Start, link.URL) {
 				continue
 			}
 		}

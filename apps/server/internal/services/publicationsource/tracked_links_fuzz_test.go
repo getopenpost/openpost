@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestTrackedLinksRejectWordAndURLInteriorBoundaries(t *testing.T) {
+func TestTrackedLinksMatchComposerScanAndRejectEmbeddedURLs(t *testing.T) {
 	t.Parallel()
 	link := TrackedLink{
 		AccountID: "x-1",
@@ -20,41 +20,100 @@ func TestTrackedLinksRejectWordAndURLInteriorBoundaries(t *testing.T) {
 		End:       14,
 	}
 
+	// Embedded URLs inside another URL's path or query must be rejected by both
+	// RemapTrackedLinks and projectTrackedLinks.
 	for _, tc := range []struct {
 		name  string
 		after string
 	}{
-		{name: "letter glued before URL", after: "xhttps://a.test"},
-		{name: "digit glued before URL", after: "1https://a.test"},
 		{name: "inside another URL path", after: "https://b.test/https://a.test"},
 		{name: "inside query value", after: "https://b.test?u=https://a.test"},
-		{name: "underscore glued before URL", after: "_https://a.test"},
+		{name: "inside uppercase outer URL", after: "HTTPS://b.test/https://a.test"},
 	} {
-		t.Run("remap/"+tc.name, func(t *testing.T) {
+		t.Run("reject/"+tc.name, func(t *testing.T) {
 			t.Parallel()
 			settings := map[string]any{TrackedLinksKey: []TrackedLink{link}}
 			err := RemapTrackedLinks("https://a.test", tc.after, settings, func(string) bool { return false })
 			require.NoError(t, err)
-			require.NotContains(t, settings, TrackedLinksKey, "URL glued to preceding word/URL must be dropped")
+			require.NotContains(t, settings, TrackedLinksKey, "URL embedded inside another URL must be dropped")
+
+			embedded := link
+			embedded.Start = strings.Index(tc.after, link.URL)
+			embedded.End = embedded.Start + len(link.URL)
+			_, err = projectTrackedLinks(posttext.Value{Body: tc.after}, []TrackedLink{embedded})
+			require.ErrorIs(t, err, ErrTrackedLinkText)
 		})
 	}
 
-	// Direct projection also rejects interior boundaries.
-	interior := link
-	interior.Start, interior.End = 1, 15
-	_, err := projectTrackedLinks(posttext.Value{Body: "xhttps://a.test"}, []TrackedLink{interior})
-	require.ErrorIs(t, err, ErrTrackedLinkText)
+	// Real posts where non-URL text, punctuation, emoji, or CJK immediately
+	// precede a URL match the web/mobile composer regex (/https?:\/\/[^\s<>"']+/giu).
+	for _, body := range []string{
+		"Link:https://a.test",
+		"👉https://a.test",
+		"→https://a.test",
+		"—https://a.test",
+		"•https://a.test",
+		"詳細はhttps://a.test",
+		"。https://a.test",
+		"：https://a.test",
+		"،https://a.test",
+		"(https://a.test).",
+		"[https://a.test]",
+		`"https://a.test"`,
+		"\ufeffhttps://a.test",
+		" https://a.test",
+		"xhttps://a.test",
+	} {
+		t.Run("accept/"+body, func(t *testing.T) {
+			t.Parallel()
+			start := strings.Index(body, link.URL)
+			require.GreaterOrEqual(t, start, 0)
 
-	// Opening delimiters remain allowed.
-	for _, body := range []string{"(https://a.test).", "[https://a.test]", `"https://a.test"`, "\ufeffhttps://a.test", " https://a.test"} {
-		start := strings.Index(body, link.URL)
-		require.GreaterOrEqual(t, start, 0, body)
+			// Direct projection succeeds.
+			valid := link
+			valid.Start, valid.End = start, start+len(link.URL)
+			out, err := projectTrackedLinks(posttext.Value{Body: body}, []TrackedLink{valid})
+			require.NoError(t, err, body)
+			require.Equal(t, body[:start]+link.ShortURL+body[start+len(link.URL):], out.Body)
+
+			// Remapping across a prefix edit preserves tracking.
+			settings := map[string]any{TrackedLinksKey: []TrackedLink{valid}}
+			after := "New: " + body
+			require.NoError(t, RemapTrackedLinks(body, after, settings, func(string) bool { return false }))
+			moved, ok := settings[TrackedLinksKey].([]TrackedLink)
+			require.True(t, ok, "expected tracked link to survive remap from %q to %q", body, after)
+			require.Len(t, moved, 1)
+			require.Equal(t, len("New: ")+start, moved[0].Start)
+			require.Equal(t, len("New: ")+start+len(link.URL), moved[0].End)
+		})
+	}
+
+	// Prefix-only edits from a bare URL to prefixed forms (Link:URL, 👉URL, 詳細はURL) preserve tracking.
+	for _, after := range []string{"Link:https://a.test", "👉https://a.test", "詳細はhttps://a.test", "xhttps://a.test"} {
+		t.Run("remap-from-bare/"+after, func(t *testing.T) {
+			t.Parallel()
+			settings := map[string]any{TrackedLinksKey: []TrackedLink{link}}
+			require.NoError(t, RemapTrackedLinks("https://a.test", after, settings, func(string) bool { return false }))
+			moved, ok := settings[TrackedLinksKey].([]TrackedLink)
+			require.True(t, ok, "expected bare URL remap to %q to survive", after)
+			require.Len(t, moved, 1)
+			wantStart := strings.Index(after, link.URL)
+			require.Equal(t, wantStart, moved[0].Start)
+			require.Equal(t, wantStart+len(link.URL), moved[0].End)
+		})
+	}
+
+	// A dangling scheme ("https:// ") before a real URL does not swallow the following URL.
+	t.Run("accept/dangling scheme before URL", func(t *testing.T) {
+		t.Parallel()
+		body := "https:// https://a.test"
+		start := strings.LastIndex(body, link.URL)
 		valid := link
 		valid.Start, valid.End = start, start+len(link.URL)
 		out, err := projectTrackedLinks(posttext.Value{Body: body}, []TrackedLink{valid})
-		require.NoError(t, err, body)
-		require.Contains(t, out.Body, link.ShortURL)
-	}
+		require.NoError(t, err)
+		require.Equal(t, "https:// "+link.ShortURL, out.Body)
+	})
 }
 
 func TestRemapTrackedLinksBacksOffToUTF8RuneBoundaries(t *testing.T) {
@@ -85,7 +144,9 @@ func TestRemapTrackedLinksBacksOffToUTF8RuneBoundaries(t *testing.T) {
 
 func FuzzTrackedLinksRemap(f *testing.F) {
 	f.Add("Olá ", "https://a.test/new", " @guest", "Brand new: https://a.test/new @guest")
-	f.Add("", "https://a.test", "", "xhttps://a.test")
+	f.Add("", "https://a.test", "", "Link:https://a.test")
+	f.Add("", "https://a.test", "", "👉https://a.test")
+	f.Add("", "https://a.test", "", "詳細はhttps://a.test")
 	f.Add("", "https://a.test", "", "https://b.test/https://a.test")
 	f.Add("(", "https://a.test/p?q=1", ").", "🚀 (https://a.test/p?q=1).")
 	f.Add("😀 ", "https://a.test/é", " ", "😁 https://a.test/© ")
@@ -104,7 +165,7 @@ func FuzzTrackedLinksRemap(f *testing.F) {
 		before := prefix + rawURL + suffix
 		start := len(prefix)
 		end := start + len(rawURL)
-		if !urlStartBoundary(before, start) || !completeURL(before[start:], rawURL) {
+		if !completeURLAt(before, start, rawURL) {
 			return
 		}
 
@@ -134,8 +195,8 @@ func FuzzTrackedLinksRemap(f *testing.F) {
 			if after[moved.Start:moved.End] != moved.URL {
 				t.Fatalf("remapped link text mismatch: got %q want %q", after[moved.Start:moved.End], moved.URL)
 			}
-			if !urlStartBoundary(after, moved.Start) || !completeURL(after[moved.Start:], moved.URL) {
-				t.Fatalf("remapped link does not respect URL boundaries in %q", after)
+			if !completeURLAt(after, moved.Start, moved.URL) {
+				t.Fatalf("remapped link does not match left-to-right URL scan in %q", after)
 			}
 		}
 

@@ -42,6 +42,8 @@ export function agentCommand(argv) {
 function goTestDiagnostics(output) {
   const tests = new Map();
   const failed = new Set();
+  const finished = new Set();
+  const failedPackages = new Set();
   const lines = [];
   for (const line of output.split("\n")) {
     let event;
@@ -59,15 +61,24 @@ function goTestDiagnostics(output) {
       tests.get(name).push(Output);
     } else if (Action === "fail" || Action === "build-fail") {
       failed.add(name);
+      if (Action === "fail" && Package && !Test) failedPackages.add(Package);
+    } else if (Action === "pass" || Action === "skip") {
+      finished.add(name);
+    }
+  }
+  // A test cut short by a panic, timeout or os.Exit never receives a fail event.
+  for (const name of tests.keys()) {
+    const [packageName, test] = name.split("\t");
+    if (test && !finished.has(name) && !failed.has(name) && failedPackages.has(packageName)) {
+      failed.add(name);
     }
   }
   for (const name of failed) {
     const [importPath, test] = name.split("\t");
-    // A failing parent only repeats that one of its subtests failed.
-    if ([...failed].some((other) => other !== name && other.startsWith(`${name}/`))) continue;
-    if (test === "" && [...failed].some((other) => other.startsWith(name) && other !== name)) {
-      continue;
-    }
+    // A failing parent with a failing subtest keeps its own diagnostics,
+    // dropping only its redundant `--- FAIL:` summary marker.
+    const hasFailedSubtest =
+      Boolean(test) && [...failed].some((other) => other !== name && other.startsWith(`${name}/`));
     // The package at the root of a module has no directory of its own.
     const directory = importPath.split(" ")[0].split("/").slice(3).join("/");
     const location = directory ? `${directory}/` : "";
@@ -75,7 +86,11 @@ function goTestDiagnostics(output) {
       ...(tests.get(name) ?? [])
         .join("")
         .split("\n")
-        .filter((line) => !/^\s*(?:===|FAIL\s*$|FAIL\t.*\[build failed\]|exit status)/u.test(line))
+        .filter(
+          (line) =>
+            !/^\s*(?:===|FAIL\s*$|FAIL\t.*\[build failed\]|exit status)/u.test(line) &&
+            !(hasFailedSubtest && /^\s*--- FAIL:\s/u.test(line)),
+        )
         .map((line) => (test ? line.replace(/^\s+([\w.-]+\.go:\d+)/u, `  ${location}$1`) : line)),
     );
   }

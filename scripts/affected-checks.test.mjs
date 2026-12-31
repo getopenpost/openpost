@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -222,6 +222,10 @@ function fastRepository(t) {
       },
     }),
   );
+  write(
+    "apps/web/src/app.d.ts",
+    "declare global {\n  interface Window { marker: string }\n}\nexport {};\n",
+  );
   write("apps/web/src/lib/shared.ts", "export const shared = 1;\n");
   write("apps/web/src/lib/own.ts", "export const own = 1;\n");
   write("apps/web/src/lib/own.test.ts", 'import "./own.ts";\n');
@@ -296,6 +300,46 @@ test("fast mode runs the web app's complete type check for a shared package", (t
   const own = commands("apps/web/src/lib/own.ts");
   assert.ok(own.some((command) => /^bun check .*\.\/src\/lib\/own\.ts/u.test(command)));
   assert.ok(!own.some(complete));
+
+  // Ambient declarations affect consumers that never import them, so they need the full type check.
+  const ambient = commands("apps/web/src/app.d.ts");
+  assert.ok(ambient.some(complete));
+  assert.ok(!ambient.some((command) => command.startsWith("bun check")));
+});
+
+test("fast mode notes deferred Go dependent tests and indirect importer types", (t) => {
+  const { root, write } = fastRepository(t);
+  write("apps/server/internal/text/text.go", "package text\n");
+  const bin = mkdtempSync(path.join(tmpdir(), "openpost-fake-go-"));
+  t.after(() => rmSync(bin, { recursive: true, force: true }));
+  writeFileSync(
+    path.join(bin, "go"),
+    [
+      "#!/bin/sh",
+      "printf 'example.com/server\\texample.com/server/internal/text\\t\\t,\\n'",
+      "printf 'example.com/server\\texample.com/server/internal/publisher\\texample.com/server/internal/text\\t,\\n'",
+      "printf 'example.com/server\\texample.com/server/internal/worker\\texample.com/server/internal/publisher\\t,\\n'",
+    ].join("\n") + "\n",
+    { mode: 0o755 },
+  );
+  const script = `
+    import { affectedSelection } from ${JSON.stringify(path.resolve(import.meta.dirname, "affected-checks.mjs"))};
+    console.log(JSON.stringify(affectedSelection(["--fast"], ${JSON.stringify(root)})));
+  `;
+  const result = spawnSync(process.execPath, ["--no-env-file", "-e", script], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const plan = JSON.parse(result.stdout);
+  assert.equal(plan.fallback, false);
+  assert.ok(
+    plan.omitted.includes(
+      "tests of Go packages that depend on the change, and types of Go packages that import it only indirectly",
+    ),
+    plan.omitted.join("; "),
+  );
 });
 
 test("fast mode selects a generated-file check from the inputs Turbo hashes for it", (t) => {

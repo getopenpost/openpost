@@ -378,6 +378,10 @@ export function relatedWebTests(changedFiles, root, graph = scanImports(root, ch
 
 // `svelte-check` gives these files the types SvelteKit expects of them.
 const conventionFile = /^apps\/web\/src\/(?:hooks(?:\.\w+)?\.[jt]s|params\/|.*\/\+[^/]+$)/u;
+// Ambient declarations and global/module augmentations affect files that never import them.
+const declarationFile = /\.d\.[cm]?ts$/u;
+const ambientAugmentation = /\bdeclare\s+(?:global\b|module\s*["'])/u;
+const reExportSyntax = /\bexport\s+(?:type\s+)?(?:\*(?:\s+as\s+\w+)?|\{[^}]*\})\s+from\s*["']/u;
 
 /**
  * What `bun check` can type-check when only TypeScript changed: those files and
@@ -386,9 +390,13 @@ const conventionFile = /^apps\/web\/src\/(?:hooks(?:\.\w+)?\.[jt]s|params\/|.*\/
  * Returns null when a changed file needs `svelte-check`.
  */
 export function fastTypecheck(changedFiles, root, graph = scanImports(root, changedFiles)) {
+  const ambient = (file) =>
+    declarationFile.test(file) || ambientAugmentation.test(graph.sources.get(file) ?? "");
+  const reExports = (file) => reExportSyntax.test(graph.sources.get(file) ?? "");
   const plain = (file) =>
     graph.sources.has(file) &&
     /\.[cm]?[jt]s$/u.test(file) &&
+    !ambient(file) &&
     !conventionFile.test(file) &&
     ![...graph.imports.get(file).all].some((target) => target.endsWith(".svelte"));
   const own = (file) => file.startsWith("apps/web/src/");
@@ -397,11 +405,31 @@ export function fastTypecheck(changedFiles, root, graph = scanImports(root, chan
     return null;
   }
   const importers = reverseImports(graph, "all");
-  const direct = new Set(
-    changedFiles
-      .flatMap((file) => importers.get(file) ?? [])
-      .filter((file) => own(file) && !graph.changed.has(file)),
-  );
+  // Any transitive reverse importer that is an ambient declaration can break implicit
+  // global consumers that never import the changed file or its re-export barrels.
+  const reachable = new Set(changedFiles);
+  for (const file of reachable) {
+    for (const parent of importers.get(file) ?? []) {
+      if (!own(parent) || reachable.has(parent)) continue;
+      if (ambient(parent)) return null;
+      reachable.add(parent);
+    }
+  }
+  // Follow direct importers and keep expanding through re-export barrels so consumers
+  // behind an index barrel are type-checked (or counted as unchecked).
+  const direct = new Set();
+  const expand = [...changedFiles];
+  const expanded = new Set(changedFiles);
+  for (const file of expand) {
+    for (const parent of importers.get(file) ?? []) {
+      if (!own(parent) || graph.changed.has(parent)) continue;
+      direct.add(parent);
+      if (reExports(parent) && !expanded.has(parent)) {
+        expanded.add(parent);
+        expand.push(parent);
+      }
+    }
+  }
   const checked = [...direct].filter(plain);
   return {
     files: [...changedFiles, ...checked].sort(),

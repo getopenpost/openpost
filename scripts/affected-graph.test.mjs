@@ -175,10 +175,30 @@ test("the quick type check covers plain importers and counts the Svelte ones", (
 });
 
 test("the quick type check declines a change it would cover only partly or not at all", (t) => {
-  const root = fixture(t);
+  const root = fixture(t, {
+    [`${lib}/globals.ts`]:
+      "declare global {\n  interface Window { marker: number }\n}\nexport {};\n",
+    [`${lib}/augment.ts`]: 'declare module "virtual:example" {\n  export const value: number;\n}\n',
+    [`${lib}/ambient-dep.ts`]: "export interface Marker { value: number }\n",
+    [`${lib}/barrel-dep.ts`]: "export interface BarrelMarker { value: number }\n",
+    [`${lib}/barrel.ts`]: 'export type { BarrelMarker } from "./barrel-dep.ts";\n',
+    [`${lib}/barrel-globals.ts`]:
+      'import type { BarrelMarker } from "./barrel.ts";\ndeclare global {\n  interface Window { barrelMarker: BarrelMarker }\n}\nexport {};\n',
+    [`${lib}/plain-dep.ts`]: "export const value = 1;\n",
+    [`${lib}/plain-barrel.ts`]: 'export * from "./plain-dep.ts";\n',
+    [`${lib}/plain-consumer.ts`]:
+      'import { value } from "./plain-barrel.ts";\nexport const doubled = value * 2;\n',
+    "apps/web/src/app.d.ts":
+      'import type { Marker } from "./lib/ambient-dep.ts";\ndeclare global {\n  interface Window { marker: Marker }\n}\nexport {};\n',
+  });
 
   for (const files of [
     [],
+    ["apps/web/src/app.d.ts"],
+    [`${lib}/globals.ts`],
+    [`${lib}/augment.ts`],
+    [`${lib}/ambient-dep.ts`],
+    [`${lib}/barrel-dep.ts`],
     ["packages/ui/src/lib/components/button/button.svelte"],
     // Its importers are plain TypeScript, but the package itself is not in the web app's check.
     ["packages/text/src/count.ts"],
@@ -186,6 +206,11 @@ test("the quick type check declines a change it would cover only partly or not a
   ]) {
     assert.equal(fastTypecheck(files, root), null, files.join(", "));
   }
+
+  assert.deepEqual(fastTypecheck([`${lib}/plain-dep.ts`], root), {
+    files: [`${lib}/plain-barrel.ts`, `${lib}/plain-consumer.ts`, `${lib}/plain-dep.ts`],
+    uncheckedImporters: 0,
+  });
 });
 
 // `go list` prints the module, the package, its imports, and its test imports.

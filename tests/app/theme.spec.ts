@@ -153,8 +153,6 @@ test.describe("theme management", () => {
 });
 
 test.describe("profile theme continuity", () => {
-  test.use({ serviceWorkers: "block" });
-
   test("public profiles retain the viewer's theme on direct entry and reload", async ({
     page,
     request,

@@ -3,8 +3,6 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { authenticatePage, createWorkspace, registerUser } from "./helpers";
 
-test.use({ serviceWorkers: "block" });
-
 /** Opens a note's menu and picks an action, as the "…" on its card does. */
 async function noteAction(page: Page, note: Locator, action: string) {
   await note.hover();

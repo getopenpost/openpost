@@ -77,6 +77,9 @@ export default defineConfig({
     : "list",
   use: {
     baseURL,
+    // An active /sw.js answers requests past page.route() and can break page.reload().
+    // pwa.spec.ts opts back in.
+    serviceWorkers: "block",
     // Snapshot injection triggers script errors in sandboxed theme previews.
     trace: { mode: "retain-on-failure", snapshots: false, screenshots: true },
     screenshot: "only-on-failure",

@@ -3,8 +3,6 @@ import { expect, test } from "@playwright/test";
 import { seedConnectedAccount } from "./connection-link-fixture";
 import { addWorkspaceMember, authenticatePage, createWorkspace, registerUser } from "./helpers";
 
-test.use({ serviceWorkers: "block" });
-
 test("a member connects Instagram through Zernio and sees only the confirmed account", async ({
   page,
   request,

@@ -1,6 +1,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { staticActionTexture } from "@openpost/ui/static-action";
+// Import source directly because `bun install` runs `@openpost/docs`'s `prepare`
+// lifecycle script before root `postinstall` builds `packages/ui/dist/`.
+import { staticActionTexture } from "../../../packages/ui/src/lib/static-action";
 import { docsDitherTextures } from "../lib/dither-textures";
 
 // The textures are tens of kilobytes of inline SVG. As a style attribute they

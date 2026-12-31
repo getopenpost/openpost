@@ -379,15 +379,17 @@ test("opening a linked post waits for edits to save and stays on a failed save",
   const draft = page.getByRole("textbox", { name: "Working note", exact: true });
   const link = page.getByRole("link", { name: "Posts", exact: true });
   await expect(link).toBeVisible();
-  const url = "**/api/v1/scratchpad/" + open.id;
-  await page.route(url, (route) =>
-    route.fulfill({ status: 409, json: { detail: "This note changed." } }),
+  let changedElsewhere = true;
+  await page.route("**/api/v1/scratchpad/" + open.id, (route) =>
+    changedElsewhere
+      ? route.fulfill({ status: 409, json: { detail: "This note changed." } })
+      : route.continue(),
   );
   await draft.fill("Keep my new text");
   await link.click();
   await expect(draft).toHaveValue("Keep my new text");
   await expect(page.getByRole("button", { name: "Use the other version" })).toBeVisible();
-  await page.unroute(url);
+  changedElsewhere = false;
   await link.click();
   await expect(page).toHaveURL(/\/(publications|calendar)/);
   expect(
@@ -569,14 +571,16 @@ test("View note survives a failed Scratchpad load", async ({ page, request }) =>
   expect(response.ok()).toBe(true);
   const note = await response.json();
   await authenticatePage(page, auth.token);
-  const path = "**/api/v1/scratchpad?*";
-  await page.route(path, (r) =>
-    r.fulfill({ status: 400, json: { detail: "Could not load notes." } }),
+  let notesDown = true;
+  await page.route("**/api/v1/scratchpad?*", (r) =>
+    notesDown
+      ? r.fulfill({ status: 400, json: { detail: "Could not load notes." } })
+      : r.continue(),
   );
   await page.goto("/ideas#scratch-" + note.id);
   const retry = page.getByRole("button", { name: "Try again", exact: true });
   await expect(retry).toBeVisible({ timeout: 15000 });
-  await page.unroute(path);
+  notesDown = false;
   await retry.click();
   await expect(page.getByRole("region", { name: "Write post", exact: true })).toContainText(
     "Saved example",
@@ -660,11 +664,12 @@ test("notes save in the order typed, keep failed ones to retry, and undo a delet
   await authenticatePage(page, auth.token);
   await page.goto("/ideas");
   const input = page.getByRole("textbox", { name: "New note" });
-  await page.route(
-    "**/api/v1/scratchpad",
-    (route) => route.fulfill({ status: 503, json: { detail: "Try later." } }),
-    { times: 1 },
-  );
+  let refused = false;
+  await page.route("**/api/v1/scratchpad", (route) => {
+    if (refused) return route.continue();
+    refused = true;
+    return route.fulfill({ status: 503, json: { detail: "Try later." } });
+  });
   await input.fill("Kept through a failure");
   await input.press("Enter");
   await expect(input).toHaveValue("");

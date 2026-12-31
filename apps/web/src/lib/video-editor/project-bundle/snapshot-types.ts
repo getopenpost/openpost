@@ -1,7 +1,6 @@
 import type { Project } from '../project/types';
 
 export const PROJECT_SNAPSHOT_VERSION = '1.0';
-export const PROJECT_SNAPSHOT_EXTENSION = '.openpost.json';
 
 export interface SnapshotMediaReference {
 	id: string;

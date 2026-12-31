@@ -109,10 +109,7 @@ async function sourceReferences(surface, root = repositoryRoot) {
     const batch = files.slice(i, i + batchSize);
     const contentsList = await Promise.all(batch.map((file) => readFile(file, "utf8")));
     for (const contents of contentsList) {
-      if (!contents.includes("assets/")) continue;
-      for (const pattern of directAssetPatterns) {
-        for (const match of contents.matchAll(pattern)) references.add(match[1]);
-      }
+      for (const reference of directAssetReferences(contents)) references.add(reference);
     }
   }
   return references;

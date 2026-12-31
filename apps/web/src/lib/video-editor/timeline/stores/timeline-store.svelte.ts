@@ -565,19 +565,6 @@ export const timelineStore = {
 		state.isDirty = false;
 	},
 
-	__setSeekLockedForTesting(locked: boolean): void {
-		state.seekLocked = locked;
-	},
-
-	__updateItemsForTesting(updates: Array<{ id: string; patch: Partial<TimelineItem> }>): void {
-		publishItems(
-			replaceItems(
-				index.items,
-				patchedItems(updates, (item, patch) => ({ ...item, ...patch }))
-			)
-		);
-	},
-
 	__resetForTesting(): void {
 		timelineStore.clear();
 		timelineStore._setZoomLevel(1);

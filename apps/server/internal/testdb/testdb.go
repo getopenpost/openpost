@@ -144,6 +144,31 @@ func Open(t testing.TB, rawURL string) *bun.DB {
 	return db
 }
 
+// AfterQuery returns a channel that closes when db finishes its next query
+// containing fragment. Tests use it to act once code in another goroutine has
+// read its state, instead of sleeping. Call it before that code can query: bun
+// does not synchronize its hook list.
+func AfterQuery(db *bun.DB, fragment string) <-chan struct{} {
+	done := make(chan struct{})
+	//nolint:staticcheck // WithQueryHook returns a clone, which the services holding db never use.
+	db.AddQueryHook(&queryWatch{fragment: fragment, done: done})
+	return done
+}
+
+type queryWatch struct {
+	fragment string
+	once     sync.Once
+	done     chan struct{}
+}
+
+func (*queryWatch) BeforeQuery(ctx context.Context, _ *bun.QueryEvent) context.Context { return ctx }
+
+func (w *queryWatch) AfterQuery(_ context.Context, event *bun.QueryEvent) {
+	if strings.Contains(event.Query, w.fragment) {
+		w.once.Do(func() { close(w.done) })
+	}
+}
+
 // AdminURL returns OPENPOST_TEST_POSTGRES_URL and fails the test when it is
 // not set.
 func AdminURL(t testing.TB) string {

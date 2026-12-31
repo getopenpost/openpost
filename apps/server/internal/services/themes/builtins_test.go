@@ -7,8 +7,9 @@ import (
 )
 
 func TestBuiltInTonesComposeUnderTheColour(t *testing.T) {
-	own := BuiltIns()["dither-orange"]
-	slate, ok := BuiltIns()["dither-orange-slate"]
+	own, ok := builtIn("dither-orange")
+	require.True(t, ok)
+	slate, ok := builtIn("dither-orange-slate")
 	require.True(t, ok)
 	require.Equal(t, "Dithered · Orange · Slate", slate.Name)
 	for _, scheme := range []ColorScheme{SchemeLight, SchemeDark} {
@@ -18,9 +19,9 @@ func TestBuiltInTonesComposeUnderTheColour(t *testing.T) {
 	}
 
 	// A style's own tone keeps the plain id, and an untinted style has no tones.
-	_, ok = BuiltIns()["flat-orange-slate"]
+	_, ok = builtIn("flat-orange-slate")
 	require.False(t, ok)
-	_, ok = BuiltIns()["sharp-orange-warm"]
+	_, ok = builtIn("sharp-orange-warm")
 	require.False(t, ok)
 
 	service := &Service{}

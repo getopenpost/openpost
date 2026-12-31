@@ -384,7 +384,7 @@ func TestRepurposeReadsOnlyCurrentStoredFreshness(t *testing.T) {
 	require.Equal(t, original.Evidence, source.Evidence)
 	require.Equal(t, original.Provenance, source.Provenance)
 	require.Equal(t, original.SourceText, source.SourceText)
-	overview, err := service.Overview(ctx, account.WorkspaceID, 30)
+	overview, err := service.OverviewWithOptions(ctx, account.WorkspaceID, 30, OverviewOptions{})
 	require.NoError(t, err)
 	require.Len(t, overview.Content, 1)
 	require.Equal(t, source.Freshness, overview.Content[0].Freshness)

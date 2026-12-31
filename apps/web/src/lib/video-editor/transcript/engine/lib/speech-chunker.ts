@@ -94,7 +94,6 @@ export class SpeechChunker {
 	private silenceStartFrame = -1;
 	private aboveStartFrame = -1;
 	private inSkippedSilence = false;
-	private emittedAny = false;
 
 	constructor(
 		emit: (chunk: PCMChunk) => void,
@@ -426,7 +425,6 @@ export class SpeechChunker {
 			samples.set(frame, offset);
 			offset += frame.length;
 		}
-		this.emittedAny = true;
 		this.emit({
 			samples,
 			timestamp: (from * FRAME_SAMPLES) / SAMPLE_RATE,
@@ -442,9 +440,5 @@ export class SpeechChunker {
 		this.frames.splice(0, count);
 		this.frameRms.splice(0, count);
 		this.baseFrameIndex += count;
-	}
-
-	get hasEmitted(): boolean {
-		return this.emittedAny;
 	}
 }

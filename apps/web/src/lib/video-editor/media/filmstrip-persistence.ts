@@ -1,5 +1,5 @@
 /** OPFS filmstrip persistence with ImageBitmap and object-URL hydration. */
-import { getOpfsCacheDirectory, readOpfsBlob, writeOpfsBlob } from './opfs-cache';
+import { getOpfsCacheDirectory, writeOpfsBlob } from './opfs-cache';
 
 export interface PersistedFilmstripFrame {
 	index: number;
@@ -97,38 +97,4 @@ export async function openPersistedFilmstrip(
 			return restored;
 		}
 	};
-}
-
-export async function loadFilmstrip(mediaId: string): Promise<PersistedFilmstripFrame[]> {
-	const store = await openPersistedFilmstrip(mediaId);
-	if (store) return store.loadFrames(store.sortedIndices);
-	// Fallback for environments where getOpfsCacheDirectory is unavailable or mocked via readOpfsBlob.
-	const indexBlob = await readOpfsBlob('filmstrips', mediaId, 'index.json');
-	if (!indexBlob) return [];
-	let indices: number[];
-	try {
-		const parsed = JSON.parse(await indexBlob.text());
-		indices = Array.isArray(parsed.indices) ? parsed.indices.filter(Number.isInteger) : [];
-	} catch {
-		return [];
-	}
-	const frames = await Promise.all(
-		indices.map(async (index, position) => {
-			const blob = await readOpfsBlob('filmstrips', mediaId, `${index}.frame`);
-			if (!blob) return null;
-			let bitmap: ImageBitmap | undefined;
-			try {
-				bitmap = await createImageBitmap(blob);
-			} catch {
-				bitmap = undefined;
-			}
-			const url = position === 0 || !bitmap ? URL.createObjectURL(blob) : null;
-			return { index, url, bitmap };
-		})
-	);
-	const restored: PersistedFilmstripFrame[] = [];
-	for (const frame of frames) {
-		if (frame) restored.push(frame);
-	}
-	return restored;
 }

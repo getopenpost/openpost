@@ -57,27 +57,3 @@ export function createFloat32WavBlob(channels: Float32Array[], sampleRate: numbe
 export function audioDurationSeconds(channels: Float32Array[], sampleRate: number): number {
 	return sampleRate > 0 ? (channels[0]?.length ?? 0) / sampleRate : 0;
 }
-
-export function applyPlaybackSpeed(
-	channels: Float32Array[],
-	speed: number,
-	minimum = 0.5,
-	maximum = 2
-): Float32Array[] {
-	const normalized = Number.isFinite(speed) ? Math.min(maximum, Math.max(minimum, speed)) : 1;
-	if (Math.abs(normalized - 1) < 0.001) return channels;
-	return channels.map((channel) => {
-		if (channel.length <= 1) return channel;
-		const outputLength = Math.max(1, Math.floor((channel.length - 1) / normalized) + 1);
-		const output = new Float32Array(outputLength);
-		for (let index = 0; index < outputLength; index += 1) {
-			const sourcePosition = index * normalized;
-			const startIndex = Math.floor(sourcePosition);
-			const endIndex = Math.min(channel.length - 1, startIndex + 1);
-			const fraction = sourcePosition - startIndex;
-			const start = channel[startIndex] ?? 0;
-			output[index] = start + ((channel[endIndex] ?? start) - start) * fraction;
-		}
-		return output;
-	});
-}

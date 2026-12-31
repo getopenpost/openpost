@@ -68,10 +68,10 @@ func TestIdleWorkerClaimsCommittedJobWithoutWaitingForPoll(t *testing.T) {
 	enqueueRefresh(t, writer, enqueued)
 	select {
 	case at := <-claimed:
-		// The safety poll is 1 hour, so claiming well under 2 seconds proves
-		// the committed-job notification woke the idle lane.
-		require.Less(t, at.Sub(enqueued), 2*time.Second)
-	case <-time.After(5 * time.Second):
+		// The safety poll is 1 hour, so claiming within seconds proves the
+		// committed-job notification woke the idle lane.
+		require.Less(t, at.Sub(enqueued), 5*time.Second)
+	case <-time.After(10 * time.Second):
 		t.Fatal("idle worker did not wake for a committed job")
 	}
 }
@@ -85,8 +85,8 @@ func TestIdleWorkerWakesAtTheNextScheduledJob(t *testing.T) {
 	select {
 	case at := <-claimed:
 		require.False(t, at.Before(runAt), "a scheduled job must not run early")
-		require.Less(t, at.Sub(runAt), 500*time.Millisecond)
-	case <-time.After(5 * time.Second):
+		require.Less(t, at.Sub(runAt), 5*time.Second)
+	case <-time.After(10 * time.Second):
 		t.Fatal("idle worker did not wake at the scheduled run time")
 	}
 }

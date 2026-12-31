@@ -32,8 +32,9 @@ func TestWorkspaceAssignmentLockAndDeleteGuards(t *testing.T) {
 	err = service.Delete(t.Context(), actor, theme.Summary.Reference.ID, DeleteInput{OrganizationID: "org-1"})
 	require.ErrorIs(t, err, ErrThemeInUse)
 
+	organizationDefault, _ := builtIn("dither-orange")
 	_, err = service.SetOrganizationSettings(t.Context(), actor, OrganizationSettingsInput{
-		OrganizationID: "org-1", DefaultReference: builtInReference(BuiltIns()["dither-orange"]), AssignmentsLocked: true,
+		OrganizationID: "org-1", DefaultReference: builtInReference(organizationDefault), AssignmentsLocked: true,
 	})
 	require.NoError(t, err)
 	resolved, err := service.Resolve(t.Context(), actor, ResolveInput{WorkspaceID: "workspace-1", Scheme: SchemeLight})
@@ -43,7 +44,7 @@ func TestWorkspaceAssignmentLockAndDeleteGuards(t *testing.T) {
 	require.ErrorIs(t, err, ErrAssignmentLocked)
 
 	_, err = service.SetOrganizationSettings(t.Context(), actor, OrganizationSettingsInput{
-		OrganizationID: "org-1", DefaultReference: builtInReference(BuiltIns()["dither-orange"]), AssignmentsLocked: false,
+		OrganizationID: "org-1", DefaultReference: builtInReference(organizationDefault), AssignmentsLocked: false,
 	})
 	require.NoError(t, err)
 	resolved, err = service.Resolve(t.Context(), actor, ResolveInput{WorkspaceID: "workspace-1", Scheme: SchemeLight})
@@ -162,7 +163,7 @@ func TestWorkspaceAdministratorCanPreviewPublishedCatalogResources(t *testing.T)
 		OrganizationID: "org-1", Kind: AssetIllustration, Name: "Preview art", MediaType: "image/png", Content: bytes.NewReader(pngImage(t, 80, 40)),
 	})
 	require.NoError(t, err)
-	manifest := BuiltIns()["dither-orange"]
+	manifest, _ := builtIn("dither-orange")
 	manifest.Assets = []ThemeAsset{{ID: asset.ID, Slot: "header-decoration", SourceURL: "asset:" + asset.ID, MimeType: "image/png", Alt: "Preview"}}
 	theme, err := service.Create(t.Context(), admin, CreateInput{OrganizationID: "org-1", Name: "Previewable", Manifest: manifest})
 	require.NoError(t, err)

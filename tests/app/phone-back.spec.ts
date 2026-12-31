@@ -230,4 +230,32 @@ test.describe("a new post on a phone", () => {
       await expect(page).toHaveURL(/\/settings/);
     });
   }
+
+  test("Back opens the post that was written here before leaving", async ({ page, request }) => {
+    await writePost(page, request);
+    await takesAddress(page);
+    const address = page.url();
+    await page.getByRole("link", { name: "Today", exact: true }).click();
+    await expect(page.getByTestId("today-page")).toBeVisible();
+
+    await page.goBack();
+    await expect(page).toHaveURL(address);
+    await expect(page.getByRole("textbox", { name: "Post text", exact: true })).toHaveText(
+      "We shipped",
+    );
+  });
+
+  test("reloading a saved post under an open dialog opens that post", async ({ page, request }) => {
+    const { before } = await writePost(page, request);
+    await takesAddress(page);
+    const address = page.url();
+    await openSettings(page, before);
+
+    await page.reload();
+    await expect.poll(() => position(page)).toBe(before);
+    await expect(page).toHaveURL(address);
+    await expect(page.getByRole("textbox", { name: "Post text", exact: true })).toHaveText(
+      "We shipped",
+    );
+  });
 });

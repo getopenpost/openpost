@@ -13,15 +13,17 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/providerapps"
+	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/uptrace/bun"
 )
 
 type ProviderAppHandler struct {
-	service         *providerapps.Service
-	db              *bun.DB
-	auth            middleware.Authenticator
-	environmentApps map[string]platform.AppConfig
-	frontendURL     string
+	service             *providerapps.Service
+	db                  *bun.DB
+	auth                middleware.Authenticator
+	environmentApps     map[string]platform.AppConfig
+	frontendURL         string
+	providerEnvironment providerreadiness.ProviderEnvironment
 }
 
 type ProviderAppResponse struct {
@@ -38,6 +40,9 @@ type ProviderAppResponse struct {
 	SecretConfigured        bool   `json:"secret_configured" doc:"Whether an encrypted client secret is stored"`
 	BotTokenConfigured      bool   `json:"bot_token_configured" doc:"Whether an encrypted bot token is stored"`
 	WebhookSecretConfigured bool   `json:"webhook_secret_configured" doc:"Whether an encrypted webhook verification secret is stored"`
+	AppFingerprint          string `json:"app_fingerprint,omitempty" doc:"One-way SHA-256 identity fingerprint for provider-readiness records"`
+	InstanceFingerprint     string `json:"instance_fingerprint,omitempty" doc:"One-way SHA-256 instance URL fingerprint for federated provider-readiness records"`
+	ProviderEnvironment     string `json:"provider_environment,omitempty" enum:"development,sandbox,production" doc:"Provider environment used by this instance's provider-readiness ledger"`
 	CreatedAt               string `json:"created_at" doc:"Creation time"`
 	UpdatedAt               string `json:"updated_at" doc:"Last update time"`
 	Source                  string `json:"source" enum:"environment,database" doc:"Configuration source"`
@@ -109,6 +114,17 @@ func WithProviderAppFrontendURL(frontendURL string) ProviderAppHandlerOption {
 	}
 }
 
+func WithProviderAppEnvironment(environment providerreadiness.ProviderEnvironment) ProviderAppHandlerOption {
+	return func(handler *ProviderAppHandler) {
+		switch environment {
+		case providerreadiness.ProviderEnvironmentDevelopment,
+			providerreadiness.ProviderEnvironmentSandbox,
+			providerreadiness.ProviderEnvironmentProduction:
+			handler.providerEnvironment = environment
+		}
+	}
+}
+
 func NewProviderAppHandler(service *providerapps.Service, db *bun.DB, authenticator middleware.Authenticator, options ...ProviderAppHandlerOption) *ProviderAppHandler {
 	handler := &ProviderAppHandler{
 		service:         service,
@@ -163,12 +179,14 @@ func (h *ProviderAppHandler) listProviderApps(ctx context.Context, _ *struct{}) 
 	out := make([]ProviderAppResponse, 0, len(apps)+len(h.environmentApps))
 	for _, app := range apps {
 		key := platform.AppConfigMergeKey(platform.AppConfig{Provider: app.Provider, ConnectionMode: app.ConnectionMode, InstanceURL: app.InstanceURL})
-		response := providerAppResponse(app)
+		response := h.providerAppResponse(app)
 		_, response.Shadowed = h.environmentApps[key]
 		response.Editable = !response.Shadowed
 		out = append(out, response)
 	}
 	for key, app := range h.environmentApps {
+		appFingerprint, _ := providerreadiness.AppFingerprint(app)
+		instanceFingerprint, _ := providerreadiness.InstanceFingerprint(app.InstanceURL)
 		out = append(out, ProviderAppResponse{
 			ID:                      "environment:" + key,
 			Provider:                app.Provider,
@@ -183,6 +201,9 @@ func (h *ProviderAppHandler) listProviderApps(ctx context.Context, _ *struct{}) 
 			SecretConfigured:        app.ClientSecret != "",
 			BotTokenConfigured:      app.BotToken != "",
 			WebhookSecretConfigured: app.WebhookSecret != "",
+			AppFingerprint:          appFingerprint,
+			InstanceFingerprint:     instanceFingerprint,
+			ProviderEnvironment:     h.providerEnvironmentString(),
 			Source:                  "environment",
 			Editable:                false,
 			Deletable:               false,
@@ -242,7 +263,7 @@ func (h *ProviderAppHandler) saveProviderApp(ctx context.Context, input *SavePro
 		return nil, providerAppServiceError(err)
 	}
 	return &SaveProviderAppOutput{Body: SaveProviderAppResponse{
-		App:             providerAppResponse(app),
+		App:             h.providerAppResponse(app),
 		Existed:         existed,
 		RequiresRestart: true,
 	}}, nil
@@ -273,11 +294,27 @@ func providerAppServiceError(err error) error {
 	return huma.Error500InternalServerError("failed to save provider app")
 }
 
-func providerAppResponse(app models.ProviderApp) ProviderAppResponse {
+func (h *ProviderAppHandler) providerAppResponse(app models.ProviderApp) ProviderAppResponse {
+	hasClientSecret := ""
+	if len(app.ClientSecretEnc) > 0 {
+		hasClientSecret = "configured"
+	}
+	hasBotToken := ""
+	if len(app.BotTokenEnc) > 0 {
+		hasBotToken = "configured"
+	}
 	config := platform.NormalizeAppConfig(platform.AppConfig{
-		Provider: app.Provider, ConnectionMode: app.ConnectionMode, ClientID: app.ClientID,
-		BotToken: string(app.BotTokenEnc),
+		Provider:       app.Provider,
+		ConnectionMode: app.ConnectionMode,
+		ClientID:       app.ClientID,
+		ClientSecret:   hasClientSecret,
+		RedirectURI:    app.RedirectURI,
+		InstanceURL:    app.InstanceURL,
+		BotUsername:    app.BotUsername,
+		BotToken:       hasBotToken,
 	})
+	appFingerprint, _ := providerreadiness.AppFingerprint(config)
+	instanceFingerprint, _ := providerreadiness.InstanceFingerprint(config.InstanceURL)
 	return ProviderAppResponse{
 		ID:                      app.ID,
 		Provider:                app.Provider,
@@ -292,12 +329,22 @@ func providerAppResponse(app models.ProviderApp) ProviderAppResponse {
 		SecretConfigured:        len(app.ClientSecretEnc) > 0,
 		BotTokenConfigured:      len(app.BotTokenEnc) > 0,
 		WebhookSecretConfigured: len(app.WebhookSecretEnc) > 0,
+		AppFingerprint:          appFingerprint,
+		InstanceFingerprint:     instanceFingerprint,
+		ProviderEnvironment:     h.providerEnvironmentString(),
 		CreatedAt:               formatProviderAppTime(app.CreatedAt),
 		UpdatedAt:               formatProviderAppTime(app.UpdatedAt),
 		Source:                  "database",
 		Editable:                true,
 		Deletable:               true,
 	}
+}
+
+func (h *ProviderAppHandler) providerEnvironmentString() string {
+	if h == nil || h.providerEnvironment == "" || h.providerEnvironment == providerreadiness.ProviderEnvironmentUnknown {
+		return ""
+	}
+	return string(h.providerEnvironment)
 }
 
 func formatProviderAppTime(value time.Time) string {

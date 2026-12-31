@@ -8,6 +8,7 @@
 	import type { components } from '#lib/api/types.js';
 	import { client } from '#lib/api/client.ts';
 	import AppSelect from '#lib/components/app-select.svelte';
+	import CopyButton from '#lib/components/copy-button.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -24,6 +25,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { showToast } from '#lib/toast.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
+	import { getPlatformName } from '#lib/utils.ts';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import {
 		adminQueryKeys,
@@ -95,6 +97,9 @@
 		})
 	);
 	let providerApps = $state<ProviderApp[]>([]);
+	const providerEnvironment = $derived(
+		providerApps.find((app) => app.provider_environment)?.provider_environment ?? ''
+	);
 	let drafts = $state<Record<string, string>>({});
 	let originals = $state<Record<string, string>>({});
 	let unsets = $state<Record<string, boolean>>({});
@@ -322,7 +327,10 @@
 	}
 
 	function providerLabel(value: string) {
-		return providerDefinitions.find((definition) => definition.value === value)?.label ?? value;
+		return (
+			providerDefinitions.find((definition) => definition.value === value)?.label ??
+			getPlatformName(value)
+		);
 	}
 
 	function providerDefinitionValue(app: ProviderApp) {
@@ -786,10 +794,20 @@
 				</InlineNotice>
 
 				<div class="overflow-hidden rounded-xl border bg-background">
-					<div class="border-b bg-muted/20 px-4 py-3">
+					<div
+						class="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/20 px-4 py-3"
+					>
 						<h3 class="font-medium">
 							{m.settings_configuration_configured_apps()}
 						</h3>
+						{#if providerEnvironment}
+							<p class="text-xs text-muted-foreground">
+								{m.settings_configuration_provider_environment()}:
+								<code class="font-mono text-foreground"
+									><bdi dir="ltr">{providerEnvironment}</bdi></code
+								>
+							</p>
+						{/if}
 					</div>
 					{#if providerApps.length === 0}
 						<p class="p-4 text-sm text-muted-foreground">
@@ -798,8 +816,8 @@
 					{:else}
 						<div class="divide-y">
 							{#each providerApps as app (app.id)}
-								<div class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-									<div class="min-w-0">
+								<div class="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between">
+									<div class="min-w-0 flex-1">
 										<div class="flex flex-wrap items-center gap-2">
 											<p class="font-medium">{providerLabel(providerDefinitionValue(app))}</p>
 											<Badge>
@@ -813,9 +831,15 @@
 												</Badge>
 											{/if}
 										</div>
-										<p class="mt-1 truncate text-sm text-muted-foreground">
-											{app.client_id}
-										</p>
+										{#if app.client_id}
+											<p class="mt-1 truncate text-sm text-muted-foreground">
+												<bdi dir="ltr">{app.client_id}</bdi>
+											</p>
+										{:else if app.bot_username}
+											<p class="mt-1 truncate text-sm text-muted-foreground">
+												<bdi dir="ltr">@{app.bot_username}</bdi>
+											</p>
+										{/if}
 										{#if app.config_id && providerDefinitionValue(app) === 'instagram'}
 											<p class="mt-1 text-xs wrap-anywhere text-muted-foreground">
 												{m.settings_configuration_instagram_config_id()}
@@ -824,13 +848,69 @@
 										{/if}
 										{#if app.instance_url}
 											<p class="mt-1 truncate text-xs text-muted-foreground">
-												{app.instance_url}
+												<bdi dir="ltr">{app.instance_url}</bdi>
 											</p>
 										{/if}
+										{#if app.app_fingerprint || app.instance_fingerprint}
+											<dl class="mt-2 space-y-1.5 text-xs">
+												{#if app.app_fingerprint}
+													<div class="flex max-w-full items-center gap-2">
+														<div class="min-w-0">
+															<dt class="text-muted-foreground">
+																{m.settings_configuration_app_fingerprint()}
+															</dt>
+															<dd class="font-mono leading-5 break-all">
+																<bdi dir="ltr">{app.app_fingerprint}</bdi>
+															</dd>
+														</div>
+														<div class="shrink-0">
+															<CopyButton
+																type="button"
+																value={app.app_fingerprint}
+																scopeKey={`${app.id}:app-fingerprint`}
+																label={m.settings_configuration_copy_app_fingerprint()}
+																fallbackLabel={m.settings_configuration_app_fingerprint()}
+																errorMessage={m.interaction_copy_failed()}
+																variant="ghost"
+																size="sm"
+																compact
+															/>
+														</div>
+													</div>
+												{/if}
+												{#if app.instance_fingerprint}
+													<div class="flex max-w-full items-center gap-2">
+														<div class="min-w-0">
+															<dt class="text-muted-foreground">
+																{m.settings_configuration_instance_fingerprint()}
+															</dt>
+															<dd class="font-mono leading-5 break-all">
+																<bdi dir="ltr">{app.instance_fingerprint}</bdi>
+															</dd>
+														</div>
+														<div class="shrink-0">
+															<CopyButton
+																type="button"
+																value={app.instance_fingerprint}
+																scopeKey={`${app.id}:instance-fingerprint`}
+																label={m.settings_configuration_copy_instance_fingerprint()}
+																fallbackLabel={m.settings_configuration_instance_fingerprint()}
+																errorMessage={m.interaction_copy_failed()}
+																variant="ghost"
+																size="sm"
+																compact
+															/>
+														</div>
+													</div>
+												{/if}
+											</dl>
+										{/if}
 										{#if app.shadowed_by_environment}
-											<Badge tone="warning">
-												{m.settings_configuration_database_fallback()}
-											</Badge>
+											<div class="mt-2">
+												<Badge tone="warning">
+													{m.settings_configuration_database_fallback()}
+												</Badge>
+											</div>
 										{/if}
 									</div>
 									<div class="flex shrink-0 gap-2">

@@ -34,9 +34,9 @@ func NewProviderReadinessAdminHandler(
 type AppendProviderApprovalReviewInput struct {
 	Body struct {
 		Provider            string                                `json:"provider" required:"true"`
-		AppFingerprint      string                                `json:"app_fingerprint" required:"true"`
-		ProviderEnvironment providerreadiness.ProviderEnvironment `json:"provider_environment" enum:"development,sandbox,production"`
-		InstanceFingerprint string                                `json:"instance_fingerprint,omitempty"`
+		AppFingerprint      string                                `json:"app_fingerprint" required:"true" doc:"App fingerprint (sha256:…) from GET /api/v1/admin/provider-apps or Settings → Instance → Configuration → Provider apps"`
+		ProviderEnvironment providerreadiness.ProviderEnvironment `json:"provider_environment" enum:"development,sandbox,production" doc:"Provider environment from GET /api/v1/admin/provider-apps (development on self-hosted instances, production on Cloud)"`
+		InstanceFingerprint string                                `json:"instance_fingerprint,omitempty" doc:"Instance URL fingerprint (sha256:…) from GET /api/v1/admin/provider-apps for federated providers"`
 		State               providerreadiness.ApprovalState       `json:"state" enum:"unknown,not_required,pending,trial,approved,restricted,revoked"`
 		Tier                string                                `json:"tier" required:"true"`
 		SourceURL           string                                `json:"source_url" format:"uri" required:"true"`

@@ -83,6 +83,8 @@ Only an unscoped instance administrator using a signed-in browser session may ap
 - `POST /api/v1/admin/provider-readiness/runtime-controls`
 - `POST /api/v1/admin/provider-readiness/certifications`
 
+To obtain the exact `app_fingerprint`, `provider_environment`, and (for federated providers) `instance_fingerprint` required by `POST /api/v1/admin/provider-readiness/approval-reviews`, save or configure the provider app, restart OpenPost, and read `GET /api/v1/admin/provider-apps` or open **Settings → Instance → Configuration → Provider apps** as an unscoped instance administrator. Self-hosted instances use `provider_environment: "development"`, while Cloud uses `"production"`. `POST /api/v1/admin/provider-readiness/certifications` derives the subject automatically from the connected account and binds it to the `approval_review_id` returned when you recorded approval.
+
 To use the built-in API reference, sign in as an unscoped instance administrator
 and open `/api/v1/docs` on that same instance. Select **The OpenPost instance
 serving this contract** in the Server menu. Choose one of these operations,

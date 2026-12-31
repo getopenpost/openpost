@@ -1951,6 +1951,7 @@
 						"type": "string"
 					},
 					"app_fingerprint": {
+						"description": "App fingerprint (sha256:…) from GET /api/v1/admin/provider-apps or Settings → Instance → Configuration → Provider apps",
 						"type": "string"
 					},
 					"expires_at": {
@@ -1958,12 +1959,14 @@
 						"type": "string"
 					},
 					"instance_fingerprint": {
+						"description": "Instance URL fingerprint (sha256:…) from GET /api/v1/admin/provider-apps for federated providers",
 						"type": "string"
 					},
 					"provider": {
 						"type": "string"
 					},
 					"provider_environment": {
+						"description": "Provider environment from GET /api/v1/admin/provider-apps (development on self-hosted instances, production on Cloud)",
 						"enum": ["development", "sandbox", "production"],
 						"type": "string"
 					},
@@ -20556,6 +20559,10 @@
 			"ProviderAppResponse": {
 				"additionalProperties": false,
 				"properties": {
+					"app_fingerprint": {
+						"description": "One-way SHA-256 identity fingerprint for provider-readiness records",
+						"type": "string"
+					},
 					"bot_token_configured": {
 						"description": "Whether an encrypted bot token is stored",
 						"type": "boolean"
@@ -20592,6 +20599,10 @@
 						"description": "Provider app ID",
 						"type": "string"
 					},
+					"instance_fingerprint": {
+						"description": "One-way SHA-256 instance URL fingerprint for federated provider-readiness records",
+						"type": "string"
+					},
 					"instance_url": {
 						"description": "Federated provider instance URL",
 						"type": "string"
@@ -20606,6 +20617,11 @@
 					},
 					"provider": {
 						"description": "Provider key",
+						"type": "string"
+					},
+					"provider_environment": {
+						"description": "Provider environment used by this instance's provider-readiness ledger",
+						"enum": ["development", "sandbox", "production"],
 						"type": "string"
 					},
 					"redirect_uri": {

@@ -9285,12 +9285,17 @@ export interface components {
              * @example https://example.com/api/v1/schemas/AppendProviderApprovalReviewInputBody.json
              */
             readonly $schema?: string;
+            /** @description App fingerprint (sha256:…) from GET /api/v1/admin/provider-apps or Settings → Instance → Configuration → Provider apps */
             app_fingerprint: string;
             /** Format: date-time */
             expires_at: string;
+            /** @description Instance URL fingerprint (sha256:…) from GET /api/v1/admin/provider-apps for federated providers */
             instance_fingerprint?: string;
             provider: string;
-            /** @enum {string} */
+            /**
+             * @description Provider environment from GET /api/v1/admin/provider-apps (development on self-hosted instances, production on Cloud)
+             * @enum {string}
+             */
             provider_environment: "development" | "sandbox" | "production";
             /** Format: date-time */
             reviewed_at: string;
@@ -17201,6 +17206,8 @@ export interface components {
             workspace_id?: string;
         };
         ProviderAppResponse: {
+            /** @description One-way SHA-256 identity fingerprint for provider-readiness records */
+            app_fingerprint?: string;
             /** @description Whether an encrypted bot token is stored */
             bot_token_configured: boolean;
             /** @description Public bot username without the at-sign */
@@ -17219,6 +17226,8 @@ export interface components {
             editable: boolean;
             /** @description Provider app ID */
             id: string;
+            /** @description One-way SHA-256 instance URL fingerprint for federated provider-readiness records */
+            instance_fingerprint?: string;
             /** @description Federated provider instance URL */
             instance_url?: string;
             /** @description Whether this app is active */
@@ -17227,6 +17236,11 @@ export interface components {
             name?: string;
             /** @description Provider key */
             provider: string;
+            /**
+             * @description Provider environment used by this instance's provider-readiness ledger
+             * @enum {string}
+             */
+            provider_environment?: "development" | "sandbox" | "production";
             /** @description OAuth redirect URI */
             redirect_uri?: string;
             /** @description Whether an encrypted client secret is stored */

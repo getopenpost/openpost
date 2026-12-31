@@ -50,7 +50,7 @@ Bluesky and Discord webhook adapters are built in and do not use this precedence
 ## Secret handling
 
 - Database-backed client secrets, bot tokens, and webhook verification secrets are encrypted with AES-256-GCM using the key derived from `OPENPOST_ENCRYPTION_KEY`. The table stores only encrypted secret columns.
-- List and save responses return presence booleans such as `secret_configured`, `bot_token_configured`, and `webhook_secret_configured`, never stored secret values. They return only non-secret metadata such as client/application ID, callback URL, bot username, provider name, and Mastodon instance URL.
+- List and save responses return presence booleans such as `secret_configured`, `bot_token_configured`, and `webhook_secret_configured`, never stored secret values. They return only non-secret metadata such as client/application ID, callback URL, bot username, provider name, Mastodon instance URL, `app_fingerprint`, `instance_fingerprint`, and `provider_environment` (for [provider-readiness records](../operations/provider-launch-matrix.md#recording-certification-evidence)).
 - API clients must omit a secret field to preserve its existing ciphertext. Supplying a new value replaces OpenPost's stored copy; rotate the provider-side credential as part of the same procedure.
 - Environment and file-backed secrets remain in deployment configuration. OpenPost does not copy them into `provider_apps`.
 - Back up `OPENPOST_ENCRYPTION_KEY` separately from the database and protect both. OpenPost cannot decrypt database-backed provider apps after the key is lost or replaced.

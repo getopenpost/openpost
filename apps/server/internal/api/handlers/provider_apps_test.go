@@ -18,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/providerapps"
+	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -417,4 +418,125 @@ func TestProviderAppAdminExposesShadowedDatabaseFallbackForDeletion(t *testing.T
 
 	deleteResp := srv.requestJSON(t, http.MethodDelete, "/api/v1/admin/provider-apps/"+fallback.ID, nil)
 	require.Equal(t, http.StatusOK, deleteResp.Code, deleteResp.Body.String())
+}
+
+func TestProviderAppAdminExposesReadinessFingerprintsForApprovalReviewRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	googleApp := platform.AppConfig{
+		Provider:     "googlebusiness",
+		ClientID:     "123456-google-client.apps.googleusercontent.com",
+		ClientSecret: "google-secret-should-never-leak",
+		RedirectURI:  "https://post.example.com/api/v1/accounts/googlebusiness/callback",
+	}
+	telegramApp := platform.AppConfig{
+		Provider:      "telegram",
+		BotToken:      "123456:telegram-secret",
+		BotUsername:   "@openpost_bot",
+		WebhookSecret: "telegram-webhook-secret",
+	}
+	expectedGoogleFP, err := providerreadiness.AppFingerprint(googleApp)
+	require.NoError(t, err)
+	expectedTelegramFP, err := providerreadiness.AppFingerprint(telegramApp)
+	require.NoError(t, err)
+
+	db := testdb.New(t)
+	_, err = db.NewInsert().Model(&models.User{
+		ID: "user-1", Email: "admin@example.com", PasswordHash: "hash",
+		IsAdmin: true, CreatedAt: time.Now().UTC(),
+	}).Exec(t.Context())
+	require.NoError(t, err)
+
+	envApps := []platform.AppConfig{googleApp, telegramApp}
+	catalog, err := providerreadiness.NewConfigurationCatalog(
+		providerreadiness.OperatorRuntimeApps(envApps, providerreadiness.ProviderEnvironmentDevelopment),
+	)
+	require.NoError(t, err)
+	readiness := providerreadiness.NewService(
+		providerreadiness.NewRepository(db),
+		providerreadiness.ServiceOptions{
+			Configurations: catalog,
+			DefaultControl: providerreadiness.RuntimeControlStateEnabled,
+		},
+	)
+
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
+	encryptor := crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef")
+	authenticator := browserSessionTestAuthenticator()
+	NewProviderAppHandler(
+		providerapps.NewService(db, encryptor),
+		db,
+		authenticator,
+		WithEnvironmentProviderApps(envApps),
+		WithProviderAppFrontendURL("https://post.example.com"),
+		WithProviderAppEnvironment(readiness.ProviderEnvironment()),
+	).RegisterRoutes(api)
+	NewProviderReadinessAdminHandler(db, authenticator, readiness).RegisterRoutes(api)
+	srv := &providerAppAdminTestServer{echo: e, db: db, encryptor: encryptor}
+
+	// Database-backed federated Mastodon app also exposes app_fingerprint and instance_fingerprint.
+	saveResp := srv.requestJSON(t, http.MethodPost, "/api/v1/admin/provider-apps", map[string]any{
+		"provider":      "mastodon",
+		"client_id":     "mastodon-client",
+		"client_secret": "mastodon-secret",
+		"instance_url":  "https://mastodon.example/",
+	})
+	require.Equal(t, http.StatusOK, saveResp.Code, saveResp.Body.String())
+	var saved SaveProviderAppResponse
+	require.NoError(t, json.Unmarshal(saveResp.Body.Bytes(), &saved))
+	expectedMastodonFP, err := providerreadiness.AppFingerprint(platform.AppConfig{
+		Provider:    "mastodon",
+		ClientID:    "mastodon-client",
+		RedirectURI: "urn:ietf:wg:oauth:2.0:oob",
+		InstanceURL: "https://mastodon.example",
+	})
+	require.NoError(t, err)
+	expectedMastodonInstanceFP, err := providerreadiness.InstanceFingerprint("https://mastodon.example")
+	require.NoError(t, err)
+	require.Equal(t, expectedMastodonFP, saved.App.AppFingerprint)
+	require.Equal(t, expectedMastodonInstanceFP, saved.App.InstanceFingerprint)
+	require.Equal(t, string(providerreadiness.ProviderEnvironmentDevelopment), saved.App.ProviderEnvironment)
+
+	// Listing exposes matching readiness metadata for environment and database apps without leaking secrets.
+	listResp := srv.requestJSON(t, http.MethodGet, "/api/v1/admin/provider-apps", nil)
+	require.Equal(t, http.StatusOK, listResp.Code, listResp.Body.String())
+	require.NotContains(t, listResp.Body.String(), "google-secret-should-never-leak")
+	require.NotContains(t, listResp.Body.String(), "telegram-secret")
+	var list []ProviderAppResponse
+	require.NoError(t, json.Unmarshal(listResp.Body.Bytes(), &list))
+	byProvider := make(map[string]ProviderAppResponse, len(list))
+	for _, app := range list {
+		byProvider[app.Provider] = app
+	}
+	require.Equal(t, expectedGoogleFP, byProvider["googlebusiness"].AppFingerprint)
+	require.Empty(t, byProvider["googlebusiness"].InstanceFingerprint)
+	require.Equal(t, "development", byProvider["googlebusiness"].ProviderEnvironment)
+	require.Equal(t, expectedTelegramFP, byProvider["telegram"].AppFingerprint)
+	require.Equal(t, "development", byProvider["telegram"].ProviderEnvironment)
+	require.Equal(t, expectedMastodonFP, byProvider["mastodon"].AppFingerprint)
+	require.Equal(t, expectedMastodonInstanceFP, byProvider["mastodon"].InstanceFingerprint)
+
+	// Before approval review, self-hosted Google Business connection is blocked by missing approval.
+	before := readiness.DecideConnection(t.Context(), "googlebusiness", "", providerreadiness.ExecutionIntentProduction)
+	require.False(t, before.Connectable)
+	require.Equal(t, providerreadiness.EffectiveStateApprovalRequired, before.State)
+
+	// Submitting the exact values returned by GET /api/v1/admin/provider-apps lifts the connection gate.
+	now := time.Now().UTC().Truncate(time.Second)
+	reviewResp := srv.requestJSON(t, http.MethodPost, "/api/v1/admin/provider-readiness/approval-reviews", map[string]any{
+		"provider":             byProvider["googlebusiness"].Provider,
+		"app_fingerprint":      byProvider["googlebusiness"].AppFingerprint,
+		"provider_environment": byProvider["googlebusiness"].ProviderEnvironment,
+		"state":                "approved",
+		"tier":                 "standard",
+		"source_url":           "https://developers.google.com/my-business/content/prereqs",
+		"reviewed_at":          now.Add(-time.Minute),
+		"expires_at":           now.Add(24 * time.Hour),
+	})
+	require.Equal(t, http.StatusOK, reviewResp.Code, reviewResp.Body.String())
+
+	after := readiness.DecideConnection(t.Context(), "googlebusiness", "", providerreadiness.ExecutionIntentProduction)
+	require.True(t, after.Connectable)
+	require.Equal(t, providerreadiness.EffectiveStateHealthy, after.State)
 }

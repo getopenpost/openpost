@@ -314,12 +314,18 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	cliAuthHandler.SetIdentityService(deps.IdentityService)
 	cliAuthHandler.RegisterRoutes(api)
 	handlers.NewMCPActivityHandler(deps.DB, deps.Authenticator).RegisterRoutes(api)
+	providerAppOptions := []handlers.ProviderAppHandlerOption{
+		handlers.WithEnvironmentProviderApps(deps.ProviderApps),
+		handlers.WithProviderAppFrontendURL(deps.FrontendURL),
+	}
+	if deps.ProviderReadinessService != nil {
+		providerAppOptions = append(providerAppOptions, handlers.WithProviderAppEnvironment(deps.ProviderReadinessService.ProviderEnvironment()))
+	}
 	handlers.NewProviderAppHandler(
 		providerapps.NewService(deps.DB, deps.TokenEncryptor),
 		deps.DB,
 		deps.Authenticator,
-		handlers.WithEnvironmentProviderApps(deps.ProviderApps),
-		handlers.WithProviderAppFrontendURL(deps.FrontendURL),
+		providerAppOptions...,
 	).RegisterRoutes(api)
 	handlers.NewTelegramConnectionHandler(deps.DB, deps.Authenticator, deps.BotIngressService, deps.TelegramService, deps.Entitlement).RegisterRoutes(api)
 	handlers.RegisterCapabilityRoutes(api)

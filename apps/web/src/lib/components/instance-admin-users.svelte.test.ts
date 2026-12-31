@@ -186,3 +186,110 @@ it('drops pending billing edits when a Cloud owner loses access and keeps accoun
 	expect(page.getByRole('button', { name: 'Save configuration' }).query()).toBeNull();
 	expect(page.getByText('Release checks', { exact: true }).query()).toBeNull();
 });
+
+it('shows provider app fingerprints and environment cleanly across narrow RTL and desktop widths', async () => {
+	await page.viewport(320, 800);
+	document.documentElement.style.fontSize = '20px';
+	document.documentElement.dir = 'rtl';
+	auth.setUser(admin);
+	const googleFingerprint = `sha256:${'a'.repeat(64)}`;
+	const telegramFingerprint = `sha256:${'d'.repeat(64)}`;
+	const mastodonFingerprint = `sha256:${'b'.repeat(64)}`;
+	const instanceFingerprint = `sha256:${'c'.repeat(64)}`;
+	const writeText = vi.fn().mockResolvedValue(undefined);
+	vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(writeText);
+	vi.spyOn(client, 'GET').mockImplementation(
+		vi.fn().mockImplementation(async (path: string) => ({
+			response: new Response(),
+			data:
+				path === '/admin/instance-settings'
+					? { settings: [] }
+					: [
+							{
+								id: 'environment:googlebusiness',
+								provider: 'googlebusiness',
+								connection_mode: 'oauth',
+								client_id: '1234567890-google-client.apps.googleusercontent.com',
+								redirect_uri: 'https://post.example.com/api/v1/accounts/googlebusiness/callback',
+								is_active: true,
+								secret_configured: true,
+								bot_token_configured: false,
+								webhook_secret_configured: false,
+								app_fingerprint: googleFingerprint,
+								provider_environment: 'development',
+								created_at: '',
+								updated_at: '',
+								source: 'environment',
+								editable: false,
+								deletable: false,
+								shadowed_by_environment: false
+							},
+							{
+								id: 'environment:telegram',
+								provider: 'telegram',
+								connection_mode: 'bot',
+								client_id: '',
+								bot_username: 'openpost_bot',
+								is_active: true,
+								secret_configured: false,
+								bot_token_configured: true,
+								webhook_secret_configured: true,
+								app_fingerprint: telegramFingerprint,
+								provider_environment: 'development',
+								created_at: '',
+								updated_at: '',
+								source: 'environment',
+								editable: false,
+								deletable: false,
+								shadowed_by_environment: false
+							},
+							{
+								id: 'db-mastodon',
+								provider: 'mastodon',
+								connection_mode: 'oauth_oob',
+								client_id: 'mastodon-client',
+								instance_url: 'https://mastodon.example',
+								is_active: true,
+								secret_configured: true,
+								bot_token_configured: false,
+								webhook_secret_configured: false,
+								app_fingerprint: mastodonFingerprint,
+								instance_fingerprint: instanceFingerprint,
+								provider_environment: 'development',
+								created_at: '2026-03-15T12:00:00Z',
+								updated_at: '2026-03-15T12:00:00Z',
+								source: 'database',
+								editable: true,
+								deletable: true,
+								shadowed_by_environment: false
+							}
+						]
+		}))
+	);
+
+	render(Configuration, { active: true });
+	await page.getByRole('tab', { name: 'Provider apps' }).click();
+	await expect.element(page.getByText('Google Business', { exact: true })).toBeVisible();
+	await expect.element(page.getByText('@openpost_bot', { exact: true })).toBeVisible();
+	await expect.element(page.getByText('development', { exact: true })).toBeVisible();
+	await expect.element(page.getByText(googleFingerprint, { exact: true })).toBeVisible();
+	await expect.element(page.getByText(instanceFingerprint, { exact: true })).toBeVisible();
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+
+	document.documentElement.style.removeProperty('font-size');
+	document.documentElement.removeAttribute('dir');
+	await page.viewport(390, 844);
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+
+	await page.viewport(1440, 900);
+	const copyGoogle = page.getByRole('button', { name: 'Copy fingerprint' }).first();
+	copyGoogle.element().focus();
+	await expect.element(copyGoogle).toHaveFocus();
+	await copyGoogle.click();
+	expect(writeText).toHaveBeenCalledWith(googleFingerprint);
+	await expect.element(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+
+	document.documentElement.classList.add('dark');
+	await page.getByRole('button', { name: 'Copy instance fingerprint' }).click();
+	expect(writeText).toHaveBeenCalledWith(instanceFingerprint);
+});

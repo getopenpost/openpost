@@ -102,10 +102,11 @@ In **Accounts**, choose a network and confirm the account, Page or channel after
 
 Pinterest, Telegram, Google Business and Discord bots require administrator readiness records even when self-hosted. Discord channel webhooks need none.
 
-1. [Record approval or permitted trial status](https://github.com/getopenpost/openpost/blob/main/docs/reference/operations/provider-launch-matrix.md#recording-certification-evidence) before connecting.
-2. Connect a test account. For Telegram, [register the webhook first](/self-hosting/integrations/telegram#record-readiness).
-3. Use `certification_test` intent for the first publishing test. It waives prior evidence but still checks the app, account authorization, provider policy and runtime controls.
-4. Record local and live results for each operation. Immediate and scheduled publishing each need current evidence.
+1. Save the provider app and restart OpenPost, then copy its `app_fingerprint` and `provider_environment` (`development` on self-hosted instances) from **Settings → Instance → Configuration → Provider apps** or `GET /api/v1/admin/provider-apps`.
+2. [Record approval or permitted trial status](https://github.com/getopenpost/openpost/blob/main/docs/reference/operations/provider-launch-matrix.md#recording-certification-evidence) with `POST /api/v1/admin/provider-readiness/approval-reviews` before connecting.
+3. Connect a test account. For Telegram, [register the webhook first](/self-hosting/integrations/telegram#record-readiness).
+4. Use `certification_test` intent for the first publishing test. It waives prior evidence but still checks the app, account authorization, provider policy and runtime controls.
+5. Record local and live results for each operation. Immediate and scheduled publishing each need current evidence.
 
 Submit records at `/api/v1/docs` while signed in as an instance administrator. Choose **The OpenPost instance serving this contract** and leave `openpost_session` blank so the browser sends your session cookie. API tokens and workspace settings can't submit these records.
 

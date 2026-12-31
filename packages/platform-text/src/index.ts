@@ -241,9 +241,14 @@ function publicDomainLength(host: string): number {
     if (punycode) return dot + 1 + punycode.length;
     // "comx" is another word, but "com-" and "comを" end in "com". Names in other
     // scripts need no space after them, so look for the longest one that fits.
+    // Check a Latin-letter prefix ahead of ASCII-only so mixed-ASCII Latin TLDs
+    // like "vermögensberater" and "vermögensberatung" are not shadowed by "verm".
     const ascii = /^[a-z0-9]+/i.exec(label)?.[0];
+    const latin = /^[a-z0-9\u00c0-\u024f]+/i.exec(label)?.[0];
     const names = ascii
-      ? [ascii]
+      ? latin && latin !== ascii
+        ? [latin, ascii]
+        : [ascii]
       : Array.from({ length: label.length }, (_, cut) => label.slice(0, label.length - cut));
     const name = names.find((candidate) => TOP_LEVEL_DOMAINS.has(candidate.toLowerCase()));
     if (name) return dot + 1 + name.length;

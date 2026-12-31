@@ -149,40 +149,6 @@ export function pointInPolygon(point: SelectionPoint, polygon: SelectionPoint[])
 	return inside;
 }
 
-export function polygonIntersectsBounds(
-	polygon: SelectionPoint[],
-	bounds: SelectionBounds
-): boolean {
-	if (polygon.length < 3) return false;
-	const corners = [
-		{ x: bounds.x, y: bounds.y },
-		{ x: bounds.x + bounds.width, y: bounds.y },
-		{ x: bounds.x + bounds.width, y: bounds.y + bounds.height },
-		{ x: bounds.x, y: bounds.y + bounds.height }
-	];
-	if (corners.some((point) => pointInPolygon(point, polygon))) return true;
-	if (
-		polygon.some(
-			(point) =>
-				point.x >= bounds.x &&
-				point.x <= bounds.x + bounds.width &&
-				point.y >= bounds.y &&
-				point.y <= bounds.y + bounds.height
-		)
-	) {
-		return true;
-	}
-	const rectangleEdges = corners.map(
-		(point, index) => [point, corners[(index + 1) % corners.length]] as const
-	);
-	for (let index = 0; index < polygon.length; index++) {
-		const start = polygon[index];
-		const end = polygon[(index + 1) % polygon.length];
-		if (rectangleEdges.some(([a, b]) => segmentsIntersect(start, end, a, b))) return true;
-	}
-	return false;
-}
-
 export function mergeSelectionIDs(
 	current: string[],
 	candidates: string[],
@@ -725,36 +691,4 @@ function parseHexColor(value: string): { red: number; green: number; blue: numbe
 		green: Number.parseInt(hex.slice(2, 4), 16),
 		blue: Number.parseInt(hex.slice(4, 6), 16)
 	};
-}
-
-function segmentsIntersect(
-	firstStart: SelectionPoint,
-	firstEnd: SelectionPoint,
-	secondStart: SelectionPoint,
-	secondEnd: SelectionPoint
-): boolean {
-	const direction = (a: SelectionPoint, b: SelectionPoint, c: SelectionPoint): number =>
-		(b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-	const onSegment = (a: SelectionPoint, b: SelectionPoint, point: SelectionPoint): boolean =>
-		point.x >= Math.min(a.x, b.x) &&
-		point.x <= Math.max(a.x, b.x) &&
-		point.y >= Math.min(a.y, b.y) &&
-		point.y <= Math.max(a.y, b.y);
-	const firstDirection = direction(firstStart, firstEnd, secondStart);
-	const secondDirection = direction(firstStart, firstEnd, secondEnd);
-	const thirdDirection = direction(secondStart, secondEnd, firstStart);
-	const fourthDirection = direction(secondStart, secondEnd, firstEnd);
-	if (
-		((firstDirection > 0 && secondDirection < 0) || (firstDirection < 0 && secondDirection > 0)) &&
-		((thirdDirection > 0 && fourthDirection < 0) || (thirdDirection < 0 && fourthDirection > 0))
-	) {
-		return true;
-	}
-	const epsilon = 0.000001;
-	return (
-		(Math.abs(firstDirection) < epsilon && onSegment(firstStart, firstEnd, secondStart)) ||
-		(Math.abs(secondDirection) < epsilon && onSegment(firstStart, firstEnd, secondEnd)) ||
-		(Math.abs(thirdDirection) < epsilon && onSegment(secondStart, secondEnd, firstStart)) ||
-		(Math.abs(fourthDirection) < epsilon && onSegment(secondStart, secondEnd, firstEnd))
-	);
 }

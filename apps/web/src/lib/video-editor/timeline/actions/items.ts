@@ -55,7 +55,6 @@ import {
 import {
 	applySpeedRampPointSpecs,
 	buildRampSpec,
-	setClipsSpeedAction,
 	setItemsReversedWithCaptions,
 	setItemsSpeedLiveAction,
 	type SetItemsSpeedResult,
@@ -1026,15 +1025,6 @@ function synchronizedMediaTargets(itemIds: string[]) {
 }
 
 export type { SetItemsSpeedResult, SpeedChangeOptions, SpeedRampEditResult };
-
-/** Rate-stretch synchronized A/V while keeping the source window fixed; ripples later clips by default. */
-export function setItemSpeed(
-	id: string,
-	speed: number,
-	options: { ripple?: boolean } = {}
-): boolean {
-	return setClipsSpeedAction({ itemIds: [id], rate: speed, ripple: options.ripple }).ok;
-}
 
 /** Apply a rate stretch during an inspector gesture without growing undo history. */
 export function setItemsSpeedLive(

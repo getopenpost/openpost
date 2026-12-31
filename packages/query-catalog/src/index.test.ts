@@ -4,7 +4,6 @@ import {
   activityPublicationsQueryOptions,
   activityPublicationsInfiniteQueryOptions,
   failedJobsInfiniteQueryOptions,
-  failedJobsQueryOptions,
   liveQueryStaleTime,
   OpenPostQueryError,
   openPostQueryDefaults,
@@ -43,7 +42,7 @@ describe("OpenPost query catalogue", () => {
     const published = activityPublicationsQueryOptions(api, "workspace-1", "published", {
       limit: 40,
     });
-    const failedJobs = failedJobsQueryOptions(api, "workspace-1", { limit: 50 });
+    const failedJobs = failedJobsInfiniteQueryOptions(api, "workspace-1", { limit: 50 });
 
     expect(scheduled).toMatchObject({
       staleTime: liveQueryStaleTime,
@@ -270,7 +269,6 @@ it("keeps first-page results separate from infinite activity and failed job page
   const bounds = { limit: 40 };
   try {
     await client.fetchQuery(activityPublicationsQueryOptions(api, "ws", "draft", bounds));
-    await client.fetchQuery(failedJobsQueryOptions(api, "ws", bounds));
     expect(
       await client.fetchInfiniteQuery(
         activityPublicationsInfiniteQueryOptions(api, "ws", "draft", bounds),

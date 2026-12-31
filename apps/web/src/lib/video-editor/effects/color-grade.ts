@@ -82,35 +82,6 @@ export function snapshotColorGrade(
 	}));
 }
 
-/** Replace only the grade portion of a stack, preserving the first grade slot and all other effects. */
-export function replaceColorGradeInStack(
-	effects: readonly ItemEffect[] | undefined,
-	grade: readonly GradeEffectSnapshot[],
-	createId: () => string = () => crypto.randomUUID()
-): ItemEffect[] {
-	const replacements: GpuEffect[] = grade.map((entry) => ({
-		id: createId(),
-		type: 'gpu',
-		effectId: entry.effectId,
-		params: { ...entry.params },
-		enabled: entry.enabled
-	}));
-	let inserted = false;
-	const next: ItemEffect[] = [];
-	for (const effect of effects ?? []) {
-		if (!isColorGradeEffect(effect)) {
-			next.push(effect);
-			continue;
-		}
-		if (!inserted) {
-			next.push(...replacements);
-			inserted = true;
-		}
-	}
-	if (!inserted) next.push(...replacements);
-	return next;
-}
-
 export function luma601({ r, g, b }: PickedColor): number {
 	return 0.299 * r + 0.587 * g + 0.114 * b;
 }

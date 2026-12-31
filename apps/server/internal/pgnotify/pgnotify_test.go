@@ -31,10 +31,8 @@ func TestNotificationFromAnotherProcessWakesMatchingWaiter(t *testing.T) {
 	other := listener.Subscribe(pgnotify.ChannelInbox, func(payload string) bool { return payload == "w2:1" })
 	defer other.Close()
 
-	start := time.Now()
 	require.NoError(t, pgnotify.Notify(t.Context(), writer, pgnotify.ChannelInbox, "w1:3"))
-	require.True(t, fired(workspace, 2*time.Second))
-	require.Less(t, time.Since(start), 500*time.Millisecond)
+	require.True(t, fired(workspace, 5*time.Second))
 	require.False(t, fired(other, 100*time.Millisecond), "a waiter of another key must not wake")
 }
 

@@ -3,8 +3,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { execute } from "./database";
 import { authenticatePage, createWorkspace, registerUser } from "./helpers";
 
-// Withheld answers must reach the routes below, not a service worker.
-test.use({ serviceWorkers: "block", viewport: { width: 1440, height: 900 } });
+test.use({ viewport: { width: 1440, height: 900 } });
 
 const editor = (page: Page) => page.getByRole("textbox", { name: "Post text", exact: true });
 const destination = (page: Page, name: string) => page.getByRole("button", { name });

@@ -209,8 +209,6 @@ test("the screenshot keeps text on one line in a zoomed window", async ({
 });
 
 test.describe("Hosted feedback", () => {
-  // The worker would otherwise handle the next navigation before the Cloud fixture.
-  test.use({ serviceWorkers: "block" });
   const recipient = "Rodrigo on Discord";
 
   async function enableFounderChat(page: Page) {

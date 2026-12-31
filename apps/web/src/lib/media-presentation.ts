@@ -107,10 +107,6 @@ export function mediaSourceLabel(value: string): string {
 	}
 }
 
-export function usageSummaryLabel(count: number) {
-	return count === 1 ? m.media_usage_summary_one() : m.media_usage_summary_many({ count });
-}
-
 export function mediaUsageKindLabel(value: string): string {
 	switch (value) {
 		case 'publication':

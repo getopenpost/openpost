@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+// These tests need the real /sw.js, which the suite blocks by default.
+test.use({ serviceWorkers: "allow" });
+
 test("service worker updates wait for every open app window to close", async ({
   page,
   context,

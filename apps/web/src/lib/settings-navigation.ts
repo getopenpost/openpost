@@ -390,12 +390,6 @@ export function ownsAnyOrganization(
 	);
 }
 
-/** Whether this person can open a Settings destination; hide links to ones they cannot. */
-export function canOpenSettingsTab(id: SettingsTabID, context: SettingsAccess): boolean {
-	const destination = settingsDestinationDefinitions.find((candidate) => candidate.id === id);
-	return Boolean(destination && isVisible(destination, context));
-}
-
 /**
  * Where a moved destination now lives, or null when the tab renders in
  * Settings. Query parameters survive the move so deep links and OAuth

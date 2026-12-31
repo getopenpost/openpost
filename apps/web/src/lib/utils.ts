@@ -142,17 +142,6 @@ export function formatAccountPlatformLabel(accountName: string, platformName: st
 	return `${normalizedAccountName} · ${normalizedPlatformName}`;
 }
 
-export function getStatusColor(status: string): string {
-	const colors = new Map([
-		['draft', 'bg-muted text-muted-foreground'],
-		['scheduled', 'bg-blue-500/10 text-blue-600 dark:text-blue-400'],
-		['publishing', 'bg-yellow-500/10 text-yellow-600 dark:text-yellow-400'],
-		['published', 'bg-green-500/10 text-green-600 dark:text-green-400'],
-		['failed', 'bg-red-500/10 text-red-600 dark:text-red-400']
-	]);
-	return colors.get(status) ?? 'bg-muted text-muted-foreground';
-}
-
 /** Brand-chip tokens per canonical platform key. Values are the established
  * Tailwind classes; add a token here rather than a new ad-hoc class.
  * Native mirrors this table as hex in `platformColor`

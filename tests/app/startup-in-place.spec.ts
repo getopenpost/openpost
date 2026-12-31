@@ -3,8 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { execute } from "./database";
 import { authenticatePage, createWorkspace, registerUser } from "./helpers";
 
-// Withheld downloads and answers must reach the routes below, not a service worker.
-test.use({ serviceWorkers: "block", viewport: { width: 1440, height: 900 } });
+test.use({ viewport: { width: 1440, height: 900 } });
 
 const startField = (page: Page) => page.locator("#openpost-start-writing");
 const editor = (page: Page) => page.getByRole("textbox", { name: "Post text", exact: true });

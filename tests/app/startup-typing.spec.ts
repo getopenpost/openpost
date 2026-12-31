@@ -2,9 +2,6 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { authenticatePage, createWorkspace, registerUser } from "./helpers";
 
-// Slow and withheld downloads must reach the routes below, not a service worker.
-test.use({ serviceWorkers: "block" });
-
 const editor = (page: Page) => page.getByRole("textbox", { name: "Post text", exact: true });
 const startField = (page: Page) => page.locator("#openpost-start-writing");
 

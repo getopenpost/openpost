@@ -130,13 +130,6 @@ export class ImageEditorMediaCache {
 		this.totalPixels = 0;
 	}
 
-	resetStats(): void {
-		this.hits = 0;
-		this.misses = 0;
-		this.inFlightDedupes = 0;
-		this.evictions = 0;
-	}
-
 	stats(): MediaImageCacheStats {
 		return {
 			hits: this.hits,

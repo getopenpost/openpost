@@ -295,17 +295,3 @@ export function parseSliceData(
 	if (end < 0) throw new Error(FAILURES[-end]);
 	return end;
 }
-
-/**
- * The most probable Intra4x4 or Intra8x8 mode of the block at `ras` (8.3.1.1 and 8.3.2.1).
- */
-export function predictIntraMode(
-	picture: PictureSyntax,
-	mb: number,
-	flags: number,
-	ras: number,
-	constrainedIntraPred: boolean
-): number {
-	kernelTables().parameters[2] = constrainedIntraPred ? 1 : 0;
-	return kernel().predictIntraMode(picture.address, mb, flags, ras);
-}

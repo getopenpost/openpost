@@ -3194,10 +3194,6 @@ export class ImageEditorController {
 		return ids;
 	}
 
-	private selectedWithDescendants(): SvelteSet<string> {
-		return this.idsWithDescendants(this.selectedRootLayers().map((layer) => layer.id));
-	}
-
 	private applyTransformToLayer(
 		page: ImageEditorPage,
 		layer: ImageEditorLayer,

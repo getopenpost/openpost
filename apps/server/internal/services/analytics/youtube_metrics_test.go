@@ -79,10 +79,11 @@ func TestOverviewKeepsYouTubeMetricsOnIndividualVideosAndChannels(t *testing.T) 
 		require.NotEqual(t, InsightStatusAvailable, insight.Status)
 	}
 
-	export, err := service.BuildExport(ctx, other.WorkspaceID, ExportOptions{
+	prepared, err := service.PrepareExport(ctx, other.WorkspaceID, ExportOptions{
 		Days: 7, GroupBy: ExportGroupDay, Metrics: []string{platform.MetricViews},
 	})
 	require.NoError(t, err)
+	export := prepared.Dataset()
 	require.Len(t, export.Grouped.Rows, 1)
 	require.EqualValues(t, 15, export.Grouped.Rows[0][3])
 	require.Len(t, export.Posts.Rows, 2)

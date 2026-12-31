@@ -94,7 +94,6 @@ func seedTestDB(t *testing.T, db *bun.DB) *bun.DB {
 		_, err = db.NewInsert().Model(&account).Exec(t.Context())
 		require.NoError(t, err)
 	}
-	require.NoError(t, jobregistry.EnsureActiveDedupeIndex(context.Background(), db))
 	return db
 }
 

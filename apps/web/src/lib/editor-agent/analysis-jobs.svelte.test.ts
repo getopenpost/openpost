@@ -3,11 +3,23 @@ import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { getOpfsCacheDirectory } from '#lib/video-editor/media/opfs-cache.ts';
 import { storageMaintenance } from '#lib/video-editor/settings/storage-maintenance.ts';
 import {
+	analysisJobKey,
 	clearAgentAnalysisCache,
 	createAnalysisTool,
-	MAX_OPFS_ANALYSIS_FILES_PER_MEDIA
+	loadPersistedAnalysis,
+	MAX_OPFS_ANALYSIS_FILES_PER_MEDIA,
+	savePersistedAnalysis
 } from './analysis-jobs';
 import { startEditorExport, waitForEditorExportStatus } from './export-jobs';
+
+/** Push unrelated entries past the in-memory cache cap so subsequent reads must hit OPFS. */
+async function evictPersistedMemoryCache(): Promise<void> {
+	const scratchMediaId = `memory-evict-${crypto.randomUUID().slice(0, 8)}`;
+	for (let i = 0; i < 32; i++) {
+		await savePersistedAnalysis('memory_evict', scratchMediaId, `evict-${i}`, { i });
+	}
+	await clearAgentAnalysisCache(scratchMediaId);
+}
 
 async function listOpfsFiles(mediaId: string): Promise<string[]> {
 	const dir = await getOpfsCacheDirectory('agent-analysis', mediaId, false);
@@ -83,7 +95,8 @@ describe('agent analysis persistence and long-poll waiting', () => {
 		// Nothing is stored under the tool name directory anymore.
 		expect(await getOpfsCacheDirectory('agent-analysis', toolName, false)).toBeNull();
 
-		// Simulate page reload with a fresh tool instance (empty in-memory Map).
+		// Simulate a page reload by clearing persistedMemoryCache while leaving media's OPFS files intact.
+		await evictPersistedMemoryCache();
 		const runReload = vi.fn(async () => ({ value: 99 }));
 		const reloadedTool = createAnalysisTool({
 			name: toolName,
@@ -122,6 +135,24 @@ describe('agent analysis persistence and long-poll waiting', () => {
 			const files = await listOpfsFiles(media.id);
 			expect(files.length).toBe(Math.min(i + 1, MAX_OPFS_ANALYSIS_FILES_PER_MEDIA));
 		}
+
+		// Clear persistedMemoryCache without touching media's OPFS files so reads must hit disk.
+		await evictPersistedMemoryCache();
+
+		// Prove reads are served from OPFS rather than persistedMemoryCache: only the retained
+		// OPFS files resolve, and evicted ranges miss on disk.
+		const persistedAcrossRanges = await Promise.all(
+			Array.from({ length: totalRanges }, (_, i) =>
+				loadPersistedAnalysis<{ start: number }>(
+					toolName,
+					media.id,
+					analysisJobKey(media, { start: i, end: i + 1 })
+				)
+			)
+		);
+		expect(persistedAcrossRanges.filter((entry) => entry !== null)).toHaveLength(
+			MAX_OPFS_ANALYSIS_FILES_PER_MEDIA
+		);
 
 		// Reloaded tool reads the most recently written range from OPFS without rerunning analysis.
 		const runReload = vi.fn(async () => ({ start: -1 }));

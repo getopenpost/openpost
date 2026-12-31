@@ -66,15 +66,14 @@ test("a proxy origin mismatch keeps the workspace name for a retry", async ({ pa
   const name = page.getByLabel("Workspace name");
   await name.fill("Northwind Studio");
   const submit = page.getByRole("button", { name: "Create workspace" });
-  await page.route(
-    "**/api/v1/workspaces",
-    async (route) => {
-      const response = await route.fetch({ headers: { Origin: "https://post.example.org" } });
-      expect(response.status()).toBe(403);
-      await route.fulfill({ response });
-    },
-    { times: 1 },
-  );
+  let mismatched = true;
+  await page.route("**/api/v1/workspaces", async (route) => {
+    if (!mismatched) return route.continue();
+    mismatched = false;
+    const response = await route.fetch({ headers: { Origin: "https://post.example.org" } });
+    expect(response.status()).toBe(403);
+    await route.fulfill({ response });
+  });
   await submit.click();
   await expect(page.getByText(/reverse proxy/i)).toBeVisible();
   await expect(name).toHaveValue("Northwind Studio");

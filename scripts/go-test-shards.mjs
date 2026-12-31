@@ -1,17 +1,41 @@
 #!/usr/bin/env bun
 
-// Splits a Go module's top-level tests across CI shards by test name.
-// Whole-package sharding cannot help here: the slowest packages each run
-// for longer than every other package combined. A name-based hash keeps
-// assignment stable and needs no timing database, and every top-level test
-// lands in exactly one shard. A name shared by two packages runs in both
-// packages on the same shard, so nothing is skipped or duplicated.
+// Splits a Go module's top-level tests across CI shards.
+// Whole-package sharding cannot balance the suite because a few packages
+// (handlers, instancebackup, database) dominate runtime. Naive name-hash
+// sharding can also collide an entire small slow package (such as all 4
+// instancebackup tests) onto a single shard. Stratified per-package LPT
+// sharding keeps every package split evenly across shards, balances heavy
+// and sequential DB tests deterministically with zero external state, and
+// guarantees every unique top-level test name runs in exactly one shard.
+// A name shared by two packages runs in both packages on the same shard, so
+// nothing is skipped or duplicated.
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
 const root = path.resolve(import.meta.dir, "..");
-const encoder = new TextEncoder();
+
+// Measured standalone/profiled weights (seconds) for the heaviest top-level
+// Go tests. Unlisted tests receive structural weights based on whether they
+// run sequentially and/or allocate a PostgreSQL test database, so newly added
+// tests balance automatically without maintaining a full timing database.
+export const HEAVY_GO_TEST_WEIGHTS = Object.freeze({
+  TestBackupRestoresTablesMediaAndKeepsARestorePoint: 45,
+  TestEmptyBackupClearsCurrentMedia: 30,
+  TestV7BackupRestoresThroughTheImporter: 23,
+  TestEditorReferenceIsPagedAndSearchable: 18,
+  TestMCPSearchFindsEveryEmbeddedEditorCommandAndRanksOpenEditorFirst: 16,
+  TestMediaUploadRequiresDecodedImagePixels: 10,
+  TestTOTPRecoveryCodeLifecycle: 9,
+  TestConcurrentMigrationsSerializeOnTheAdvisoryLock: 9,
+  TestPublicationListSearchIsWorkspaceScopedAndCursorPaged: 8,
+  TestEngagementCollectionPreservesProviderTimestamps: 6,
+  TestStageRefusesOtherKeysNewerSchemasAndTamperedTables: 3,
+});
+
+const DB_INDICATOR_RE =
+  /\b(?:testdb\.|workflowHandlerDB\(|rotationTestDB\(|newFixture\(|newAccountMetadataTestServer\(|newInstanceBackupTestServer\(|newVideoProjectLifecycleTestDB\(|database\.Open(?:Pool)?\()/u;
 
 export function parseShard(value) {
   const match = /^([1-9][0-9]*)\/([1-9][0-9]*)$/u.exec(String(value ?? ""));
@@ -25,16 +49,43 @@ export function parseShard(value) {
 
 const topLevelTestPattern = /^func ((?:Test|Fuzz)(?:[A-Z0-9_][A-Za-z0-9_]*)?)\(/gm;
 
-export function testNamesInSource(source) {
-  const results = [];
-  for (const match of source.matchAll(topLevelTestPattern)) {
-    const name = match[1];
-    if (name !== "TestMain") results.push(name);
-  }
-  return results;
+function structuralWeight(parallel, usesDB) {
+  if (!parallel && usesDB) return 4;
+  if (parallel && usesDB) return 2;
+  if (!parallel) return 1;
+  return 0.25;
 }
 
-export function discoverGoTests(moduleDirectory, repositoryRoot = root) {
+export function testEntriesInSource(source, pkg = "") {
+  const matches = [];
+  for (const match of source.matchAll(topLevelTestPattern)) {
+    const name = match[1];
+    if (name !== "TestMain") {
+      matches.push({ name, start: match.index });
+    }
+  }
+
+  return matches.map((match, idx) => {
+    const end = idx + 1 < matches.length ? matches[idx + 1].start : source.length;
+    const body = source.slice(match.start, end);
+    const parallel = body.slice(0, 400).includes("t.Parallel()");
+    const usesDB = DB_INDICATOR_RE.test(body);
+    const explicit = HEAVY_GO_TEST_WEIGHTS[match.name];
+    const weight =
+      Number.isFinite(explicit) && explicit > 0 ? explicit : structuralWeight(parallel, usesDB);
+    return { name: match.name, pkg, parallel, usesDB, weight };
+  });
+}
+
+export function testNamesInSource(source) {
+  return testEntriesInSource(source).map((entry) => entry.name);
+}
+
+function compareASCII(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+export function discoverGoTestEntries(moduleDirectory, repositoryRoot = root) {
   const listing = Bun.spawnSync(
     [
       "git",
@@ -55,10 +106,9 @@ export function discoverGoTests(moduleDirectory, repositoryRoot = root) {
   if (listing.exitCode !== 0) {
     throw new Error(`could not list Go tests: ${listing.stderr.toString().trim()}`);
   }
-  const files = listing.stdout.toString().split("\0");
-  const names = new Set();
+  const files = listing.stdout.toString().split("\0").filter(Boolean).sort();
+  const byName = new Map();
   for (const file of files) {
-    if (!file) continue;
     let source;
     try {
       source = readFileSync(path.join(repositoryRoot, file), "utf8");
@@ -66,33 +116,108 @@ export function discoverGoTests(moduleDirectory, repositoryRoot = root) {
       if (error?.code === "ENOENT") continue;
       throw error;
     }
-    for (const name of testNamesInSource(source)) names.add(name);
+    const pkg = path.dirname(file).split(path.sep).join("/");
+    for (const entry of testEntriesInSource(source, pkg)) {
+      const existing = byName.get(entry.name);
+      if (!existing) {
+        byName.set(entry.name, entry);
+      } else {
+        // Keep the first sorted package as the canonical owner while summing
+        // weight when two packages share an identical top-level test name.
+        byName.set(entry.name, {
+          ...existing,
+          parallel: existing.parallel && entry.parallel,
+          usesDB: existing.usesDB || entry.usesDB,
+          weight: existing.weight + entry.weight,
+        });
+      }
+    }
   }
-  if (names.size === 0) throw new Error(`no Go tests found under ${moduleDirectory}`);
-  return [...names].sort();
+  if (byName.size === 0) throw new Error(`no Go tests found under ${moduleDirectory}`);
+  return [...byName.values()].sort((a, b) => compareASCII(a.name, b.name));
 }
 
-// FNV-1a keeps the assignment identical across machines and runtimes.
-function fnv1a(value) {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i);
-    if (code >= 0x80) {
-      hash = 0x811c9dc5;
-      for (const byte of encoder.encode(value)) {
-        hash ^= byte;
-        hash = Math.imul(hash, 0x01000193) >>> 0;
-      }
-      return hash;
+export function discoverGoTests(moduleDirectory, repositoryRoot = root) {
+  return discoverGoTestEntries(moduleDirectory, repositoryRoot).map((entry) => entry.name);
+}
+
+/**
+ * Assigns Go test entries across `count` shards using stratified per-package
+ * LPT packing. Returns an array of `count` sorted test-name arrays.
+ */
+export function assignTestEntryShards(entries, count) {
+  const shards = Array.from({ length: count }, (_, idx) => ({
+    idx,
+    load: 0,
+    count: 0,
+    names: [],
+  }));
+
+  const byPkg = new Map();
+  for (const entry of entries) {
+    const pkg = entry.pkg ?? "";
+    let list = byPkg.get(pkg);
+    if (!list) {
+      list = [];
+      byPkg.set(pkg, list);
     }
-    hash ^= code;
-    hash = Math.imul(hash, 0x01000193) >>> 0;
+    list.push(entry);
   }
-  return hash;
+
+  const packages = [...byPkg.entries()]
+    .map(([pkg, list]) => ({
+      pkg,
+      list,
+      totalWeight: list.reduce((sum, item) => sum + (item.weight ?? 1), 0),
+    }))
+    .sort((a, b) => b.totalWeight - a.totalWeight || compareASCII(a.pkg, b.pkg));
+
+  for (const { list } of packages) {
+    const pkgLoad = Array(count).fill(0);
+    const pkgCount = Array(count).fill(0);
+    const ordered = [...list].sort(
+      (a, b) => (b.weight ?? 1) - (a.weight ?? 1) || compareASCII(a.name, b.name),
+    );
+    for (const item of ordered) {
+      const weight = item.weight ?? 1;
+      let best = 0;
+      for (let i = 1; i < count; i += 1) {
+        if (
+          pkgLoad[i] < pkgLoad[best] ||
+          (pkgLoad[i] === pkgLoad[best] && pkgCount[i] < pkgCount[best]) ||
+          (pkgLoad[i] === pkgLoad[best] &&
+            pkgCount[i] === pkgCount[best] &&
+            shards[i].load < shards[best].load) ||
+          (pkgLoad[i] === pkgLoad[best] &&
+            pkgCount[i] === pkgCount[best] &&
+            shards[i].load === shards[best].load &&
+            shards[i].count < shards[best].count)
+        ) {
+          best = i;
+        }
+      }
+      shards[best].names.push(item.name);
+      shards[best].load += weight;
+      shards[best].count += 1;
+      pkgLoad[best] += weight;
+      pkgCount[best] += 1;
+    }
+  }
+
+  return shards.map((shard) => shard.names.sort());
+}
+
+export function shardTestEntries(entries, { index, count }) {
+  return assignTestEntryShards(entries, count)[index - 1];
 }
 
 export function shardTests(names, { index, count }) {
-  return names.filter((name) => (fnv1a(name) % count) + 1 === index);
+  const entries = names.map((name) => ({
+    name,
+    pkg: "",
+    weight: HEAVY_GO_TEST_WEIGHTS[name] ?? 1,
+  }));
+  return shardTestEntries(entries, { index, count });
 }
 
 export function runPattern(names) {
@@ -102,7 +227,7 @@ export function runPattern(names) {
 
 export function shardRunPattern(moduleDirectory, shard, repositoryRoot = root) {
   return runPattern(
-    shardTests(discoverGoTests(moduleDirectory, repositoryRoot), parseShard(shard)),
+    shardTestEntries(discoverGoTestEntries(moduleDirectory, repositoryRoot), parseShard(shard)),
   );
 }
 

@@ -384,19 +384,22 @@ test.describe("screenshot templates", () => {
     await page.reload();
     await expect(caption).toHaveValue("Ship the shared editor", { timeout: 30000 });
     await expect(page.getByRole("radiogroup", { name: "Appearance", exact: true })).toHaveCount(0);
+    let previewDown = true;
     await page.route("**/api/v1/memes/preview", (route) =>
-      route.fulfill({
-        status: 500,
-        contentType: "application/json",
-        body: JSON.stringify({ detail: "Preview is temporarily unavailable" }),
-      }),
+      previewDown
+        ? route.fulfill({
+            status: 500,
+            contentType: "application/json",
+            body: JSON.stringify({ detail: "Preview is temporarily unavailable" }),
+          })
+        : route.continue(),
     );
     await caption.fill("Ship the shared editor again");
     await expect(page.getByRole("button", { name: "Save to Media", exact: true })).toBeDisabled();
     await expect(
       page.getByText("Preview is temporarily unavailable", { exact: true }),
     ).toBeVisible();
-    await page.unroute("**/api/v1/memes/preview");
+    previewDown = false;
     await page.getByRole("button", { name: "Try again", exact: true }).click();
     await caption.fill("Ship the shared editor");
     await page.getByRole("button", { name: "Save to Media", exact: true }).click();

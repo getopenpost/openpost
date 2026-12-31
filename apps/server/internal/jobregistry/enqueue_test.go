@@ -48,6 +48,15 @@ func testOneAuthorizationHasOneActiveDeliveryJob(t *testing.T, db *bun.DB) {
 
 func TestPublishJobsRequireAnAuthorizationIdentity(t *testing.T) {
 	t.Parallel()
-	_, err := jobregistry.IdentityForPayload(jobregistry.TypePublishPublication, `{"publication_id":"publication-1"}`)
-	require.True(t, jobregistry.IsInvalidPayload(err))
+	forEachDatabase(t, func(t *testing.T, db *bun.DB) {
+		_, _, err := jobregistry.Enqueue(t.Context(), db, jobregistry.Spec{
+			Type:    jobregistry.TypePublishPublication,
+			Payload: `{"publication_id":"publication-1"}`,
+			RunAt:   time.Now().UTC(),
+		})
+		require.True(t, jobregistry.IsInvalidPayload(err))
+		count, err := db.NewSelect().Model((*models.Job)(nil)).Count(t.Context())
+		require.NoError(t, err)
+		require.Zero(t, count)
+	})
 }

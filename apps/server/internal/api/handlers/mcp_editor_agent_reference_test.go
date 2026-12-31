@@ -22,6 +22,7 @@ func editorReferenceResult(t *testing.T, args map[string]any) map[string]any {
 }
 
 func TestEditorReferenceIsPagedAndSearchable(t *testing.T) {
+	t.Parallel()
 	page := editorReferenceResult(t, map[string]any{"editor_kind": "video"})
 	encoded, _ := json.Marshal(page)
 	if len(encoded) > 48*1024 {
@@ -90,6 +91,7 @@ func TestEditorReferenceIsPagedAndSearchable(t *testing.T) {
 }
 
 func TestTimelineInspectSupportsScalingFiltersAndCompactMode(t *testing.T) {
+	t.Parallel()
 	props := mcpTimelineInspectTool().Descriptor["inputSchema"].(map[string]any)["properties"].(map[string]any)
 	for _, field := range []string{"from_frame", "to_frame", "from_seconds", "to_seconds", "track", "type", "compact"} {
 		if props[field] == nil {
@@ -102,6 +104,7 @@ func TestTimelineInspectSupportsScalingFiltersAndCompactMode(t *testing.T) {
 }
 
 func TestVideoEditTakesFiftyCommandOrActionSteps(t *testing.T) {
+	t.Parallel()
 	actions := mcpVideoEditTool().Descriptor["inputSchema"].(map[string]any)["properties"].(map[string]any)["actions"].(map[string]any)
 	if actions["maxItems"] != 50 {
 		t.Fatalf("maxItems = %v", actions["maxItems"])
@@ -143,6 +146,7 @@ func TestVideoEditTakesFiftyCommandOrActionSteps(t *testing.T) {
 }
 
 func TestMediaOverviewAndExtendedAudioPreviewContracts(t *testing.T) {
+	t.Parallel()
 	overviewOp, ok := mcpOperationByName("media_overview")
 	if !ok {
 		t.Fatal("media_overview is not registered")

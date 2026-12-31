@@ -24,10 +24,11 @@ func TestRegistryScopesInstallationsToConfiguredWorkspaces(t *testing.T) {
 
 	registry, err := NewRegistry(context.Background(), config, options)
 	require.NoError(t, err)
-	allowed := registry.AvailableForWorkspace("workspace-1")
+	allowed := registry.ForWorkspace("workspace-1")
 	require.Len(t, allowed, 1)
+	require.True(t, allowed[0].Available)
 	require.Equal(t, "io.directus.items", allowed[0].Manifest.Provider.ID)
-	require.Empty(t, registry.AvailableForWorkspace("workspace-2"))
+	require.Empty(t, registry.ForWorkspace("workspace-2"))
 
 	client, entry, err := registry.ClientForWorkspace("directus-main", "workspace-2")
 	require.Nil(t, client)

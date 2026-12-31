@@ -59,9 +59,10 @@ test("a draft that could not be saved says so and saves itself when the server i
   const editor = page.getByRole("textbox", { name: "Post text", exact: true });
   await expect(editor).toBeVisible();
 
+  let serverDown = true;
   let refused = 0;
   await page.route("**/api/v1/publications", (route) => {
-    if (route.request().method() !== "POST") return route.continue();
+    if (!serverDown || route.request().method() !== "POST") return route.continue();
     refused++;
     return route.fulfill({ status: 502, contentType: "text/plain", body: "bad gateway" });
   });
@@ -75,7 +76,7 @@ test("a draft that could not be saved says so and saves itself when the server i
   await retry.click();
   await expect.poll(() => refused).toBeGreaterThan(before);
 
-  await page.unroute("**/api/v1/publications");
+  serverDown = false;
   await expect(page).toHaveURL(/\/publications\//, { timeout: 40_000 });
   await expect(retry).toHaveCount(0);
   const drafts = await (

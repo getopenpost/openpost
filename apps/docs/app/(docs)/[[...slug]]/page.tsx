@@ -6,7 +6,8 @@ import {
   docsSocialEntries,
   docsSocialImageUrlForRoute,
 } from "@openpost/social-images";
-import { source, documentationIcon } from "@/lib/source";
+import { documentationIcon } from "@/lib/icons";
+import { source } from "@/lib/source";
 import { openapi } from "@/lib/openapi";
 import { operationDocument } from "@/lib/api-document";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/page";

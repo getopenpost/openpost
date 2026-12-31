@@ -60,9 +60,6 @@ export function createKeyboardShortcutStore(storage: ShortcutStorage | null = br
 		get customCount(): number {
 			return Object.keys(overrides).length;
 		},
-		setBinding(id: EditorShortcutId, binding: string): void {
-			replace({ ...overrides, [id]: binding });
-		},
 		unbind(id: EditorShortcutId): void {
 			replace({ ...overrides, [id]: '' });
 		},

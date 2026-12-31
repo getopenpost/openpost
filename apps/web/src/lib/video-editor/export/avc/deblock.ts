@@ -86,27 +86,3 @@ export function deblockPicture(
 		mask
 	);
 }
-
-/**
- * Walk the filter backwards from the macroblocks whose filtered samples are needed (`needed`). Sets
- * `filter` for the macroblocks whose edges must be filtered and `reconstruct` for those whose
- * samples must exist before that. It follows 4x4 blocks through every edge that can change
- * something, so the needed samples come out exact.
- */
-export function deblockingDependencies(
-	picture: PictureSyntax,
-	headers: readonly SliceHeader[],
-	pps: PictureParameters,
-	lists: ReferenceLists,
-	needed: Uint8Array,
-	reconstruct: Uint8Array,
-	filter: Uint8Array
-): void {
-	const scratch = prepare(picture, headers, pps, lists);
-	const { mbCount } = picture;
-	const blocksAt = scratchBlock('needed blocks', mbCount * 2);
-	const blocks = new Uint16Array(heap.buffer, blocksAt, mbCount);
-	for (let mb = 0; mb < mbCount; mb++) blocks[mb] = needed[mb] !== 0 ? 0xffff : 0;
-	kernel().dependencies(picture.address, scratch, blocksAt);
-	for (let mb = 0; mb < mbCount; mb++) filter[mb] = reconstruct[mb] = blocks[mb] !== 0 ? 1 : 0;
-}

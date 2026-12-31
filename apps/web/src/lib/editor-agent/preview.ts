@@ -95,11 +95,6 @@ export interface EncodedAudioPreview {
 	byte_count: number;
 }
 
-export async function encodeEditorAudioPreview(blob: Blob): Promise<EncodedAudioPreview> {
-	const bytes = new Uint8Array(await blob.arrayBuffer());
-	return encodeEditorAudioBytes(bytes, blob.type || 'audio/wav');
-}
-
 export function encodeEditorAudioBytes(bytes: Uint8Array, mimeType: string): EncodedAudioPreview {
 	if (bytes.length > AUDIO_PREVIEW_MAX_BYTES)
 		throw new EditorAgentOperationError(

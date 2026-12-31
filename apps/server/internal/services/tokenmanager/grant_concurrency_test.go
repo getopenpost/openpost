@@ -139,11 +139,18 @@ func exerciseConcurrentSiblingRefresh(t *testing.T, db *bun.DB) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("first refresh did not reach provider")
 	}
+	// The first refresh holds the lease until release closes, so the sibling's
+	// attempt to take it is always refused.
+	siblingRefused := testdb.AfterQuery(db, "SET refresh_lease_owner = ")
 	go func() {
 		token, err := manager.ForceRefreshAccessToken(context.Background(), "destination-page")
 		results <- result{token: token, err: err}
 	}()
-	time.Sleep(20 * time.Millisecond)
+	select {
+	case <-siblingRefused:
+	case out := <-results:
+		t.Fatalf("sibling refresh returned while the lease was held: %v", out.err)
+	}
 	close(adapter.release)
 
 	for range 2 {

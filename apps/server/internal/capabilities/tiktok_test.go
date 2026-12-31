@@ -122,13 +122,13 @@ func TestTikTokUploadVideoIgnoresHiddenSettings(t *testing.T) {
 		"commercial_content":     true,
 		"brand_content_toggle":   true,
 	}
-	issues := capabilities.ValidateOutput(capabilities.ProviderTikTok, "tiktok.video", models.ContentProfileShortVideo, "caption", "", "", video, settings)
+	issues := capabilities.ValidateSegmentOutput(capabilities.ProviderTikTok, "tiktok.video", models.ContentProfileShortVideo, "caption", "", "", video, video, settings)
 	for _, issue := range issues {
 		require.NotEqual(t, "error", issue.Severity, "%s: %s", issue.Code, issue.Message)
 	}
 
 	// A setting the user can see in this mode is still checked.
 	settings = map[string]any{"content_posting_method": "UPLOAD", "unknown_flag": true}
-	issues = capabilities.ValidateOutput(capabilities.ProviderTikTok, "tiktok.video", models.ContentProfileShortVideo, "caption", "", "", video, settings)
+	issues = capabilities.ValidateSegmentOutput(capabilities.ProviderTikTok, "tiktok.video", models.ContentProfileShortVideo, "caption", "", "", video, video, settings)
 	require.NotEmpty(t, issues, "keys no TikTok format offers are still reported")
 }

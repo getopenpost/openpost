@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { LayerHistoryUpdates } from './back-to-close.svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LayerHistoryUpdates, staysOnPage } from './back-to-close.svelte';
 
 beforeEach(() => {
 	vi.useFakeTimers();
@@ -60,4 +60,29 @@ it('cancels a follow-up during page hide and accepts work after a restore', asyn
 	await vi.advanceTimersByTimeAsync(80);
 	expect(push).toHaveBeenCalledTimes(2);
 	updates.dispose();
+});
+
+describe('staysOnPage', () => {
+	const back = (steps: number) => ({ type: 'popstate', shallow: true, delta: -steps });
+
+	it('keeps the page when it only takes a new address', () => {
+		expect(staysOnPage({ type: 'goto', shallow: true }, 0)).toBe(true);
+		expect(staysOnPage({ type: 'goto', shallow: false }, 0)).toBe(false);
+	});
+
+	it('keeps the page while Back only drops the entries of its own layers', () => {
+		expect(staysOnPage(back(1), 2)).toBe(true);
+		expect(staysOnPage(back(2), 2)).toBe(true);
+	});
+
+	it('leaves the page when Back goes past its layers, even to a shallow entry', () => {
+		expect(staysOnPage(back(2), 1)).toBe(false);
+		expect(staysOnPage(back(1), 0)).toBe(false);
+	});
+
+	it('does not take Forward, a link or a real load for a closing layer', () => {
+		expect(staysOnPage({ type: 'popstate', shallow: true, delta: 1 }, 1)).toBe(false);
+		expect(staysOnPage({ type: 'link', shallow: false }, 1)).toBe(false);
+		expect(staysOnPage({ type: 'popstate', shallow: false, delta: -1 }, 1)).toBe(false);
+	});
 });

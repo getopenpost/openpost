@@ -419,10 +419,6 @@ export async function generateSocialImages({ surface, outputDirectory, keys } = 
   return { destination, entries: selectedEntries };
 }
 
-export function defaultSocialImageOutputDirectory(surface) {
-  return defaultOutputDirectories[surface];
-}
-
 // Static OG cards for the public shareable app editor start pages. Copy is generic
 // (no workspace or project names) and screenshots are existing repo demo captures.
 export const appEditorSocialEntries = [
@@ -453,10 +449,6 @@ export const appEditorSocialEntries = [
     tone: "mint",
   },
 ];
-
-export function appEditorSocialImageUrl(entry) {
-  return `https://app.openpo.st/og/${entry.key}.png`;
-}
 
 function drawCover(context, image, x, y, width, height) {
   const scale = Math.max(width / image.width, height / image.height);

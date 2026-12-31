@@ -146,16 +146,6 @@ func populateDecisionOutcome(ctx context.Context, call *DecisionCall, startedAt 
 	call.State = decisionOutcomeState(ctx, result, evalErr)
 }
 
-// ListDecisions returns the most recent decision accounting records for a Workspace.
-func (s *Service) ListDecisions(ctx context.Context, workspaceID string, limit int) ([]DecisionCall, error) {
-	if limit <= 0 || limit > 200 {
-		limit = 100
-	}
-	calls := []DecisionCall{}
-	err := s.db.NewSelect().Model(&calls).Where("workspace_id = ?", workspaceID).Order("created_at DESC", "id DESC").Limit(int64(limit)).Scan(ctx)
-	return calls, err
-}
-
 func decisionOutcomeState(ctx context.Context, result ai.EvaluationResult, evalErr error) string {
 	switch {
 	case errors.Is(evalErr, context.Canceled) || errors.Is(ctx.Err(), context.Canceled):

@@ -545,9 +545,3 @@ export function applyLayoutAction(options: ApplyBentoLayoutOptions): LayoutActio
 		return { layout: preset, items: receiptItems };
 	});
 }
-
-/** Apply one layout to selected visual clips as one undo entry. */
-export function applyBentoLayout(options: ApplyBentoLayoutOptions): string[] {
-	const result = applyLayoutAction(options);
-	return result ? result.items.map((item) => item.id) : [];
-}

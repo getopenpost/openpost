@@ -324,21 +324,6 @@ export const sequenceStore = {
 	closeTab(id: string): void {
 		topLevelSequenceIds = topLevelSequenceIds.filter((sequenceId) => sequenceId !== id);
 	},
-	reorderTabs(fromIndex: number, toIndex: number): boolean {
-		if (
-			fromIndex < 0 ||
-			toIndex < 0 ||
-			fromIndex >= topLevelSequenceIds.length ||
-			toIndex >= topLevelSequenceIds.length ||
-			fromIndex === toIndex
-		)
-			return false;
-		const next = [...topLevelSequenceIds];
-		const [moved] = next.splice(fromIndex, 1);
-		next.splice(toIndex, 0, moved!);
-		topLevelSequenceIds = next;
-		return true;
-	},
 	snapshotRegistry(): SequenceRegistrySnapshot {
 		return {
 			compositions,

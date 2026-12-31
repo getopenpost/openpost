@@ -46,9 +46,6 @@ export const editPreviewStore = {
 	__resetForTesting(): void {
 		state.current = null;
 		revisionCounter = 0;
-	},
-	__setForTesting(next: EditPreviewState | null): void {
-		state.current = next;
 	}
 };
 

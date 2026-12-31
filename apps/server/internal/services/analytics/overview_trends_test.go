@@ -25,7 +25,7 @@ func TestExternalTrendsKeepGainsOnFirstDayOfTracking(t *testing.T) {
 	seedExternalReading(t, db, post, now.Add(-6*time.Hour), 123, 14)
 	seedExternalReading(t, db, post, now.Add(-time.Hour), 125, 15)
 	s := externalService(db, now)
-	week, err := s.Overview(t.Context(), "workspace-1", 7)
+	week, err := s.OverviewWithOptions(t.Context(), "workspace-1", 7, OverviewOptions{})
 	require.NoError(t, err)
 	require.Len(t, week.Trends.Views, 2)
 	require.Equal(t, "2026-09-29", week.Trends.Views[0].Date)

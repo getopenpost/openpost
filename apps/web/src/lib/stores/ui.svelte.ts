@@ -1,5 +1,4 @@
 import { sidebarPreferences } from './sidebar-preferences.svelte';
-import { type DateValue } from '@internationalized/date';
 import { SvelteSet } from 'svelte/reactivity';
 import {
 	PublicationInvalidationCoalescer,
@@ -15,8 +14,6 @@ export interface PendingPrompt {
 }
 
 export class UIState {
-	isComposeOpen = $state(false);
-	composeInitialDate = $state<DateValue | undefined>(undefined);
 	refreshCounter = $state(0);
 	publicationInvalidations = $state.raw<PublicationInvalidationBatch>({ revision: 0, entries: [] });
 	composerResetCounter = $state(0);
@@ -36,15 +33,6 @@ export class UIState {
 	#publicationInvalidationCoalescer = new PublicationInvalidationCoalescer();
 	#publicationRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 	#composerResetGuards = new SvelteSet<() => boolean>();
-
-	openCompose(date?: DateValue) {
-		this.composeInitialDate = date;
-		this.isComposeOpen = true;
-	}
-
-	closeCompose() {
-		this.isComposeOpen = false;
-	}
 
 	setPrompt(prompt: { text: string; example?: string }) {
 		this.pendingPrompt = { text: prompt.text, example: prompt.example ?? '' };

@@ -47,12 +47,6 @@ function getLucideState() {
 	return cachedLucideState;
 }
 
-function lineIndentAt(source: string, offset: number): string {
-	const lineStart = source.lastIndexOf('\n', Math.max(0, offset - 1)) + 1;
-	const match = /^[ \t]*/u.exec(source.slice(lineStart, offset));
-	return match ? match[0] : '';
-}
-
 function isLogoIconGlobCall(node: ts.Node): node is ts.CallExpression {
 	if (!ts.isCallExpression(node) || node.arguments.length !== 1) return false;
 	const [argument] = node.arguments;
@@ -71,7 +65,6 @@ function isLogoIconGlobCall(node: ts.Node): node is ts.CallExpression {
 function rewriteScriptSlice(
 	slice: string,
 	baseOffset: number,
-	fullCode: string,
 	fileName: string,
 	{
 		isSsrLogoIcons,
@@ -149,13 +142,10 @@ function rewriteScriptSlice(
 		if (remaining.length > 0) {
 			direct.push(`import { ${remaining.join(', ')} } from ${JSON.stringify(specifier)};`);
 		}
-		const start = baseOffset + statement.getStart(sourceFile);
-		const end = baseOffset + statement.getEnd();
-		const indent = lineIndentAt(fullCode, start);
 		edits.push({
-			start,
-			end,
-			replacement: direct.map((line, index) => (index === 0 ? line : `${indent}${line}`)).join('\n')
+			start: baseOffset + statement.getStart(sourceFile),
+			end: baseOffset + statement.getEnd(),
+			replacement: direct.join(' ')
 		});
 	}
 
@@ -197,7 +187,7 @@ export function rewriteLucideSource(
 	const { iconSubpaths, ssrLogoIconMap } = getLucideState();
 	const isSsrLogoIcons = isSsr && cleanId.endsWith('/logo-icons.ts');
 	const edits = ranges.flatMap(({ start, end }) =>
-		rewriteScriptSlice(code.slice(start, end), start, code, cleanId, {
+		rewriteScriptSlice(code.slice(start, end), start, cleanId, {
 			isSsrLogoIcons,
 			iconSubpaths,
 			ssrLogoIconMap
@@ -208,7 +198,9 @@ export function rewriteLucideSource(
 	edits.sort((left, right) => right.start - left.start);
 	let rewritten = code;
 	for (const { start, end, replacement } of edits) {
-		rewritten = `${rewritten.slice(0, start)}${replacement}${rewritten.slice(end)}`;
+		// Replacements are one line; keep the newlines they remove so later lines do not move.
+		const newlines = code.slice(start, end).replace(/[^\n]/gu, '');
+		rewritten = `${rewritten.slice(0, start)}${replacement}${newlines}${rewritten.slice(end)}`;
 	}
 	return rewritten;
 }
@@ -233,6 +225,8 @@ function lucideBuildOptimizations(): Plugin {
 				const rewritten = rewriteLucideSource(code, id, {
 					isSsr: this.environment?.name === 'ssr'
 				});
+				// `map: null` maps every position to itself. That holds because the rewrite
+				// keeps each line in place and changes only the import statements on it.
 				return rewritten ? { code: rewritten, map: null } : null;
 			}
 		}

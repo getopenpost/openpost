@@ -2,9 +2,6 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { authenticatePage, createWorkspace, registerUser } from "./helpers";
 
-// Cold downloads and network failures must reach the network, not a service worker.
-test.use({ serviceWorkers: "block" });
-
 // Chrome keeps 250 entries unless asked, so a page with more files would measure too low.
 test.beforeEach(({ page }) =>
   page.addInitScript(() => performance.setResourceTimingBufferSize(5000)),

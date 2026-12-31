@@ -759,7 +759,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Playwright's native shards; each runs two workers against one server.
+        # Playwright's native shards; each runs three workers against one server.
         suite: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -18,7 +18,6 @@ export default defineConfig({
   // so flakes surface immediately instead of being hidden.
   retries: Number(process.env.OPENPOST_DOCS_E2E_RETRIES ?? 0),
   failOnFlakyTests: !!process.env.CI,
-  workers: process.env.CI ? 4 : undefined,
   reporter: process.env.CI
     ? [["github"], ["html", { open: "never", outputFolder: `${root}/playwright-report` }]]
     : "list",

@@ -75,7 +75,13 @@ test("search filters keep guides, automation, and API reference separate", async
     "API reference",
     "Self-hosting",
   ]);
+  const index = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/docs/api/search",
+  );
   await page.getByRole("combobox", { name: "Search" }).fill("schedule");
+  const indexResponse = await index;
+  expect(indexResponse.ok()).toBe(true);
+  expect(await indexResponse.finished()).toBeNull();
   await page.getByRole("button", { name: "All docs", exact: true }).focus();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Guides", exact: true })).toBeFocused();
@@ -103,7 +109,13 @@ test("search ranks guides above assistant and API pages", async ({ page }) => {
   await page.goto("/docs/");
   await page.getByRole("button", { name: /Search documentation/ }).click();
   await expect(page.getByRole("option", { name: "Schedule your first post" })).toBeVisible();
+  const index = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/docs/api/search",
+  );
   await page.getByRole("combobox", { name: "Search" }).fill("captions");
+  const indexResponse = await index;
+  expect(indexResponse.ok()).toBe(true);
+  expect(await indexResponse.finished()).toBeNull();
   await expect(page.getByRole("option").first()).toContainText("Video Editor");
   await page.getByRole("button", { name: /Close/i }).click();
   await expect(page.getByRole("combobox", { name: "Search" })).not.toBeVisible();

@@ -161,14 +161,16 @@ func TestReferenceFindsACommandLookedUpAsAnAction(t *testing.T) {
 	}
 
 	session := openEditor(t, relay, "user", "film", "video")
+	pollCtx, cancelPoll := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancelPoll()
 	leased := make(chan *editoragent.Request, 1)
 	go func() {
 		var (
 			request *editoragent.Request
 			err     error
 		)
-		for request == nil && err == nil && t.Context().Err() == nil {
-			request, err = relay.LeaseNext(t.Context(), session.ID, "user", session.Epoch, 10*time.Second)
+		for request == nil && err == nil && pollCtx.Err() == nil {
+			request, err = relay.LeaseNext(pollCtx, session.ID, "user", session.Epoch, 10*time.Second)
 		}
 		if err == nil && request != nil {
 			err = relay.Respond(t.Context(), session.ID, "user", session.Epoch, request.ID, json.RawMessage(`{"commands":[{"id":"timeline.assemble"}]}`), json.RawMessage(`{}`), nil)
@@ -179,10 +181,11 @@ func TestReferenceFindsACommandLookedUpAsAnAction(t *testing.T) {
 		leased <- request
 	}()
 	found, rpcErr := handler.callEditorAgentTool(t.Context(), "user", "editor_reference", lookup)
+	cancelPoll()
+	request := <-leased
 	if rpcErr != nil {
 		t.Fatal(rpcErr.Message)
 	}
-	request := <-leased
 	if request == nil || request.Operation != "editor_commands" || !strings.Contains(string(request.Arguments), "timeline.assemble") {
 		t.Fatalf("the editor was asked %+v, want its commands", request)
 	}

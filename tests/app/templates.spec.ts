@@ -252,19 +252,8 @@ test.describe("screenshot templates", () => {
     const choose = async (label: string) => {
       await page.getByRole("button", { name: label, exact: true }).click();
       const dialog = page.getByRole("dialog");
-      await expect(dialog).toBeVisible();
-      const item = dialog.getByRole("button", { name: "Select chat-photo.png", exact: true });
-      const add = dialog.getByRole("button", { name: /^Add/ });
-      // MediaPicker initializes selectedIDs in its open effect; confirm the
-      // selection sticks and Add is enabled before clicking.
-      await expect(async () => {
-        if ((await item.getAttribute("aria-pressed")) !== "true") {
-          await item.click();
-        }
-        await expect(item).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
-        await expect(add).toBeEnabled({ timeout: 1000 });
-      }).toPass();
-      await add.click();
+      await dialog.getByRole("button", { name: "Select chat-photo.png", exact: true }).click();
+      await dialog.getByRole("button", { name: /^Add/ }).click();
       await expect(dialog).toHaveCount(0);
     };
     await choose("Image for message 1");

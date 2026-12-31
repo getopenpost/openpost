@@ -136,8 +136,9 @@ func TestOverviewBucketsDaysInTheWorkspaceZoneAcrossDaylightSavingTransitions(t 
 
 			// The export's daily rows use the same local days as the dashboard,
 			// whatever timezone the export renders publish times in.
-			dataset, err := service.BuildExport(t.Context(), "ws", ExportOptions{From: tc.from, To: tc.to, Location: time.UTC})
+			prepared, err := service.PrepareExport(t.Context(), "ws", ExportOptions{From: tc.from, To: tc.to, Location: time.UTC})
 			require.NoError(t, err)
+			dataset := prepared.Dataset()
 			require.Equal(t, tc.from, dataset.From)
 			require.Equal(t, tc.to, dataset.To)
 			dates := make([]string, 0, len(dataset.Daily.Rows))

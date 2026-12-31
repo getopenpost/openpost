@@ -27,7 +27,7 @@ const usePrebuiltArtifact = process.env.OPENPOST_E2E_PREBUILT === "1";
 // shard starts that binary instead of compiling it again with `go run`.
 const serverBinary = process.env.OPENPOST_APP_E2E_SERVER_BINARY;
 const defaultWorkers = process.env.CI
-  ? 2
+  ? 3
   : Math.min(5, Math.max(2, Math.floor(os.cpus().length / 2)));
 const workers = Number(process.env.OPENPOST_APP_E2E_WORKERS ?? defaultWorkers);
 const chromiumExecutablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
@@ -68,12 +68,10 @@ export default defineConfig({
   fullyParallel: true,
   workers,
   forbidOnly: !!process.env.CI,
-  // CI retries a failed test once so a single timing flake cannot fail the
-  // run; the GitHub reporter still annotates every flaky test. Local runs match
-  // that retry budget unless overridden. The nightly qualification run rejects
-  // flakes so they keep getting fixed.
-  retries: process.env.CI ? 1 : Number(process.env.OPENPOST_APP_E2E_RETRIES ?? 1),
-  failOnFlakyTests: process.env.GITHUB_EVENT_NAME === "schedule",
+  // Keep retries disabled by default so flakes surface immediately instead of
+  // being masked on CI. Override with OPENPOST_APP_E2E_RETRIES when diagnosing.
+  retries: Number(process.env.OPENPOST_APP_E2E_RETRIES ?? 0),
+  failOnFlakyTests: !!process.env.CI,
   reporter: process.env.CI
     ? [["github"], ["html", { open: "never", outputFolder: `${repositoryRoot}/playwright-report` }]]
     : "list",

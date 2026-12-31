@@ -363,34 +363,3 @@ func (s *Service) persistExternalWebhookCommentTx(
 	}
 	return nil
 }
-
-func (s *Service) persistWebhookComment(ctx context.Context, account models.SocialAccount, authority activityAuthority, comment platform.Comment, permalink, postID string) error {
-	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(ctx, tx, account.WorkspaceID); err != nil {
-			return err
-		}
-		current, err := s.loadActivityAuthority(ctx, tx, account.ID)
-		if err != nil {
-			return err
-		}
-		if !webhookAuthorityMatches(current, authority) {
-			return errActivityChanged
-		}
-		normalized, err := normalizeEngagementBatch(ctx, tx, account, []platform.Comment{comment})
-		if err != nil || len(normalized) == 0 {
-			return err
-		}
-		subjectJSON, err := marshalWebhookCommentSubject(postID, permalink)
-		if err != nil {
-			return err
-		}
-		item, isNew, err := s.persistEngagementCommentWithOptions(ctx, tx, models.Rendition{}, account, normalized[0], subjectJSON, false, s.now())
-		if err != nil || item.ID == "" {
-			return err
-		}
-		if isNew && s.notifications != nil {
-			return s.notifyAccountActivity(ctx, tx, account, item)
-		}
-		return nil
-	})
-}

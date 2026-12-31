@@ -292,14 +292,17 @@ test.describe("stale navigation", () => {
         JSON.stringify({ total: 3, perAsset: {} }),
       );
     });
-    await page.route("**/_app/immutable/nodes/*.js", (route) => route.abort("failed"));
+    let dropped = true;
+    await page.route("**/_app/immutable/nodes/*.js", (route) =>
+      dropped ? route.abort("failed") : route.continue(),
+    );
     await page.getByRole("link", { name: "Pricing", exact: true }).first().click();
     await expect(page.getByRole("heading", { name: "Page unavailable" })).toBeVisible();
     expect(exceptions.filter((error) => error.includes("universal"))).toEqual([]);
     expect(
       exceptions.some((error) => error.includes("Failed to fetch dynamically imported module")),
     ).toBe(true);
-    await page.unroute("**/_app/immutable/nodes/*.js");
+    dropped = false;
     await page.reload();
     await expect(page.getByRole("heading", { name: "Page unavailable" })).toHaveCount(0);
     await debuggerSession.detach();

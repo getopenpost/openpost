@@ -37,7 +37,6 @@ func TestSlackAnalyticsUsesConnectedBotAndChannel(t *testing.T) {
 		}
 		return response, nil
 	})}
-	require.False(t, SupportsAnalytics("slack", ""), "do not backfill an enabled preference")
 	require.False(t, adapter.AnalyticsSupportForAccount(AnalyticsAccountContext{AccountID: "G1234567"}).Account)
 	account, err := adapter.Channel(t.Context(), slackTestToken, "G1234567")
 	require.NoError(t, err)

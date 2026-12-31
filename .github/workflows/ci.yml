@@ -427,7 +427,7 @@ jobs:
   frontend-tests:
     name: Frontend tests (${{ matrix.shard }})
     needs: plan
-    if: needs.plan.outputs.frontend == 'true'
+    if: needs.plan.outputs.frontend == 'true' || needs.plan.outputs.marketing == 'true'
     runs-on: ubuntu-24.04
     # The component runner kills a hung batch after four minutes and names it.
     timeout-minutes: 15
@@ -435,8 +435,9 @@ jobs:
       fail-fast: false
       matrix:
         # Unit tests and shared packages run together; component shards run
-        # in Chromium with one worker each.
-        shard: [unit, 1/4, 2/4, 3/4, 4/4]
+        # in Chromium with one worker each. Marketing-only changes run only
+        # the unit shard.
+        shard: ${{ fromJSON(needs.plan.outputs.frontend == 'true' && '["unit","1/4","2/4","3/4","4/4"]' || '["unit"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -444,19 +445,30 @@ jobs:
           node: "true"
           bun-cache-save: ${{ matrix.shard == 'unit' && 'true' || 'false' }}
           turbo-cache-save: ${{ matrix.shard == 'unit' && 'true' || 'false' }}
-          chromium: ${{ matrix.shard == 'unit' && 'shell' || 'full' }}
+          chromium: ${{ matrix.shard != 'unit' && 'full' || needs.plan.outputs.frontend == 'true' && 'shell' || 'none' }}
           chromium-cache-save: ${{ (matrix.shard == 'unit' || startsWith(matrix.shard, '1/')) && 'true' || 'false' }}
-      - working-directory: apps/web
-        env:
+      - env:
           # Only postinstall populates the shared X64 UI cache saved by the unit shard.
           TURBO_CACHE: "local:r"
+          FRONTEND: ${{ needs.plan.outputs.frontend }}
+          SHARD: ${{ matrix.shard }}
         run: |
-          bun run sync
-          if [[ "${{ matrix.shard }}" == unit ]]; then
-            bunx vitest run --project server
-            cd ../.. && bunx turbo run test --filter @openpost/query-catalog --filter @openpost/telemetry --filter @openpost/social-preview
+          if [[ "$SHARD" == unit ]]; then
+            if [[ "$FRONTEND" == true ]]; then
+              bun run --cwd apps/web test:server
+              bunx turbo run test \
+                --filter @openpost/query-catalog \
+                --filter @openpost/telemetry \
+                --filter @openpost/social-preview \
+                --filter @openpost/platform-text \
+                --filter @openpost/video-project \
+                --filter @openpost/dither
+            fi
+            bunx turbo run test:server --filter @openpost/site
           else
-            bun run test:browser ${{ matrix.shard }}
+            cd apps/web
+            bun run sync
+            bun run test:browser "$SHARD"
           fi
       # The component shards exercise development Svelte. Reuse the lightest
       # full Chromium shard (3/4) for the production-only preview regressions.

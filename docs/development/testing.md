@@ -14,7 +14,7 @@ bun run build
 Repository script tests use fixture time, not wall-clock waits. Keep a real delay only when the contract is time-bound, such as the UI build lock outliving proper-lockfile's 10-second stale window, and keep fixture Git repositories independent of the developer's commit signing.
 
 The named commands run independent work in parallel. Turbo restores unchanged
-type-check, frontend lint, test, policy, and build tasks by content; Go reuses its
+type-check, generated-file, frontend lint, test, policy, and build tasks by content; Go reuses its
 shared compile cache. Formatting and Go lint still scan their complete requested
 scope. Use `TURBO_FORCE=true bun run check -- frontend` only when diagnosing
 cache behavior, not as the normal feedback loop.
@@ -23,7 +23,25 @@ Ordinary pushes use the installed changed-file syntax and formatting hook. `bun 
 
 For a small change, start with the owning test file and scoped check. A cache hit for an unchanged whole workspace does not predict the time after a source edit. Report changed-code timings separately from cached reruns, and measure deployment after local preparation.
 
-For an everyday edit, run the affected local checks before pushing:
+While you work, run the fast loop after each edit:
+
+```bash
+bun run check:fast
+```
+
+It checks the format, lint, types and tests closest to the changed files, and prints one line for each check that passes. A failure prints its diagnostics and a `Repro:` command to run from the repository root. The end of the output lists what it left out.
+
+- Import and Go package graphs select the tests. The tests of the marketing and UI sites join only when the site reaches a changed file; its types wait for the affected checks unless the site itself changed.
+- A plain TypeScript edit checks the changed files and their TypeScript importers. A Svelte edit runs the web app's complete type check.
+- Go edits vet the changed packages and the packages that import them, then test the changed packages. PostgreSQL starts only when those tests can reach it.
+- When more than 12 Chromium test files are related, it runs the nearest and counts the rest.
+- Configuration, workflows, dependency changes, paths without an owner and imports it cannot follow trigger full preflight. `--full` asks for it.
+
+The fast loop does not replace the affected checks. Add `--base origin/main` once the work is committed; a clean checkout selects nothing and says so. `bash scripts/changed-files-check.sh --lint` only checks the format of changed files and lints those in the web app and sites.
+
+`--agent`, or `OPENPOST_AGENT_OUTPUT=1`, gives any root check, lint or test command the same short output.
+
+Before pushing, run the affected local checks:
 
 ```bash
 bun run check:affected
@@ -33,7 +51,7 @@ bun run check:affected --base origin/main
 
 Without `--base`, the command includes unstaged, staged and non-ignored untracked paths. With `--base REV`, it also includes committed changes since the merge-base of that local revision and `HEAD`. It never fetches the base. Ambiguous names fail even when Git warnings are disabled; use an explicit name such as `refs/heads/main` to select a particular ref. Use `--base` after committing so the branch changes remain selected. A clean no-base run selects no work and does not validate `HEAD`. Conflicts, invalid revisions and invalid or duplicate flags fail before checks start.
 
-The command checks the selected files for syntax, formatting and whitespace, then runs the checks and tests selected by [the affected-checks script](../../scripts/affected-checks.mjs). Deletions select the former owner. Renames select both owners.
+The command checks the selected files for syntax, formatting, whitespace and lint, then runs the checks and tests selected by [the affected-checks script](../../scripts/affected-checks.mjs). Deletions select the former owner. Renames select both owners.
 
 - Shared packages select their consumers or dedicated package checks. Changes under `apps/web/src/lib/` and `apps/web/messages/` select the web app, marketing and UI site.
 - Assets and deployment files select the assets and workflow checks respectively. Mobile changes run `check:source`. Run Playwright separately for browser specs.

@@ -7,9 +7,7 @@ import test from "node:test";
 
 import { affectedSelection } from "./affected-checks.mjs";
 
-// A miniature repository whose maintained paths are all owned by the release
-// surface manifest, so a real release range can be routed deterministically.
-function fixtureRepository() {
+function emptyRepository() {
   const root = mkdtempSync(path.join(tmpdir(), "openpost-affected-checks-"));
   const git = (...args) =>
     execFileSync("git", args, {
@@ -26,6 +24,13 @@ function fixtureRepository() {
     mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
     writeFileSync(path.join(root, file), contents);
   };
+  return { root, git, write };
+}
+
+// A miniature repository whose maintained paths are all owned by the release
+// surface manifest, so a real release range can be routed deterministically.
+function fixtureRepository() {
+  const { root, git, write } = emptyRepository();
   write(
     "config/release-surfaces.json",
     JSON.stringify({
@@ -102,23 +107,8 @@ test("repository-wide files require the full preflight fallback", (t) => {
 });
 
 test("routes ui-site, shared UI/dither packages, and web source changes to ui-site", (t) => {
-  const root = mkdtempSync(path.join(tmpdir(), "openpost-affected-ui-site-"));
+  const { root, git, write } = emptyRepository();
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const git = (...args) =>
-    execFileSync("git", args, {
-      cwd: root,
-      stdio: ["ignore", "ignore", "pipe"],
-      env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" },
-    });
-  git("init", "--quiet");
-  git("config", "user.email", "affected-checks-test@openpost.local");
-  git("config", "user.name", "OpenPost Affected Checks Test");
-  git("config", "commit.gpgsign", "false");
-  git("config", "core.hooksPath", "/dev/null");
-  const write = (file, contents) => {
-    mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
-    writeFileSync(path.join(root, file), contents);
-  };
   write(
     "config/release-surfaces.json",
     JSON.stringify({
@@ -181,4 +171,163 @@ test("routes ui-site, shared UI/dither packages, and web source changes to ui-si
   plan = affectedSelection(["--base", "v1.0.0"], root);
   assert.equal(plan.fallback, false);
   assert.deepEqual(plan.scopes, ["frontend", "ui-site"]);
+});
+
+// Two apps, a shared package and a server, committed and clean.
+function fastRepository(t) {
+  const { root, git, write } = emptyRepository();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  write(
+    "config/release-surfaces.json",
+    JSON.stringify({
+      schema_version: 1,
+      surfaces: {
+        repository: {
+          description: "Everything else",
+          prefixes: ["apps/", "packages/", "scripts/", ".github/"],
+        },
+        delivery: { description: "Manifest", paths: ["config/release-surfaces.json"] },
+      },
+    }),
+  );
+  const manifest = (name, dependencies = {}) => JSON.stringify({ name, dependencies });
+  const workspace = (...names) => Object.fromEntries(names.map((name) => [name, "workspace:*"]));
+  write("packages/text/package.json", manifest("@openpost/text"));
+  write("packages/text/src/index.ts", "export const count = 1;\n");
+  write("packages/ui/package.json", manifest("@openpost/ui", workspace("@openpost/text")));
+  write("apps/docs/package.json", manifest("@openpost/docs", workspace("@openpost/ui")));
+  write("apps/web/package.json", manifest("@openpost/web", workspace("@openpost/text")));
+  write(
+    "apps/web/turbo.json",
+    JSON.stringify({
+      tasks: {
+        "check:typecheck": {},
+        "check:kernel": {
+          inputs: [
+            "$TURBO_ROOT$/scripts/generate-kernel.mjs",
+            "src/lib/kernel/**",
+            "!src/lib/kernel/**/*.test.ts",
+          ],
+        },
+      },
+    }),
+  );
+  write("apps/web/src/lib/shared.ts", "export const shared = 1;\n");
+  write("apps/web/src/lib/own.ts", "export const own = 1;\n");
+  write("apps/web/src/lib/own.test.ts", 'import "./own.ts";\n');
+  write("apps/web/src/lib/kernel/add.ts", "export const add = 1;\n");
+  write("apps/web/src/lib/kernel/add.test.ts", 'import "./add.ts";\n');
+  write("apps/marketing/package.json", manifest("@openpost/site", workspace("@openpost/web")));
+  write("apps/marketing/src/page.ts", 'import "#lib/shared.ts";\n');
+  write("apps/ui-site/package.json", manifest("@openpost/ui-site", workspace("@openpost/web")));
+  write("apps/ui-site/src/page.ts", 'import "@openpost/web/lib/shared.ts";\n');
+  write("scripts/generate-kernel.mjs", "export {};\n");
+  write("scripts/lonely.mjs", "export {};\n");
+  write(".github/workflows/lint.yml", "on: push\n");
+  git("add", ".");
+  git("commit", "--quiet", "-m", "chore: fixture base");
+  const select = (files, ...flags) => {
+    git("checkout", "--quiet", "--", ".");
+    git("clean", "-fdq");
+    for (const file of [files].flat()) write(file, "export const edited = 2;\n");
+    return affectedSelection(flags, root);
+  };
+  return { root, git, write, select };
+}
+
+test("fast mode checks a site only when it reaches the changed file", (t) => {
+  const { select } = fastRepository(t);
+
+  const own = select("apps/web/src/lib/own.ts", "--fast");
+  assert.deepEqual(own.reasons, []);
+  assert.deepEqual(own.scopes, ["frontend"]);
+  assert.deepEqual(own.focus.web.serverBunEligible, ["apps/web/src/lib/own.test.ts"]);
+
+  const shared = select("apps/web/src/lib/shared.ts", "--fast");
+  assert.deepEqual(shared.scopes, ["frontend", "marketing", "ui-site"]);
+
+  // The release gate keeps assuming that both sites can read any web file.
+  const release = select("apps/web/src/lib/own.ts");
+  assert.deepEqual(release.scopes, ["frontend", "marketing", "ui-site"]);
+  assert.equal(release.focus, undefined);
+});
+
+test("fast mode leaves documentation out when it only uses the package indirectly", (t) => {
+  const { select } = fastRepository(t);
+
+  assert.ok(select("packages/text/src/index.ts").scopes.includes("docs"));
+  const fast = select("packages/text/src/index.ts", "--fast");
+  assert.deepEqual(fast.reasons, []);
+  assert.deepEqual(fast.scopes, ["frontend", "marketing", "ui-site"]);
+  assert.deepEqual(fast.focus.packages, ["text"]);
+});
+
+test("fast mode selects a generated-file check from the inputs Turbo hashes for it", (t) => {
+  const { select } = fastRepository(t);
+  const checks = (file) => select(file, "--fast").focus.webChecks;
+
+  assert.deepEqual(checks("apps/web/src/lib/kernel/add.ts"), ["check:kernel"]);
+  assert.deepEqual(checks("scripts/generate-kernel.mjs"), ["check:kernel"]);
+  assert.deepEqual(checks("apps/web/src/lib/kernel/add.test.ts"), []);
+});
+
+test("fast mode runs the full preflight for whatever it cannot narrow", (t) => {
+  const { select } = fastRepository(t);
+
+  for (const [file, reason] of [
+    ["apps/web/vite.config.ts", /configuration "apps\/web\/vite\.config\.ts"/u],
+    ["apps/web/package.json", /configuration/u],
+    [".github/workflows/lint.yml", /configuration/u],
+    ["scripts/lonely.mjs", /no focused check owns "scripts\/lonely\.mjs"/u],
+    ["elsewhere/file.ts", /unclassified path|release ownership/u],
+    // The fixture has no Go module, so its package graph cannot be read.
+    ["apps/server/internal/text/text.go", /change graph unavailable/u],
+  ]) {
+    const plan = select(file, "--fast");
+    assert.equal(plan.fallback, true, file);
+    assert.match(plan.reasons.join("; "), reason);
+    assert.equal(plan.focus, null, file);
+  }
+  assert.deepEqual(select("apps/web/src/lib/own.ts", "--fast", "--full").reasons, [
+    "full preflight requested",
+  ]);
+});
+
+test("changed files are grouped by the linter that owns them", (t) => {
+  const { git, root, select } = fastRepository(t);
+
+  const plan = select([
+    "apps/web/src/lib/own.ts",
+    "apps/web/src/lib/card.svelte",
+    "apps/marketing/src/page.ts",
+    "apps/server/internal/text/a.go",
+    "apps/server/internal/text/b.go",
+    "apps/cli/main.go",
+  ]);
+  assert.deepEqual(plan.lintFiles, {
+    web: ["src/lib/card.svelte", "src/lib/own.ts"],
+    webSvelte: ["src/lib/card.svelte"],
+    sites: ["apps/marketing/src/page.ts"],
+    server: ["./internal/text"],
+    cli: ["."],
+  });
+
+  git("rm", "--quiet", "--force", "apps/web/src/lib/own.ts");
+  assert.deepEqual(affectedSelection([], root).lintFiles.web, ["src/lib/card.svelte"]);
+});
+
+test("a clean checkout says when its work is already committed", (t) => {
+  const { root, git, write } = fastRepository(t);
+  assert.equal(affectedSelection([], root).hint, null);
+
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  assert.equal(affectedSelection([], root).hint, null);
+
+  write("apps/web/src/lib/own.ts", "export const own = 2;\n");
+  assert.equal(affectedSelection([], root).hint, undefined);
+  git("commit", "--quiet", "-am", "feat: change");
+  assert.match(
+    affectedSelection([], root).hint,
+    /^HEAD has 1 commit ahead of origin\/main; pass --base origin\/main/u,
+  );
 });

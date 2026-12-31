@@ -53,10 +53,20 @@ export async function spawnTaskProcess(argv, options = {}, signal) {
     cwd: options.cwd,
     env: options.env ?? process.env,
     stdin: options.input === undefined ? "ignore" : new Blob([options.input]),
-    stdout: "inherit",
-    stderr: "inherit",
+    stdout: options.onOutput ? "pipe" : "inherit",
+    stderr: options.onOutput ? "pipe" : "inherit",
     detached: true,
   });
+  const output = options.onOutput
+    ? Promise.all(
+        [child.stdout, child.stderr].map(async (stream) => {
+          const decoder = new TextDecoder();
+          for await (const chunk of stream) {
+            options.onOutput(decoder.decode(chunk, { stream: true }));
+          }
+        }),
+      )
+    : undefined;
   const group = child.pid;
   activeProcessGroups.add(group);
   let timedOut = false;
@@ -80,6 +90,8 @@ export async function spawnTaskProcess(argv, options = {}, signal) {
   signal?.addEventListener("abort", abort, { once: true });
   try {
     const status = await child.exited;
+    // A descendant that outlives the step keeps the pipe open; do not wait for it.
+    if (output) await Promise.race([output, Bun.sleep(1_000)]);
     if (timedOut) {
       process.stderr.write(
         `✗ ${argv.join(" ")} exceeded ${Math.round(timeoutMs / 1_000)}s and was stopped\n`,

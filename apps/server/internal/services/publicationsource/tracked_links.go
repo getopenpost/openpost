@@ -110,7 +110,7 @@ func projectTrackedLinks(value posttext.Value, links []TrackedLink) (posttext.Va
 	var body strings.Builder
 	position := 0
 	for _, link := range links {
-		if link.Start < position || link.End > len(value.Body) || !utf8.RuneStart(value.Body[link.Start]) || !completeURL(value.Body[link.Start:], link.URL) {
+		if link.Start < position || link.End > len(value.Body) || !urlStartBoundary(value.Body, link.Start) || !completeURL(value.Body[link.Start:], link.URL) {
 			return posttext.Value{}, ErrTrackedLinkText
 		}
 		for i := range spans {
@@ -164,6 +164,44 @@ func completeURL(text, address string) bool {
 	return err == nil && parsed.Host != "" && (parsed.Scheme == "https" || parsed.Scheme == "http")
 }
 
+// urlStartBoundary reports whether a standalone URL may begin at byte offset
+// start without splitting a word, identifier, or surrounding URL.
+func urlStartBoundary(text string, start int) bool {
+	if start == 0 {
+		return true
+	}
+	if start < 0 || start > len(text) || !utf8.RuneStart(text[start]) {
+		return false
+	}
+	prev, size := utf8.DecodeLastRuneInString(text[:start])
+	if prev == utf8.RuneError && size == 1 {
+		return false
+	}
+	return unicode.IsSpace(prev) || prev == '\ufeff' || strings.ContainsRune("([{\"<'`", prev) || unicode.Is(unicode.Ps, prev) || unicode.Is(unicode.Pi, prev)
+}
+
+func unchangedTrackedText(before, after string) (int, int) {
+	prefix := 0
+	for prefix < min(len(before), len(after)) && before[prefix] == after[prefix] {
+		prefix++
+	}
+	for prefix > 0 && !utf8BoundaryInBoth(before, after, prefix, prefix) {
+		prefix--
+	}
+	suffix := 0
+	for suffix < min(len(before), len(after))-prefix && before[len(before)-1-suffix] == after[len(after)-1-suffix] {
+		suffix++
+	}
+	for suffix > 0 && !utf8BoundaryInBoth(before, after, len(before)-suffix, len(after)-suffix) {
+		suffix--
+	}
+	return prefix, suffix
+}
+
+func utf8BoundaryInBoth(before, after string, left, right int) bool {
+	return (left == len(before) || utf8.RuneStart(before[left])) && (right == len(after) || utf8.RuneStart(after[right]))
+}
+
 // RemapTrackedLinks follows assignments through a plain-text edit of the shared
 // body. An address the edit touched is dropped, so the original URL is used.
 // Accounts with their own text keep their offsets.
@@ -172,14 +210,7 @@ func RemapTrackedLinks(before, after string, settings map[string]any, ownText fu
 	if err != nil || len(links) == 0 || before == after {
 		return err
 	}
-	prefix := 0
-	for prefix < min(len(before), len(after)) && before[prefix] == after[prefix] {
-		prefix++
-	}
-	suffix := 0
-	for suffix < min(len(before), len(after))-prefix && before[len(before)-1-suffix] == after[len(after)-1-suffix] {
-		suffix++
-	}
+	prefix, suffix := unchangedTrackedText(before, after)
 	next := make([]TrackedLink, 0, len(links))
 	for _, link := range links {
 		if !ownText(link.AccountID) {
@@ -191,7 +222,7 @@ func RemapTrackedLinks(before, after string, settings map[string]any, ownText fu
 			default:
 				continue
 			}
-			if link.End > len(after) || !completeURL(after[link.Start:], link.URL) {
+			if link.Start < 0 || link.End > len(after) || !urlStartBoundary(after, link.Start) || !completeURL(after[link.Start:], link.URL) {
 				continue
 			}
 		}

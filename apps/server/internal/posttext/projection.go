@@ -15,22 +15,27 @@ func ForDelivery(authored, delivered, provider, authority string, projection *Pr
 	if err := ValidateDestination(authored, provider, authority, &projection.Mentions); err != nil {
 		return nil, err
 	}
-	output := &Projection{Mentions: Mentions{Version: 1, Spans: append([]MentionSpan{}, projection.Spans...)}, LegacyRanges: append([]ByteRange{}, projection.LegacyRanges...)}
+	output := &Projection{Mentions: Mentions{Version: 1, Spans: append([]MentionSpan{}, projection.Spans...)}}
 	offset := 0
+	limit := len(authored)
 	if !strings.HasPrefix(delivered, authored) {
 		trimmed := strings.TrimSpace(authored)
 		if !strings.HasPrefix(delivered, trimmed) {
 			return nil, ErrInvalid
 		}
 		offset = len(authored) - len(strings.TrimLeftFunc(authored, unicode.IsSpace))
+		limit = len(trimmed)
 	}
 	for i := range output.Spans {
 		output.Spans[i].Start -= offset
 		output.Spans[i].End -= offset
 	}
-	for i := range output.LegacyRanges {
-		output.LegacyRanges[i].Start = max(0, output.LegacyRanges[i].Start-offset)
-		output.LegacyRanges[i].End = min(len(delivered), output.LegacyRanges[i].End-offset)
+	for _, window := range projection.LegacyRanges {
+		start := max(0, window.Start-offset)
+		end := min(limit, window.End-offset)
+		if end > start {
+			output.LegacyRanges = append(output.LegacyRanges, ByteRange{Start: start, End: end})
+		}
 	}
 	return output, ValidateDestination(delivered, provider, authority, &output.Mentions)
 }

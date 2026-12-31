@@ -133,17 +133,22 @@ func (edit *postEdit) settleSchedule() error {
 // removeVariant deletes one version that someone named.
 func (edit *postEdit) removeVariant(accountID, targetKey string) error {
 	var kept []renditionservice.Variant
+	var matched []renditionservice.Variant
 	for _, variant := range edit.next.Variants {
 		if variant.SocialAccountID == accountID && (targetKey == "" || variant.TargetKey == targetKey) {
-			edit.removed = append(edit.removed, variant.ID)
+			matched = append(matched, variant)
 			continue
 		}
 		kept = append(kept, variant)
 	}
-	switch len(edit.removed) {
+	switch len(matched) {
 	case 0:
 		return huma.Error404NotFound("publication destination not found")
 	case 1:
+		if matched[0].Delivered() {
+			return publicationservice.NewError(publicationservice.ErrorInvalidLifecycleState, renditionservice.ErrDeliveredRemoved)
+		}
+		edit.removed = append(edit.removed, matched[0].ID)
 		edit.next.Variants = kept
 		return nil
 	default:

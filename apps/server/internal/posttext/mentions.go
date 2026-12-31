@@ -113,7 +113,8 @@ func validMentionRange(body string, span MentionSpan, previous int) bool {
 	if !utf8.RuneStart(body[span.Start]) || span.End < len(body) && !utf8.RuneStart(body[span.End]) {
 		return false
 	}
-	return body[span.Start:span.End] == span.Text && strings.TrimSpace(span.Text) != "" && utf8.RuneCountInString(span.Text) <= 512
+	trimmed := strings.TrimSpace(span.Text)
+	return body[span.Start:span.End] == span.Text && trimmed != "" && trimmed == span.Text && utf8.RuneCountInString(span.Text) <= 512
 }
 
 func validateTarget(target MentionTarget) error {

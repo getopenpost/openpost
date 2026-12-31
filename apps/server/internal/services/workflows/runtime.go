@@ -227,6 +227,10 @@ func number(value any) (float64, error) {
 // Text from form fields adopts the type of a referenced scalar. Two text values
 // keep exact text equality, so identifiers such as "001" and "1" stay distinct.
 func equalityOperand(value, example any) (any, error) {
+	switch value.(type) {
+	case float64, int, json.Number:
+		return number(value)
+	}
 	text, ok := value.(string)
 	if !ok {
 		return value, nil

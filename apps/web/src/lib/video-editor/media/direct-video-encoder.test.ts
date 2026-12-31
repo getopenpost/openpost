@@ -292,11 +292,15 @@ describe('direct-video-encoder', () => {
 			hardwareAcceleration: 'prefer-hardware'
 		});
 		expect(fallbacks[0]).toMatchObject({
+			codec: 'avc1.640028',
 			bitrateMode: 'variable',
 			latencyMode: 'quality',
 			framerate: 30,
-			hardwareAcceleration: 'prefer-hardware'
+			hardwareAcceleration: 'prefer-hardware',
+			alpha: 'discard',
+			avc: { format: 'avc' }
 		});
+		expect(fallbacks.some((c) => c.bitrateMode === 'constant')).toBe(true);
 		expect(fallbacks.some((c) => c.codec.startsWith('avc1.4d40'))).toBe(true);
 
 		const encoder = new DirectPacketEncoder(fallbacks[0]!, {

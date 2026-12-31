@@ -69,24 +69,3 @@ export function publicationActivityOccurrence(publication: CalendarPublication):
 	}
 	return publication.actual_run_at || publication.scheduled_at || publication.created_at || '';
 }
-
-/**
- * Day key (`YYYY-MM-DD`) for calendar placement in the given time zone.
- * Thin wrapper over the owner: no occurrence means no day. Returns '' when
- * the publication has no occurrence so callers can skip it.
- */
-export function publicationCalendarDayKey(
-	publication: CalendarPublication,
-	timeZone: string
-): string {
-	const occurrence = publicationCalendarOccurrence(publication);
-	if (!occurrence) return '';
-	return new Date(occurrence)
-		.toLocaleDateString('en-CA', {
-			timeZone,
-			year: 'numeric',
-			month: '2-digit',
-			day: '2-digit'
-		})
-		.replace(/\//g, '-');
-}

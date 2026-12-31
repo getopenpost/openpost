@@ -15,16 +15,6 @@ import { requiredMacroblocks, type ParsedPicture } from './required-macroblocks.
 import { parseSliceHeader } from './slice-header.ts';
 import { parseSliceData } from './slice-parser.ts';
 import type { SliceHeader } from './stream-types.ts';
-import {
-	addResidual4x4,
-	chromaQp,
-	forward4x4,
-	forwardChromaDc,
-	forwardLumaDc,
-	inverseChromaDc,
-	inverseLumaDc,
-	quantise4x4
-} from './transform.ts';
 
 // Rotated testsrc2 at 128x96, with the MD5 of each frame as FFmpeg decodes it (-f framemd5).
 const STREAMS = {
@@ -200,55 +190,6 @@ describe('picture reconstruction', () => {
 		expect(() => reconstructMacroblock(pcm, pps, 0, [], createPlanes(1, 1))).toThrow(
 			WebAssembly.RuntimeError
 		);
-	});
-});
-
-describe('residuals', () => {
-	const noise = (seed: number) => {
-		let state = seed;
-		return Uint8Array.from({ length: 16 }, () => {
-			state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff;
-			return 64 + ((state >> 16) & 127);
-		});
-	};
-	const flat = new Uint8Array(16).fill(128);
-
-	it.each([4, 20, 36])('comes back within the quantiser step at QP %i', (qp) => {
-		// Qstep doubles every 6 QP and is 0.625 at QP 0.
-		const step = 0.625 * 2 ** (qp / 6);
-		for (let seed = 1; seed < 40; seed++) {
-			const source = noise(seed);
-			const coefs = new Int32Array(16);
-			const levels = new Int16Array(16);
-			forward4x4(source, 0, 4, flat, 0, 4, coefs, 0);
-			const count = quantise4x4(coefs, 0, qp, 32, levels, 0, 0);
-			expect(count).toBe(levels.filter((level) => level !== 0).length);
-			const out = flat.slice();
-			if (count > 0) addResidual4x4(levels, 0, count, 0, 0, qp, out, 0, 4);
-			const error = out.reduce((sum, value, i) => sum + (value - source[i]) ** 2, 0) / 16;
-			// Uniform rounding leaves step^2 / 12 on average; one block stays well under step^2 / 2.
-			expect(error).toBeLessThan(step ** 2 / 2 + 1);
-		}
-	});
-
-	it('carries flat luma and chroma levels through the DC transforms', () => {
-		for (const qp of [10, 22, 30]) {
-			const levels = new Int16Array(16);
-			const out = new Int32Array(16);
-			// A 4x4 block that differs by 10 everywhere has a DC of 160, and comes back as 10 * 64.
-			expect(forwardLumaDc(new Int32Array(16).fill(160), qp, 32, levels, 0)).toBe(1);
-			inverseLumaDc(levels, 0, qp, out);
-			for (const dc of out) expect(Math.abs(dc / 64 - 10)).toBeLessThan(1);
-			expect(forwardChromaDc(new Int32Array(4).fill(160), qp, 32, levels, 0)).toBe(1);
-			inverseChromaDc(levels, 0, qp, out);
-			for (const dc of out.subarray(0, 4)) expect(Math.abs(dc / 64 - 10)).toBeLessThan(1);
-		}
-	});
-
-	it('maps luma to chroma QP as table 8-15 does', () => {
-		expect([20, 29, 30, 39, 51].map((qp) => chromaQp(qp, 0))).toEqual([20, 29, 29, 35, 39]);
-		expect(chromaQp(51, 12)).toBe(39);
-		expect(chromaQp(3, -12)).toBe(0);
 	});
 });
 

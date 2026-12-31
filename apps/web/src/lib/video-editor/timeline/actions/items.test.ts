@@ -12,10 +12,10 @@ import {
 	removeItems,
 	rippleDeleteItems,
 	setCurrentFrame,
-	setItemSpeed,
 	setItemsReversed,
 	splitItemsAtFrame
 } from './items';
+import { setClipsSpeedAction } from './speed-change';
 import { audioClipFadeGainAtFrame, visualClipFadeOpacityAtFrame } from '../../media/clip-fades';
 import { transitionsStore } from './transitions-store.svelte';
 
@@ -323,7 +323,7 @@ describe('linked clip edits', () => {
 			})
 		]);
 
-		expect(setItemSpeed('video', 1)).toBe(true);
+		expect(setClipsSpeedAction({ itemIds: ['video'], rate: 1 }).ok).toBe(true);
 		expect(
 			timelineStore.items.map((item) => ({
 				id: item.id,

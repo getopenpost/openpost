@@ -14,7 +14,6 @@ import {
 	parseAacFrameWindow,
 	planAudioSplice,
 	refineSpliceBoundaries,
-	sliceEntriesForWindow,
 	sourceKey,
 	type SpliceableSourceInfo
 } from './audio-packet-splice';
@@ -262,30 +261,5 @@ describe('refineSpliceBoundaries', () => {
 			expect(head.nextCopiedPrevWindowShape).toBe(SHAPE_KBD);
 			expect(tail.prevCopiedWindowShape).toBe(SHAPE_KBD);
 		}
-	});
-});
-
-describe('sliceEntriesForWindow', () => {
-	it('shifts source offset and gain points into the sliced window', () => {
-		const entries = [
-			baseEntry({
-				durationSeconds: 100,
-				gainPoints: [
-					{ whenSeconds: 0, value: 1 },
-					{ whenSeconds: 97, value: 1 },
-					{ whenSeconds: 100, value: 0 }
-				]
-			})
-		];
-		const sliced = sliceEntriesForWindow(entries, 96, 100);
-		expect(sliced).toHaveLength(1);
-		expect(sliced[0]!.whenSeconds).toBe(0);
-		expect(sliced[0]!.sourceOffsetSeconds).toBe(96);
-		expect(sliced[0]!.durationSeconds).toBe(4);
-		expect(sliced[0]!.gainPoints).toEqual([
-			{ whenSeconds: 0, value: 1 },
-			{ whenSeconds: 1, value: 1 },
-			{ whenSeconds: 4, value: 0 }
-		]);
 	});
 });

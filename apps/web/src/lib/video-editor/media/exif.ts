@@ -13,7 +13,6 @@ export interface ImageExifMetadata {
 	recordedAt?: string;
 }
 
-const MAX_EXIF_READ_BYTES = 256 * 1024;
 const EXIF_HEADER = [0x45, 0x78, 0x69, 0x66, 0x00, 0x00] as const; // "Exif\0\0"
 
 const TAG_ORIENTATION = 0x0112;
@@ -28,13 +27,6 @@ const TAG_OFFSET_TIME = 0x9010;
 const TYPE_ASCII = 2;
 const TYPE_SHORT = 3;
 const TYPE_LONG = 4;
-
-/** Read EXIF metadata from the head of a Blob/File without loading huge files into RAM. */
-export async function readImageExif(blob: Blob): Promise<ImageExifMetadata> {
-	const slice = blob.size > MAX_EXIF_READ_BYTES ? blob.slice(0, MAX_EXIF_READ_BYTES) : blob;
-	const buffer = await slice.arrayBuffer();
-	return parseImageExif(new Uint8Array(buffer));
-}
 
 /** Parse EXIF orientation and capture timestamp from raw JPEG or WebP bytes. */
 export function parseImageExif(bytes: Uint8Array): ImageExifMetadata {

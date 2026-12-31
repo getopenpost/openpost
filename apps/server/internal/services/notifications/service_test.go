@@ -61,7 +61,9 @@ func TestPublicationResultNotificationDelivery(t *testing.T) {
 			db := notificationsTestDB(t)
 			service := NewService(db, Options{EmailDelivery: &recordingNotificationSender{}})
 			if tt.preferences != nil {
-				_, err := service.UpdatePreferences(ctx, "user-1", tt.preferences)
+				_, err := service.UpdatePreferenceSettings(ctx, MuteActor{UserID: "user-1"}, PreferenceUpdate{
+					Preferences: tt.preferences, DigestTime: "09:00", DigestTimezone: "UTC",
+				})
 				require.NoError(t, err)
 			}
 			outcome, err := NewPublicationResultOutcome(PublicationResultFacts{

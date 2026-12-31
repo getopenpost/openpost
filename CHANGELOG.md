@@ -4,6 +4,89 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.50.0] - 2026-12-31
+
+### Added
+
+- **Add a pause in the Video Editor:** make the pause after a sentence as long as you want without freezing the video. Agents name the length people hear, and the quiet that is already there counts. The recording shows its own quiet moments with the room sound, music plays on, graphics stay up, and everything after moves later on every track. Agents can add many pauses in one edit by word number.
+- **Check cuts** listens again to the recording as it is cut now and names the places where a word beside a cut is no longer heard as it was, such as a clipped start or a piece left behind. Connected agents get the expected and the heard words with `speech.checkCuts`.
+- **Voice for the whole video:** agents can turn on Enhance voice for every clip that speaks in one step, without touching the music.
+- **Graphics that follow what you say:** agents can put any moment of an animation on the word it belongs to. The editor fits the parts in between and lets a picture wait while you are still talking. In a short pause before the next graphic it stays, so your face does not flash by between the two.
+- Agents can change the colours, angle and opacity of a gradient without making it again, and list the fonts they can use, your brand fonts included.
+- Connected agents get a list of problems with each image edit, with a fix they can send back, and can ask for a small picture in the same reply. New checks find words behind a picture and small pictures cut off by the edge.
+- Video thumbnails are checked and shown the way people meet them: 320 and 168 pixels wide, with the video length in the corner. The checks cover words that are too small or too many, and anything under the video length or the corner buttons.
+- An agent can make text fill its box, line up layers by their letters, and set an exact gap between layers.
+- A finished export for an agent includes a link that saves the file for one hour.
+- **Update a cut list without starting over:** when an agent sends a new list of cuts, unchanged clips keep their effects and sound settings, and graphics move with the moment they belong to.
+- Assistants can swap a recording for a version cleaned, graded or repaired in another program, such as ffmpeg, without losing a cut or a word (`media.useVersion`). A sound file replaces only the sound.
+- Assistants can import subtitles and cut lists straight from files in the connected folder.
+- Speech cleanup in the Video Editor lists sounds without words, such as hesitations and breaths, so you or an agent can remove them.
+
+### Changed
+
+- Assistants now start with the Video Editor itself for transcribing, cutting, pauses, voice, checking and exporting, with the commands written out in order. Diagrams, animations and other graphics still come from any tool you like, as files, and programs such as ffmpeg stay welcome. The public guide has a section on editing a recording of someone speaking.
+- **Better transcripts for agents:** when an agent names one of 25 European languages and your browser has WebGPU, the Video Editor transcribes with Parakeet instead of Whisper Base. It is several times faster and gets more words right. The first use downloads 1.2 GB. A model you chose in the editor settings stays.
+- **Repeated takes:** the Video Editor finds sentences you said again even when you changed a few words, started in the middle, tried four times or waited a minute in between. It keeps the last complete take. Remove repeats cuts only takes whose every word is said again. The others wait in Review.
+- An agent sees the takes that need a choice side by side, with word numbers and the reason, and cuts repeats, fillers and pauses in one step.
+- Replies about long recordings are short and come in pages.
+- Connected agents that build an edit with `timeline.assemble` now keep the sound of the clips. It is only off when the edit brings music or the agent turns it off.
+- **Enhance voice** makes a talking recording sound much closer to a mastered one: room noise goes down without cutting pauses to silence, sentences are evenly loud, mouth clicks between words are repaired, and the voice reaches -14 LUFS by itself. Gaps of up to 10 seconds between clips play the room of the recording. Clips enhanced earlier keep their sound until you turn it on again.
+- **Check mix** also measures room noise in the pauses, suggests Enhance voice when a voice is noisy or cannot reach the target, and always says what to do next or that nothing is needed.
+- **Faster exports of videos with many cuts:** recordings from OBS and other screen recorders now keep almost all of their original pictures. In our test, a 5 minute edit with 112 cuts took 55 seconds instead of 3 minutes 37.
+- Agents can place a title or template at the moment a word is spoken, wherever your cuts moved it.
+- When an agent copies a page or makes other sizes of a design, it gets the new layers by name, so it can go on editing at once.
+- The Image Editor reference for agents is much shorter and follows the editor you have open.
+- Agents can undo several of their image edits, one after another.
+- The first page of the Image Editor reference for agents is much shorter and starts with the steps for common jobs.
+- **Faster work on long videos:** a two hour edit with thousands of cuts now opens in about 4 seconds instead of 36, and cutting, placing clips and checking the video no longer freeze the editor.
+- Agents can look at the timeline and see running jobs while a slow job such as transcription is still busy.
+- Agents get short answers on long edits instead of lists with thousands of clips.
+- When no editor is open, agents get the link to open the right project.
+- **Shorten pauses** measures the quiet in the sound itself, so it also finds short pauses and those the transcript hides inside a word. A pause inside a sentence gets short, one after a sentence a little longer, and a new topic keeps a real rest. Nothing gets longer than you recorded it, and no two words are ever glued together.
+- Cutting words moves each cut to the quiet spot between the words that stay, and never through a breath in a pause. Cutting the start or the end also takes the silence beside it, down to a short lead.
+- Connected agents can set the pause length for each place and see any pause that stayed longer than asked. `speech.checkCuts` gives a ready fix for a damaged cut and lists words that were probably only misheard apart from them.
+- Adding a pause measures the quiet that is already there in the same way, so asking for one second twice adds nothing the second time.
+- Connected agents get short answers on long edits: many removed words or added pauses come back as a count with a few examples, and `speech.checkCuts` answers in pages without listening again.
+- **Faster sound checks and exports:** Check mix on a 6 minute edit takes 5 seconds instead of 25, and about one second after a small change. Exporting the sound of a long edit with Enhance voice is up to four times faster.
+- Speech cleanup tells an assistant how many sounds without words are left, often false starts, and how to list them.
+- **Faster transcription:** on our test computer, ten minutes of speech take 7 seconds instead of 23, and a 69 minute lecture takes about a minute and a half. Fewer words come out wrong.
+- A long transcription saves its progress. If you close the tab, it continues where it stopped.
+- **Check cuts** listens only around each cut and remembers the cuts you did not change. More than 100 cuts take about 5 seconds instead of 30 or more.
+
+### Fixed
+
+- **Check video** measures more by itself: it finds silences in a transcribed recording, compares pieces of one recording without asking for another analysis, and looks for black frames in every clip, large local files included.
+- A word before a pause no longer lasts until the next sentence when the transcript puts a full stop after it, so shortening pauses finds that pause too.
+- Check video reports a split second of a cut recording in which nothing is said, which shows as a flash.
+- **Cutting an animated clip:** a zoom, move or fade carries on across a cut. Before, the part after the cut played the animation again from its start, so removing a word restarted the zoom. A cut title also no longer repeats its entrance and exit.
+- Enhance voice gives all pieces of a cut recording the same volume, so the level no longer jumps between clips, and brings very quiet recordings closer to the target.
+- Exporting a video right after transcribing it uses about 2.7 GB less memory, because the speech model is released first.
+- Long exports with many cuts use a steady amount of memory instead of filling up the tab.
+- Rounded shapes in templates made by agents keep their outline at the corners, and text no longer gets cut off when its box is too low.
+- **Smart resize** keeps things that belong together side by side instead of pulling them apart in another format.
+- Checks on video thumbnails no longer complain about a headline people can already read in a list, or suggest letters too wide for their box.
+- Pages with a gradient background no longer export with a faint line along the top and left edges.
+- A border that an agent adds to text goes around the letters instead of covering them.
+- **Repairs for damaged cuts:** agents get the last cut first, so all repairs from `speech.checkCuts` can be sent in one call. Before, each one moved the next.
+- **First check after reopening:** the loudness of each recording is now kept in the browser, so reopening a project with an hour of footage no longer reads all of its sound again.
+- **Export a long video again after a small change:** the Video Editor now keeps the finished parts of the whole video, up to its storage limit, and renders only what changed. Before, it kept the first 24 MB and rendered the rest again.
+- **Memory while checking the mix:** a speech model that only waits is unloaded first, which frees about 2.7 GB.
+- **Export after adding or removing a clip:** the pieces after the edit are reused. Before, each one could take the picture number its neighbour already had, and was then rendered again by itself.
+- **Agents checking a long export:** `export_preflight` names each reason once with a count, instead of once per cut. On 677 clips the reply went from 223 KB to 2 KB. It no longer suggests moving hundreds of cuts to keyframes.
+- **Check mix** no longer reports the pauses in normal speech as sudden loudness jumps. It names a jump when the sound gets at least 8 LU louder or quieter and stays there.
+- **Picked photos stay picked:** When you choose a photo for a template, an autosave that finishes at that moment no longer clears your choice.
+- The Video Editor finds the pauses in a recording again when the microphone was muted for part of it.
+- A transcript leaves out the marks a speech model writes for a sound it cannot spell. One of them could be thousands of characters long.
+- A cut could leave a single frame of the removed part behind.
+- Speech cleanup no longer lists the end of a word as a sound without words, so removing those sounds does not cut words short.
+- Removing a word no longer takes a very short word beside it, such as "a" or "so".
+- Remove fillers follows the spoken language. It no longer treats Portuguese "um" and "em", or German "er" and "um", as filler sounds.
+- Shorten pauses also finds silence at the start of a video and in clips that earlier cuts left without words.
+- **Word times stay exact in long recordings.** Every word was timed about 0.1% too early, half a second after ten minutes and several seconds in a long lecture, so cutting a pause could take the word after it. Holes in a recording's sound moved words as well. Words also last as long as they are spoken now, so their ends are no longer listed as unknown sounds. Transcribe a long recording again to get the exact times.
+- **Transcribing an edited recording again takes one pass.** A recording cut into many pieces was read piece by piece.
+- **Every word sits on its own sound.** About one word in five was timed partly or fully into the silence beside it. Cutting that silence then took the word out of the transcript and the captions while you could still hear it.
+- **Check video** no longer reports a cut in the quiet beside a word as a cut through the word.
+
 ## [9.49.0] - 2026-12-29
 
 ### Fixed

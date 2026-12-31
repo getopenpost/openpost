@@ -99,44 +99,6 @@ func (s *Store) SyncRegistry(ctx context.Context, registry *Registry) error {
 	})
 }
 
-func (s *Store) BindAccount(ctx context.Context, binding models.ProviderAccountBinding) error {
-	if s == nil || s.db == nil {
-		return fmt.Errorf("connector store is unavailable")
-	}
-	if binding.SocialAccountID == "" || binding.WorkspaceID == "" || binding.InstallationID == "" || binding.ExternalAccountID == "" {
-		return fmt.Errorf("connector account binding identity is required")
-	}
-	var account models.SocialAccount
-	if err := s.db.NewSelect().Model(&account).
-		Where("id = ? AND workspace_id = ?", binding.SocialAccountID, binding.WorkspaceID).Scan(ctx); err != nil {
-		return fmt.Errorf("load connector social account: %w", err)
-	}
-	var installation models.ProviderInstallation
-	if err := s.db.NewSelect().Model(&installation).
-		Where("id = ? AND kind = ?", binding.InstallationID, "connector").Scan(ctx); err != nil {
-		return fmt.Errorf("load connector installation: %w", err)
-	}
-	if account.Platform != installation.ProviderID {
-		return fmt.Errorf("connector account provider does not match its installation")
-	}
-	now := s.now()
-	binding.CreatedAt = now
-	binding.UpdatedAt = now
-	_, err := s.db.NewInsert().Model(&binding).
-		On("CONFLICT (social_account_id) DO UPDATE").
-		Set("workspace_id = EXCLUDED.workspace_id").
-		Set("installation_id = EXCLUDED.installation_id").
-		Set("connection_ref = EXCLUDED.connection_ref").
-		Set("external_account_id = EXCLUDED.external_account_id").
-		Set("capability_revision = EXCLUDED.capability_revision").
-		Set("updated_at = EXCLUDED.updated_at").
-		Exec(ctx)
-	if err != nil {
-		return fmt.Errorf("store connector account binding: %w", err)
-	}
-	return nil
-}
-
 func (s *Store) BindingForAccount(ctx context.Context, workspaceID, socialAccountID string) (models.ProviderAccountBinding, error) {
 	var binding models.ProviderAccountBinding
 	err := s.db.NewSelect().Model(&binding).

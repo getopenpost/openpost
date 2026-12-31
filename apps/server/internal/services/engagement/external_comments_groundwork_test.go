@@ -259,6 +259,7 @@ func TestPersistWebhookCommentWritesSingleInboxChange(t *testing.T) {
 	}), "fixture")
 	require.NoError(t, s.SetTriageEnabled(ctx, actor, "w", true))
 
+	s.SetProvider("instagram", &fakeNativeEngagementProvider{})
 	_, err := s.db.NewUpdate().Model((*models.SocialAccount)(nil)).Set("platform = 'instagram'").Where("id = 'a'").Exec(ctx)
 	require.NoError(t, err)
 	_, err = s.db.NewInsert().Model(&models.AccountFeature{
@@ -269,6 +270,8 @@ func TestPersistWebhookCommentWritesSingleInboxChange(t *testing.T) {
 		DecidedAt:       now,
 	}).Exec(ctx)
 	require.NoError(t, err)
+	_, err = s.SetExternalCommentSetting(ctx, "w", "a", "u", true)
+	require.NoError(t, err)
 
 	// Clear any prior inbox_changes (e.g. from SetTriageEnabled).
 	_, err = s.db.ExecContext(ctx, "DELETE FROM inbox_changes WHERE workspace_id = 'w'")
@@ -276,6 +279,9 @@ func TestPersistWebhookCommentWritesSingleInboxChange(t *testing.T) {
 
 	authority, err := s.loadActivityAuthority(ctx, s.db, "a")
 	require.NoError(t, err)
+	setting, effective, err := s.isExternalCommentsEffective(ctx, s.db, authority.Account)
+	require.NoError(t, err)
+	require.True(t, effective)
 
 	comment := platform.Comment{
 		ID:         "ig-comment-1",
@@ -285,11 +291,11 @@ func TestPersistWebhookCommentWritesSingleInboxChange(t *testing.T) {
 		CanReply:   true,
 		CreatedAt:  now.Add(time.Minute).Format(time.RFC3339),
 	}
-	require.NoError(t, s.persistWebhookComment(ctx, authority.Account, authority, comment, "https://www.instagram.com/reel/sample/", "ig-post-1"))
+	require.NoError(t, s.persistExternalWebhookComment(ctx, authority.Account, authority, setting, comment, "https://www.instagram.com/reel/sample/", "ig-post-1"))
 
 	var changeCount int
 	require.NoError(t, s.db.NewRaw("SELECT COUNT(*) FROM inbox_changes WHERE workspace_id = 'w'").Scan(ctx, &changeCount))
-	require.Equal(t, 1, changeCount, "persistWebhookComment must persist in one atomic saveEngagementItem call")
+	require.Equal(t, 1, changeCount, "persistExternalWebhookComment must persist in one atomic saveEngagementItem call")
 
 	var stored models.EngagementItem
 	require.NoError(t, s.db.NewSelect().Model(&stored).Where("social_account_id = 'a' AND remote_id = 'ig-comment-1'").Scan(ctx))
@@ -576,6 +582,7 @@ func TestWebhookUpdateMergesSubjectJSONWithoutClobberingExistingFields(t *testin
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 
+	s.SetProvider("instagram", &fakeNativeEngagementProvider{})
 	_, err := s.db.NewUpdate().Model((*models.SocialAccount)(nil)).Set("platform = 'instagram'").Where("id = 'a'").Exec(ctx)
 	require.NoError(t, err)
 	_, err = s.db.NewInsert().Model(&models.AccountFeature{
@@ -586,9 +593,14 @@ func TestWebhookUpdateMergesSubjectJSONWithoutClobberingExistingFields(t *testin
 		DecidedAt:       now,
 	}).Exec(ctx)
 	require.NoError(t, err)
+	_, err = s.SetExternalCommentSetting(ctx, "w", "a", "u", true)
+	require.NoError(t, err)
 
 	authority, err := s.loadActivityAuthority(ctx, s.db, "a")
 	require.NoError(t, err)
+	setting, effective, err := s.isExternalCommentsEffective(ctx, s.db, authority.Account)
+	require.NoError(t, err)
+	require.True(t, effective)
 
 	stars := 5
 	initialSubject := inboxactivity.EngagementSubject{
@@ -618,7 +630,7 @@ func TestWebhookUpdateMergesSubjectJSONWithoutClobberingExistingFields(t *testin
 
 	// Webhook update arrives with an empty permalink: must preserve existing URL, Visibility, Root, Parent, Review.
 	comment.Text = "Updated text"
-	require.NoError(t, s.persistWebhookComment(ctx, authority.Account, authority, comment, "", "ig-post-merge"))
+	require.NoError(t, s.persistExternalWebhookComment(ctx, authority.Account, authority, setting, comment, "", "ig-post-merge"))
 
 	var stored models.EngagementItem
 	require.NoError(t, s.db.NewSelect().Model(&stored).Where("social_account_id = 'a' AND remote_id = 'ig-comment-merge'").Scan(ctx))
@@ -635,7 +647,7 @@ func TestWebhookUpdateMergesSubjectJSONWithoutClobberingExistingFields(t *testin
 	require.Equal(t, 5, *merged.Review.Stars)
 
 	// Webhook update with a new valid permalink updates URL while still preserving the other fields.
-	require.NoError(t, s.persistWebhookComment(ctx, authority.Account, authority, comment, "https://www.instagram.com/reel/updated/", "ig-post-merge"))
+	require.NoError(t, s.persistExternalWebhookComment(ctx, authority.Account, authority, setting, comment, "https://www.instagram.com/reel/updated/", "ig-post-merge"))
 
 	require.NoError(t, s.db.NewSelect().Model(&stored).Where("social_account_id = 'a' AND remote_id = 'ig-comment-merge'").Scan(ctx))
 	var updated inboxactivity.EngagementSubject

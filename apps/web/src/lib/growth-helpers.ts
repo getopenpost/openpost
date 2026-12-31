@@ -16,7 +16,7 @@ export interface GrowthControls {
 	minimumMutuals: number;
 }
 
-export function isCompatibleAccount(account: SocialAccount): boolean {
+function isCompatibleAccount(account: SocialAccount): boolean {
 	if (!account.is_active) return false;
 	const key = getPlatformKey(account.platform);
 	return key === 'bluesky' || key === 'mastodon';
@@ -39,29 +39,8 @@ export function selectInitialAccount(
 	return compatible[0].id;
 }
 
-export function getAccountByID(accounts: SocialAccount[], id: string): SocialAccount | undefined {
-	return accounts.find((a) => a.id === id);
-}
-
 export function formatCount(value: number, locale?: string): string {
 	return locale ? new Intl.NumberFormat(locale).format(value) : formatLocaleCount(value);
-}
-
-export function formatLastUpdated(
-	dateStr: string | null | undefined,
-	locale = getLocaleTag()
-): string {
-	if (!dateStr) return '';
-	try {
-		const d = new Date(dateStr);
-		if (Number.isNaN(d.getTime())) return '';
-		return new Intl.DateTimeFormat(locale, {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(d);
-	} catch {
-		return '';
-	}
 }
 
 function followBackPotential(rec: RecommendationView): number {
@@ -123,25 +102,6 @@ export function shouldPollSync(
 export function isSyncBusy(syncState: SyncStateView | null | undefined): boolean {
 	if (!syncState) return false;
 	return syncState.status === 'queued' || syncState.status === 'refreshing';
-}
-
-export const canonicalSyncStatuses = [
-	'idle',
-	'queued',
-	'refreshing',
-	'ok',
-	'permission_required',
-	'rate_limited',
-	'temporarily_unavailable',
-	'failed'
-] as const;
-
-export type CanonicalSyncStatus = (typeof canonicalSyncStatuses)[number];
-
-export function isCanonicalSyncStatus(status: string): status is CanonicalSyncStatus {
-	// safety: canonicalSyncStatuses is a const tuple of valid statuses, widening to readonly string[] allows safe includes check
-	// eslint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- safe widening for includes check
-	return (canonicalSyncStatuses as readonly string[]).includes(status);
 }
 
 export function syncErrorKind(
@@ -319,9 +279,7 @@ export function followButtonState(followState: string): FollowButtonState {
 	}
 }
 
-export const growthGridClasses = 'grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3';
-
-export function prefersReducedMotion(): boolean {
+function prefersReducedMotion(): boolean {
 	// eslint-disable-next-line anti-slop/no-runtime-typeof -- safe: guards for SSR where window is undefined
 	if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
 	return window.matchMedia('(prefers-reduced-motion: reduce)').matches;

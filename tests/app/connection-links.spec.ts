@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { openClientLinks } from "./connection-link-fixture";
 
-test.use({ viewport: { width: 320, height: 720 }, serviceWorkers: "block" });
+test.use({ viewport: { width: 320, height: 720 } });
 
 test("a workspace editor can copy and revoke a restricted link", async ({ page, request }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);

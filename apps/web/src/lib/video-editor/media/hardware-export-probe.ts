@@ -502,10 +502,6 @@ async function runConcurrentSessionProbe(
 
 const gpuDrawMsCache = new Map<string, number>();
 
-export function clearGpuDrawProbeCache(): void {
-	gpuDrawMsCache.clear();
-}
-
 /**
  * Measure cached GPU Canvas2D scaled draw + VideoFrame snapshot time (ms/frame)
  * for a source->target resolution pair with high-quality resampling enabled.

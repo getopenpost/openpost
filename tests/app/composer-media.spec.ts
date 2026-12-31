@@ -14,8 +14,6 @@ import { readFile } from "node:fs/promises";
 import { type components } from "@openpost/api-contract";
 
 test.describe("account media", () => {
-  test.use({ serviceWorkers: "block" });
-
   test("TikTok via Zernio explains the media requirement before showing audience and consent", async ({
     page,
     request,

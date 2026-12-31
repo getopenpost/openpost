@@ -143,10 +143,6 @@ export function mostConstrainedCharacterUsage(
 	return usage;
 }
 
-export function publicPlatformLimits(): PlatformLimitDefinition[] {
-	return Object.values(PLATFORM_LIMITS);
-}
-
 function platformLimitDefinition(key: string): PlatformLimitDefinition | undefined {
 	return Object.values(PLATFORM_LIMITS).find((definition) => definition.key === key);
 }

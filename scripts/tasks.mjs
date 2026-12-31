@@ -1037,6 +1037,12 @@ function testPlan(requestedScope, args = []) {
       "@openpost/telemetry",
       "--filter",
       "@openpost/social-preview",
+      "--filter",
+      "@openpost/platform-text",
+      "--filter",
+      "@openpost/video-project",
+      "--filter",
+      "@openpost/dither",
     ),
   ]);
   const workspace = stage("workspace tests", [

@@ -119,15 +119,22 @@ describe('agent analysis persistence and long-poll waiting', () => {
 		const totalRanges = MAX_OPFS_ANALYSIS_FILES_PER_MEDIA + 4;
 		for (let i = 0; i < totalRanges; i++) {
 			await tool(media, { start_seconds: i, end_seconds: i + 1 });
-			// Brief pause so writes + eviction settle in order.
-			await new Promise((resolve) => setTimeout(resolve, 15));
+			const files = await listOpfsFiles(media.id);
+			expect(files.length).toBe(Math.min(i + 1, MAX_OPFS_ANALYSIS_FILES_PER_MEDIA));
 		}
 
-		await vi.waitFor(async () => {
-			const files = await listOpfsFiles(media.id);
-			expect(files.length).toBeGreaterThan(0);
-			expect(files.length).toBeLessThanOrEqual(MAX_OPFS_ANALYSIS_FILES_PER_MEDIA);
+		// Reloaded tool reads the most recently written range from OPFS without rerunning analysis.
+		const runReload = vi.fn(async () => ({ start: -1 }));
+		const reloadedTool = createAnalysisTool({
+			name: toolName,
+			label: 'Bound tool',
+			run: runReload,
+			record: (analysis) => ({ start: analysis.start })
 		});
+		expect(
+			await reloadedTool(media, { start_seconds: totalRanges - 1, end_seconds: totalRanges })
+		).toMatchObject({ status: 'completed', start: totalRanges - 1 });
+		expect(runReload).toHaveBeenCalledTimes(0);
 	});
 
 	it('allows independent analysis tools to run concurrently without blocking each other', async () => {
@@ -170,20 +177,31 @@ describe('agent analysis persistence and long-poll waiting', () => {
 	});
 
 	it('resolves waitForEditorExportStatus as soon as the export settles', async () => {
-		let finish!: (result: { file_name: string }) => void;
-		const started = startEditorExport(
-			'proj-1',
-			'rev-1',
-			() =>
-				new Promise<{ file_name: string }>((resolve) => {
-					finish = resolve;
-				})
-		);
-		setTimeout(() => finish({ file_name: 'out.mp4' }), 30);
-		const t0 = performance.now();
-		const status = await waitForEditorExportStatus('proj-1', started.export_id, 5_000);
-		expect(status?.status).toBe('completed');
-		expect(status?.result).toEqual({ file_name: 'out.mp4' });
-		expect(performance.now() - t0).toBeLessThan(1_000);
+		vi.useFakeTimers();
+		try {
+			const deferred = Promise.withResolvers<{ file_name: string }>();
+			const started = startEditorExport('proj-1', 'rev-1', () => deferred.promise);
+
+			let settled = false;
+			const waitPromise = waitForEditorExportStatus('proj-1', started.export_id, 5_000).then(
+				(result) => {
+					settled = true;
+					return result;
+				}
+			);
+			await Promise.resolve();
+			await Promise.resolve();
+			expect(settled).toBe(false);
+			expect(vi.getTimerCount()).toBe(1);
+
+			// Resolving the export settles waitForEditorExportStatus immediately without advancing the wait timer.
+			deferred.resolve({ file_name: 'out.mp4' });
+			const status = await waitPromise;
+			expect(status?.status).toBe('completed');
+			expect(status?.result).toEqual({ file_name: 'out.mp4' });
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

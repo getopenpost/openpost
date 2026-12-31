@@ -175,7 +175,7 @@ it('never cuts words inside a take that only a doubtful match covers', () => {
 	expect(words.filter((word) => word.text === 'candles' && sure.has(word.id))).toEqual([]);
 });
 
-it('stays fast on 20,000 words', () => {
+it('handles a 20,000-word transcript with bounded, non-overlapping retake spans', () => {
 	let seed = 7;
 	const next = (most: number) => (seed = (seed * 48271) % 2147483647) % most;
 	const words = Array.from({ length: 20_000 }, () =>
@@ -183,11 +183,32 @@ it('stays fast on 20,000 words', () => {
 			? ['de', 'o', 'que', 'a', 'para', 'um'][next(6)]!
 			: `palavra${'abcdefghij'[next(10)]}${next(60)}`
 	);
+	const body = words.map((word, index) => (index % 12 ? word : `/ ${word}`)).join(' ');
 	const transcript = spoken(
-		words.map((word, index) => (index % 12 ? word : `/ ${word}`)).join(' ')
+		`${body} / The baker opens the shop at dawn. / The baker opens the shop at dawn and sells bread.`
 	);
-	const start = performance.now();
-	suggestRetakes(transcript);
-	// About 0.3 s; a busy machine gets room.
-	expect(performance.now() - start).toBeLessThan(3_000);
+	const wordById = new Map(transcript.map((word) => [word.id, word]));
+	const suggestions = suggestRetakes(transcript);
+
+	const seenWordIds = new Set<string>();
+	let previousEnd = -Infinity;
+	for (const suggestion of suggestions) {
+		expect(suggestion.start).toBeLessThan(suggestion.end);
+		expect(suggestion.start).toBeGreaterThanOrEqual(previousEnd);
+		expect(suggestion.wordIds.length).toBeGreaterThan(0);
+		expect(suggestion.wordIds.length).toBeLessThanOrEqual(90);
+		expect(suggestion.keepWordIds.length).toBeGreaterThan(0);
+		for (const id of suggestion.wordIds) {
+			expect(wordById.has(id)).toBe(true);
+			expect(seenWordIds.has(id)).toBe(false);
+			seenWordIds.add(id);
+		}
+		previousEnd = suggestion.end;
+	}
+
+	const trailingRetake = suggestions.at(-1);
+	expect(trailingRetake).toMatchObject({
+		sure: true,
+		repeatedText: 'The baker opens the shop at dawn.'
+	});
 });

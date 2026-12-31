@@ -115,7 +115,7 @@ func (d *DiscordBotAdapter) lookupDiscordMemberMentions(ctx context.Context, gui
 func discordMentionCandidate(label, detail, kind, id string) (MentionCandidate, bool) {
 	target := posttext.MentionTarget{Provider: "discord", Kind: kind, ID: id}
 	metadata := &posttext.Mentions{Version: 1, Spans: []posttext.MentionSpan{{Start: 0, End: len(label), Text: label, Target: target}}}
-	if posttext.ValidateDestination(label, "discord", "", metadata) != nil {
+	if posttext.ValidateDestination(label, "discord", "", metadata) != nil || posttext.RequireTrimmed(metadata) != nil {
 		return MentionCandidate{}, false
 	}
 	return MentionCandidate{Label: label, Detail: detail, Target: target}, true

@@ -2,6 +2,7 @@ package renditions
 
 import (
 	"testing"
+	"time"
 
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
@@ -109,4 +110,56 @@ func TestFirstCommentsBelongToAPost(t *testing.T) {
 	require.Len(t, followed.Outputs, 1)
 	require.Equal(t, "Source", decodeSettings(followed.Outputs[0].SettingsJSON)["first_comment"])
 	require.Equal(t, own, followed.Outputs[0].Body)
+}
+
+// Every way to select someone goes through the comparison of one save, so a
+// label with outer whitespace is refused there unless the post already has it.
+func TestSavingRefusesNewMentionsWithOuterWhitespace(t *testing.T) {
+	t.Parallel()
+	mentions := func(text string) *posttext.Mentions {
+		return &posttext.Mentions{Version: 1, Spans: []posttext.MentionSpan{{
+			Start: 4, End: 4 + len(text), Text: text, Target: posttext.MentionTarget{Provider: "bluesky", Kind: "person", ID: "did:plc:alice"},
+		}}}
+	}
+	settings := func(key string, value any) string { return encodeSettings(map[string]any{key: value}) }
+	withOutput := func(output models.RenditionSegment) *Post {
+		output.ID, output.PublicationSegmentID = "output", "first"
+		return &Post{Sources: []Source{source("first", "Shared")}, Variants: []Variant{{
+			Rendition: models.Rendition{ID: "variant", SocialAccountID: "account"}, Outputs: []Output{{RenditionSegment: output}},
+		}}}
+	}
+	for name, post := range map[string]func(text string) *Post{
+		"shared text": func(text string) *Post {
+			shared := source("first", "Hey "+text+"!")
+			shared.SettingsJSON = settings(posttext.SettingsKey, mentions(text))
+			return &Post{Sources: []Source{shared}}
+		},
+		"an account's own text": func(text string) *Post {
+			return withOutput(models.RenditionSegment{SettingsJSON: settings(posttext.SettingsKey, mentions(text))})
+		},
+		"a joined source": func(text string) *Post {
+			body := "Hey " + text + "!"
+			return withOutput(models.RenditionSegment{SettingsJSON: "{}", SourceOverridesJSON: encodeSourceOverrides([]SourceOverride{{
+				PublicationSegmentID: "first", BodyOverride: &body, Mentions: mentions(text),
+			}})})
+		},
+		"a native caption": func(text string) *Post {
+			return withOutput(models.RenditionSegment{SettingsJSON: settings(publicationsource.CaptionMentionsKey, publicationsource.CaptionMentions{
+				Field: "description", Body: "Hey " + text + "!", Mentions: mentions(text),
+			})})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			trimmed, untrimmed := post("@alice"), post("@alice ")
+			_, err := compare(trimmed, trimmed.Clone(), time.Now())
+			require.NoError(t, err)
+			_, err = compare(trimmed, untrimmed, time.Now())
+			require.ErrorIs(t, err, posttext.ErrInvalid)
+			_, err = compare(&Post{}, untrimmed, time.Now())
+			require.ErrorIs(t, err, posttext.ErrInvalid, "a new post has no older selections")
+			_, err = compare(untrimmed, untrimmed.Clone(), time.Now())
+			require.NoError(t, err, "a stored post stays editable")
+		})
+	}
 }

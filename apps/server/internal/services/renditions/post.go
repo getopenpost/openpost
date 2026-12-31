@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/posttext"
 	"github.com/openpost/backend/internal/services/publications"
 	"github.com/openpost/backend/internal/services/publicationsource"
 	"github.com/openpost/backend/internal/textcards"
@@ -118,6 +119,34 @@ func (post *Post) CardIDs() []string {
 		}
 	}
 	return ids
+}
+
+// mentions lists the selections in the shared content, in what accounts wrote
+// themselves, and in native captions. Unreadable ones were refused before.
+func (post *Post) mentions() []*posttext.Mentions {
+	var found []*posttext.Mentions
+	add := func(settingsJSON string) map[string]any {
+		settings := decodeSettings(settingsJSON)
+		if mentions, err := posttext.Read(settings); err == nil && mentions != nil {
+			found = append(found, mentions)
+		}
+		return settings
+	}
+	for _, source := range post.Sources {
+		add(source.SettingsJSON)
+	}
+	for _, variant := range post.Variants {
+		for _, output := range variant.Outputs {
+			settings := add(output.SettingsJSON)
+			if caption, err := publicationsource.ReadCaptionMentions(settings); err == nil && caption != nil {
+				found = append(found, caption.Mentions)
+			}
+			for _, override := range ReadSourceOverrides(output.SourceOverridesJSON) {
+				found = append(found, override.Mentions)
+			}
+		}
+	}
+	return found
 }
 
 // Clone copies the post so that a save can be compared with what is stored.

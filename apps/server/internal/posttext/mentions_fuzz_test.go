@@ -3,6 +3,7 @@ package posttext
 import (
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -10,49 +11,100 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestValidateRejectsLeadingOrTrailingWhitespaceMentionSpans(t *testing.T) {
+func selected(body, text string, target MentionTarget) *Mentions {
+	start := strings.Index(body, text)
+	return &Mentions{Version: 1, Spans: []MentionSpan{{Start: start, End: start + len(text), Text: text, Target: target}}}
+}
+
+func launchCrew() MentionTarget {
+	return MentionTarget{Provider: "discord", Kind: "role", ID: "112233445566778899"}
+}
+
+func TestNewMentionSelectionsCannotStartOrEndWithWhitespace(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{" @alice ", " @alice", "@alice ", "\u0085@alice", "@alice\u00a0"} {
+		t.Run(strconv.Quote(text), func(t *testing.T) {
+			t.Parallel()
+			added := selected("Hey "+text+"!", text, alice())
+			require.ErrorIs(t, RequireTrimmed(added), ErrInvalid)
+			require.NoError(t, RequireTrimmed(added, nil, selected(text, text, alice())), "a post keeps the selection it already has")
+
+			require.ErrorIs(t, RequireTrimmed(added, selected("@alice", "@alice", alice())), ErrInvalid, "widening a stored selection is a new one")
+			someoneElse := alice()
+			someoneElse.ID = "did:plc:bob1234567890"
+			require.ErrorIs(t, RequireTrimmed(added, selected(text, text, someoneElse)), ErrInvalid, "a stored label does not cover another person")
+		})
+	}
+	// Whitespace inside a label belongs to it, as in Discord role names.
+	require.NoError(t, RequireTrimmed(selected("Hey @Launch crew!", "@Launch crew", launchCrew())))
+	require.NoError(t, RequireTrimmed(nil))
+
+	saved := MentionTarget{Provider: "workspace", Kind: "profile", ID: "saved", Profiles: []MentionProfile{{
+		Provider: "bluesky", Text: "@alice ", Target: &NativeMentionTarget{Provider: "bluesky", Kind: "person", ID: alice().ID},
+	}}}
+	require.NoError(t, Validate("@Alice", selected("@Alice", "@Alice", saved)))
+	require.ErrorIs(t, RequireTrimmed(selected("@Alice", "@Alice", saved)), ErrInvalid, "a saved mention cannot turn into such a label either")
+}
+
+func TestStoredMentionWithOuterWhitespaceStillSaves(t *testing.T) {
+	t.Parallel()
+	const body = "Hey @Launch crew !"
+	stored := selected(body, "@Launch crew ", launchCrew())
+	settings := map[string]any{SettingsKey: stored}
+	for name, echoed := range map[string]map[string]any{
+		"client without mention support": {},
+		"client that sends them back":    {SettingsKey: stored},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			kept, err := PreserveSettings(body, body, settings, echoed)
+			require.NoError(t, err)
+			mentions, err := Read(kept)
+			require.NoError(t, err)
+			require.Equal(t, stored, mentions)
+			require.NoError(t, RequireTrimmed(mentions, stored))
+		})
+	}
+	moved, err := PreserveSettings(body, "Hello! "+body, settings, map[string]any{})
+	require.NoError(t, err)
+	mentions, err := Read(moved)
+	require.NoError(t, err)
+	require.Equal(t, selected("Hello! "+body, "@Launch crew ", launchCrew()), mentions)
+	require.NoError(t, RequireTrimmed(mentions, stored))
+}
+
+func TestStoredMentionWithOuterWhitespaceStillDelivers(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name string
-		body string
-		span MentionSpan
+		name, provider      string
+		target              MentionTarget
+		authored, delivered string
+		stored, sent        string
 	}{
-		{
-			name: "leading and trailing ASCII space",
-			body: " @alice ",
-			span: MentionSpan{Start: 0, End: 8, Text: " @alice ", Target: alice()},
-		},
-		{
-			name: "leading ASCII space",
-			body: " @alice",
-			span: MentionSpan{Start: 0, End: 7, Text: " @alice", Target: alice()},
-		},
-		{
-			name: "trailing ASCII space",
-			body: "@alice ",
-			span: MentionSpan{Start: 0, End: 7, Text: "@alice ", Target: alice()},
-		},
-		{
-			name: "leading NEL U+0085",
-			body: "\u0085@alice",
-			span: MentionSpan{Start: 0, End: len("\u0085@alice"), Text: "\u0085@alice", Target: alice()},
-		},
-		{
-			name: "trailing NBSP U+00A0",
-			body: "@alice\u00a0",
-			span: MentionSpan{Start: 0, End: len("@alice\u00a0"), Text: "@alice\u00a0", Target: alice()},
-		},
+		// The label keeps its space, because the provider's tag replaces it.
+		{"inside the text", "discord", launchCrew(), "Hey @Launch crew !", "Hey @Launch crew !", "@Launch crew ", "@Launch crew "},
+		{"before a poll", "discord", launchCrew(), "Hey @Launch crew !", "Hey @Launch crew !\n\nPoll: Ready?", "@Launch crew ", "@Launch crew "},
+		// Text loses its own outer whitespace on the way out, and so does the label.
+		{"at the end", "discord", launchCrew(), "Hey @Launch crew ", "Hey @Launch crew", "@Launch crew ", "@Launch crew"},
+		{"at the end before a poll", "discord", launchCrew(), "Hey @Launch crew ", "Hey @Launch crew\n\nPoll: Ready?", "@Launch crew ", "@Launch crew"},
+		{"at the start", "bluesky", alice(), " @alice hi", "@alice hi", " @alice", "@alice"},
+		{"all of the text", "bluesky", alice(), "\u00a0@alice \n", "@alice", "\u00a0@alice ", "@alice"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := Validate(tc.body, &Mentions{Version: 1, Spans: []MentionSpan{tc.span}})
-			require.ErrorIs(t, err, ErrInvalid)
+			stored := selected(tc.authored, tc.stored, tc.target)
+			projection, err := ForDelivery(tc.authored, tc.delivered, tc.provider, "", &Projection{Mentions: *stored})
+			require.NoError(t, err)
+			require.Equal(t, *selected(tc.delivered, tc.sent, tc.target), projection.Mentions)
+			_, err = ReadProjection(tc.delivered, tc.provider, "", map[string]any{NativeSettingsKey: projection})
+			require.NoError(t, err)
+
+			joined, projection, err := Join([]Value{{Body: "First"}, {Body: tc.authored, Mentions: stored}, {Body: "Last"}})
+			require.NoError(t, err)
+			require.Equal(t, "First\n\n"+strings.TrimSpace(tc.authored)+"\n\nLast", joined)
+			require.Equal(t, *selected(joined, tc.sent, tc.target), projection.Mentions)
 		})
 	}
-
-	// Internal whitespace (e.g. Discord role names) remains valid.
-	role := MentionSpan{Start: 4, End: 16, Text: "@Launch crew", Target: MentionTarget{Provider: "discord", Kind: "role", ID: "112233445566778899"}}
-	require.NoError(t, Validate("Hey @Launch crew!", &Mentions{Version: 1, Spans: []MentionSpan{role}}))
 }
 
 func TestForDeliveryOmitsEmptyLegacyRangesAfterTrimming(t *testing.T) {
@@ -142,6 +194,7 @@ func FuzzPosttextRemap(f *testing.F) {
 	f.Add("   ", "@alice", "   ", "", "", "", false)
 	f.Add("Olá ", "@alice", "", "", "", "Olá @alice!", false)
 	f.Add("Hi ", "@Launch crew", " ", "@everyone", "", "New: Hi @Launch crew @everyone", true)
+	f.Add("Hey ", "@Launch crew ", "", "\u00a0@bob", "!", "New: Hey @Launch crew \u00a0@bob!", true)
 	f.Add("a", "@x", "b", "@y", "c", string([]byte{0xff, 0xfe}), true)
 
 	bob := MentionTarget{Provider: "bluesky", Kind: "person", ID: "did:plc:bob1234567890", Handle: "bob.bsky.social"}
@@ -150,7 +203,7 @@ func FuzzPosttextRemap(f *testing.F) {
 		if !utf8.ValidString(prefix) || !utf8.ValidString(m1) || !utf8.ValidString(mid) || !utf8.ValidString(m2) || !utf8.ValidString(suffix) {
 			return
 		}
-		if strings.TrimSpace(m1) == "" || strings.TrimSpace(m1) != m1 || utf8.RuneCountInString(m1) > 512 {
+		if strings.TrimSpace(m1) == "" || utf8.RuneCountInString(m1) > 512 {
 			return
 		}
 		var b strings.Builder
@@ -159,7 +212,7 @@ func FuzzPosttextRemap(f *testing.F) {
 		b.WriteString(m1)
 		e1 := b.Len()
 		spans := []MentionSpan{{Start: s1, End: e1, Text: m1, Target: alice()}}
-		if includeSecond && strings.TrimSpace(m2) != "" && strings.TrimSpace(m2) == m2 && utf8.RuneCountInString(m2) <= 512 {
+		if includeSecond && strings.TrimSpace(m2) != "" && utf8.RuneCountInString(m2) <= 512 {
 			b.WriteString(mid)
 			s2 := b.Len()
 			b.WriteString(m2)
@@ -215,6 +268,7 @@ func FuzzPosttextJoinAndDestination(f *testing.F) {
 	f.Add("\u0085", "@alice", "\u0085", "   ", "\ufeff", "@alice", "\ufeff", "mastodon", "https://social.example/", "")
 	f.Add("مرحبا ", "@alice", "", " 👨‍👩‍👧‍👦 ", "", "@alice", "", "x", "", " ")
 	f.Add("   ", "@alice", "   ", "  legacy  ", "", "@alice", "", "bluesky", "", "")
+	f.Add(" ", " @alice ", " ", " legacy ", "", "\u00a0@alice\u3000", "", "x", "", "\n\nPoll")
 	f.Add("", "@alice", "", "   ", "", "@alice", "", "mastodon\x00https://a.test", "https://a.test", "")
 
 	nativeBsky := NativeMentionTarget{
@@ -259,10 +313,10 @@ func FuzzPosttextJoinAndDestination(f *testing.F) {
 			},
 		})
 
-		if strings.TrimSpace(m1) == "" || strings.TrimSpace(m1) != m1 || utf8.RuneCountInString(m1) > 512 {
+		if strings.TrimSpace(m1) == "" || utf8.RuneCountInString(m1) > 512 {
 			return
 		}
-		if strings.TrimSpace(m3) == "" || strings.TrimSpace(m3) != m3 || utf8.RuneCountInString(m3) > 512 {
+		if strings.TrimSpace(m3) == "" || utf8.RuneCountInString(m3) > 512 {
 			return
 		}
 

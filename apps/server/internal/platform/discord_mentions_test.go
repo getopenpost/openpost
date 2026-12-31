@@ -173,6 +173,26 @@ func TestDiscordBotMentionLookupOffersOnlyPingableTargets(t *testing.T) {
 	require.Equal(t, []string{"@Moderators"}, labels(candidates), "Mention Everyone also allows unmentionable roles")
 }
 
+// Posts stored before selections had to be trimmed keep sending what they sent:
+// the tag replaces the whole label, including the space at its end.
+func TestDiscordStoredMentionWithTrailingSpaceKeepsItsReplacement(t *testing.T) {
+	role := posttext.MentionTarget{Provider: "discord", Kind: "role", ID: "555"}
+	for _, tc := range []struct{ name, authored, delivered, want string }{
+		{"inside the text", "Hey @Launch crew !", "Hey @Launch crew !", "Hey <@&555>!"},
+		{"at the end", "Hey @Launch crew ", "Hey @Launch crew", "Hey <@&555>"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			span := posttext.MentionSpan{Start: 4, End: 17, Text: "@Launch crew ", Target: role}
+			projection, err := posttext.ForDelivery(tc.authored, tc.delivered, "discord", "", &posttext.Projection{Mentions: posttext.Mentions{Version: 1, Spans: []posttext.MentionSpan{span}}})
+			require.NoError(t, err)
+			encoded, allowance, err := encodeDiscordMentions(tc.delivered, "100", map[string]any{posttext.NativeSettingsKey: projection})
+			require.NoError(t, err)
+			require.Equal(t, tc.want, encoded)
+			require.Equal(t, []string{"555"}, allowance.roles)
+		})
+	}
+}
+
 func TestDiscordLegacyMentionPolicyStillAppliesToUnselectedText(t *testing.T) {
 	content := "@here and @everyone"
 	settings := discordSelectedMentions(posttext.MentionSpan{Start: 0, End: 5, Text: "@here", Target: posttext.MentionTarget{Provider: "discord", Kind: "everyone", ID: "here"}})

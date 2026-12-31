@@ -90,13 +90,18 @@ func (h savedMentionHandler) save(ctx context.Context, input *SavedMentionSaveIn
 	if id == "" {
 		id = uuid.NewString()
 	}
-	if err := posttext.ValidateProfiles(posttext.MentionTarget{Provider: "workspace", Kind: "profile", ID: id, Profiles: input.Body.Profiles}); err != nil {
+	target := posttext.MentionTarget{Provider: "workspace", Kind: "profile", ID: id, Profiles: input.Body.Profiles}
+	err := posttext.ValidateProfiles(target)
+	if err == nil {
+		err = posttext.RequireTrimmed(&posttext.Mentions{Version: 1, Spans: []posttext.MentionSpan{{Text: name, Target: target}}})
+	}
+	if err != nil {
 		return nil, huma.Error400BadRequest("invalid mention mappings", err)
 	}
 	encoded, _ := json.Marshal(input.Body.Profiles)
 	row := models.SavedMention{ID: id, WorkspaceID: input.WorkspaceID, Name: name, NameKey: strings.ToLower(name), ProfileJSON: string(encoded), UpdatedAt: time.Now()}
 	var duplicate models.SavedMention
-	err := h.db.NewSelect().Model(&duplicate).Where("workspace_id = ? AND name_key = ? AND id <> ?", row.WorkspaceID, row.NameKey, row.ID).Scan(ctx)
+	err = h.db.NewSelect().Model(&duplicate).Where("workspace_id = ? AND name_key = ? AND id <> ?", row.WorkspaceID, row.NameKey, row.ID).Scan(ctx)
 	if err == nil {
 		return nil, huma.Error409Conflict("A saved mention already uses this name")
 	}

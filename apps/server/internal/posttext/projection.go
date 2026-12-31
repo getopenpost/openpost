@@ -17,22 +17,21 @@ func ForDelivery(authored, delivered, provider, authority string, projection *Pr
 	}
 	output := &Projection{Mentions: Mentions{Version: 1, Spans: append([]MentionSpan{}, projection.Spans...)}}
 	offset := 0
-	limit := len(authored)
+	window := authored
 	if !strings.HasPrefix(delivered, authored) {
 		trimmed := strings.TrimSpace(authored)
 		if !strings.HasPrefix(delivered, trimmed) {
 			return nil, ErrInvalid
 		}
 		offset = len(authored) - len(strings.TrimLeftFunc(authored, unicode.IsSpace))
-		limit = len(trimmed)
+		window = trimmed
 	}
-	for i := range output.Spans {
-		output.Spans[i].Start -= offset
-		output.Spans[i].End -= offset
+	for i, span := range output.Spans {
+		output.Spans[i] = span.within(window, offset)
 	}
-	for _, window := range projection.LegacyRanges {
-		start := max(0, window.Start-offset)
-		end := min(limit, window.End-offset)
+	for _, legacy := range projection.LegacyRanges {
+		start := max(0, legacy.Start-offset)
+		end := min(len(window), legacy.End-offset)
 		if end > start {
 			output.LegacyRanges = append(output.LegacyRanges, ByteRange{Start: start, End: end})
 		}

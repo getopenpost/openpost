@@ -91,20 +91,6 @@ export function isHdrColorKey(colorKey: string | null | undefined, codec?: strin
 	return dolbyVisionProfileOf(codec) === 8;
 }
 
-/** True when parsed H.264 SPS VUI colour parameters indicate HDR or BT.2020 wide gamut. */
-export function isHdrAvcSpsColour(
-	colour: { primaries: number; transfer: number; matrix: number } | undefined
-): boolean {
-	if (!colour) return false;
-	return (
-		colour.transfer === 16 ||
-		colour.transfer === 18 ||
-		colour.primaries === 9 ||
-		colour.matrix === 9 ||
-		colour.matrix === 10
-	);
-}
-
 export function isHdrMedia(media: Pick<MediaMetadata, 'color' | 'codec'> | undefined): boolean {
 	if (!media) return false;
 	return isHdrColorSpace(media.color, media.codec);

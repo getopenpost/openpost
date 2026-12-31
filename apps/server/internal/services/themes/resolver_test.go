@@ -8,7 +8,7 @@ import (
 )
 
 func TestResolverFallsBackAsAWholeForUnsafeOrUnavailableResources(t *testing.T) {
-	family := BuiltIns()["dither-orange"]
+	family, _ := builtIn("dither-orange")
 	family.ID = "custom-1"
 	family.Revision = "1"
 	for _, test := range []struct {

@@ -102,9 +102,6 @@ type Run struct {
 	UpdatedAt    time.Time       `json:"updated_at"`
 }
 
-// Active reports whether the run may still produce a result.
-func (run Run) Active() bool { return run.State == StateQueued || run.State == StateRunning }
-
 type record struct {
 	bun.BaseModel     `bun:"table:planning_runs"`
 	ID                string `bun:",pk"`

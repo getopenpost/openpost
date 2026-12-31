@@ -103,23 +103,3 @@ export function mappedTimelineWaveformSourceBoundaries(args: {
 		return args.sourceFrameAtTimelineOffset(clipRatio * args.clipDurationFrames);
 	});
 }
-
-export function waveformPolyline(
-	columns: Float32Array,
-	height = TIMELINE_WAVEFORM_HEIGHT,
-	reverseColumns = false
-): string {
-	const center = height / 2;
-	const pointPairs: string[] = [];
-	const columnCount = Math.floor(columns.length / 2);
-	for (let column = 0; column < columnCount; column += 1) {
-		const sourceColumn = (reverseColumns ? columnCount - column - 1 : column) * 2;
-		const min = Math.max(-1, Math.min(1, columns[sourceColumn] ?? 0));
-		const max = Math.max(-1, Math.min(1, columns[sourceColumn + 1] ?? 0));
-		const x = column + 0.5;
-		pointPairs.push(
-			`${x},${(center + min * center).toFixed(1)} ${x},${(center + max * center).toFixed(1)}`
-		);
-	}
-	return pointPairs.join(' ');
-}

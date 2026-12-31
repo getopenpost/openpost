@@ -122,9 +122,6 @@ export const colorPreviewStore = {
 	copyGrade(grade: readonly GradeEffectSnapshot[]): void {
 		gradeClipboard = cloneGrade(grade);
 	},
-	clearGradeClipboard(): void {
-		gradeClipboard = null;
-	},
 	setEffectDraft(
 		itemId: string,
 		effect: GpuEffect,

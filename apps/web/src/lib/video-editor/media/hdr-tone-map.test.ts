@@ -7,7 +7,6 @@ import {
 	dolbyVisionProfileOf,
 	formatHdrColorSummary,
 	hdrTransferOf,
-	isHdrAvcSpsColour,
 	isHdrColorKey,
 	isHdrColorSpace,
 	isUnsupportedDolbyVisionCodec
@@ -89,7 +88,7 @@ describe('HDR classification, Dolby Vision profiles and formatting', () => {
 		expect(isHdrColorSpace(sdr)).toBe(false);
 	});
 
-	it('detects HDR color keys and AVC SPS VUI colour tags', () => {
+	it('detects HDR color keys', () => {
 		expect(
 			isHdrColorKey(JSON.stringify({ primaries: 'bt2020', transfer: 'hlg', matrix: 'bt2020-ncl' }))
 		).toBe(true);
@@ -102,10 +101,6 @@ describe('HDR classification, Dolby Vision profiles and formatting', () => {
 			isHdrColorKey(JSON.stringify({ primaries: 'bt709', transfer: 'bt709', matrix: 'bt709' }))
 		).toBe(false);
 		expect(isHdrColorKey('bt709')).toBe(false);
-
-		expect(isHdrAvcSpsColour({ primaries: 9, transfer: 18, matrix: 9 })).toBe(true);
-		expect(isHdrAvcSpsColour({ primaries: 9, transfer: 16, matrix: 9 })).toBe(true);
-		expect(isHdrAvcSpsColour({ primaries: 1, transfer: 1, matrix: 1 })).toBe(false);
 	});
 });
 

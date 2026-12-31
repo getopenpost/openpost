@@ -114,23 +114,10 @@ func (h *MediaHandler) SetEntitlement(entitlement entitlements.Service) {
 	}
 }
 
-func (h *MediaHandler) SetUsage(usageService *usage.Service) {
-	if usageService != nil {
-		h.usage = usageService
-	}
-}
-
 func (h *MediaHandler) SetVideoProcessor(service *videoprocessing.Service) {
 	if service != nil {
 		h.video = service
 	}
-}
-
-func (h *MediaHandler) SetPublicURLVerifier(verifier publicurl.Verifier) {
-	if h.publicMedia == nil {
-		h.publicMedia = publicurl.NewMediaVerifier("", h.storage, h.signer)
-	}
-	h.publicMedia.SetVerifier(verifier)
 }
 
 func (h *MediaHandler) SetPublicMediaVerifier(verifier *publicurl.MediaVerifier) {

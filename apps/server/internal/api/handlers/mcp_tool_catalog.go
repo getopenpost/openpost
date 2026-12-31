@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"context"
 	"strings"
 	"unicode"
 )
@@ -198,12 +197,6 @@ func mcpPrepareNestedInputSchema(schema map[string]any, depth int) {
 			mcpPrepareNestedInputSchema(items, depth)
 		}
 	}
-}
-
-// searchMCPOperations is a package-level helper for tests that run search
-// without an active editor session.
-func searchMCPOperations(args map[string]any, allowedModes ...mcpOperationMode) (any, *mcpError) {
-	return (&MCPHandler{}).searchMCPOperations(context.Background(), "", args, allowedModes...)
 }
 
 func mcpOperationModeAllowed(mode mcpOperationMode, allowed []mcpOperationMode) bool {

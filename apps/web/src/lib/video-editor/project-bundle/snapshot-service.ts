@@ -1,5 +1,4 @@
 import type { MediaMetadata } from '@openpost/editor-shared/media';
-import { downloadBlob } from '@openpost/editor-shared/download-blob';
 import type { JsonValue } from '@openpost/editor-shared/project-bundle';
 import { CURRENT_SCHEMA_VERSION, migrateProjectDocument } from '../project/defaults';
 import { cloneProjectDocument } from '../project/project-clone';
@@ -15,7 +14,6 @@ import {
 } from './snapshot-types';
 import {
 	computeSnapshotChecksum,
-	sanitizeSnapshotFileName,
 	validateProjectSnapshot,
 	verifySnapshotChecksum
 } from './snapshot-utils';
@@ -229,10 +227,4 @@ export async function importProjectSnapshotFile(
 ): Promise<SnapshotImportResult> {
 	if (file.size > MAX_SNAPSHOT_BYTES) throw new Error('Project snapshot is larger than 32 MB.');
 	return importProjectSnapshotJson(await file.text(), options);
-}
-
-export async function downloadProjectSnapshot(projectId: string): Promise<void> {
-	const snapshot = await exportProjectSnapshot(projectId);
-	const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
-	downloadBlob(blob, sanitizeSnapshotFileName(snapshot.project.name));
 }

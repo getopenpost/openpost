@@ -25,7 +25,6 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/memegeneration"
-	"github.com/openpost/backend/internal/services/publicurl"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -146,8 +145,11 @@ func (s *mediaMemoryStorage) Delete(_ context.Context, id string) error {
 	delete(s.objects, id)
 	return nil
 }
+
+// GetURL is relative like local storage, so the public URL check refuses it
+// without a network request.
 func (s *mediaMemoryStorage) GetURL(id string) string {
-	return "https://cdn.openpost.test/media/" + id
+	return "/media/" + id
 }
 func (s *mediaMemoryStorage) Open(_ context.Context, id string) (io.ReadCloser, error) {
 	s.mu.Lock()
@@ -157,12 +159,6 @@ func (s *mediaMemoryStorage) Open(_ context.Context, id string) (io.ReadCloser, 
 		return nil, errors.New("object not found")
 	}
 	return io.NopCloser(bytes.NewReader(data)), nil
-}
-
-type memePublicVerifierFunc func(context.Context, string) publicurl.Result
-
-func (f memePublicVerifierFunc) Verify(ctx context.Context, rawURL string) publicurl.Result {
-	return f(ctx, rawURL)
 }
 
 type memeHandlerTestServer struct {
@@ -180,9 +176,6 @@ func newMemeHandlerTestServer(t *testing.T, suggester memegeneration.Suggester) 
 	db := newMediaTestDB(t, "ws-1", models.WorkspaceRoleAdmin)
 	storage := &mediaMemoryStorage{objects: make(map[string][]byte)}
 	mediaHandler := NewMediaHandler(db, storage, nil, testAuthenticator{}, nil)
-	mediaHandler.SetPublicURLVerifier(memePublicVerifierFunc(func(_ context.Context, rawURL string) publicurl.Result {
-		return publicurl.Result{Ready: strings.HasPrefix(rawURL, "https://"), CheckedAt: time.Now().UTC(), StatusCode: http.StatusOK}
-	}))
 	provider := &memeProviderStub{
 		available:    true,
 		renderedData: validMemePNG(t),

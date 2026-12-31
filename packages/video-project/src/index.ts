@@ -104,8 +104,15 @@ export interface CapturedVideoProjectAssetsInput {
 const CAPTURE_PROJECT_FPS = 30;
 const CAPTURE_PROJECT_SCHEMA_VERSION = 6;
 
-function normalizedCropEdge(value: number): number {
-  return Math.max(0, Math.min(1, Math.round(value * 1_000_000) / 1_000_000));
+const CROP_STEPS = 1_000_000;
+
+/** What to cut before and after the kept part, always leaving at least one step of picture. */
+function cropEdges(start: number, size: number): [before: number, after: number] {
+  const steps = (value: number, most: number) =>
+    Math.max(0, Math.min(most, Math.round(value * CROP_STEPS)));
+  const before = steps(start, CROP_STEPS - 1);
+  const after = steps(1 - start - size, CROP_STEPS - 1 - before);
+  return [before / CROP_STEPS, after / CROP_STEPS];
 }
 
 function positive(value: number | undefined, fallback: number): number {
@@ -137,7 +144,9 @@ function captureCrop({ crop }: ProjectAssetPreparation) {
   const y = crop && crop.y > 0 && crop.y < 1 ? crop.y : 0;
   const width = Math.min(1 - x, positive(crop?.width, 1));
   const height = Math.min(1 - y, positive(crop?.height, 1));
-  return { x, y, width, height };
+  const [left, right] = cropEdges(x, width);
+  const [top, bottom] = cropEdges(y, height);
+  return { width, height, edges: { top, right, bottom, left } };
 }
 
 function captureVolume({ muted, gain }: ProjectAssetPreparation) {
@@ -223,12 +232,7 @@ export function createCapturedVideoProjectDocument(input: CapturedVideoProjectIn
             height: croppedHeight,
             rotation: input.preparation.rotation ?? 0,
           },
-          crop: {
-            top: normalizedCropEdge(crop.y),
-            right: normalizedCropEdge(1 - crop.x - crop.width),
-            bottom: normalizedCropEdge(1 - crop.y - crop.height),
-            left: normalizedCropEdge(crop.x),
-          },
+          crop: crop.edges,
           volume: captureVolume(input.preparation),
         },
       ],
@@ -343,12 +347,7 @@ export function createCapturedVideoProjectDocumentFromAssets(
             height: croppedHeight,
             rotation: asset.preparation.rotation ?? 0,
           },
-          crop: {
-            top: normalizedCropEdge(crop.y),
-            right: normalizedCropEdge(1 - crop.x - crop.width),
-            bottom: normalizedCropEdge(1 - crop.y - crop.height),
-            left: normalizedCropEdge(crop.x),
-          },
+          crop: crop.edges,
         };
       }),
       transitions: [],
@@ -412,10 +411,7 @@ export function videoProjectMutationOperations(
   const previous = portableVideoProjectDocument(previousDocument);
   const next = portableVideoProjectDocument(nextDocument);
   const operations: VideoProjectMutationOperation[] = [];
-  const keys = new Set([...Object.keys(previous), ...Object.keys(next)]);
-  for (const key of [...keys].sort()) {
-    const before = Reflect.get(previous, key);
-    const after = Reflect.get(next, key);
+  for (const [key, before, after] of pairedValues(previous, next)) {
     if (key === "timeline" && isRecord(before) && isRecord(after)) {
       diffTimeline(before, after, operations);
       continue;
@@ -430,10 +426,7 @@ function diffTimeline(
   next: Record<string, unknown>,
   operations: VideoProjectMutationOperation[],
 ): void {
-  const keys = new Set([...Object.keys(previous), ...Object.keys(next)]);
-  for (const key of [...keys].sort()) {
-    const before = previous[key];
-    const after = next[key];
+  for (const [key, before, after] of pairedValues(previous, next)) {
     if (STABLE_TIMELINE_COLLECTIONS.has(key) && Array.isArray(before) && Array.isArray(after)) {
       diffStableCollection(before, after, key, operations);
       continue;
@@ -488,10 +481,7 @@ function diffRecord(
   path: string,
   operations: VideoProjectMutationOperation[],
 ): void {
-  const keys = new Set([...Object.keys(previous), ...Object.keys(next)]);
-  for (const key of [...keys].sort()) {
-    const before = previous[key];
-    const after = next[key];
+  for (const [key, before, after] of pairedValues(previous, next)) {
     if (isRecord(before) && isRecord(after)) {
       diffRecord(before, after, `${target}.${key}`, `${path}/${pointer(key)}`, operations);
       continue;
@@ -507,7 +497,7 @@ function appendValueMutation(
   target: string,
   path: string,
 ): void {
-  if (previous === next || sameJsonValue(previous, next)) return;
+  if (sameJsonValue(previous, next)) return;
   if (next === undefined) {
     operations.push({ kind: "delete", target, path: path as `/${string}` });
     return;
@@ -528,7 +518,30 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+/** An authored key can share its name with an inherited one, such as "toString". */
+function ownValue(record: object, key: string): unknown {
+  return Object.hasOwn(record, key) ? Reflect.get(record, key) : undefined;
+}
+
+/** Each key of either record with both its values, in one order. */
+function pairedValues(previous: object, next: object) {
+  return [...new Set([...Object.keys(previous), ...Object.keys(next)])]
+    .sort()
+    .map((key) => [key, ownValue(previous, key), ownValue(next, key)] as const);
+}
+
+/** Equal once stored: the server returns object keys in its own order. */
 function sameJsonValue(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return (
+      left.length === right.length &&
+      left.every((entry, index) => sameJsonValue(entry, right[index]))
+    );
+  }
+  if (isRecord(left) && isRecord(right)) {
+    return pairedValues(left, right).every(([, before, after]) => sameJsonValue(before, after));
+  }
   return JSON.stringify(left) === JSON.stringify(right);
 }
 

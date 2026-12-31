@@ -187,7 +187,6 @@ class CompiledTargetDuck {
 	private readonly sorted: MixEntryDuckWindow[];
 	private active: MixEntryDuckWindow[] = [];
 	private nextIndex = 0;
-	private evaluations = 0;
 
 	constructor(
 		windows: MixEntryDuckWindow[],
@@ -223,7 +222,6 @@ class CompiledTargetDuck {
 		this.active.length = write;
 		let deepest = 0;
 		for (const w of this.active) {
-			this.evaluations++;
 			let db = 0;
 			if (timeSeconds < w.startSeconds) db = 0;
 			else if (w.attackSeconds > 0 && timeSeconds < w.startSeconds + w.attackSeconds) {
@@ -241,10 +239,6 @@ class CompiledTargetDuck {
 		if (this.active.some((w) => timeSeconds <= w.endSeconds + w.releaseSeconds)) return timeSeconds;
 		const next = this.sorted[this.nextIndex];
 		return next ? Math.max(timeSeconds, next.startSeconds) : Number.POSITIVE_INFINITY;
-	}
-
-	get evaluationCount(): number {
-		return this.evaluations;
 	}
 }
 

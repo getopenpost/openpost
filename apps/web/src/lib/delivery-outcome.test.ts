@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deliveryOutcomeBucket, deliveryOutcomeSummary } from './delivery-outcome';
+import { deliveryOutcomeBucket } from './delivery-outcome';
 
 const rendition = (state: string | undefined, status = 'scheduled', recovery_action?: string) => ({
 	status,
@@ -38,22 +38,5 @@ describe('deliveryOutcomeBucket', () => {
 	it('falls back to the rendition status when no delivery state is present', () => {
 		expect(deliveryOutcomeBucket({ status: 'live' })).toBe('succeeded');
 		expect(deliveryOutcomeBucket({ status: 'failed' })).toBe('failed');
-	});
-});
-
-describe('deliveryOutcomeSummary', () => {
-	it('counts every destination in exactly one bucket', () => {
-		const summary = deliveryOutcomeSummary([
-			rendition('live'),
-			rendition('published'),
-			rendition('rejected'),
-			rendition('ambiguous'),
-			rendition('manual_resolution'),
-			rendition('queued', 'scheduled', 'reconcile'),
-			rendition('queued'),
-			rendition('submitted'),
-			rendition('processing')
-		]);
-		expect(summary).toEqual({ succeeded: 2, pending: 3, failed: 1, manual: 3 });
 	});
 });

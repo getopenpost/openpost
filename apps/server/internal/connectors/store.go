@@ -125,37 +125,6 @@ func (s *Store) BeginConnection(ctx context.Context, workspaceID, installationID
 	return session, nil
 }
 
-func (s *Store) CompleteConnection(
-	ctx context.Context,
-	sessionID, connectionRef string,
-	accounts []ConnectionAccount,
-) (models.ConnectorConnectionSession, error) {
-	if strings.TrimSpace(connectionRef) == "" || len(accounts) == 0 {
-		return models.ConnectorConnectionSession{}, fmt.Errorf("connector connection result is incomplete")
-	}
-	accountsJSON, err := json.Marshal(accounts)
-	if err != nil {
-		return models.ConnectorConnectionSession{}, fmt.Errorf("encode connector connection accounts: %w", err)
-	}
-	now := s.now()
-	var session models.ConnectorConnectionSession
-	err = s.db.NewUpdate().Model(&session).
-		Set("state = ?", "complete").
-		Set("connection_ref = ?", connectionRef).
-		Set("accounts_json = ?", string(accountsJSON)).
-		Set("updated_at = ?", now).
-		Where("id = ? AND state = ? AND expires_at > ?", sessionID, "pending", now).
-		Returning("*").
-		Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
-		return models.ConnectorConnectionSession{}, fmt.Errorf("connector connection session is not pending or has expired")
-	}
-	if err != nil {
-		return models.ConnectorConnectionSession{}, fmt.Errorf("complete connector connection: %w", err)
-	}
-	return session, nil
-}
-
 func (s *Store) FailConnection(ctx context.Context, sessionID, kind string) error {
 	if s == nil || s.db == nil {
 		return fmt.Errorf("connector store is unavailable")

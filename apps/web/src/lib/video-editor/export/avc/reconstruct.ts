@@ -8,12 +8,11 @@
 import { deblockPicture } from './deblock.ts';
 import { AVAILABLE_LEFT, AVAILABLE_TOP, AVAILABLE_TOP_LEFT, AVAILABLE_TOP_RIGHT } from './intra.ts';
 import { kernel, kernelTables } from './kernel/kernel.ts';
-import { addressOf, heap, isShared, scratchBlock } from './kernel/memory.ts';
+import { heap, isShared, scratchBlock } from './kernel/memory.ts';
 import { setParameters } from './kernel/parameters.ts';
 import {
 	BLK_TO_RAS,
 	createPlanes,
-	I_4X4,
 	type PictureSyntax,
 	type Planes,
 	planesAddress
@@ -29,37 +28,6 @@ export interface PictureWork {
 /** A one macroblock picture. */
 export function createMacroblockPlanes(): Planes {
 	return createPlanes(1, 1);
-}
-
-function usable(
-	picture: PictureSyntax,
-	constrained: boolean,
-	mb: number,
-	neighbour: number
-): boolean {
-	return (
-		picture.slice[neighbour] === picture.slice[mb] &&
-		(!constrained || picture.kind[neighbour] >= I_4X4)
-	);
-}
-
-/** The AVAILABLE_* bits of a macroblock's neighbours for intra prediction. */
-export function intraNeighbours(
-	picture: PictureSyntax,
-	pps: PictureParameters,
-	mb: number
-): number {
-	const width = picture.mbWidth;
-	const x = mb % width;
-	const constrained = pps.constrainedIntraPred;
-	let bits = 0;
-	if (x > 0 && usable(picture, constrained, mb, mb - 1)) bits |= AVAILABLE_LEFT;
-	if (mb < width) return bits;
-	if (usable(picture, constrained, mb, mb - width)) bits |= AVAILABLE_TOP;
-	if (x > 0 && usable(picture, constrained, mb, mb - width - 1)) bits |= AVAILABLE_TOP_LEFT;
-	if (x + 1 < width && usable(picture, constrained, mb, mb - width + 1))
-		bits |= AVAILABLE_TOP_RIGHT;
-	return bits;
 }
 
 /** Availability for each 4x4 block, by macroblock neighbour bits * 16 + `ras`. */
@@ -107,44 +75,6 @@ export function predictInterMacroblock(
 		outX,
 		outY
 	);
-}
-
-/** Add the luma residual of any macroblock whose prediction does not depend on it. */
-export function addLumaResidual(
-	picture: PictureSyntax,
-	mb: number,
-	dst: Uint8Array,
-	pos: number,
-	stride: number
-): void {
-	kernel().addLumaResidual(picture.address, mb, addressOf(dst, pos), stride);
-}
-
-/** Add the residual of one chroma plane, 0 for Cb and 1 for Cr. */
-export function addChromaResidual(
-	picture: PictureSyntax,
-	pps: PictureParameters,
-	mb: number,
-	plane: number,
-	dst: Uint8Array,
-	pos: number,
-	stride: number
-): void {
-	setParameters(pps);
-	kernel().addChromaResidual(picture.address, mb, plane, addressOf(dst, pos), stride);
-}
-
-/** Add the residual of an inter macroblock to its prediction, which is already in place. */
-export function addResidual(
-	picture: PictureSyntax,
-	pps: PictureParameters,
-	mb: number,
-	out: Planes,
-	mbX: number,
-	mbY: number
-): void {
-	setParameters(pps);
-	kernel().addResidual(picture.address, mb, planesAddress(out), mbX, mbY);
 }
 
 /** Write one macroblock's samples before deblocking. `refs` is its slice's reference list. */

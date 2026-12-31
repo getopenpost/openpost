@@ -1,4 +1,6 @@
-import { unicode15Graphemes } from "./graphemes";
+import { isPictographic, unicode15Graphemes } from "./graphemes";
+import { trimUnicodeSpace } from "./space";
+import { TOP_LEVEL_DOMAINS } from "./tlds";
 
 export const YOUTUBE_DESCRIPTION_MAX_BYTES = 5000;
 
@@ -6,19 +8,43 @@ export const DEFAULT_PLATFORM_CHAR_LIMIT = 280;
 export const X_STANDARD_CHAR_LIMIT = 280;
 export const X_PREMIUM_CHAR_LIMIT = 25_000;
 const X_TRANSFORMED_URL_LENGTH = 23;
-// Only start a bare domain at the first label. Retrying every suffix of a
-// long dotted string makes invalid domains quadratic. The server also links email.
-const X_URL_PATTERN =
-  /(?:https?:\/\/|www\.)[^\s<>{}[\]"']+|(?:(?<![a-z0-9._%+-])[a-z0-9._%+-]+@|(?<![@\p{L}\p{N}_])(?<![\p{L}\p{N}]\.))(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.)+[\p{L}]{2,63}(?:[/?#][^\s<>{}[\]"']*)?/giu;
+
+// How the server finds the end of a link (pathCont in mvdan.cc/xurls/v2):
+// brackets count only in balanced pairs, and a link never ends in punctuation.
+const LINK_UNICODE =
+  "\\u00a1-\\u167f\\u1681-\\u1fff\\u200b-\\u2027\\u202a-\\u202e\\u2030-\\u205e\\u2060-\\u2fff" +
+  "\\u3001-\\ud7ff\\ue000-\\ufdcf\\ufdf0-\\uffef\\u{10000}-\\u{dfffd}\\u{e1000}-\\u{10fffd}";
+const LINK_CHARACTER = `[a-z0-9\\-._~%!$&'*+,;=:@/?#\\\\${LINK_UNICODE}]`;
+const LINK_LAST_CHARACTER = `(?:[a-z0-9\\-_~%$&+=/#]|(?!\\p{Po})[${LINK_UNICODE}])`;
+const LINK_BRACKETS = ["()", "[]", "{}"]
+  .map(([open, close]) => {
+    const inner = `\\${open}${LINK_CHARACTER}*\\${close}`;
+    return `\\${open}(?:${LINK_CHARACTER}|${inner})*\\${close}`;
+  })
+  .join("|");
+const LINK_TAIL = `(?:${LINK_CHARACTER}*(?:${LINK_BRACKETS}|${LINK_LAST_CHARACTER}))+`;
+
+const DOMAIN_LABEL = "[\\p{L}\\p{M}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?";
+const DOMAIN = `${DOMAIN_LABEL}(?:\\.${DOMAIN_LABEL})+`;
+// A link with its scheme, an email address, or a bare domain. Only start a bare
+// domain at the first label: retrying every suffix of a long dotted string
+// makes invalid domains quadratic. After "_" or "@" only "www." opens a link.
+// The server also links email.
+const X_LINK_PATTERN = new RegExp(
+  `(?:(?:https?|s?ftp|ssh|git|wss?)://|mailto:)${LINK_TAIL}` +
+    `|(?<![a-z0-9._%+-])[a-z0-9._%+-]+@(?<email>${DOMAIN})` +
+    `|(?<![\\p{L}\\p{M}\\p{N}])(?<![\\p{L}\\p{M}\\p{N}]\\.)(?:(?<![@_])|(?=www\\.))(?<domain>${DOMAIN})`,
+  "giu",
+);
+const X_DOMAIN_TAIL_PATTERN = new RegExp(`(?::[0-9]+)?(?:/(?:${LINK_TAIL})?)?`, "iuy");
 const MASTODON_URL_LENGTH = 23;
-const MASTODON_URL_PATTERN = /https?:\/\/[^\s<>{}[\]"']+/giu;
-const MASTODON_REMOTE_MENTION_PATTERN = /(^|[^/\w])@([a-z0-9_]+)@[a-z0-9.-]+[a-z0-9]+/gi;
+const MASTODON_URL_PATTERN = new RegExp(`https?://${LINK_TAIL}`, "giu");
+const MASTODON_REMOTE_MENTION_PATTERN = /(^|[^/\w])@([a-z0-9_]+)@[a-z0-9.-]+[a-z0-9]+/giu;
 // An http(s) link whose host ends in a dot and a top-level domain, the part of
 // twitter-text's validDomain Mastodon relies on to decide what is a link.
 const MASTODON_LINK_HOST =
-  /^https?:\/\/(?:[^/?#@\s]*@)?[^/?#:\s]+\.(?:\p{L}{2,}|xn--[a-z0-9-]+)(?::\d+)?(?:[/?#]|$)/iu;
+  /^https?:\/\/(?:[^/?#@]*@)?[^/?#:]+\.(?:\p{L}{2,}|xn--[a-z0-9-]+)(?::\d+)?(?:[/?#]|$)/iu;
 const encoder = new TextEncoder();
-const EXTENDED_PICTOGRAPHIC = /\p{Extended_Pictographic}/u;
 const REGIONAL_INDICATOR_G = /\p{Regional_Indicator}/gu;
 
 export interface PlatformLimitDefinition {
@@ -175,24 +201,67 @@ export function countPlatformText(platformKey: string, text: string): number {
 
   let length = 0;
   let cursor = 0;
-  for (const match of normalized.matchAll(X_URL_PATTERN)) {
-    const start = match.index;
-    const matchedURL = match[0].slice(0, linkEnd(match[0]));
-    if (!matchedURL) continue;
+  for (const [start, end] of xLinks(normalized)) {
     length += xWeightedTextSegmentLength(normalized.slice(cursor, start));
     length += X_TRANSFORMED_URL_LENGTH;
-    cursor = start + matchedURL.length;
+    cursor = end;
   }
   return length + xWeightedTextSegmentLength(normalized.slice(cursor));
 }
 
-// Go's strings.TrimSpace uses Unicode White_Space, which includes NEL and excludes BOM.
-function trimUnicodeSpace(text: string): string {
-  let start = 0;
-  let end = text.length;
-  while (start < end && /\p{White_Space}/u.test(text[start])) start++;
-  while (end > start && /\p{White_Space}/u.test(text[end - 1])) end--;
-  return text.slice(start, end);
+function* xLinks(text: string): Generator<[start: number, end: number]> {
+  X_LINK_PATTERN.lastIndex = 0;
+  for (let match; (match = X_LINK_PATTERN.exec(text));) {
+    const { email, domain } = match.groups!;
+    const host = email ?? domain;
+    let end = match.index + match[0].length;
+    if (host) {
+      const hostStart = end - host.length;
+      const hostLength = publicDomainLength(host, text[end]);
+      if (!hostLength) {
+        // "Shipped.https://example.com": the last label can still open a link.
+        X_LINK_PATTERN.lastIndex = hostStart + host.lastIndexOf(".") + 1;
+        continue;
+      }
+      end = hostStart + hostLength;
+      if (domain) {
+        X_DOMAIN_TAIL_PATTERN.lastIndex = end;
+        end += X_DOMAIN_TAIL_PATTERN.exec(text)![0].length;
+      }
+      X_LINK_PATTERN.lastIndex = end;
+    }
+    yield [match.index, end];
+  }
+}
+
+/**
+ * The part of a dotted name that ends in a top-level domain, as in
+ * "example.com-based". `next` is the character after the name.
+ */
+function publicDomainLength(host: string, next: string | undefined): number {
+  for (let dot = host.lastIndexOf("."); dot > 0; dot = host.lastIndexOf(".", dot - 1)) {
+    const label = host.slice(dot + 1).split(".", 1)[0];
+    const punycode = /^xn--[a-z0-9-]+/i.exec(label)?.[0];
+    if (punycode) return dot + 1 + punycode.length;
+    // "comx" is another word, but "com-" and "comを" end in "com". Names in other
+    // scripts need no space after them, so look for the longest one that fits.
+    // Check a Latin-letter prefix ahead of ASCII-only so mixed-ASCII Latin TLDs
+    // like "vermögensberater" and "vermögensberatung" are not shadowed by "verm".
+    const ascii = /^[a-z0-9]+/i.exec(label)?.[0];
+    const latin = /^[a-z0-9\u00c0-\u024f]+/i.exec(label)?.[0];
+    const names = ascii
+      ? latin && latin !== ascii
+        ? [latin, ascii]
+        : [ascii]
+      : Array.from({ length: label.length }, (_, cut) => label.slice(0, label.length - cut));
+    const name = names.find((candidate) => TOP_LEVEL_DOMAINS.has(candidate.toLowerCase()));
+    if (!name) continue;
+    const length = dot + 1 + name.length;
+    // "_" is part of a Latin word, so "example.com_" does not end in "com".
+    if (ascii && next === "_" && length === host.length) continue;
+    return length;
+  }
+  return 0;
 }
 
 function countSegments(segments: Iterable<string>): number {
@@ -216,7 +285,7 @@ function countThreadsText(text: string): number {
 
 function isThreadsEmoji(cluster: string): boolean {
   return (
-    EXTENDED_PICTOGRAPHIC.test(cluster) ||
+    [...cluster].some(isPictographic) ||
     /[\u{1f3fb}-\u{1f3ff}]/u.test(cluster) ||
     cluster.includes("\u20e3") ||
     (cluster.match(REGIONAL_INDICATOR_G) ?? []).length >= 2
@@ -228,39 +297,10 @@ function isThreadsEmoji(cluster: string): boolean {
 // app/validators/status_length_validator.rb).
 function mastodonCountableText(text: string): string {
   return text
-    .replace(MASTODON_URL_PATTERN, (match) => {
-      const url = match.slice(0, linkEnd(match));
-      if (!MASTODON_LINK_HOST.test(url)) return match;
-      return "x".repeat(MASTODON_URL_LENGTH) + match.slice(url.length);
-    })
+    .replace(MASTODON_URL_PATTERN, (url) =>
+      MASTODON_LINK_HOST.test(url) ? "x".repeat(MASTODON_URL_LENGTH) : url,
+    )
     .replace(MASTODON_REMOTE_MENTION_PATTERN, "$1@$2");
-}
-
-function parenthesisBalance(url: string): number {
-  let balance = 0;
-  for (const character of url) {
-    if (character === "(") balance++;
-    if (character === ")") balance--;
-  }
-  return balance;
-}
-
-// Trailing punctuation is not part of a link, except a ")" that closes a "("
-// inside it, as in https://en.wikipedia.org/wiki/Foo_(bar).
-function linkEnd(url: string): number {
-  let end = url.length;
-  let balance = url.includes(")") ? parenthesisBalance(url) : 0;
-  while (end > 0) {
-    const character = url[end - 1];
-    if (character === ")") {
-      if (balance >= 0) break;
-      balance++;
-    } else if (!/[.,!?;:\]}]/u.test(character)) {
-      break;
-    }
-    end--;
-  }
-  return end;
 }
 
 function xWeightedTextSegmentLength(text: string): number {

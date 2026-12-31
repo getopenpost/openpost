@@ -38,10 +38,6 @@ type Proxy struct {
 	protocolVersion string
 }
 
-func NewProxyWithVersion(instance, token, version string) *Proxy {
-	return NewProxyWithTools(instance, token, version, "")
-}
-
 func NewProxyWithTools(instance, token, version, tools string) *Proxy {
 	version = strings.TrimSpace(version)
 	if version == "" {

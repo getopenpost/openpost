@@ -177,14 +177,6 @@ func (s *Service) PrepareExport(ctx context.Context, workspaceID string, options
 	}, nil
 }
 
-func (s *Service) BuildExport(ctx context.Context, workspaceID string, options ExportOptions) (ExportDataset, error) {
-	prepared, err := s.PrepareExport(ctx, workspaceID, options)
-	if err != nil {
-		return ExportDataset{}, err
-	}
-	return prepared.Dataset(), nil
-}
-
 func (p *PreparedExport) Dataset() ExportDataset {
 	dataset := ExportDataset{
 		GeneratedAt: p.GeneratedAt,

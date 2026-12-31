@@ -247,18 +247,13 @@ func (s *Service) Status(ctx context.Context, workspaceID, accountID string) (*m
 	return state, nil
 }
 
-// ListImported serves the imported library from stored rows only. It makes
-// no provider calls. Expired YouTube API caches are cleared before reading.
-func (s *Service) ListImported(ctx context.Context, workspaceID, accountID string, limit int) ([]models.ImportedPost, error) {
-	posts, _, err := s.ListImportedPage(ctx, workspaceID, accountID, "", limit)
-	return posts, err
-}
-
 type importedPostCursor struct {
 	PublishedAt time.Time `json:"published_at"`
 	ID          string    `json:"id"`
 }
 
+// ListImportedPage serves the imported library from stored rows only. It makes
+// no provider calls. Expired YouTube API caches are cleared before reading.
 func (s *Service) ListImportedPage(ctx context.Context, workspaceID, accountID, cursor string, limit int) ([]models.ImportedPost, string, error) {
 	if err := dataretention.PurgeYouTube(ctx, s.db, s.now(), workspaceID, ""); err != nil {
 		return nil, "", err

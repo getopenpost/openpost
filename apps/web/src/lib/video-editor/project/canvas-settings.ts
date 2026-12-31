@@ -34,12 +34,3 @@ export function updateProjectCanvas(patch: ProjectCanvasPatch): boolean {
 		return true;
 	});
 }
-
-export function swapProjectCanvasDimensions(): boolean {
-	const { width, height } = sequenceStore.rootResolution;
-	return updateProjectCanvas({ width: height, height: width });
-}
-
-export function resetProjectCanvasDimensions(): boolean {
-	return updateProjectCanvas({ width: 1920, height: 1080 });
-}

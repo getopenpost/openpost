@@ -63,10 +63,6 @@ export class BeatDetectionService {
 		};
 	}
 
-	get isAnalyzing(): boolean {
-		return this.status === 'analyzing';
-	}
-
 	cancel(): void {
 		if (this.controller && this.status === 'analyzing') this.controller.abort();
 	}

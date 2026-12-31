@@ -312,16 +312,6 @@ export function quietRangesFor(
 	return Array.isArray(analyzed) ? analyzed : undefined;
 }
 
-/** Media whose quiet audio could not be measured. Reactive. */
-export function pauseAnalysisFailed(
-	mediaIds: Iterable<string>,
-	method: CleanupPauseMethod
-): boolean {
-	for (const mediaId of mediaIds)
-		if (analyzedQuiet[quietKey(mediaId, method)] === 'failed') return true;
-	return false;
-}
-
 /** Measure the sound of media that was not measured yet. Concurrent callers share one decode. */
 export async function analyzeQuietRanges(
 	mediaIds: Iterable<string>,

@@ -1,8 +1,9 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import { createRequire } from 'node:module';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { ensureTranslations } from '../../../scripts/ensure-i18n.mjs';
 
 const rawArgs = process.argv.slice(2);
 const isShard = rawArgs.length === 1 && /^\d+\/\d+$/.test(rawArgs[0]);
@@ -55,18 +56,6 @@ function batches(files, size) {
 	for (let index = 0; index < files.length; index += balancedSize)
 		result.push(files.slice(index, index + balancedSize));
 	return result;
-}
-
-function i18nIsFresh(webRoot) {
-	const generated = join(webRoot, 'src/lib/paraglide/messages.js');
-	if (!existsSync(generated)) return false;
-	const generatedMtime = statSync(generated).mtimeMs;
-	const messagesDir = join(webRoot, 'messages');
-	if (!existsSync(messagesDir)) return true;
-	for (const entry of readdirSync(messagesDir)) {
-		if (statSync(join(messagesDir, entry)).mtimeMs > generatedMtime) return false;
-	}
-	return true;
 }
 
 // Vitest prints each file path once that file finishes (pass or fail). Track
@@ -162,13 +151,9 @@ async function runPool(jobs, concurrency) {
 	if (firstError) throw firstError;
 }
 
-const webRoot = fileURLToPath(new URL('..', import.meta.url));
 const srcDirectory = fileURLToPath(new URL('../src/', import.meta.url));
 
-if (!i18nIsFresh(webRoot)) {
-	const i18n = spawnSync('bun', ['run', 'generate:i18n'], { cwd: webRoot, stdio: 'inherit' });
-	if (i18n.status !== 0) throw new Error('generate:i18n failed');
-}
+ensureTranslations();
 
 const tests = explicitFiles ?? collectTests(srcDirectory);
 const routes = tests.filter((file) => file.startsWith('src/routes/'));

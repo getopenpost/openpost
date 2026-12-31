@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { resolvePlan } from "./tasks.mjs";
+import { affectedPlan, resolvePlan } from "./tasks.mjs";
 import { checkoutTestPostgresDir, checkoutTestPostgresUrl } from "./test-postgres.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -327,4 +327,137 @@ test("ui-site scope is wired for dev, format, lint, check, test, and build", () 
 
   const dev = resolvePlan("dev", "ui-site");
   assert.ok(dev.phases[1][0].steps[0].argv.includes("@openpost/ui-site"));
+});
+
+// What `affectedSelection` returns for a change nothing else depends on.
+const selection = (overrides) => ({
+  buildTests: [],
+  extraChecks: [],
+  fallback: false,
+  files: ["apps/web/src/lib/example.ts"],
+  lintFiles: { cli: [], server: [], sites: [], web: [], webSvelte: [] },
+  mergeBase: null,
+  omitted: [],
+  packages: [],
+  reasons: [],
+  scopes: [],
+  scriptTests: [],
+  ...overrides,
+});
+const fast = (focus, overrides) =>
+  affectedPlan(
+    selection({
+      fast: true,
+      focus: { go: null, packages: [], sites: [], web: null, webChecks: [], ...focus },
+      ...overrides,
+    }),
+  );
+const steps = (plan) => plan.phases.flat().flatMap((item) => item.steps);
+const commands = (plan) => steps(plan).map((step) => step.argv?.join(" ") ?? step.type);
+
+test("check:affected lints the changed files with each owner's linter", () => {
+  const plan = affectedPlan(
+    selection({
+      lintFiles: {
+        cli: ["./cmd"],
+        server: ["./internal/text"],
+        sites: ["apps/ui-site/src/page.ts"],
+        web: ["src/lib/card.svelte"],
+        webSvelte: ["src/lib/card.svelte"],
+      },
+    }),
+  );
+
+  const lint = commands(plan).filter((command) => /\blint\b/u.test(command));
+  assert.equal(lint.length, 5);
+  assert.ok(lint.some((command) => /eslint\.config\.js src\/lib\/card\.svelte$/u.test(command)));
+  assert.ok(
+    lint.some((command) =>
+      /golangci-lint run .*--build-tags dev \.\/internal\/text$/u.test(command),
+    ),
+  );
+});
+
+test("check:fast starts PostgreSQL only for Go tests that can reach it", () => {
+  const go = (needsDatabase) =>
+    commands(
+      fast({
+        go: {
+          packages: ["./internal/text"],
+          reverseDependents: ["./internal/publisher"],
+          needsDatabase,
+        },
+      }),
+    );
+
+  assert.deepEqual(go(false).slice(-2), [
+    "go vet -tags dev ./internal/text ./internal/publisher",
+    "go test -tags dev ./internal/text",
+  ]);
+  assert.ok(go(true).includes("postgres-check"));
+});
+
+test("check:fast sends each related test to the runner that can load it", () => {
+  const web = {
+    browser: ["apps/web/src/lib/card.svelte.test.ts"],
+    browserOmittedCount: 0,
+    serverBunEligible: ["apps/web/src/lib/count.test.ts"],
+    serverVitest: ["apps/web/src/lib/navigate.test.ts", "packages/ui/tests/button.test.ts"],
+    typecheckFiles: ["apps/web/src/lib/count.ts"],
+  };
+  const run = commands(fast({ web }));
+
+  assert.ok(run.some((command) => /^bun test .*\.\/src\/lib\/count\.test\.ts$/u.test(command)));
+  assert.ok(
+    run.some((command) =>
+      /vitest run --project server \.\/src\/lib\/navigate\.test\.ts \.\.\/\.\.\/packages\/ui\/tests\/button\.test\.ts$/u.test(
+        command,
+      ),
+    ),
+  );
+  assert.ok(
+    run.some((command) =>
+      /component-browser-tests\.mjs src\/lib\/card\.svelte\.test\.ts$/u.test(command),
+    ),
+  );
+  assert.ok(run.some((command) => /^bun check .*\.\/src\/lib\/count\.ts$/u.test(command)));
+  assert.ok(!run.some((command) => command.includes("check:typecheck")));
+
+  // A Svelte change needs the types only `svelte-check` knows.
+  const svelte = commands(fast({ web: { ...web, typecheckFiles: null } }));
+  assert.ok(svelte.some((command) => command.includes("@openpost/web#check:typecheck")));
+  assert.ok(!svelte.some((command) => command.startsWith("bun check")));
+});
+
+test("a fast selection that fell back runs everything the preflight runs", () => {
+  const plan = affectedPlan(
+    selection({ fallback: true, fast: true, focus: null, reasons: ["bun.lock changed"] }),
+  );
+
+  assert.deepEqual(plan.phases.slice(-4), resolvePlan("preflight").phases);
+});
+
+test("agent output is one line per passing stage and ends a failing one with its repro", (t) => {
+  const directory = mkdtempSync(path.join(tmpdir(), "openpost-agent-output-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const bin = path.join(directory, "bin");
+  mkdirSync(bin);
+  writeFileSync(
+    path.join(bin, "golangci-lint"),
+    '#!/bin/sh\necho "\033[31mcmd/main.go:4:2: ineffassign\033[0m"\nexit 1\n',
+    { mode: 0o755 },
+  );
+
+  const result = spawnSync("bun", ["scripts/tasks.mjs", "lint", "cli", "--agent"], {
+    cwd: root,
+    encoding: "utf8",
+    // A CI run keeps the PATH it is given instead of adding the checkout's tools.
+    env: { ...process.env, CI: "true", PATH: `${bin}:${process.env.PATH}` },
+  });
+
+  assert.notEqual(result.status, 0);
+  const lines = result.stderr.trim().split("\n");
+  assert.match(lines[0], /^✗ .+ \(\d+\.\d{2}s\)$/u);
+  assert.equal(lines[1], "cmd/main.go:4:2: ineffassign");
+  assert.equal(lines[2], "Repro: cd apps/cli && golangci-lint run ./...");
 });

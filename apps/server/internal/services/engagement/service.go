@@ -1088,11 +1088,6 @@ func (s *Service) resolveAndStoreContentURL(
 	}
 }
 
-func (s *Service) QueueEngagementAction(ctx context.Context, actor Actor, itemID, action, message string) error {
-	_, err := s.QueueEngagementActionReceipt(ctx, actor, itemID, action, message, "")
-	return err
-}
-
 func validateEngagementAction(item models.EngagementItem, action, message string) (string, error) {
 	message = strings.TrimSpace(message)
 	if item.Kind == "review" {

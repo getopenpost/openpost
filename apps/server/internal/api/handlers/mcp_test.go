@@ -522,14 +522,14 @@ func TestMCPSearchRefusesOutOfScopeAndAmbiguousMutations(t *testing.T) {
 		"delete",
 	} {
 		t.Run(query, func(t *testing.T) {
-			result, rpcErr := searchMCPOperations(map[string]any{"query": query})
+			result, rpcErr := (&MCPHandler{}).searchMCPOperations(t.Context(), "", map[string]any{"query": query})
 			require.Nil(t, rpcErr)
 			operations := result.(map[string]any)["structuredContent"].(map[string]any)["operations"].([]map[string]any)
 			require.Empty(t, operations, "out-of-scope discovery must refuse instead of guessing")
 		})
 	}
 
-	result, rpcErr := searchMCPOperations(map[string]any{"query": "delete a provider comment"})
+	result, rpcErr := (&MCPHandler{}).searchMCPOperations(t.Context(), "", map[string]any{"query": "delete a provider comment"})
 	require.Nil(t, rpcErr)
 	operations := result.(map[string]any)["structuredContent"].(map[string]any)["operations"].([]map[string]any)
 	require.NotEmpty(t, operations)

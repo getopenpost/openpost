@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	apiroutes "github.com/openpost/backend/internal/api"
@@ -53,16 +54,21 @@ func (p *recordingWorkerProcess) Wait(ctx context.Context) error {
 
 func TestDrainUsesOneBoundedDeadlineForWebAndWorker(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		readiness := apiroutes.NewReadiness()
+		web := &recordingWebProcess{readiness: readiness, wait: true}
+		worker := &recordingWorkerProcess{readiness: readiness, wait: true}
+		shutdownCtx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		defer cancel()
+		startedAt := time.Now()
 
-	readiness := apiroutes.NewReadiness()
-	web := &recordingWebProcess{readiness: readiness, wait: true}
-	worker := &recordingWorkerProcess{readiness: readiness, wait: true}
-	shutdownCtx, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
-	t.Cleanup(cancel)
-	startedAt := time.Now()
+		errors := drainRuntime(shutdownCtx, readiness, web, worker)
 
-	errors := drainRuntime(shutdownCtx, readiness, web, worker)
-
-	require.ErrorIs(t, errors[0], context.DeadlineExceeded)
-	require.Less(t, time.Since(startedAt), 500*time.Millisecond)
+		require.ErrorIs(t, errors[0], context.DeadlineExceeded)
+		require.Equal(t, 30*time.Second, time.Since(startedAt), "both roles share one deadline")
+		synctest.Wait()
+		require.True(t, web.draining, "web shuts down after readiness is withdrawn")
+		require.True(t, worker.draining, "worker quiesces after readiness is withdrawn")
+		require.True(t, worker.quiesced)
+	})
 }

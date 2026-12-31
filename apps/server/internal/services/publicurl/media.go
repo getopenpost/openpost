@@ -23,26 +23,18 @@ const (
 // MediaVerifier resolves the same public media URL used for provider
 // publishing and verifies that providers can fetch it.
 type MediaVerifier struct {
-	baseURL  string
-	storage  mediastore.BlobStorage
-	signer   *mediasigner.Signer
-	verifier Verifier
-	now      func() time.Time
+	baseURL string
+	storage mediastore.BlobStorage
+	signer  *mediasigner.Signer
+	now     func() time.Time
 }
 
 func NewMediaVerifier(baseURL string, storage mediastore.BlobStorage, signer *mediasigner.Signer) *MediaVerifier {
 	return &MediaVerifier{
-		baseURL:  strings.TrimRight(strings.TrimSpace(baseURL), "/"),
-		storage:  storage,
-		signer:   signer,
-		verifier: HTTPVerifier{},
-		now:      time.Now,
-	}
-}
-
-func (v *MediaVerifier) SetVerifier(verifier Verifier) {
-	if v != nil && verifier != nil {
-		v.verifier = verifier
+		baseURL: strings.TrimRight(strings.TrimSpace(baseURL), "/"),
+		storage: storage,
+		signer:  signer,
+		now:     time.Now,
 	}
 }
 
@@ -61,11 +53,7 @@ func (v *MediaVerifier) Verify(ctx context.Context, media models.MediaAttachment
 	if v == nil {
 		return Result{CheckedAt: time.Now().UTC(), Error: MediaURLConfigurationError}
 	}
-	verifier := v.verifier
-	if verifier == nil {
-		verifier = HTTPVerifier{}
-	}
-	return verifier.Verify(ctx, v.URL(media))
+	return HTTPVerifier{}.Verify(ctx, v.URL(media))
 }
 
 // NeedsRefresh keeps transient failures recoverable and repairs media checked

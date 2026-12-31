@@ -1,3 +1,5 @@
+import { trimUnicodeSpace } from "./space";
+
 /** UTF-8 byte offsets match the publication contract and provider facets. */
 export interface MentionTarget {
   provider: "bluesky" | "mastodon" | "linkedin" | "discord" | "workspace";
@@ -86,7 +88,7 @@ export function mentionTarget(value: unknown, allowProfile = true): MentionTarge
         !profile.provider ||
         profile.provider === "workspace" ||
         typeof profile.text !== "string" ||
-        !profile.text.trim() ||
+        !trimUnicodeSpace(profile.text) ||
         [...profile.text].length > 512 ||
         (profile.authority !== undefined && typeof profile.authority !== "string")
       )
@@ -94,7 +96,7 @@ export function mentionTarget(value: unknown, allowProfile = true): MentionTarge
       const target = profile.target === undefined ? undefined : nativeMentionTarget(profile.target);
       if (profile.target !== undefined && (!target || target.provider !== profile.provider))
         return null;
-      const key = `${profile.provider}\u0000${profile.authority ?? ""}`;
+      const key = `${profile.provider}\u0000${instanceOrigin(profile.authority)}`;
       if (seen.has(key)) return null;
       seen.add(key);
       parsed.push({
@@ -124,6 +126,11 @@ export function mentionTarget(value: unknown, allowProfile = true): MentionTarge
   };
 }
 
+/** One spelling per instance: the server ignores letter case and a trailing slash. */
+function instanceOrigin(authority = ""): string {
+  return authority.replace(/\/$/, "").toLowerCase();
+}
+
 function discordSnowflake(value: string): boolean {
   return value.length > 0 && value.length <= 20 && !/[^0-9]/.test(value);
 }
@@ -146,6 +153,21 @@ export function nativeMentionTarget(value: unknown): NativeMentionTarget | null 
   };
 }
 
+/** The profile saved for this exact instance, or else the network-wide one, in any saved order. */
+function destinationProfile(
+  profiles: readonly MentionProfile[],
+  provider: string,
+  authority: string,
+): MentionProfile | undefined {
+  const matching = profiles.filter((profile) => profile.provider === provider);
+  return (
+    matching.find(
+      (profile) =>
+        profile.authority && instanceOrigin(profile.authority) === instanceOrigin(authority),
+    ) ?? matching.find((profile) => !profile.authority)
+  );
+}
+
 /** Project only explicitly selected reusable mentions, leaving authored text intact. */
 export function postTextForDestination(
   value: PostTextValue,
@@ -159,16 +181,11 @@ export function postTextForDestination(
   let position = 0;
   let outputBytes = 0;
   const mentions: TextMention[] = [];
-  const origin = (text = "") => text.replace(/\/$/, "").toLowerCase();
   for (const span of input) {
     body += decoder.decode(bytes.subarray(position, span.start));
     const mapping =
       span.target.provider === "workspace"
-        ? span.target.profiles?.find(
-            (profile) =>
-              profile.provider === provider &&
-              (!profile.authority || origin(profile.authority) === origin(authority)),
-          )
+        ? destinationProfile(span.target.profiles ?? [], provider, authority)
         : undefined;
     const text = mapping?.text ?? span.text;
     const target = span.target.provider === "workspace" ? mapping?.target : span.target;
@@ -261,7 +278,7 @@ export function joinPostText(values: readonly PostTextValue[]): PostTextValue {
   let offset = 0;
   for (const value of values) {
     annotated ||= value.mentions !== undefined;
-    const text = value.body.trim();
+    const text = trimUnicodeSpace(value.body);
     if (!text) continue;
     const prefix = encoder.encode(value.body.slice(0, value.body.indexOf(text))).length;
     if (body) {

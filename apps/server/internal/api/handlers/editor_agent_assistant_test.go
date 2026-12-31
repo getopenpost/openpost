@@ -475,7 +475,7 @@ func TestEditorAssistantGeneratesOnlyWithAKeyAndThePersonsYes(t *testing.T) {
 	require.NotContains(t, chat.seen[0].System, "generation key", "an instance without the feature says nothing about it")
 
 	provider := &generationProvider{}
-	service := mediageneration.New(f.db, provider, crypto.NewTokenEncryptor("test-encryption-key-of-32-bytes!!"), nil, nil)
+	service := mediageneration.New(f.db, []mediageneration.Provider{{MediaProvider: provider, ID: "sample"}}, crypto.NewTokenEncryptor("test-encryption-key-of-32-bytes!!"), nil, nil)
 	f.handler.SetMediaGeneration(service)
 	forBrowser, answered := ask()
 	require.NotContains(t, offered(chat.seen[1]), "generate_media")
@@ -485,7 +485,7 @@ func TestEditorAssistantGeneratesOnlyWithAKeyAndThePersonsYes(t *testing.T) {
 		require.True(t, answered[call.ID].Failed, call.ID)
 	}
 
-	_, err := f.db.NewRaw("INSERT INTO media_generation_connections (workspace_id, provider, credential_encrypted, updated_at) VALUES ('ws', ?, ?, now())", mediageneration.ProviderStudioRouter, []byte("sealed")).Exec(t.Context())
+	_, err := f.db.NewRaw("INSERT INTO media_generation_connections (workspace_id, provider, credential_encrypted, updated_at) VALUES ('ws', ?, ?, now())", "sample", []byte("sealed")).Exec(t.Context())
 	require.NoError(t, err)
 	forBrowser, answered = ask()
 	require.Subset(t, offered(chat.seen[2]), []string{"list_generation_models", "estimate_generation", "generate_media"})

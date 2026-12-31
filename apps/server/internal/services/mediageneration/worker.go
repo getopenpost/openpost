@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -25,8 +26,8 @@ const (
 )
 
 const (
-	messageKey         = "Studio Router does not accept this API key. Replace it in Settings."
-	messageNoAnswer    = "Studio Router did not answer. Try again later."
+	messageKey         = "The provider does not accept the saved API key. An admin can change it in Settings."
+	messageNoAnswer    = "The provider did not answer. Try again later."
 	messageNotFinished = "The generation did not finish."
 	messageNoFile      = "The generation finished without a file OpenPost can save."
 	messageAccess      = "Workspace access changed before the generation could start."
@@ -46,7 +47,7 @@ func (s *Service) HandleJob(ctx context.Context, payload string) error {
 	if json.Unmarshal([]byte(stored.RequestJSON), &request) != nil || json.Unmarshal([]byte(stored.AuthorityJSON), &authority) != nil {
 		return s.fail(ctx, stored, messageNotFinished)
 	}
-	key, err := s.key(ctx, stored.WorkspaceID)
+	at, err := s.accountAccess(ctx, stored.WorkspaceID, stored.account())
 	if errors.Is(err, ErrNotConnected) {
 		return s.fail(ctx, stored, messageKey)
 	}
@@ -55,9 +56,9 @@ func (s *Service) HandleJob(ctx context.Context, payload string) error {
 	}
 	var job ai.MediaJob
 	if stored.ProviderJobID == "" {
-		job, err = s.submit(ctx, stored, request, authority, key)
+		job, err = s.submit(ctx, stored, request, authority, at)
 	} else {
-		job, err = s.provider.MediaJob(ctx, key, stored.ProviderJobID)
+		job, err = at.MediaJob(ctx, at.key, stored.ProviderJobID)
 	}
 	if err != nil {
 		return s.settleError(ctx, stored, err)
@@ -65,9 +66,9 @@ func (s *Service) HandleJob(ctx context.Context, payload string) error {
 	switch job.State {
 	case ai.MediaJobSucceeded:
 		stored.CostMicrousd = job.CostMicrousd
-		return s.saveResults(ctx, stored, request, job)
+		return s.saveResults(ctx, stored, request, job, at)
 	case ai.MediaJobFailed:
-		stored.CostMicrousd = job.CostMicrousd
+		stored.CostMicrousd, stored.uncharged = job.CostMicrousd, job.CostMicrousd == nil
 		if job.Message == "" {
 			job.Message = messageNotFinished
 		}
@@ -83,7 +84,7 @@ func (s *Service) HandleJob(ctx context.Context, payload string) error {
 	}
 }
 
-func (s *Service) submit(ctx context.Context, stored *record, request MediaGenerationRequest, authority workspaceaccess.StoredAuthority, key string) (ai.MediaJob, error) {
+func (s *Service) submit(ctx context.Context, stored *record, request MediaGenerationRequest, authority workspaceaccess.StoredAuthority, at access) (ai.MediaJob, error) {
 	decision, err := workspaceaccess.NewAuthorizer(s.db).AuthorizeStored(ctx, authority, workspaceaccess.LevelEdit)
 	if err != nil {
 		return ai.MediaJob{}, err
@@ -91,11 +92,18 @@ func (s *Service) submit(ctx context.Context, stored *record, request MediaGener
 	if !decision.Allowed {
 		return ai.MediaJob{}, &ai.MediaRefused{Message: messageAccess}
 	}
-	prepared, err := s.providerRequest(ctx, key, request)
+	prepared, err := s.providerRequest(ctx, at, request)
 	if err != nil {
 		return ai.MediaJob{}, err
 	}
-	job, err := s.provider.SubmitMedia(ctx, key, stored.ID, prepared)
+	// The ledger holds what the instance pays. A Workspace key pays for itself.
+	if stored.ServerKey {
+		identity := aiusage.EditorIdentity{WorkspaceID: stored.WorkspaceID, UserID: stored.UserID, RunID: ledgerID(stored)}
+		if err := aiusage.RecordGenerationDispatch(ctx, s.db, identity, authority.OrganizationID, stored.Provider, request.Model, "media_generation"); err != nil {
+			return ai.MediaJob{}, err
+		}
+	}
+	job, err := at.SubmitMedia(ctx, at.key, stored.ID, prepared)
 	if err != nil {
 		return ai.MediaJob{}, err
 	}
@@ -105,6 +113,8 @@ func (s *Service) submit(ctx context.Context, stored *record, request MediaGener
 	defer cancel()
 	return job, save(writeCtx, s.db, stored)
 }
+
+func ledgerID(stored *record) string { return "media:" + stored.ID }
 
 // outlive allows a last write after the job was stopped or ran out of time.
 func outlive(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -117,6 +127,7 @@ func (s *Service) settleError(ctx context.Context, stored *record, err error) er
 	var input *InputError
 	switch {
 	case errors.As(err, &refused):
+		stored.uncharged = stored.ProviderJobID == ""
 		return s.fail(ctx, stored, refused.Message)
 	case errors.As(err, &input):
 		return s.fail(ctx, stored, input.Message)
@@ -147,7 +158,7 @@ func (s *Service) wait(stored *record) error {
 	}
 }
 
-func (s *Service) saveResults(ctx context.Context, stored *record, request MediaGenerationRequest, job ai.MediaJob) error {
+func (s *Service) saveResults(ctx context.Context, stored *record, request MediaGenerationRequest, job ai.MediaJob, at access) error {
 	stored.State = StateSaving
 	if err := save(ctx, s.db, stored); err != nil {
 		return err
@@ -158,7 +169,7 @@ func (s *Service) saveResults(ctx context.Context, stored *record, request Media
 		if kind != "video" && kind != "image" && kind != "audio" {
 			continue
 		}
-		mediaID, err := s.importOutput(ctx, stored, request, position, output)
+		mediaID, err := s.importOutput(ctx, stored, request, position, output, at)
 		if err != nil {
 			// A transfer that took too long is a wait like any other, not a failed attempt.
 			writeCtx, cancel := outlive(ctx)
@@ -183,7 +194,7 @@ func (s *Service) saveResults(ctx context.Context, stored *record, request Media
 	return s.end(ctx, stored, results)
 }
 
-func (s *Service) importOutput(ctx context.Context, stored *record, request MediaGenerationRequest, position int, output ai.MediaOutput) (string, error) {
+func (s *Service) importOutput(ctx context.Context, stored *record, request MediaGenerationRequest, position int, output ai.MediaOutput, at access) (string, error) {
 	recipe, err := json.Marshal(struct {
 		Request   MediaGenerationRequest `json:"request"`
 		ModelName string                 `json:"model_name"`
@@ -196,13 +207,13 @@ func (s *Service) importOutput(ctx context.Context, stored *record, request Medi
 		WorkspaceID: stored.WorkspaceID, UserID: stored.UserID, RunID: stored.ID, Position: position, Provider: stored.Provider,
 		Filename: filename(request.Prompt, stored.ModelName, position, output.ContentType), Recipe: string(recipe),
 		ContentType: output.ContentType, SourceMediaID: onlyInput(request),
-		Open: func(ctx context.Context) (io.ReadCloser, int64, error) { return s.download(ctx, output) },
+		Open: func(ctx context.Context) (io.ReadCloser, int64, error) { return download(ctx, at, output) },
 	})
 }
 
 // download keeps the file on disk, because Media needs the size before it stores one.
-func (s *Service) download(ctx context.Context, output ai.MediaOutput) (io.ReadCloser, int64, error) {
-	body, err := s.provider.DownloadMedia(ctx, output, maxResultBytes)
+func download(ctx context.Context, provider ai.MediaProvider, output ai.MediaOutput) (io.ReadCloser, int64, error) {
+	body, err := provider.DownloadMedia(ctx, output, maxResultBytes)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -285,12 +296,25 @@ func (s *Service) end(ctx context.Context, stored *record, results []result) err
 				return err
 			}
 		}
-		if err := save(ctx, tx, stored); err != nil {
+		return s.settle(ctx, tx, stored)
+	})
+}
+
+func (s *Service) settle(ctx context.Context, tx bun.IDB, stored *record) error {
+	if err := save(ctx, tx, stored); err != nil {
+		return err
+	}
+	if stored.ServerKey {
+		cost := stored.CostMicrousd
+		if cost == nil && stored.uncharged {
+			cost = new(int64)
+		}
+		if err := aiusage.SetGenerationOutcome(ctx, tx, ledgerID(stored), stored.ProviderJobID, stored.State, cost); err != nil {
 			return err
 		}
-		s.notifyEnded(ctx, tx, stored)
-		return nil
-	})
+	}
+	s.notifyEnded(ctx, tx, stored)
+	return nil
 }
 
 func (s *Service) notifyEnded(ctx context.Context, tx bun.IDB, stored *record) {
@@ -344,9 +368,5 @@ func (s *Service) MarkTerminalJobFailure(ctx context.Context, db bun.IDB, payloa
 		return err
 	}
 	stored.State, stored.ErrorMessage = StateFailed, messageNotFinished
-	if err := save(ctx, db, stored); err != nil {
-		return err
-	}
-	s.notifyEnded(ctx, db, stored)
-	return nil
+	return s.settle(ctx, db, stored)
 }

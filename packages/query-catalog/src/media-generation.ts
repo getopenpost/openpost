@@ -4,6 +4,7 @@ import { openPostWorkspaceKey } from "./keys";
 import { openPostQueryPolicy, queryStaleTime, stableQueryStaleTime } from "./policies";
 
 export type MediaGenerationConnection = components["schemas"]["GenerationConnection"];
+export type MediaGenerationProvider = components["schemas"]["GenerationProvider"];
 export type MediaGenerationModel = components["schemas"]["GenerationModel"];
 export type MediaGenerationMode = components["schemas"]["GenerationMode"];
 export type MediaGenerationInput = components["schemas"]["GenerationInput"];
@@ -16,6 +17,16 @@ export const mediaGenerationKeys = {
   runs: (workspaceId: string, actorId: string) =>
     openPostWorkspaceKey(workspaceId, "media-generations", actorId),
 };
+
+/** The provider in use, or the one offered first while there is no key. */
+export function mediaGenerationProvider(
+  connection: MediaGenerationConnection | undefined,
+): MediaGenerationProvider | undefined {
+  return (
+    connection?.providers.find((item) => item.id === connection.provider) ??
+    connection?.providers[0]
+  );
+}
 
 export function mediaGenerationConnectionOptions(
   read: (signal: AbortSignal) => Promise<MediaGenerationConnection>,

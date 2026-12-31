@@ -51,7 +51,7 @@ func validateRequestContext(r ImageGenerationRequest) error {
 
 func validateImageOptions(r ImageGenerationRequest) error {
 	if r.Provider != "" {
-		return validateWorkspaceModel(r)
+		return validateAccountModel(r)
 	}
 	if r.Mode != "" || len(r.Options) > 0 {
 		return ErrInvalid

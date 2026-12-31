@@ -3,7 +3,11 @@
 	import { toUserMessage } from '#lib/errors.ts';
 	import { Dialog as DialogPrimitive } from 'bits-ui';
 	import { createQuery, type CreateQueryResult } from '@tanstack/svelte-query';
-	import { OpenPostQueryError, type ImageGenerationConfig } from '@openpost/query-catalog';
+	import {
+		mediaGenerationProvider,
+		OpenPostQueryError,
+		type ImageGenerationConfig
+	} from '@openpost/query-catalog';
 	import * as Sheet from '@openpost/ui/components/sheet';
 	import { Button } from '@openpost/ui/components/button';
 	import { Textarea } from '@openpost/ui/components/textarea';
@@ -93,6 +97,7 @@
 		enabled: open && !guestMode && Boolean(editor.workspaceID)
 	}));
 	const connected = $derived(connection.data?.configured ?? false);
+	const provider = $derived(mediaGenerationProvider(connection.data));
 	const catalog = createQuery(() => ({
 		...mediaGenerationModelsQuery(editor.workspaceID),
 		enabled: open && connected
@@ -122,7 +127,7 @@
 		...workspaceModels.map((item) => ({
 			value: item.id,
 			label: item.model.name,
-			group: 'Studio Router'
+			group: provider?.name
 		}))
 	]);
 	const available = $derived(builtIn.length > 0 || connected);
@@ -205,7 +210,7 @@
 			options
 		);
 		return {
-			provider: 'studiorouter' as const,
+			provider: provider?.id,
 			model: request.model,
 			mode: request.mode,
 			options: request.options
@@ -346,7 +351,7 @@
 									<EmptyState
 										themeIconRole="sparkles"
 										title={m.generation_connect_title()}
-										description={m.generation_connect_body()}
+										description={m.generation_connect_body({ provider: provider?.name ?? '' })}
 										actionLabel={m.generation_key_add()}
 										onAction={() => (connecting = true)}
 										size="sm"
@@ -604,4 +609,10 @@
 	{/if}
 </Sheet.Root>
 
-<ConnectDialog bind:open={connecting} workspaceId={editor.workspaceID} />
+{#if connection.data}
+	<ConnectDialog
+		bind:open={connecting}
+		workspaceId={editor.workspaceID}
+		connection={connection.data}
+	/>
+{/if}

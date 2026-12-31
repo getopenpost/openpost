@@ -76,7 +76,7 @@ func newGenerationTestServer(t *testing.T) (*mcpTestServer, *generationProvider,
 	t.Helper()
 	srv := newMCPTestServer(t)
 	provider := &generationProvider{files: map[string][]byte{}}
-	service := mediageneration.New(srv.db, provider, crypto.NewTokenEncryptor("test-encryption-key-of-32-bytes!!"), srv.handler.mediaStorage, srv.handler.mediaHandler)
+	service := mediageneration.New(srv.db, []mediageneration.Provider{{MediaProvider: provider, ID: "sample", Name: "Sample", KeysURL: "https://sample.test/keys"}}, crypto.NewTokenEncryptor("test-encryption-key-of-32-bytes!!"), srv.handler.mediaStorage, srv.handler.mediaHandler)
 	srv.handler.SetMediaGeneration(service)
 	api := humaecho.NewV4WithGroup(srv.echo, srv.echo.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	NewMediaGenerationHandler(service, generationAuthenticator{}).RegisterRoutes(api)
@@ -130,7 +130,7 @@ func TestGeneratedFilesLandInMediaOnce(t *testing.T) {
 	t.Parallel()
 	srv, provider, service := newGenerationTestServer(t)
 	actor := workspaceaccess.ActorFacts{UserID: "user-1", SessionID: "session-1"}
-	require.NoError(t, service.Connect(t.Context(), actor, "ws-1", generationKey))
+	require.NoError(t, service.Connect(t.Context(), actor, "ws-1", "", generationKey))
 	var picture bytes.Buffer
 	require.NoError(t, png.Encode(&picture, image.NewNRGBA(image.Rect(0, 0, 40, 20))))
 	video := append([]byte("\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"), bytes.Repeat([]byte{1}, 2048)...)
@@ -192,7 +192,7 @@ func TestMCPGeneratesMedia(t *testing.T) {
 	failed, ok := call(mcpToolGenerationModels, map[string]any{"workspace_id": "ws-1"})
 	require.False(t, ok)
 	require.Contains(t, failed["message"], "workspace settings")
-	require.NoError(t, service.Connect(t.Context(), workspaceaccess.ActorFacts{UserID: "user-1", SessionID: "session-1"}, "ws-1", generationKey))
+	require.NoError(t, service.Connect(t.Context(), workspaceaccess.ActorFacts{UserID: "user-1", SessionID: "session-1"}, "ws-1", "", generationKey))
 
 	list, ok := call(mcpToolGenerationModels, map[string]any{"workspace_id": "ws-1"})
 	require.True(t, ok)

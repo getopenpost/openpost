@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
+	import { mediaGenerationProvider } from '@openpost/query-catalog';
 	import { Button } from '@openpost/ui/components/button';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -16,6 +17,8 @@
 
 	let { workspaceId }: { workspaceId: string } = $props();
 	const connection = createQuery(() => mediaGenerationConnectionQuery(workspaceId));
+	const provider = $derived(mediaGenerationProvider(connection.data)?.name ?? '');
+	const ownKey = $derived(connection.data?.workspace_key ?? false);
 	let connecting = $state(false);
 	let removing = $state(false);
 
@@ -32,10 +35,12 @@
 <SettingGroup id="media-generation" title={m.generation_settings_title()}>
 	{#if connection.data}
 		<SettingRow
-			label={m.generation_key_label()}
-			description={connection.data.configured
+			label={m.generation_key_label({ provider })}
+			description={ownKey
 				? m.generation_key_saved()
-				: m.generation_connect_body()}
+				: connection.data.server_key
+					? m.generation_key_server()
+					: m.generation_connect_body({ provider })}
 		>
 			<div class="flex flex-wrap gap-2 @lg:justify-end">
 				<Button
@@ -44,9 +49,9 @@
 					disabled={!connection.data.can_manage}
 					onclick={() => (connecting = true)}
 				>
-					{connection.data.configured ? m.accounts_zernio_replace() : m.generation_key_add()}
+					{ownKey ? m.accounts_zernio_replace() : m.generation_key_add()}
 				</Button>
-				{#if connection.data.configured}
+				{#if ownKey}
 					<Button
 						variant="ghost"
 						size="sm"
@@ -70,11 +75,15 @@
 	{/if}
 </SettingGroup>
 
-<ConnectDialog bind:open={connecting} {workspaceId} />
+{#if connection.data}
+	<ConnectDialog bind:open={connecting} {workspaceId} connection={connection.data} />
+{/if}
 <DestructiveConfirmDialog
 	bind:open={removing}
-	title={m.generation_key_remove_title()}
-	description={m.generation_key_remove_body()}
+	title={m.generation_key_remove_title({ provider })}
+	description={connection.data?.server_key
+		? m.generation_key_remove_server()
+		: m.generation_key_remove_body()}
 	confirmLabel={m.accounts_zernio_remove()}
 	mark="stop"
 	onConfirm={remove}

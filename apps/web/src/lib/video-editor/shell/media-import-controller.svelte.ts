@@ -290,18 +290,20 @@ export class MediaImportController {
 	 */
 	async importWorkspaceMedia(
 		workspaceMediaId: string,
-		options: { workspaceId?: string; isCurrent?: () => boolean } = {}
+		options: { workspaceId?: string; isCurrent?: () => boolean; signal?: AbortSignal } = {}
 	): Promise<MediaMetadata | null> {
 		const targetId = this.env.projectId;
 		const workspaceId = options.workspaceId ?? this.env.workspaceId;
 		if (!workspaceId) throw new UserFacingError(m.video_editor_source_import_failed());
-		const isCurrent =
+		const { signal } = options;
+		const projectIsOpen =
 			options.isCurrent ??
 			(() => this.env.projectId === targetId && editorSession.project?.id === targetId);
+		const isCurrent = () => !signal?.aborted && projectIsOpen();
 		const sourceTag = `workspace-media:${workspaceMediaId}`;
 		const existing = mediaPool.mediaList.find((candidate) => candidate.tags?.includes(sourceTag));
 		if (existing) return existing;
-		const file = await loadWorkspaceMediaFile(workspaceId, workspaceMediaId);
+		const file = await loadWorkspaceMediaFile(workspaceId, workspaceMediaId, signal);
 		if (!isCurrent()) return null;
 		if (this.env.cloudStorage) {
 			return importCloudProjectAssetFile({
@@ -316,6 +318,7 @@ export class MediaImportController {
 		const mediaId = await importCopiedFile(file, {
 			projectId: targetId,
 			tags: [sourceTag],
+			signal,
 			onUnsupportedAudio: this.dialogs.requestUnsupportedAudioDecision
 		});
 		return mediaPool.get(mediaId) ?? null;

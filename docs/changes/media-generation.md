@@ -4,3 +4,4 @@
 - The Image Editor's **AI images** panel offers the same key's image models for generating and editing pictures.
 - The built-in Assistant makes clips, pictures and sound in the Video Editor, and pictures in the Image Editor. It can start from the current frame, a clip, a page or a picture. You see the price and choose **Generate**, keep editing while it works, and the result adds itself as a step you can undo.
 - Connected agents can list models, estimate a price, generate media and use the result in a post or an open video project.
+- Self-hosted operators can set one Studio Router key for every workspace with `OPENPOST_STUDIOROUTER_API_KEY` or in **Settings → Instance → Configuration → Features**. It is off by default, a workspace's own key is used first, and **AI spend** shows what the server's key cost.

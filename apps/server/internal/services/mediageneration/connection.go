@@ -2,7 +2,6 @@ package mediageneration
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"strings"
 	"time"
@@ -13,48 +12,70 @@ import (
 	"github.com/uptrace/bun"
 )
 
-// ProviderStudioRouter is the provider behind every Workspace key today.
-const ProviderStudioRouter = "studiorouter"
+// GenerationProvider is a service a Workspace can add a key for.
+type GenerationProvider struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	KeysURL string `json:"keys_url" doc:"Where to create a key"`
+}
 
 // GenerationConnection says whether a Workspace can generate, never with which key.
 type GenerationConnection struct {
-	Configured bool `json:"configured"`
-	CanManage  bool `json:"can_manage" doc:"The signed-in person may add, replace or remove the key"`
+	Configured   bool                 `json:"configured"`
+	WorkspaceKey bool                 `json:"workspace_key" doc:"The workspace added its own key, which is used before the server's"`
+	ServerKey    bool                 `json:"server_key" doc:"The server has a key for workspaces without one"`
+	Provider     string               `json:"provider" doc:"ID of the provider in use. Empty until there is a key"`
+	Providers    []GenerationProvider `json:"providers" nullable:"false" doc:"The providers a key can be added for"`
+	CanManage    bool                 `json:"can_manage" doc:"The signed-in person may add, replace or remove the workspace key"`
 }
 
 func (s *Service) Connection(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID string) (GenerationConnection, error) {
 	if _, err := authorize(ctx, s.db, actor, workspaceID, workspaceaccess.LevelRead); err != nil {
 		return GenerationConnection{}, err
 	}
-	configured, err := s.Connected(ctx, workspaceID)
-	if err != nil {
+	state := GenerationConnection{ServerKey: s.serverSource() != nil, Providers: make([]GenerationProvider, 0, len(s.sources))}
+	for _, item := range s.sources {
+		state.Providers = append(state.Providers, GenerationProvider{ID: item.ID, Name: item.Name, KeysURL: item.KeysURL})
+	}
+	chosen, err := s.choose(ctx, s.db, workspaceID)
+	if err != nil && !errors.Is(err, ErrNotConnected) {
 		return GenerationConnection{}, err
+	}
+	if err == nil {
+		state.Configured, state.WorkspaceKey, state.Provider = true, chosen.own != nil, chosen.ID
 	}
 	err = authorizeKey(ctx, s.db, actor, workspaceID)
 	if err != nil && !errors.Is(err, ErrForbidden) {
 		return GenerationConnection{}, err
 	}
-	return GenerationConnection{Configured: configured, CanManage: err == nil}, nil
+	state.CanManage = err == nil
+	return state, nil
 }
 
+// Connected reports whether a Workspace can generate, with its own key or the server's.
 func (s *Service) Connected(ctx context.Context, workspaceID string) (bool, error) {
-	return connected(ctx, s.db, workspaceID)
+	_, err := s.choose(ctx, s.db, workspaceID)
+	if errors.Is(err, ErrNotConnected) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
-func connected(ctx context.Context, db bun.IDB, workspaceID string) (bool, error) {
-	return db.NewSelect().Model((*connection)(nil)).Where("workspace_id = ? AND provider = ?", workspaceID, ProviderStudioRouter).Exists(ctx)
-}
-
-// Connect saves a key the provider accepts.
-func (s *Service) Connect(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, key string) error {
+// Connect saves a key the provider accepts. Without a provider ID it is for
+// the first one.
+func (s *Service) Connect(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, providerID, key string) error {
 	if err := authorizeKey(ctx, s.db, actor, workspaceID); err != nil {
 		return err
 	}
+	if providerID == "" && len(s.sources) > 0 {
+		providerID = s.sources[0].ID
+	}
+	provider := s.source(providerID)
 	key = strings.TrimSpace(key)
-	if key == "" || s.encryptor == nil {
+	if key == "" || provider == nil || s.encryptor == nil {
 		return ErrInvalid
 	}
-	if err := s.provider.CheckMediaKey(ctx, key); err != nil {
+	if err := provider.CheckMediaKey(ctx, key); err != nil {
 		return err
 	}
 	encrypted, err := s.encryptor.Encrypt(key)
@@ -62,7 +83,7 @@ func (s *Service) Connect(ctx context.Context, actor workspaceaccess.ActorFacts,
 		return err
 	}
 	return s.changeKey(ctx, actor, workspaceID, func(ctx context.Context, tx bun.IDB) error {
-		row := connection{WorkspaceID: workspaceID, Provider: ProviderStudioRouter, CredentialEncrypted: encrypted, UpdatedAt: time.Now().UTC()}
+		row := connection{WorkspaceID: workspaceID, Provider: provider.ID, CredentialEncrypted: encrypted, UpdatedAt: time.Now().UTC()}
 		_, err := tx.NewInsert().Model(&row).On("CONFLICT (workspace_id) DO UPDATE").
 			Set("provider = EXCLUDED.provider").Set("credential_encrypted = EXCLUDED.credential_encrypted").Set("updated_at = EXCLUDED.updated_at").Exec(ctx)
 		return err
@@ -87,22 +108,6 @@ func (s *Service) changeKey(ctx context.Context, actor workspaceaccess.ActorFact
 		}
 		return change(ctx, tx)
 	})
-}
-
-func (s *Service) key(ctx context.Context, workspaceID string) (string, error) {
-	var row connection
-	err := s.db.NewSelect().Model(&row).Column("credential_encrypted").Where("workspace_id = ? AND provider = ?", workspaceID, ProviderStudioRouter).Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && s.encryptor == nil) {
-		return "", ErrNotConnected
-	}
-	if err != nil {
-		return "", err
-	}
-	key, err := s.encryptor.Decrypt(row.CredentialEncrypted)
-	if err != nil || key == "" {
-		return "", ErrNotConnected
-	}
-	return key, nil
 }
 
 func authorizeKey(ctx context.Context, db bun.IDB, actor workspaceaccess.ActorFacts, workspaceID string) error {

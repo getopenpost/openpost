@@ -1,4 +1,4 @@
--- Video, image and audio generation with a key each Workspace brings.
+-- Video, image and audio generation. A Workspace can bring its own key.
 CREATE TABLE media_generation_connections (
     workspace_id text PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
     provider text NOT NULL,
@@ -12,6 +12,7 @@ CREATE TABLE media_generation_runs (
     workspace_id text NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     provider text NOT NULL,
+    server_key boolean NOT NULL DEFAULT false,
     idempotency_key text NOT NULL,
     fingerprint text NOT NULL,
     request_json jsonb NOT NULL,
@@ -44,9 +45,10 @@ CREATE INDEX media_generation_results_media_idx ON media_generation_results (med
 CREATE TABLE media_generation_uploads (
     workspace_id text NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     media_id text NOT NULL REFERENCES media_attachments(id) ON DELETE CASCADE,
+    provider text NOT NULL,
     url text NOT NULL,
     expires_at timestamptz NOT NULL,
-    PRIMARY KEY (workspace_id, media_id)
+    PRIMARY KEY (workspace_id, media_id, provider)
 );
 
 CREATE INDEX media_generation_uploads_media_idx ON media_generation_uploads (media_id);

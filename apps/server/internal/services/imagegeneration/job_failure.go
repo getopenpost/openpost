@@ -51,7 +51,7 @@ func (s *Service) MarkTerminalJobFailure(ctx context.Context, db bun.IDB, payloa
 	if interrupted {
 		s.notifyEnded(ctx, db, &stored)
 	}
-	return aiusage.SetImageOutcome(ctx, db, "image:"+stored.ID, stored.ProviderRequestID, stored.State, stored.CostMicrousd)
+	return aiusage.SetGenerationOutcome(ctx, db, "image:"+stored.ID, stored.ProviderRequestID, stored.State, stored.CostMicrousd)
 }
 
 func (stored *record) markInterrupted() {

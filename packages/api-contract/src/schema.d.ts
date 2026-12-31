@@ -10557,6 +10557,8 @@ export interface components {
              */
             readonly $schema?: string;
             api_key: string;
+            /** @description Provider the key is for. Defaults to the first one. */
+            provider?: string;
             workspace_id: string;
         };
         ConnectionLinkLaunchBody: {
@@ -13199,9 +13201,17 @@ export interface components {
              * @example https://example.com/api/v1/schemas/GenerationConnection.json
              */
             readonly $schema?: string;
-            /** @description The signed-in person may add, replace or remove the key */
+            /** @description The signed-in person may add, replace or remove the workspace key */
             can_manage: boolean;
             configured: boolean;
+            /** @description ID of the provider in use. Empty until there is a key */
+            provider: string;
+            /** @description The providers a key can be added for */
+            providers: components["schemas"]["GenerationProvider"][];
+            /** @description The server has a key for workspaces without one */
+            server_key: boolean;
+            /** @description The workspace added its own key, which is used before the server's */
+            workspace_key: boolean;
         };
         GenerationInput: {
             description?: string;
@@ -13250,6 +13260,12 @@ export interface components {
             type: string;
             /** @description The accepted values, when the option is a choice */
             values?: unknown[] | null;
+        };
+        GenerationProvider: {
+            id: string;
+            /** @description Where to create a key */
+            keys_url: string;
+            name: string;
         };
         "Get-running-versionResponse": {
             /**
@@ -14074,23 +14090,20 @@ export interface components {
             background: "auto" | "opaque" | "transparent";
             /** @description Base64 PNG; transparent pixels are selected. Fill only. */
             mask_png?: string;
-            /** @description Mode of a workspace model */
+            /** @description Mode of a provider's model */
             mode?: string;
             model: string;
             /** @enum {string} */
             operation: "generate" | "edit" | "fill";
-            /** @description Options of a workspace model. Quality, size and background do not apply to it. */
+            /** @description Options of a provider's model. Quality, size and background do not apply to it. */
             options?: {
                 [key: string]: unknown;
             };
             page_id: string;
             project_id: string;
             prompt: string;
-            /**
-             * @description Use a model of the workspace key instead of a built-in one
-             * @enum {string}
-             */
-            provider?: "studiorouter";
+            /** @description Use a model of this generation provider instead of a built-in one */
+            provider?: string;
             /** @enum {string} */
             quality: "low" | "medium" | "high" | "xhigh" | "max" | "auto";
             /** @enum {string} */

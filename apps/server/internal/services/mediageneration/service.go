@@ -36,16 +36,16 @@ type AIWorkNotifier interface {
 
 type Service struct {
 	db        *bun.DB
-	provider  ai.MediaProvider
-	catalog   *catalog
+	sources   []*source
 	encryptor *crypto.TokenEncryptor
 	storage   mediastore.BlobStorage
 	importer  MediaImporter
 	notifier  AIWorkNotifier
 }
 
-func New(db *bun.DB, provider ai.MediaProvider, encryptor *crypto.TokenEncryptor, storage mediastore.BlobStorage, importer MediaImporter) *Service {
-	return &Service{db: db, provider: provider, catalog: &catalog{provider: provider}, encryptor: encryptor, storage: storage, importer: importer}
+// New lists the providers in order of preference: the first is offered first.
+func New(db *bun.DB, providers []Provider, encryptor *crypto.TokenEncryptor, storage mediastore.BlobStorage, importer MediaImporter) *Service {
+	return &Service{db: db, sources: newSources(providers), encryptor: encryptor, storage: storage, importer: importer}
 }
 
 func (s *Service) SetNotifier(notifier AIWorkNotifier) { s.notifier = notifier }
@@ -78,15 +78,15 @@ func (s *Service) Estimate(ctx context.Context, actor workspaceaccess.ActorFacts
 	if _, err := authorize(ctx, s.db, actor, request.WorkspaceID, workspaceaccess.LevelEdit); err != nil {
 		return 0, err
 	}
-	key, err := s.key(ctx, request.WorkspaceID)
+	at, err := s.access(ctx, request.WorkspaceID)
 	if err != nil {
 		return 0, err
 	}
-	prepared, err := s.providerRequest(ctx, key, request)
+	prepared, err := s.providerRequest(ctx, at, request)
 	if err != nil {
 		return 0, err
 	}
-	return s.provider.EstimateMedia(ctx, key, prepared)
+	return at.EstimateMedia(ctx, at.key, prepared)
 }
 
 // Create stores a request and its job. Repeating the same key returns the run
@@ -101,8 +101,7 @@ func (s *Service) Create(ctx context.Context, actor workspaceaccess.ActorFacts, 
 	}
 	hash := sha256.Sum256(encoded)
 	fingerprint := hex.EncodeToString(hash[:])
-	// The name and type only label the run, so an unreadable list stops nothing.
-	model, _ := s.model(ctx, request.Model)
+	model := s.label(ctx, request)
 	var stored record
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		authority, err := authorize(ctx, tx, actor, request.WorkspaceID, workspaceaccess.LevelEdit)
@@ -123,7 +122,8 @@ func (s *Service) Create(ctx context.Context, actor workspaceaccess.ActorFacts, 
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		if err = admit(ctx, tx, request); err != nil {
+		chosen, err := s.admit(ctx, tx, request)
+		if err != nil {
 			return err
 		}
 		proof, err := json.Marshal(authority)
@@ -132,7 +132,7 @@ func (s *Service) Create(ctx context.Context, actor workspaceaccess.ActorFacts, 
 		}
 		now := time.Now().UTC()
 		stored = record{
-			ID: uuid.NewString(), WorkspaceID: request.WorkspaceID, UserID: actor.UserID, Provider: ProviderStudioRouter,
+			ID: uuid.NewString(), WorkspaceID: request.WorkspaceID, UserID: actor.UserID, Provider: chosen.ID, ServerKey: chosen.own == nil,
 			IdempotencyKey: key, Fingerprint: fingerprint, RequestJSON: string(encoded), AuthorityJSON: string(proof),
 			ModelName: model.Name, MediaType: model.Type, State: StateQueued, CreatedAt: now, UpdatedAt: now,
 		}
@@ -153,16 +153,24 @@ func (s *Service) Create(ctx context.Context, actor workspaceaccess.ActorFacts, 
 	return runs[0], nil
 }
 
-// admit refuses a request that could not start.
-func admit(ctx context.Context, tx bun.IDB, request MediaGenerationRequest) error {
-	found, err := connected(ctx, tx, request.WorkspaceID)
+// label finds the model name and type. They only describe the run, so an
+// unreadable list stops nothing.
+func (s *Service) label(ctx context.Context, request MediaGenerationRequest) ai.GenerationModel {
+	chosen, err := s.choose(ctx, s.db, request.WorkspaceID)
 	if err != nil {
-		return err
+		return ai.GenerationModel{}
 	}
-	if !found {
-		return ErrNotConnected
+	model, _ := chosen.catalog.find(ctx, request.Model)
+	return model
+}
+
+// admit refuses a request that could not start.
+func (s *Service) admit(ctx context.Context, tx bun.IDB, request MediaGenerationRequest) (choice, error) {
+	chosen, err := s.choose(ctx, tx, request.WorkspaceID)
+	if err != nil {
+		return choice{}, err
 	}
-	return checkInputs(ctx, tx, request)
+	return chosen, checkInputs(ctx, tx, request)
 }
 
 func (s *Service) Get(ctx context.Context, actor workspaceaccess.ActorFacts, id string) (MediaGenerationRun, error) {

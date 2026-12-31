@@ -128,7 +128,8 @@ Bootstrap and data-plane settings stay deployment-only because OpenPost needs th
 | `OPENPOST_AI_API_KEY` | No | empty | Server-only OpenRouter or custom-gateway key that enables AI post building, meme suggestions, and automatic image alt text. Supports `OPENPOST_AI_API_KEY_FILE`. Takes precedence over the legacy `OPENROUTER_API_KEY` and `OPENROUTER_API_KEY_FILE` fallbacks. |
 | `OPENPOST_AI_BASE_URL` | No | empty | Self-hosted OpenAI-compatible API base URL, such as `https://gateway.example/v1`. Empty uses OpenRouter. Uses `OPENPOST_AI_API_KEY`; omits OpenRouter provider preferences and attribution headers. Configure routing and retention at the gateway. Does not affect fal. |
 | `FAL_KEY` | No | empty | Server-only fal API key for Image Editor generation and edits, including billing events access. Supports `FAL_KEY_FILE`. |
-| `OPENPOST_STUDIOROUTER_BASE_URL` | No | `https://api.studiorouter.com` | Address of the Studio Router API that workspace generation keys use. |
+| `OPENPOST_STUDIOROUTER_API_KEY` | No | empty | Server-only Studio Router key for generating videos, images and audio in workspaces without their own key. Supports `OPENPOST_STUDIOROUTER_API_KEY_FILE`. |
+| `OPENPOST_STUDIOROUTER_BASE_URL` | No | `https://api.studiorouter.com` | Address of the Studio Router API that generation keys use. |
 | `OPENPOST_CONTENT_AI_PROVIDER` | No | image-caption provider | Exact OpenRouter provider slug allowed for post building and AI meme suggestions. Hosted requires `azure/eu` only on the OpenRouter path. |
 | `OPENPOST_CONTENT_AI_REQUIRE_ZDR` | No | image-caption ZDR policy | Require OpenRouter to use zero-data-retention endpoints for post building and AI meme suggestions. Hosted requires `true` only on the OpenRouter path. |
 | `OPENPOST_IMAGE_CAPTION_MODEL` | No | `openai/gpt-6-luna` | AI endpoint model ID used for automatic image alt text. |

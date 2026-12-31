@@ -52,16 +52,9 @@ func (c *catalog) list(ctx context.Context) ([]ai.GenerationModel, error) {
 	return models, nil
 }
 
-// Models returns every model the provider offers.
-func (s *Service) Models(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID string) ([]ai.GenerationModel, error) {
-	if _, err := authorize(ctx, s.db, actor, workspaceID, workspaceaccess.LevelRead); err != nil {
-		return nil, err
-	}
-	return s.catalog.list(ctx)
-}
-
-func (s *Service) model(ctx context.Context, id string) (ai.GenerationModel, error) {
-	models, err := s.catalog.list(ctx)
+// find returns an empty model when the provider has none with this ID.
+func (c *catalog) find(ctx context.Context, id string) (ai.GenerationModel, error) {
+	models, err := c.list(ctx)
 	if err != nil {
 		return ai.GenerationModel{}, err
 	}
@@ -73,8 +66,8 @@ func (s *Service) model(ctx context.Context, id string) (ai.GenerationModel, err
 	return ai.GenerationModel{}, nil
 }
 
-func (s *Service) mode(ctx context.Context, model, mode string) (ai.GenerationMode, error) {
-	found, err := s.model(ctx, model)
+func (c *catalog) mode(ctx context.Context, model, mode string) (ai.GenerationMode, error) {
+	found, err := c.find(ctx, model)
 	if err != nil {
 		return ai.GenerationMode{}, err
 	}
@@ -84,4 +77,16 @@ func (s *Service) mode(ctx context.Context, model, mode string) (ai.GenerationMo
 		}
 	}
 	return ai.GenerationMode{}, nil
+}
+
+// Models returns every model of the provider the Workspace uses.
+func (s *Service) Models(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID string) ([]ai.GenerationModel, error) {
+	if _, err := authorize(ctx, s.db, actor, workspaceID, workspaceaccess.LevelRead); err != nil {
+		return nil, err
+	}
+	chosen, err := s.choose(ctx, s.db, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	return chosen.catalog.list(ctx)
 }

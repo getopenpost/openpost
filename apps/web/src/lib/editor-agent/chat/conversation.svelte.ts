@@ -517,7 +517,7 @@ export class EditorConversation {
 		}
 		this.#adding = true;
 		try {
-			const call = await editor.add(run.result_media_ids, making.destination);
+			const call = await editor.add(run.result_media_ids, making.destination, signal);
 			if (!wanted()) return;
 			await this.#edit(turn, call, signal, () => ({ role: 'tool', content: '' }), step);
 			turn.undone = undefined;

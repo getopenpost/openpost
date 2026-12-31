@@ -23,7 +23,7 @@ var editorAssistantInstructions embed.FS
 var editorAssistantInstructionsVersion = map[string]string{"video": "v2", "image": "v1", "generation": "v1"}
 
 // editorAssistantNoGeneration is all the assistant needs to know while the
-// Workspace has no generation key.
+// Workspace has no generation key and the server has none either.
 const editorAssistantNoGeneration = "New videos, sounds and other AI models need a generation key. A workspace admin adds one in Settings, General, AI generation. Mention it only when the request needs one."
 
 // Without a generation service neither the tools nor the hint is sent.
@@ -35,7 +35,7 @@ const (
 	editorAssistantGenerationOn
 )
 
-// editorAssistantGenerationTools are offered while the Workspace has a key.
+// editorAssistantGenerationTools are offered while there is a generation key.
 var editorAssistantGenerationTools = []string{mcpToolGenerationModels, mcpToolGenerationEstimate, mcpToolGenerationStart}
 
 // editorAssistantParts are the three things the assistant has beyond the MCP

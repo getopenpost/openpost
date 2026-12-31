@@ -845,7 +845,7 @@ Workspace media library, uploads, generated videos, images and audio, image fitt
 
 | Tool                                                | Default   | Access                  | What it does                                                                                                      |
 | --------------------------------------------------- | --------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| [`list_generation_models`](#list_generation_models) | On demand | Read, reaches a network | Find a model that makes videos, images or audio with the workspace's own key.                                     |
+| [`list_generation_models`](#list_generation_models) | On demand | Read, reaches a network | Find a model that makes videos, images or audio with the generation key of the workspace or the server.           |
 | [`estimate_generation`](#estimate_generation)       | On demand | Full, reaches a network | Price a generation before starting it.                                                                            |
 | [`generate_media`](#generate_media)                 | On demand | Full, reaches a network | Make, edit or extend a video, image or audio file.                                                                |
 | [`get_generation`](#get_generation)                 | On demand | Read, reaches a network | Check a generation started with generate_media.                                                                   |
@@ -859,7 +859,7 @@ Workspace media library, uploads, generated videos, images and audio, image fitt
 
 ### list_generation_models
 
-**List generation models.** Find a model that makes videos, images or audio with the workspace's own key. Returns the models and their modes. Pass model to read its inputs and options before generating.
+**List generation models.** Find a model that makes videos, images or audio with the generation key of the workspace or the server. Returns the models and their modes. Pass model to read its inputs and options before generating.
 
 Access: Read, reaches a network.
 
@@ -886,7 +886,7 @@ Access: Full, reaches a network.
 
 ### generate_media
 
-**Generate media.** Make, edit or extend a video, image or audio file. This spends the workspace's credit, so tell the user the estimate first. Returns a generation to follow with get_generation. Finished files are saved in Media.
+**Generate media.** Make, edit or extend a video, image or audio file. This spends the credit of the generation key, so tell the user the estimate first. Returns a generation to follow with get_generation. Finished files are saved in Media.
 
 Access: Full, reaches a network.
 

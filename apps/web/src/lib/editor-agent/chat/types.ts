@@ -128,7 +128,11 @@ export interface ChatEditor {
 	/** Settles where a result will go, while the project still looks as the person described it. */
 	destination: (wanted: ChatDestination) => ChatDestination;
 	/** Brings a finished file into the project and returns the edit that shows it. */
-	add: (mediaIDs: readonly string[], destination: ChatDestination) => Promise<ChatCall>;
+	add: (
+		mediaIDs: readonly string[],
+		destination: ChatDestination,
+		signal: AbortSignal
+	) => Promise<ChatCall>;
 }
 
 /** `match` keeps to the project, `auto` lets the assistant choose, anything else is a saved style. */

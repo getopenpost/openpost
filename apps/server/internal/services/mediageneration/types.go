@@ -1,5 +1,5 @@
-// Package mediageneration makes videos, images and audio with the generation
-// key a Workspace brings, and saves the results to Media.
+// Package mediageneration makes videos, images and audio with a
+// generation key, and saves the results to Media.
 package mediageneration
 
 import (
@@ -8,6 +8,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/openpost/backend/internal/ai"
 	"github.com/uptrace/bun"
 )
 
@@ -17,7 +18,7 @@ var (
 	ErrNotFound    = errors.New("media generation not found")
 	ErrConflict    = errors.New("media generation request conflict")
 	ErrUnavailable = errors.New("media generation unavailable")
-	// ErrNotConnected means the Workspace has no usable generation key.
+	// ErrNotConnected means neither the Workspace nor the server has a usable key.
 	ErrNotConnected = errors.New("media generation needs an API key")
 	ErrForbidden    = errors.New("managing the generation key requires workspace admin access in a browser session")
 )
@@ -78,6 +79,8 @@ type record struct {
 	WorkspaceID   string
 	UserID        string
 	Provider      string
+	// ServerKey means the server pays, not the Workspace.
+	ServerKey bool
 
 	IdempotencyKey string
 	Fingerprint    string
@@ -91,6 +94,12 @@ type record struct {
 	CostMicrousd   *int64
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	// uncharged is set when the provider ended the run without a price.
+	uncharged bool `bun:"-"`
+}
+
+func (r *record) account() ai.MediaAccount {
+	return ai.MediaAccount{Provider: r.Provider, ServerKey: r.ServerKey}
 }
 
 type result struct {
@@ -104,6 +113,7 @@ type upload struct {
 	bun.BaseModel `bun:"table:media_generation_uploads"`
 	WorkspaceID   string `bun:",pk"`
 	MediaID       string `bun:",pk"`
+	Provider      string `bun:",pk"`
 	URL           string `bun:"url"`
 	ExpiresAt     time.Time
 }

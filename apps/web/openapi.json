@@ -4751,6 +4751,11 @@
 						"type": "string",
 						"writeOnly": true
 					},
+					"provider": {
+						"description": "Provider the key is for. Defaults to the first one.",
+						"maxLength": 100,
+						"type": "string"
+					},
 					"workspace_id": {
 						"maxLength": 200,
 						"minLength": 1,
@@ -10722,14 +10727,40 @@
 						"type": "string"
 					},
 					"can_manage": {
-						"description": "The signed-in person may add, replace or remove the key",
+						"description": "The signed-in person may add, replace or remove the workspace key",
 						"type": "boolean"
 					},
 					"configured": {
 						"type": "boolean"
+					},
+					"provider": {
+						"description": "ID of the provider in use. Empty until there is a key",
+						"type": "string"
+					},
+					"providers": {
+						"description": "The providers a key can be added for",
+						"items": {
+							"$ref": "#/components/schemas/GenerationProvider"
+						},
+						"type": "array"
+					},
+					"server_key": {
+						"description": "The server has a key for workspaces without one",
+						"type": "boolean"
+					},
+					"workspace_key": {
+						"description": "The workspace added its own key, which is used before the server's",
+						"type": "boolean"
 					}
 				},
-				"required": ["configured", "can_manage"],
+				"required": [
+					"configured",
+					"workspace_key",
+					"server_key",
+					"provider",
+					"providers",
+					"can_manage"
+				],
 				"type": "object"
 			},
 			"GenerationInput": {
@@ -10855,6 +10886,23 @@
 					}
 				},
 				"required": ["name", "type"],
+				"type": "object"
+			},
+			"GenerationProvider": {
+				"additionalProperties": false,
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"keys_url": {
+						"description": "Where to create a key",
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					}
+				},
+				"required": ["id", "name", "keys_url"],
 				"type": "object"
 			},
 			"Get-running-versionResponse": {
@@ -13073,7 +13121,7 @@
 						"type": "string"
 					},
 					"mode": {
-						"description": "Mode of a workspace model",
+						"description": "Mode of a provider's model",
 						"maxLength": 200,
 						"type": "string"
 					},
@@ -13088,7 +13136,7 @@
 					},
 					"options": {
 						"additionalProperties": {},
-						"description": "Options of a workspace model. Quality, size and background do not apply to it.",
+						"description": "Options of a provider's model. Quality, size and background do not apply to it.",
 						"type": "object"
 					},
 					"page_id": {
@@ -13107,8 +13155,8 @@
 						"type": "string"
 					},
 					"provider": {
-						"description": "Use a model of the workspace key instead of a built-in one",
-						"enum": ["studiorouter"],
+						"description": "Use a model of this generation provider instead of a built-in one",
+						"maxLength": 100,
 						"type": "string"
 					},
 					"quality": {

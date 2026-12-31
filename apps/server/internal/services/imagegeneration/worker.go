@@ -95,7 +95,7 @@ func (s *Service) advance(ctx context.Context, stored *record) error {
 	}
 	stored.unanswered = stored.lostAnswer()
 	if keyGone {
-		return s.fail(ctx, stored, messageWorkspaceKey)
+		return s.fail(ctx, stored, messageAccountKey)
 	}
 	var request ImageGenerationRequest
 	var authority workspaceaccess.StoredAuthority
@@ -115,7 +115,7 @@ func (s *Service) advance(ctx context.Context, stored *record) error {
 }
 
 func (s *Service) advanceFal(ctx context.Context, stored *record, request ImageGenerationRequest, authority workspaceaccess.StoredAuthority) error {
-	if stored.State == "submitting" && stored.ProviderRequestID == "" && !stored.usesWorkspaceKey() {
+	if stored.State == "submitting" && stored.ProviderRequestID == "" && !stored.usesAccount() {
 		stored.State, stored.ErrorMessage, stored.BillingState = "unknown", "The provider may have accepted this request, but its receipt was not received. Check fal before starting another generation.", "unknown"
 		return s.end(ctx, stored)
 	}
@@ -158,17 +158,9 @@ func (s *Service) submit(ctx context.Context, stored *record, request ImageGener
 	if err != nil {
 		return s.fail(ctx, stored, "The source image or selection is no longer available or exceeds the image limits.")
 	}
-	model, operation := stored.Endpoint, request.Operation
-	if stored.imageProvider() == "openai" {
-		model, operation = request.Model, "image_"+request.Operation
-	}
 	stored.State = "submitting"
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		// The ledger holds what the instance pays. A Workspace key pays for itself.
-		if stored.usesWorkspaceKey() {
-			return saveRecord(ctx, tx, stored)
-		}
-		if err := aiusage.RecordImageDispatch(ctx, tx, aiusage.EditorIdentity{WorkspaceID: stored.WorkspaceID, UserID: stored.UserID, ProjectID: stored.ProjectID, RunID: "image:" + stored.ID}, authority.OrganizationID, stored.imageProvider(), model, operation); err != nil {
+		if err := recordDispatch(ctx, tx, stored, request, authority.OrganizationID); err != nil {
 			return err
 		}
 		return saveRecord(ctx, tx, stored)
@@ -183,8 +175,8 @@ func (s *Service) submit(ctx context.Context, stored *record, request ImageGener
 	// Persist receipts even if the worker is shutting down or the request timed out.
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	if submitErr != nil && stored.usesWorkspaceKey() {
-		return s.workspaceSubmitError(writeCtx, stored, submitErr)
+	if submitErr != nil && stored.usesAccount() {
+		return s.accountSubmitError(writeCtx, stored, submitErr)
 	}
 	if submitErr != nil {
 		if errors.Is(submitErr, ai.ErrImageRejected) {
@@ -198,6 +190,22 @@ func (s *Service) submit(ctx context.Context, stored *record, request ImageGener
 		return err
 	}
 	return ErrPending
+}
+
+// recordDispatch adds what the instance pays for to the ledger. A Workspace
+// key pays for itself.
+func recordDispatch(ctx context.Context, db bun.IDB, stored *record, request ImageGenerationRequest, organizationID string) error {
+	model, operation := stored.Endpoint, request.Operation
+	switch account := stored.account(); {
+	case account.ServerKey:
+		model = request.Model
+	case account.Provider != "":
+		return nil
+	case stored.imageProvider() == "openai":
+		model, operation = request.Model, "image_"+request.Operation
+	}
+	identity := aiusage.EditorIdentity{WorkspaceID: stored.WorkspaceID, UserID: stored.UserID, ProjectID: stored.ProjectID, RunID: "image:" + stored.ID}
+	return aiusage.RecordGenerationDispatch(ctx, db, identity, organizationID, stored.imageProvider(), model, operation)
 }
 
 func (s *Service) importResult(ctx context.Context, stored *record, request ImageGenerationRequest, authority workspaceaccess.StoredAuthority) error {
@@ -317,15 +325,15 @@ func saveOutcome(ctx context.Context, tx bun.Tx, stored *record) error {
 	if err := saveRecord(ctx, tx, stored); err != nil {
 		return err
 	}
-	return aiusage.SetImageOutcome(ctx, tx, "image:"+stored.ID, stored.ProviderRequestID, stored.State, stored.CostMicrousd)
+	return aiusage.SetGenerationOutcome(ctx, tx, "image:"+stored.ID, stored.ProviderRequestID, stored.State, stored.CostMicrousd)
 }
 
 func (r *record) imageProvider() string {
 	if r.Endpoint == ai.OpenAIImageEndpoint(false) || r.Endpoint == ai.OpenAIImageEndpoint(true) {
 		return "openai"
 	}
-	if r.usesWorkspaceKey() {
-		return workspaceProvider
+	if r.usesAccount() {
+		return r.account().Provider
 	}
 	return "fal"
 }

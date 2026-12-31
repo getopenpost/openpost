@@ -29,9 +29,9 @@ type ImageGenerationRequest struct {
 	Operation         string         `json:"operation" enum:"generate,edit,fill"`
 	Prompt            string         `json:"prompt" minLength:"1" maxLength:"8000"`
 	Model             string         `json:"model" minLength:"1" maxLength:"200"`
-	Provider          string         `json:"provider,omitempty" enum:"studiorouter" doc:"Use a model of the workspace key instead of a built-in one"`
-	Mode              string         `json:"mode,omitempty" maxLength:"200" doc:"Mode of a workspace model"`
-	Options           map[string]any `json:"options,omitempty" doc:"Options of a workspace model. Quality, size and background do not apply to it."`
+	Provider          string         `json:"provider,omitempty" maxLength:"100" doc:"Use a model of this generation provider instead of a built-in one"`
+	Mode              string         `json:"mode,omitempty" maxLength:"200" doc:"Mode of a provider's model"`
+	Options           map[string]any `json:"options,omitempty" doc:"Options of a provider's model. Quality, size and background do not apply to it."`
 	Quality           string         `json:"quality" enum:"low,medium,high,xhigh,max,auto"`
 	Size              string         `json:"size" enum:"square_hd,portrait_4_3,portrait_16_9,landscape_4_3,landscape_16_9,auto"`
 	Background        string         `json:"background" enum:"auto,opaque,transparent"`

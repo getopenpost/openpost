@@ -11,28 +11,38 @@ import (
 
 const maxImageResultBytes = 50 << 20
 
-// WorkspaceImages runs the models a Workspace key opens for the Image Editor,
-// which keeps its own requests, review and undo.
-func (s *Service) WorkspaceImages(ctx context.Context, workspaceID string) (ai.ImageProvider, error) {
-	key, err := s.key(ctx, workspaceID)
+// ImageAccount names the account a new Image Editor request belongs to. The
+// Image Editor keeps its own requests, review and undo.
+func (s *Service) ImageAccount(ctx context.Context, workspaceID, provider string) (ai.MediaAccount, error) {
+	if s.source(provider) == nil {
+		return ai.MediaAccount{}, ai.ErrMediaKey
+	}
+	chosen, err := s.choose(ctx, s.db, workspaceID)
+	if err != nil && !errors.Is(err, ErrNotConnected) {
+		return ai.MediaAccount{}, err
+	}
+	server := err == nil && chosen.own == nil && chosen.ID == provider
+	return ai.MediaAccount{Provider: provider, ServerKey: server}, nil
+}
+
+// OpenImages runs the image models of an account.
+func (s *Service) OpenImages(ctx context.Context, workspaceID string, account ai.MediaAccount) (ai.ImageProvider, error) {
+	at, err := s.accountAccess(ctx, workspaceID, account)
 	if errors.Is(err, ErrNotConnected) {
 		return nil, ai.ErrMediaKey
 	}
 	if err != nil {
 		return nil, err
 	}
-	return &workspaceImages{service: s, key: key}, nil
+	return &accountImages{at}, nil
 }
 
-type workspaceImages struct {
-	service *Service
-	key     string
-}
+type accountImages struct{ access }
 
-func (w *workspaceImages) SubmitImage(ctx context.Context, input ai.ImageRequest) (string, error) {
+func (w *accountImages) SubmitImage(ctx context.Context, input ai.ImageRequest) (string, error) {
 	request := ai.MediaRequest{Model: input.Model, Mode: input.Mode, Prompt: input.Prompt, Options: input.Options}
 	if len(input.Source) > 0 {
-		mode, err := w.service.mode(ctx, input.Model, input.Mode)
+		mode, err := w.catalog.mode(ctx, input.Model, input.Mode)
 		if err != nil {
 			return "", err
 		}
@@ -40,7 +50,7 @@ func (w *workspaceImages) SubmitImage(ctx context.Context, input ai.ImageRequest
 		if !found {
 			return "", &ai.MediaRefused{Message: "This model cannot edit an image."}
 		}
-		link, err := w.service.provider.UploadMedia(ctx, w.key, "image/png", int64(len(input.Source)), bytes.NewReader(input.Source))
+		link, err := w.UploadMedia(ctx, w.key, "image/png", int64(len(input.Source)), bytes.NewReader(input.Source))
 		if err != nil {
 			return "", err
 		}
@@ -50,7 +60,7 @@ func (w *workspaceImages) SubmitImage(ctx context.Context, input ai.ImageRequest
 			request.Inputs = map[string]any{slot.Name: link}
 		}
 	}
-	job, err := w.service.provider.SubmitMedia(ctx, w.key, input.RequestID, request)
+	job, err := w.SubmitMedia(ctx, w.key, input.RequestID, request)
 	return job.ID, err
 }
 
@@ -68,8 +78,8 @@ func imageInput(mode ai.GenerationMode) (slot ai.GenerationInput, found bool) {
 	return slot, found
 }
 
-func (w *workspaceImages) ImageStatus(ctx context.Context, _, id string) (ai.ImageStatus, error) {
-	job, err := w.service.provider.MediaJob(ctx, w.key, id)
+func (w *accountImages) ImageStatus(ctx context.Context, _, id string) (ai.ImageStatus, error) {
+	job, err := w.MediaJob(ctx, w.key, id)
 	if err != nil {
 		return ai.ImageStatus{}, err
 	}
@@ -83,15 +93,15 @@ func (w *workspaceImages) ImageStatus(ctx context.Context, _, id string) (ai.Ima
 	}
 }
 
-func (w *workspaceImages) ImageResult(ctx context.Context, _, id string) ([]byte, error) {
-	job, err := w.service.provider.MediaJob(ctx, w.key, id)
+func (w *accountImages) ImageResult(ctx context.Context, _, id string) ([]byte, error) {
+	job, err := w.MediaJob(ctx, w.key, id)
 	if err != nil {
 		return nil, err
 	}
 	if len(job.Outputs) == 0 {
 		return nil, ai.ErrMediaUnavailable
 	}
-	body, err := w.service.provider.DownloadMedia(ctx, job.Outputs[0], maxImageResultBytes)
+	body, err := w.DownloadMedia(ctx, job.Outputs[0], maxImageResultBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -103,8 +113,8 @@ func (w *workspaceImages) ImageResult(ctx context.Context, _, id string) ([]byte
 	return content, nil
 }
 
-func (w *workspaceImages) ImageCost(ctx context.Context, _, id string) (*int64, error) {
-	job, err := w.service.provider.MediaJob(ctx, w.key, id)
+func (w *accountImages) ImageCost(ctx context.Context, _, id string) (*int64, error) {
+	job, err := w.MediaJob(ctx, w.key, id)
 	if err == nil && job.State == ai.MediaJobFailed && job.CostMicrousd == nil {
 		// No later charge follows a failed job.
 		return new(int64), nil

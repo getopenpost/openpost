@@ -66,9 +66,9 @@ func mcpGenerationTools() []mcpOperationDefinition {
 	estimate := mcpAuthoringSchema[mcpGenerationInput]()
 	delete(estimate["properties"].(map[string]any), "idempotency_key")
 	return []mcpOperationDefinition{
-		tool(mcpToolGenerationModels, "List generation models", "Find a model that makes videos, images or audio with the workspace's own key. Returns the models and their modes. Pass model to read its inputs and options before generating.", mcpAuthoringSchema[mcpGenerationModelsInput](), mcpOperationQuery),
+		tool(mcpToolGenerationModels, "List generation models", "Find a model that makes videos, images or audio with the generation key of the workspace or the server. Returns the models and their modes. Pass model to read its inputs and options before generating.", mcpAuthoringSchema[mcpGenerationModelsInput](), mcpOperationQuery),
 		tool(mcpToolGenerationEstimate, "Estimate a generation", "Price a generation before starting it. Returns cost_usd and starts nothing. Input files are sent to the provider to measure them.", estimate, mcpOperationExecute),
-		tool(mcpToolGenerationStart, "Generate media", "Make, edit or extend a video, image or audio file. This spends the workspace's credit, so tell the user the estimate first. Returns a generation to follow with get_generation. Finished files are saved in Media.", mcpAuthoringSchema[mcpGenerationInput](), mcpOperationExecute),
+		tool(mcpToolGenerationStart, "Generate media", "Make, edit or extend a video, image or audio file. This spends the credit of the generation key, so tell the user the estimate first. Returns a generation to follow with get_generation. Finished files are saved in Media.", mcpAuthoringSchema[mcpGenerationInput](), mcpOperationExecute),
 		tool(mcpToolGenerationStatus, "Get a generation", "Check a generation started with generate_media. Returns its state and, once completed, result_media_ids to attach to a post or import into a video project. Images take seconds and videos take minutes.", mcpAuthoringSchema[mcpGenerationStatusInput](), mcpOperationQuery),
 	}
 }
@@ -122,13 +122,6 @@ func (h *MCPHandler) listGenerationModels(ctx context.Context, userID, workspace
 	var input mcpGenerationModelsInput
 	if decodeMCPArguments(args, &input) != nil {
 		return nil, &mcpError{Code: mcpCodeInvalidParams, Message: "invalid list_generation_models arguments"}
-	}
-	connected, err := h.mediaGeneration.Connected(ctx, workspaceID)
-	if err == nil && !connected {
-		err = mediageneration.ErrNotConnected
-	}
-	if err != nil {
-		return nil, mcpErrorFromProblem(mediaGenerationError(err))
 	}
 	available, err := h.mediaGeneration.Models(ctx, workspaceActor(ctx, userID), workspaceID)
 	if err != nil {

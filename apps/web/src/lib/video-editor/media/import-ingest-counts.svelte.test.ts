@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleteHandle, setWorkspaceRoot, writeBlob } from '@openpost/editor-shared/workspace';
 import { createBlankProject } from '../project/defaults';
+import { getAllMedia } from '../workspace-fs/media';
 import { createProject } from '../workspace-fs/projects';
 import { importFolderFiles, listFolderMedia } from './folder-media';
+import { importCopiedFile, MediaImportCancelledError } from './import.svelte';
 import { mediaPool } from './pool.svelte';
 import { probeMediaFile } from './probe-client';
 
@@ -69,6 +71,18 @@ describe('folder import and listing operation counts', () => {
 		expect(listing.files.every((file) => Boolean(file.media_id))).toBe(true);
 		expect(isSameEntrySpy.mock.calls.length).toBeLessThanOrEqual(fileCount);
 	}, 30_000);
+
+	it('writes nothing for an import that was cancelled', async () => {
+		const project = await createProject(createBlankProject('Cancelled'));
+		const file = new File([pngBytes()], 'made.png', { type: 'image/png' });
+		const cancelled = importCopiedFile(file, {
+			projectId: project.id,
+			signal: AbortSignal.abort()
+		});
+		await expect(cancelled).rejects.toThrow(MediaImportCancelledError);
+		expect(mediaPool.mediaList).toHaveLength(0);
+		expect(await getAllMedia()).toHaveLength(0);
+	}, 15_000);
 
 	it('rejects a truncated JPEG whose header is readable instead of accepting it without a thumbnail', async () => {
 		// Valid SOI + SOF0 (640x480) header, followed by a truncated SOS payload that fails decode.

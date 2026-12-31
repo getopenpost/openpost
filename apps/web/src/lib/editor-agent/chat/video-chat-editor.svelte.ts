@@ -100,7 +100,7 @@ export function createVideoChatEditor(options: {
 	workspaceID: string;
 	importFiles: (files: readonly File[]) => Promise<string[]>;
 	/** Adds a file from Media to the project. Null when another project is open by then. */
-	importMedia: (mediaID: string) => Promise<MediaMetadata | null>;
+	importMedia: (mediaID: string, signal: AbortSignal) => Promise<MediaMetadata | null>;
 }): ChatEditor {
 	const { projectID, workspaceID, handle } = options;
 	const sent = new Map<string, Promise<string>>();
@@ -277,11 +277,12 @@ export function createVideoChatEditor(options: {
 				frame: end ?? frame ?? timelineStore.currentFrame
 			};
 		},
-		async add(mediaIDs, { sequence, after_item, frame }) {
+		async add(mediaIDs, { sequence, after_item, frame }, signal) {
 			if (sequence !== openSequence()) throw new Error('Another sequence is open');
 			const files: string[] = [];
 			for (const id of mediaIDs) {
-				const media = await options.importMedia(id);
+				signal.throwIfAborted();
+				const media = await options.importMedia(id, signal);
 				if (!media) throw new Error('Another project is open');
 				files.push(media.id);
 			}
@@ -292,6 +293,7 @@ export function createVideoChatEditor(options: {
 				id: crypto.randomUUID(),
 				operation: 'video_edit',
 				arguments: {
+					sequence_id: sequence,
 					actions: [
 						{
 							kind: 'timeline.place',

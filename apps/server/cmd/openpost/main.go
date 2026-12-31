@@ -877,9 +877,9 @@ func main() {
 		imageGeneration.SetOpenAI(ai.NewOpenAIImages(cfg.OpenAIAPIKey))
 	}
 	imageGeneration.SetNotifier(notificationService)
-	mediaGeneration := mediageneration.New(db, ai.NewStudioRouter(cfg.StudioRouterBaseURL), tokenEncryptor, storage, mediaHandler)
+	mediaGeneration := mediageneration.New(db, generationProviders(cfg), tokenEncryptor, storage, mediaHandler)
 	mediaGeneration.SetNotifier(notificationService)
-	imageGeneration.SetWorkspaceImages(mediaGeneration.WorkspaceImages)
+	imageGeneration.SetAccounts(mediaGeneration)
 	var publicSourceLoader sourcecontext.Loader
 	var publicationBuilderApplication *publicationbuilder.Application
 	var publicationBuilderService *publicationbuilder.Service

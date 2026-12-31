@@ -48,6 +48,8 @@ const editor = createVideoChatEditor({
 	importMedia: async () => null
 });
 
+const open = new AbortController().signal;
+
 let unregister: () => void = () => {};
 afterEach(() => unregister());
 
@@ -135,7 +137,7 @@ it('puts a finished clip after the one it follows, wherever that is by then', as
 		importMedia: async () => imported as MediaMetadata
 	});
 	const start = async (destination: ChatDestination) => {
-		const request = await adding.add(['media'], destination);
+		const request = await adding.add(['media'], destination, open);
 		return JSON.stringify(request.arguments);
 	};
 	const after = adding.destination({ after_item: 'title' });
@@ -152,7 +154,26 @@ it('puts a finished clip after the one it follows, wherever that is by then', as
 	timelineStore.setAll({ tracks: [track], items: [], currentFrame: 0, fps: 30 });
 	expect(await start(after)).toContain('"at":{"frames":60}');
 	await expect(start({ ...after, sequence: 'another' })).rejects.toThrow('Another sequence');
-	await expect(editor.add(['media'], after)).rejects.toThrow('Another project');
+	await expect(editor.add(['media'], after, open)).rejects.toThrow('Another project');
+});
+
+it('imports no more files once it is cancelled', async () => {
+	const cancel = new AbortController();
+	const importMedia = vi.fn(async (id: string) => {
+		cancel.abort();
+		// SAFETY: only the id of the imported file is read here.
+		return { id } as MediaMetadata;
+	});
+	const adding = createVideoChatEditor({
+		projectID: 'project',
+		workspaceID: 'ws',
+		handle: (request) => handleVideoAgentRequest(request),
+		importFiles: async () => [],
+		importMedia
+	});
+	const added = adding.add(['one', 'two'], adding.destination({}), cancel.signal);
+	await expect(added).rejects.toThrow();
+	expect(importMedia.mock.calls).toEqual([['one', cancel.signal]]);
 });
 
 it('counts a removed recording as a loss, but not a first video next to it', () => {
@@ -177,12 +198,12 @@ it('leaves another sequence alone when it opens during the import', async () => 
 		importFiles: async () => [],
 		importMedia: () => importing.promise
 	});
-	const added = adding.add(['media'], adding.destination({}));
-	const open = vi.spyOn(sequenceStore, 'activeSequenceId', 'get').mockReturnValue('another');
+	const added = adding.add(['media'], adding.destination({}), open);
+	const another = vi.spyOn(sequenceStore, 'activeSequenceId', 'get').mockReturnValue('another');
 	// SAFETY: only the id of the imported file is read here.
 	importing.resolve({ id: 'made' } as MediaMetadata);
 	await expect(added).rejects.toThrow('Another sequence');
-	open.mockRestore();
+	another.mockRestore();
 });
 
 it('sends a linked file again after it was saved again', async () => {

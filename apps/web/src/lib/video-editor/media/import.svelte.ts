@@ -60,6 +60,8 @@ export interface ImportOptions {
 	tags?: string[];
 	/** Skip per-file media-links.json write when the caller batches associations. */
 	deferProjectAssociation?: boolean;
+	/** Cancels the import until its first write. */
+	signal?: AbortSignal;
 	onUnsupportedAudio?: (request: UnsupportedAudioImportRequest) => Promise<'import' | 'cancel'>;
 }
 
@@ -237,6 +239,7 @@ export async function importFile(
 			thumbnailBlob = probe.thumbnailBlob;
 		}
 
+		if (options.signal?.aborted) throw new MediaImportCancelledError();
 		if (effectiveStorageMode === 'copy') {
 			mediaTasks.update(taskId, { stage: 'copying', progress: 0.65 }, taskRevision);
 			await writeBlob(root, mediaSourceByFileName(id, file.name), file);

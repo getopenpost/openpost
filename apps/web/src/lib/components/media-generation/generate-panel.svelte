@@ -15,6 +15,7 @@
 	import { untrack } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
+		mediaGenerationProvider,
 		mediaQueryKeys,
 		OpenPostQueryError,
 		type MediaGenerationRun
@@ -86,6 +87,7 @@
 	const actorId = $derived($auth.user?.id ?? '');
 	const connection = createQuery(() => mediaGenerationConnectionQuery(workspaceId));
 	const connected = $derived(connection.data?.configured ?? false);
+	const provider = $derived(mediaGenerationProvider(connection.data)?.name ?? '');
 	const catalog = createQuery(() => ({
 		...mediaGenerationModelsQuery(workspaceId),
 		enabled: connected
@@ -269,14 +271,16 @@
 		themeIconRole="sparkles"
 		title={m.generation_connect_title()}
 		description={connection.data?.can_manage
-			? m.generation_connect_body()
+			? m.generation_connect_body({ provider })
 			: m.generation_ask_admin()}
 		actionLabel={connection.data?.can_manage ? m.generation_key_add() : undefined}
 		onAction={() => (connecting = true)}
 		size={compact ? 'sm' : 'md'}
 		headingLevel={3}
 	/>
-	<ConnectDialog bind:open={connecting} {workspaceId} />
+	{#if connection.data}
+		<ConnectDialog bind:open={connecting} {workspaceId} connection={connection.data} />
+	{/if}
 {:else}
 	<div
 		class={compact ? 'space-y-4' : 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]'}
@@ -443,7 +447,7 @@
 						{/if}
 					</p>
 				</div>
-				<p class="text-xs text-muted-foreground">{m.generation_disclosure()}</p>
+				<p class="text-xs text-muted-foreground">{m.generation_disclosure({ provider })}</p>
 			{/if}
 		</form>
 		<section

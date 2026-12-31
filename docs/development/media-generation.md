@@ -1,6 +1,16 @@
 # Media generation
 
-`services/mediageneration` makes videos, images and audio with a key each Workspace brings. `ai.MediaProvider` owns provider I/O, `ai.StudioRouter` implements it, and the normal Media pipeline owns the finished files.
+`services/mediageneration` makes videos, images and audio with a generation key. `ai.MediaProvider` owns provider I/O, `ai.StudioRouter` implements it, and the normal Media pipeline owns the finished files.
+
+## Providers
+
+The service, database, API, web app and MCP tools work with any provider. To add one:
+
+1. Implement `ai.MediaProvider`. It lists its models in the shared format, prices, submits and reads jobs. `SubmitMedia` must start one job per request ID, however often it is called.
+2. List it in `generationProviders` (`cmd/openpost/generation_providers.go`) with a permanent ID, a name and the page where people create keys.
+3. For an optional server key, add a setting next to `OPENPOST_STUDIOROUTER_API_KEY`.
+
+With more than one provider, the key dialog asks which one the key is for. A Workspace uses one provider at a time.
 
 ## Models describe themselves
 
@@ -10,7 +20,9 @@ Keep model names, limits and prices out of the code. The form sends only values 
 
 ## Keys
 
-A Workspace admin saves the key from a browser session. It is checked with the provider, encrypted, included in key rotation and never returned. The instance does not pay for these requests, so they stay out of the AI spend report; each run stores what the provider charged.
+A Workspace admin saves the key from a browser session. It is checked with the provider, encrypted, included in key rotation and never returned. A server key is optional and serves every Workspace without its own.
+
+Each run stores its provider and whose key started it, and finishes with that key even if another one is added meanwhile. Each run also stores what the provider charged. Runs on the server key appear in the AI spend report; the instance does not pay for the others, so they stay out.
 
 ## Durable runs
 
@@ -20,7 +32,7 @@ Input files are uploaded once and their links reused for twelve hours, so a pric
 
 ## Image Editor
 
-The Image Editor keeps its own requests, review and undo in `services/imagegeneration`. A request with `provider` set opens the Workspace key through `mediageneration.WorkspaceImages`. Fill needs a mask and uses the built-in models.
+The Image Editor keeps its own requests, review and undo in `services/imagegeneration`. A request with `provider` set opens the generation key through `mediageneration.OpenImages`. Fill needs a mask and uses the built-in models.
 
 ## Assistant
 

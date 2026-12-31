@@ -16,9 +16,26 @@ import (
 
 func imageOf(width, height int) image.Image { return image.NewNRGBA(image.Rect(0, 0, width, height)) }
 
+// accounts opens a stand-in for the models behind a key.
+type accounts struct {
+	open   func(ctx context.Context, workspaceID string) (ai.ImageProvider, error)
+	server bool
+}
+
+func (a accounts) ImageAccount(_ context.Context, _, provider string) (ai.MediaAccount, error) {
+	if provider != "sample" {
+		return ai.MediaAccount{}, ai.ErrMediaKey
+	}
+	return ai.MediaAccount{Provider: provider, ServerKey: a.server}, nil
+}
+
+func (a accounts) OpenImages(ctx context.Context, workspaceID string, _ ai.MediaAccount) (ai.ImageProvider, error) {
+	return a.open(ctx, workspaceID)
+}
+
 func workspaceRequest() ImageGenerationRequest {
 	r := imageRequest()
-	r.Provider, r.Model, r.Mode, r.Options = workspaceProvider, "sample-image", "draw", map[string]any{"size": "large"}
+	r.Provider, r.Model, r.Mode, r.Options = "sample", "sample-image", "draw", map[string]any{"size": "large"}
 	r.Quality, r.Size, r.Background = "auto", "auto", "auto"
 	return r
 }
@@ -34,10 +51,14 @@ func TestWorkspaceModelNeedsNoServerProvider(t *testing.T) {
 	content, err := pngBytes(imageOf(2, 2))
 	require.NoError(t, err)
 	workspace.content = content
-	s.SetWorkspaceImages(func(_ context.Context, workspaceID string) (ai.ImageProvider, error) {
+	s.SetAccounts(accounts{open: func(_ context.Context, workspaceID string) (ai.ImageProvider, error) {
 		require.Equal(t, "ws", workspaceID)
 		return workspace, nil
-	})
+	}})
+	elsewhere := workspaceRequest()
+	elsewhere.Provider = "elsewhere"
+	_, err = s.Create(t.Context(), actor, "submission-0", elsewhere)
+	require.ErrorIs(t, err, ErrInvalid)
 	run, err := s.Create(t.Context(), actor, "submission-1", workspaceRequest())
 	require.NoError(t, err)
 	require.ErrorIs(t, s.HandleJob(t.Context(), runPayload(run.ID)), ErrPending, "a lost answer is asked for again")
@@ -47,18 +68,30 @@ func TestWorkspaceModelNeedsNoServerProvider(t *testing.T) {
 	done, err := s.Get(t.Context(), actor, run.ID)
 	require.NoError(t, err)
 	require.Equal(t, "completed", done.State)
-	require.Equal(t, workspaceProvider, done.Provider)
+	require.Equal(t, "sample", done.Provider)
 	require.Equal(t, charge, *done.CostMicrousd)
 	calls, err := aiusage.NewService(s.db).List(t.Context(), "ws", "user")
 	require.NoError(t, err)
 	require.Empty(t, calls, "the instance does not pay for a workspace key")
+
+	s.SetAccounts(accounts{server: true, open: func(context.Context, string) (ai.ImageProvider, error) { return workspace, nil }})
+	run, err = s.Create(t.Context(), actor, "submission-2", workspaceRequest())
+	require.NoError(t, err)
+	require.ErrorIs(t, s.HandleJob(t.Context(), runPayload(run.ID)), ErrPending)
+	require.NoError(t, s.HandleJob(t.Context(), runPayload(run.ID)))
+	calls, err = aiusage.NewService(s.db).List(t.Context(), "ws", "user")
+	require.NoError(t, err)
+	require.Len(t, calls, 1, "the instance pays for its own key")
+	require.Equal(t, "sample", calls[0].Provider)
+	require.Equal(t, "sample-image", calls[0].Model)
+	require.Equal(t, charge, *calls[0].CostMicrousd)
 }
 
 func TestWorkspaceModelReportsWhyItStopped(t *testing.T) {
 	s, _, _, actor := testImageService(t)
 	workspace := &imageProvider{submitError: &ai.MediaRefused{Message: "size must be small or medium."}}
 	var openError error
-	s.SetWorkspaceImages(func(context.Context, string) (ai.ImageProvider, error) { return workspace, openError })
+	s.SetAccounts(accounts{open: func(context.Context, string) (ai.ImageProvider, error) { return workspace, openError }})
 	run, err := s.Create(t.Context(), actor, "submission-1", workspaceRequest())
 	require.NoError(t, err)
 	require.NoError(t, s.HandleJob(t.Context(), runPayload(run.ID)))
@@ -80,12 +113,12 @@ func TestWorkspaceRunEndsHonestlyWithoutItsKey(t *testing.T) {
 	s, _, _, actor := testImageService(t)
 	workspace := &imageProvider{}
 	var openError error
-	s.SetWorkspaceImages(func(context.Context, string) (ai.ImageProvider, error) {
+	s.SetAccounts(accounts{open: func(context.Context, string) (ai.ImageProvider, error) {
 		if openError != nil {
 			return nil, openError
 		}
 		return workspace, nil
-	})
+	}})
 	create := func(key string) string {
 		run, err := s.Create(t.Context(), actor, key, workspaceRequest())
 		require.NoError(t, err)
@@ -116,7 +149,7 @@ func TestWorkspaceRunEndsHonestlyWithoutItsKey(t *testing.T) {
 	openError, workspace.submitError = nil, ai.ErrMediaUnavailable
 	unanswered, silent := create("submission-2"), create("submission-3")
 	require.ErrorIs(t, s.HandleJob(t.Context(), runPayload(unanswered)), ErrPending)
-	age(silent, 2*workspaceSubmitWindow)
+	age(silent, 2*accountSubmitWindow)
 	require.NoError(t, s.HandleJob(t.Context(), runPayload(silent)))
 	require.Equal(t, "unknown", get(silent).BillingState, "it may have arrived")
 	openError = ai.ErrMediaKey
@@ -149,7 +182,7 @@ func TestWorkspaceRunEndsHonestlyWithoutItsKey(t *testing.T) {
 
 func TestWorkspaceModelsEditTheirOwnLargeResults(t *testing.T) {
 	s, provider, _, actor := testImageService(t)
-	s.SetWorkspaceImages(func(context.Context, string) (ai.ImageProvider, error) { return provider, nil })
+	s.SetAccounts(accounts{open: func(context.Context, string) (ai.ImageProvider, error) { return provider, nil }})
 	large, err := pngBytes(imageOf(4096, 4096))
 	require.NoError(t, err)
 	path, err := s.storage.Save(t.Context(), "large.png", bytes.NewReader(large))
@@ -173,7 +206,6 @@ func TestWorkspaceModelRequestsAreChecked(t *testing.T) {
 	for name, change := range map[string]func(*ImageGenerationRequest){
 		"fill":             func(r *ImageGenerationRequest) { r.Operation = "fill" },
 		"missing mode":     func(r *ImageGenerationRequest) { r.Mode = "" },
-		"unknown provider": func(r *ImageGenerationRequest) { r.Provider = "elsewhere" },
 		"built-in options": func(r *ImageGenerationRequest) { *r = imageRequest(); r.Options = map[string]any{"a": 1} },
 		"unknown built-in": func(r *ImageGenerationRequest) { *r = imageRequest(); r.Model = "sample-image" },
 	} {

@@ -38,6 +38,7 @@ type MediaGenerationConnectionOutput struct {
 type ConnectMediaGenerationInput struct {
 	Body struct {
 		WorkspaceID string `json:"workspace_id" minLength:"1" maxLength:"200"`
+		Provider    string `json:"provider,omitempty" maxLength:"100" doc:"Provider the key is for. Defaults to the first one."`
 		APIKey      string `json:"api_key" minLength:"1" maxLength:"4096" writeOnly:"true"`
 	}
 }
@@ -102,7 +103,7 @@ func (h *MediaGenerationHandler) connect(ctx context.Context, input *ConnectMedi
 	if h.service == nil {
 		return nil, mediaGenerationError(mediageneration.ErrUnavailable)
 	}
-	return nil, mediaGenerationError(h.service.Connect(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), input.Body.WorkspaceID, input.Body.APIKey))
+	return nil, mediaGenerationError(h.service.Connect(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), input.Body.WorkspaceID, input.Body.Provider, input.Body.APIKey))
 }
 
 func (h *MediaGenerationHandler) disconnect(ctx context.Context, input *MediaGenerationWorkspaceInput) (*struct{}, error) {
@@ -170,9 +171,9 @@ func mediaGenerationError(err error) error {
 	case errors.As(err, &input):
 		return huma.Error422UnprocessableEntity(input.Message)
 	case errors.Is(err, ai.ErrMediaKey):
-		return huma.Error409Conflict("Studio Router does not accept this API key")
+		return huma.Error409Conflict("The provider does not accept this API key")
 	case errors.Is(err, mediageneration.ErrNotConnected):
-		return huma.Error409Conflict("Add a Studio Router API key in workspace settings to generate media")
+		return huma.Error409Conflict("Add an API key for AI generation in workspace settings to generate media")
 	case errors.Is(err, mediageneration.ErrInvalid):
 		return huma.Error400BadRequest("Check the model, prompt, files and settings")
 	case errors.Is(err, mediageneration.ErrForbidden):

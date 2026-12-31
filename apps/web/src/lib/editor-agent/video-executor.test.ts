@@ -526,6 +526,43 @@ describe('undo after a command that runs alone', () => {
 	});
 });
 
+it('keeps an edit out of a sequence that opened while it was prepared', async () => {
+	load([textItem({})]);
+	const other = createSequence('Hook B');
+	let opens: string | null = null;
+	unregisterCommands();
+	unregisterCommands = editorCommands.register([
+		defineEditorCommand({
+			id: 'test.prepared',
+			label: () => 'Prepared',
+			scope: 'timeline',
+			args: z.object({}),
+			prepare: async () => void switchSequence(opens),
+			run: () => {
+				addMarker(12);
+				return { ok: true as const, changed: true };
+			}
+		})
+	]);
+	const mark = () =>
+		handleVideoAgentRequest({
+			id: crypto.randomUUID(),
+			operation: 'video_edit',
+			status: 'running',
+			arguments: {
+				project_id: 'project',
+				sequence_id: 'root',
+				actions: [{ kind: 'test.prepared', args: {} }]
+			}
+		});
+	expect(await mark()).toMatchObject({ status: 'committed' });
+	opens = other;
+	await expect(mark()).rejects.toThrow('Another sequence');
+	expect(timelineStore.markers).toHaveLength(0);
+	switchSequence(null);
+	expect(timelineStore.markers).toHaveLength(1);
+});
+
 it('edits the current revision when none is named and still rejects a stale one', async () => {
 	load([textItem({})]);
 	const actions = [{ kind: 'track.set', args: { trackId: 'text', locked: true } }];

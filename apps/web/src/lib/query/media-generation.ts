@@ -77,23 +77,30 @@ export async function readMediaGeneration(
 	return data;
 }
 
-/** Saves the workspace key, or removes it when `key` is null. */
-export async function changeMediaGenerationKey(workspaceId: string, key: string | null) {
+/** Saves the workspace key, or removes it when `saved` is null. */
+export async function changeMediaGenerationKey(
+	workspaceId: string,
+	saved: { provider: string; key: string } | null
+) {
 	const session = captureQueryMutationSession();
 	const { error, response } =
-		key === null
+		saved === null
 			? await client.DELETE('/media-generation/connection', {
 					params: { query: { workspace_id: workspaceId } }
 				})
 			: await client.PUT('/media-generation/connection', {
-					body: { workspace_id: workspaceId, api_key: key },
+					body: { workspace_id: workspaceId, provider: saved.provider, api_key: saved.key },
 					cache: 'no-store'
 				});
 	if (!settleQueryMutationSession(session, response))
 		throw new DOMException('The signed-in account changed.', 'AbortError');
 	if (!response.ok)
 		throw createOpenPostQueryError(response.status, error, m.generation_key_failed());
-	await queryClient.invalidateQueries({ queryKey: mediaGenerationKeys.connection(workspaceId) });
+	await Promise.all([
+		queryClient.invalidateQueries({ queryKey: mediaGenerationKeys.connection(workspaceId) }),
+		// Another key can belong to another provider, with other models.
+		queryClient.invalidateQueries({ queryKey: mediaGenerationKeys.models(workspaceId) })
+	]);
 }
 
 export async function estimateMediaGeneration(

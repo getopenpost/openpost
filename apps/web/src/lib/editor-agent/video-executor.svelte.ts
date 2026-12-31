@@ -1379,7 +1379,11 @@ function batchSteps(planned: readonly PlannedAction[], refs: ReadonlySet<string>
  * `$<ref>.<path>`. When a step fails, the steps before it stay and the receipt says where to go on;
  * a failure in the first step changes nothing and is thrown.
  */
-async function runVideoBatch(requestID: string, rawActions: unknown): Promise<BatchReceipt> {
+async function runVideoBatch(
+	requestID: string,
+	rawActions: unknown,
+	sequenceID?: unknown
+): Promise<BatchReceipt> {
 	if (
 		!Array.isArray(rawActions) ||
 		rawActions.length < 1 ||
@@ -1438,6 +1442,9 @@ async function runVideoBatch(requestID: string, rawActions: unknown): Promise<Ba
 		}
 		if (editorSession.project?.id !== projectID)
 			throw new EditorAgentOperationError('wrong_project', 'Another project was opened meanwhile');
+		// Named by an edit that waited, such as adding a generated clip.
+		if (sequenceID !== undefined && sequenceID !== (sequenceStore.activeSequenceId ?? 'root'))
+			throw new EditorAgentOperationError('wrong_sequence', 'Another sequence is open');
 		const [first] = actions;
 		if (first?.command && commandIsExclusive(first.command)) {
 			const { command, label } = first;
@@ -2490,7 +2497,11 @@ async function executeVideoAgentRequest(
 					`Expected ${args.expected_revision}, current revision is ${revision}`
 				);
 			const review = editorSession.project.review;
-			const { changedIDs, results, stopped } = await runVideoBatch(request.id, args.actions);
+			const { changedIDs, results, stopped } = await runVideoBatch(
+				request.id,
+				args.actions,
+				args.sequence_id
+			);
 			const nextRevision = await videoAgentRevision();
 			const reviewChanged = editorSession.project?.review !== review;
 			if (nextRevision !== revision) {

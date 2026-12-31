@@ -626,6 +626,31 @@ describe('new media in a conversation', () => {
 		expect(add).not.toHaveBeenCalled();
 	});
 
+	it('cancels an import that is still running when the conversation is cleared', async () => {
+		const { editor, state } = wordEditor();
+		const generator = maker(async () => finished(['clip']));
+		const add = vi.spyOn(editor, 'add').mockImplementation(
+			(_ids, _destination, signal) =>
+				new Promise((_resolve, reject) => {
+					signal.addEventListener('abort', () => reject(signal.reason));
+				})
+		);
+		const { ask } = recorded([answer('', [make()]), answer('It is being made.'), answer('Hello.')]);
+		const chat = new EditorConversation({ editor, ask, generator });
+		const done = chat.send('Add some rain');
+		await vi.waitFor(() => expect(chat.question).not.toBeNull());
+		chat.question!.answer(chat.question!.choices[0]!);
+		await done;
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(add).toHaveBeenCalledOnce();
+		expect(chat.turns[0]?.steps[0]).toMatchObject({ state: 'running' });
+		chat.clear();
+		void chat.send('Say hello');
+		await vi.advanceTimersByTimeAsync(2_000);
+		expect(chat.turns).toMatchObject([{ request: 'Say hello', reply: 'Hello.', state: 'done' }]);
+		expect(state.words).toEqual(['old title']);
+	});
+
 	it('drops the question about a finished result when the conversation is cleared', async () => {
 		const { editor, state } = wordEditor();
 		const generator = maker(async () => finished(['clip']));

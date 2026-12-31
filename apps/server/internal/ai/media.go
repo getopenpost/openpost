@@ -28,6 +28,13 @@ var (
 	ErrMediaUnavailable = errors.New("the provider did not answer")
 )
 
+// MediaAccount is the provider account a request belongs to.
+type MediaAccount struct {
+	Provider string
+	// ServerKey means the key set on the server, not the Workspace's own.
+	ServerKey bool
+}
+
 // MediaRefused carries the provider answer to a request it will not run.
 type MediaRefused struct{ Message string }
 

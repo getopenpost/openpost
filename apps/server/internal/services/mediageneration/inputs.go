@@ -54,12 +54,12 @@ func inputMedia(ctx context.Context, db bun.IDB, workspaceID, id string) (models
 }
 
 // providerRequest replaces Media IDs with links the provider can read.
-func (s *Service) providerRequest(ctx context.Context, key string, request MediaGenerationRequest) (ai.MediaRequest, error) {
+func (s *Service) providerRequest(ctx context.Context, at access, request MediaGenerationRequest) (ai.MediaRequest, error) {
 	prepared := ai.MediaRequest{Model: request.Model, Mode: request.Mode, Prompt: request.Prompt, Options: request.Options}
 	if len(request.Inputs) == 0 {
 		return prepared, nil
 	}
-	mode, err := s.mode(ctx, request.Model, request.Mode)
+	mode, err := at.catalog.mode(ctx, request.Model, request.Mode)
 	if err != nil {
 		return prepared, err
 	}
@@ -67,7 +67,7 @@ func (s *Service) providerRequest(ctx context.Context, key string, request Media
 	for name, ids := range request.Inputs {
 		links := make([]string, 0, len(ids))
 		for _, id := range ids {
-			link, err := s.inputLink(ctx, key, request.WorkspaceID, id)
+			link, err := s.inputLink(ctx, at, request.WorkspaceID, id)
 			if err != nil {
 				return prepared, err
 			}
@@ -83,13 +83,13 @@ func (s *Service) providerRequest(ctx context.Context, key string, request Media
 	return prepared, nil
 }
 
-func (s *Service) inputLink(ctx context.Context, key, workspaceID, id string) (string, error) {
+func (s *Service) inputLink(ctx context.Context, at access, workspaceID, id string) (string, error) {
 	media, err := inputMedia(ctx, s.db, workspaceID, id)
 	if err != nil {
 		return "", err
 	}
 	var sent upload
-	err = s.db.NewSelect().Model(&sent).Where("workspace_id = ? AND media_id = ? AND expires_at > ?", workspaceID, id, time.Now().UTC()).Scan(ctx)
+	err = s.db.NewSelect().Model(&sent).Where("workspace_id = ? AND media_id = ? AND provider = ? AND expires_at > ?", workspaceID, id, at.ID, time.Now().UTC()).Scan(ctx)
 	if err == nil {
 		return sent.URL, nil
 	}
@@ -101,12 +101,12 @@ func (s *Service) inputLink(ctx context.Context, key, workspaceID, id string) (s
 		return "", ai.ErrMediaUnavailable
 	}
 	defer file.Close()
-	link, err := s.provider.UploadMedia(ctx, key, media.MimeType, media.Size, file)
+	link, err := at.UploadMedia(ctx, at.key, media.MimeType, media.Size, file)
 	if err != nil {
 		return "", err
 	}
-	sent = upload{WorkspaceID: workspaceID, MediaID: id, URL: link, ExpiresAt: time.Now().UTC().Add(uploadReusable)}
-	_, err = s.db.NewInsert().Model(&sent).On("CONFLICT (workspace_id, media_id) DO UPDATE").
+	sent = upload{WorkspaceID: workspaceID, MediaID: id, Provider: at.ID, URL: link, ExpiresAt: time.Now().UTC().Add(uploadReusable)}
+	_, err = s.db.NewInsert().Model(&sent).On("CONFLICT (workspace_id, media_id, provider) DO UPDATE").
 		Set("url = EXCLUDED.url").Set("expires_at = EXCLUDED.expires_at").Exec(ctx)
 	return link, err
 }

@@ -1052,9 +1052,10 @@ function edgeFilters(s: Slice, qpA: i32, qpB: i32): bool {
 }
 
 /**
- * See `deblockingDependencies` in deblock.ts. `blocks` starts as 0xffff for the macroblocks needed,
- * one bit per 4x4 block: those whose samples matter at the current point of the backwards walk. It
- * ends non-zero for the macroblocks to reconstruct and filter.
+ * Walk the filter backwards from the macroblocks whose filtered samples are needed, following 4x4
+ * blocks through every edge that can change something, so those samples come out exact. `blocks`
+ * starts as 0xffff for the macroblocks needed, one bit per 4x4 block: those whose samples matter at
+ * the current point of the walk. It ends non-zero for the macroblocks to reconstruct and filter.
  */
 export function dependencies(p: Picture, scratch: usize, blocks: usize): void {
 	coded = scratch;

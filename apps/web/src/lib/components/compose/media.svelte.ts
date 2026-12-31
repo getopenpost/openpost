@@ -1147,22 +1147,6 @@ export class ComposerMedia {
 		};
 	}
 
-	private addMediaToPost = (postIndex: number, mediaId: string) => {
-		const post = this.host.posts[postIndex];
-		if (!post) return;
-		if (this.host.activeVariantAccountId) {
-			this.setVariantMediaIds(this.host.activeVariantAccountId, postIndex, [
-				...this.host.getEditorMediaIdsForPost(post),
-				mediaId
-			]);
-			return;
-		}
-		this.host.posts = this.host.posts.map((p, i) =>
-			i === postIndex ? { ...p, mediaIds: [...p.mediaIds, mediaId] } : p
-		);
-		this.onSharedMediaEdit();
-	};
-
 	snapshotAccountMediaAltTexts = (accountId: string, mediaIds: string[]) => {
 		const next = { ...this.host.mediaSettingsByAccount };
 		for (const id of mediaIds) {

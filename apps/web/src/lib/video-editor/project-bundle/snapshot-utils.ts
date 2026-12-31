@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import type { JsonValue } from '@openpost/editor-shared/project-bundle';
 import {
-	PROJECT_SNAPSHOT_EXTENSION,
 	PROJECT_SNAPSHOT_VERSION,
 	type ProjectSnapshot,
 	type SnapshotValidationResult
@@ -161,14 +160,4 @@ export async function computeSnapshotChecksum(snapshot: ProjectSnapshot): Promis
 
 export async function verifySnapshotChecksum(snapshot: ProjectSnapshot): Promise<boolean> {
 	return !snapshot.checksum || snapshot.checksum === (await computeSnapshotChecksum(snapshot));
-}
-
-export function sanitizeSnapshotFileName(name: string): string {
-	const base = name
-		// eslint-disable-next-line no-control-regex -- filesystem control characters must not reach downloads
-		.replace(/[<>:"/\\|?*\u0000-\u001F]/g, '_')
-		.replace(/[. ]+$/g, '')
-		.trim()
-		.slice(0, 180);
-	return `${base || 'project'}${PROJECT_SNAPSHOT_EXTENSION}`;
 }

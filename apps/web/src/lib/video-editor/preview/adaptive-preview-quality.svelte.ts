@@ -41,8 +41,5 @@ export const adaptivePreviewQuality = {
 	reset(): void {
 		setAdaptive(createAdaptivePreviewQualityState());
 		lastFrame = null;
-	},
-	__setScaleForTesting(scale: PreviewRenderScale): void {
-		setAdaptive(createAdaptivePreviewQualityState(scale));
 	}
 };

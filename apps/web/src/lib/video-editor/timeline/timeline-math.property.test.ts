@@ -394,4 +394,20 @@ describe('clips with a source', () => {
 			settings
 		);
 	});
+
+	it('does not shorten a reversed clip that already plays its whole source', () => {
+		// 2 source frames at 25 fps last 1.92 timeline frames at 24 fps.
+		const item = clip({
+			durationInFrames: 2,
+			sourceFps: 25,
+			speed: 1,
+			sourceStart: 0,
+			sourceEnd: 2,
+			sourceDuration: 2,
+			isReversed: true
+		});
+		expect(clampTrimAmount(item, 'end', 1, 24)).toEqual({ clampedAmount: 0, maxExtend: 0 });
+		expect(calculateTrimSourceUpdate(item, 'end', 0, 2, 24)).toEqual({ sourceStart: 0 });
+		expect(clampTrimAmount(item, 'end', -1, 24).clampedAmount).toBe(-1);
+	});
 });

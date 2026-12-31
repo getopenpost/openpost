@@ -102,6 +102,17 @@ describe("links", () => {
     );
   });
 
+  it("counts a www. link right after a mark that opens no other bare domain", async () => {
+    const opening = fc.constantFrom("_", "@", "__", "@@", "word_", "日_", "*_");
+    await fc.assert(
+      fc.property(opening, host, path, (mark, name, tail) => {
+        const value = `See ${mark}www.${name}/${tail}`;
+        expect(countPlatformText("x", value)).toBe(countPlatformText("x", `See ${mark}`) + 23);
+      }),
+      settings,
+    );
+  });
+
   it("counts a name as written when it ends in no top-level domain", async () => {
     const ending = fc.constantFrom("txt", "js", "json", "tsx", "yaml", "Then", "webp", "com1");
     await fc.assert(
@@ -129,6 +140,7 @@ describe("links", () => {
   it.each([
     ["dotted", "a.".repeat(25_000), 50_000],
     ["hyphenated", "a-".repeat(25_000), 50_000],
+    ["www. after each mark", "_www.".repeat(10_000), 50_000],
     ["joined emoji", "👩\u200d".repeat(25_000), 1],
     ["open brackets after a link", `https://example.com/${"(".repeat(25_000)}`, 25_023],
   ])("stays linear on long text: %s", (_name, value, expected) => {

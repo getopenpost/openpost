@@ -69,19 +69,23 @@ describe('notification inbox store', () => {
 		postSpy = vi.spyOn(client, 'POST').mockImplementation(mocks.post);
 	});
 
-	afterEach(() => postSpy.mockRestore());
+	afterEach(() => {
+		postSpy.mockRestore();
+		vi.unstubAllGlobals();
+	});
 
 	it('stops polling when cleared, even before the shell unmounts', async () => {
 		vi.useFakeTimers();
 		// Polling only runs in a browser. The fake timers live on the global object.
 		vi.stubGlobal('window', globalThis);
-		const store = createStore();
-		mocks.list.mockResolvedValue({
-			data: { items: [notification(1)], unread_count: 1, next_cursor: '' },
-			error: null
-		});
-		const stop = store.startAutoRefresh('workspace-a', 100);
+		let stop: (() => void) | undefined;
 		try {
+			const store = createStore();
+			mocks.list.mockResolvedValue({
+				data: { items: [notification(1)], unread_count: 1, next_cursor: '' },
+				error: null
+			});
+			stop = store.startAutoRefresh('workspace-a', 100);
 			await vi.advanceTimersByTimeAsync(100);
 			expect(mocks.list).toHaveBeenCalledTimes(1);
 			store.clear();
@@ -89,8 +93,9 @@ describe('notification inbox store', () => {
 			expect(mocks.list).toHaveBeenCalledTimes(1);
 			expect(store.snapshot('workspace-a').initialized).toBe(false);
 		} finally {
-			stop();
+			stop?.();
 			vi.useRealTimers();
+			vi.unstubAllGlobals();
 		}
 	});
 

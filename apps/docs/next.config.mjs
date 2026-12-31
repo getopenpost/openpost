@@ -9,10 +9,17 @@ const docsConfig = withMDX({
   basePath: "/docs",
   agentRules: false,
   images: { unoptimized: true },
+  // `@openpost/docs` runs `bun check --no-script` against the same `tsconfig.json`
+  // during both `check` (CI `web-quality`) and `build`, avoiding Next's slower
+  // single-threaded `tsc` pass inside `next build`.
+  typescript: { ignoreBuildErrors: true },
   turbopack: { root: path.resolve("../..") },
   experimental: {
     cpus:
       Number(process.env.OPENPOST_DOCS_CPUS) || Math.max(2, Math.min(os.availableParallelism(), 4)),
+    // Turbo caches `out/**` at the task boundary and `next dev` retains its own
+    // `turbopackFileSystemCacheForDev`, so skip flushing a build-only disk cache.
+    turbopackFileSystemCacheForBuild: false,
   },
   env: {
     NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: process.env.VITE_POSTHOG_PROJECT_TOKEN ?? "",

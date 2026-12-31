@@ -106,14 +106,16 @@ it('stops making a preview copy while an export runs and finishes it afterwards'
 	expect(postedPauses).toEqual([true]);
 
 	// Ending one nested export twice must remain idempotent and keep the worker paused.
-	const countAtPause = progress.length;
 	endFirstExport();
 	endFirstExport();
 	expect(postedPauses).toEqual([true]);
 
-	// Run real WebCodecs encoding work while paused; at most one already in-flight progress update may land.
+	// Drain any progress messages already queued before the worker received pause,
+	// then run real WebCodecs work and prove no further progress lands while paused.
 	await encodeSampleFrames(60);
-	expect(progress.length).toBeLessThanOrEqual(countAtPause + 1);
+	const settledCount = progress.length;
+	await encodeSampleFrames(60);
+	expect(progress).toHaveLength(settledCount);
 	expect(done).toBe(false);
 
 	endSecondExport();

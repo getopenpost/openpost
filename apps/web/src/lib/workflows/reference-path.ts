@@ -1,4 +1,6 @@
 const root = '[a-zA-Z][a-zA-Z0-9_-]*';
+// The server's stepIDPattern.
+const stepID = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/;
 const component = '(?:\\.[a-zA-Z0-9_-]+|\\[(?:"(?:\\\\.|[^"\\\\])*"|[0-9]+)\\])';
 const path = `${root}${component}*`;
 const part = /^(?:([a-zA-Z][a-zA-Z0-9_-]*)|\.([a-zA-Z0-9_-]+)|\[("(?:\\.|[^"\\])*"|[0-9]+)\])/;
@@ -19,8 +21,7 @@ export function appendReferencePath(parent: string, key: string): string {
 export function referenceParts(reference: string): string[] | undefined {
 	if (!new RegExp(`^${path}$`).test(reference)) {
 		const parts = reference.split('.');
-		if (parts.length < 2 || parts.length > 8 || !new RegExp(`^${root}$`).test(parts[0]))
-			return undefined;
+		if (parts.length < 2 || parts.length > 8 || !stepID.test(parts[0])) return undefined;
 		return parts.every((key) => key && !['__proto__', 'constructor', 'prototype'].includes(key))
 			? parts
 			: undefined;
@@ -65,5 +66,6 @@ export function referenceLabel(
 		);
 	if (!parent) return reference;
 	const rest = reference.slice(parent.value.length);
-	return parent.value.includes('.') ? parent.label + rest : `${parent.label}: ${rest.slice(1)}`;
+	const isField = /[.[]/.test(parent.value);
+	return isField ? parent.label + rest : `${parent.label}: ${rest.replace(/^\./, '')}`;
 }

@@ -66,6 +66,7 @@
     "assemblyscript": "0.28.21",
     "braces": "3.0.3",
     "fallow": "3.49.0",
+    "fast-check": "5.0.1",
     "gifuct-js": "2.1.2",
     "github-slugger": "2.0.0",
     "js-yaml": "4.3.2",

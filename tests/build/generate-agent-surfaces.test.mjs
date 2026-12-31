@@ -1517,75 +1517,116 @@ test("projection validation rejects unsafe or incomplete production contracts", 
   );
 });
 
-test("HTML fragment and head discovery extraction match HTML5 template, SVG, and title/comment rules", async () => {
+const agentDiscoveryLinks = `<link rel="alternate" type="text/markdown" href="https://openpo.st/docs/guide.md">
+  <link rel="alternate" type="text/plain" href="https://openpo.st/docs/llms.txt">`;
+
+async function inspectDocumentationHTML(html, linkedFragments = []) {
   const directory = await fixtureDirectory();
   const sourcePath = path.join(directory, "guide.mdx");
   const discoveryHTMLPath = path.join(directory, "guide.html");
+  await writeFile(discoveryHTMLPath, html);
   await writeFile(
-    discoveryHTMLPath,
-    `<!doctype html>
+    sourcePath,
+    `# Guide\n\n${linkedFragments.map((id) => `[${id}](#${id})`).join(" ")}\n`,
+  );
+  await generateAgentSurface({
+    surface: "documentation",
+    outputDirectory: directory,
+    pages: [
+      {
+        sourcePath,
+        discoveryHTMLPath,
+        outputPath: "guide.md",
+        canonical: "https://openpo.st/docs/guide",
+        title: "Guide",
+        description: "Inspect HTML5 fragment and head rules.",
+      },
+    ],
+    knownCanonicalURLs: ["https://openpo.st/docs/guide"],
+    fragmentSources: [{ canonical: "https://openpo.st/docs/guide", sourcePath: discoveryHTMLPath }],
+    discovery: {
+      title: "Documentation",
+      description: "Public documentation.",
+      links: [
+        {
+          title: "Guide",
+          description: "Inspect HTML5 fragment and head rules.",
+          url: "https://openpo.st/docs/guide.md",
+        },
+      ],
+    },
+  });
+}
+
+test("HTML fragment extraction follows HTML5 template rules in HTML, SVG, and MathML", async () => {
+  // Contents of an HTML `<template>` are not linkable, but its own ID is. Inside SVG and
+  // MathML a `<template>` is an ordinary element, except below an HTML integration point.
+  for (const { body, linkable, hidden } of [
+    {
+      body: `<template id="tpl"><div id="inside"></div></template>
+        <template id="outer"><template id="inner"><div id="deep"></div></template></template>
+        <p id="after"></p>`,
+      linkable: ["tpl", "outer", "after"],
+      hidden: ["inside", "inner", "deep"],
+    },
+    {
+      body: `<svg><template /><g id="after"></g></svg>
+        <svg><template id="tpl"><g id="inside"></g></template></svg>`,
+      linkable: ["after", "tpl", "inside"],
+      hidden: [],
+    },
+    ...["foreignObject", "desc", "title"].map((name) => ({
+      body: `<svg><${name}><template id="tpl"><div id="hidden"></div></template></${name}><g id="after"></g></svg>`,
+      linkable: ["tpl", "after"],
+      hidden: ["hidden"],
+    })),
+    ...["mi", "mo", "mn", "ms", "mtext", 'annotation-xml encoding="text/html"'].map((name) => ({
+      body: `<math><${name}><template id="tpl"><div id="hidden"></div></template></${name.split(" ")[0]}><mrow id="after"></mrow></math>`,
+      linkable: ["tpl", "after"],
+      hidden: ["hidden"],
+    })),
+    {
+      body: '<math><annotation-xml><template id="tpl"><mrow id="inside"></mrow></template></annotation-xml></math>',
+      linkable: ["tpl", "inside"],
+      hidden: [],
+    },
+  ]) {
+    const html = `<!doctype html><html><head>${agentDiscoveryLinks}</head><body>${body}</body></html>`;
+    await inspectDocumentationHTML(html, linkable);
+    for (const id of hidden) {
+      await assert.rejects(
+        inspectDocumentationHTML(html, [id]),
+        new RegExp(`broken internal fragment #${id}`, "u"),
+        body,
+      );
+    }
+  }
+});
+
+test("head discovery extraction reads only links that HTML5 keeps inside the head", async () => {
+  await inspectDocumentationHTML(`<!doctype html>
 <html>
 <!-- <head></head> -->
 <head>
   <title>Using </head> tags</title>
   <meta name="description" content="Literal </head> inside meta">
+  <style>head::before { content: "</head>"; }</style>
   <script>const tag = "</head>";</script>
-  <link rel="alternate" type="text/markdown" href="https://openpo.st/docs/guide.md">
-  <link rel="alternate" type="text/plain" href="https://openpo.st/docs/llms.txt">
+  <noscript><div></div></noscript>
+  <template><div></div></template>
+  ${agentDiscoveryLinks}
 </head>
-<body>
-  <template id="tpl"><div id="inside"></div></template>
-  <template id="outer"><template id="inner"><div id="deep"></div></template></template>
-  <svg><template /><g id="after"></g></svg>
-  <svg><template id="stpl"><g id="sinside"></g></template></svg>
-</body>
-</html>`,
-  );
+<body></body>
+</html>`);
 
-  const runWithBody = async (body) => {
-    await writeFile(sourcePath, `# Guide\n\n${body}\n`);
-    await generateAgentSurface({
-      surface: "documentation",
-      outputDirectory: directory,
-      pages: [
-        {
-          sourcePath,
-          discoveryHTMLPath,
-          outputPath: "guide.md",
-          canonical: "https://openpo.st/docs/guide",
-          title: "Guide",
-          description: "Inspect HTML5 fragment and head rules.",
-        },
-      ],
-      knownCanonicalURLs: ["https://openpo.st/docs/guide"],
-      fragmentSources: [
-        { canonical: "https://openpo.st/docs/guide", sourcePath: discoveryHTMLPath },
-      ],
-      discovery: {
-        title: "Documentation",
-        description: "Public documentation.",
-        links: [
-          {
-            title: "Guide",
-            description: "Inspect HTML5 fragment and head rules.",
-            url: "https://openpo.st/docs/guide.md",
-          },
-        ],
-      },
-    });
-  };
-
-  // Own `<template id>`, nested outer `<template id>`, post-`<svg><template />` IDs,
-  // and foreign `<svg><template>` children must all resolve; `<head>` discovery links
-  // after comments and literal `</head>` in `<title>`/`<meta>`/`<script>` must be found.
-  await runWithBody(
-    "[tpl](#tpl) [outer](#outer) [after](#after) [stpl](#stpl) [sinside](#sinside)",
-  );
-
-  for (const hiddenFragment of ["#inside", "#inner", "#deep"]) {
+  // Content the head cannot hold closes it, so the links after it belong to the body.
+  for (const content of ["<div></div>", "<svg></svg>", "Loose text"]) {
     await assert.rejects(
-      runWithBody(`[hidden](${hiddenFragment})`),
-      new RegExp(`broken internal fragment ${hiddenFragment}`, "u"),
+      inspectDocumentationHTML(
+        `<!doctype html><html><head><title>Guide</title>${content}${agentDiscoveryLinks}</head><body></body></html>`,
+      ),
+      /canonical HTML is missing Agent-readable discovery links/u,
+      content,
     );
   }
 });

@@ -989,71 +989,72 @@ function extractHTMLInspectionWithParse5(html, { needHeadLinks = false } = {}) {
   return { fragments: htmlFragments(document), headLinks };
 }
 
+// Any other start tag closes the head, wherever `</head>` is written.
+const headElements = new Set([
+  "base",
+  "basefont",
+  "bgsound",
+  "link",
+  "meta",
+  "noframes",
+  "noscript",
+  "script",
+  "style",
+  "template",
+  "title",
+]);
+
 function extractHTMLInspection(html, { needHeadLinks = false } = {}) {
   if (typeof HTMLRewriter !== "function") {
     return extractHTMLInspectionWithParse5(html, { needHeadLinks });
   }
 
+  // HTMLRewriter reports tags as written and builds no tree. It serves the pages
+  // our builds emit; markup whose tree can differ from its tags goes to parse5.
   const fragments = new Set();
   const headLinks = needHeadLinks ? [] : undefined;
-  // Track HTML vs foreign (SVG/MathML) namespaces so HTML `<template>` contents
-  // stay excluded (matching parse5's `childNodes` walk) while `<template>`'s own
-  // `id` and foreign `<svg><template>` / `<math><template>` descendants are kept.
-  const namespaceStack = ["html"];
+  let foreignDepth = 0;
   let htmlTemplateDepth = 0;
   let headDepth = 0;
+  let headTextDepth = 0;
   let sawHead = false;
   let fallbackToParse5 = false;
 
+  const onClose = (el, close) => {
+    const opened = el.tagName.toLowerCase();
+    el.onEndTag((end) => {
+      if (end.name.toLowerCase() !== opened) fallbackToParse5 = true;
+      close();
+    });
+  };
+
   const rewriter = new HTMLRewriter()
-    .on("svg", {
+    .on("svg, math", {
       element(el) {
-        if (!el.selfClosing) {
-          namespaceStack.push("svg");
-          el.onEndTag(() => {
-            namespaceStack.pop();
-          });
-        }
-      },
-    })
-    .on("math", {
-      element(el) {
-        if (!el.selfClosing) {
-          namespaceStack.push("math");
-          el.onEndTag(() => {
-            namespaceStack.pop();
-          });
-        }
-      },
-    })
-    .on("foreignobject", {
-      element(el) {
-        if (namespaceStack[namespaceStack.length - 1] === "svg" && !el.selfClosing) {
-          namespaceStack.push("html");
-          el.onEndTag(() => {
-            namespaceStack.pop();
-          });
-        }
+        if (el.selfClosing) return;
+        foreignDepth += 1;
+        onClose(el, () => {
+          foreignDepth -= 1;
+        });
       },
     })
     .on("template", {
       element(el) {
+        // Below `<svg>` or `<math>` a template is an HTML one only under an integration
+        // point such as `<desc>` or `<mtext>`, and HTML `<template />` stays open.
+        if (foreignDepth > 0 || el.selfClosing) {
+          fallbackToParse5 = true;
+          return;
+        }
         // Capture `<template id="...">` itself before entering template contents.
         if (htmlTemplateDepth === 0) {
           const id = el.getAttribute("id");
           if (id) fragments.add(decodeHTMLAttribute(id));
         }
-        if (namespaceStack[namespaceStack.length - 1] === "html") {
-          if (el.selfClosing) {
-            // HTML `<template />` is not void per HTML5; defer to parse5.
-            fallbackToParse5 = true;
-          } else {
-            htmlTemplateDepth += 1;
-            el.onEndTag(() => {
-              htmlTemplateDepth -= 1;
-            });
-          }
-        }
+        htmlTemplateDepth += 1;
+        onClose(el, () => {
+          htmlTemplateDepth -= 1;
+        });
       },
     })
     .on("[id]", {
@@ -1068,16 +1069,34 @@ function extractHTMLInspection(html, { needHeadLinks = false } = {}) {
     rewriter
       .on("head", {
         element(el) {
-          if (sawHead || el.selfClosing || namespaceStack[namespaceStack.length - 1] !== "html") {
+          if (sawHead || el.selfClosing || foreignDepth > 0) {
             fallbackToParse5 = true;
             return;
           }
           sawHead = true;
           headDepth += 1;
-          el.onEndTag((end) => {
-            if (end.name.toLowerCase() !== "head") fallbackToParse5 = true;
+          onClose(el, () => {
             headDepth -= 1;
           });
+        },
+        text(chunk) {
+          // Text directly in the head closes it, like any element it cannot hold.
+          if (headTextDepth > 0 || htmlTemplateDepth > 0) return;
+          if (/[^\t\n\f\r ]/u.test(chunk.text)) fallbackToParse5 = true;
+        },
+      })
+      .on("head *", {
+        element(el) {
+          // An element keeps one end tag handler, and `<template>` already has its own.
+          if (htmlTemplateDepth > 0) return;
+          if (!headElements.has(el.tagName.toLowerCase())) {
+            fallbackToParse5 = true;
+          } else if (el.canHaveContent) {
+            headTextDepth += 1;
+            onClose(el, () => {
+              headTextDepth -= 1;
+            });
+          }
         },
       })
       .on("link", {

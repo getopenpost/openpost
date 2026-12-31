@@ -103,3 +103,39 @@ export { modules };`;
 	expect(ssrRewritten).not.toContain('import.meta.glob');
 	expect(ssrRewritten).toContain('rocket.svelte');
 });
+
+test('keeps every other line at its original position so build source maps stay accurate', () => {
+	const component = `<script lang="ts">
+	import { ArrowRight, Check, CircleHelp } from '@lucide/svelte';
+	const afterSingleLine = 1;
+	import {
+		// a comment inside the import
+		Mail,
+		Search as SearchIcon,
+		defaultAttributes
+	} from '@lucide/svelte';
+	const afterMultiline = 2;
+</script>
+<ArrowRight /><Check /><CircleHelp /><Mail /><SearchIcon />`;
+	const logoIcons = `const modules = import.meta.glob(
+	'../../../../../../node_modules/@lucide/svelte/dist/icons/*.svelte'
+);
+export { modules };`;
+
+	for (const { source, file, importLines } of [
+		{ source: component, file: 'routes/Demo.svelte', importLines: [2, 4, 5, 6, 7, 8, 9] },
+		{ source: logoIcons, file: 'routes/logo-icons.ts', importLines: [1, 2, 3] }
+	]) {
+		const rewritten = rewriteLucideSource(source, `/repo/apps/marketing/src/${file}`, {
+			isSsr: true
+		});
+		expect(rewritten).not.toBeNull();
+		const before = source.split('\n');
+		const after = rewritten!.split('\n');
+		expect(after).toHaveLength(before.length);
+		const changedLines = before.flatMap((line, index) =>
+			line === after[index] ? [] : [index + 1]
+		);
+		expect(changedLines).toEqual(importLines);
+	}
+});

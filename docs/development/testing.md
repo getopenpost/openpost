@@ -112,3 +112,12 @@ On the development laptop on 2026-10-26, the maintained four-shard command passe
 The complete local preflight passed in 16m16s on 2026-10-27 in a prepared checkout with partial cache reuse. Generation, type and policy checks took 4m12s, repository regressions 1m06s, and workspace tests 10m28s. Go results and 16 of 24 workspace tasks were cached. This is neither a cold-run estimate nor a five-minute release-preparation guarantee.
 
 Browser suites start their own preview servers by default so an old process on the configured port cannot satisfy the test preflight. Set `OPENPOST_APP_E2E_REUSE_SERVER=1`, `OPENPOST_MARKETING_E2E_REUSE_SERVER=1`, or `OPENPOST_DOCS_E2E_REUSE_SERVER=1` only when deliberately testing an already-running matching server.
+
+## Authoring guardrails
+
+Keep tests coupled to real production behavior and deterministic signals:
+
+- **No test-only production seams:** Do not add exported wrappers, setters, or `__*ForTesting` hooks to production code solely for tests. Exercise live production entry points or keep helper wiring inside test files.
+- **No `page.unroute()` or `{ times: 1 }` mid-test in Playwright:** Keep mocked routes registered for the lifetime of the test and switch responses with a test-local flag so Chromium never strands in-flight requests.
+- **No wall-clock upper bounds outside benchmarks, and no fixed sleeps to prove absence:** Synchronize on real state changes—such as `testdb.AfterQuery`, `testing/synctest.Test`, worker settlement, or DOM and network state—instead of `time.Sleep`, `setTimeout`, or timing assertions.
+- **Restore globals, timers, and spies in `finally` or `afterEach`:** Vitest's `server` project runs with `isolate: false`, so every `vi.stubGlobal`, fake timer, or spy must tear down immediately on exit rather than relying on `unstubGlobals` running before the next file's module imports.

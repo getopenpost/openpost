@@ -429,6 +429,30 @@ test("check:fast sends each related test to the runner that can load it", () => 
   assert.ok(!svelte.some((command) => command.startsWith("bun check")));
 });
 
+test("check:fast never syncs the web app from two tasks at once", () => {
+  const { scripts } = JSON.parse(readFileSync(path.join(root, "apps/web/package.json"), "utf8"));
+  const syncing = Object.keys(scripts).filter(
+    (name) =>
+      name.startsWith("check:") && name !== "check:watch" && scripts[name].includes("run sync"),
+  );
+  assert.deepEqual(syncing.sort(), ["check:mcp-video-commands", "check:typecheck"]);
+
+  const plan = fast({
+    web: { browser: [], serverBunEligible: [], serverVitest: [], typecheckFiles: null },
+    webChecks: ["check:i18n", ...syncing.filter((name) => name !== "check:typecheck")],
+  });
+  const tasks = (step) => syncing.filter((name) => step.argv?.includes(`@openpost/web#${name}`));
+  assert.deepEqual(steps(plan).flatMap(tasks).sort(), syncing);
+  for (const phase of plan.phases) {
+    // Stages of one phase run side by side, and so do the tasks of one Turbo run.
+    assert.ok(phase.filter((item) => item.steps.some((step) => tasks(step).length)).length <= 1);
+    for (const step of phase.flatMap((item) => item.steps)) {
+      if (tasks(step).length < 2) continue;
+      assert.equal(step.argv[step.argv.indexOf("--concurrency") + 1], "1");
+    }
+  }
+});
+
 test("a fast selection that fell back runs everything the preflight runs", () => {
   const plan = affectedPlan(
     selection({ fallback: true, fast: true, focus: null, reasons: ["bun.lock changed"] }),

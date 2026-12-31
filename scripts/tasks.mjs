@@ -423,8 +423,8 @@ function fastPlan(selection) {
       stage("web preparation", [
         ensureFreshTranslations,
         bunX("turbo", "run", "build", "--filter", "@openpost/ui"),
-        // The video command check and the type check both sync. After this one they find
-        // nothing to write while the other is reading.
+        // The video command check syncs while `bun check` reads the generated types. After
+        // this one it only rewrites the notes `svelte-kit sync` keeps for itself.
         ...(webChecks.includes("check:mcp-video-commands") ||
         !existsSync(path.join(root, "apps/web/node_modules/$app/tsconfig.json"))
           ? [bunRun("--filter", "@openpost/web", "sync")]
@@ -470,9 +470,14 @@ function fastPlan(selection) {
     ),
   ];
   if (typeTasks.length) {
+    // Both of these run `svelte-kit sync`, which reads and rewrites `route_meta_data.json`
+    // every time and fails when another sync has only half written it.
+    const bothSync = ["check:typecheck", "check:mcp-video-commands"].every((name) =>
+      typeTasks.includes(`@openpost/web#${name}`),
+    );
     main.push(
       stage("web checks", [
-        bunX("turbo", "run", ...typeTasks, "--concurrency", "2", {
+        bunX("turbo", "run", ...typeTasks, "--concurrency", bothSync ? "1" : "2", {
           env: { OPENPOST_CHECK_PREPARED: "1" },
         }),
       ]),

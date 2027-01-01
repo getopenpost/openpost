@@ -2,6 +2,7 @@ package oauth2messaging
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -315,6 +316,22 @@ func TestXActivityBudgetAdmissionAndDurableReceipts(t *testing.T) {
 	count, err = s.db.NewSelect().Model((*receipt)(nil)).Count(t.Context())
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
+}
+
+// X signs deliveries with the key that answers its challenge, so an answer must
+// never double as the signature of a delivery.
+func TestChallengeAnswerCannotSignADelivery(t *testing.T) {
+	s := testService(t)
+	mac := hmac.New(sha256.New, []byte("messaging-secret"))
+	_, _ = mac.Write([]byte("NGYzYjk2Nzgt-_.~+/=:token"))
+	answer, err := s.Challenge("NGYzYjk2Nzgt-_.~+/=:token")
+	require.NoError(t, err)
+	require.Equal(t, "sha256="+base64.StdEncoding.EncodeToString(mac.Sum(nil)), answer)
+
+	delivery := `{"data":{"event_uuid":"event-1","event_type":"chat.received","tag":"subscription","filter":{"user_id":"111"},"payload":{}}}`
+	signature, err := s.Challenge(delivery)
+	require.ErrorIs(t, s.Receive(t.Context(), signature, []byte(delivery)), ErrAccessDenied)
+	require.ErrorIs(t, err, ErrUnavailable)
 }
 
 func TestXQuotaCannotBurstAcrossLocalWindowBoundary(t *testing.T) {

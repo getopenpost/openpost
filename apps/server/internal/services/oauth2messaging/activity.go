@@ -156,8 +156,11 @@ func (s *Service) StopSubscription(ctx context.Context, workspaceID, id string) 
 	return err
 }
 
+// Challenge proves to X that this server holds the app's secret. X signs its
+// deliveries with the same key and every delivery is a JSON object, so a token
+// that could be one is never signed.
 func (s *Service) Challenge(token string) (string, error) {
-	if s.config.ClientSecret == "" || token == "" || len(token) > 2048 {
+	if s.config.ClientSecret == "" || token == "" || len(token) > 2048 || strings.Contains(token, "{") {
 		return "", ErrUnavailable
 	}
 	return sign(s.config.ClientSecret, []byte(token)), nil

@@ -2960,7 +2960,7 @@ export interface paths {
         put?: never;
         /**
          * Ingest a cross-instance diagnostic report
-         * @description Public receiver for privacy-limited diagnostic reports sent by OpenPost instances. Strictly validated and quota-limited; accepted reports are forwarded to the maintainer channel.
+         * @description Public receiver for privacy-limited diagnostic reports sent by OpenPost instances. Strictly validated and limited per sending network. The maintainer sees a report from an unknown sender only after several separate networks report the same failure.
          */
         post: operations["ingest-diagnostics"];
         delete?: never;
@@ -20757,8 +20757,11 @@ export interface components {
              * @description Attempt count, when relevant
              */
             attempt_count?: number;
-            /** @description Normalized error code from the diagnostics catalog */
-            error_code: string;
+            /**
+             * @description What the browser observed
+             * @enum {string}
+             */
+            error_code: "browser_uncaught" | "browser_unhandled_rejection";
             /**
              * @description Allowlisted error type, never message text
              * @enum {string}
@@ -20789,7 +20792,7 @@ export interface components {
              * @description Surface where the failure was observed
              * @enum {string}
              */
-            surface: "browser" | "backend" | "worker";
+            surface: "browser";
         };
         SubmitDiagnosticsOutputBody: {
             /**
@@ -27814,7 +27817,7 @@ export interface operations {
         parameters: {
             query?: {
                 feedback?: boolean;
-                source?: "github" | "posthog" | "diagnostic" | "manual" | "cloud";
+                source?: "github" | "posthog" | "diagnostic" | "browser" | "unverified" | "manual" | "cloud";
                 state?: "active" | "open" | "acknowledged" | "watching" | "resolved";
                 priority?: "urgent" | "high" | "normal" | "low";
                 user_id?: string;
@@ -31092,6 +31095,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -34996,6 +35008,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -40744,6 +40765,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -46897,6 +46927,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -59026,6 +59065,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

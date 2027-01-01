@@ -28859,8 +28859,8 @@
 						"type": "integer"
 					},
 					"error_code": {
-						"description": "Normalized error code from the diagnostics catalog",
-						"maxLength": 64,
+						"description": "What the browser observed",
+						"enum": ["browser_uncaught", "browser_unhandled_rejection"],
 						"type": "string"
 					},
 					"error_kind": {
@@ -28937,7 +28937,7 @@
 					},
 					"surface": {
 						"description": "Surface where the failure was observed",
-						"enum": ["browser", "backend", "worker"],
+						"enum": ["browser"],
 						"type": "string"
 					}
 				},
@@ -41554,7 +41554,15 @@
 						"in": "query",
 						"name": "source",
 						"schema": {
-							"enum": ["github", "posthog", "diagnostic", "manual", "cloud"],
+							"enum": [
+								"github",
+								"posthog",
+								"diagnostic",
+								"browser",
+								"unverified",
+								"manual",
+								"cloud"
+							],
 							"type": "string"
 						}
 					},
@@ -45900,6 +45908,16 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
+					},
 					"500": {
 						"content": {
 							"application/problem+json": {
@@ -48934,6 +48952,7 @@
 						"description": "Not Implemented"
 					}
 				},
+				"security": [],
 				"summary": "Get public Paddle checkout configuration",
 				"tags": ["Billing"]
 			}
@@ -50576,6 +50595,16 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
+					},
 					"500": {
 						"content": {
 							"application/problem+json": {
@@ -50934,7 +50963,7 @@
 		},
 		"/diagnostics/ingest": {
 			"post": {
-				"description": "Public receiver for privacy-limited diagnostic reports sent by OpenPost instances. Strictly validated and quota-limited; accepted reports are forwarded to the maintainer channel.",
+				"description": "Public receiver for privacy-limited diagnostic reports sent by OpenPost instances. Strictly validated and limited per sending network. The maintainer sees a report from an unknown sender only after several separate networks report the same failure.",
 				"operationId": "ingest-diagnostics",
 				"requestBody": {
 					"content": {
@@ -51008,6 +51037,7 @@
 						"description": "Service Unavailable"
 					}
 				},
+				"security": [],
 				"summary": "Ingest a cross-instance diagnostic report",
 				"tags": ["Diagnostics"]
 			}
@@ -51038,6 +51068,7 @@
 						"description": "Error"
 					}
 				},
+				"security": [],
 				"summary": "Get maintainer diagnostics reporting switch",
 				"tags": ["Diagnostics"]
 			}
@@ -57684,6 +57715,7 @@
 						"description": "Error"
 					}
 				},
+				"security": [],
 				"summary": "Receive a minimal PostHog issue snapshot",
 				"tags": ["Admin"]
 			}
@@ -57980,6 +58012,16 @@
 							}
 						},
 						"description": "Unprocessable Entity"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
 					},
 					"500": {
 						"content": {
@@ -64638,6 +64680,7 @@
 						"description": "Error"
 					}
 				},
+				"security": [],
 				"summary": "Manage personal emails from the OpenPost founder",
 				"tags": ["Account"]
 			},
@@ -64696,6 +64739,7 @@
 						"description": "Error"
 					}
 				},
+				"security": [],
 				"summary": "Manage personal emails from the OpenPost founder",
 				"tags": ["Account"]
 			}
@@ -66561,6 +66605,16 @@
 							}
 						},
 						"description": "Unprocessable Entity"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
 					},
 					"500": {
 						"content": {
@@ -83014,6 +83068,16 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
+					},
 					"500": {
 						"content": {
 							"application/problem+json": {
@@ -83025,6 +83089,7 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [],
 				"summary": "Preview a workspace invitation",
 				"tags": ["Workspaces"]
 			}

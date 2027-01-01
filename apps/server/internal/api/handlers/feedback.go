@@ -117,7 +117,7 @@ func (h *FeedbackHandler) RegisterRoutes(api huma.API) {
 	})
 }
 
-// Every accepted report becomes one email to the maintainer.
+// Every accepted report becomes one message to the maintainer.
 var feedbackBudget = ratelimit.Budget{Name: "feedback", Total: 60, PerCaller: 10, Window: time.Minute}
 
 // RegisterFeedbackReceiver accepts server-to-server reports only on Hosted.

@@ -320,21 +320,12 @@ func (s *Service) validateMatchedToken(ctx context.Context, token *models.APITok
 		return nil, err
 	}
 	delegatedScopes := ""
-	// Any credential issued to an installation stops working when the
-	// installation is revoked, whichever scope it carries.
 	if token.InstallationID != "" {
-		var installation models.ExternalAppInstallation
-		if err := s.db.NewSelect().Model(&installation).
-			Where("id = ? AND revoked_at IS NULL", token.InstallationID).Scan(ctx); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return nil, ErrRevokedToken
-			}
+		scopes, err := InstallationScopes(ctx, s.db, token.InstallationID, token.UserID, token.ClientID, token.Scope)
+		if err != nil {
 			return nil, err
 		}
-		delegatedScopes = installation.Scopes
-		if token.Scope == ScopeMCP || token.Scope == ScopeMCPRead {
-			delegatedScopes = MCPDelegatedScopes(token.Scope)
-		}
+		delegatedScopes = scopes
 	}
 
 	return &Principal{
@@ -350,6 +341,41 @@ func (s *Service) validateMatchedToken(ctx context.Context, token *models.APITok
 		InstallationID:  token.InstallationID,
 		DelegatedScopes: delegatedScopes,
 	}, nil
+}
+
+// InstallationScopes resolves the current delegation for both incoming
+// credentials and accepted work. The app must still allow the installation's
+// scopes, including the scope used to issue an MCP credential.
+func InstallationScopes(ctx context.Context, db bun.IDB, installationID, userID, applicationID, scope string) (string, error) {
+	var grant struct{ Scopes, AllowedScopes string }
+	err := db.NewSelect().TableExpr("external_app_installations AS i").
+		ColumnExpr("i.scopes, app.allowed_scopes").
+		Join("JOIN external_applications AS app ON app.id = i.application_id").
+		Where("i.id = ? AND i.sponsor_user_id = ? AND i.application_id = ?", installationID, userID, applicationID).
+		Where("i.revoked_at IS NULL AND app.revoked_at IS NULL").Scan(ctx, &grant)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrRevokedToken
+	}
+	if err != nil {
+		return "", err
+	}
+	scopes, allowed := strings.Fields(grant.Scopes), strings.Fields(grant.AllowedScopes)
+	for _, s := range scopes {
+		if !slices.Contains(allowed, s) {
+			return "", ErrRevokedToken
+		}
+	}
+	switch scope {
+	case ScopeMCP, ScopeMCPRead:
+		if slices.Contains(scopes, scope) {
+			return MCPDelegatedScopes(scope), nil
+		}
+	case ScopeExternalApp:
+		if len(scopes) != 0 {
+			return grant.Scopes, nil
+		}
+	}
+	return "", ErrRevokedToken
 }
 
 // RevokePresentedToken implements the non-enumerating access-token half of

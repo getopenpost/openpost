@@ -238,3 +238,35 @@ func seedServiceUser(ctx context.Context, t *testing.T, db *bun.DB) {
 	_, err = db.NewInsert().Model(&models.Workspace{ID: "ws-1", OrganizationID: "org-1", Name: "Workspace", CreatedAt: now}).Exec(ctx)
 	require.NoError(t, err)
 }
+
+func TestInstalledTokenRechecksApplicationAndScope(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]string{
+		"scope withdrawn":    "UPDATE external_app_installations SET scopes='mcp:read'",
+		"app revoked":        "UPDATE external_applications SET revoked_at=now()",
+		"app policy changed": "UPDATE external_applications SET allowed_scopes='mcp:read'",
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, db := t.Context(), testdb.New(t)
+			seedServiceUser(ctx, t, db)
+			for _, row := range []any{
+				&models.ExternalApplication{ID: "app", ClientID: "client", Name: "Studio", ClientType: "public", AllowedScopes: ScopeMCP},
+				&models.ExternalAppInstallation{ID: "install", ApplicationID: "app", SponsorUserID: "user-1", Scopes: ScopeMCP, TokenFamilyID: "family"},
+			} {
+				_, err := db.NewInsert().Model(row).Exec(ctx)
+				require.NoError(t, err)
+			}
+			s := NewService(db)
+			generated, err := s.GenerateTokenWithOptions(ctx, "user-1", "Studio", ScopeMCP, GenerateOptions{ClientID: "app", InstallationID: "install", Audience: "https://openpost.test/mcp"})
+			require.NoError(t, err)
+			valid, err := s.ValidateToken(ctx, generated.Token)
+			require.NoError(t, err)
+			require.NotEmpty(t, valid.DelegatedScopes)
+			_, err = db.ExecContext(ctx, change)
+			require.NoError(t, err)
+			principal, err := s.ValidateToken(ctx, generated.Token)
+			require.ErrorIs(t, err, ErrRevokedToken)
+			require.Nil(t, principal)
+		})
+	}
+}

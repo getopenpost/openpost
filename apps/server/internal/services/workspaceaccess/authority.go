@@ -4,8 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/openpost/backend/internal/models"
@@ -104,32 +102,11 @@ func (a Authorizer) tokenActive(ctx context.Context, actor ActorFacts) (bool, er
 }
 
 func (a Authorizer) currentScopes(ctx context.Context, actor ActorFacts) (bool, error) {
-	var grant struct{ Scopes, AllowedScopes string }
-	err := a.db.NewSelect().TableExpr("external_app_installations AS i").
-		ColumnExpr("i.scopes, app.allowed_scopes").
-		Join("JOIN external_applications AS app ON app.id = i.application_id").
-		Where("i.id = ? AND i.sponsor_user_id = ? AND i.application_id = ?", actor.ExternalInstallationID, actor.UserID, actor.ClientID).
-		Where("i.revoked_at IS NULL AND app.revoked_at IS NULL").Scan(ctx, &grant)
-	if errors.Is(err, sql.ErrNoRows) {
+	scopes, err := apitokens.InstallationScopes(ctx, a.db, actor.ExternalInstallationID, actor.UserID, actor.ClientID, actor.Scope)
+	if errors.Is(err, apitokens.ErrRevokedToken) {
 		return false, nil
 	}
-	if err != nil {
-		return false, err
-	}
-	scopes, allowed := strings.Fields(grant.Scopes), strings.Fields(grant.AllowedScopes)
-	for _, scope := range scopes {
-		if !slices.Contains(allowed, scope) {
-			return false, nil
-		}
-	}
-	switch actor.Scope {
-	case apitokens.ScopeMCP, apitokens.ScopeMCPRead:
-		return slices.Contains(scopes, actor.Scope) && actor.DelegatedScopes == apitokens.MCPDelegatedScopes(actor.Scope), nil
-	case apitokens.ScopeExternalApp:
-		return actor.DelegatedScopes != "" && actor.DelegatedScopes == grant.Scopes, nil
-	default:
-		return false, nil
-	}
+	return err == nil && actor.DelegatedScopes == scopes, err
 }
 
 // WorkActor propagates an authorized request's workspace and app restrictions

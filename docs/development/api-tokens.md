@@ -41,6 +41,8 @@ The `scoped` token policy does not bind existing credentials to a workspace. Unb
 
 The browser CLI approval page lets the user choose a workspace or all workspaces. The backend verifies current membership before saving a bound approval. CLI and MCP approval endpoints require a signed-in browser session, so an existing bearer token cannot authorize a new credential. See the [CLI guide](https://openpo.st/docs/automate/cli) for the CLI device flow.
 
+For installed apps, token validation checks that the app and installation remain active and that both still allow the granted scopes. Removing a scope also stops accepted work that depended on it.
+
 ## Rotation and revocation
 
 Create the replacement first, update the client, confirm it works, and then revoke the old token. Revocation is immediate and irreversible. Expired and revoked tokens are rejected before the requested operation runs, and their full secrets never appear in lists, logs, or activity views.

@@ -381,12 +381,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 				if (data.requires_mfa) {
 					// Re-signing in from an expired session keeps the open page through MFA.
 					if (!sessionIsExpired()) clearAccountState();
-					return {
-						success: false,
-						requiresMfa: true,
-						mfaToken: data.mfa_token,
-						mfaMethods: data.mfa_methods ?? []
-					};
+					return secondFactorResult(data);
 				}
 				if (data.requires_email_verification) {
 					clearAccountState();
@@ -454,6 +449,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 				if (await discardSupersededSession(actionGeneration, data?.user)) {
 					return { success: false };
 				}
+				if (data?.requires_mfa) return secondFactorResult(data);
 				if (error || !data?.user) throw apiProblem({ error, response });
 				await setAuthenticatedUser(data.user);
 				return { success: true };
@@ -802,6 +798,18 @@ function authFailureMessage(cause: unknown, context: string, rejected = context)
 		return rejected;
 	}
 	return toUserMessage(cause, context);
+}
+
+function secondFactorResult(data: {
+	mfa_token?: string;
+	mfa_methods?: string[] | null;
+}): AuthActionResult {
+	return {
+		success: false,
+		requiresMfa: true,
+		mfaToken: data.mfa_token,
+		mfaMethods: data.mfa_methods ?? []
+	};
 }
 
 function emailVerificationResult(data: {

@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/secondfactor"
 	"github.com/uptrace/bun"
 )
 
@@ -29,7 +30,6 @@ type Service struct {
 }
 
 type CreateInput struct {
-	UserID    string
 	UserAgent string
 	IPAddress string
 	ExpiresAt time.Time
@@ -39,11 +39,16 @@ func NewService(db *bun.DB) *Service {
 	return &Service{db: db}
 }
 
-func (s *Service) CreateSession(ctx context.Context, input CreateInput) (*models.UserSession, error) {
+// CreateSession signs in the person the answer is for.
+func (s *Service) CreateSession(ctx context.Context, answer secondfactor.Answer, input CreateInput) (*models.UserSession, error) {
+	userID, err := answer.UserID()
+	if err != nil {
+		return nil, err
+	}
 	now := time.Now().UTC()
 	session := &models.UserSession{
 		ID:         uuid.NewString(),
-		UserID:     strings.TrimSpace(input.UserID),
+		UserID:     userID,
 		UserAgent:  strings.TrimSpace(input.UserAgent),
 		IPAddress:  strings.TrimSpace(input.IPAddress),
 		ExpiresAt:  input.ExpiresAt.UTC(),

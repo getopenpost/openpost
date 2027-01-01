@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/secondfactor"
 	"github.com/openpost/backend/internal/services/accountprovisioning"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/billing"
@@ -744,8 +745,8 @@ func (h *InstanceAdminHandler) consumeImpersonationLink(
 	}
 
 	sessionExpiresAt := now.Add(auth.TokenTTL)
-	session, err := h.sessions.CreateSession(ctx, sessions.CreateInput{
-		UserID:    target.ID,
+	answer := secondfactor.ByAdministrator(target.ID)
+	session, err := h.sessions.CreateSession(ctx, answer, sessions.CreateInput{
 		UserAgent: middleware.GetUserAgent(ctx),
 		IPAddress: middleware.GetClientIP(ctx),
 		ExpiresAt: sessionExpiresAt,
@@ -754,7 +755,7 @@ func (h *InstanceAdminHandler) consumeImpersonationLink(
 		return nil, huma.Error500InternalServerError("failed to create impersonated session")
 	}
 	token, err := h.authService.GenerateTokenWithSession(
-		target.ID,
+		answer,
 		target.Email,
 		session.ID,
 		sessionExpiresAt,

@@ -117,6 +117,20 @@ describe('auth recovery-code verification', () => {
 		expect(current).toMatchObject({ isAuthenticated: false, user: null });
 	});
 
+	it('passes on the second factor an account still owes after a mailed code', async () => {
+		apiMocks.post.mockResolvedValueOnce({
+			data: { requires_mfa: true, mfa_token: 'owed', mfa_methods: ['totp'] },
+			response: new Response(null, { status: 200 })
+		});
+
+		await expect(auth.verifyEmail('challenge', '123456')).resolves.toEqual({
+			success: false,
+			requiresMfa: true,
+			mfaToken: 'owed',
+			mfaMethods: ['totp']
+		});
+	});
+
 	it('clears authentication when the projected user becomes null', () => {
 		auth.setUser({
 			...userProfileDefaults,

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/secondfactor"
 	"github.com/openpost/backend/internal/services/sessions"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -19,7 +20,7 @@ func TestValidateSessionRecordsActivityAtBoundedResolution(t *testing.T) {
 	_, err := db.NewInsert().Model(&models.User{ID: "user-1", Email: "user@example.com", PasswordHash: "hash"}).Exec(ctx)
 	require.NoError(t, err)
 	service := sessions.NewService(db)
-	session, err := service.CreateSession(ctx, sessions.CreateInput{UserID: "user-1", ExpiresAt: time.Now().Add(time.Hour)})
+	session, err := service.CreateSession(ctx, secondfactor.ByTrustedProxy("user-1"), sessions.CreateInput{ExpiresAt: time.Now().Add(time.Hour)})
 	require.NoError(t, err)
 	lastUsed := func() time.Time {
 		var stored models.UserSession

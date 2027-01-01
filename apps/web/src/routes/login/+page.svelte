@@ -15,7 +15,7 @@
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { safeSameOriginRedirect } from '#lib/redirects.ts';
-	import { getAbortSignal, tick } from 'svelte';
+	import { getAbortSignal, tick, untrack } from 'svelte';
 	import { apiProblem, toUserMessage } from '#lib/errors.ts';
 	import { client } from '#lib/api/client.ts';
 	import type { OIDCProvider } from '#lib/api/client.ts';
@@ -76,6 +76,8 @@
 		invitation = null;
 		const token = invitationTokenFromRedirect(url);
 		if (token) void loadInvitation(token, routeSignal);
+		const owed = untrack(() => page.state.secondFactor);
+		if (owed) askSecondFactor(owed.token, owed.methods);
 	});
 
 	async function loadInvitation(token: string, signal: AbortSignal) {
@@ -127,10 +129,7 @@
 				);
 				await goto(resolveAppPath(path));
 			} else if (result.requiresMfa && result.mfaToken) {
-				mfaToken = result.mfaToken;
-				mfaMethods = result.mfaMethods ?? [];
-				password = '';
-				setMfaMode(mfaMethods.includes('totp') ? 'totp' : 'recovery');
+				askSecondFactor(result.mfaToken, result.mfaMethods ?? []);
 			} else {
 				error = result.error || fallback;
 			}
@@ -175,6 +174,13 @@
 			delivery: deliveryStatus ?? 'sent'
 		});
 		return `/verify-email?${query}`;
+	}
+
+	function askSecondFactor(token: string, methods: string[]) {
+		mfaToken = token;
+		mfaMethods = methods;
+		password = '';
+		setMfaMode(methods.includes('totp') ? 'totp' : 'recovery');
 	}
 
 	function resetMfa() {

@@ -102,3 +102,23 @@ it('clears resending state, resets countdown, and focuses the code input after a
 	await expect.element(codeInput).toBeEnabled();
 	await expect.element(codeInput).toHaveFocus();
 });
+
+it('hands an account with a second factor to the sign-in page, keeping the destination', async () => {
+	setVerifyUrl('?challenge=ch-1&email=founder%40example.com&delivery=sent&redirect=%2Fposts');
+	verifyEmailMock.mockResolvedValue({
+		success: false,
+		requiresMfa: true,
+		mfaToken: 'owed',
+		mfaMethods: ['totp']
+	});
+
+	const screen = await render(VerifyEmailPage);
+	await screen.getByLabelText('Verification code').fill('123456');
+	await screen.getByRole('button', { name: 'Verify email' }).click();
+
+	await vi.waitFor(() => expect(gotoMock).toHaveBeenCalledOnce());
+	expect(gotoMock).toHaveBeenCalledWith('/login?redirect=%2Fposts', {
+		replace: true,
+		state: { secondFactor: { token: 'owed', methods: ['totp'] } }
+	});
+});

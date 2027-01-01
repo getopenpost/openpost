@@ -24,6 +24,8 @@ declare global {
 			workflowApprovalLink?: string;
 			/** Refers to in-memory owner navigation. Drafts never enter browser history. */
 			ownerJump?: string;
+			/** The second factor still to give after a mailed code (verify-email to login). */
+			secondFactor?: { token: string; methods: string[] };
 			/** Open dialogs, panels and sheets under this entry (lib/back-to-close.svelte.ts). */
 			layers?: number;
 		}

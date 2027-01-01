@@ -16,6 +16,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/secondfactor"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/passwordmail"
 	"github.com/openpost/backend/internal/services/sessions"
@@ -114,15 +115,15 @@ func TestChangePasswordPreservesCurrentSessionAndRevokesOthers(t *testing.T) {
 	}).Exec(t.Context())
 	require.NoError(t, err)
 	sessionService := sessions.NewService(db)
-	current, err := sessionService.CreateSession(t.Context(), sessions.CreateInput{
-		UserID: "user-1", ExpiresAt: time.Now().UTC().Add(time.Hour),
+	current, err := sessionService.CreateSession(t.Context(), secondfactor.ByTrustedProxy("user-1"), sessions.CreateInput{
+		ExpiresAt: time.Now().UTC().Add(time.Hour),
 	})
 	require.NoError(t, err)
-	other, err := sessionService.CreateSession(t.Context(), sessions.CreateInput{
-		UserID: "user-1", ExpiresAt: time.Now().UTC().Add(time.Hour),
+	other, err := sessionService.CreateSession(t.Context(), secondfactor.ByTrustedProxy("user-1"), sessions.CreateInput{
+		ExpiresAt: time.Now().UTC().Add(time.Hour),
 	})
 	require.NoError(t, err)
-	token, err := authService.GenerateTokenWithSession("user-1", "person@example.com", current.ID, current.ExpiresAt)
+	token, err := authService.GenerateTokenWithSession(secondfactor.ByTrustedProxy("user-1"), "person@example.com", current.ID, current.ExpiresAt)
 	require.NoError(t, err)
 
 	e := echo.New()

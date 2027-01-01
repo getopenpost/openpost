@@ -21,6 +21,7 @@ import (
 	"github.com/openpost/backend/internal/emailproof"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/publicprofiles"
+	"github.com/openpost/backend/internal/secondfactor"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/credentialguard"
@@ -41,14 +42,11 @@ import (
 )
 
 const (
-	authChallengeLoginMFA      = "login_mfa"
 	authChallengeTOTPSetup     = "totp_setup"
 	authChallengeTOTPRecovery  = "totp_recovery_regeneration"
 	authChallengePasskeySetup  = "passkey_setup"
 	authChallengePasskeyLogin  = "passkey_login"
 	authChallengePasskeyReauth = "passkey_reauth"
-	mfaMethodTOTP              = "totp"
-	mfaMethodPasskey           = "passkey"
 	mfaMethodRecoveryCode      = "recovery_code"
 	defaultPasskeyDisplayName  = "Unnamed passkey"
 	reauthActionTOTPSetup      = "security.totp.setup"
@@ -470,7 +468,7 @@ func (h *AuthHandler) handleRegister(ctx context.Context, input *RegisterInput) 
 	if h.emailVerificationRequired {
 		return h.beginEmailVerification(ctx, user, true)
 	}
-	return h.issueAuthResponse(ctx, user)
+	return h.finishSignIn(ctx, user)
 }
 
 func (h *AuthHandler) SetFounderChat(chat *feedback.Service) {
@@ -726,27 +724,37 @@ func (h *AuthHandler) Login(api huma.API) {
 			return h.beginEmailVerification(ctx, user, false)
 		}
 
-		methods, err := h.loginMFAMethods(ctx, user)
-		if err != nil {
-			return nil, huma.Error500InternalServerError("failed to load account security")
-		}
-		if len(methods) == 0 {
-			return h.issueAuthResponse(ctx, user)
-		}
-
-		challengeID, err := h.createChallenge(ctx, user.ID, authChallengeLoginMFA, loginChallengePayload{
-			Methods: methods,
-		})
-		if err != nil {
-			return nil, huma.Error500InternalServerError("failed to create login challenge")
-		}
-
-		resp := &AuthOutput{}
-		resp.Body.RequiresMFA = true
-		resp.Body.MFAToken = challengeID
-		resp.Body.MFAMethods = methods
-		return resp, nil
+		return h.finishSignIn(ctx, user)
 	})
+}
+
+// finishSignIn is the last step for someone who proved the account is theirs
+// with a password or a mailed code: a session, or the question for their second
+// factor.
+func (h *AuthHandler) finishSignIn(ctx context.Context, user *models.User) (*AuthOutput, error) {
+	answer, methods, err := secondfactor.Ask(ctx, h.db, user.ID)
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to load account security")
+	}
+	if len(methods) == 0 {
+		return h.issueAuthResponse(ctx, user, answer)
+	}
+	methods, err = h.withRecoveryCode(ctx, user.ID, methods)
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to load account security")
+	}
+	challengeID, err := h.createChallenge(ctx, user.ID, secondfactor.LoginChallenge, loginChallengePayload{
+		Methods: methods,
+	})
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to create login challenge")
+	}
+
+	resp := &AuthOutput{}
+	resp.Body.RequiresMFA = true
+	resp.Body.MFAToken = challengeID
+	resp.Body.MFAMethods = methods
+	return resp, nil
 }
 
 func (h *AuthHandler) Logout(api huma.API) {
@@ -783,7 +791,7 @@ func (h *AuthHandler) VerifyTOTPLogin(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()},
 		Errors:      []int{400, 401, 429},
 	}, func(ctx context.Context, input *VerifyTOTPLoginInput) (*AuthOutput, error) {
-		challenge, err := h.getChallenge(ctx, input.Body.MFAToken, authChallengeLoginMFA)
+		challenge, err := h.getChallenge(ctx, input.Body.MFAToken, secondfactor.LoginChallenge)
 		if err != nil {
 			return nil, huma.Error401Unauthorized("This sign-in step expired. Sign in again.")
 		}
@@ -799,11 +807,11 @@ func (h *AuthHandler) VerifyTOTPLogin(api huma.API) {
 			return nil, huma.Error401Unauthorized("user not found")
 		}
 
-		methods, err := h.enabledMFAMethods(ctx, user)
+		methods, err := secondfactor.Methods(ctx, h.db, user.ID)
 		if err != nil {
 			return nil, huma.Error500InternalServerError("failed to load account security")
 		}
-		if !slices.Contains(methods, mfaMethodTOTP) {
+		if !slices.Contains(methods, secondfactor.TOTP) {
 			return nil, huma.Error400BadRequest("authenticator app is not enabled for this account")
 		}
 
@@ -812,11 +820,12 @@ func (h *AuthHandler) VerifyTOTPLogin(api huma.API) {
 			return nil, huma.Error401Unauthorized("That authenticator code didn't work.")
 		}
 
-		if err := consumeChallengeWithDB(ctx, h.db, challenge.ID, challenge.UserID, authChallengeLoginMFA); err != nil {
+		answer, err := secondfactor.ByChallenge(ctx, h.db, challenge.ID, user.ID)
+		if err != nil {
 			return nil, huma.Error401Unauthorized("This sign-in step expired. Sign in again.")
 		}
 
-		return h.issueAuthResponse(ctx, user)
+		return h.issueAuthResponse(ctx, user, answer)
 	})
 }
 
@@ -830,7 +839,7 @@ func (h *AuthHandler) VerifyRecoveryCodeLogin(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()},
 		Errors:      []int{400, 401, 429},
 	}, func(ctx context.Context, input *VerifyRecoveryCodeLoginInput) (*AuthOutput, error) {
-		challenge, err := h.getChallenge(ctx, input.Body.MFAToken, authChallengeLoginMFA)
+		challenge, err := h.getChallenge(ctx, input.Body.MFAToken, secondfactor.LoginChallenge)
 		if err != nil {
 			return nil, huma.Error401Unauthorized("This sign-in step expired. Sign in again.")
 		}
@@ -853,6 +862,7 @@ func (h *AuthHandler) VerifyRecoveryCodeLogin(api huma.API) {
 		}
 
 		now := time.Now().UTC()
+		var answer secondfactor.Answer
 		err = h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 			consumed, consumeErr := h.mfaRecovery.ConsumeWithDB(
 				txCtx,
@@ -867,7 +877,8 @@ func (h *AuthHandler) VerifyRecoveryCodeLogin(api huma.API) {
 			if !consumed {
 				return sql.ErrNoRows
 			}
-			return consumeChallengeWithDB(txCtx, tx, challenge.ID, challenge.UserID, authChallengeLoginMFA)
+			answer, consumeErr = secondfactor.ByChallenge(txCtx, tx, challenge.ID, user.ID)
+			return consumeErr
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, huma.Error401Unauthorized("That recovery code didn't work.")
@@ -876,7 +887,7 @@ func (h *AuthHandler) VerifyRecoveryCodeLogin(api huma.API) {
 			return nil, huma.Error500InternalServerError("failed to finish MFA login")
 		}
 
-		return h.issueAuthResponse(ctx, user)
+		return h.issueAuthResponse(ctx, user, answer)
 	})
 }
 
@@ -914,7 +925,7 @@ func (h *AuthHandler) BeginPasskeyLogin(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()},
 		Errors:      []int{400, 401, 429},
 	}, func(ctx context.Context, input *BeginPasskeyLoginInput) (*PasskeyCeremonyOutput, error) {
-		challenge, err := h.getChallenge(ctx, input.Body.MFAToken, authChallengeLoginMFA)
+		challenge, err := h.getChallenge(ctx, input.Body.MFAToken, secondfactor.LoginChallenge)
 		if err != nil {
 			return nil, huma.Error401Unauthorized("This sign-in step expired. Sign in again.")
 		}
@@ -1023,20 +1034,22 @@ func (h *AuthHandler) FinishPasskeyLogin(api huma.API) {
 		if err := h.markPasskeyUsed(ctx, user.ID, credential.ID); err != nil {
 			return nil, huma.Error500InternalServerError("failed to update passkey state")
 		}
+		var answer secondfactor.Answer
 		err = h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 			if payload.ParentChallengeID == "" {
 				return sql.ErrNoRows
 			}
-			if err := consumeChallengeWithDB(txCtx, tx, payload.ParentChallengeID, user.ID, authChallengeLoginMFA); err != nil {
+			var err error
+			if answer, err = secondfactor.ByChallenge(txCtx, tx, payload.ParentChallengeID, user.ID); err != nil {
 				return err
 			}
-			return consumeChallengeWithDB(txCtx, tx, challenge.ID, user.ID, authChallengePasskeyLogin)
+			return secondfactor.ConsumeChallenge(txCtx, tx, challenge.ID, user.ID, authChallengePasskeyLogin)
 		})
 		if err != nil {
 			return nil, huma.Error401Unauthorized("This sign-in step expired. Sign in again.")
 		}
 
-		return h.issueAuthResponse(ctx, user)
+		return h.issueAuthResponse(ctx, user, answer)
 	})
 }
 
@@ -1445,7 +1458,7 @@ func (h *AuthHandler) SecurityStatus(api huma.API) {
 			return nil, huma.Error500InternalServerError("failed to load passkeys")
 		}
 
-		methods, err := h.enabledMFAMethods(ctx, user)
+		methods, err := secondfactor.Methods(ctx, h.db, user.ID)
 		if err != nil {
 			return nil, huma.Error500InternalServerError("failed to load security methods")
 		}
@@ -1669,7 +1682,7 @@ func (h *AuthHandler) AcknowledgeTOTPSetup(api huma.API) {
 		set := mfarecovery.GeneratedSet{BatchID: payload.RecoveryBatchID, Hashes: payload.RecoveryCodeHashes}
 		now := time.Now().UTC()
 		err = h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-			if consumeErr := consumeChallengeWithDB(
+			if consumeErr := secondfactor.ConsumeChallenge(
 				txCtx,
 				tx,
 				challenge.ID,
@@ -1809,7 +1822,7 @@ func (h *AuthHandler) AcknowledgeRecoveryCodeRegeneration(api huma.API) {
 		set := mfarecovery.GeneratedSet{BatchID: payload.BatchID, Hashes: payload.Hashes}
 		now := time.Now().UTC()
 		err = h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-			if consumeErr := consumeChallengeWithDB(
+			if consumeErr := secondfactor.ConsumeChallenge(
 				txCtx,
 				tx,
 				challenge.ID,
@@ -2084,20 +2097,26 @@ type issuedAuthSession struct {
 	cookie    *http.Cookie
 }
 
-func (h *AuthHandler) issueAuthResponse(ctx context.Context, user *models.User) (*AuthOutput, error) {
-	issued, err := h.issueAuthSession(ctx, user)
+func (h *AuthHandler) issueAuthResponse(ctx context.Context, user *models.User, answer secondfactor.Answer) (*AuthOutput, error) {
+	issued, err := h.issueAuthSession(ctx, user, answer)
 	if err != nil {
 		return nil, err
 	}
 	return issued.response, nil
 }
 
-func (h *AuthHandler) issueAuthSession(ctx context.Context, user *models.User) (issuedAuthSession, error) {
+func (h *AuthHandler) issueAuthSession(
+	ctx context.Context,
+	user *models.User,
+	answer secondfactor.Answer,
+) (issuedAuthSession, error) {
+	if answeredFor, err := answer.UserID(); err != nil || answeredFor != user.ID {
+		return issuedAuthSession{}, huma.Error500InternalServerError("failed to create session")
+	}
 	expiresAt := time.Now().UTC().Add(auth.TokenTTL)
 	sessionID := ""
 	if h.sessions != nil {
-		session, err := h.sessions.CreateSession(ctx, sessions.CreateInput{
-			UserID:    user.ID,
+		session, err := h.sessions.CreateSession(ctx, answer, sessions.CreateInput{
 			UserAgent: middleware.GetUserAgent(ctx),
 			IPAddress: middleware.GetClientIP(ctx),
 			ExpiresAt: expiresAt,
@@ -2108,7 +2127,7 @@ func (h *AuthHandler) issueAuthSession(ctx context.Context, user *models.User) (
 		sessionID = session.ID
 	}
 
-	token, err := h.auth.GenerateTokenWithSession(user.ID, user.Email, sessionID, expiresAt)
+	token, err := h.auth.GenerateTokenWithSession(answer, user.Email, sessionID, expiresAt)
 	if err != nil {
 		return issuedAuthSession{}, huma.Error500InternalServerError("failed to generate token")
 	}
@@ -2147,33 +2166,13 @@ func expiredSessionCookie(secure bool) *http.Cookie {
 	return cookie
 }
 
-func (h *AuthHandler) enabledMFAMethods(ctx context.Context, user *models.User) ([]string, error) {
-	methods := make([]string, 0, 2)
-	if len(user.TOTPSecretEnc) > 0 {
-		methods = append(methods, mfaMethodTOTP)
-	}
-
-	count, err := h.db.NewSelect().Model((*models.UserPasskey)(nil)).
-		Where("user_id = ?", user.ID).
-		Count(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if count > 0 {
-		methods = append(methods, mfaMethodPasskey)
-	}
-	return methods, nil
-}
-
-func (h *AuthHandler) loginMFAMethods(ctx context.Context, user *models.User) ([]string, error) {
-	methods, err := h.enabledMFAMethods(ctx, user)
-	if err != nil {
-		return nil, err
-	}
-	if !slices.Contains(methods, mfaMethodTOTP) {
+// withRecoveryCode adds the recovery code to the methods when it can replace the
+// authenticator app.
+func (h *AuthHandler) withRecoveryCode(ctx context.Context, userID string, methods []string) ([]string, error) {
+	if !slices.Contains(methods, secondfactor.TOTP) {
 		return methods, nil
 	}
-	remaining, err := h.mfaRecovery.CountRemaining(ctx, user.ID)
+	remaining, err := h.mfaRecovery.CountRemaining(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -2256,32 +2255,6 @@ func (h *AuthHandler) deleteChallenge(ctx context.Context, challengeID string) e
 	return err
 }
 
-func consumeChallengeWithDB(
-	ctx context.Context,
-	db bun.IDB,
-	challengeID,
-	userID,
-	challengeType string,
-) error {
-	result, err := db.NewDelete().Model((*models.AuthChallenge)(nil)).
-		Where(
-			"id = ? AND user_id = ? AND type = ? AND expires_at > ?",
-			challengeID,
-			userID,
-			challengeType,
-			time.Now().UTC(),
-		).
-		Exec(ctx)
-	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
-	if err != nil || affected != 1 {
-		return sql.ErrNoRows
-	}
-	return nil
-}
-
 func (h *AuthHandler) resolveTOTPSetupSecret(payload totpSetupPayload) (string, error) {
 	if payload.SecretEncrypted != "" {
 		secretEnc, err := base64.StdEncoding.DecodeString(payload.SecretEncrypted)
@@ -2344,7 +2317,7 @@ func (h *AuthHandler) securityStatusResponse(ctx context.Context, userID string)
 		return nil, huma.Error500InternalServerError("failed to load passkeys")
 	}
 
-	methods, err := h.enabledMFAMethods(ctx, user)
+	methods, err := secondfactor.Methods(ctx, h.db, user.ID)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to load account security")
 	}

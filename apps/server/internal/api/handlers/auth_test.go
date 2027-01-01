@@ -13,6 +13,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/secondfactor"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/sessions"
 	"github.com/openpost/backend/internal/testdb"
@@ -34,21 +35,19 @@ func TestAuthHandlerListsAndRevokesSessions(t *testing.T) {
 
 	authService := auth.NewService("test-secret")
 	sessionService := sessions.NewService(db)
-	current, err := sessionService.CreateSession(ctx, sessions.CreateInput{
-		UserID:    "user-1",
+	current, err := sessionService.CreateSession(ctx, secondfactor.ByTrustedProxy("user-1"), sessions.CreateInput{
 		UserAgent: "Current Browser",
 		IPAddress: "203.0.113.10",
 		ExpiresAt: time.Now().UTC().Add(time.Hour),
 	})
 	require.NoError(t, err)
-	other, err := sessionService.CreateSession(ctx, sessions.CreateInput{
-		UserID:    "user-1",
+	other, err := sessionService.CreateSession(ctx, secondfactor.ByTrustedProxy("user-1"), sessions.CreateInput{
 		UserAgent: "Other Browser",
 		IPAddress: "203.0.113.11",
 		ExpiresAt: time.Now().UTC().Add(time.Hour),
 	})
 	require.NoError(t, err)
-	token, err := authService.GenerateTokenWithSession("user-1", "user@example.com", current.ID, current.ExpiresAt)
+	token, err := authService.GenerateTokenWithSession(secondfactor.ByTrustedProxy("user-1"), "user@example.com", current.ID, current.ExpiresAt)
 	require.NoError(t, err)
 
 	e := echo.New()

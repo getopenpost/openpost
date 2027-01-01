@@ -12,6 +12,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/secondfactor"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/sessions"
@@ -55,11 +56,11 @@ func TestAccountExportOmitsSecretsAndDeletionRemovesPersonalData(t *testing.T) {
 	require.NoError(t, insertAccountLifecycleFixture(t.Context(), db, user, now))
 
 	sessionService := sessions.NewService(db)
-	session, err := sessionService.CreateSession(t.Context(), sessions.CreateInput{
-		UserID: user.ID, ExpiresAt: now.Add(time.Hour),
+	session, err := sessionService.CreateSession(t.Context(), secondfactor.ByTrustedProxy(user.ID), sessions.CreateInput{
+		ExpiresAt: now.Add(time.Hour),
 	})
 	require.NoError(t, err)
-	token, err := authService.GenerateTokenWithSession(user.ID, user.Email, session.ID, session.ExpiresAt)
+	token, err := authService.GenerateTokenWithSession(secondfactor.ByTrustedProxy(user.ID), user.Email, session.ID, session.ExpiresAt)
 	require.NoError(t, err)
 	storage := &accountLifecycleStorage{}
 

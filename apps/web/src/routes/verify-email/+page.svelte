@@ -79,6 +79,14 @@
 				await goto(resolveAppPath(target));
 				return;
 			}
+			if (result.requiresMfa && result.mfaToken) {
+				resendRequestSequence += 1;
+				await goto(resolveAppPath(`/login?${new URLSearchParams({ redirect: target })}`), {
+					replace: true,
+					state: { secondFactor: { token: result.mfaToken, methods: result.mfaMethods ?? [] } }
+				});
+				return;
+			}
 			error = result.error ?? m.auth_verify_email_invalid();
 			isVerifying = false;
 		} catch {

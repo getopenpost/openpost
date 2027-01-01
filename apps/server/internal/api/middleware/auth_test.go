@@ -12,6 +12,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/secondfactor"
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/sessions"
@@ -157,12 +158,11 @@ func TestJWTAuthenticatorRejectsRevokedSession(t *testing.T) {
 
 	authService := auth.NewService("test-secret")
 	sessionService := sessions.NewService(db)
-	session, err := sessionService.CreateSession(ctx, sessions.CreateInput{
-		UserID:    "user-1",
+	session, err := sessionService.CreateSession(ctx, secondfactor.ByTrustedProxy("user-1"), sessions.CreateInput{
 		ExpiresAt: time.Now().UTC().Add(time.Hour),
 	})
 	require.NoError(t, err)
-	token, err := authService.GenerateTokenWithSession("user-1", "user@example.com", session.ID, session.ExpiresAt)
+	token, err := authService.GenerateTokenWithSession(secondfactor.ByTrustedProxy("user-1"), "user@example.com", session.ID, session.ExpiresAt)
 	require.NoError(t, err)
 
 	authenticator := NewJWTAuthenticatorWithSessions(authService, sessionService)

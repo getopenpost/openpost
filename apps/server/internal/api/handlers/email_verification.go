@@ -49,7 +49,7 @@ func (h *AuthHandler) ConfirmEmailVerification(api huma.API) {
 		switch {
 		case err == nil:
 			h.captureEmailVerified(ctx, user.ID)
-			return h.issueAuthResponse(ctx, user)
+			return h.finishSignIn(ctx, user)
 		case errors.Is(err, emailverification.ErrInvalidCode):
 			return nil, huma.Error400BadRequest("verification code is incorrect")
 		case errors.Is(err, emailverification.ErrTooManyAttempts):
@@ -115,7 +115,11 @@ func (h *AuthHandler) beginEmailVerification(
 		pending, err = h.emailVerification.CurrentOrCreate(ctx, user.ID)
 	}
 	if errors.Is(err, emailverification.ErrAlreadyVerified) {
-		return h.issueAuthResponse(ctx, user)
+		verified, err := h.getUserByID(ctx, user.ID)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("failed to load the account")
+		}
+		return h.finishSignIn(ctx, verified)
 	}
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to start email verification")

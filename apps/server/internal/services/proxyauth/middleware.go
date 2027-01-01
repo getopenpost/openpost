@@ -15,6 +15,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/emailproof"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/secondfactor"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/credentialguard"
 	"github.com/openpost/backend/internal/services/workspaceprovisioning"
@@ -74,7 +75,7 @@ func (m *middleware) handle(next echo.HandlerFunc) echo.HandlerFunc {
 			c.Logger().Errorf("proxy authentication failed: %v", err)
 			return c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "proxy authentication is temporarily unavailable"})
 		}
-		token, err := m.auth.GenerateToken(user.ID, user.Email)
+		token, err := m.auth.GenerateToken(secondfactor.ByTrustedProxy(user.ID), user.Email)
 		if err != nil {
 			return c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "proxy authentication is temporarily unavailable"})
 		}

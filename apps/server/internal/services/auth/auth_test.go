@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/openpost/backend/internal/secondfactor"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -121,7 +122,7 @@ func TestAnEmptySecretNeitherSignsNorAcceptsTokens(t *testing.T) {
 	if _, err := service.ValidateToken(forged); err == nil {
 		t.Fatal("expected an empty-key service to reject a token signed with the empty key")
 	}
-	if _, err := service.GenerateToken("admin", "admin@example.com"); err == nil {
+	if _, err := service.GenerateToken(secondfactor.ByTrustedProxy("admin"), "admin@example.com"); err == nil {
 		t.Fatal("expected an empty-key service to refuse to sign")
 	}
 	if _, err := NewService("a-strong-secret-with-at-least-32-characters").ValidateToken(forged); err == nil {

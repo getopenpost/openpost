@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/secondfactor"
 	"github.com/openpost/backend/internal/services/mfa"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -21,8 +22,8 @@ func TestPasskeyLoginAttemptLimit(t *testing.T) {
 	user := &models.User{ID: "u", Email: "u@example.com", PasswordHash: "unused", CreatedAt: time.Now().UTC()}
 	_, err := db.NewInsert().Model(user).Exec(t.Context())
 	require.NoError(t, err)
-	payload, _ := json.Marshal(loginChallengePayload{Methods: []string{mfaMethodPasskey}})
-	challenge := &models.AuthChallenge{ID: "mfa", UserID: "u", Type: authChallengeLoginMFA, Payload: string(payload), ExpiresAt: time.Now().Add(time.Minute), CreatedAt: time.Now()}
+	payload, _ := json.Marshal(loginChallengePayload{Methods: []string{secondfactor.Passkey}})
+	challenge := &models.AuthChallenge{ID: "mfa", UserID: "u", Type: secondfactor.LoginChallenge, Payload: string(payload), ExpiresAt: time.Now().Add(time.Minute), CreatedAt: time.Now()}
 	_, err = db.NewInsert().Model(challenge).Exec(t.Context())
 	require.NoError(t, err)
 	e := echo.New()
@@ -49,7 +50,7 @@ func TestPasskeyBeginRetryKeepsSameCeremony(t *testing.T) {
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.UserPasskey{ID: "key", UserID: "u", CredentialID: []byte{1, 2, 3}, CredentialJSON: `{"id":"AQID","publicKey":"AQID"}`, CreatedAt: time.Now().UTC()}).Exec(t.Context())
 	require.NoError(t, err)
-	challenge := &models.AuthChallenge{ID: "mfa", UserID: "u", Type: authChallengeLoginMFA, Payload: `{"methods":["passkey"]}`, ExpiresAt: time.Now().Add(time.Minute), CreatedAt: time.Now()}
+	challenge := &models.AuthChallenge{ID: "mfa", UserID: "u", Type: secondfactor.LoginChallenge, Payload: `{"methods":["passkey"]}`, ExpiresAt: time.Now().Add(time.Minute), CreatedAt: time.Now()}
 	_, err = db.NewInsert().Model(challenge).Exec(t.Context())
 	require.NoError(t, err)
 	service, err := mfa.NewService("OpenPost", mfa.RelyingPartyConfig{Name: "OpenPost", ID: "localhost", Origins: []string{"http://localhost"}})

@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/openpost/backend/internal/secondfactor"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -72,11 +73,15 @@ type Claims struct {
 	jwt.RegisteredClaims
 }
 
-func (s *Service) GenerateToken(userID, email string) (string, error) {
-	return s.GenerateTokenWithSession(userID, email, "", time.Now().UTC().Add(TokenTTL))
+func (s *Service) GenerateToken(answer secondfactor.Answer, email string) (string, error) {
+	return s.GenerateTokenWithSession(answer, email, "", time.Now().UTC().Add(TokenTTL))
 }
 
-func (s *Service) GenerateTokenWithSession(userID, email, sessionID string, expiresAt time.Time) (string, error) {
+func (s *Service) GenerateTokenWithSession(answer secondfactor.Answer, email, sessionID string, expiresAt time.Time) (string, error) {
+	userID, err := answer.UserID()
+	if err != nil {
+		return "", err
+	}
 	claims := &Claims{
 		UserID:    userID,
 		Email:     email,

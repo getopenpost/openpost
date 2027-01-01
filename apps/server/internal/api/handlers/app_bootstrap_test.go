@@ -13,6 +13,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/secondfactor"
 	"github.com/openpost/backend/internal/services/apitokens"
 	authservice "github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/sessions"
@@ -88,13 +89,12 @@ func TestAppBootstrapFailsClosedWhenAuthenticationIsUnavailable(t *testing.T) {
 		_, err := db.NewInsert().Model(user).Exec(t.Context())
 		require.NoError(t, err)
 		sessionService := sessions.NewService(db)
-		session, err := sessionService.CreateSession(t.Context(), sessions.CreateInput{
-			UserID:    user.ID,
+		session, err := sessionService.CreateSession(t.Context(), secondfactor.ByTrustedProxy(user.ID), sessions.CreateInput{
 			ExpiresAt: time.Now().UTC().Add(time.Hour),
 		})
 		require.NoError(t, err)
 		authService := authservice.NewService("bootstrap-test-secret")
-		token, err := authService.GenerateTokenWithSession(user.ID, user.Email, session.ID, session.ExpiresAt)
+		token, err := authService.GenerateTokenWithSession(secondfactor.ByTrustedProxy(user.ID), user.Email, session.ID, session.ExpiresAt)
 		require.NoError(t, err)
 		authenticator := middleware.NewCompositeServiceWithSessions(authService, nil, sessionService)
 		require.NoError(t, db.Close())

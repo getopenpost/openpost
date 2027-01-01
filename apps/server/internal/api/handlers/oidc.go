@@ -12,6 +12,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/secondfactor"
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/telemetry"
@@ -729,7 +730,7 @@ func (h *OIDCHandler) completeLoginCallback(
 		completion.Request.ReturnPath = returnPath
 		h.auth.captureSignupCompleted(ctx, completion.User.ID, telemetryID)
 	}
-	issued, err := h.auth.issueAuthSession(ctx, completion.User)
+	issued, err := h.auth.issueAuthSession(ctx, completion.User, secondfactor.ByIdentityProvider(completion.User.ID))
 	if err != nil {
 		return nil, err
 	}

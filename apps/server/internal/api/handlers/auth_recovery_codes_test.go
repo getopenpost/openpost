@@ -19,6 +19,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/secondfactor"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/mfa"
@@ -70,7 +71,7 @@ func TestTOTPRecoveryCodeLifecycle(t *testing.T) {
 	handler.AcknowledgeRecoveryCodeRegeneration(api)
 	handler.DisableTOTP(api)
 
-	authToken, err := authService.GenerateToken(user.ID, user.Email)
+	authToken, err := authService.GenerateToken(secondfactor.ByTrustedProxy(user.ID), user.Email)
 	require.NoError(t, err)
 
 	setup := recoveryJSONRequest(t, e, "/api/v1/auth/security/totp/setup", map[string]any{
@@ -271,30 +272,31 @@ func TestLoginMFAMethodsOnlyAdvertisesAnUnusedRecoveryCode(t *testing.T) {
 	db := testdb.New(t)
 	handler := NewAuthHandler(db, nil, nil, nil, nil, false)
 	ctx := context.Background()
-	user := &models.User{ID: "user-1", TOTPSecretEnc: []byte("encrypted")}
+	user := &models.User{ID: "user-1"}
 	seedHandlerUsers(t, db, user.ID)
+	totpOnly := []string{secondfactor.TOTP}
 
-	methods, err := handler.loginMFAMethods(ctx, user)
+	methods, err := handler.withRecoveryCode(ctx, user.ID, totpOnly)
 	require.NoError(t, err)
-	require.Equal(t, []string{mfaMethodTOTP}, methods)
+	require.Equal(t, []string{secondfactor.TOTP}, methods)
 
 	set, err := handler.mfaRecovery.Generate()
 	require.NoError(t, err)
 	require.NoError(t, db.RunInTx(ctx, nil, func(txCtx context.Context, tx bun.Tx) error {
 		return handler.mfaRecovery.ReplaceWithDB(txCtx, tx, user.ID, set, time.Now().UTC())
 	}))
-	methods, err = handler.loginMFAMethods(ctx, user)
+	methods, err = handler.withRecoveryCode(ctx, user.ID, totpOnly)
 	require.NoError(t, err)
-	require.Equal(t, []string{mfaMethodTOTP, mfaMethodRecoveryCode}, methods)
+	require.Equal(t, []string{secondfactor.TOTP, mfaMethodRecoveryCode}, methods)
 
 	for _, code := range set.Codes {
 		consumed, consumeErr := handler.mfaRecovery.ConsumeWithDB(ctx, db, user.ID, code, time.Now().UTC())
 		require.NoError(t, consumeErr)
 		require.True(t, consumed)
 	}
-	methods, err = handler.loginMFAMethods(ctx, user)
+	methods, err = handler.withRecoveryCode(ctx, user.ID, totpOnly)
 	require.NoError(t, err)
-	require.Equal(t, []string{mfaMethodTOTP}, methods)
+	require.Equal(t, []string{secondfactor.TOTP}, methods)
 }
 
 func TestSensitiveActionReauthenticationPreservesPasswordWhitespace(t *testing.T) {

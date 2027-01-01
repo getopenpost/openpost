@@ -220,7 +220,7 @@ func runDeviceLogin(ctx context.Context, instance string, open bool, prompt io.W
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	fmt.Fprintf(prompt, "Open %s and enter code %s.\n", start.VerificationURL, start.UserCode)
+	fmt.Fprintf(prompt, "Open %s and confirm code %s.\n", start.VerificationURL, start.UserCode)
 	if open {
 		_ = openURL(ctx, start.VerificationURL)
 	}

@@ -49,6 +49,8 @@ Use your instance URL for self-hosting. The CLI stores credentials in your OS ke
 <Tabs group="login">
   <Tab title="Browser">
 
+Check that the code on the approval page matches the code in your terminal before approving.
+
 ```sh
 openpost auth login https://app.openpo.st
 ```
@@ -56,7 +58,7 @@ openpost auth login https://app.openpo.st
   </Tab>
   <Tab title="Headless">
 
-Open the printed verification URL and enter the code.
+Open the printed verification URL and confirm the code, or open `/cli/authorize` and enter the code manually.
 
 ```sh
 openpost auth login https://app.openpo.st --device

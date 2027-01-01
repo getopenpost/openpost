@@ -11,6 +11,7 @@
 	import * as Select from '@openpost/ui/components/select';
 	import { Label } from '@openpost/ui/components/label';
 	import { Input } from '@openpost/ui/components/input';
+	import FieldFeedback from '#lib/components/field-feedback.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { client } from '#lib/api/client.ts';
@@ -18,6 +19,7 @@
 	import { auth } from '#lib/stores/auth.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { normalizeUserCode } from './user-code.ts';
 
 	type CLIAuthSession = {
 		client_name: string;
@@ -59,7 +61,8 @@
 	let authStore = $derived(dependencies.auth);
 
 	let authState = $derived($authStore);
-	let userCode = $derived(dependencies.page.url.searchParams.get('user_code') ?? '');
+	let rawURLCode = $derived(dependencies.page.url.searchParams.get('user_code') ?? '');
+	let urlCode = $derived(normalizeUserCode(rawURLCode));
 	let session = $state<CLIAuthSession | null>(null);
 	let tokenName = $state('OpenPost');
 	let selectedWorkspaceID = $state<string | null>(null);
@@ -72,17 +75,38 @@
 	let completed = $state<'approved' | 'denied' | null>(null);
 	let loadedUserCode = $state('');
 	let pendingDecision = $state<'approved' | 'denied' | null>(null);
+	let manualCodeInput = $state('');
+	let manualCodeError = $state('');
+	let manualCodeChecking = $state(false);
+	let manualCodeField = $state<HTMLInputElement | null>(null);
+	let lastURLCode: string | null = null;
 	let activeUserCode = '';
 	let requestedUserCode = '';
 	let sessionRequestSequence = 0;
 	let decisionRequestSequence = 0;
-	const sessionPending = $derived(loading || (!session && !error && !completed));
+
+	const needsManualCode = $derived(
+		!authState.isLoading &&
+			(Boolean(authState.user) || authState.isAuthenticated) &&
+			!urlCode &&
+			!session &&
+			!completed
+	);
+	const sessionPending = $derived(
+		authState.isLoading || (Boolean(urlCode) && (loading || (!session && !error && !completed)))
+	);
 
 	const selectedWorkspaceLabel = $derived(
 		selectedWorkspaceID
 			? (dependencies.workspace.workspaces.find((workspace) => workspace.id === selectedWorkspaceID)
 					?.name ?? m.common_current_workspace())
 			: m.common_all_workspaces()
+	);
+
+	const approvalConsequence = $derived(
+		selectedWorkspaceID
+			? m.cli_authorize_consequence_workspace({ workspace: selectedWorkspaceLabel })
+			: m.cli_authorize_consequence_all()
 	);
 
 	let scopes = $derived(
@@ -93,7 +117,10 @@
 	);
 
 	function loginRedirect(code: string) {
-		return `/login?redirect=${encodeURIComponent(`/cli/authorize?user_code=${encodeURIComponent(code)}`)}`;
+		const destination = code
+			? `/cli/authorize?user_code=${encodeURIComponent(code)}`
+			: '/cli/authorize';
+		return `/login?redirect=${encodeURIComponent(destination)}`;
 	}
 
 	function resetAuthorization(code: string) {
@@ -112,16 +139,27 @@
 		completed = null;
 		loadedUserCode = '';
 		pendingDecision = null;
+		manualCodeError = '';
+		manualCodeChecking = false;
 	}
 
-	async function loadSession(code: string) {
-		if (!code || requestedUserCode === code) return;
+	async function loadSession(code: string, source: 'url' | 'manual') {
+		if (!code) return;
+		if (source === 'url' && requestedUserCode === code) return;
 
+		activeUserCode = code;
 		requestedUserCode = code;
 		const requestSequence = ++sessionRequestSequence;
-		loading = true;
-		error = '';
-		sessionLoadFailed = false;
+		if (source === 'url') {
+			loading = true;
+			error = '';
+			sessionLoadFailed = false;
+			requestEnded = false;
+		} else {
+			manualCodeChecking = true;
+			manualCodeError = '';
+			error = '';
+		}
 
 		try {
 			const result = await dependencies.get('/cli/auth/session', {
@@ -133,7 +171,7 @@
 			if (
 				requestSequence !== sessionRequestSequence ||
 				activeUserCode !== code ||
-				userCode !== code
+				(source === 'url' && urlCode !== code)
 			) {
 				return;
 			}
@@ -145,18 +183,28 @@
 			if (
 				requestSequence !== sessionRequestSequence ||
 				activeUserCode !== code ||
-				userCode !== code
+				(source === 'url' && urlCode !== code)
 			) {
 				return;
 			}
-			requestEnded = endedStatus(cause);
-			sessionLoadFailed = !requestEnded;
-			error = requestEnded
-				? m.cli_authorize_ended()
-				: toUserMessage(cause, m.cli_authorize_load_failed());
+			const ended = endedStatus(cause);
+			if (source === 'manual') {
+				requestedUserCode = '';
+				manualCodeError = ended
+					? m.cli_authorize_code_invalid()
+					: toUserMessage(cause, m.cli_authorize_load_failed());
+				manualCodeField?.focus();
+			} else {
+				requestEnded = ended;
+				sessionLoadFailed = !ended;
+				error = ended
+					? m.cli_authorize_ended()
+					: toUserMessage(cause, m.cli_authorize_load_failed());
+			}
 		} finally {
 			if (requestSequence === sessionRequestSequence && activeUserCode === code) {
 				loading = false;
+				manualCodeChecking = false;
 			}
 		}
 	}
@@ -172,11 +220,23 @@
 	}
 
 	function retryLoadSession() {
-		const code = userCode;
+		const code = urlCode;
 		if (!code || code !== activeUserCode || loading) return;
 		requestedUserCode = '';
 		sessionRequestSequence += 1;
-		void loadSession(code);
+		void loadSession(code, 'url');
+	}
+
+	function submitManualCode(event: SubmitEvent) {
+		event.preventDefault();
+		if (manualCodeChecking) return;
+		const normalized = normalizeUserCode(manualCodeInput);
+		if (!normalized) {
+			manualCodeError = m.cli_authorize_code_required();
+			manualCodeField?.focus();
+			return;
+		}
+		void loadSession(normalized, 'manual');
 	}
 
 	async function approve() {
@@ -189,7 +249,7 @@
 
 	async function submitDecision(decision: 'approved' | 'denied') {
 		const code = loadedUserCode;
-		if (!session || !code || code !== userCode || code !== activeUserCode) return;
+		if (!session || !code || code !== activeUserCode) return;
 
 		const requestSequence = ++decisionRequestSequence;
 		submitting = true;
@@ -210,21 +270,13 @@
 			const result = await dependencies.post(path, { body });
 
 			if (result.error) throw apiProblem(result);
-			if (
-				requestSequence !== decisionRequestSequence ||
-				activeUserCode !== code ||
-				userCode !== code
-			) {
+			if (requestSequence !== decisionRequestSequence || activeUserCode !== code) {
 				return;
 			}
 
 			completed = decision;
 		} catch (cause) {
-			if (
-				requestSequence !== decisionRequestSequence ||
-				activeUserCode !== code ||
-				userCode !== code
-			) {
+			if (requestSequence !== decisionRequestSequence || activeUserCode !== code) {
 				return;
 			}
 			requestEnded = errorStatus(cause) === 404 || errorStatus(cause) === 409;
@@ -247,21 +299,19 @@
 	});
 
 	$effect(() => {
-		const code = userCode;
-		if (activeUserCode !== code) resetAuthorization(code);
+		const code = urlCode;
+		if (lastURLCode !== code) {
+			lastURLCode = code;
+			resetAuthorization(code);
+		}
 		if (authState.isLoading) return;
 
-		if (!code) {
-			error = m.cli_authorize_missing_code();
-			return;
-		}
-
 		if (!authState.user && !authState.isAuthenticated) {
-			dependencies.navigate(resolveAppPath(loginRedirect(code)));
+			dependencies.navigate(resolveAppPath(loginRedirect(rawURLCode.trim())));
 			return;
 		}
 
-		void loadSession(code);
+		if (code) void loadSession(code, 'url');
 	});
 </script>
 
@@ -290,8 +340,10 @@
 	description={completed
 		? m.cli_authorize_close_tab()
 		: session
-			? m.cli_authorize_description()
-			: undefined}
+			? m.cli_authorize_confirm_code_description()
+			: needsManualCode
+				? m.cli_authorize_enter_code_description()
+				: undefined}
 	icon={clientIcon}
 	maxWidth="lg"
 	loading={sessionPending}
@@ -303,21 +355,52 @@
 			<Button variant="focal" class="w-full" disabled={loading} onclick={retryLoadSession}>
 				{m.common_retry()}
 			</Button>
-		{:else if !userCode || requestEnded}
+		{:else if requestEnded}
 			<Button variant="focal" class="w-full" href={resolve('/')}
 				>{m.auth_account_deleted_home()}</Button
 			>
 		{/if}
 	{/if}
-	{#if completed}
+	{#if completed === 'approved'}
+		<div class="space-y-4">
+			<p class="text-center text-sm/5 text-muted-foreground">
+				{m.cli_authorize_manage_tokens_hint()}
+			</p>
+			<Button
+				variant="outline"
+				multiline
+				class="w-full"
+				href={resolveAppPath('/settings?tab=developer#api-tokens')}
+			>
+				{m.cli_authorize_manage_tokens_link()}
+			</Button>
+			<p class="sr-only" role="status">
+				{m.cli_authorize_approved()}
+				{m.cli_authorize_close_tab()}
+			</p>
+		</div>
+	{:else if completed === 'denied'}
 		<p class="sr-only" role="status">
-			{completed === 'approved' ? m.cli_authorize_approved() : m.cli_authorize_denied()}
+			{m.cli_authorize_denied()}
 			{m.cli_authorize_close_tab()}
 		</p>
 	{:else if session}
 		<div class="space-y-5">
+			<div
+				class="rounded-lg border border-border bg-muted/40 px-3 py-3 text-center"
+				data-testid="cli-authorize-code"
+			>
+				<p
+					dir="ltr"
+					class="font-mono text-[clamp(1.375rem,6vw,1.875rem)] leading-tight font-semibold tracking-[0.14em] break-all text-foreground tabular-nums select-all"
+				>
+					<span class="sr-only">{m.cli_authorize_code_label()}: </span>{loadedUserCode}
+				</p>
+			</div>
+
 			<div class="rounded-md bg-muted/50 px-3 py-2.5 wrap-anywhere">
-				<bdi class="block text-ui-start text-sm font-medium">{session.client_name}</bdi>
+				<p class="text-xs text-muted-foreground">{m.cli_authorize_device_self_name()}</p>
+				<bdi class="mt-0.5 block text-ui-start text-sm font-medium">{session.client_name}</bdi>
 				{#if session.client_version || session.client_os}
 					<p class="mt-0.5 text-xs text-muted-foreground">
 						{[session.client_version, systemName(session.client_os ?? '')]
@@ -380,6 +463,8 @@
 				<InlineNotice tone="warning" message={m.cli_authorize_all_workspaces_warning()} />
 			{/if}
 
+			<p class="text-sm/5 text-muted-foreground">{approvalConsequence}</p>
+
 			<div class="grid gap-2 sm:grid-cols-2">
 				<Button
 					variant="focal"
@@ -404,5 +489,40 @@
 				</Button>
 			</div>
 		</div>
+	{:else if needsManualCode}
+		<form class="space-y-4" onsubmit={submitManualCode} novalidate aria-busy={manualCodeChecking}>
+			<div class="space-y-2">
+				<Label for="cli-user-code">{m.cli_authorize_code_label()}</Label>
+				<Input
+					id="cli-user-code"
+					bind:ref={manualCodeField}
+					bind:value={manualCodeInput}
+					oninput={() => {
+						if (manualCodeError) manualCodeError = '';
+					}}
+					autocomplete="off"
+					autocapitalize="characters"
+					autocorrect="off"
+					spellcheck={false}
+					dir="ltr"
+					placeholder="ABCD-EFGH"
+					class="text-center font-mono text-base tracking-[0.14em]"
+					aria-invalid={manualCodeError ? 'true' : undefined}
+					aria-describedby={manualCodeError ? 'cli-user-code-error' : undefined}
+					disabled={manualCodeChecking}
+				/>
+				<FieldFeedback
+					id="cli-user-code-error"
+					error={manualCodeError}
+					touched={Boolean(manualCodeError)}
+				/>
+			</div>
+			<Button type="submit" variant="focal" class="w-full gap-2" disabled={manualCodeChecking}>
+				{#if manualCodeChecking}
+					<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
+				{/if}
+				{m.compose_ai_continue()}
+			</Button>
+		</form>
 	{/if}
 </StandaloneShell>

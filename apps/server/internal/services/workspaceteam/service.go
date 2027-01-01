@@ -688,6 +688,33 @@ func (s *Service) FindInvitationByID(ctx context.Context, invitationID string) (
 	return invitation, err
 }
 
+// FindInvitationForUser returns an invitation the person could accept from a
+// notification, or the one they already accepted. An account whose address is
+// not verified may belong to someone else, so it learns nothing about who
+// invited that address.
+func (s *Service) FindInvitationForUser(ctx context.Context, invitationID, userID string) (models.WorkspaceInvitation, error) {
+	invitation, err := s.FindInvitationByID(ctx, invitationID)
+	if err != nil {
+		return models.WorkspaceInvitation{}, err
+	}
+	userID = strings.TrimSpace(userID)
+	if userID != "" && invitation.AcceptedByUserID == userID {
+		return invitation, nil
+	}
+	var user models.User
+	err = s.db.NewSelect().Model(&user).Column("email", "email_verified_at").Where("id = ?", userID).Scan(ctx)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return models.WorkspaceInvitation{}, err
+	}
+	if err != nil || invitation.Email != NormalizeEmail(user.Email) {
+		return models.WorkspaceInvitation{}, lifecycleError(ErrorForbidden, "workspace invitation belongs to a different email address")
+	}
+	if user.EmailVerifiedAt.IsZero() {
+		return models.WorkspaceInvitation{}, ErrInvitationLinkRequired
+	}
+	return invitation, nil
+}
+
 // AcceptInvitation joins the person to the workspace. Their account must have
 // the invited address, and something must show that they read that mailbox: the
 // token from the invitation link, or a verified address. Pass an empty token

@@ -365,7 +365,16 @@ func (s *Service) GetPendingByUserCode(ctx context.Context, userCode string) (*m
 	if err := s.expireIfNeeded(ctx, session, s.now()); err != nil {
 		return nil, err
 	}
-	return session, nil
+	switch session.Status {
+	case statusPending:
+		return session, nil
+	case statusExpired:
+		return nil, ErrExpired
+	case statusDenied:
+		return nil, ErrDenied
+	default:
+		return nil, ErrAlreadyUsed
+	}
 }
 
 type approvedSessionConsumption struct {
@@ -635,11 +644,11 @@ func hashCode(code string) string {
 }
 
 func normalizeUserCode(code string) string {
-	code = strings.ToUpper(strings.TrimSpace(code))
-	if len(code) == 8 && !strings.Contains(code, "-") {
-		return code[:4] + "-" + code[4:]
+	cleaned := strings.ToUpper(strings.NewReplacer(" ", "", "\t", "", "\n", "", "\r", "", "-", "").Replace(code))
+	if len(cleaned) == 8 {
+		return cleaned[:4] + "-" + cleaned[4:]
 	}
-	return code
+	return strings.ToUpper(strings.TrimSpace(code))
 }
 
 func generateDeviceCode() (string, error) {

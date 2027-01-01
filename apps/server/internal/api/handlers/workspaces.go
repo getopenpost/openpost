@@ -431,6 +431,10 @@ type WorkspaceInvitationPreviewInput struct {
 	Token string `query:"token" minLength:"16" doc:"Raw invitation token from the invitation link"`
 }
 
+type WorkspaceInvitationPreviewByIDInput struct {
+	PathID string `path:"id" doc:"Invitation ID shown to the invited signed-in user"`
+}
+
 // WorkspaceInvitationPreviewResponse is what the holder of an invitation link
 // may see before signing in: the workspace, who invited them, and the address
 // the invitation belongs to.
@@ -963,6 +967,40 @@ func (h *WorkspaceHandler) AcceptWorkspaceInvitation(api huma.API) {
 				return nil, huma.Error404NotFound("This invitation link isn't valid. Ask a workspace admin for a new one.")
 			}
 			return nil, huma.Error500InternalServerError("failed to load workspace invitation")
+		}
+		preview, err := h.invitationPreview(ctx, invitation)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("failed to load workspace invitation")
+		}
+		return &WorkspaceInvitationPreviewOutput{Body: preview}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "preview-workspace-invitation-by-id",
+		Method:      http.MethodGet,
+		Path:        "/workspace-invitations/{id}/preview",
+		Summary:     "Preview the current user's workspace invitation",
+		Description: "Names the workspace, the inviter, and the role for an invitation only when it belongs to the signed-in user's verified email address. With an unverified address, use the token from the invitation link instead.",
+		Tags:        []string{tagWorkspaces},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
+		Errors:      []int{403, 404, 409},
+	}, func(ctx context.Context, input *WorkspaceInvitationPreviewByIDInput) (*WorkspaceInvitationPreviewOutput, error) {
+		if middleware.GetWorkspaceID(ctx) != "" {
+			return nil, huma.Error403Forbidden(errWorkspaceAccessDenied)
+		}
+		invitation, err := h.team.FindInvitationForUser(ctx, input.PathID, middleware.GetUserID(ctx))
+		if errors.Is(err, workspaceteam.ErrInvitationLinkRequired) {
+			return nil, invitationAcceptanceHTTPError(err)
+		}
+		if err != nil {
+			switch workspaceteam.ErrorKindOf(err) {
+			case workspaceteam.ErrorNotFound:
+				return nil, huma.Error404NotFound("This invitation link isn't valid. Ask a workspace admin for a new one.")
+			case workspaceteam.ErrorForbidden:
+				return nil, huma.Error403Forbidden("workspace invitation belongs to a different email address")
+			default:
+				return nil, huma.Error500InternalServerError("failed to load workspace invitation")
+			}
 		}
 		preview, err := h.invitationPreview(ctx, invitation)
 		if err != nil {

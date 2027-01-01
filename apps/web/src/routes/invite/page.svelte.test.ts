@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { userProfileDefaults } from '#lib/test-fixtures/user-profile.ts';
 import { render } from 'vitest-browser-svelte';
@@ -41,15 +41,39 @@ const acceptedWorkspace = {
 	review_only_access: false
 } satisfies Workspace;
 
-describe('invitation acceptance refresh recovery', () => {
+function pendingPreview(
+	overrides: Partial<{
+		workspace_name: string;
+		inviter_name: string;
+		email: string;
+		role: string;
+		status: 'pending' | 'accepted' | 'revoked' | 'expired';
+	}> = {}
+) {
+	return {
+		workspace_name: acceptedWorkspace.name,
+		inviter_name: 'Rodrigo',
+		email: user.email,
+		role: 'editor',
+		status: 'pending' as const,
+		...overrides
+	};
+}
+
+describe('signed-in invitation confirmation', () => {
 	beforeEach(async () => {
 		vi.clearAllMocks();
+		document.documentElement.dir = 'ltr';
 		queryClient.clear();
 		auth.clearLocal();
 		await auth.setUser(user);
 	});
 
-	it('accepts once across a remount and finishes on the joined workspace', async () => {
+	afterEach(() => {
+		document.documentElement.dir = 'ltr';
+	});
+
+	it('waits for an explicit click before accepting a token invitation, then joins and switches workspace', async () => {
 		const post = vi.fn().mockResolvedValue({
 			data: {
 				workspace_id: acceptedWorkspace.id,
@@ -69,25 +93,200 @@ describe('invitation acceptance refresh recovery', () => {
 				selected_workspace_settings: null
 			})
 		};
+		const screen = await render(InvitePage, {
+			dependencies: {
+				page: { url: new URL('http://localhost/invite?token=confirm-token-0001') },
+				auth,
+				workspace,
+				get: vi.fn().mockResolvedValue({ data: pendingPreview() }),
+				post,
+				navigate: vi.fn(),
+				cache: queryClient
+			}
+		});
+
+		await expect
+			.element(screen.getByRole('heading', { name: 'Join Accepted Workspace' }))
+			.toBeVisible();
+		await expect.element(screen.getByText('Rodrigo')).toBeVisible();
+		await expect.element(screen.getByText('Editor')).toBeVisible();
+		await expect
+			.element(screen.getByRole('link', { name: 'Not now' }))
+			.toHaveAttribute('href', '/');
+		expect(post).not.toHaveBeenCalled();
+
+		await screen.getByRole('button', { name: 'Join workspace' }).click();
+
+		await expect
+			.element(screen.getByRole('heading', { name: 'You joined Accepted Workspace' }))
+			.toBeVisible();
+		expect(post).toHaveBeenCalledOnce();
+		expect(post).toHaveBeenCalledWith('/workspace-invitations/accept', {
+			body: { token: 'confirm-token-0001' }
+		});
+		expect(workspace.loadWorkspaces).toHaveBeenCalledWith(acceptedWorkspace.id, expect.any(Object));
+	});
+
+	it('accepts once across a remount after the click and finishes on the joined workspace', async () => {
+		const acceptDeferred = Promise.withResolvers<{
+			data: { workspace_id: string; workspace_name: string; role: string; accepted: boolean };
+			error: null;
+		}>();
+		const post = vi.fn().mockReturnValue(acceptDeferred.promise);
+		const workspace = {
+			workspaces: [acceptedWorkspace],
+			loadWorkspaces: vi.fn().mockResolvedValue({
+				authenticated: true,
+				user,
+				workspaces: [acceptedWorkspace],
+				selected_workspace_id: acceptedWorkspace.id,
+				selected_workspace_settings: null
+			})
+		};
 		const dependencies = {
 			page: { url: new URL('http://localhost/invite?token=remount-token-0001') },
 			auth,
 			workspace,
-			get: vi.fn().mockResolvedValue({ data: undefined, error: { status: 404 } }),
+			get: vi.fn().mockResolvedValue({ data: pendingPreview() }),
 			post,
 			navigate: vi.fn(),
 			cache: queryClient
 		};
 
 		const first = await render(InvitePage, { dependencies });
+		await expect.element(first.getByRole('button', { name: 'Join workspace' })).toBeVisible();
+		expect(post).not.toHaveBeenCalled();
+
+		await first.getByRole('button', { name: 'Join workspace' }).click();
+		expect(post).toHaveBeenCalledOnce();
+
 		first.unmount();
 		const second = await render(InvitePage, { dependencies });
+		acceptDeferred.resolve({
+			data: {
+				workspace_id: acceptedWorkspace.id,
+				workspace_name: acceptedWorkspace.name,
+				role: 'editor',
+				accepted: true
+			},
+			error: null
+		});
 
 		await expect
 			.element(second.getByRole('heading', { name: 'You joined Accepted Workspace' }))
 			.toBeVisible();
 		await expect.element(second.getByTestId('invite-error')).not.toBeInTheDocument();
 		expect(post).toHaveBeenCalledOnce();
+	});
+
+	it('previews notification links by ID and accepts only after clicking Join workspace', async () => {
+		const get = vi.fn().mockResolvedValue({
+			data: pendingPreview({ workspace_name: 'Agency Studio', role: 'approver' })
+		});
+		const post = vi.fn().mockResolvedValue({
+			data: {
+				workspace_id: 'agency-ws',
+				workspace_name: 'Agency Studio',
+				role: 'approver',
+				accepted: true
+			},
+			error: null
+		});
+		const workspace = {
+			workspaces: [acceptedWorkspace],
+			loadWorkspaces: vi.fn().mockResolvedValue({
+				authenticated: true,
+				user,
+				workspaces: [acceptedWorkspace],
+				selected_workspace_id: 'agency-ws',
+				selected_workspace_settings: null
+			})
+		};
+		const screen = await render(InvitePage, {
+			dependencies: {
+				page: { url: new URL('http://localhost/invite?id=inv-notification-1') },
+				auth,
+				workspace,
+				get,
+				post,
+				navigate: vi.fn(),
+				cache: queryClient
+			}
+		});
+
+		await expect.element(screen.getByRole('heading', { name: 'Join Agency Studio' })).toBeVisible();
+		await expect.element(screen.getByText('Rodrigo')).toBeVisible();
+		await expect.element(screen.getByText('Approver')).toBeVisible();
+		expect(get).toHaveBeenCalledWith('/workspace-invitations/{id}/preview', {
+			params: { path: { id: 'inv-notification-1' } }
+		});
+		expect(post).not.toHaveBeenCalled();
+
+		await screen.getByRole('button', { name: 'Join workspace' }).click();
+
+		await expect
+			.element(screen.getByRole('heading', { name: 'You joined Agency Studio' }))
+			.toBeVisible();
+		await expect.element(screen.getByRole('link', { name: 'Connect your accounts' })).toBeVisible();
+		expect(post).toHaveBeenCalledWith('/workspace-invitations/{id}/accept', {
+			params: { path: { id: 'inv-notification-1' } }
+		});
+	});
+
+	it('shows an account mismatch notice without leaking details when preview by ID returns 403', async () => {
+		const post = vi.fn();
+		const screen = await render(InvitePage, {
+			dependencies: {
+				page: { url: new URL('http://localhost/invite?id=inv-other-user') },
+				auth,
+				workspace: { workspaces: [], loadWorkspaces: vi.fn() },
+				get: vi.fn().mockResolvedValue({
+					data: undefined,
+					error: { detail: 'workspace invitation belongs to a different email address' },
+					response: new Response(null, { status: 403 })
+				}),
+				post,
+				navigate: vi.fn(),
+				cache: queryClient
+			}
+		});
+
+		await expect
+			.element(
+				screen.getByText(
+					'This invitation is for a different email address. You’re signed in as invite@example.com.'
+				)
+			)
+			.toBeVisible();
+		await expect.element(screen.getByRole('button', { name: 'Use another account' })).toBeVisible();
+		await expect
+			.element(screen.getByRole('link', { name: 'Not now' }))
+			.toHaveAttribute('href', '/');
+		expect(post).not.toHaveBeenCalled();
+	});
+
+	it('fits at 320px in RTL when confirming an invitation', async () => {
+		await page.viewport(320, 640);
+		document.documentElement.dir = 'rtl';
+		const screen = await render(InvitePage, {
+			dependencies: {
+				page: { url: new URL('http://localhost/invite?token=narrow-confirm-token-01') },
+				auth,
+				workspace: { workspaces: [], loadWorkspaces: vi.fn() },
+				get: vi.fn().mockResolvedValue({
+					data: pendingPreview({
+						workspace_name: 'International Launch Workspace',
+						email: user.email
+					})
+				}),
+				post: vi.fn(),
+				navigate: vi.fn(),
+				cache: queryClient
+			}
+		});
+
+		await expect.element(screen.getByRole('button', { name: 'Join workspace' })).toBeVisible();
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
 	});
 });
 

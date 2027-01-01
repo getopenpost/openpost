@@ -6,6 +6,11 @@ import { m } from '#lib/paraglide/messages.js';
 
 export type InvitationPreview = components['schemas']['WorkspaceInvitationPreviewResponse'];
 
+export type InvitationPreviewByIDResult =
+	| { kind: 'ok'; preview: InvitationPreview }
+	| { kind: 'forbidden' }
+	| { kind: 'not_found' };
+
 /** The invitation token carried in a `redirect=/invite?token=…` parameter, if any. */
 export function invitationTokenFromRedirect(url: ReadonlyURL): string {
 	const redirect = url.searchParams.get('redirect') ?? '';
@@ -28,6 +33,22 @@ export async function loadInvitationPreview(
 	throw problem;
 }
 
+/** Workspace, inviter, and role for a signed-in user's invitation ID. Throws when the server cannot tell. */
+export async function loadInvitationPreviewByID(
+	id: string,
+	get: typeof client.GET = client.GET
+): Promise<InvitationPreviewByIDResult> {
+	if (!id) return { kind: 'not_found' };
+	const result = await get('/workspace-invitations/{id}/preview', {
+		params: { path: { id } }
+	});
+	if (result.data) return { kind: 'ok', preview: result.data };
+	const problem = apiProblem(result);
+	if (problem.status === 403) return { kind: 'forbidden' };
+	if (problem.status === 404 || problem.status === 422) return { kind: 'not_found' };
+	throw problem;
+}
+
 export function invitationRoleLabel(role: string): string {
 	switch (role) {
 		case 'admin':
@@ -41,10 +62,15 @@ export function invitationRoleLabel(role: string): string {
 	}
 }
 
-// One acceptance per person and invitation for the life of the tab. The invite
-// page remounts while the workspace list refreshes; a second mount reuses the
-// first request instead of accepting again.
+// One acceptance per person and invitation for the life of the tab. Only an
+// explicit click adds an entry; if the invite page remounts while the workspace
+// list refreshes, the remounted instance resumes that promise instead of
+// accepting again.
 const acceptances = new Map<string, Promise<unknown>>();
+
+export function hasStartedInvitationAcceptance(key: string): boolean {
+	return acceptances.has(key);
+}
 
 export function acceptInvitationOnce<T>(key: string, accept: () => Promise<T>): Promise<T> {
 	const existing = acceptances.get(key);

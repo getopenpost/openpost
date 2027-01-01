@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -295,6 +297,59 @@ func TestCLIAuthStartExpiresOlderPendingSessions(t *testing.T) {
 	require.Len(t, sessions, 2)
 	require.Equal(t, "expired", sessions[0].Status)
 	require.Equal(t, "pending", sessions[1].Status)
+}
+
+func TestCLIAuthSessionNormalizesTypedCodesAndRejectsCompletedSessions(t *testing.T) {
+	t.Parallel()
+
+	srv := newCLIAuthTestServer(t)
+	start := srv.startCLIAuth(t)
+	compact := strings.ReplaceAll(start.UserCode, "-", "")
+	spaced := strings.ToLower(compact[:4] + " " + compact[4:])
+
+	for _, candidate := range []string{
+		strings.ToLower(start.UserCode),
+		compact,
+		spaced,
+	} {
+		resp := srv.request(
+			t,
+			http.MethodGet,
+			"/api/v1/cli/auth/session?user_code="+url.QueryEscape(candidate),
+			nil,
+			"web-token",
+		)
+		require.Equal(t, http.StatusOK, resp.Code, "code=%q body=%s", candidate, resp.Body.String())
+	}
+
+	denyResp := srv.request(t, http.MethodPost, "/api/v1/cli/auth/deny", map[string]string{
+		"user_code": start.UserCode,
+	}, "web-token")
+	require.Equal(t, http.StatusOK, denyResp.Code)
+
+	afterDeny := srv.request(
+		t,
+		http.MethodGet,
+		"/api/v1/cli/auth/session?user_code="+url.QueryEscape(start.UserCode),
+		nil,
+		"web-token",
+	)
+	require.Equal(t, http.StatusBadRequest, afterDeny.Code, afterDeny.Body.String())
+
+	second := srv.startCLIAuth(t)
+	approveResp := srv.request(t, http.MethodPost, "/api/v1/cli/auth/approve", map[string]string{
+		"user_code": second.UserCode,
+	}, "web-token")
+	require.Equal(t, http.StatusOK, approveResp.Code)
+
+	afterApprove := srv.request(
+		t,
+		http.MethodGet,
+		"/api/v1/cli/auth/session?user_code="+url.QueryEscape(second.UserCode),
+		nil,
+		"web-token",
+	)
+	require.Equal(t, http.StatusConflict, afterApprove.Code, afterApprove.Body.String())
 }
 
 type startResponse struct {

@@ -276,7 +276,8 @@ test.describe("load recovery", () => {
     request,
   }) => {
     const unique = Date.now().toString(36);
-    const auth = await registerUser(request, `invite-refresh-recovery-${unique}@example.com`);
+    const inviteEmail = `invite-refresh-recovery-${unique}@example.com`;
+    const auth = await registerUser(request, inviteEmail);
     const workspace = (await createWorkspace(
       request,
       auth.token,
@@ -306,6 +307,18 @@ test.describe("load recovery", () => {
     });
 
     let acceptanceRequests = 0;
+    await page.route("**/api/v1/workspace-invitations/preview**", async (route) => {
+      await route.fulfill({
+        contentType: "application/json",
+        json: {
+          workspace_name: "Invite Refresh Recovery E2E",
+          inviter_name: "Workspace Owner",
+          email: inviteEmail,
+          role: "editor",
+          status: "pending",
+        },
+      });
+    });
     await page.route("**/api/v1/workspace-invitations/accept", async (route) => {
       acceptanceRequests++;
       await route.fulfill({
@@ -319,7 +332,13 @@ test.describe("load recovery", () => {
       });
     });
 
-    await page.goto("/invite?token=consumed-token");
+    await page.goto("/invite?token=consumed-token-0001");
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Join Invite Refresh Recovery E2E" }),
+    ).toBeVisible();
+    expect(acceptanceRequests).toBe(0);
+    await page.getByRole("button", { name: "Join workspace" }).click();
 
     await expect(
       page.getByRole("heading", { level: 1, name: "You joined Invite Refresh Recovery E2E" }),

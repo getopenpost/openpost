@@ -138,3 +138,67 @@ func TestJoiningWithoutTheLinkNeedsAVerifiedAddress(t *testing.T) {
 	verified := acceptByID("verified@example.com", "verified-token")
 	require.Equal(t, http.StatusOK, verified.Code, verified.Body.String())
 }
+
+func TestInvitationPreviewByIDRequiresTheVerifiedInvitedAddress(t *testing.T) {
+	t.Parallel()
+	authenticator := workspaceTestAuthenticator{
+		"admin-token":   {UserID: "admin-1", Email: "admin@example.com"},
+		"invitee-token": {UserID: "invitee-1", Email: "invitee@example.com"},
+		"other-token":   {UserID: "other-1", Email: "other@example.com"},
+		"bound-invitee": {UserID: "invitee-1", Email: "invitee@example.com", WorkspaceID: "ws-other"},
+	}
+	srv := newWorkspaceTestServerWithAuthenticator(t, nil, authenticator)
+	seedWorkspaceUserAndMember(t, srv.db, "admin-1", "admin@example.com", models.WorkspaceRoleAdmin)
+	_, err := srv.db.NewUpdate().Model((*models.User)(nil)).Set("display_name = ?", "Rodrigo").
+		Where("id = ?", "admin-1").Exec(t.Context())
+	require.NoError(t, err)
+	for id, email := range map[string]string{"invitee-1": "invitee@example.com", "other-1": "other@example.com"} {
+		_, err := srv.db.NewInsert().Model(&models.User{ID: id, Email: email}).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	created := srv.postJSON(t, "/api/v1/workspaces/ws-1/invitations", map[string]string{
+		"email": "invitee@example.com", "role": "editor",
+	}, "admin-token")
+	require.Equal(t, http.StatusOK, created.Code, created.Body.String())
+	var invitation WorkspaceInvitationResponse
+	require.NoError(t, json.Unmarshal(created.Body.Bytes(), &invitation))
+	require.NotEmpty(t, invitation.ID)
+
+	path := "/api/v1/workspace-invitations/" + url.PathEscape(invitation.ID) + "/preview"
+
+	unauthenticated := srv.getJSON(t, path, "")
+	require.Equal(t, http.StatusUnauthorized, unauthenticated.Code, unauthenticated.Body.String())
+
+	other := srv.getJSON(t, path, "other-token")
+	require.Equal(t, http.StatusForbidden, other.Code, other.Body.String())
+	require.NotContains(t, other.Body.String(), "Launch")
+	require.NotContains(t, other.Body.String(), "invitee@example.com")
+	require.NotContains(t, other.Body.String(), "Rodrigo")
+
+	bound := srv.getJSON(t, path, "bound-invitee")
+	require.Equal(t, http.StatusForbidden, bound.Code, bound.Body.String())
+
+	unverified := srv.getJSON(t, path, "invitee-token")
+	require.Equal(t, http.StatusConflict, unverified.Code, unverified.Body.String())
+	require.Contains(t, unverified.Body.String(), "invitation email")
+	require.NotContains(t, unverified.Body.String(), "Launch")
+	require.NotContains(t, unverified.Body.String(), "Rodrigo")
+
+	_, err = srv.db.NewUpdate().Model((*models.User)(nil)).Set("email_verified_at = ?", time.Now().UTC()).
+		Where("id = ?", "invitee-1").Exec(t.Context())
+	require.NoError(t, err)
+	preview := srv.getJSON(t, path, "invitee-token")
+	require.Equal(t, http.StatusOK, preview.Code, preview.Body.String())
+	var body WorkspaceInvitationPreviewResponse
+	require.NoError(t, json.Unmarshal(preview.Body.Bytes(), &body))
+	require.Equal(t, WorkspaceInvitationPreviewResponse{
+		WorkspaceName: "Launch",
+		InviterName:   "Rodrigo",
+		Email:         "invitee@example.com",
+		Role:          "editor",
+		Status:        "pending",
+	}, body)
+
+	unknown := srv.getJSON(t, "/api/v1/workspace-invitations/missing-id/preview", "invitee-token")
+	require.Equal(t, http.StatusNotFound, unknown.Code, unknown.Body.String())
+}

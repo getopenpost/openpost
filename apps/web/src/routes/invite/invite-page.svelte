@@ -5,6 +5,7 @@
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { page, type ReadonlyURL } from '$app/state';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
@@ -23,8 +24,10 @@
 	import { apiProblem, errorStatus, toUserMessage } from '#lib/errors.ts';
 	import {
 		acceptInvitationOnce,
+		hasStartedInvitationAcceptance,
 		invitationRoleLabel,
 		loadInvitationPreview,
+		loadInvitationPreviewByID,
 		type InvitationPreview
 	} from '#lib/invitations.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -58,6 +61,8 @@
 		invitationKey: string;
 	}
 
+	type InvitationTarget = { kind: 'id'; value: string } | { kind: 'token'; value: string };
+
 	const defaultDependencies: InviteDependencies = {
 		page,
 		auth,
@@ -73,22 +78,44 @@
 	let authState = $derived($authStore);
 	let token = $derived(dependencies.page.url.searchParams.get('token') ?? '');
 	let invitationID = $derived(dependencies.page.url.searchParams.get('id') ?? '');
-	let invitationKey = $derived(invitationID ? `id:${invitationID}` : token ? `token:${token}` : '');
-	let invitePath = $derived(
+	// Preview and acceptance always resolve the same target, so combining both
+	// parameters can never preview one invitation and accept another.
+	let target = $derived<InvitationTarget | null>(
 		invitationID
-			? `/invite?id=${encodeURIComponent(invitationID)}`
-			: `/invite?token=${encodeURIComponent(token)}`
+			? { kind: 'id', value: invitationID }
+			: token
+				? { kind: 'token', value: token }
+				: null
 	);
-	let attemptedInvitation = $state('');
+	let invitationKey = $derived(target ? `${target.kind}:${target.value}` : '');
+	let invitePath = $derived(
+		target?.kind === 'id'
+			? `/invite?id=${encodeURIComponent(target.value)}`
+			: `/invite?token=${encodeURIComponent(target?.value ?? '')}`
+	);
+	let actorID = $derived(authState.isAuthenticated ? (authState.user?.id ?? '') : '');
+	let scopeKey = $derived(`${invitationKey}\u0000${actorID}`);
+	let previewLookupKey = $derived(
+		!target
+			? ''
+			: target.kind === 'id'
+				? actorID
+					? `id:${target.value}:${actorID}`
+					: ''
+				: `token:${target.value}`
+	);
+
 	let loading = $state(false);
 	let accepted = $state.raw<AcceptedInvitation | null>(null);
 	let error = $state('');
 	/** The server refused this invitation for good; asking again cannot change that. */
 	let invitationRefused = $state(false);
 	let previewFailed = $state(false);
+	let previewForbidden = $state(false);
 	let preview = $state.raw<InvitationPreview | null>(null);
-	let previewToken = $state('');
+	let loadedPreviewKey = $state('');
 	let previewLoaded = $state(false);
+	let activeScopeKey = '';
 	// An approver joins to connect the accounts they own, not to browse the
 	// workspace, so the acceptance screen offers that directly.
 	let isApproverRole = $derived(accepted?.role === 'approver');
@@ -100,7 +127,6 @@
 	let previewRequestSequence = 0;
 
 	const signedOut = $derived(!authState.isLoading && !authState.isAuthenticated);
-	const previewPending = $derived(Boolean(token) && !previewLoaded);
 	const emailMismatch = $derived(
 		Boolean(
 			preview &&
@@ -110,10 +136,26 @@
 		)
 	);
 	const invitationClosed = $derived(Boolean(preview && preview.status !== 'pending' && !accepted));
+	const readyToConfirm = $derived(
+		Boolean(
+			!signedOut &&
+			preview &&
+			preview.status === 'pending' &&
+			!emailMismatch &&
+			!previewForbidden &&
+			!accepted &&
+			!invitationRefused
+		)
+	);
 	const pageLoading = $derived(
 		authState.isLoading ||
-			(signedOut && previewPending) ||
-			(!signedOut && !accepted && !error && !previewFailed && !emailMismatch && !invitationClosed)
+			(target !== null &&
+				!(signedOut && target.kind === 'id') &&
+				!previewLoaded &&
+				!accepted &&
+				!error &&
+				!loading) ||
+			(loading && !readyToConfirm)
 	);
 
 	onDestroy(() => {
@@ -127,6 +169,18 @@
 		return resolveAppPath(`${path}?redirect=${encodeURIComponent(invitePath)}`);
 	}
 
+	function resetScopeState() {
+		invitationRequestSequence += 1;
+		workspaceRefreshRequestSequence += 1;
+		loading = false;
+		accepted = null;
+		error = '';
+		invitationRefused = false;
+		workspaceRefreshError = '';
+		workspaceRefreshPending = false;
+		acceptedWorkspaceRefreshContext = null;
+	}
+
 	async function invalidateAcceptedWorkspaceDependencies(targetWorkspaceID: string) {
 		await executeQueryCachePlan(
 			dependencies.cache,
@@ -135,10 +189,14 @@
 	}
 
 	async function refreshAcceptedWorkspace(context: AcceptedWorkspaceRefreshContext) {
-		const { workspaceID: targetWorkspaceID, actorID, acceptanceRequestSequence } = context;
-		if (!targetWorkspaceID || !actorID || get(authStore).user?.id !== actorID) return;
+		const {
+			workspaceID: targetWorkspaceID,
+			actorID: targetActorID,
+			acceptanceRequestSequence
+		} = context;
+		if (!targetWorkspaceID || !targetActorID || get(authStore).user?.id !== targetActorID) return;
 		const refreshRequestSequence = ++workspaceRefreshRequestSequence;
-		const isSameActor = () => get(authStore).user?.id === actorID;
+		const isSameActor = () => get(authStore).user?.id === targetActorID;
 		const isCurrentRequest = () =>
 			refreshRequestSequence === workspaceRefreshRequestSequence &&
 			acceptanceRequestSequence === invitationRequestSequence &&
@@ -150,7 +208,7 @@
 			workspaceRefreshError = '';
 		}
 		try {
-			const projection = dependencies.auth.captureUserProjection(actorID);
+			const projection = dependencies.auth.captureUserProjection(targetActorID);
 			if (!projection) return;
 			const bootstrap = await dependencies.workspace.loadWorkspaces(targetWorkspaceID, {
 				selectionIsCurrent: isCurrentRequest
@@ -175,30 +233,31 @@
 		}
 	}
 
-	async function sendAcceptance(): Promise<AcceptedInvitation> {
-		const response = invitationID
-			? await dependencies.post('/workspace-invitations/{id}/accept', {
-					params: { path: { id: invitationID } }
-				})
-			: await dependencies.post('/workspace-invitations/accept', {
-					body: { token }
-				});
+	async function sendAcceptance(activeTarget: InvitationTarget): Promise<AcceptedInvitation> {
+		const response =
+			activeTarget.kind === 'id'
+				? await dependencies.post('/workspace-invitations/{id}/accept', {
+						params: { path: { id: activeTarget.value } }
+					})
+				: await dependencies.post('/workspace-invitations/accept', {
+						body: { token: activeTarget.value }
+					});
 		const { data, error: apiError } = response;
 		if (apiError || !data) throw apiProblem(response);
 		return data;
 	}
 
-	async function acceptInvitation(key: string, retry = false) {
-		if (!key || (!retry && attemptedInvitation === key)) return;
+	async function acceptInvitation() {
+		const activeTarget = target;
+		const key = invitationKey;
+		const currentActorID = actorID;
+		if (!activeTarget || !key || !currentActorID || loading) return;
 		const requestSequence = ++invitationRequestSequence;
-		const actorID = authState.user?.id ?? '';
 		const isCurrentRequest = () =>
 			requestSequence === invitationRequestSequence &&
-			Boolean(actorID) &&
-			get(authStore).user?.id === actorID &&
+			get(authStore).user?.id === currentActorID &&
 			invitationKey === key;
-		const isSameActor = () => Boolean(actorID) && get(authStore).user?.id === actorID;
-		attemptedInvitation = key;
+		const isSameActor = () => get(authStore).user?.id === currentActorID;
 		workspaceRefreshRequestSequence++;
 		acceptedWorkspaceRefreshContext = null;
 		loading = true;
@@ -208,11 +267,13 @@
 		workspaceRefreshError = '';
 		workspaceRefreshPending = false;
 		try {
-			const data = await acceptInvitationOnce(`${actorID}\u0000${key}`, sendAcceptance);
+			const data = await acceptInvitationOnce(`${currentActorID}\u0000${key}`, () =>
+				sendAcceptance(activeTarget)
+			);
 			if (!isSameActor()) return;
 			const refreshContext: AcceptedWorkspaceRefreshContext = {
 				workspaceID: data.workspace_id,
-				actorID,
+				actorID: currentActorID,
 				acceptanceRequestSequence: requestSequence,
 				invitationKey: key
 			};
@@ -236,14 +297,24 @@
 		}
 	}
 
-	async function loadPreview(value: string) {
+	async function loadPreview(activeTarget: InvitationTarget, lookupKey: string) {
 		const requestSequence = ++previewRequestSequence;
+		loadedPreviewKey = lookupKey;
 		previewLoaded = false;
 		previewFailed = false;
+		previewForbidden = false;
+		preview = null;
 		try {
-			const result = await loadInvitationPreview(value, dependencies.get);
-			if (requestSequence !== previewRequestSequence) return;
-			preview = result;
+			if (activeTarget.kind === 'id') {
+				const result = await loadInvitationPreviewByID(activeTarget.value, dependencies.get);
+				if (requestSequence !== previewRequestSequence) return;
+				if (result.kind === 'ok') preview = result.preview;
+				else if (result.kind === 'forbidden') previewForbidden = true;
+			} else {
+				const result = await loadInvitationPreview(activeTarget.value, dependencies.get);
+				if (requestSequence !== previewRequestSequence) return;
+				preview = result;
+			}
 		} catch {
 			if (requestSequence !== previewRequestSequence) return;
 			preview = null;
@@ -253,58 +324,62 @@
 		}
 	}
 
+	function retryPreview() {
+		if (!target || !previewLookupKey) return;
+		void loadPreview(target, previewLookupKey);
+	}
+
 	async function useAnotherAccount() {
 		await dependencies.auth.logout();
 		void dependencies.navigate(authHref('/login'));
 	}
 
 	$effect(() => {
-		const value = token;
-		if (!value || previewToken === value) return;
-		previewToken = value;
-		void loadPreview(value);
-	});
-
-	$effect(() => {
-		const context = acceptedWorkspaceRefreshContext;
-		if (
-			context &&
-			(context.actorID !== (authState.user?.id ?? '') || context.invitationKey !== invitationKey)
-		) {
-			acceptedWorkspaceRefreshContext = null;
-			workspaceRefreshRequestSequence += 1;
-			workspaceRefreshError = '';
-			workspaceRefreshPending = false;
+		if (activeScopeKey !== scopeKey) {
+			activeScopeKey = scopeKey;
+			resetScopeState();
 		}
 	});
 
 	$effect(() => {
 		if (authState.isLoading) return;
 
-		if (!invitationKey) {
-			invitationRequestSequence++;
-			workspaceRefreshRequestSequence++;
-			attemptedInvitation = '';
-			loading = false;
-			accepted = null;
+		if (!target) {
+			resetScopeState();
 			error = m.invite_missing_token();
-			workspaceRefreshError = '';
-			workspaceRefreshPending = false;
-			acceptedWorkspaceRefreshContext = null;
 			return;
 		}
 
 		if (!authState.isAuthenticated) {
 			acceptedWorkspaceRefreshContext = null;
 			// Notification links carry an ID that only works signed in.
-			if (!token) dependencies.navigate(authHref('/login'));
+			if (target.kind === 'id') {
+				dependencies.navigate(authHref('/login'));
+				return;
+			}
+			if (previewLookupKey && loadedPreviewKey !== previewLookupKey) {
+				void loadPreview(target, previewLookupKey);
+			}
 			return;
 		}
-		// Wait for the preview so a mismatched account is not sent to accept.
-		if (token && !previewLoaded) return;
-		if (previewFailed || emailMismatch || invitationClosed) return;
 
-		acceptInvitation(invitationKey);
+		// If the user already clicked Join in this tab and the page remounted while
+		// the workspace list refreshed, finish that in-flight acceptance without
+		// starting a new request.
+		if (
+			actorID &&
+			hasStartedInvitationAcceptance(`${actorID}\u0000${invitationKey}`) &&
+			!accepted &&
+			!loading &&
+			!error
+		) {
+			void acceptInvitation();
+			return;
+		}
+
+		if (previewLookupKey && loadedPreviewKey !== previewLookupKey) {
+			void loadPreview(target, previewLookupKey);
+		}
 	});
 
 	const heading = $derived.by(() => {
@@ -327,14 +402,7 @@
 				? m.invite_no_longer_valid({ inviter: preview.inviter_name })
 				: m.invite_link_invalid();
 		}
-		if (preview && !signedOut && !emailMismatch) {
-			return m.invite_landing_description({
-				inviter: preview.inviter_name,
-				role: invitationRoleLabel(preview.role),
-				email: preview.email
-			});
-		}
-		if (signedOut && invitationID && !token) return m.invite_description();
+		if (signedOut && target?.kind === 'id') return m.invite_description();
 	});
 </script>
 
@@ -374,14 +442,14 @@
 	loading={pageLoading}
 	loadingLabel={loading ? m.invite_accepting() : m.invite_checking()}
 >
-	{#if error}
+	{#if error && !readyToConfirm}
 		<div data-testid="invite-error" class="space-y-4">
 			<InlineNotice tone="error" message={error} />
 			{#if invitationKey && !invitationRefused}
 				<Button
 					variant="focal"
 					class="w-full"
-					onclick={() => acceptInvitation(invitationKey, true)}
+					onclick={() => void acceptInvitation()}
 					disabled={loading}
 				>
 					{m.common_retry()}
@@ -399,11 +467,31 @@
 					reason: m.error_reason_network()
 				})}
 			/>
-			<Button variant="focal" class="w-full" onclick={() => void loadPreview(token)}>
+			<Button variant="focal" class="w-full" onclick={retryPreview}>
 				{m.common_retry()}
 			</Button>
 		</div>
-	{:else if token && previewLoaded && !preview && !accepted}
+	{:else if previewForbidden && !accepted}
+		<div class="space-y-4">
+			<InlineNotice
+				tone="warning"
+				message={m.invite_account_mismatch({ current: authState.user?.email ?? '' })}
+			/>
+			<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+				<Button
+					variant="focal"
+					multiline
+					class="sm:order-last"
+					onclick={() => void useAnotherAccount()}
+				>
+					{m.session_expired_other_account()}
+				</Button>
+				<Button variant="outline" multiline href={resolve('/')}>
+					{m.invite_not_now()}
+				</Button>
+			</div>
+		</div>
+	{:else if target && previewLoaded && !preview && !accepted}
 		<div class="space-y-4">
 			<InlineNotice tone="error" message={m.invite_link_invalid()} />
 			{@render returnHome()}
@@ -423,9 +511,51 @@
 					current: authState.user?.email ?? ''
 				})}
 			/>
-			<Button variant="focal" multiline class="w-full" onclick={() => void useAnotherAccount()}>
-				{m.session_expired_other_account()}
-			</Button>
+			<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+				<Button
+					variant="focal"
+					multiline
+					class="sm:order-last"
+					onclick={() => void useAnotherAccount()}
+				>
+					{m.session_expired_other_account()}
+				</Button>
+				<Button variant="outline" multiline href={resolve('/')}>
+					{m.invite_not_now()}
+				</Button>
+			</div>
+		</div>
+	{:else if readyToConfirm && preview}
+		<div class="space-y-5">
+			<dl class="space-y-2 text-sm">
+				{#if preview.inviter_name}
+					{@render detail(m.invite_invited_by(), preview.inviter_name)}
+				{/if}
+				{@render detail(m.common_email(), preview.email)}
+				{@render detail(m.settings_role(), invitationRoleLabel(preview.role))}
+			</dl>
+			{#if error}
+				<div data-testid="invite-error">
+					<InlineNotice tone="error" message={error} />
+				</div>
+			{/if}
+			<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+				<Button
+					variant="focal"
+					multiline
+					class="gap-2 sm:order-last"
+					disabled={loading}
+					onclick={() => void acceptInvitation()}
+				>
+					{#if loading}
+						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
+					{/if}
+					{loading ? m.invite_accepting() : m.invite_join_workspace()}
+				</Button>
+				<Button variant="outline" multiline href={resolve('/')}>
+					{m.invite_not_now()}
+				</Button>
+			</div>
 		</div>
 	{:else if signedOut && preview}
 		<dl class="mb-5 space-y-2 text-sm">

@@ -12,7 +12,7 @@ appId: com.openpost.app
 - extendedWaitUntil:
     visible: On your post
     timeout: 20000
-- tapOn: Public reply
+- tapOn: "Public reply Write a public reply"
 - inputText: Thanks, Alex. I will share the release notes.
 - tapOn: Reply publicly
 - assertVisible: Sending to the network.*
@@ -25,7 +25,7 @@ appId: com.openpost.app
 - extendedWaitUntil:
     visible: On your post
     timeout: 20000
-- tapOn: Public reply
+- tapOn: "Public reply Write a public reply"
 - inputText: I will share the demo video today.
 - tapOn: Reply publicly
 - extendedWaitUntil:

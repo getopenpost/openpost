@@ -74,6 +74,6 @@ appId: com.openpost.app
 - openLink: openpost:///media
 - runFlow: open-link-guard.yaml
 - assertVisible: Images
-- assertVisible: lisbon-tram.png
+- assertVisible: "lisbon-tram.png, .*"
 - waitForAnimationToEnd
 - takeScreenshot: media-${SCHEME}

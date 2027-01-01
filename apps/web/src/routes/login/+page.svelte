@@ -15,7 +15,8 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { safeSameOriginRedirect } from '#lib/redirects.ts';
+	import { signedInPath, signUpPath } from '#lib/purchase-choice.ts';
+	import { carryEmail, takeCarriedEmail } from '#lib/carried-email.ts';
 	import { getAbortSignal, tick, untrack } from 'svelte';
 	import { apiProblem, toUserMessage } from '#lib/errors.ts';
 	import { client } from '#lib/api/client.ts';
@@ -34,7 +35,7 @@
 		type InvitationPreview
 	} from '#lib/invitations.ts';
 
-	let email = $state('');
+	let email = $state(takeCarriedEmail());
 	let password = $state('');
 	let totpCode = $state('');
 	let recoveryCode = $state('');
@@ -89,13 +90,7 @@
 	}
 
 	function loginTarget() {
-		return safeSameOriginRedirect(page.url);
-	}
-
-	function registrationTarget() {
-		const redirect = page.url.searchParams.get('redirect');
-
-		return redirect ? `/register?redirect=${encodeURIComponent(redirect)}` : '/register';
+		return signedInPath(page.url);
 	}
 
 	function signIn(method: Method) {
@@ -502,7 +497,8 @@
 		<p class="mt-2 text-center text-sm text-muted-foreground">
 			{m.auth_login_no_account()}
 			<a
-				href={resolveAppPath(registrationTarget())}
+				href={resolveAppPath(signUpPath(page.url))}
+				onclick={() => carryEmail(email)}
 				class="inline-flex min-h-11 items-center rounded-sm px-1 font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 			>
 				{authConfiguration?.waitlist_enabled ? m.waitlist_submit() : m.auth_login_create_one()}

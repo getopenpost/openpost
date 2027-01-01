@@ -26,7 +26,9 @@ With organizations enabled, the app must be approved for `rw_organization_admin`
 
 Leave `OPENPOST_LINKEDIN_ORGANIZATIONS_ENABLED=false` when the app lacks those products. Personal publishing remains available. If organization discovery fails, OpenPost keeps the personal choice instead of failing the whole connection.
 
-OpenPost defaults `LINKEDIN_API_VERSION` to the previous calendar month to avoid requesting a version LinkedIn has not activated yet. Set it only when your LinkedIn application requires an explicit supported version.
+LinkedIn names its API versions after months, and does not serve every month. OpenPost starts with the previous calendar month. When LinkedIn answers that this version does not exist, OpenPost tries up to six earlier months, uses the newest one LinkedIn accepts, and looks for a newer one after 24 hours.
+
+Set `LINKEDIN_API_VERSION` only when your LinkedIn application requires a specific version. OpenPost then uses exactly that version, so every LinkedIn request fails once LinkedIn retires it.
 
 ## Threading caveat
 

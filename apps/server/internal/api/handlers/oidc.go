@@ -43,6 +43,9 @@ func NewOIDCHandler(
 	}
 }
 
+// errOIDCCancelled is someone closing the provider's page or refusing access there.
+var errOIDCCancelled = errors.New("identity provider sign-in was cancelled")
+
 type OIDCProviderSummary struct {
 	ID           string `json:"id"`
 	Name         string `json:"name"`
@@ -291,7 +294,7 @@ func (h *OIDCHandler) start(ctx context.Context, input *OIDCStartInput) (*huma.S
 		BrowserBinding: oidcBindingCookieValue(input.Cookie),
 	})
 	if err != nil {
-		return h.loginErrorRedirect(err)
+		return h.returnToStart(&models.OIDCAuthRequest{Intent: intent, ReturnPath: returnPath}, err)
 	}
 	return oidcRedirect(result.AuthorizationURL.String(), oidcBindingCookie(result.BrowserBinding, result.ExpiresAt, middleware.IsSecureRequest(ctx))), nil
 }
@@ -595,11 +598,11 @@ func (h *OIDCHandler) callback(ctx context.Context, input *OIDCCallbackInput) (*
 		return nil, authRateLimited("sign-in", 15*time.Minute)
 	}
 	if input.Error != "" {
-		message := "Identity provider sign-in was cancelled."
+		err := errOIDCCancelled
 		if input.Error != "access_denied" {
-			message = "Identity provider sign-in failed."
+			err = errors.New("identity provider refused the sign-in")
 		}
-		return h.loginErrorRedirect(errors.New(message))
+		return h.returnToStart(h.startedRequest(ctx, input), err)
 	}
 	if strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.State) == "" {
 		return h.loginErrorRedirect(identity.ErrInvalidAuthRequest)
@@ -612,7 +615,7 @@ func (h *OIDCHandler) callback(ctx context.Context, input *OIDCCallbackInput) (*
 		oidcBindingCookieValue(input.Cookie),
 	)
 	if err != nil {
-		return h.loginErrorRedirect(err)
+		return h.returnToStart(h.startedRequest(ctx, input), err)
 	}
 	expiredBinding := expiredOIDCBindingCookie(middleware.IsSecureRequest(ctx))
 	switch completion.Request.Intent {
@@ -738,14 +741,49 @@ func (h *OIDCHandler) loginErrorRedirect(err error) (*huma.StreamResponse, error
 	return oidcRedirect(location), nil
 }
 
+func (h *OIDCHandler) startedRequest(ctx context.Context, input *OIDCCallbackInput) *models.OIDCAuthRequest {
+	return h.identity.StartedRequest(ctx, input.ProviderID, input.State, oidcBindingCookieValue(input.Cookie))
+}
+
+// returnToStart sends someone back to the page that can solve the problem, with the plan and
+// destination they came with. Sign-up problems stay on sign-up, unless the account exists already.
+func (h *OIDCHandler) returnToStart(request *models.OIDCAuthRequest, err error) (*huma.StreamResponse, error) {
+	if request == nil || (request.Intent != models.OIDCIntentLogin && request.Intent != models.OIDCIntentSignup) {
+		return h.loginErrorRedirect(err)
+	}
+	page := "/login"
+	if errors.Is(err, identity.ErrExplicitSignupRequired) ||
+		(request.Intent == models.OIDCIntentSignup && !errors.Is(err, identity.ErrEmailConflict)) {
+		page = "/register"
+	}
+	query := url.Values{"oidc_error": {oidcPublicError(err)}}
+	returnPath, _ := takeSignupTelemetryID(request.ReturnPath)
+	heading, parseErr := url.Parse(returnPath)
+	switch {
+	case parseErr != nil || returnPath == "/":
+	case heading.Path == "/onboarding":
+		// Both pages read the plan from their own address and lead to setup by themselves.
+		for _, key := range []string{"plan", "billing_period", "purchase_choice", "redirect"} {
+			if value := heading.Query().Get(key); value != "" {
+				query.Set(key, value)
+			}
+		}
+	default:
+		query.Set("redirect", returnPath)
+	}
+	return oidcRedirect(h.identity.PublicURL() + page + "?" + query.Encode()), nil
+}
+
 func oidcPublicError(err error) string {
 	switch {
+	case errors.Is(err, errOIDCCancelled):
+		return "Sign-in was cancelled. Try again or use your email."
 	case errors.Is(err, identity.ErrEmailConflict):
 		return "An account already uses this email. Sign in to that account, then link this provider."
 	case errors.Is(err, identity.ErrJITDisabled):
 		return "This identity is not assigned to an OpenPost account."
 	case errors.Is(err, identity.ErrExplicitSignupRequired):
-		return "Choose a plan before creating a new OpenPost account."
+		return "No OpenPost account uses this sign-in yet. Create one to continue."
 	case errors.Is(err, identity.ErrEmailDomainNotVerified):
 		return "Your organization hasn't verified the domain of this email address, so this sign-in can't create an account. Ask your administrator to verify the domain."
 	case errors.Is(err, identity.ErrVerifiedEmailRequired):

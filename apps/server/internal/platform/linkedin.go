@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -20,20 +19,7 @@ import (
 	"github.com/openpost/backend/internal/textutil"
 )
 
-const (
-	defaultLinkedInVersionLagMonths    = 1
-	linkedInOrganizationLogoProjection = "(localizedName,vanityName,logoV2(original,original~:playableStreams))"
-)
-
-func linkedInAPIVersion() string {
-	if version := os.Getenv("LINKEDIN_API_VERSION"); version != "" {
-		return version
-	}
-
-	// LinkedIn monthly versions are sometimes not active at the start of a month.
-	// Default to previous month to avoid NONEXISTENT_VERSION failures.
-	return time.Now().UTC().AddDate(0, -defaultLinkedInVersionLagMonths, 0).Format("200601")
-}
+const linkedInOrganizationLogoProjection = "(localizedName,vanityName,logoV2(original,original~:playableStreams))"
 
 type LinkedInAdapter struct {
 	authMode              string
@@ -346,13 +332,12 @@ func (l *LinkedInAdapter) SelectAccount(ctx context.Context, token *TokenResult,
 //nolint:gocyclo // LinkedIn's bounded ACL pagination, deduplication, and lookup form one discovery flow.
 func (l *LinkedInAdapter) administeredOrganizations(ctx context.Context, accessToken string) ([]AccountSelectionOption, error) {
 	const maxPages = 20
-	headers := linkedinHeaders(accessToken, linkedInAPIVersion())
 	urns := make([]string, 0)
 	seen := map[string]struct{}{}
 	start := 0
 	for page := 0; page < maxPages; page++ {
 		endpoint := fmt.Sprintf("https://api.linkedin.com/rest/organizationAcls?q=roleAssignee&role=ADMINISTRATOR&state=APPROVED&count=20&start=%d", start)
-		body, err := DoRequest(ctx, http.MethodGet, endpoint, nil, headers)
+		body, err := linkedInGet(ctx, endpoint, accessToken)
 		if err != nil {
 			return nil, err
 		}
@@ -445,10 +430,10 @@ func (l *LinkedInAdapter) fetchOrganizations(ctx context.Context, accessToken st
 			return nil, fmt.Errorf("invalid linkedin organization identity")
 		}
 		endpoint := "https://api.linkedin.com/rest/organizations/" + id
-		body, err := DoRequest(ctx, http.MethodGet, endpoint+"?projection="+url.QueryEscape(linkedInOrganizationLogoProjection), nil, linkedinHeaders(accessToken, linkedInAPIVersion()))
+		body, err := linkedInGet(ctx, endpoint+"?projection="+url.QueryEscape(linkedInOrganizationLogoProjection), accessToken)
 		var providerErr *HTTPError
 		if errors.As(err, &providerErr) && providerErr.StatusCode == http.StatusBadRequest && providerErr.Code == "ILLEGAL_ARGUMENT" {
-			body, err = DoRequest(ctx, http.MethodGet, endpoint, nil, linkedinHeaders(accessToken, linkedInAPIVersion()))
+			body, err = linkedInGet(ctx, endpoint, accessToken)
 		}
 		if err != nil {
 			return nil, err
@@ -485,7 +470,7 @@ func linkedInLogoDownloadURL(ctx context.Context, accessToken, assetURN string) 
 	// Organization Lookup directs logoV2 to the Images API. LinkedIn's Comments
 	// API documents using the same asset identifier in an image URN.
 	endpoint := "https://api.linkedin.com/rest/images/" + url.QueryEscape("urn:li:image:"+assetID)
-	body, err := DoRequest(ctx, http.MethodGet, endpoint, nil, linkedinHeaders(accessToken, linkedInAPIVersion()))
+	body, err := linkedInGet(ctx, endpoint, accessToken)
 	if err != nil {
 		return ""
 	}
@@ -504,13 +489,12 @@ func fetchLinkedInOrganizations(ctx context.Context, accessToken string, ids []s
 		escapedIDs[i] = url.QueryEscape(id)
 	}
 	endpoint := "https://api.linkedin.com/rest/organizations?ids=List(" + strings.Join(escapedIDs, ",") + ")"
-	headers := linkedinHeaders(accessToken, linkedInAPIVersion())
-	body, err := DoRequest(ctx, http.MethodGet, endpoint+"&projection="+url.QueryEscape(linkedInOrganizationLogoProjection), nil, headers)
+	body, err := linkedInGet(ctx, endpoint+"&projection="+url.QueryEscape(linkedInOrganizationLogoProjection), accessToken)
 	var providerErr *HTTPError
 	if errors.As(err, &providerErr) && providerErr.StatusCode == http.StatusBadRequest && providerErr.Code == "ILLEGAL_ARGUMENT" {
 		// Some LinkedIn apps can read organizations but cannot use projections.
 		// The optional logo expansion must not prevent connecting or refreshing a Page.
-		body, err = DoRequest(ctx, http.MethodGet, endpoint, nil, headers)
+		body, err = linkedInGet(ctx, endpoint, accessToken)
 	}
 	if err != nil {
 		return nil, err
@@ -594,7 +578,6 @@ func (l *LinkedInAdapter) UploadMediaResumable(ctx context.Context, accessToken,
 }
 
 func (l *LinkedInAdapter) uploadMedia(ctx context.Context, accessToken, accountID, kind string, req UploadMediaRequest) (string, error) {
-	apiVersion := linkedInAPIVersion()
 	init := map[string]any{"owner": linkedInAuthorURN(accountID)}
 	if kind == "video" {
 		init["fileSizeBytes"] = req.Size
@@ -605,13 +588,13 @@ func (l *LinkedInAdapter) uploadMedia(ctx context.Context, accessToken, accountI
 		return "", err
 	}
 	endpoint := "https://api.linkedin.com/rest/" + kind + "s?action=initializeUpload"
-	body, err := DoJSON(ctx, http.MethodPost, endpoint, map[string]any{"initializeUploadRequest": init}, linkedinHeaders(accessToken, apiVersion))
+	body, _, err := linkedInREST(ctx, http.MethodPost, endpoint, accessToken, map[string]any{"initializeUploadRequest": init}, nil)
 	if err != nil {
 		return "", &MediaUploadError{RetryClassification: MediaRetrySafeResume, Err: fmt.Errorf("linkedin %s register: %w", kind, err)}
 	}
 	switch kind {
 	case "video":
-		return l.completeVideoUpload(ctx, accessToken, apiVersion, body, req)
+		return l.completeVideoUpload(ctx, accessToken, body, req)
 	case "document":
 		return l.completeDocumentUpload(ctx, accessToken, body, req)
 	default:
@@ -684,7 +667,7 @@ func (l *LinkedInAdapter) completeImageUpload(ctx context.Context, accessToken s
 	return assetURN, nil
 }
 
-func (l *LinkedInAdapter) completeVideoUpload(ctx context.Context, accessToken, apiVersion string, registerResp []byte, req UploadMediaRequest) (string, error) {
+func (l *LinkedInAdapter) completeVideoUpload(ctx context.Context, accessToken string, registerResp []byte, req UploadMediaRequest) (string, error) {
 	var registerResult struct {
 		Value struct {
 			Video              string `json:"video"`
@@ -725,7 +708,7 @@ func (l *LinkedInAdapter) completeVideoUpload(ctx context.Context, accessToken, 
 	if err := checkUploadWrite(ctx, req); err != nil {
 		return "", err
 	}
-	if _, err := DoJSONWithHeaders(ctx, "POST", "https://api.linkedin.com/rest/videos?action=finalizeUpload", payload, linkedinHeaders(accessToken, apiVersion)); err != nil {
+	if _, _, err := linkedInREST(ctx, http.MethodPost, "https://api.linkedin.com/rest/videos?action=finalizeUpload", accessToken, payload, nil); err != nil {
 		return "", unacceptedMediaError(fmt.Errorf("linkedin video finalize: %w", err))
 	}
 
@@ -841,7 +824,7 @@ func (l *LinkedInAdapter) Repost(ctx context.Context, accessToken, targetAccount
 		"lifecycleState": "PUBLISHED",
 		"reshareContext": map[string]string{"parent": parent},
 	}
-	headers, err := DoJSONWithHeaders(ctx, http.MethodPost, "https://api.linkedin.com/rest/posts", payload, linkedinHeaders(accessToken, linkedInAPIVersion()))
+	_, headers, err := linkedInREST(ctx, http.MethodPost, "https://api.linkedin.com/rest/posts", accessToken, payload, nil)
 	if err != nil {
 		return RepostResult{}, fmt.Errorf("reposting on linkedin: %w", err)
 	}
@@ -853,8 +836,7 @@ func (l *LinkedInAdapter) Unrepost(ctx context.Context, accessToken, _ string, r
 	if urn == "" {
 		return fmt.Errorf("linkedin unrepost requires a repost id")
 	}
-	_, err := DoRequest(ctx, http.MethodDelete, "https://api.linkedin.com/rest/posts/"+url.QueryEscape(urn), nil,
-		linkedinHeaders(accessToken, linkedInAPIVersion()))
+	_, _, err := linkedInREST(ctx, http.MethodDelete, "https://api.linkedin.com/rest/posts/"+url.QueryEscape(urn), accessToken, nil, nil)
 	if err == nil {
 		return nil
 	}
@@ -969,11 +951,7 @@ func (l *LinkedInAdapter) createPost(ctx context.Context, accessToken string, pa
 
 // sendLinkedInWrite creates a post or comment and names a duplicate refusal.
 func sendLinkedInWrite(ctx context.Context, accessToken, endpoint string, payload map[string]interface{}) ([]byte, http.Header, error) {
-	body, headers, err := jsonRequestBody(payload, linkedinHeaders(accessToken, linkedInAPIVersion()))
-	if err != nil {
-		return nil, nil, err
-	}
-	respBody, respHeaders, err := sendProviderRequest(ctx, httpClient, http.MethodPost, endpoint, body, headers)
+	respBody, respHeaders, err := linkedInREST(ctx, http.MethodPost, endpoint, accessToken, payload, nil)
 	if err != nil {
 		var providerErr *HTTPError
 		if errors.As(err, &providerErr) && providerErr.StatusCode == http.StatusUnprocessableEntity && isLinkedInDuplicateContentResponse(respBody) {
@@ -1188,13 +1166,12 @@ const linkedInCommentActorProjection = "(paging,elements*(*,actor~(localizedFirs
 
 func fetchLinkedInComments(ctx context.Context, accessToken, objectURN string) ([]linkedinGraphComment, error) {
 	endpoint := "https://api.linkedin.com/rest/socialActions/" + url.QueryEscape(objectURN) + "/comments"
-	headers := linkedinHeaders(accessToken, linkedInAPIVersion())
-	respBody, err := DoRequest(ctx, http.MethodGet, endpoint+"?projection="+url.QueryEscape(linkedInCommentActorProjection), nil, headers)
+	respBody, err := linkedInGet(ctx, endpoint+"?projection="+url.QueryEscape(linkedInCommentActorProjection), accessToken)
 	var providerErr *HTTPError
 	if errors.As(err, &providerErr) && (providerErr.StatusCode == http.StatusBadRequest || providerErr.StatusCode == http.StatusForbidden) {
 		// Commenter names are optional. An app LinkedIn refuses the actor
 		// decoration for must still list the comments.
-		respBody, err = DoRequest(ctx, http.MethodGet, endpoint, nil, headers)
+		respBody, err = linkedInGet(ctx, endpoint, accessToken)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("linkedin comments: %w", err)
@@ -1248,7 +1225,6 @@ func (l *LinkedInAdapter) ReplyToComment(ctx context.Context, accessToken, accou
 	if err != nil {
 		return "", err
 	}
-	apiVersion := linkedInAPIVersion()
 	endpoint := "https://api.linkedin.com/rest/socialActions/" + url.QueryEscape(commentID) + "/comments"
 	payload := map[string]interface{}{
 		"actor":         actorURN,
@@ -1258,7 +1234,7 @@ func (l *LinkedInAdapter) ReplyToComment(ctx context.Context, accessToken, accou
 			jsonFieldText: strings.TrimSpace(message),
 		},
 	}
-	respBody, err := DoJSON(ctx, http.MethodPost, endpoint, payload, linkedinHeaders(accessToken, apiVersion))
+	respBody, _, err := linkedInREST(ctx, http.MethodPost, endpoint, accessToken, payload, nil)
 	if err != nil {
 		return "", fmt.Errorf("posting linkedin comment reply: %w", err)
 	}
@@ -1288,7 +1264,7 @@ func (l *LinkedInAdapter) DeleteComment(ctx context.Context, accessToken, accoun
 	if actorURN := linkedInAuthorURN(accountID); actorURN != "" {
 		endpoint += "?actor=" + url.QueryEscape(actorURN)
 	}
-	if _, err := DoRequest(ctx, http.MethodDelete, endpoint, nil, linkedinHeaders(accessToken, linkedInAPIVersion())); err != nil {
+	if _, _, err := linkedInREST(ctx, http.MethodDelete, endpoint, accessToken, nil, nil); err != nil {
 		return fmt.Errorf("deleting linkedin comment: %w", err)
 	}
 	return nil
@@ -1343,7 +1319,7 @@ func linkedInMediaStatus(ctx context.Context, accessToken, kind, urn string) err
 		return &MediaUploadError{RetryClassification: MediaRetryTerminal, Err: fmt.Errorf("invalid linkedin %s URN", kind)}
 	}
 	statusURL := "https://api.linkedin.com/rest/" + kind + "s/" + url.QueryEscape(urn)
-	respBody, err := DoRequest(ctx, http.MethodGet, statusURL, nil, linkedinHeaders(accessToken, linkedInAPIVersion()))
+	respBody, err := linkedInGet(ctx, statusURL, accessToken)
 	if err != nil {
 		return &MediaUploadError{RetryClassification: MediaRetryReconcile, Err: fmt.Errorf("linkedin %s status: %w", kind, err)}
 	}
@@ -1400,15 +1376,6 @@ func linkedInMediaTitle(req *PublishRequest) string {
 	return settingString(req.Settings, "title")
 }
 
-func linkedinHeaders(accessToken, apiVersion string) map[string]string {
-	return map[string]string{
-		headerAuthorization:         bearerPrefix + accessToken,
-		headerContentType:           contentTypeJSON,
-		"X-Restli-Protocol-Version": "2.0.0",
-		"Linkedin-Version":          apiVersion,
-	}
-}
-
 func encodeLinkedInAuthQuery(params map[string]string) string {
 	parts := make([]string, 0, len(params))
 	for k, v := range params {
@@ -1419,16 +1386,4 @@ func encodeLinkedInAuthQuery(params map[string]string) string {
 		parts = append(parts, url.QueryEscape(k)+"="+encodedValue)
 	}
 	return strings.Join(parts, "&")
-}
-
-func DoJSONWithHeaders(ctx context.Context, method, url string, payload any, headers map[string]string) (http.Header, error) {
-	body, headers, err := jsonRequestBody(payload, headers)
-	if err != nil {
-		return nil, err
-	}
-	_, respHeaders, err := sendProviderRequest(ctx, httpClient, method, url, body, headers)
-	if err != nil {
-		return nil, err
-	}
-	return respHeaders, nil
 }

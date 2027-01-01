@@ -9,10 +9,7 @@
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import {
-		cloudCreationBlock,
-		CloudCreationDenied
-	} from '#lib/video-editor/cloud/project-repository.ts';
+	import { cloudCreationBlock, CloudCreationDenied } from '#lib/cloud-creation.ts';
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { toUserMessage } from '#lib/errors.ts';
 	import {
@@ -182,24 +179,26 @@
 				{/each}
 			</RadioGroup.Root>
 			{#if blocked}
-				<InlineNotice size="compact">
-					{blocked === 'plan'
+				{@const canChoosePlan =
+					blocked === 'plan' && workspaceCtx.currentWorkspace?.organization_role !== 'member'}
+				{#snippet choosePlan()}
+					<Button
+						size="sm"
+						class="pointer-coarse:min-h-11"
+						variant="outline"
+						href={resolveAppPath('/checkout?redirect=%2Fvideo-editor')}
+						target="_blank"
+						rel="noopener noreferrer"
+						onclick={() => (checkingPlan = true)}>{m.settings_choose_plan()}</Button
+					>
+				{/snippet}
+				<InlineNotice
+					size="compact"
+					message={blocked === 'plan'
 						? m.video_editor_cloud_plan_required()
 						: m.video_editor_cloud_edit_required()}
-					{#snippet actions()}
-						{#if blocked === 'plan' && workspaceCtx.currentWorkspace?.organization_role !== 'member'}
-							<Button
-								size="sm"
-								class="pointer-coarse:min-h-11"
-								variant="outline"
-								href={resolveAppPath('/checkout?redirect=%2Fvideo-editor')}
-								target="_blank"
-								rel="noopener noreferrer"
-								onclick={() => (checkingPlan = true)}>{m.settings_choose_plan()}</Button
-							>
-						{/if}
-					{/snippet}
-				</InlineNotice>
+					actions={canChoosePlan ? choosePlan : undefined}
+				/>
 			{/if}
 		</fieldset>
 	{/if}

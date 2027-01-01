@@ -33,13 +33,10 @@
 	import { createWorkspaceGate } from '#lib/video-editor/gate/workspace-gate.svelte.ts';
 	import { importProjectBundle } from '#lib/video-editor/project-bundle/bundle-import.ts';
 	import { importProjectSnapshotFile } from '#lib/video-editor/project-bundle/snapshot-service.ts';
+	import { cloudCreationBlock, CloudCreationDenied } from '#lib/cloud-creation.ts';
 	import { importLocalProjectToCloud } from '#lib/video-editor/cloud/import-local-project.ts';
 	import { readCloudProjectPoster } from '#lib/video-editor/cloud/project-poster-cache.ts';
-	import {
-		cloudCreationBlock,
-		CloudCreationDenied,
-		type CloudVideoProjectSummary
-	} from '#lib/video-editor/cloud/project-repository.ts';
+	import type { CloudVideoProjectSummary } from '#lib/video-editor/cloud/project-repository.ts';
 	import {
 		isCloudProjectAvailableOffline,
 		keepCloudProjectAvailableOffline,

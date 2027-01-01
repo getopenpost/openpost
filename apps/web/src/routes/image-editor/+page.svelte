@@ -21,6 +21,12 @@
 		restoreImageEditorDesign,
 		instantiateImageEditorTemplate
 	} from '#lib/image-editor/api.ts';
+	import {
+		cloudCreationBlock,
+		CloudCreationDenied,
+		refreshAfterDenial
+	} from '#lib/cloud-creation.ts';
+	import { createDesignOrLocal, customImageEditorPreset } from '#lib/image-editor/create-design.ts';
 	import { migrateGuestImageEditorDesign } from '#lib/image-editor/guest-migration.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import AppSelect from '#lib/components/app-select.svelte';
@@ -34,6 +40,7 @@
 	import { KeptChats } from '#lib/editor-agent/chat/kept.ts';
 	import type { StartSize } from '#lib/editor-agent/chat/start-size.ts';
 	import ImageEditorStartSections from '#lib/image-editor/components/image-editor-start-sections.svelte';
+	import LocalDesignsNotice from '#lib/image-editor/components/local-designs-notice.svelte';
 	import ImageEditorDesignCard from '#lib/image-editor/components/image-editor-design-card.svelte';
 	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '#lib/query/image-editor.ts';
 	import {
@@ -65,7 +72,13 @@
 	const workspaceID = $derived(
 		authState.isAuthenticated ? (workspaceCtx.currentWorkspace?.id ?? '') : ''
 	);
-	const storageMode = $derived(storageChoice ?? (workspaceID ? 'cloud' : 'local'));
+	let cloudDenied = $state.raw<CloudCreationDenied>();
+	const cloudBlock = $derived(
+		cloudCreationBlock(workspaceID ? workspaceCtx.currentWorkspace : null, cloudDenied)
+	);
+	const storageMode = $derived(
+		cloudBlock ? 'local' : (storageChoice ?? (workspaceID ? 'cloud' : 'local'))
+	);
 	const cloudDesignsQuery = createInfiniteQuery(() =>
 		imageEditorDesignCatalogQueryOptions<WebImageEditorQueryData>(
 			imageEditorQueryAPI,
@@ -238,14 +251,19 @@
 			// The Assistant works on designs in the Workspace.
 			const targetWorkspace = storageMode === 'cloud' || request ? workspaceID : '';
 			const defaultTitle = imageEditorPresetName(preset).trim() || m.image_editor_untitled_design();
-			const design = targetWorkspace
-				? await createImageEditorDesign(targetWorkspace, {
-						preset_key: preset.key,
-						title: defaultTitle,
-						width_px: preset.width_px,
-						height_px: preset.height_px
-					})
-				: await createGuestImageEditorDesign(preset, defaultTitle);
+			const createInCloud = () =>
+				createImageEditorDesign(targetWorkspace, {
+					preset_key: preset.key,
+					title: defaultTitle,
+					width_px: preset.width_px,
+					height_px: preset.height_px
+				});
+			const design = request
+				? { ...(await createInCloud()), denied: undefined }
+				: await createDesignOrLocal(targetWorkspace, createInCloud, () =>
+						createGuestImageEditorDesign(preset, defaultTitle)
+					);
+			cloudDenied = design.denied ?? cloudDenied;
 			if (!canOpen(targetWorkspace)) return;
 			trackPublicImageEditorEvent('image_editor_design_started', {
 				entry: 'preset',
@@ -253,7 +271,17 @@
 			});
 			if (request) new KeptChats(targetWorkspace).start('image', design.id, request);
 			await goto(resolveAppPath(`/image-editor/${design.id}`));
+			refreshAfterDenial(design.denied);
 		} catch (cause) {
+			if (cause instanceof CloudCreationDenied) {
+				// A described design needs the Assistant, so its words stay in the field.
+				cloudDenied = cause;
+				error =
+					cause.reason === 'plan'
+						? m.editor_agent_paid_plan_required()
+						: m.editor_agent_no_edit_access();
+				return;
+			}
 			error = imageEditorErrorMessage(cause) ?? m.image_editor_create_failed();
 		} finally {
 			creating = '';
@@ -264,18 +292,7 @@
 		const preset = presets.find(
 			(entry) => entry.width_px === size.width && entry.height_px === size.height
 		);
-		void startPreset(preset ?? customPreset(size.width, size.height), request);
-	}
-
-	function customPreset(width: number, height: number): ImageEditorPreset {
-		return {
-			key: 'custom',
-			name: m.common_custom_size(),
-			width_px: width,
-			height_px: height,
-			default_format: 'png',
-			profiles: []
-		};
+		void startPreset(preset ?? customImageEditorPreset(size.width, size.height), request);
 	}
 
 	async function startCustom(customWidth: number, customHeight: number): Promise<void> {
@@ -289,7 +306,7 @@
 			error = m.image_editor_resize_limits();
 			return;
 		}
-		await startPreset(customPreset(customWidth, customHeight));
+		await startPreset(customImageEditorPreset(customWidth, customHeight));
 	}
 
 	async function startTemplate(template: ImageEditorTemplate): Promise<void> {
@@ -299,15 +316,19 @@
 		try {
 			void requestGuestImageEditorPersistence();
 			const targetWorkspace = !template.built_in || storageMode === 'cloud' ? workspaceID : '';
-			const design = targetWorkspace
-				? await instantiateImageEditorTemplate(template.id, targetWorkspace, templateName(template))
-				: await createGuestImageEditorDesignFromTemplate(template, templateName(template));
+			const design = await createDesignOrLocal(
+				targetWorkspace,
+				() => instantiateImageEditorTemplate(template.id, targetWorkspace, templateName(template)),
+				() => createGuestImageEditorDesignFromTemplate(template, templateName(template))
+			);
+			cloudDenied = design.denied ?? cloudDenied;
 			if (!canOpen(targetWorkspace)) return;
 			trackPublicImageEditorEvent('image_editor_design_started', {
 				entry: 'template',
 				template: template.id
 			});
 			await goto(resolveAppPath(`/image-editor/${design.id}`));
+			refreshAfterDenial(design.denied);
 		} catch (cause) {
 			error = imageEditorErrorMessage(cause) ?? m.image_editor_template_use_failed();
 		} finally {
@@ -331,12 +352,16 @@
 				file.name.replace(/\.[^.]+$/u, '') || m.image_editor_untitled_design()
 			);
 			if (!canOpen(targetWorkspace)) return;
-			const design = targetWorkspace
-				? await migrateGuestImageEditorDesign(local.id, targetWorkspace, { discardLocal: true })
-				: local;
+			const design = await createDesignOrLocal(
+				targetWorkspace,
+				() => migrateGuestImageEditorDesign(local.id, targetWorkspace, { discardLocal: true }),
+				async () => local
+			);
+			cloudDenied = design.denied ?? cloudDenied;
 			if (!canOpen(targetWorkspace)) return;
 			trackPublicImageEditorEvent('image_editor_design_started', { entry: 'image' });
 			await goto(resolveAppPath(`/image-editor/${design.id}`));
+			refreshAfterDenial(design.denied);
 		} catch (cause) {
 			error = imageEditorErrorMessage(cause) ?? m.image_editor_media_open_failed();
 		} finally {
@@ -439,9 +464,7 @@
 							previewMediaID={design.cover_preview_media_id}
 							cloudDesign={{ workspaceID, id: design.id }}
 							deleteLabel={m.image_editor_public_delete_design({ title: design.title })}
-							ondelete={workspaceCtx.currentWorkspace?.can_edit
-								? () => requestDelete(design, workspaceID)
-								: undefined}
+							ondelete={!cloudBlock ? () => requestDelete(design, workspaceID) : undefined}
 						/>
 					{/each}
 
@@ -502,7 +525,7 @@
 			{/if}
 		{/snippet}
 		{#snippet actions()}
-			{#if workspaceID}
+			{#if workspaceID && !cloudBlock}
 				<AppSelect
 					value={storageMode}
 					ariaLabel={m.editor_storage_destination()}
@@ -542,6 +565,9 @@
 				onchange={() => void openImage()}
 			/>
 		{/snippet}
+		{#if cloudBlock}
+			<LocalDesignsNotice block={cloudBlock} redirect="/image-editor" class="mb-6 max-w-3xl" />
+		{/if}
 		<EditorChatStart
 			{workspaceID}
 			kind="image"
@@ -595,7 +621,7 @@
 				onTemplate={(template) => void startTemplate(template)}
 			/>
 
-			{#if storageMode === 'local'}
+			{#if storageMode === 'local' && !cloudBlock}
 				<p class="mt-10 text-sm text-muted-foreground">
 					{m.image_editor_public_storage_local()}
 				</p>
@@ -640,7 +666,7 @@
 						{#each trashedDesigns as design (design.id)}
 							<div class="flex min-w-0 items-center gap-3 rounded-xl border bg-card p-3">
 								<p class="min-w-0 flex-1 text-sm font-medium break-words">{design.title}</p>
-								{#if workspaceCtx.currentWorkspace?.can_edit}
+								{#if !cloudBlock}
 									<Button
 										variant="outline"
 										disabled={Boolean(restoring)}

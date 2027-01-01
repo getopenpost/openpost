@@ -2,12 +2,17 @@ package handlers
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
+	"github.com/danielgtaylor/huma/v2/humatest"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
@@ -167,5 +172,89 @@ func TestOIDCPolicyContractOnlyAdvertisesSupportedAPITokenModes(t *testing.T) {
 		apiTokenMode := schema.Properties["api_token_mode"]
 		require.NotNil(t, apiTokenMode, schemaName)
 		require.Equal(t, []any{"scoped", "deny"}, apiTokenMode.Enum, schemaName)
+	}
+}
+
+func TestOIDCProblemsReturnPeopleToWhereTheyStarted(t *testing.T) {
+	t.Parallel()
+	hash := func(raw string) string {
+		sum := sha256.Sum256([]byte(raw))
+		return hex.EncodeToString(sum[:])
+	}
+	db := testdb.New(t)
+	now := time.Now().UTC()
+	_, err := db.NewInsert().Model(&models.IdentityProvider{
+		ID: "google", Name: "Google", Source: "first_party", CreatedAt: now, UpdatedAt: now,
+	}).Exec(t.Context())
+	require.NoError(t, err)
+	service := identity.NewService(db, nil, identity.Config{PublicURL: "https://app.example"})
+	handler := NewOIDCHandler(service, NewAuthHandler(db, nil, nil, nil, nil, false), nil)
+	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
+	handler.registerPublicRoutes(humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0")))
+
+	// landed follows a provider's refusal and says which page someone sees, and with what.
+	landed := func(t *testing.T, state, binding string) (string, url.Values) {
+		t.Helper()
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet,
+			"/api/v1/auth/oidc/google/callback?error=access_denied&state="+state, nil)
+		request.AddCookie(&http.Cookie{Name: oidcBindingCookieName, Value: binding})
+		response := httptest.NewRecorder()
+		e.ServeHTTP(response, request)
+		location, err := url.Parse(response.Header().Get("Location"))
+		require.NoError(t, err)
+		require.Equal(t, "app.example", location.Host, response.Body.String())
+		return location.Path, location.Query()
+	}
+	begin := func(t *testing.T, state, intent, returnPath string) {
+		t.Helper()
+		_, err := db.NewInsert().Model(&models.OIDCAuthRequest{
+			ID: state, ProviderID: "google", StateHash: hash(state), NonceHash: "nonce",
+			BrowserBindingHash: hash("this-browser"), PKCEVerifierEnc: []byte("verifier"),
+			Intent: intent, ReturnPath: returnPath, ExpiresAt: now.Add(time.Minute), CreatedAt: now,
+		}).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	const setup = "/onboarding?plan=team&billing_period=annual&purchase_choice=token&redirect=%2Fcalendar&source=signup"
+
+	t.Run("a cancelled sign-up keeps its plan", func(t *testing.T) {
+		begin(t, "signup", models.OIDCIntentSignup, setup)
+		page, query := landed(t, "signup", "this-browser")
+		require.Equal(t, "/register", page)
+		require.Contains(t, query.Get("oidc_error"), "cancelled")
+		query.Del("oidc_error")
+		require.Equal(t, url.Values{
+			"plan": {"team"}, "billing_period": {"annual"}, "purchase_choice": {"token"}, "redirect": {"/calendar"},
+		}, query)
+	})
+	t.Run("a cancelled sign-in keeps its destination", func(t *testing.T) {
+		begin(t, "login", models.OIDCIntentLogin, "/calendar?view=week")
+		page, query := landed(t, "login", "this-browser")
+		require.Equal(t, "/login", page)
+		require.Equal(t, "/calendar?view=week", query.Get("redirect"))
+	})
+	t.Run("another browser learns nothing about the attempt", func(t *testing.T) {
+		begin(t, "foreign", models.OIDCIntentSignup, setup)
+		page, query := landed(t, "foreign", "other-browser")
+		require.Equal(t, "/login", page)
+		require.Len(t, query, 1)
+	})
+	for _, test := range []struct {
+		name, intent, page string
+		err                error
+	}{
+		{"signing in without an account leads to sign-up", models.OIDCIntentLogin, "/register", identity.ErrExplicitSignupRequired},
+		{"signing up with a used email leads to sign-in", models.OIDCIntentSignup, "/login", identity.ErrEmailConflict},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			response, err := handler.returnToStart(&models.OIDCAuthRequest{Intent: test.intent, ReturnPath: setup}, test.err)
+			require.NoError(t, err)
+			recorder := httptest.NewRecorder()
+			response.Body(humatest.NewContext(&huma.Operation{}, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil), recorder))
+			location, err := url.Parse(recorder.Header().Get("Location"))
+			require.NoError(t, err)
+			require.Equal(t, test.page, location.Path)
+			require.Equal(t, "team", location.Query().Get("plan"))
+		})
 	}
 }

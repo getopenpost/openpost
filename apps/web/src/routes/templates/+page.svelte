@@ -33,7 +33,9 @@
 	import { createScreenshotDesign, deleteScreenshotDesign } from '#lib/screenshot-templates/api.ts';
 	import { screenshotTemplateAPI } from '#lib/query/screenshot-templates.ts';
 	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '#lib/query/image-editor.ts';
+	import { refreshAfterDenial } from '#lib/cloud-creation.ts';
 	import { instantiateImageEditorTemplate } from '#lib/image-editor/api.ts';
+	import { createDesignOrLocal } from '#lib/image-editor/create-design.ts';
 	import { imageEditorTemplateName } from '#lib/image-editor/template-name.ts';
 	import type { ImageEditorTemplate } from '#lib/image-editor/types.ts';
 	import TemplatePreview from '#lib/image-editor/components/template-preview.svelte';
@@ -167,13 +169,19 @@
 		error = '';
 		const expectedWorkspace = workspaceId;
 		try {
-			const design = await instantiateImageEditorTemplate(
-				template.id,
+			const name = imageEditorTemplateName(template);
+			const design = await createDesignOrLocal(
 				expectedWorkspace,
-				imageEditorTemplateName(template)
+				() => instantiateImageEditorTemplate(template.id, expectedWorkspace, name),
+				async () => {
+					const { createGuestImageEditorDesignFromTemplate } =
+						await import('#lib/image-editor/local-persistence.ts');
+					return createGuestImageEditorDesignFromTemplate(template, name);
+				}
 			);
 			if (!disposed && workspaceId === expectedWorkspace) {
 				await goto(resolveAppPath(`/image-editor/${design.id}`));
+				refreshAfterDenial(design.denied);
 			}
 		} catch (cause) {
 			if (!disposed && workspaceId === expectedWorkspace)

@@ -297,6 +297,9 @@ func (r *Relay) shortenDisconnected(ctx context.Context, sessionID, userID, epoc
 		Where("id = ? AND user_id = ? AND epoch = ? AND expires_at > ?", sessionID, userID, epoch, limit).Exec(ctx)
 }
 
+// Close ends the connection epoch identifies. It succeeds when that connection
+// is already over, including when the reloaded tab has since taken the session
+// under a new epoch, which stays open.
 func (r *Relay) Close(ctx context.Context, sessionID, userID, epoch string) error {
 	now := r.now().UTC()
 	result, err := r.db.NewUpdate().Model((*Session)(nil)).
@@ -305,7 +308,14 @@ func (r *Relay) Close(ctx context.Context, sessionID, userID, epoch string) erro
 		return err
 	}
 	if count, _ := result.RowsAffected(); count != 1 {
-		return ErrSessionUnavailable
+		owned, err := r.db.NewSelect().Model((*Session)(nil)).Where("id = ? AND user_id = ?", sessionID, userID).Exists(ctx)
+		if err != nil {
+			return err
+		}
+		if !owned {
+			return ErrSessionUnavailable
+		}
+		return nil
 	}
 	var pending []string
 	if err := r.db.NewSelect().Model((*Request)(nil)).Column("id").

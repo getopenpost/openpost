@@ -455,6 +455,7 @@
 	const opensWithoutPlan = $derived(
 		routeSkipsWorkspaceBootstrap ||
 			isPublicImageEditorRoute ||
+			currentPath === '/image-editor/new' ||
 			isPublicLocalEditorRoute ||
 			isAppRouteInFamily(currentPath, 'settings') ||
 			publicRoutes.some((route) => currentPath.startsWith(route))

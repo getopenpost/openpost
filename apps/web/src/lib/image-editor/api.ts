@@ -1,4 +1,5 @@
 import { client } from '#lib/api/client.ts';
+import { assertCloudCreation, cloudCreationDenial } from '#lib/cloud-creation.ts';
 import { apiProblem } from '#lib/errors.ts';
 import type { components } from '#lib/api/types.js';
 import { imageEditorQueryKeys, type ImageEditorDesignPage } from '@openpost/query-catalog';
@@ -244,6 +245,7 @@ export async function createImageEditorDesign(
 	workspaceID: string,
 	input: CreateImageEditorDesignInput
 ): Promise<ImageEditorDocumentResponse> {
+	assertCloudCreation(workspaceID);
 	const session = captureQueryMutationSession();
 	const body: components['schemas']['CreateImageEditorDesignInputBody'] = {
 		workspace_id: workspaceID,
@@ -258,7 +260,8 @@ export async function createImageEditorDesign(
 		body
 	});
 	settleImageEditorMutation(session, response);
-	if (error || !data) throw apiProblem({ error, response });
+	if (error || !data)
+		throw cloudCreationDenial(workspaceID, response) ?? apiProblem({ error, response });
 	const design = requireImageEditorDesignIdentity(imageEditorDocumentResponse(data), workspaceID);
 	await reconcileImageEditorDesign(session, workspaceID, design.id, { design });
 	return design;
@@ -402,13 +405,15 @@ export async function instantiateImageEditorTemplate(
 	workspaceID: string,
 	title?: string
 ): Promise<ImageEditorDocumentResponse> {
+	assertCloudCreation(workspaceID);
 	const session = captureQueryMutationSession();
 	const { data, error, response } = await client.POST('/image-editor/templates/{id}/instantiate', {
 		params: { path: { id: templateID } },
 		body: { workspace_id: workspaceID, title: title ?? '' }
 	});
 	settleImageEditorMutation(session, response);
-	if (error || !data) throw apiProblem({ error, response });
+	if (error || !data)
+		throw cloudCreationDenial(workspaceID, response) ?? apiProblem({ error, response });
 	const design = requireImageEditorDesignIdentity(imageEditorDocumentResponse(data), workspaceID);
 	await reconcileImageEditorDesign(session, workspaceID, design.id, { design });
 	return design;
@@ -533,12 +538,14 @@ export async function duplicateImageEditorDesign(
 	workspaceID: string,
 	id: string
 ): Promise<ImageEditorDocumentResponse> {
+	assertCloudCreation(workspaceID);
 	const session = captureQueryMutationSession();
 	const { data, error, response } = await client.POST('/image-editor/designs/{id}/duplicate', {
 		params: { path: { id } }
 	});
 	settleImageEditorMutation(session, response);
-	if (error || !data) throw apiProblem({ error, response });
+	if (error || !data)
+		throw cloudCreationDenial(workspaceID, response) ?? apiProblem({ error, response });
 	const design = requireImageEditorDesignIdentity(imageEditorDocumentResponse(data), workspaceID);
 	await reconcileImageEditorDesign(session, workspaceID, design.id, { design });
 	return design;

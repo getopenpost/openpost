@@ -13,6 +13,20 @@
 		instantiateImageEditorTemplate,
 		type CreateImageEditorDesignInput
 	} from '#lib/image-editor/api.ts';
+	import {
+		cloudCreationBlock,
+		type CloudCreationDenied,
+		refreshAfterDenial
+	} from '#lib/cloud-creation.ts';
+	import { createDesignOrLocal, customImageEditorPreset } from '#lib/image-editor/create-design.ts';
+	import {
+		createGuestImageEditorDesign,
+		createGuestImageEditorDesignFromImage,
+		createGuestImageEditorDesignFromTemplate,
+		isLocalImageEditorDesignID
+	} from '#lib/image-editor/local-persistence.ts';
+	import { imageEditorTemplateName } from '#lib/image-editor/template-name.ts';
+	import { loadWorkspaceMediaFile } from '#lib/video-editor/media/workspace-source.ts';
 	import { queryImageEditorConfig, queryImageEditorTemplates } from '#lib/query/image-editor.ts';
 	import {
 		captureQueryMutationSession,
@@ -30,6 +44,7 @@
 	import EditorStart from '#lib/components/editor-start.svelte';
 	import SectionHeading from '#lib/components/section-heading.svelte';
 	import ImageEditorStartSections from '#lib/image-editor/components/image-editor-start-sections.svelte';
+	import LocalDesignsNotice from '#lib/image-editor/components/local-designs-notice.svelte';
 	import ImageEditorDesignCard from '#lib/image-editor/components/image-editor-design-card.svelte';
 	import { createInfiniteQuery } from '@tanstack/svelte-query';
 	import { imageEditorDesignCatalogQueryOptions } from '@openpost/query-catalog';
@@ -56,6 +71,11 @@
 	let enabled = $state(true);
 	let presets = $state<ImageEditorPreset[]>([]);
 	let templates = $state.raw<ImageEditorTemplate[]>([]);
+	let cloudDenied = $state.raw<CloudCreationDenied>();
+	const cloudBlock = $derived(cloudCreationBlock(workspaceCtx.currentWorkspace, cloudDenied));
+	const workspaceSettled = $derived(
+		!workspaceCtx.loading || Boolean(workspaceCtx.currentWorkspace)
+	);
 	let creationSequence = 0;
 	let loadSequence = 0;
 	let sourceURL = '';
@@ -216,7 +236,7 @@
 	}
 
 	async function createPreset(key: string, customWidth = 1080, customHeight = 1080): Promise<void> {
-		if (!workspaceID || creating) return;
+		if (!workspaceSettled || !workspaceID || creating) return;
 		const view = captureCreationView();
 		creating = key;
 		error = '';
@@ -229,12 +249,21 @@
 				input.width_px = customWidth;
 				input.height_px = customHeight;
 			}
-			const design = await createImageEditorDesign(view.workspaceID, input);
+			const design = await createDesignOrLocal(
+				cloudBlock ? '' : view.workspaceID,
+				() => createImageEditorDesign(view.workspaceID, input),
+				() =>
+					createGuestImageEditorDesign(
+						presets.find((preset) => preset.key === key) ??
+							customImageEditorPreset(customWidth, customHeight),
+						m.image_editor_untitled_design()
+					)
+			);
 			if (!creationViewIsCurrent(view)) return;
 			captureTelemetryEvent('image design created', {
 				source: key === 'custom' ? 'custom' : 'preset'
 			});
-			await openDesign(design.id);
+			await openDesign(design.id, design.denied);
 		} catch (cause) {
 			if (!creationViewIsCurrent(view)) return;
 			error = toUserMessage(cause, m.image_editor_create_failed());
@@ -244,15 +273,19 @@
 	}
 
 	async function createTemplate(template: ImageEditorTemplate): Promise<void> {
-		if (!workspaceID || creating) return;
+		if (!workspaceSettled || !workspaceID || creating) return;
 		const view = captureCreationView();
 		creating = template.id;
 		error = '';
 		try {
-			const design = await instantiateImageEditorTemplate(template.id, view.workspaceID);
+			const design = await createDesignOrLocal(
+				cloudBlock ? '' : view.workspaceID,
+				() => instantiateImageEditorTemplate(template.id, view.workspaceID),
+				() => createGuestImageEditorDesignFromTemplate(template, imageEditorTemplateName(template))
+			);
 			if (!creationViewIsCurrent(view)) return;
 			captureTelemetryEvent('image design created', { source: 'template' });
-			await openDesign(design.id);
+			await openDesign(design.id, design.denied);
 		} catch (cause) {
 			if (!creationViewIsCurrent(view)) return;
 			error = toUserMessage(cause, m.image_editor_template_use_failed());
@@ -262,23 +295,37 @@
 	}
 
 	async function createFromSource(): Promise<void> {
-		if (!workspaceID || creating) return;
+		if (!workspaceSettled || !workspaceID || creating) return;
 		const view = captureCreationView();
 		creating = 'source-media';
 		const sourceSize = fitSourceSize(sourceWidth, sourceHeight);
 		try {
-			const design = await createImageEditorDesign(view.workspaceID, {
-				title: sourceName
-					? m.image_editor_image_edit_title({ name: sourceName.replace(/\.[^.]+$/, '') })
-					: m.image_editor_media_edit_title(),
-				preset_key: 'custom',
-				width_px: sourceSize.width,
-				height_px: sourceSize.height,
-				source_media_id: sourceMediaID
-			});
+			const title = sourceName
+				? m.image_editor_image_edit_title({ name: sourceName.replace(/\.[^.]+$/, '') })
+				: m.image_editor_media_edit_title();
+			let localMediaID = '';
+			const design = await createDesignOrLocal(
+				cloudBlock ? '' : view.workspaceID,
+				() =>
+					createImageEditorDesign(view.workspaceID, {
+						title,
+						preset_key: 'custom',
+						width_px: sourceSize.width,
+						height_px: sourceSize.height,
+						source_media_id: sourceMediaID
+					}),
+				async () => {
+					const local = await createGuestImageEditorDesignFromImage(
+						await loadWorkspaceMediaFile(view.workspaceID, sourceMediaID),
+						title
+					);
+					localMediaID = local.document.pages[0]?.layers[0]?.image?.media_id ?? '';
+					return local;
+				}
+			);
 			if (!creationViewIsCurrent(view)) return;
 			captureTelemetryEvent('image design created', { source: 'media' });
-			await openDesign(design.id);
+			await openDesign(design.id, design.denied, localMediaID);
 		} catch (cause) {
 			if (!creationViewIsCurrent(view)) return;
 			error = toUserMessage(cause, m.image_editor_media_open_failed());
@@ -287,17 +334,26 @@
 		}
 	}
 
-	function designPath(id: string): string {
+	function designPath(id: string, localMediaID = ''): string {
+		const local = isLocalImageEditorDesignID(id);
+		const source = local ? localMediaID : sourceMediaID;
 		const query = new URLSearchParams();
-		if (returnToken) query.set('return_token', returnToken);
+		// Only a design in the workspace can be attached to the post that asked for it.
+		if (returnToken && !local) query.set('return_token', returnToken);
 		if (initialAction) query.set('action', initialAction);
-		if (sourceMediaID) query.set('source_media', sourceMediaID);
+		if (source) query.set('source_media', source);
 		const suffix = query.size > 0 ? `?${query.toString()}` : '';
 		return resolveAppPath(`/image-editor/${id}${suffix}`);
 	}
 
-	async function openDesign(id: string): Promise<void> {
-		await goto(designPath(id), { replaceState: true });
+	async function openDesign(
+		id: string,
+		denied: CloudCreationDenied | undefined,
+		localMediaID = ''
+	): Promise<void> {
+		cloudDenied = denied ?? cloudDenied;
+		await goto(designPath(id, localMediaID), { replaceState: true });
+		refreshAfterDenial(denied);
 	}
 
 	// Saved designs open with the same return token, so an existing design can be attached too.
@@ -414,7 +470,7 @@
 			</Button>
 		{/snippet}
 
-		{#if loading && !usableContent}
+		{#if !workspaceSettled || (loading && !usableContent)}
 			<div class="min-h-[60dvh]">
 				<PageLoading layout="sections" label={m.image_editor_load()} items={4} />
 			</div>
@@ -471,6 +527,14 @@
 					class="mb-5"
 					dismissLabel={m.common_close()}
 					onDismiss={() => (error = '')}
+				/>
+			{/if}
+
+			{#if cloudBlock}
+				<LocalDesignsNotice
+					block={cloudBlock}
+					redirect={`${page.url.pathname}${page.url.search}`}
+					class="mb-5"
 				/>
 			{/if}
 

@@ -4,6 +4,25 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.51.1] - 2027-01-01
+
+### Changed
+
+- Checkout says how many days are free next to what you pay today, and how to reach Rodrigo if your card causes trouble.
+
+### Fixed
+
+- When a bank declines the card check for a free trial, checkout now says why it can happen, suggests other ways to pay and lets you message Rodrigo in one click.
+- The checkout header fits on the narrowest phones.
+- Closing or reloading a tab no longer records a server error for the request it left behind, such as a Video Editor waiting for work from a connected agent. Real failures and server timeouts are still reported.
+- Reloading an editor tab connected to an agent no longer fails the old page's disconnect request.
+- The Image Editor works in a workspace without a plan or edit access. Formats, custom sizes, templates and opened images start a design on your device instead of failing.
+- Recordings in a workspace without a plan or edit access are downloaded to your device instead of failing to save.
+- LinkedIn posts, comments, analytics and imports no longer stop working when LinkedIn skips a monthly API version. OpenPost now falls back to the latest earlier version LinkedIn accepts. If you set `LINKEDIN_API_VERSION`, only that version is used.
+- Moving between sign-in and sign-up keeps your plan, where you were going and the email you typed.
+- Cancelling sign-up with Google returns you to sign-up with your plan. Before, you landed on sign-in with a message that sign-in had failed.
+- Signing in with Google without an OpenPost account now takes you to sign-up.
+
 ## [9.51.0] - 2026-12-31
 
 ### Added

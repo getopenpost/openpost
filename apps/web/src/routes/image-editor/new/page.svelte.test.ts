@@ -19,7 +19,7 @@ it('does not create a design when a delayed source image finishes loading after 
 		new URL('https://example.com/image-editor/new?source_media=photo&width=800&height=600')
 	);
 	// SAFETY: this route reads the id of the initialized workspace.
-	workspaceCtx.currentWorkspace = { id: 'ws' } as Workspace;
+	workspaceCtx.currentWorkspace = { id: 'ws', can_edit: true } as Workspace;
 	vi.spyOn(workspaceCtx, 'initialize').mockResolvedValue();
 	vi.spyOn(imageEditorQueryAPI, 'getConfig').mockResolvedValue({
 		enabled: true,

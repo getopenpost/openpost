@@ -36,18 +36,24 @@ export async function openStudioFiles(
 	const first = files[0];
 	if (!first) throw new Error(m.studio_drop_unsupported());
 	if (tool === 'image') {
-		const [{ createGuestImageEditorDesignFromImage }, { migrateGuestImageEditorDesign }] =
-			await Promise.all([
-				import('#lib/image-editor/local-persistence.ts'),
-				import('#lib/image-editor/guest-migration.ts')
-			]);
+		const [
+			{ createGuestImageEditorDesignFromImage },
+			{ migrateGuestImageEditorDesign },
+			{ createDesignOrLocal }
+		] = await Promise.all([
+			import('#lib/image-editor/local-persistence.ts'),
+			import('#lib/image-editor/guest-migration.ts'),
+			import('#lib/image-editor/create-design.ts')
+		]);
 		const local = await createGuestImageEditorDesignFromImage(
 			first,
 			baseName(first) || m.image_editor_untitled_design()
 		);
-		const design = await migrateGuestImageEditorDesign(local.id, workspaceId, {
-			discardLocal: true
-		});
+		const design = await createDesignOrLocal(
+			workspaceId,
+			() => migrateGuestImageEditorDesign(local.id, workspaceId, { discardLocal: true }),
+			async () => local
+		);
 		return resolveAppPath(`/image-editor/${design.id}`);
 	}
 	const { createSeededProject } = await import('#lib/video-editor/project/seed-project.ts');

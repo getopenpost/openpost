@@ -4,16 +4,20 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { trackCheckout } from '#lib/checkout-telemetry.ts';
+	import { paymentProblemAfter, type PaymentProblem } from '#lib/checkout-recovery.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import AccountBar from '#lib/components/account-bar.svelte';
+	import ContactFounder from '#lib/components/checkout/contact-founder.svelte';
 	import OrderSummary from '#lib/components/checkout/order-summary.svelte';
+	import PaymentProblemNotice from '#lib/components/checkout/payment-problem-notice.svelte';
 	import PlanPicker from '#lib/components/checkout/plan-picker.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { checkoutQuote, recurringPrice, type CheckoutQuote } from '#lib/checkout-quote.ts';
+	import { formatMoney } from '#lib/format-number.ts';
 	import { formatDate } from '#lib/relative-time.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { Card, CardContent } from '@openpost/ui/components/card';
@@ -87,6 +91,7 @@
 	let savedAttemptID = '';
 	// Once Paddle has the payment, opening checkout again would start a second subscription.
 	let paymentSubmitted = $state(false);
+	let paymentProblem = $state<PaymentProblem | null>(null);
 	let paddlePromise: Promise<Paddle | undefined> | null = null;
 	let paddleConfiguration = '';
 	let checkoutWorkspaceID = '';
@@ -142,6 +147,7 @@
 	function handlePaddleEvent(event: PaddleEventData) {
 		if (stopped) return;
 		if (checkoutMode === 'attempt') checkoutTelemetry.paddleEvent(event.name);
+		if (!paymentSubmitted) paymentProblem = paymentProblemAfter(paymentProblem, event.name);
 		if (event.name === 'checkout.completed') {
 			if (paymentSubmitted) return;
 			paymentSubmitted = true;
@@ -192,6 +198,7 @@
 	}
 
 	function closeFrame() {
+		paymentProblem = null;
 		openedWith = null;
 		paddle?.Checkout.close();
 	}
@@ -256,6 +263,7 @@
 		selectedPlanID = planID;
 		billingPeriod = period;
 		paddleQuote = null;
+		paymentProblem = null;
 		void createCheckout();
 	}
 
@@ -725,7 +733,12 @@
 			>{m.public_home_refunds()}</a
 		>.
 	</p>
-	{#if $auth.user}<FounderNote compact />{/if}
+	{#if !paymentProblem}
+		<div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+			<p class="text-muted-foreground">{m.billing_checkout_help()}</p>
+			<ContactFounder />
+		</div>
+	{/if}
 {/snippet}
 
 {#snippet paymentForm()}
@@ -772,6 +785,14 @@
 				{/if}
 			</div>
 		</div>
+		{#if paymentProblem}
+			<PaymentProblemNotice
+				problem={paymentProblem}
+				trialAmount={checkoutMode === 'attempt' && quote.dueToday === 0
+					? formatMoney(0, quote.currency)
+					: undefined}
+			/>
+		{/if}
 	{/if}
 {/snippet}
 

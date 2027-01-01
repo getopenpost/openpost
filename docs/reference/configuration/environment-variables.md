@@ -252,7 +252,7 @@ The backend exposes this registry through the instance-admin API and **Settings 
 | `OPENPOST_LINKEDIN_ORGANIZATIONS_ENABLED`    |               No | `false`                         | Request approved LinkedIn organization permissions and offer administered Pages during connection.                         |
 | `OPENPOST_LINKEDIN_MEMBER_ANALYTICS_ENABLED` |               No | `false`                         | Request approved `r_member_profileAnalytics` and `r_member_postAnalytics` scopes for LinkedIn member analytics.            |
 | `OPENPOST_LINKEDIN_MEMBER_READS_ENABLED`     |               No | `false`                         | Request approved `r_member_social` scope for LinkedIn member post imports.                                                 |
-| `LINKEDIN_API_VERSION`                       |               No | previous calendar month         | Override the LinkedIn REST API version. Read directly by the adapter; `_FILE` is not supported.                            |
+| `LINKEDIN_API_VERSION`                       |               No | chosen automatically            | Pin the LinkedIn REST API version, with no fallback. Read directly by the adapter; `_FILE` is not supported.               |
 
 ## Threads
 

@@ -43,9 +43,7 @@ func (l *LinkedInAdapter) ListNativePosts(ctx context.Context, token string, inp
 		return NativePostPage{}, err
 	}
 	query := url.Values{"q": {"author"}, "author": {author}, "count": {strconv.Itoa(nativePostPageSize(input, l.NativePostSupport()))}, "sortBy": {"CREATED"}, "start": {strconv.Itoa(start)}}
-	headers := linkedinHeaders(token, linkedInAPIVersion())
-	headers["X-RestLi-Method"] = "FINDER"
-	body, err := DoRequest(ctx, http.MethodGet, "https://api.linkedin.com/rest/posts?"+query.Encode(), nil, headers)
+	body, _, err := linkedInREST(ctx, http.MethodGet, "https://api.linkedin.com/rest/posts?"+query.Encode(), token, nil, map[string]string{"X-RestLi-Method": "FINDER"})
 	if err != nil {
 		return NativePostPage{}, classifyNativePostError(err)
 	}

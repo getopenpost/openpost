@@ -22,6 +22,8 @@ Upload completion, processing readiness, and publication confirmation are separa
 
 Checkpoint provider-issued receipts through `PublishRequest` and the durable `services/providerwrite` owner. Implement `PublishResumer` for resumable compound writes or `PublishRequestReconciler` and `PublishReconciler` for read-only confirmation. Check provider-confirmed publication before replaying a finalization step from an older checkpoint. A finish acknowledgement or completed upload alone never proves publication.
 
+LinkedIn's HTTP 426 `NONEXISTENT_VERSION` comes from its gateway before the endpoint runs, so `linkedInREST` may send the same request again with an older API version. Send every `api.linkedin.com/rest/` request through it. Never compute a provider's API version from the date without such a check: months get skipped, and `AddDate` on the 31st can land in the wrong month.
+
 ### Refused, or unknown
 
 An irreversible write is recorded as failed only with proof that nothing went live. Everything else is unknown: OpenPost looks it up when the network allows, asks a person when it does not, and never sends it again on its own. Instagram has answered `media_publish` with HTTP 429 and published the post anyway, so an error status is not proof by itself.

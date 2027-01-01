@@ -105,6 +105,7 @@
 				"src/lib/browser-connection.ts",
 				"src/lib/cleanup.ts",
 				"src/lib/clipboard.ts",
+				"src/lib/cloud-creation.ts",
 				"src/lib/components/editor-density/scrub-math.ts",
 				"src/lib/components/editor-density/section-state.ts",
 				"src/lib/composer/unsaved-draft-storage.ts",

@@ -7869,6 +7869,8 @@
 	"accounts_callback_choose_many_heading": "Choose {platform} accounts",
 	"account_setup_reconnect_for_permissions": "Reconnect this account and approve every permission it asks for.",
 	"common_template": "Template",
+	"image_editor_cloud_plan_required": "New designs save on this device until this workspace has a plan.",
+	"image_editor_cloud_edit_required": "New designs save on this device until you have edit access to this workspace.",
 	"image_editor_cloud_designs_load_failed": "Couldn’t load cloud designs.",
 	"image_editor_trash_load_failed": "Couldn’t load designs in Trash.",
 	"image_editor_export_transparency_warning": "Transparent areas will use this background color.",
@@ -9538,5 +9540,12 @@
 	"video_editor_review_changes": "Ask for changes",
 	"video_editor_review_optional": "What should change? (optional)",
 	"video_editor_review_open": "Open notes",
-	"video_editor_review_replied": "Your agent replied to a note"
+	"video_editor_review_replied": "Your agent replied to a note",
+	"billing_checkout_trial_declined": "The {amount} check for your trial was declined.",
+	"billing_checkout_payment_declined": "Your payment was declined.",
+	"billing_checkout_bank_reason": "Some banks refuse prepaid or domestic-only cards.",
+	"billing_checkout_payment_failed": "Paddle couldn’t process your payment.",
+	"billing_checkout_other_methods": "Try another card, or PayPal, Apple Pay or Google Pay if the form offers them.",
+	"billing_checkout_help": "Card trouble or a question?",
+	"billing_checkout_email": "Email {address}"
 }

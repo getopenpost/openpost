@@ -3,6 +3,8 @@ package platform
 import (
 	"context"
 	"time"
+
+	"github.com/openpost/backend/internal/weblink"
 )
 
 type MessagingSupport struct {
@@ -16,11 +18,11 @@ type MessagingSupport struct {
 }
 
 type MessageAttachment struct {
-	Type      string `json:"type"`
-	URL       string `json:"url"`
-	Name      string `json:"name,omitempty"`
-	MimeType  string `json:"mime_type,omitempty"`
-	Thumbnail string `json:"thumbnail,omitempty"`
+	Type      string       `json:"type"`
+	URL       weblink.Link `json:"url"`
+	Name      string       `json:"name,omitempty"`
+	MimeType  string       `json:"mime_type,omitempty"`
+	Thumbnail weblink.Link `json:"thumbnail,omitempty"`
 }
 
 type ProviderMessage struct {

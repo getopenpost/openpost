@@ -385,7 +385,7 @@ func insertProviderMessage(ctx context.Context, db bun.IDB, account models.Socia
 	message := &models.DirectMessage{
 		ID: uuid.NewString(), WorkspaceID: account.WorkspaceID, ConversationID: conversationID,
 		RemoteMessageID: remote.ID, Direction: remote.Direction, AuthorRemoteID: remote.AuthorRemoteID,
-		Body: remote.Body, AttachmentsJSON: string(attachments), SendStatus: status,
+		Body: remote.Body, AttachmentsJSON: models.AttachmentsJSON(attachments), SendStatus: status,
 		RemoteCreatedAt: remote.RemoteCreatedAt, CreatedAt: now, UpdatedAt: now,
 	}
 	result, err := db.NewInsert().Model(message).On("CONFLICT DO NOTHING").Exec(ctx)
@@ -451,7 +451,7 @@ func repairProviderMessage(ctx context.Context, db bun.IDB, stored *models.Direc
 		if err != nil {
 			return err
 		}
-		stored.Body, stored.AttachmentsJSON = remote.Body, string(attachments)
+		stored.Body, stored.AttachmentsJSON = remote.Body, models.AttachmentsJSON(attachments)
 		update = update.Set("body = ?", remote.Body).
 			Set("attachments_json = ?", stored.AttachmentsJSON).
 			Where("body = '' AND attachments_json IN ('', '[]', 'null')")
@@ -468,7 +468,7 @@ func storedMessageBlank(message models.DirectMessage) bool {
 	if strings.TrimSpace(message.Body) != "" {
 		return false
 	}
-	switch strings.TrimSpace(message.AttachmentsJSON) {
+	switch strings.TrimSpace(string(message.AttachmentsJSON)) {
 	case "", "[]", "null":
 		return true
 	}

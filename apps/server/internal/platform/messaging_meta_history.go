@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 type metaMessageView struct {
@@ -94,21 +95,21 @@ func (m metaMessageView) provider(accountID string) ProviderMessage {
 		} else if attachment.MimeType == "" && attachment.Video.URL != "" {
 			kind = "video"
 		}
-		result.Attachments = append(result.Attachments, MessageAttachment{Type: kind, URL: remote, Name: attachment.Name, MimeType: attachment.MimeType})
+		result.Attachments = append(result.Attachments, MessageAttachment{Type: kind, URL: weblink.Clean(remote), Name: attachment.Name, MimeType: attachment.MimeType})
 	}
 	for _, share := range m.Shares.Data {
 		// Graph documents a share's url; some platforms and older payloads
 		// return link instead.
 		link := textutil.FirstNonEmpty(share.URL, share.Link)
 		if link != "" {
-			result.Attachments = append(result.Attachments, MessageAttachment{Type: "share", URL: link, Name: share.Name})
+			result.Attachments = append(result.Attachments, MessageAttachment{Type: "share", URL: weblink.Clean(link), Name: share.Name})
 		}
 	}
 	if m.Story.Mention.Link != "" {
-		result.Attachments = append(result.Attachments, MessageAttachment{Type: "story_mention", URL: m.Story.Mention.Link})
+		result.Attachments = append(result.Attachments, MessageAttachment{Type: "story_mention", URL: weblink.Clean(m.Story.Mention.Link)})
 	}
 	if m.Story.ReplyTo.Link != "" {
-		result.Attachments = append(result.Attachments, MessageAttachment{Type: "story_reply", URL: m.Story.ReplyTo.Link})
+		result.Attachments = append(result.Attachments, MessageAttachment{Type: "story_reply", URL: weblink.Clean(m.Story.ReplyTo.Link)})
 	}
 	return result
 }

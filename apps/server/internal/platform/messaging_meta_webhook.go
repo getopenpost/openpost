@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 // MetaMessagingWebhookAdapter resolves official webhook messages to the same
@@ -177,11 +178,11 @@ func (event metaWebhookEvent) applyMessage(conversation *ProviderConversation, a
 	message := ProviderMessage{ID: event.Message.ID, Body: event.Message.Text, Direction: direction, AuthorRemoteID: event.Sender.ID, RemoteCreatedAt: at}
 	for _, attachment := range event.Message.Attachments {
 		if attachment.Payload.URL != "" {
-			message.Attachments = append(message.Attachments, MessageAttachment{Type: attachment.Type, URL: attachment.Payload.URL})
+			message.Attachments = append(message.Attachments, MessageAttachment{Type: attachment.Type, URL: weblink.Clean(attachment.Payload.URL)})
 		}
 	}
 	if story := event.Message.ReplyTo.Story.URL; story != "" {
-		message.Attachments = append(message.Attachments, MessageAttachment{Type: "story_reply", URL: story})
+		message.Attachments = append(message.Attachments, MessageAttachment{Type: "story_reply", URL: weblink.Clean(story)})
 	}
 	conversation.Messages = []ProviderMessage{message}
 	conversation.LastMessageAt = at

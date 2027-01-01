@@ -118,7 +118,7 @@ func TestSendReconcilesEchoBeforeAcceptance(t *testing.T) {
 		require.True(t, sentAt.Equal(message.RemoteCreatedAt))
 		require.True(t, readAt.Equal(message.ProviderReadAt), "the echo's read receipt must survive acceptance")
 		require.Equal(t, account.AccountID, message.AuthorRemoteID)
-		require.JSONEq(t, `[{"type":"image","url":"https://provider.example/image.png","name":"image.png","mime_type":"image/png"}]`, message.AttachmentsJSON)
+		require.JSONEq(t, `[{"type":"image","url":"https://provider.example/image.png","name":"image.png","mime_type":"image/png"}]`, string(message.AttachmentsJSON))
 	})
 	t.Run("reactions", func(t *testing.T) {
 		var reactions []struct{ MessageID, ActorRemoteID, Value string }
@@ -320,7 +320,7 @@ func TestSnapshotDeletesOldMessageAndKeepsRetainedNeighbor(t *testing.T) {
 	require.Len(t, rows, 2)
 	require.False(t, rows[0].DeletedAt.IsZero())
 	require.Empty(t, rows[0].Body)
-	require.JSONEq(t, "[]", rows[0].AttachmentsJSON)
+	require.JSONEq(t, "[]", string(rows[0].AttachmentsJSON))
 	require.Equal(t, retained.Body, rows[1].Body)
 	var preview string
 	require.NoError(t, db.NewRaw("SELECT last_message_preview FROM conversations WHERE id='conversation'").Scan(ctx, &preview))

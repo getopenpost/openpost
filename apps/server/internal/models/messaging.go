@@ -1,6 +1,8 @@
 package models
 
 import (
+	"database/sql"
+	"encoding/json"
 	"time"
 
 	"github.com/openpost/backend/internal/weblink"
@@ -119,27 +121,68 @@ type Conversation struct {
 	LastMessageStatus    string `bun:"-" json:"last_message_status,omitempty" doc:"Send status of the newest stored message, such as sent or failed. Only in lists."`
 }
 
+// AttachmentsJSON is a message's attachments as the JSON array clients read.
+// Reading it from the database blanks addresses a browser should not open, so
+// rows from earlier releases come back like new ones.
+type AttachmentsJSON string
+
+func (a *AttachmentsJSON) Scan(source any) error {
+	var raw sql.NullString
+	if err := raw.Scan(source); err != nil {
+		return err
+	}
+	*a = cleanAttachments(raw.String)
+	return nil
+}
+
+func cleanAttachments(raw string) AttachmentsJSON {
+	if raw == "" {
+		return ""
+	}
+	var attachments []map[string]any
+	if err := json.Unmarshal([]byte(raw), &attachments); err != nil {
+		return "[]"
+	}
+	changed := false
+	for _, attachment := range attachments {
+		for _, key := range []string{"url", "thumbnail"} {
+			address, _ := attachment[key].(string)
+			if clean := string(weblink.Clean(address)); clean != address {
+				attachment[key], changed = clean, true
+			}
+		}
+	}
+	if !changed {
+		return AttachmentsJSON(raw)
+	}
+	cleaned, err := json.Marshal(attachments)
+	if err != nil {
+		return "[]"
+	}
+	return AttachmentsJSON(cleaned)
+}
+
 // DirectMessage is a normalized inbound or outbound message in a Conversation.
 type DirectMessage struct {
 	bun.BaseModel `bun:"table:direct_messages"`
 
-	ID                string    `bun:",pk" json:"id"`
-	WorkspaceID       string    `bun:"workspace_id,notnull" json:"workspace_id"`
-	ConversationID    string    `bun:"conversation_id,notnull" json:"conversation_id"`
-	RemoteMessageID   string    `bun:"remote_message_id,notnull,default:''" json:"remote_message_id"`
-	ReplyToRemoteID   string    `bun:"reply_to_remote_id,notnull,default:''" json:"-"`
-	ClientOperationID string    `bun:"client_operation_id,notnull,default:''" json:"client_operation_id,omitempty"`
-	DeletedAt         time.Time `bun:"deleted_at,nullzero" json:"deleted_at,omitempty,omitzero"`
-	ProviderReadAt    time.Time `bun:"provider_read_at,nullzero" json:"provider_read_at,omitempty,omitzero"`
-	Direction         string    `bun:",notnull" json:"direction"`
-	AuthorRemoteID    string    `bun:"author_remote_id,notnull,default:''" json:"author_remote_id"`
-	Body              string    `bun:",notnull,default:''" json:"body"`
-	AttachmentsJSON   string    `bun:"attachments_json,notnull,default:'[]'" json:"attachments_json"`
-	SendStatus        string    `bun:"send_status,notnull,default:'received'" json:"send_status"`
-	ErrorMessage      string    `bun:"error_message,notnull,default:''" json:"error_message"`
-	RemoteCreatedAt   time.Time `bun:"remote_created_at,nullzero" json:"remote_created_at,omitempty,omitzero" doc:"When the network says it was sent. Absent until the network confirms it."`
-	CreatedAt         time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-	UpdatedAt         time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
+	ID                string          `bun:",pk" json:"id"`
+	WorkspaceID       string          `bun:"workspace_id,notnull" json:"workspace_id"`
+	ConversationID    string          `bun:"conversation_id,notnull" json:"conversation_id"`
+	RemoteMessageID   string          `bun:"remote_message_id,notnull,default:''" json:"remote_message_id"`
+	ReplyToRemoteID   string          `bun:"reply_to_remote_id,notnull,default:''" json:"-"`
+	ClientOperationID string          `bun:"client_operation_id,notnull,default:''" json:"client_operation_id,omitempty"`
+	DeletedAt         time.Time       `bun:"deleted_at,nullzero" json:"deleted_at,omitempty,omitzero"`
+	ProviderReadAt    time.Time       `bun:"provider_read_at,nullzero" json:"provider_read_at,omitempty,omitzero"`
+	Direction         string          `bun:",notnull" json:"direction"`
+	AuthorRemoteID    string          `bun:"author_remote_id,notnull,default:''" json:"author_remote_id"`
+	Body              string          `bun:",notnull,default:''" json:"body"`
+	AttachmentsJSON   AttachmentsJSON `bun:"attachments_json,notnull,default:'[]'" json:"attachments_json"`
+	SendStatus        string          `bun:"send_status,notnull,default:'received'" json:"send_status"`
+	ErrorMessage      string          `bun:"error_message,notnull,default:''" json:"error_message"`
+	RemoteCreatedAt   time.Time       `bun:"remote_created_at,nullzero" json:"remote_created_at,omitempty,omitzero" doc:"When the network says it was sent. Absent until the network confirms it."`
+	CreatedAt         time.Time       `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+	UpdatedAt         time.Time       `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
 }
 
 // EngagementSyncState is the latest safe cursor and collection state for one rendition.

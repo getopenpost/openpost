@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/openpost/backend/internal/weblink"
 )
 
 var mastodonHTMLTags = regexp.MustCompile(`<[^>]+>`)
@@ -154,8 +156,8 @@ func (m *MastodonAdapter) hydrateMessageConversations(ctx context.Context, acces
 			attachments := make([]MessageAttachment, 0, len(status.MediaAttachments))
 			for _, attachment := range status.MediaAttachments {
 				attachments = append(attachments, MessageAttachment{
-					Type: attachment.Type, URL: attachment.URL, Name: attachment.Description,
-					Thumbnail: attachment.PreviewURL,
+					Type: attachment.Type, URL: weblink.Clean(attachment.URL), Name: attachment.Description,
+					Thumbnail: weblink.Clean(attachment.PreviewURL),
 				})
 			}
 			messages = append(messages, ProviderMessage{

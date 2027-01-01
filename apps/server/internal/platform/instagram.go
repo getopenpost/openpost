@@ -446,9 +446,12 @@ func (i *InstagramAdapter) createMediaContainer(ctx context.Context, accessToken
 	}
 	if video {
 		values["video_url"] = mediaURL
-		if instagramIsStory(req) {
+		switch {
+		case instagramIsStory(req):
 			values["media_type"] = "STORIES"
-		} else if instagramIsReel(req) {
+		case carouselItem:
+			values["media_type"] = "VIDEO"
+		case instagramIsReel(req):
 			values["media_type"] = "REELS"
 		}
 	} else {

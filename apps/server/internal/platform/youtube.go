@@ -931,8 +931,7 @@ func (y *YouTubeAdapter) setYouTubeThumbnail(ctx context.Context, accessToken, v
 	params := url.Values{}
 	params.Set("videoId", videoID)
 	endpoint := youtubeUploadBaseURL + "/thumbnails/set?" + params.Encode()
-	resp, err := doYouTubeUploadRequest(ctx, http.MethodPost, endpoint, thumbnail.reader(), map[string]string{
-		"Content-Length":    strconv.FormatInt(thumbnail.size, 10),
+	resp, err := doYouTubeUploadRequest(ctx, http.MethodPost, endpoint, mediaEnvelope(nil, mediaInsertion{0, thumbnail}), map[string]string{
 		headerAuthorization: bearerPrefix + accessToken,
 		headerContentType:   textutil.FirstNonEmpty(req.ThumbnailMimeType, "image/jpeg"),
 	})

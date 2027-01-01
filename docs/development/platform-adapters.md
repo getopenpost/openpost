@@ -45,6 +45,8 @@ Pending publication checks keep posts and variants in `publishing`; they do not 
 
 YouTube upload finalization retains the uploaded video ID while publication waits for `processingStatus=succeeded` or `uploadStatus=processed`. Private and unlisted choices remain valid; an accepted future `publish_at` remains a provider schedule. X media processing makes at most three additional status reads per invocation, within one minute and the stored media expiry, then yields for durable reconciliation without repeating the upload or `FINALIZE`.
 
+YouTube thumbnail uploads spool the image once and reopen the same bytes if the upload endpoint redirects the POST. Profile refreshes count avatar downloads against the consenting user, then the OAuth grant, falling back to the Workspace for older connections without a grant.
+
 ## Provider app configuration
 
 Provider app credentials are normalized into `platform.AppConfig` before startup builds the adapter registry. Self-hosted installs can use legacy env vars or `OPENPOST_PROVIDER_APPS`; hosted/operator-managed installs can store encrypted rows in `provider_apps`.

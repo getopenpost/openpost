@@ -158,6 +158,9 @@ func (s *Service) refreshAuthorizedAccount(ctx context.Context, account models.S
 	if caller == "" {
 		caller = account.OAuthGrantID
 	}
+	if caller == "" {
+		caller = account.WorkspaceID
+	}
 	if err := s.Refresh(ctx, caller, account, adapter, token); err != nil {
 		return s.handleRefreshFailure(ctx, account, grant.TokenVersion, err)
 	}

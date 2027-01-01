@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
@@ -259,4 +260,29 @@ func TestSweepAndAccountJobSkipZernioYouTubeAccounts(t *testing.T) {
 	require.Equal(t, "Zernio Channel", got.AccountUsername)
 	require.Equal(t, "https://example.test/avatar.png", got.AccountAvatarURL)
 	require.Equal(t, "ch-zernio", got.AccountID)
+}
+
+type profileAvatarCache struct{ caller string }
+
+func (c *profileAvatarCache) CacheAvatar(ctx context.Context, caller, _, _ string) (string, error) {
+	c.caller = caller
+	release, err := inflight.AcquireDownload(ctx, caller)
+	if err != nil {
+		return "", err
+	}
+	defer release()
+	return "/avatars/avatar_account_new.png", nil
+}
+func (*profileAvatarCache) Delete(context.Context, string) error { return nil }
+
+func TestYouTubeProfileWithoutGrantUsesWorkspaceForAvatar(t *testing.T) {
+	s, db, a := fixture(t)
+	s.tokens = profileTokenSource(func(context.Context, string) (string, error) { return "token", nil })
+	cache := &profileAvatarCache{}
+	s.SetAvatarCache(cache)
+	s.SetProvider("youtube", profileAdapter{profile: &platform.UserProfile{ID: a.AccountID, Username: "New", AvatarURL: "https://cdn.example/avatar.png"}})
+	require.NoError(t, s.HandleJob(t.Context(), jobregistry.TypeYouTubeProfileAccount, `{"account_id":"a"}`))
+	require.Equal(t, a.WorkspaceID, cache.caller)
+	require.NoError(t, db.NewSelect().Model(&a).WherePK().Scan(t.Context()))
+	require.Equal(t, "New", a.AccountUsername)
 }

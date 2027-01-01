@@ -392,3 +392,27 @@ func TestYouTubeChannelQuotaIsNotATemporarySlowdown(t *testing.T) {
 		t.Fatalf("want channel upload limit, got %#v", err)
 	}
 }
+
+func TestYouTubeThumbnailReplaysAfterRedirect(t *testing.T) {
+	original := httpClient
+	t.Cleanup(func() { httpClient = original })
+	calls := 0
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		calls++
+		require.Equal(t, http.MethodPost, req.Method)
+		require.EqualValues(t, 5, req.ContentLength)
+		data, err := io.ReadAll(req.Body)
+		require.NoError(t, err)
+		require.Equal(t, "cover", string(data))
+		if calls == 1 {
+			resp := jsonResponseWithStatus(req, http.StatusTemporaryRedirect, "")
+			resp.Header.Set("Location", "/resumed")
+			return resp, nil
+		}
+		require.Equal(t, "/resumed", req.URL.Path)
+		return jsonResponse(req, "{}"), nil
+	})}
+	err := NewYouTubeAdapter("client", "secret", "https://app.example/callback").setYouTubeThumbnail(t.Context(), "token", "video-1", UploadMediaRequest{ThumbnailMimeType: "image/jpeg", ThumbnailSize: 5, ThumbnailReader: strings.NewReader("cover")})
+	require.NoError(t, err)
+	require.Equal(t, 2, calls)
+}

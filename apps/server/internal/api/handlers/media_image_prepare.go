@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
-	"io"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/imageprepare"
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
@@ -55,6 +55,11 @@ func (h *MediaHandler) optimizeMediaImage(ctx context.Context, input *OptimizeMe
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
+	ctx, releaseBuffer, err := reserveUploadBuffer(ctx, middleware.GetUserID(ctx), 2*MaxBufferedMediaUploadBytes)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseBuffer()
 	content, err := h.readImageForPreparation(ctx, original)
 	if err != nil {
 		return nil, err
@@ -92,13 +97,13 @@ func (h *MediaHandler) readImageForPreparation(ctx context.Context, original mod
 	if err != nil {
 		return nil, huma.Error500InternalServerError("Could not open image")
 	}
-	content, err := io.ReadAll(io.LimitReader(file, MaxBufferedMediaUploadBytes+1))
+	content, err := inflight.ReadUpload(ctx, file, min(original.Size, MaxBufferedMediaUploadBytes))
 	closeErr := file.Close()
+	if errors.Is(err, inflight.ErrTooLarge) {
+		return nil, huma.Error413RequestEntityTooLarge("Image is too large to prepare")
+	}
 	if err != nil || closeErr != nil {
 		return nil, huma.Error500InternalServerError("Could not read image")
-	}
-	if int64(len(content)) > MaxBufferedMediaUploadBytes {
-		return nil, huma.Error413RequestEntityTooLarge("Image is too large to prepare")
 	}
 	return content, nil
 }

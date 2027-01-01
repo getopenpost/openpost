@@ -123,36 +123,19 @@ func (f *FalImages) ImageStatus(ctx context.Context, endpoint, id string) (Image
 	}
 }
 
-func (f *FalImages) ImageResult(ctx context.Context, endpoint, id string) ([]byte, error) {
+func (f *FalImages) ImageResultURL(ctx context.Context, endpoint, id string) (string, error) {
 	if !validImageRequestID(id) {
-		return nil, errors.New("invalid fal receipt")
+		return "", errors.New("invalid fal receipt")
 	}
 	result, err := f.sdk.Result(ctx, endpoint, id)
 	if err != nil {
-		return nil, errors.New("fal result unavailable")
+		return "", errors.New("fal result unavailable")
 	}
 	location, err := imageResultLocation(result)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, location.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-	// Never send the provider key to the media CDN.
-	resp, err := f.http.Do(req)
-	if err != nil {
-		return nil, errors.New("fal image download unavailable")
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, errors.New("fal image download failed")
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxImageBytes+1))
-	if err != nil || len(data) > maxImageBytes {
-		return nil, errors.New("fal image exceeds download limit")
-	}
-	return data, nil
+	return location.String(), nil
 }
 
 func imageResultLocation(result any) (*url.URL, error) {

@@ -1,10 +1,9 @@
 package handlers
 
 import (
-	"bytes"
+	"bufio"
 	"context"
 	"errors"
-	"io"
 	"log"
 	"net/http"
 	"path/filepath"
@@ -74,14 +73,19 @@ func (h *ProfileHandler) uploadAvatar(c echo.Context) error {
 	userID := c.Get(string(middleware.UserIDKey)).(string)
 	request := c.Request()
 	request.Body = http.MaxBytesReader(c.Response().Writer, request.Body, maxAvatarRequestBytes)
-	fileHeader, err := c.FormFile("file")
+	err := request.ParseMultipartForm(0)
 	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
 		return writeProblem(c, http.StatusRequestEntityTooLarge, "", "avatar must be 4MB or smaller")
 	}
 	if err != nil {
 		return writeProblem(c, http.StatusBadRequest, "", "file is required")
 	}
-	if fileHeader.Size > maxAvatarBytes {
+	defer func() { _ = request.MultipartForm.RemoveAll() }()
+	fileHeader, err := c.FormFile("file")
+	if err != nil {
+		return writeProblem(c, http.StatusBadRequest, "", "file is required")
+	}
+	if fileHeader.Size <= 0 || fileHeader.Size > maxAvatarBytes {
 		return writeProblem(c, http.StatusBadRequest, "", "avatar must be 4MB or smaller")
 	}
 	file, err := fileHeader.Open()
@@ -90,12 +94,10 @@ func (h *ProfileHandler) uploadAvatar(c echo.Context) error {
 	}
 	defer file.Close()
 
-	content, err := io.ReadAll(io.LimitReader(file, maxAvatarBytes+1))
+	reader := bufio.NewReaderSize(file, 512)
+	content, err := reader.Peek(min(512, int(fileHeader.Size)))
 	if err != nil {
 		return writeProblem(c, http.StatusBadRequest, "", "failed to read avatar file")
-	}
-	if len(content) == 0 || len(content) > maxAvatarBytes {
-		return writeProblem(c, http.StatusBadRequest, "", "avatar must be 4MB or smaller")
 	}
 	contentType := http.DetectContentType(content)
 	ext := avatarExtension(contentType)
@@ -110,7 +112,7 @@ func (h *ProfileHandler) uploadAvatar(c echo.Context) error {
 
 	objectKey := "avatar_" + userID + "_" + uuid.New().String() + ext
 	ctx := c.Request().Context()
-	if _, err := mediastore.SaveWithContentType(ctx, h.storage, objectKey, bytes.NewReader(content), contentType); err != nil {
+	if _, err := mediastore.SaveWithContentType(ctx, h.storage, objectKey, reader, contentType); err != nil {
 		_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
 		log.Printf("failed to save profile avatar for user %s: %v", userID, err)
 		return writeProblem(c, http.StatusInternalServerError, "", "failed to save avatar")

@@ -69,6 +69,11 @@ func (h *MediaHandler) prepareImage(ctx context.Context, userID, mediaID string,
 	if !imagePreparationFormatAllowed(account.Platform, input.OutputProfile, resolved, connectorBacked) {
 		return nil, huma.Error422UnprocessableEntity("This destination format does not accept images")
 	}
+	ctx, releaseBuffer, err := reserveUploadBuffer(ctx, userID, 2*MaxBufferedMediaUploadBytes)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseBuffer()
 	content, err := h.readImageForPreparation(ctx, original)
 	if err != nil {
 		return nil, err

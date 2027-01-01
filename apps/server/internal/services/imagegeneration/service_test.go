@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/mediastore"
@@ -38,17 +39,23 @@ func (p *imageProvider) SubmitImage(context.Context, ai.ImageRequest) (string, e
 func (p *imageProvider) ImageStatus(context.Context, string, string) (ai.ImageStatus, error) {
 	return ai.ImageStatus{State: "completed", Failed: p.failed}, nil
 }
-func (p *imageProvider) ImageResult(context.Context, string, string) ([]byte, error) {
-	return p.content, nil
+func (p *imageProvider) ImageResultURL(context.Context, string, string) (string, error) {
+	return "https://cdn.fal.media/image.png", nil
 }
 func (p *imageProvider) ImageCost(context.Context, string, string) (*int64, error) {
 	return p.charge, nil
 }
 
 type imageImporter struct {
-	db    *bun.DB
-	fail  bool
-	calls int
+	content []byte
+	db      *bun.DB
+	fail    bool
+	calls   int
+}
+
+func (i *imageImporter) WithRemoteImage(_ context.Context, _, _, _ string, consume func([]byte, string)) error {
+	consume(i.content, "reservation")
+	return nil
 }
 
 func (i *imageImporter) ImportGeneratedImage(ctx context.Context, input MediaImport) (models.MediaAttachment, error) {
@@ -73,7 +80,7 @@ func testImageService(t *testing.T) (*Service, *imageProvider, *imageImporter, w
 	data, err := pngBytes(content)
 	require.NoError(t, err)
 	provider := &imageProvider{content: data}
-	importer := &imageImporter{db: db}
+	importer := &imageImporter{db: db, content: data}
 	return New(db, provider, mediastore.NewLocalStorage(t.TempDir(), "/media"), importer), provider, importer, workspaceaccess.ActorFacts{UserID: "user", SessionID: "session"}
 }
 
@@ -215,7 +222,10 @@ func TestImageEditReadsLocallyStoredSource(t *testing.T) {
 	request.Operation = "edit"
 	request.SourceMediaID = "source"
 
-	input, err := s.providerInput(t.Context(), request)
+	ctx, release, err := inflight.WithUploadBuffer(t.Context(), "user", int64(len(data)))
+	require.NoError(t, err)
+	defer release()
+	input, err := s.providerInput(ctx, request)
 
 	require.NoError(t, err)
 	decoded, err := png.Decode(bytes.NewReader(input.Source))

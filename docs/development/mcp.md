@@ -389,7 +389,7 @@ boundary.
 - `hide_comment`: hides a supported provider comment.
 - `delete_comment`: permanently deletes a supported provider comment. Repeat the call with `confirm=true` to proceed.
 - `suggest_next_slot`: returns the next free configured posting slot for a workspace.
-- `upload_media_from_url`: fetches a public HTTP(S) media URL and stores it through the configured media pipeline.
+- `upload_media_from_url` streams a public HTTP or HTTPS file of up to 50 MiB into media storage. Each server process allows eight simultaneous remote downloads, up to two per user. Retry busy imports when an earlier download finishes. Reuse the same `idempotency_key` to retrieve a completed upload without downloading it again.
 - `upload_media_base64`: uploads local file bytes for clients without a file picker. Requires workspace editor access and `mcp:full`. Pass `workspace_id`, `filename`, and `content_base64`; optional fields are `mime_type` and `alt_text`. Standard base64 and `data:<mime-type>;base64,` URLs are accepted. Files are limited to 8 MiB decoded; the MCP JSON request limit is 12 MiB. Larger files use the local file picker or `upload_media_from_url`. Repeated bytes deduplicate within the workspace; this operation does not accept an idempotency key. Validation, quota, deduplication, processing, and usage accounting belong to the shared MediaHandler.
 
   Public URL verification runs during upload and explicit validation. Failed checks expire after one minute. `list_media` returns stored state without network checks, and failures retain their HTTP status and error until a new check replaces them.

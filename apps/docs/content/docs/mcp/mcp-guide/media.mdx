@@ -21,6 +21,8 @@ Use `get_media` to check the file, processing state and usage. If it matches, at
 
 Give `upload_media_from_url` a public HTTP or HTTPS address for a file up to 50 MiB. OpenPost rejects private, loopback, link-local, multicast and other local addresses. Upload private files from your device.
 
+OpenPost checks your workspace quota before starting the download. If uploads are busy, wait for one to finish and retry with the same `idempotency_key`. If the first upload succeeded, you get the same media ID back.
+
 ## Upload a local file
 
 <Tabs>

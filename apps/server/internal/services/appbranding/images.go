@@ -9,12 +9,14 @@ import (
 	"image"
 	_ "image/jpeg" // Accept JPEG uploads before normalizing them to PNG.
 	"image/png"
-	"io"
 	"net/url"
 	"path"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/bounded"
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -77,7 +79,7 @@ func (s *Service) prepareLogo(ctx context.Context, organizationID string, input 
 	if len(input.ContentBase64) > 1400000 {
 		return nil, fmt.Errorf("%w: image exceeds 1 MiB", ErrInvalid)
 	}
-	data, err := base64.StdEncoding.DecodeString(input.ContentBase64)
+	data, err := inflight.ReadUpload(ctx, base64.NewDecoder(base64.StdEncoding, strings.NewReader(input.ContentBase64)), MaxImageBytes)
 	if err != nil || len(data) == 0 || len(data) > MaxImageBytes {
 		return nil, fmt.Errorf("%w: upload a PNG, JPEG or WebP up to 1 MiB", ErrInvalid)
 	}
@@ -176,7 +178,7 @@ func (s *Service) OpenImage(ctx context.Context, actor Actor, workspaceID, id st
 		return nil, err
 	}
 	defer reader.Close()
-	data, err := io.ReadAll(io.LimitReader(reader, MaxImageBytes+1))
+	data, err := bounded.Prefix(reader, MaxImageBytes+1)
 	if err != nil {
 		return nil, err
 	}

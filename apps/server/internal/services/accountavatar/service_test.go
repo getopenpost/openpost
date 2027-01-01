@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -36,7 +37,7 @@ func TestCacheAvatarStoresAnImageBehindAnOpenPostURL(t *testing.T) {
 	})}
 
 	avatarURL, err := service.CacheAvatar(
-		t.Context(),
+		t.Context(), "user",
 		"account-1",
 		"https://scontent.cdninstagram.com/profile.jpg?signature=provider",
 	)
@@ -58,7 +59,7 @@ func TestCacheAvatarRejectsCredentialedURL(t *testing.T) {
 	storage := mediastore.NewLocalStorage(t.TempDir(), "/media")
 	service := New(storage)
 	service.resolver = stubResolver{}
-	_, err := service.CacheAvatar(t.Context(), "account-1", "https://user:secret@media.licdn.com/photo.jpg")
+	_, err := service.CacheAvatar(t.Context(), "user", "account-1", "https://user:secret@media.licdn.com/photo.jpg")
 	require.ErrorContains(t, err, "credential")
 }
 
@@ -93,3 +94,19 @@ var jpegFixture = []byte{
 }
 
 var _ netguard.Resolver = stubResolver{}
+
+func TestCacheAvatarRejectsOverflowAndRemovesPartialFile(t *testing.T) {
+	dir := t.TempDir()
+	service := New(mediastore.NewLocalStorage(dir, "/media"))
+	service.resolver = stubResolver{}
+	source := strings.NewReader(string(jpegFixture) + strings.Repeat("x", 1024))
+	service.client = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, ContentLength: 600, Body: io.NopCloser(source), Request: req}, nil
+	})}
+	_, err := service.CacheAvatar(t.Context(), "user", "account-1", "https://cdn.example/photo.jpg")
+	require.Error(t, err)
+	require.Positive(t, source.Len())
+	files, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Empty(t, files)
+}

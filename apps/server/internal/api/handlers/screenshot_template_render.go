@@ -10,7 +10,6 @@ import (
 	"image"
 	_ "image/jpeg" // Decode template photos and avatars.
 	_ "image/png"
-	"io"
 	"log"
 	"path/filepath"
 	"runtime"
@@ -20,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/screenshottemplates"
 	"github.com/openpost/backend/internal/services/mediastore"
@@ -118,7 +118,7 @@ func (r *ScreenshotTemplateRenderer) Export(ctx context.Context, workspaceID, us
 	if media, ok, err := r.existingExport(ctx, workspaceID, string(documentJSON), altText); err != nil || ok {
 		return media, err
 	}
-	media, created, err := r.importExport(ctx, workspaceID, doc, altText)
+	media, created, err := r.importExport(ctx, workspaceID, userID, doc, altText)
 	if err != nil {
 		return models.MediaAttachment{}, err
 	}
@@ -138,7 +138,12 @@ func (r *ScreenshotTemplateRenderer) Export(ctx context.Context, workspaceID, us
 
 // importExport renders at publishing size and imports the PNG as Media
 // library media. created is set only when this call inserted the media.
-func (r *ScreenshotTemplateRenderer) importExport(ctx context.Context, workspaceID string, doc ScreenshotTemplateDocument, altText string) (media, created models.MediaAttachment, err error) {
+func (r *ScreenshotTemplateRenderer) importExport(ctx context.Context, workspaceID, userID string, doc ScreenshotTemplateDocument, altText string) (media, created models.MediaAttachment, err error) {
+	ctx, releaseBuffer, err := reserveUploadBuffer(ctx, userID, MaxBufferedMediaUploadBytes)
+	if err != nil {
+		return media, created, err
+	}
+	defer releaseBuffer()
 	rendered, err := r.Render(ctx, workspaceID, doc, screenshottemplates.ExportScale)
 	if err != nil {
 		return media, created, err
@@ -265,7 +270,7 @@ func (r *ScreenshotTemplateRenderer) loadImage(ctx context.Context, workspaceID,
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to open template image")
 	}
-	data, readErr := io.ReadAll(io.LimitReader(reader, maxTemplateImageBytes+1))
+	data, readErr := bounded.AssetPrefix(reader, maxTemplateImageBytes+1)
 	closeErr := reader.Close()
 	if readErr != nil || closeErr != nil || len(data) > maxTemplateImageBytes {
 		return nil, huma.Error500InternalServerError("failed to read template image")

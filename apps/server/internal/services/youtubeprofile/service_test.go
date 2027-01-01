@@ -74,7 +74,7 @@ func TestGrantRevokedDuringFetchCannotRenewProfile(t *testing.T) {
 		_, err := db.NewUpdate().Model((*models.OAuthGrant)(nil)).Set("validation_status = ?", "revoked").Set("revoked_at = ?", s.now()).Where("id = ?", grant.ID).Exec(t.Context())
 		require.NoError(t, err)
 	}}
-	require.Error(t, s.Refresh(t.Context(), a, adapter, "token"))
+	require.Error(t, s.Refresh(t.Context(), "user", a, adapter, "token"))
 	var got models.SocialAccount
 	require.NoError(t, db.NewSelect().Model(&got).Where("id = ?", a.ID).Scan(t.Context()))
 	require.True(t, a.ProfileFetchedAt.Equal(got.ProfileFetchedAt))

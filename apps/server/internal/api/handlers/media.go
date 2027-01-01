@@ -42,6 +42,7 @@ const (
 )
 
 type MediaHandler struct {
+	mediaClient        *http.Client
 	capabilityResolver *CapabilityResolverHandler
 	db                 *bun.DB
 	storage            mediastore.BlobStorage
@@ -55,6 +56,7 @@ type MediaHandler struct {
 }
 
 type mediaUploadBytesInput struct {
+	reservationID string
 	// PreparedImage is an internal worker receipt, never accepted from HTTP uploads.
 	PreparedImage *imageprepare.Prepared
 	// StableID is an internal durable import identity, never accepted from uploads.
@@ -97,6 +99,7 @@ func NewMediaHandler(
 		authenticator = middleware.NewJWTAuthenticator(authService)
 	}
 	return &MediaHandler{
+		mediaClient: remoteMediaHTTPClient(),
 		db:          db,
 		storage:     storage,
 		auth:        authService,

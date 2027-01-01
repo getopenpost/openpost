@@ -43,7 +43,7 @@ func TestFalImageSubmissionSendsMaskAndNeverReplaysAmbiguousPurchase(t *testing.
 	require.Equal(t, 1, calls)
 }
 
-func TestFalImageReceiptDownloadKeepsCredentialsOffMediaAndRejectsOtherHosts(t *testing.T) {
+func TestFalImageReceiptReturnsOnlyApprovedLocationsWithoutDownloading(t *testing.T) {
 	for _, location := range []string{"https://v3.fal.media/files/image.png", "https://example.test/image.png", "http://v3.fal.media/image.png"} {
 		t.Run(location, func(t *testing.T) {
 			provider := NewFalImages("test-key")
@@ -63,11 +63,11 @@ func TestFalImageReceiptDownloadKeepsCredentialsOffMediaAndRejectsOtherHosts(t *
 				}
 			})
 			provider.sdk = fal.New(fal.WithKey("test-key"), fal.WithHTTPClient(provider.http))
-			data, err := provider.ImageResult(context.Background(), "openai/gpt-image-2.5/flare/edit", "receipt")
+			data, err := provider.ImageResultURL(context.Background(), "openai/gpt-image-2.5/flare/edit", "receipt")
 			if strings.HasPrefix(location, "https://v3.fal.media/") {
 				require.NoError(t, err)
-				require.Equal(t, "image-bytes", string(data))
-				require.Equal(t, 1, downloads)
+				require.Equal(t, location, data)
+				require.Zero(t, downloads)
 			} else {
 				require.Error(t, err)
 				require.Zero(t, downloads)

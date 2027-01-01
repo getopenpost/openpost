@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/identity"
@@ -184,6 +185,14 @@ func (s *Service) Save(ctx context.Context, actor Actor, workspaceID string, inp
 	organizationID, err := authorize(ctx, s.db, actor, workspaceID, workspaceaccess.LevelRead)
 	if err != nil {
 		return Settings{}, err
+	}
+	if input.Profile.Logo != nil && input.Profile.Logo.ContentBase64 != "" {
+		var release func()
+		ctx, release, err = inflight.WithUploadBuffer(ctx, actor.UserID, 2*MaxImageBytes)
+		if err != nil {
+			return Settings{}, err
+		}
+		defer release()
 	}
 	created := []string{}
 	err = organizationguard.WithOrganization(ctx, s.db, organizationID, func(txCtx context.Context, db bun.IDB) error {

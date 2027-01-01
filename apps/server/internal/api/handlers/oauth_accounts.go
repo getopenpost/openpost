@@ -249,7 +249,7 @@ func (h *OAuthHandler) refreshAccountProfile(ctx context.Context, account models
 	}
 	cachedAvatarURL := ""
 	if h.accountAvatars != nil && strings.TrimSpace(profile.AvatarURL) != "" {
-		cachedAvatarURL, err = h.accountAvatars.CacheAvatar(ctx, account.ID, profile.AvatarURL)
+		cachedAvatarURL, err = h.accountAvatars.CacheAvatar(ctx, middleware.GetUserID(ctx), account.ID, profile.AvatarURL)
 		if err != nil {
 			log.Printf("failed to cache %s avatar for account %s", account.Platform, account.ID)
 			return models.SocialAccount{}, huma.Error502BadGateway("the provider profile photo could not be saved")
@@ -273,7 +273,7 @@ func (h *OAuthHandler) refreshAccountProfile(ctx context.Context, account models
 
 func (h *OAuthHandler) refreshYouTubeAccountProfile(ctx context.Context, account models.SocialAccount, adapter platform.Adapter, accessToken string) (models.SocialAccount, error) {
 	service := youtubeprofile.NewService(h.db, h.tokenSource, h.accountAvatars)
-	if err := service.Refresh(ctx, account, adapter, accessToken); err != nil {
+	if err := service.Refresh(ctx, middleware.GetUserID(ctx), account, adapter, accessToken); err != nil {
 		if errors.Is(err, youtubeprofile.ErrIdentityChanged) {
 			return models.SocialAccount{}, huma.Error409Conflict("The network answered for a different account. Reconnect this account instead.")
 		}

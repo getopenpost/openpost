@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/gen2brain/avif"
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediastore"
@@ -170,12 +171,17 @@ func (s *Service) UploadAsset(ctx context.Context, actor Actor, input UploadAsse
 	if err != nil {
 		return ThemeAssetRecord{}, err
 	}
-	content, err := io.ReadAll(io.LimitReader(input.Content, int64(limit)+1))
+	ctx, release, err := inflight.WithUploadBuffer(ctx, actor.UserID, int64(limit))
+	if err != nil {
+		return ThemeAssetRecord{}, err
+	}
+	defer release()
+	content, err := inflight.ReadUpload(ctx, input.Content, int64(limit))
+	if errors.Is(err, inflight.ErrTooLarge) || (err == nil && len(content) == 0) {
+		return ThemeAssetRecord{}, fmt.Errorf("%w: content must contain at most %d bytes", ErrInvalidAsset, limit)
+	}
 	if err != nil {
 		return ThemeAssetRecord{}, fmt.Errorf("%w: read upload", ErrInvalidAsset)
-	}
-	if len(content) == 0 || len(content) > limit {
-		return ThemeAssetRecord{}, fmt.Errorf("%w: content must contain at most %d bytes", ErrInvalidAsset, limit)
 	}
 	width, height := 0, 0
 	var native nativeFontDerivative

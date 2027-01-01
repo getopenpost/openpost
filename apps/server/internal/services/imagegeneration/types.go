@@ -71,9 +71,11 @@ type record struct {
 }
 
 type MediaImport struct {
+	ReservationID                                                          string
 	WorkspaceID, ParentMediaID, ProjectID, PageID, RunID, Recipe, Provider string
 	Content                                                                []byte
 }
 type MediaImporter interface {
+	WithRemoteImage(ctx context.Context, userID, workspaceID, location string, consume func([]byte, string)) error
 	ImportGeneratedImage(context.Context, MediaImport) (models.MediaAttachment, error)
 }

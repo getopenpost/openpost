@@ -7,12 +7,12 @@ import (
 	"encoding/json"
 	"image"
 	"image/png"
-	"io"
 	"path/filepath"
 	"slices"
 
 	"github.com/disintegration/imaging"
 	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/models"
 )
 
@@ -125,7 +125,7 @@ func (s *Service) providerInput(ctx context.Context, request ImageGenerationRequ
 		return input, err
 	}
 	defer reader.Close()
-	data, err := io.ReadAll(io.LimitReader(reader, 32*1024*1024+1))
+	data, err := inflight.ReadUpload(ctx, reader, min(media.Size, int64(32<<20)))
 	if err != nil {
 		return input, err
 	}

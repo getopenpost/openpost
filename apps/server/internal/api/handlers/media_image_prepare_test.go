@@ -24,7 +24,7 @@ func TestOptimizeImageRetainsOriginalAndReusesCopy(t *testing.T) {
 	var content bytes.Buffer
 	require.NoError(t, (&png.Encoder{CompressionLevel: png.NoCompression}).Encode(&content, image.NewNRGBA(image.Rect(0, 0, 128, 128))))
 	var original models.MediaAttachment
-	_, err := srv.handler.processUploadBytes(t.Context(), mediaUploadBytesInput{WorkspaceID: "ws-1", Filename: "original.png", Content: content.Bytes(), AltText: "Original caption", Source: "upload", OnCreated: func(m models.MediaAttachment) { original = m }})
+	_, err := srv.handler.processUploadBytes(testUploadContext(t), mediaUploadBytesInput{WorkspaceID: "ws-1", Filename: "original.png", Content: content.Bytes(), AltText: "Original caption", Source: "upload", OnCreated: func(m models.MediaAttachment) { original = m }})
 	require.NoError(t, err)
 	var copyID string
 	for range 2 {

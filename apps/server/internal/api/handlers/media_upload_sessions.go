@@ -23,6 +23,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/idempotency"
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediaanalysis"
 	"github.com/openpost/backend/internal/services/medialifecycle"
@@ -388,6 +389,11 @@ func (h *MediaHandler) completeDirectMediaUpload(ctx context.Context, userID, wo
 		return mediaUploadResultFromAttachment(media, false), nil
 	}
 
+	ctx, release, err := reserveInspectionBuffer(ctx, userID, media.Size)
+	if err != nil {
+		return result, err
+	}
+	defer release()
 	inspection, err := h.inspectStoredDirectUpload(ctx, &media, acceptPending)
 	if errors.Is(err, errDirectUploadVerifying) {
 		result = mediaUploadResultFromAttachment(media, false)
@@ -678,7 +684,10 @@ func (h *MediaHandler) inspectDirectMediaUpload(ctx context.Context, media model
 	defer file.Close()
 
 	if media.Size <= MaxBufferedMediaUploadBytes {
-		content, readErr := io.ReadAll(io.LimitReader(file, sizeLimit+1))
+		content, readErr := inflight.ReadUpload(ctx, file, media.Size)
+		if errors.Is(readErr, inflight.ErrTooLarge) {
+			return inspection, directUploadVerificationError(mediauploadverify.CheckRead(media.Size+1, media.Size, sizeLimit), sizeLimit)
+		}
 		if readErr != nil {
 			return inspection, huma.Error503ServiceUnavailable("OpenPost couldn’t read the uploaded file. Try again.")
 		}

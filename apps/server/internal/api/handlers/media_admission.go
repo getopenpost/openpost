@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"path/filepath"
@@ -20,6 +19,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediaanalysis"
 	"github.com/openpost/backend/internal/services/medialifecycle"
@@ -347,14 +347,48 @@ func isSVGMediaUpload(filename, declaredMimeType string, content []byte) bool {
 		strings.EqualFold(filepath.Ext(strings.TrimSpace(filename)), ".svg") {
 		return true
 	}
-	// Binary media may contain SVG-like bytes in samples or metadata. Only
-	// inspect textual or unknown content for an undeclared SVG document.
-	detected := http.DetectContentType(content)
-	if !strings.HasPrefix(detected, "text/") && detected != "application/octet-stream" {
+	if !inspectSVGContent(content) {
 		return false
 	}
-	normalized := bytes.ToLower(bytes.TrimSpace(content))
-	return bytes.Contains(normalized, []byte("<svg"))
+	var scan svgScan
+	scan.inspect(content)
+	return scan.found
+}
+
+// Binary media can contain SVG-like bytes in samples or metadata.
+func inspectSVGContent(prefix []byte) bool {
+	detected := http.DetectContentType(prefix)
+	return strings.HasPrefix(detected, "text/") || detected == defaultMediaMimeType
+}
+
+// Keep a partial match across reads, including the sniffed prefix.
+type svgScan struct {
+	matched int
+	found   bool
+}
+
+func (s *svgScan) inspect(p []byte) {
+	const marker = "<svg"
+	for _, b := range p {
+		switch {
+		case b == '<':
+			s.matched = 1
+		case s.matched > 0 && (b|0x20) == marker[s.matched]:
+			s.matched++
+			if s.matched == len(marker) {
+				s.matched = 0
+				s.found = true
+				return
+			}
+		default:
+			s.matched = 0
+		}
+	}
+}
+
+func (s *svgScan) Write(p []byte) (int, error) {
+	s.inspect(p)
+	return len(p), nil
 }
 
 func (h *MediaHandler) markMediaUploadFailed(ctx context.Context, mediaID string) {
@@ -559,24 +593,28 @@ func (h *MediaHandler) reusableMediaForClientHash(
 		return nil, huma.Error500InternalServerError("failed to check reusable workspace media")
 	}
 	if strings.HasPrefix(media.MimeType, "image/") {
-		// A legacy row without dimensions cannot feed aspect-ratio embeds.
-		// Decline early reuse so upload completion repairs it before reuse.
-		if media.Width <= 0 || media.Height <= 0 {
-			return nil, nil
-		}
-		stored, openErr := h.storage.Open(ctx, filepath.Base(media.FilePath))
-		if openErr != nil {
-			return nil, nil
-		}
-		content, readErr := io.ReadAll(io.LimitReader(stored, MaxBufferedMediaUploadBytes+1))
-		_ = stored.Close()
-		if readErr != nil || int64(len(content)) > MaxBufferedMediaUploadBytes || validateMediaImageContent(media.MimeType, content) != nil {
-			return nil, nil
+		valid, err := h.validateReusableImage(ctx, media)
+		if err != nil || !valid {
+			return nil, err
 		}
 	} else if mediastore.CheckObject(ctx, h.storage, filepath.Base(media.FilePath)) != nil {
 		return nil, nil
 	}
 	return &media, nil
+}
+
+func (h *MediaHandler) validateReusableImage(ctx context.Context, media models.MediaAttachment) (bool, error) {
+	// Decline early reuse so completion can repair missing dimensions.
+	if media.Width <= 0 || media.Height <= 0 || media.Size <= 0 || media.Size > MaxBufferedMediaUploadBytes {
+		return false, nil
+	}
+	ctx, release, err := reserveUploadBuffer(ctx, middleware.GetUserID(ctx), media.Size)
+	if err != nil {
+		return false, err
+	}
+	defer release()
+	content, err := h.readStoredUpload(ctx, filepath.Base(media.FilePath), media.Size)
+	return err == nil && validateMediaImageContent(media.MimeType, content) == nil, nil
 }
 
 // An explicit library upload promotes a temporary copy. Attaching the

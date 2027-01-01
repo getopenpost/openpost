@@ -8,6 +8,7 @@ linters:
     - dogsled
     - dupl
     - errcheck
+    - forbidigo
     - gochecknoinits
     - gocritic
     - gocyclo
@@ -26,6 +27,12 @@ linters:
     - unparam
     - whitespace
   settings:
+    # Body reads must carry a hard limit. Stream uploads or reserve memory.
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: '^io\.ReadAll$'
+          msg: "Use bounded.Prefix for documents or stream the body."
     dupl:
       threshold: 100
     gocyclo:
@@ -76,6 +83,10 @@ linters:
       - legacy
       - std-error-handling
     rules:
+      # Only the bounded reader and test fixtures use io.ReadAll directly.
+      - linters: [forbidigo]
+        path: '(^internal/bounded/read\.go$|_test\.go$)'
+        text: 'io\.ReadAll'
       # Tests attach hooks to the DB that services already captured, which
       # WithQueryHook's clone would bypass.
       - linters:

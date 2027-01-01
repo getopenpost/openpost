@@ -208,7 +208,7 @@ type avatarCacheStub struct {
 	deleted []string
 }
 
-func (c *avatarCacheStub) CacheAvatar(context.Context, string, string) (string, error) {
+func (c *avatarCacheStub) CacheAvatar(context.Context, string, string, string) (string, error) {
 	return c.url, c.err
 }
 func (c *avatarCacheStub) Delete(_ context.Context, url string) error {

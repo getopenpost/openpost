@@ -171,6 +171,11 @@ func (h *WeekHandler) export(ctx context.Context, input *ExportWeekCardInput) (*
 	if h.renderer == nil || h.renderer.media == nil {
 		return nil, huma.Error503ServiceUnavailable("media storage is not configured")
 	}
+	ctx, releaseBuffer, err := reserveUploadBuffer(ctx, middleware.GetUserID(ctx), MaxBufferedMediaUploadBytes)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseBuffer()
 	_, _, data, err := h.draw(ctx, input.Body.WeekCardOptions, workspaceaccess.LevelEdit)
 	if err != nil {
 		return nil, err

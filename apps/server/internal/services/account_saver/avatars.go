@@ -26,7 +26,7 @@ func (s *AccountSaver) cacheAccountAvatars(ctx context.Context, accounts []*mode
 		if rawURL == "" {
 			continue
 		}
-		localURL, err := s.avatars.CacheAvatar(ctx, account.ID, rawURL)
+		localURL, err := s.avatars.CacheAvatar(ctx, inputs[i].UserID, account.ID, rawURL)
 		if err != nil {
 			// Fetch errors can contain signed URLs, so do not log their text.
 			log.Printf("[AccountSaver] Could not cache %s profile photo for account %s", account.Platform, account.ID)

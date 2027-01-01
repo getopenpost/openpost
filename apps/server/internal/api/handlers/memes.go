@@ -29,6 +29,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/memes"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/contentreview"
@@ -773,7 +774,21 @@ type memeSaveResult struct {
 	Document MemeRecipeDocument
 }
 
+func (h *MemeHandler) importRenderedMeme(ctx context.Context, userID string, input MemeMediaImport) (models.MediaAttachment, bool, error) {
+	release, acquired := h.imports.acquire(userID)
+	if !acquired {
+		return models.MediaAttachment{}, false, huma.Error429TooManyRequests("another generated image is still being saved; try again shortly")
+	}
+	defer release()
+	return h.importer.ImportMeme(ctx, input)
+}
+
 func (h *MemeHandler) renderAndSave(ctx context.Context, input memeSaveInput) (memeSaveResult, error) {
+	ctx, releaseBuffer, err := reserveUploadBuffer(ctx, input.UserID, maxMemeRenderedBytes+maxMemeOverlayTotalBytes)
+	if err != nil {
+		return memeSaveResult{}, err
+	}
+	defer releaseBuffer()
 	rendered, template, catalog, err := h.render(ctx, memeRenderParameters{
 		WorkspaceID: input.WorkspaceID, TemplateID: input.TemplateID,
 		Captions: input.Captions, OverlayMediaIDs: input.OverlayMediaIDs, Format: input.Format,
@@ -786,16 +801,12 @@ func (h *MemeHandler) renderAndSave(ctx context.Context, input memeSaveInput) (m
 	if altText == "" {
 		altText = defaultMemeAltText(template, input.Captions)
 	}
-	releaseImport, acquired := h.imports.acquire(input.UserID)
-	if !acquired {
-		return memeSaveResult{}, huma.Error429TooManyRequests("another generated image is still being saved; try again shortly")
-	}
-	media, deduped, err := h.importer.ImportMeme(ctx, MemeMediaImport{
+	media, deduped, err := h.importRenderedMeme(ctx, input.UserID, MemeMediaImport{
 		WorkspaceID: input.WorkspaceID, TemplateID: template.ID, RetentionClass: input.RetentionClass, Filename: input.Filename,
 		Extension: rendered.Extension, MIMEType: rendered.MIMEType, Data: rendered.Data,
 		AltText: altText, ParentMediaID: strings.TrimSpace(input.ParentMediaID),
 	})
-	releaseImport()
+
 	if err != nil {
 		if media.ID != "" && !deduped {
 			h.rollbackImportedMeme(ctx, media)
@@ -1038,7 +1049,7 @@ func (h *MemeHandler) loadOverlayImages(ctx context.Context, workspaceID string,
 		if err != nil {
 			return nil, huma.Error500InternalServerError("failed to open overlay media")
 		}
-		data, readErr := io.ReadAll(io.LimitReader(reader, maxMemeOverlayBytes+1))
+		data, readErr := bounded.Prefix(reader, maxMemeOverlayBytes+1)
 		closeErr := reader.Close()
 		if readErr != nil || closeErr != nil {
 			return nil, huma.Error500InternalServerError("failed to read overlay media")

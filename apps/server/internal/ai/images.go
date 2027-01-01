@@ -6,7 +6,7 @@ import "context"
 type ImageProvider interface {
 	SubmitImage(context.Context, ImageRequest) (string, error)
 	ImageStatus(context.Context, string, string) (ImageStatus, error)
-	ImageResult(context.Context, string, string) ([]byte, error)
+	ImageResultURL(context.Context, string, string) (string, error)
 	ImageCost(context.Context, string, string) (*int64, error)
 }
 

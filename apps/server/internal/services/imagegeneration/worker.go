@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -87,6 +88,12 @@ func (s *Service) advance(ctx context.Context, stored *record) error {
 	if terminal(stored.State) {
 		return s.reconcileCost(ctx, stored)
 	}
+	// Source, provider response and re-encoded PNG live through Media admission.
+	ctx, release, err := inflight.WithUploadBuffer(ctx, stored.UserID, 100<<20)
+	if err != nil {
+		return ErrPending
+	}
+	defer release()
 	var request ImageGenerationRequest
 	var authority workspaceaccess.StoredAuthority
 	if json.Unmarshal([]byte(stored.RequestJSON), &request) != nil || json.Unmarshal([]byte(stored.AuthorityJSON), &authority) != nil {
@@ -185,14 +192,21 @@ func (s *Service) importResult(ctx context.Context, stored *record, request Imag
 	if err := s.save(ctx, stored); err != nil {
 		return err
 	}
-	content, err := s.provider.ImageResult(ctx, stored.Endpoint, stored.ProviderRequestID)
+	location, err := s.provider.ImageResultURL(ctx, stored.Endpoint, stored.ProviderRequestID)
 	if err != nil {
 		return s.deliveryFailure(ctx, stored)
 	}
-	return s.importPixels(ctx, stored, request, authority, content)
+	var outcome error
+	err = s.importer.WithRemoteImage(ctx, stored.UserID, stored.WorkspaceID, location, func(content []byte, reservationID string) {
+		outcome = s.importPixels(ctx, stored, request, authority, content, reservationID)
+	})
+	if err != nil {
+		return s.deliveryFailure(ctx, stored)
+	}
+	return outcome
 }
 
-func (s *Service) importPixels(ctx context.Context, stored *record, request ImageGenerationRequest, authority workspaceaccess.StoredAuthority, content []byte) error {
+func (s *Service) importPixels(ctx context.Context, stored *record, request ImageGenerationRequest, authority workspaceaccess.StoredAuthority, content []byte, reservationID string) error {
 	content, err := outputPNG(content, request)
 	if err != nil {
 		return s.fail(ctx, stored, "The generated image could not be safely decoded.")
@@ -204,7 +218,7 @@ func (s *Service) importPixels(ctx context.Context, stored *record, request Imag
 	if !decision.Allowed {
 		return s.fail(ctx, stored, "Workspace access changed before the image could be saved.")
 	}
-	media, err := s.importer.ImportGeneratedImage(ctx, MediaImport{Provider: stored.imageProvider(), WorkspaceID: stored.WorkspaceID, ParentMediaID: stored.SourceMediaID, ProjectID: request.ProjectID, PageID: request.PageID, RunID: stored.ID, Recipe: recipeJSON(request, stored.ProviderRequestID), Content: content})
+	media, err := s.importer.ImportGeneratedImage(ctx, MediaImport{ReservationID: reservationID, Provider: stored.imageProvider(), WorkspaceID: stored.WorkspaceID, ParentMediaID: stored.SourceMediaID, ProjectID: request.ProjectID, PageID: request.PageID, RunID: stored.ID, Recipe: recipeJSON(request, stored.ProviderRequestID), Content: content})
 	if err != nil {
 		return s.deliveryFailure(ctx, stored)
 	}

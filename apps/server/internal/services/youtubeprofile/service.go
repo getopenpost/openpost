@@ -146,7 +146,7 @@ func (s *Service) refreshAuthorizedAccount(ctx context.Context, account models.S
 	}
 	// Capture before token acquisition. A refresh or reconnect that rotates the
 	// grant makes a later failure from this attempt obsolete.
-	version, err := s.grantVersion(ctx, account)
+	grant, err := s.refreshGrant(ctx, account)
 	if err != nil {
 		return err
 	}
@@ -154,19 +154,23 @@ func (s *Service) refreshAuthorizedAccount(ctx context.Context, account models.S
 	if err != nil {
 		return errors.Join(err, dataretention.RetireYouTubeAccount(ctx, s.db, s.now(), account.WorkspaceID, account.ID))
 	}
-	if err := s.Refresh(ctx, account, adapter, token); err != nil {
-		return s.handleRefreshFailure(ctx, account, version, err)
+	caller := grant.ConsentedByID
+	if caller == "" {
+		caller = account.OAuthGrantID
+	}
+	if err := s.Refresh(ctx, caller, account, adapter, token); err != nil {
+		return s.handleRefreshFailure(ctx, account, grant.TokenVersion, err)
 	}
 	return nil
 }
 
-func (s *Service) grantVersion(ctx context.Context, account models.SocialAccount) (int64, error) {
+func (s *Service) refreshGrant(ctx context.Context, account models.SocialAccount) (models.OAuthGrant, error) {
+	var grant models.OAuthGrant
 	if account.OAuthGrantID == "" {
-		return 0, nil
+		return grant, nil
 	}
-	var version int64
-	err := s.db.NewSelect().Model((*models.OAuthGrant)(nil)).Column("token_version").Where("id = ? AND workspace_id = ?", account.OAuthGrantID, account.WorkspaceID).Scan(ctx, &version)
-	return version, err
+	err := s.db.NewSelect().Model(&grant).Column("token_version", "consented_by_id").Where("id = ? AND workspace_id = ?", account.OAuthGrantID, account.WorkspaceID).Scan(ctx)
+	return grant, err
 }
 
 func (s *Service) handleRefreshFailure(ctx context.Context, account models.SocialAccount, version int64, err error) error {
@@ -181,13 +185,13 @@ func (s *Service) handleRefreshFailure(ctx context.Context, account models.Socia
 
 // Refresh also owns explicit profile refreshes, sharing the same identity and
 // authorization fences with background work. Only a successful fetch renews age.
-func (s *Service) Refresh(ctx context.Context, account models.SocialAccount, adapter platform.Adapter, token string) error {
+func (s *Service) Refresh(ctx context.Context, caller string, account models.SocialAccount, adapter platform.Adapter, token string) error {
 	profile, err := fetchProfile(ctx, account, adapter, token)
 	if err != nil {
 		return err
 	}
 	fetchedAt := s.now()
-	avatar, err := s.cacheAvatar(ctx, account.ID, profile.AvatarURL)
+	avatar, err := s.cacheAvatar(ctx, caller, account.ID, profile.AvatarURL)
 	if err != nil {
 		return err
 	}
@@ -217,11 +221,11 @@ func fetchProfile(ctx context.Context, account models.SocialAccount, adapter pla
 	return profile, nil
 }
 
-func (s *Service) cacheAvatar(ctx context.Context, accountID, avatar string) (string, error) {
+func (s *Service) cacheAvatar(ctx context.Context, caller, accountID, avatar string) (string, error) {
 	if s.avatars == nil || avatar == "" {
 		return avatar, nil
 	}
-	return s.avatars.CacheAvatar(ctx, accountID, avatar)
+	return s.avatars.CacheAvatar(ctx, caller, accountID, avatar)
 }
 
 func (s *Service) persistProfile(ctx context.Context, account models.SocialAccount, username, avatar string, fetchedAt time.Time) error {

@@ -36,7 +36,7 @@ func TestPrepareImageUsesDestinationAndPreservesOriginalAcrossRESTAndMCP(t *test
 	var content bytes.Buffer
 	require.NoError(t, png.Encode(&content, image.NewNRGBA(image.Rect(0, 0, 128, 64))))
 	var original models.MediaAttachment
-	_, err = srv.handler.processUploadBytes(t.Context(), mediaUploadBytesInput{WorkspaceID: "ws-1", Filename: "original.png", Content: content.Bytes(), Source: "upload", AltText: "Source description", OnCreated: func(m models.MediaAttachment) { original = m }})
+	_, err = srv.handler.processUploadBytes(testUploadContext(t), mediaUploadBytesInput{WorkspaceID: "ws-1", Filename: "original.png", Content: content.Bytes(), Source: "upload", AltText: "Source description", OnCreated: func(m models.MediaAttachment) { original = m }})
 	require.NoError(t, err)
 	var derivativeID string
 	prepare := func(body string) *httptest.ResponseRecorder {

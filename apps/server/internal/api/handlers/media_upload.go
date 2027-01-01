@@ -23,6 +23,7 @@ import (
 	"github.com/labstack/echo/v4"
 	echoMiddleware "github.com/labstack/echo/v4/middleware"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/mediaanalysis"
@@ -142,7 +143,8 @@ func (h *MediaHandler) boundLegacyUploadBody(c echo.Context, userID string, batc
 		return huma.NewError(http.StatusRequestEntityTooLarge, "upload exceeds available media capacity")
 	}
 	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, capBytes)
-	err = c.Request().ParseMultipartForm(envelopeBytes)
+	// File parts go to disk. Only validation can reserve a full file in memory.
+	err = c.Request().ParseMultipartForm(0)
 	var sizeErr *http.MaxBytesError
 	if errors.As(err, &sizeErr) {
 		return huma.NewError(http.StatusRequestEntityTooLarge, "upload exceeds available media capacity")
@@ -260,6 +262,10 @@ func (h *MediaHandler) uploadMedia(c echo.Context) error {
 		StockProvenance:  stockProvenance,
 	})
 	if err != nil {
+		var status huma.StatusError
+		if errors.As(err, &status) && status.GetStatus() == http.StatusTooManyRequests {
+			return writeProblemError(c, err)
+		}
 		return writeProblem(c, http.StatusBadRequest, "", err.Error())
 	}
 
@@ -361,27 +367,7 @@ func (h *MediaHandler) processUpload(ctx context.Context, workspaceID string, fi
 	}
 	defer file.Close()
 
-	metadata.WorkspaceID = workspaceID
-	metadata.Filename = fileHeader.Filename
-	metadata.DeclaredMimeType = fileHeader.Header.Get("Content-Type")
-	metadata.Size = fileHeader.Size
-	sizeLimit, err := h.prepareReaderUpload(ctx, &metadata)
-	if err != nil {
-		return nil, err
-	}
-	if metadata.Size > MaxBufferedMediaUploadBytes {
-		return h.processStreamUpload(ctx, metadata, file, sizeLimit)
-	}
-
-	content, err := io.ReadAll(io.LimitReader(file, sizeLimit+1))
-	if err != nil {
-		return nil, errors.New("failed to read file")
-	}
-	if int64(len(content)) > sizeLimit {
-		return nil, errors.New(mediaUploadSizeError(sizeLimit))
-	}
-	metadata.Content = content
-	return h.processUploadBytes(ctx, metadata)
+	return h.processUploadStream(ctx, workspaceID, fileHeader.Filename, fileHeader.Header.Get("Content-Type"), fileHeader.Size, file, metadata)
 }
 
 func (h *MediaHandler) processUploadStream(
@@ -402,7 +388,12 @@ func (h *MediaHandler) processUploadStream(
 		return nil, err
 	}
 	if metadata.AssetKind == "brand_font" {
-		content, err := io.ReadAll(io.LimitReader(reader, sizeLimit+1))
+		ctx, release, err := reserveUploadBuffer(ctx, middleware.GetUserID(ctx), metadata.Size)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+		content, err := inflight.ReadUpload(ctx, reader, metadata.Size)
 		if err != nil {
 			return nil, errors.New("failed to read font")
 		}
@@ -422,22 +413,25 @@ func (h *MediaHandler) processStreamUpload(
 	reader io.Reader,
 	sizeLimit int64,
 ) (map[string]interface{}, error) {
-	if input.Size <= 0 {
+	if input.Size <= 0 && (input.Size != -1 || input.reservationID == "") {
 		return nil, errors.New("file size is invalid")
 	}
 	if err := h.validateMediaProvenanceReferences(ctx, input.WorkspaceID, input.ParentMediaID, input.DesignDocumentID, input.DesignPageID); err != nil {
 		return nil, errors.New(err.Error())
 	}
-	if !isInternalMediaAssetKind(input.AssetKind) {
+	if input.reservationID == "" && !isInternalMediaAssetKind(input.AssetKind) {
 		if err := h.checkUploadQuota(ctx, input.WorkspaceID, input.Size); err != nil {
 			return nil, err
 		}
 	}
 
-	prefix := make([]byte, 512)
+	if input.Size > 0 {
+		sizeLimit = min(sizeLimit, input.Size)
+	}
+	prefix := make([]byte, min(int64(512), sizeLimit+1))
 	prefixBytes, readErr := io.ReadFull(reader, prefix)
 	if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
-		return nil, errors.New("failed to read file")
+		return nil, streamUploadError(readErr, input.Size, "failed to read file")
 	}
 	prefix = prefix[:prefixBytes]
 	if len(prefix) == 0 {
@@ -453,54 +447,88 @@ func (h *MediaHandler) processStreamUpload(
 	counter := &countingReader{reader: io.MultiReader(bytes.NewReader(prefix), reader)}
 	hasher := sha256.New()
 	limited := io.LimitReader(counter, sizeLimit+1)
+	var scan svgScan
+	if inspectSVGContent(prefix) {
+		limited = io.TeeReader(limited, &scan)
+	}
 	savedPath, err := mediastore.SaveWithContentType(ctx, h.storage, objectKey, io.TeeReader(limited, hasher), mimeType)
 	if err != nil {
 		_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
-		return nil, errors.New("failed to save media")
+		return nil, streamUploadError(err, input.Size, "failed to save media")
 	}
-	if counter.count > sizeLimit {
-		_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
-		return nil, errors.New(mediaUploadSizeError(sizeLimit))
+	keep := false
+	defer func() {
+		if !keep {
+			_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
+		}
+	}()
+	if scan.found {
+		return nil, errors.New("SVG upload could not be processed")
 	}
-	if counter.count != input.Size {
-		_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
+	if counter.count > sizeLimit || (input.Size >= 0 && counter.count != input.Size) {
 		return nil, errors.New("uploaded media size does not match declared size")
 	}
+	input.Size = counter.count
 	if strings.HasPrefix(mimeType, "image/") {
-		stored, openErr := h.storage.Open(ctx, objectKey)
-		if openErr != nil {
-			_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
-			return nil, errors.New("failed to read uploaded image")
-		}
-		content, readErr := io.ReadAll(io.LimitReader(stored, MaxBufferedMediaUploadBytes+1))
-		_ = stored.Close()
-		if readErr != nil {
-			_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
-			return nil, errors.New("failed to read uploaded image")
-		}
-		if int64(len(content)) > MaxBufferedMediaUploadBytes {
-			_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
+		if input.Size > MaxBufferedMediaUploadBytes {
 			return nil, userMessageError("The image is larger than 50 MB. Upload a smaller image.")
 		}
-		if err := validateMediaImageContent(mimeType, content); err != nil {
-			_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
+		var release func()
+		ctx, release, err = reserveUploadBuffer(ctx, middleware.GetUserID(ctx), input.Size)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+		input.Content, err = h.readStoredUpload(ctx, objectKey, input.Size)
+		if err != nil {
+			return nil, err
+		}
+		if err := validateMediaImageContent(mimeType, input.Content); err != nil {
 			return nil, err
 		}
 	}
 	fileHash := hex.EncodeToString(hasher.Sum(nil))
 	media := h.newUploadedMedia(input, mediaID, savedPath, mimeType, fileHash)
 	if mediaUploadSupportsDeduplication(input.Source, input.AssetKind) {
-		if existing, found, duplicateErr := h.reuseVerifiedUpload(ctx, *media, nil); duplicateErr != nil {
-			_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
+		if existing, found, duplicateErr := h.reuseVerifiedUpload(ctx, *media, input.Content); duplicateErr != nil {
 			return nil, duplicateErr
 		} else if found {
-			result, err := h.reuseUploadedMedia(ctx, input, existing)
-			_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
-			return result, err
+			if len(input.Content) > 0 {
+				if err := h.repairDimensionlessDirectUploadDuplicate(ctx, &existing, input.Content); err != nil {
+					return nil, errors.New("failed to prepare duplicate image metadata")
+				}
+			}
+			return h.reuseUploadedMedia(ctx, input, existing)
 		}
 	}
+	keep = true // saveUploadedMedia owns rollback from this point.
+	return h.finishUpload(ctx, input, media)
+}
 
-	return h.saveUploadedMedia(ctx, input, media)
+func streamUploadError(err error, size int64, fallback string) error {
+	if limit, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		if size >= 0 {
+			return errors.New("uploaded media size does not match declared size")
+		}
+		if limit.Limit < maxRemoteMediaBytes {
+			return errors.New("media quota limit exceeded")
+		}
+		return errors.New(mediaUploadSizeError(limit.Limit))
+	}
+	return errors.New(fallback)
+}
+
+func (h *MediaHandler) readStoredUpload(ctx context.Context, key string, size int64) ([]byte, error) {
+	stored, err := h.storage.Open(ctx, key)
+	if err != nil {
+		return nil, errors.New("failed to read uploaded image")
+	}
+	defer stored.Close()
+	data, err := inflight.ReadUpload(ctx, stored, size)
+	if err != nil || int64(len(data)) != size {
+		return nil, errors.New("failed to read uploaded image")
+	}
+	return data, nil
 }
 
 //nolint:gocyclo // Upload validation, analysis, storage, and deduplication form one ordered pipeline.
@@ -513,6 +541,9 @@ func (h *MediaHandler) processUploadBytes(ctx context.Context, input mediaUpload
 		return nil, errors.New("file size is invalid")
 	}
 	input.Size = int64(len(input.Content))
+	if err := inflight.CheckUploadBuffer(ctx, input.Size); err != nil {
+		return nil, err
+	}
 
 	if err := h.normalizeUploadMetadata(ctx, &input); err != nil {
 		return nil, err
@@ -566,7 +597,7 @@ func (h *MediaHandler) processUploadBytes(ctx context.Context, input mediaUpload
 			return h.reuseUploadedMedia(ctx, input, existing)
 		}
 	}
-	if !isInternalMediaAssetKind(input.AssetKind) {
+	if input.reservationID == "" && !isInternalMediaAssetKind(input.AssetKind) {
 		if err := h.checkUploadQuota(ctx, input.WorkspaceID, input.Size); err != nil {
 			return nil, err
 		}
@@ -586,6 +617,12 @@ func (h *MediaHandler) processUploadBytes(ctx context.Context, input mediaUpload
 	}
 
 	media := h.newUploadedMedia(input, mediaID, savedPath, mimeType, fileHash)
+	return h.finishUpload(ctx, input, media)
+}
+
+func (h *MediaHandler) finishUpload(ctx context.Context, input mediaUploadBytesInput, media *models.MediaAttachment) (map[string]interface{}, error) {
+	mediaID, mimeType := media.ID, media.MimeType
+	var err error
 	width, height := 0, 0
 	var thumbnails Thumbnails
 
@@ -672,7 +709,7 @@ func (h *MediaHandler) saveUploadedMedia(ctx context.Context, input mediaUploadB
 		media.AnalysisStatus = mediaanalysis.AnalysisStatusPending
 	}
 
-	if err := h.insertAdmittedMedia(ctx, media); err != nil {
+	if err := h.insertAdmittedMedia(ctx, media, input.reservationID); err != nil {
 		return h.recoverFailedMediaInsert(ctx, input, media)
 	}
 	if input.OnCreated != nil {
@@ -738,14 +775,26 @@ func (h *MediaHandler) serializeMediaAdmission(ctx context.Context, db bun.IDB, 
 	if err != nil {
 		return err
 	}
+	if !decision.Unlimited {
+		held, err := pendingRemoteBytes(ctx, db, media.WorkspaceID, excludeID)
+		if err != nil {
+			return err
+		}
+		decision.Limit -= held
+	}
 	_, err = usage.IncrementMonthlyLimitedInTransaction(ctx, db, media.WorkspaceID, entitlements.LimitMediaBytesUploadedMonthly, media.Size, time.Now().UTC(), decision)
 	return err
 }
 
-func (h *MediaHandler) insertAdmittedMedia(ctx context.Context, media *models.MediaAttachment) error {
+func (h *MediaHandler) insertAdmittedMedia(ctx context.Context, media *models.MediaAttachment, reservationID string) error {
 	return h.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := h.serializeMediaAdmission(ctx, tx, *media, "", true); err != nil {
+		if err := h.serializeMediaAdmission(ctx, tx, *media, reservationID, true); err != nil {
 			return err
+		}
+		if reservationID != "" {
+			if err := deleteRemoteReservation(ctx, tx, media.WorkspaceID, reservationID, true); err != nil {
+				return err
+			}
 		}
 		_, err := tx.NewInsert().Model(media).Exec(ctx)
 		return err
@@ -789,4 +838,11 @@ func (h *MediaHandler) checkQuota(ctx context.Context, workspaceID string, limit
 		return errors.New("quota exceeded")
 	}
 	return nil
+}
+
+func reserveInspectionBuffer(ctx context.Context, userID string, size int64) (context.Context, func(), error) {
+	if size <= 0 || size > MaxBufferedMediaUploadBytes {
+		return ctx, func() {}, nil
+	}
+	return reserveUploadBuffer(ctx, userID, size)
 }

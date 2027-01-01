@@ -82,7 +82,7 @@ func (s *Service) importOpenAI(ctx context.Context, stored *record, request Imag
 			return err
 		}
 	}
-	return s.importPixels(ctx, stored, request, authority, result.Content)
+	return s.importPixels(ctx, stored, request, authority, result.Content, "")
 }
 
 func (s *Service) saveOpenAIResponse(ctx context.Context, stored *record, result ai.ImageResponse) error {

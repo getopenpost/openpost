@@ -1,19 +1,19 @@
 package handlers
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/bounded"
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/themes"
 	"github.com/uptrace/bun"
@@ -412,11 +412,8 @@ func (h *ThemeHandler) uploadAsset(ctx context.Context, input *UploadThemeAssetI
 	if len(input.Body.ContentBase64) > maxThemeAssetBase64Length {
 		return nil, huma.Error400BadRequest("content_base64 exceeds the theme asset limit")
 	}
-	content, err := base64.StdEncoding.DecodeString(strings.TrimSpace(input.Body.ContentBase64))
-	if err != nil {
-		return nil, huma.Error400BadRequest("content_base64 must be valid base64")
-	}
-	item, err := h.themes.UploadAsset(ctx, themeActor(ctx), themes.UploadAssetInput{OrganizationID: input.Body.OrganizationID, Kind: input.Body.Kind, Name: input.Body.Name, MediaType: input.Body.MediaType, FontFamily: input.Body.FontFamily, FontStyle: input.Body.FontStyle, FontWeight: input.Body.FontWeight, LicenseAcknowledged: input.Body.LicenseAcknowledged, Content: bytes.NewReader(content)})
+	content := base64.NewDecoder(base64.StdEncoding, strings.NewReader(strings.TrimSpace(input.Body.ContentBase64)))
+	item, err := h.themes.UploadAsset(ctx, themeActor(ctx), themes.UploadAssetInput{OrganizationID: input.Body.OrganizationID, Kind: input.Body.Kind, Name: input.Body.Name, MediaType: input.Body.MediaType, FontFamily: input.Body.FontFamily, FontStyle: input.Body.FontStyle, FontWeight: input.Body.FontWeight, LicenseAcknowledged: input.Body.LicenseAcknowledged, Content: content})
 	if err != nil {
 		return nil, themeError(err)
 	}
@@ -447,7 +444,7 @@ func (h *ThemeHandler) getAssetContent(ctx context.Context, input *GetThemeAsset
 	if strings.TrimSpace(input.IfNoneMatch) == content.ETag {
 		return &GetThemeAssetContentOutput{Status: http.StatusNotModified, CacheControl: "private, no-cache", ETag: content.ETag, Vary: "Authorization, Cookie", XContentTypeOptions: "nosniff"}, nil
 	}
-	data, err := io.ReadAll(io.LimitReader(content.Reader, content.SizeBytes+1))
+	data, err := bounded.Prefix(content.Reader, content.SizeBytes+1)
 	if err != nil || int64(len(data)) != content.SizeBytes {
 		return nil, huma.Error503ServiceUnavailable("theme asset content unavailable")
 	}
@@ -464,6 +461,8 @@ func themeActor(ctx context.Context) themes.Actor {
 
 func themeError(err error) error {
 	switch {
+	case errors.Is(err, inflight.ErrBusy):
+		return uploadCapacityError(err)
 	case errors.Is(err, themes.ErrInvalidInput), errors.Is(err, themes.ErrInvalidManifest), errors.Is(err, themes.ErrInvalidAsset):
 		return huma.Error400BadRequest(err.Error())
 	case errors.Is(err, themes.ErrInaccessible):

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/netguard"
 	_ "golang.org/x/image/webp" // register WebP decoding for bounded profile photos
 )
@@ -45,13 +46,35 @@ type Result struct {
 // every redirect against the netguard policy. Credentialed URLs are rejected
 // before any network call.
 func Fetch(ctx context.Context, rawURL string, bounds Bounds) (Result, error) {
+	label, _, maxBytes := resolveBounds(bounds)
+	var result Result
+	err := Stream(ctx, rawURL, bounds, func(body io.Reader) error {
+		data, err := bounded.Prefix(body, maxBytes+1)
+		if err != nil {
+			return fmt.Errorf("read %s: %w", label, err)
+		}
+		if len(data) == 0 {
+			return fmt.Errorf("%s is empty", label)
+		}
+		if err := checkPixelBounds(data, label, bounds.MaxPixels); err != nil {
+			return err
+		}
+		result = Result{Data: data, ContentType: http.DetectContentType(data)}
+		return nil
+	})
+	return result, err
+}
+
+// Stream validates the address and limits the body for the lifetime of use.
+// Callers caching the original need only sniff its prefix.
+func Stream(ctx context.Context, rawURL string, bounds Bounds, use func(io.Reader) error) error {
 	label, timeout, maxBytes := resolveBounds(bounds)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	policy := netguard.URLPolicy{Label: label, AllowedSchemes: []string{"https"}, Resolver: bounds.Resolver}
 	remote, err := validatedPhotoURL(ctx, rawURL, label, policy)
 	if err != nil {
-		return Result{}, err
+		return err
 	}
 	client := photoClient(bounds.Client, policy, label)
 	if bounds.Client == nil {
@@ -60,27 +83,23 @@ func Fetch(ctx context.Context, rawURL string, bounds Bounds) (Result, error) {
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, remote.String(), nil)
 	if err != nil {
-		return Result{}, fmt.Errorf("create %s request: %w", label, err)
+		return fmt.Errorf("create %s request: %w", label, err)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return Result{}, fmt.Errorf("fetch %s request failed: %w", label, err)
+		return fmt.Errorf("fetch %s request failed: %w", label, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return Result{}, fmt.Errorf("%s returned HTTP %d", label, resp.StatusCode)
+		return fmt.Errorf("%s returned HTTP %d", label, resp.StatusCode)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
-	if err != nil {
-		return Result{}, fmt.Errorf("read %s: %w", label, err)
+	if resp.ContentLength > maxBytes {
+		return fmt.Errorf("%s exceeds %d bytes", label, maxBytes)
 	}
-	if len(data) == 0 || int64(len(data)) > maxBytes {
-		return Result{}, fmt.Errorf("%s must be between 1 byte and %d bytes", label, maxBytes)
+	if resp.ContentLength > 0 {
+		maxBytes = resp.ContentLength
 	}
-	if err := checkPixelBounds(data, label, bounds.MaxPixels); err != nil {
-		return Result{}, err
-	}
-	return Result{Data: data, ContentType: http.DetectContentType(data)}, nil
+	return use(http.MaxBytesReader(nil, resp.Body, maxBytes))
 }
 
 // resolveBounds fills the caller's defaults. Each caller keeps owning the

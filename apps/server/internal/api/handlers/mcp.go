@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -15,7 +14,9 @@ import (
 
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/idempotency"
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/analytics"
 	"github.com/openpost/backend/internal/services/apitokens"
@@ -428,6 +429,10 @@ type mcpHTTPFailure struct {
 	body   any
 }
 
+// The JSON envelope can itself carry a base64 upload. Keep its budget
+// separate from decoded media so no request waits on its own reservation.
+var mcpRequestBytes = inflight.New(inflight.Limits{Total: 64 << 20, PerCaller: 24 << 20})
+
 var errMCPInsufficientScope = errors.New("insufficient MCP scope")
 
 func (h *MCPHandler) handle(c echo.Context) error {
@@ -460,7 +465,16 @@ func (h *MCPHandler) handleWithMode(c echo.Context, mode mcpToolMode, toolsQuery
 			},
 		})
 	}
-	req, body, failure := readMCPRequest(c)
+	size := c.Request().ContentLength
+	if size <= 0 || size > maxMCPRequestBytes {
+		size = maxMCPRequestBytes
+	}
+	release, err := mcpRequestBytes.Acquire(c.Request().Context(), principal.UserID, size)
+	if err != nil {
+		return c.JSON(http.StatusTooManyRequests, mcpResponse{JSONRPC: "2.0", Error: &mcpError{Code: -32000, Message: "Too many requests in progress. Try again shortly."}})
+	}
+	defer release()
+	req, body, failure := readMCPRequest(c, size)
 	if failure != nil {
 		return c.JSON(failure.status, failure.body)
 	}
@@ -493,9 +507,9 @@ func (h *MCPHandler) mcpPreflightFailure(request *http.Request) *mcpHTTPFailure 
 	return nil
 }
 
-func readMCPRequest(c echo.Context) (mcpRequest, []byte, *mcpHTTPFailure) {
-	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, maxMCPRequestBytes)
-	body, err := io.ReadAll(c.Request().Body)
+func readMCPRequest(c echo.Context, size int64) (mcpRequest, []byte, *mcpHTTPFailure) {
+	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, size)
+	body, err := bounded.Prefix(c.Request().Body, size+1)
 	if err != nil {
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {

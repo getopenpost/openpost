@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/imagegeneration"
 )
@@ -108,7 +109,7 @@ func imageGenerationError(err error) error {
 // deduplication path. Durable retries reuse the bytes and never buy another image.
 func (h *MediaHandler) ImportGeneratedImage(ctx context.Context, input imagegeneration.MediaImport) (models.MediaAttachment, error) {
 	mediaID := uuid.NewSHA1(uuid.NameSpaceURL, []byte("openpost:image-generation:"+input.WorkspaceID+":"+input.RunID)).String()
-	result, err := h.processUploadBytes(ctx, mediaUploadBytesInput{StableID: mediaID, WorkspaceID: input.WorkspaceID, Filename: "ai-image-" + input.RunID + ".png", DeclaredMimeType: "image/png", Content: input.Content, Source: "image_generation", AssetKind: "library", RetentionClass: "library", ParentMediaID: input.ParentMediaID})
+	result, err := h.processUploadBytes(ctx, mediaUploadBytesInput{reservationID: input.ReservationID, StableID: mediaID, WorkspaceID: input.WorkspaceID, Filename: "ai-image-" + input.RunID + ".png", DeclaredMimeType: "image/png", Content: input.Content, Source: "image_generation", AssetKind: "library", RetentionClass: "library", ParentMediaID: input.ParentMediaID})
 	if err != nil {
 		return models.MediaAttachment{}, err
 	}
@@ -120,4 +121,17 @@ func (h *MediaHandler) ImportGeneratedImage(ctx context.Context, input imagegene
 	recipe := models.MediaGenerationRecipe{MediaID: id, WorkspaceID: input.WorkspaceID, Kind: "ai_image", RendererKey: input.Provider, TemplateID: input.RunID, RecipeJSON: input.Recipe, CreatedAt: time.Now().UTC()}
 	_, err = h.db.NewInsert().Model(&recipe).On("CONFLICT (media_id) DO NOTHING").Exec(ctx)
 	return media, err
+}
+
+// WithRemoteImage keeps provider credentials off the CDN request. The worker
+// must decode and re-encode these bytes before saving the generated PNG.
+func (h *MediaHandler) WithRemoteImage(ctx context.Context, userID, workspaceID, location string, consume func([]byte, string)) error {
+	return h.importRemote(ctx, userID, workspaceID, remoteSource{url: location, generatedImage: true}, func(file remoteFile) error {
+		content, err := inflight.ReadUpload(ctx, file.Body, file.Limit)
+		if err != nil || file.Size >= 0 && int64(len(content)) != file.Size {
+			return errors.New("failed to read generated image")
+		}
+		consume(content, file.ReservationID)
+		return nil
+	})
 }

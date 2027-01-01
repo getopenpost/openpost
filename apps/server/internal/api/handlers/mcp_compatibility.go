@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"io"
+	"errors"
 	"strings"
 
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/models"
 )
 
@@ -65,7 +67,12 @@ func (h *MCPHandler) uploadMediaBase64(ctx context.Context, userID string, args 
 	if rpcErr := h.ensureWorkspaceEditAccess(ctx, userID, input.WorkspaceID); rpcErr != nil {
 		return nil, rpcErr
 	}
-	content, dataMIME, rpcErr := decodeMCPBase64Media(input.ContentBase64)
+	ctx, release, err := reserveUploadBuffer(ctx, userID, maxMCPBase64MediaBytes)
+	if err != nil {
+		return nil, mcpUploadError(err)
+	}
+	defer release()
+	content, dataMIME, rpcErr := decodeMCPBase64Media(ctx, input.ContentBase64)
 	if rpcErr != nil {
 		return nil, rpcErr
 	}
@@ -79,7 +86,7 @@ func (h *MCPHandler) uploadMediaBase64(ctx context.Context, userID string, args 
 	return mcpUploadedMediaResponse(media), nil
 }
 
-func decodeMCPBase64Media(raw string) ([]byte, string, *mcpError) {
+func decodeMCPBase64Media(ctx context.Context, raw string) ([]byte, string, *mcpError) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return nil, "", &mcpError{Code: -32602, Message: "content_base64 is required"}
@@ -103,15 +110,15 @@ func decodeMCPBase64Media(raw string) ([]byte, string, *mcpError) {
 	if len(raw)%4 != 0 {
 		encoding = base64.RawStdEncoding
 	}
-	content, err := io.ReadAll(io.LimitReader(base64.NewDecoder(encoding, strings.NewReader(raw)), maxMCPBase64MediaBytes+1))
+	content, err := inflight.ReadUpload(ctx, base64.NewDecoder(encoding, strings.NewReader(raw)), min(int64(maxMCPBase64MediaBytes), max(1, int64(encoding.DecodedLen(len(raw))))))
+	if errors.Is(err, inflight.ErrTooLarge) {
+		return nil, "", &mcpError{Code: -32602, Message: "decoded media exceeds the 8 MiB limit; use the file picker or upload_media_from_url for larger files"}
+	}
 	if err != nil {
 		return nil, "", &mcpError{Code: -32602, Message: "content_base64 is not valid base64"}
 	}
 	if len(content) == 0 {
 		return nil, "", &mcpError{Code: -32602, Message: "decoded media is empty"}
-	}
-	if len(content) > maxMCPBase64MediaBytes {
-		return nil, "", &mcpError{Code: -32602, Message: "decoded media exceeds the 8 MiB limit; use the file picker or upload_media_from_url for larger files"}
 	}
 	return content, dataMIME, nil
 }
@@ -122,8 +129,20 @@ func (h *MCPHandler) storeMCPMediaBytes(ctx context.Context, input mediaUploadBy
 	}
 	result, err := h.mediaHandler.processUploadBytes(ctx, input)
 	if err != nil {
-		return mcpMedia{}, &mcpError{Code: -32602, Message: err.Error()}
+		return mcpMedia{}, mcpUploadError(err)
 	}
+	return h.loadUploadedMedia(ctx, result)
+}
+
+func mcpUploadError(err error) *mcpError {
+	var status huma.StatusError
+	if errors.As(err, &status) && status.GetStatus() == 429 {
+		return &mcpError{Code: -32000, Message: err.Error()}
+	}
+	return &mcpError{Code: -32602, Message: err.Error()}
+}
+
+func (h *MCPHandler) loadUploadedMedia(ctx context.Context, result map[string]any) (mcpMedia, *mcpError) {
 	var stored models.MediaAttachment
 	if err := h.db.NewSelect().Model(&stored).Where("id = ?", stringFromMap(result, "id")).Scan(ctx); err != nil {
 		return mcpMedia{}, &mcpError{Code: -32603, Message: "failed to load uploaded media"}

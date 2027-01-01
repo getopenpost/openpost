@@ -66,7 +66,7 @@ func (service *Service) authorize(ctx context.Context, db bun.IDB, actor workspa
 	if !decision.Allowed {
 		return workspaceaccess.StoredAuthority{}, ErrAccess
 	}
-	return actor.Snapshot(workspaceID, decision, time.Now().UTC()), nil
+	return actor.WorkSnapshot(workspaceID, decision, time.Now().UTC()), nil
 }
 
 func (service *Service) sourceAccess(ctx context.Context, db bun.IDB, request *SuggestionRequest) error {

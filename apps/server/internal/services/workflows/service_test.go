@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/services/workspaceaccess/authoritytest"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -778,18 +779,50 @@ func TestDeleteConnectionChecksLaterRunPages(t *testing.T) {
 	require.NoError(t, s.DeleteConnection(ctx, actor, "ws", connection.ID))
 }
 
-func TestRunRequiresLiveActivatingSession(t *testing.T) {
+func TestStoredWorkWorkflowRun(t *testing.T) {
 	t.Parallel()
-	called := false
-	s, actor := workflowTestService(t, actionFunc(func(context.Context, EffectRequest) (EffectResult, error) { called = true; return EffectResult{}, nil }))
-	workflow := saveTestWorkflow(t, s, actor, []Step{{ID: "draft", Kind: KindDraft, Inputs: map[string]Value{"text": literal("Update")}}})
-	run, err := s.Start(t.Context(), actor, "ws", workflow.ID, ModeLive, map[string]any{}, workflow.Revision)
-	require.NoError(t, err)
-	_, err = s.db.ExecContext(t.Context(), "UPDATE user_sessions SET revoked_at=now() WHERE id=?", actor.SessionID)
-	require.NoError(t, err)
-	runJob(t, s, run.ID)
-	require.False(t, called, "an expired activation must not dispatch the next action")
-	final, err := s.GetRun(t.Context(), actor, "ws", run.ID)
-	require.NoError(t, err)
-	require.Equal(t, StateFailed, final.State)
+	authoritytest.StoredWork(t, func(t *testing.T, change authoritytest.Change) {
+		var dispatched *EffectRequest
+		s, _ := workflowTestService(t, actionFunc(func(_ context.Context, input EffectRequest) (EffectResult, error) {
+			dispatched = &input
+			return EffectResult{}, nil
+		}))
+		actor, apply := change.Submitter(t, s.db, "user", "ws", "")
+		workflow := saveTestWorkflow(t, s, actor, []Step{{ID: "draft", Kind: KindDraft, Inputs: map[string]Value{"text": literal("Update")}}})
+		run, err := s.Start(t.Context(), actor, "ws", workflow.ID, ModeLive, map[string]any{}, workflow.Revision)
+		require.NoError(t, err)
+		apply()
+		runJob(t, s, run.ID)
+		require.Equal(t, change.Allowed, dispatched != nil)
+		if dispatched != nil {
+			original := actor
+			original.SessionID, original.TokenID = "", ""
+			require.Equal(t, original, dispatched.Authority.WorkActor())
+			if saved := dispatched.Authority.Credential; saved != nil {
+				require.Empty(t, saved.SessionID)
+				require.Empty(t, saved.TokenID)
+			}
+		}
+	})
+}
+
+func TestStoredWorkWorkflowPoll(t *testing.T) {
+	t.Parallel()
+	authoritytest.StoredWork(t, func(t *testing.T, change authoritytest.Change) {
+		s, _ := workflowTestService(t, nil)
+		actor, apply := change.Submitter(t, s.db, "user", "ws", "")
+		read := false
+		s.client = &http.Client{Transport: responseTransport(func(*http.Request) (*http.Response, error) {
+			read = true
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`<rss version="2.0"><channel><title>Updates</title></channel></rss>`)), Header: make(http.Header)}, nil
+		})}
+		workflow, err := s.Save(t.Context(), actor, "ws", "", SaveRequest{Name: "Updates", Definition: Definition{Schema: 1, Source: Source{Kind: "rss", URL: "https://8.8.8.8/feed"}, Steps: []Step{{ID: "draft", Kind: KindDraft, Inputs: map[string]Value{"text": reference("source.body")}}}}})
+		require.NoError(t, err)
+		_, err = s.Publish(t.Context(), actor, "ws", workflow.ID, workflow.Revision)
+		require.NoError(t, err)
+		read = false
+		apply()
+		require.NoError(t, s.HandleJob(t.Context(), jobregistry.TypeWorkflowPoll, fmt.Sprintf(`{"workflow_id":%q}`, workflow.ID)))
+		require.Equal(t, change.Allowed, read)
+	})
 }

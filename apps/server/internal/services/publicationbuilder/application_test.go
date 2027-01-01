@@ -14,6 +14,7 @@ import (
 	publicationservice "github.com/openpost/backend/internal/services/publications"
 	"github.com/openpost/backend/internal/services/sourcecontext"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/services/workspaceaccess/authoritytest"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -340,4 +341,36 @@ func testBuildRequest(now time.Time, idempotencyKey string) CreateBuildRequest {
 			DestinationPolicy: DestinationPolicyRecommend,
 		},
 	}
+}
+
+func TestStoredWorkBuild(t *testing.T) {
+	t.Parallel()
+	authoritytest.StoredWork(t, func(t *testing.T, change authoritytest.Change) {
+		db := newBuilderApplicationTestDB(t)
+		now := time.Now().UTC()
+		ctx := t.Context()
+		req := testBuildRequest(now, "accepted")
+		_, err := db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: req.WorkspaceID, UserID: req.CreatedByID, Role: models.WorkspaceRoleAdmin, Status: models.WorkspaceMemberStatusActive}).Exec(ctx)
+		require.NoError(t, err)
+		actor, apply := change.Submitter(t, db, req.CreatedByID, req.WorkspaceID, "")
+		req.Authority = actor.WorkSnapshot(req.WorkspaceID, workspaceaccess.Decision{}, now)
+		called := false
+		app, err := NewApplication(db, packageBuilderFunc(func(context.Context, BuildInput) (BuildResult, error) {
+			called = true
+			return BuildResult{CanonicalText: "Written."}, nil
+		}), ApplicationConfig{})
+		require.NoError(t, err)
+		build, _, err := app.Enqueue(ctx, req)
+		require.NoError(t, err)
+		payload, err := EncodeBuildJobPayload(build.ID)
+		require.NoError(t, err)
+		apply()
+		err = app.HandleJob(ctx, jobregistry.TypePublicationBuild, payload)
+		require.Equal(t, change.Allowed, called)
+		if change.Allowed {
+			require.NoError(t, err)
+		} else {
+			require.Error(t, err)
+		}
+	})
 }

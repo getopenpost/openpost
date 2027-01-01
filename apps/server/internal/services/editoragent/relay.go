@@ -147,7 +147,7 @@ func (r *Relay) Register(ctx context.Context, workspaceID string, actor workspac
 	}
 	session := &Session{
 		ID: uuid.NewString(), WorkspaceID: workspaceID, UserID: userID,
-		Authority: actor.Snapshot(workspaceID, workspaceaccess.Decision{}, now),
+		Authority: actor.CredentialSnapshot(workspaceID, workspaceaccess.Decision{}, now),
 		ProjectID: in.ProjectID, EditorKind: in.EditorKind, Epoch: uuid.NewString(),
 		ProjectName: in.ProjectName, Storage: in.Storage, Revision: in.Revision, TabID: in.TabID,
 		CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(sessionLifetime),
@@ -174,7 +174,7 @@ func (r *Relay) reuseTabSession(ctx context.Context, workspaceID string, actor w
 		return nil, err
 	}
 	// Do not transfer a previous login's queued work to a new login.
-	if session.Authority.UserID == "" || !sameCredential(session.Authority.Credential, actor.Snapshot(workspaceID, workspaceaccess.Decision{}, now).Credential) {
+	if session.Authority.UserID == "" || !sameCredential(session.Authority.Credential, actor.CredentialSnapshot(workspaceID, workspaceaccess.Decision{}, now).Credential) {
 		return nil, nil
 	}
 	var interrupted []string
@@ -245,6 +245,26 @@ func (r *Relay) ActiveSession(ctx context.Context, sessionID, workspaceID string
 }
 
 func (r *Relay) Touch(ctx context.Context, sessionID, userID, epoch string) error {
+	// A heartbeat extends the relay session even when no requests are queued.
+	var session Session
+	err := r.db.NewSelect().Model(&session).Column("authority", "workspace_id").
+		Where("id = ? AND user_id = ? AND epoch = ? AND expires_at > ?", sessionID, userID, epoch, r.now().UTC()).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrSessionUnavailable
+	}
+	if err != nil {
+		return err
+	}
+	if session.Authority.UserID != userID || session.Authority.WorkspaceID != session.WorkspaceID {
+		return ErrSessionUnavailable
+	}
+	_, decision, err := workspaceaccess.NewAuthorizer(r.db).Restore(ctx, session.Authority, workspaceaccess.LevelEdit)
+	if err != nil {
+		return err
+	}
+	if !decision.Allowed {
+		return ErrSessionUnavailable
+	}
 	now := r.now().UTC()
 	result, err := r.db.NewUpdate().Model((*Session)(nil)).
 		Set("last_seen_at = ?", now).Set("expires_at = ?", now.Add(sessionLifetime)).
@@ -302,7 +322,7 @@ func (r *Relay) Close(ctx context.Context, sessionID, userID, epoch string) erro
 	return err
 }
 
-func (r *Relay) BrowserRequest(ctx context.Context, sessionID, userID, epoch, requestID string) (*Request, error) {
+func (r *Relay) authorizedBrowserRequest(ctx context.Context, sessionID, userID, epoch, requestID string) (*Request, error) {
 	if err := r.Touch(ctx, sessionID, userID, epoch); err != nil {
 		return nil, err
 	}
@@ -315,6 +335,14 @@ func (r *Relay) BrowserRequest(ctx context.Context, sessionID, userID, epoch, re
 		return nil, err
 	}
 	if err := authorizeDelivery(ctx, r.db, request, userID, epoch); err != nil {
+		return nil, err
+	}
+	return request, nil
+}
+
+func (r *Relay) BrowserRequest(ctx context.Context, sessionID, userID, epoch, requestID string) (*Request, error) {
+	request, err := r.authorizedBrowserRequest(ctx, sessionID, userID, epoch, requestID)
+	if err != nil {
 		return nil, err
 	}
 	if _, err := r.db.NewUpdate().Model((*Request)(nil)).
@@ -330,15 +358,14 @@ type requestAuthority struct {
 	RequestID     string                          `bun:"request_id,pk"`
 	Authority     workspaceaccess.StoredAuthority `bun:"authority,type:jsonb"`
 	RequiredLevel workspaceaccess.Level           `bun:"required_level"`
-	Browser       workspaceaccess.StoredAuthority `bun:"browser,scanonly,type:jsonb"`
 }
 
-// The caller delegates an operation to a particular browser. Both logins
-// must still be authorized whenever that browser receives the arguments.
+// Touch checks the browser. At delivery and response, check the caller
+// against the same workspace and browser epoch as well.
 func authorizeDelivery(ctx context.Context, db bun.IDB, request *Request, userID, epoch string) error {
 	var evidence requestAuthority
-	err := db.NewSelect().Model(&evidence).Column("request_id", "authority", "required_level").ColumnExpr("browser.authority AS browser").
-		Join("JOIN editor_agent_sessions AS browser ON browser.id = ? AND browser.user_id = ? AND browser.epoch = ?", request.SessionID, userID, epoch).
+	err := db.NewSelect().Model(&evidence).
+		Join("JOIN editor_agent_sessions AS browser ON browser.id = ? AND browser.user_id = ? AND browser.epoch = ? AND browser.workspace_id = ?", request.SessionID, userID, epoch, request.WorkspaceID).
 		Where("request_id = ?", request.ID).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrRequestUnavailable
@@ -346,19 +373,10 @@ func authorizeDelivery(ctx context.Context, db bun.IDB, request *Request, userID
 	if err != nil {
 		return err
 	}
-	if evidence.Browser.UserID != userID || evidence.Authority.UserID != request.CallerUserID ||
-		evidence.Browser.WorkspaceID != request.WorkspaceID || evidence.Authority.WorkspaceID != request.WorkspaceID {
+	if evidence.Authority.UserID != request.CallerUserID || evidence.Authority.WorkspaceID != request.WorkspaceID {
 		return ErrRequestUnavailable
 	}
-	auth := workspaceaccess.NewAuthorizer(db)
-	browser, err := auth.AuthorizeStored(ctx, evidence.Browser, workspaceaccess.LevelEdit)
-	if err != nil {
-		return err
-	}
-	if !browser.Allowed {
-		return ErrSessionUnavailable
-	}
-	caller, err := auth.AuthorizeStored(ctx, evidence.Authority, evidence.RequiredLevel)
+	_, caller, err := workspaceaccess.NewAuthorizer(db).Restore(ctx, evidence.Authority, evidence.RequiredLevel)
 	if err != nil {
 		return err
 	}
@@ -406,7 +424,7 @@ func (r *Relay) Enqueue(ctx context.Context, session *Session, caller workspacea
 			return err
 		}
 		_, err := tx.NewInsert().Model(&requestAuthority{
-			RequestID: request.ID, Authority: caller.Snapshot(session.WorkspaceID, workspaceaccess.Decision{}, now), RequiredLevel: level,
+			RequestID: request.ID, Authority: caller.CredentialSnapshot(session.WorkspaceID, workspaceaccess.Decision{}, now), RequiredLevel: level,
 		}).Exec(ctx)
 		return err
 	})
@@ -509,7 +527,7 @@ func (r *Relay) Respond(ctx context.Context, sessionID, userID, epoch, requestID
 	if len(result)+len(failure) > maxResultBytes || !json.Valid(result) || !json.Valid(failure) {
 		return ErrResultTooLarge
 	}
-	if err := r.Touch(ctx, sessionID, userID, epoch); err != nil {
+	if _, err := r.authorizedBrowserRequest(ctx, sessionID, userID, epoch, requestID); err != nil {
 		return err
 	}
 	status := "completed"

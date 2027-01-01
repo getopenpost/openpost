@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/notifications"
+	"github.com/openpost/backend/internal/services/workspaceaccess/authoritytest"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -449,33 +450,32 @@ func TestSweepContinuesAfterFailuresAndSchedulesNextSweep(t *testing.T) {
 		"healthy accounts in the same and later workspaces must still enqueue after %s fails", account.ID)
 }
 
-func TestQueuedMessageRequiresSubmittingSession(t *testing.T) {
+func TestStoredWorkMessages(t *testing.T) {
 	t.Parallel()
-	for _, state := range []string{"active", "revoked"} {
-		t.Run(state, func(t *testing.T) {
-			ctx := t.Context()
-			s, db, _, actor := messagingFixture(t)
-			actor.SessionID = "browser"
-			_, err := db.NewInsert().Model(&models.UserSession{ID: actor.SessionID, UserID: actor.UserID, ExpiresAt: time.Now().Add(time.Hour)}).Exec(ctx)
-			require.NoError(t, err)
-			sent := 0
-			s.SetProvider("bluesky", testProvider{send: func(context.Context) (platform.SendMessageResult, error) {
-				sent++
-				return platform.SendMessageResult{RemoteMessageID: "message"}, nil
-			}})
-			_, err = s.QueueMessage(ctx, actor, "conversation", "Hello")
-			require.NoError(t, err)
+	authoritytest.StoredWork(t, func(t *testing.T, change authoritytest.Change) {
+		ctx := t.Context()
+		s, db, account, _ := messagingFixture(t)
+		actor, apply := change.Submitter(t, db, "user", account.WorkspaceID, account.ID)
+		sent, read := 0, 0
+		s.SetProvider("bluesky", historyTestProvider{testProvider: testProvider{send: func(context.Context) (platform.SendMessageResult, error) {
+			sent++
+			return platform.SendMessageResult{RemoteMessageID: "message"}, nil
+		}}, beforeFetch: func() { read++ }})
+		_, err := s.QueueMessage(ctx, actor, "conversation", "Hello")
+		require.NoError(t, err)
+		require.NoError(t, s.QueueHistory(ctx, actor, account.WorkspaceID, "conversation"))
+		apply()
+		for _, kind := range []string{JobTypeMessageSend, JobTypeMessagesSync} {
 			var payload string
-			require.NoError(t, db.NewSelect().Model((*models.Job)(nil)).Column("payload").Where("type = ?", JobTypeMessageSend).Scan(ctx, &payload))
-			if state == "active" {
-				require.NoError(t, s.HandleJob(ctx, JobTypeMessageSend, payload))
-				require.Equal(t, 1, sent)
-				return
+			require.NoError(t, db.NewSelect().Model((*models.Job)(nil)).Column("payload").Where("type = ?", kind).Scan(ctx, &payload))
+			err = s.HandleJob(ctx, kind, payload)
+			if change.Allowed {
+				require.NoError(t, err)
+			} else {
+				require.ErrorIs(t, err, ErrAccessDenied)
 			}
-			_, err = db.ExecContext(ctx, "UPDATE user_sessions SET revoked_at=now() WHERE id=?", actor.SessionID)
-			require.NoError(t, err)
-			require.ErrorIs(t, s.HandleJob(ctx, JobTypeMessageSend, payload), ErrAccessDenied)
-			require.Zero(t, sent)
-		})
-	}
+		}
+		require.Equal(t, change.Allowed, sent == 1)
+		require.Equal(t, change.Allowed, read == 1)
+	})
 }

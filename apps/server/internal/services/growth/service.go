@@ -83,15 +83,15 @@ func (s *Service) isGrowEnabled(ctx context.Context, accountID string) bool {
 }
 
 // authorize checks workspace membership at required level.
-func (s *Service) authorize(ctx context.Context, workspaceID string, actor workspaceaccess.ActorFacts, level workspaceaccess.Level) error {
+func (s *Service) authorize(ctx context.Context, workspaceID string, actor workspaceaccess.ActorFacts, level workspaceaccess.Level) (workspaceaccess.Decision, error) {
 	decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, workspaceID, actor, level)
 	if err != nil {
-		return fmt.Errorf("authorize growth workspace: %w", err)
+		return decision, fmt.Errorf("authorize growth workspace: %w", err)
 	}
 	if !decision.Allowed {
-		return ErrAccessDenied
+		return decision, ErrAccessDenied
 	}
-	return nil
+	return decision, nil
 }
 
 func (s *Service) resolveAccount(ctx context.Context, workspaceID, socialAccountID string) (models.SocialAccount, error) {
@@ -162,14 +162,18 @@ func (s *Service) QueueRefresh(ctx context.Context, actor workspaceaccess.ActorF
 	if workspaceID == "" || socialAccountID == "" {
 		return "", ErrInvalid
 	}
-	acct, err := s.prepareRefreshAccount(ctx, actor, workspaceID, socialAccountID)
+	decision, err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelEdit)
+	if err != nil {
+		return "", err
+	}
+	acct, err := s.prepareRefreshAccount(ctx, workspaceID, socialAccountID)
 	if err != nil {
 		return "", err
 	}
 	now := s.now()
-	payload := s.buildDiscoveryPayload(workspaceID, socialAccountID, actor)
+	payloadBytes, _ := json.Marshal(growthDiscoveryPayload{WorkspaceID: workspaceID, SocialAccountID: socialAccountID, ActorUserID: actor.UserID, Authority: actor.WorkSnapshot(workspaceID, decision, now)})
 	identity := jobregistry.Identity{ScopeID: workspaceID, DedupeKey: "growth:" + acct.ID}
-	jobID, isNewJob, err := s.executeRefreshTx(ctx, acct, payload, identity, now)
+	jobID, isNewJob, err := s.executeRefreshTx(ctx, acct, string(payloadBytes), identity, now)
 	if err != nil {
 		return "", err
 	}
@@ -184,10 +188,7 @@ func (s *Service) QueueRefresh(ctx context.Context, actor workspaceaccess.ActorF
 	return jobID, nil
 }
 
-func (s *Service) prepareRefreshAccount(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, socialAccountID string) (models.SocialAccount, error) {
-	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelEdit); err != nil {
-		return models.SocialAccount{}, err
-	}
+func (s *Service) prepareRefreshAccount(ctx context.Context, workspaceID, socialAccountID string) (models.SocialAccount, error) {
 	acct, err := s.resolveAccount(ctx, workspaceID, socialAccountID)
 	if err != nil {
 		return models.SocialAccount{}, err
@@ -199,12 +200,6 @@ func (s *Service) prepareRefreshAccount(ctx context.Context, actor workspaceacce
 		return models.SocialAccount{}, err
 	}
 	return acct, nil
-}
-
-func (s *Service) buildDiscoveryPayload(workspaceID, socialAccountID string, actor workspaceaccess.ActorFacts) string {
-	payloadMap := growthDiscoveryPayload{WorkspaceID: workspaceID, SocialAccountID: socialAccountID, ActorUserID: strings.TrimSpace(actor.UserID), Authority: actor.Snapshot(workspaceID, workspaceaccess.Decision{}, s.now())}
-	payloadBytes, _ := json.Marshal(payloadMap)
-	return string(payloadBytes)
 }
 
 func (s *Service) executeRefreshTx(ctx context.Context, acct models.SocialAccount, payload string, identity jobregistry.Identity, now time.Time) (string, bool, error) {
@@ -337,7 +332,7 @@ func (s *Service) List(ctx context.Context, actor workspaceaccess.ActorFacts, wo
 	if workspaceID == "" || socialAccountID == "" {
 		return ListResult{}, ErrInvalid
 	}
-	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelRead); err != nil {
+	if _, err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelRead); err != nil {
 		return ListResult{}, err
 	}
 	// Exact workspace/account ownership check
@@ -480,7 +475,7 @@ func (s *Service) Dismiss(ctx context.Context, actor workspaceaccess.ActorFacts,
 	if workspaceID == "" || recommendationID == "" {
 		return ErrInvalid
 	}
-	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelEdit); err != nil {
+	if _, err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelEdit); err != nil {
 		return err
 	}
 	var rec models.GrowthRecommendation
@@ -524,7 +519,8 @@ func (s *Service) QueueFollow(ctx context.Context, actor workspaceaccess.ActorFa
 	if workspaceID == "" || recommendationID == "" {
 		return "", ErrInvalid
 	}
-	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelEdit); err != nil {
+	decision, err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelEdit)
+	if err != nil {
 		return "", err
 	}
 	var rec models.GrowthRecommendation
@@ -559,7 +555,7 @@ func (s *Service) QueueFollow(ctx context.Context, actor workspaceaccess.ActorFa
 	}
 	now := s.now()
 	var jobID string
-	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+	err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		result, err := tx.NewUpdate().Model(&rec).
 			Set("follow_state = ?", models.GrowthRecommendationFollowPending).
 			Set("follow_error_code = ''").
@@ -577,7 +573,7 @@ func (s *Service) QueueFollow(ctx context.Context, actor workspaceaccess.ActorFa
 			return ErrConflict
 		}
 		jobID = uuid.NewString()
-		payload := growthFollowPayload{WorkspaceID: workspaceID, RecommendationID: rec.ID, ActorUserID: strings.TrimSpace(actor.UserID), Authority: actor.Snapshot(workspaceID, workspaceaccess.Decision{}, now)}
+		payload := growthFollowPayload{WorkspaceID: workspaceID, RecommendationID: rec.ID, ActorUserID: strings.TrimSpace(actor.UserID), Authority: actor.WorkSnapshot(workspaceID, decision, now)}
 		payloadBytes, _ := json.Marshal(payload)
 		_, _, err = jobregistry.Enqueue(txCtx, tx, jobregistry.Spec{Type: jobregistry.TypeGrowthFollow, Payload: string(payloadBytes), RunAt: now, ID: jobID})
 		return err

@@ -60,20 +60,18 @@ func RequireAccounts(ctx context.Context, db bun.IDB, installationID, workspaceI
 	return nil
 }
 
-// AuthorizeAccountJob rechecks the submitting credential and the specific
-// account immediately before an asynchronous action starts.
+// AuthorizeAccountJob checks accepted work against the current workspace
+// and account grants before contacting the provider.
 func AuthorizeAccountJob(ctx context.Context, db bun.IDB, authority workspaceaccess.StoredAuthority, userID, workspaceID, accountID string, level workspaceaccess.Level) (bool, error) {
-	auth := workspaceaccess.NewAuthorizer(db)
-	if authority != (workspaceaccess.StoredAuthority{}) && (userID != authority.UserID || workspaceID != authority.WorkspaceID) {
+	if authority == (workspaceaccess.StoredAuthority{}) {
+		// Jobs written before authority snapshots recorded only the submitting user.
+		authority = workspaceaccess.StoredAuthority{UserID: userID, WorkspaceID: workspaceID}
+	}
+	if userID != authority.UserID || workspaceID != authority.WorkspaceID {
 		return false, nil
 	}
-	if authority.Credential == nil {
-		// Older jobs and internal commands still require the current role,
-		// plan and organization policy even when no session was recorded.
-		decision, err := auth.Authorize(ctx, workspaceID, workspaceaccess.LegacyActor(userID), level)
-		return decision.Allowed, err
-	}
-	actor, decision, err := auth.Restore(ctx, authority, level)
+	decision, err := workspaceaccess.NewAuthorizer(db).AuthorizeStored(ctx, authority, level)
+	actor := authority.WorkActor()
 	if err != nil || !decision.Allowed || actor.ExternalInstallationID == "" {
 		return decision.Allowed, err
 	}

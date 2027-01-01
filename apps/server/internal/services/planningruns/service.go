@@ -187,7 +187,7 @@ func authorize(ctx context.Context, db bun.IDB, actor workspaceaccess.ActorFacts
 	if !decision.Allowed {
 		return workspaceaccess.StoredAuthority{}, ErrAccess
 	}
-	return actor.Snapshot(workspaceID, decision, now), nil
+	return actor.WorkSnapshot(workspaceID, decision, now), nil
 }
 
 // lockActor serializes admission across an actor's Workspaces.

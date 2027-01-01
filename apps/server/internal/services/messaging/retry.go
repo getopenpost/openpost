@@ -48,7 +48,7 @@ func (s *Service) RetryMessage(ctx context.Context, actor Actor, workspaceID, co
 		if err = s.validateMessageRetry(txCtx, tx, message.ID); err != nil {
 			return err
 		}
-		authority := actor.Snapshot(workspaceID, decision, s.now())
+		authority := actor.WorkSnapshot(workspaceID, decision, s.now())
 		payload, _ := json.Marshal(subjectJob{ID: message.ID, Authority: &authority})
 		if _, _, err = jobregistry.Enqueue(txCtx, tx, jobregistry.Spec{
 			Type: JobTypeMessageSend, Payload: string(payload), RunAt: s.now(),

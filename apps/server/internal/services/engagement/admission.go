@@ -71,7 +71,7 @@ func (s *Service) queueEngagementActionWithDB(ctx context.Context, tx bun.Tx, ac
 	if err := s.prepareManualAction(ctx, tx, item, action, message); err != nil {
 		return "", err
 	}
-	job, err := s.enqueueEngagementActionJob(ctx, tx, actor.Snapshot(item.WorkspaceID, decision, s.now()), item, action, message, operationID, "")
+	job, err := s.enqueueEngagementActionJob(ctx, tx, actor.WorkSnapshot(item.WorkspaceID, decision, s.now()), item, action, message, operationID, "")
 	if err != nil {
 		return "", err
 	}

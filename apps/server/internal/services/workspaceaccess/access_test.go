@@ -71,3 +71,39 @@ func TestAuthorizeCombinesCredentialPolicyMembershipAndLevel(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, decision.Allowed)
 }
+
+func TestStoredWorkChecksCurrentOrganizationPolicy(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), testdb.New(t)
+	now := time.Now().UTC()
+	for _, row := range []any{
+		&models.User{ID: "owner", Email: "owner@example.test"},
+		&models.Organization{ID: "org", Name: "Org", CreatedByID: "owner"},
+		&models.Workspace{ID: "ws", OrganizationID: "org", Name: "Studio"},
+		&models.WorkspaceMember{WorkspaceID: "ws", UserID: "owner", Role: models.WorkspaceRoleAdmin, Status: models.WorkspaceMemberStatusActive},
+		&models.IdentityProvider{ID: "provider", OrganizationID: "org", Source: "database", Issuer: "https://idp.example.test", Name: "Company", ClientID: "client", Scopes: "openid email", EmailClaim: "email", NameClaim: "name", IsActive: true},
+		&models.OrganizationSSOPolicy{OrganizationID: "org", Mode: models.OrganizationSSOModeRequired, ProviderIDs: `["provider"]`, AssuranceMaxAgeSeconds: 3600, APITokenMode: models.OrganizationSSOTokensScoped, MaxTokenLifetimeSeconds: 3600, UpdatedByUserID: "owner"},
+	} {
+		_, err := db.NewInsert().Model(row).Exec(ctx)
+		require.NoError(t, err)
+	}
+	auth := NewAuthorizer(db)
+	evidence := StoredAuthority{UserID: "owner", WorkspaceID: "ws", OrganizationID: "org", IdentityProviderID: "provider", AssuredAt: now.AddDate(0, -2, 0)}
+	check := func(t *testing.T, authority StoredAuthority, want bool) {
+		t.Helper()
+		d, err := auth.AuthorizeStored(ctx, authority, LevelAdminister)
+		require.NoError(t, err)
+		require.Equal(t, want, d.Allowed, d.Reason)
+	}
+	check(t, evidence, true)
+	t.Run("policy now requires SSO", func(t *testing.T) {
+		password := evidence
+		password.IdentityProviderID = ""
+		check(t, password, false)
+	})
+	t.Run("provider disabled", func(t *testing.T) {
+		_, err := db.ExecContext(ctx, "UPDATE identity_providers SET is_active=false WHERE id='provider'")
+		require.NoError(t, err)
+		check(t, evidence, false)
+	})
+}

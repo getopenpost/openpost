@@ -19,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/services/workspaceaccess/authoritytest"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -315,4 +316,22 @@ func TestBusyDownloadKeepsOldPaidReceipt(t *testing.T) {
 	require.NoError(t, s.HandleJob(ctx, payload))
 	require.Equal(t, 1, provider.calls)
 	require.Equal(t, 1, importer.calls)
+}
+
+func TestStoredWorkImage(t *testing.T) {
+	t.Parallel()
+	authoritytest.StoredWork(t, func(t *testing.T, change authoritytest.Change) {
+		s, provider, _, _ := testImageService(t)
+		actor, apply := change.Submitter(t, s.db, "user", "ws", "")
+		run, err := s.Create(t.Context(), actor, "accepted", imageRequest())
+		require.NoError(t, err)
+		apply()
+		err = s.HandleJob(t.Context(), runPayload(run.ID))
+		if change.Allowed {
+			require.ErrorIs(t, err, ErrPending)
+		} else {
+			require.NoError(t, err)
+		}
+		require.Equal(t, change.Allowed, provider.calls == 1)
+	})
 }

@@ -88,11 +88,12 @@ type InboxChangePage struct {
 }
 
 func (s *Service) Changes(ctx context.Context, actor Actor, workspaceID, cursor string, wait time.Duration) (InboxChangePage, error) {
-	authority := actor.Snapshot(workspaceID, workspaceaccess.Decision{}, s.now())
+	decision, err := s.workspaceDecision(ctx, workspaceID, actor, workspaceaccess.LevelRead)
+	if err != nil {
+		return InboxChangePage{}, err
+	}
+	authority := actor.WorkSnapshot(workspaceID, decision, s.now())
 	recheck := func(ctx context.Context) error {
-		if authority.Credential == nil {
-			return s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelRead)
-		}
 		decision, err := workspaceaccess.NewAuthorizer(s.db).AuthorizeStored(ctx, authority, workspaceaccess.LevelRead)
 		if err != nil {
 			return err

@@ -212,9 +212,10 @@ WebP into Workspace Media. It returns an `export_id` immediately. Poll
 abort a running job. The result records the revision rendered, even if the
 user continues editing. These interactive jobs require the browser to remain
 open; their progress records are held in that browser session.
-Before the relay delivers a request, it rechecks the caller's access to the
-operation and the browser session's edit access. A new login opens a new
-session. Reconnect open editors after an upgrade to register their sessions.
+The browser must retain edit access to keep its session open. Before
+delivering a request or accepting its result, the relay also rechecks the
+caller's access to the operation. You can always close your editor session.
+A new login opens a new session. Reconnect open editors after an upgrade.
 The browser owns original local files. Source frames, rendered previews, and
 short audio previews can cross the relay as bounded media results; transcript words and scene captions
 can cross as bounded text results. The paid Hosted assistant may send these

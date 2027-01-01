@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/editoragent"
 	"github.com/openpost/backend/internal/services/editorpreferences"
@@ -15,9 +16,13 @@ import (
 	"github.com/uptrace/bun"
 )
 
+func editorCaller(ctx context.Context) context.Context {
+	return middleware.WithPrincipal(ctx, &middleware.Principal{UserID: "user", SessionID: "session"})
+}
+
 func openEditor(t *testing.T, relay *editoragent.Relay, userID, projectID, kind string) *editoragent.Session {
 	t.Helper()
-	session, err := relay.Register(t.Context(), "ws", workspaceaccess.ActorFacts{UserID: userID}, editoragent.RegisterInput{
+	session, err := relay.Register(t.Context(), "ws", workspaceaccess.ActorFacts{UserID: userID, SessionID: "session"}, editoragent.RegisterInput{
 		ProjectID: projectID, ProjectName: "Name of " + projectID, EditorKind: kind, TabID: "tab-" + projectID,
 	})
 	if err != nil {
@@ -107,7 +112,7 @@ func TestEditorToolsFollowAReloadedTab(t *testing.T) {
 	db := workflowHandlerDB(t)
 	relay := editoragent.NewRelay(db)
 	register := func(tab string) *editoragent.Session {
-		session, err := relay.Register(t.Context(), "ws", workspaceaccess.ActorFacts{UserID: "user"}, editoragent.RegisterInput{ProjectID: "film", EditorKind: "video", TabID: tab})
+		session, err := relay.Register(t.Context(), "ws", workspaceaccess.ActorFacts{UserID: "user", SessionID: "session"}, editoragent.RegisterInput{ProjectID: "film", EditorKind: "video", TabID: tab})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -156,7 +161,7 @@ func TestReferenceFindsACommandLookedUpAsAnAction(t *testing.T) {
 	handler := &MCPHandler{db: db}
 	lookup := map[string]any{"kind": "action", "query": "timeline.assemble"}
 
-	empty, rpcErr := handler.callEditorAgentTool(t.Context(), "user", "editor_reference", map[string]any{"workspace_id": "ws", "kind": "action", "query": "timeline.assemble"})
+	empty, rpcErr := handler.callEditorAgentTool(editorCaller(t.Context()), "user", "editor_reference", map[string]any{"workspace_id": "ws", "kind": "action", "query": "timeline.assemble"})
 	if rpcErr != nil || empty.(map[string]any)["structuredContent"].(map[string]any)["total"] != 0 {
 		t.Fatalf("without an editor there are no commands to list: %v %v", empty, rpcErr)
 	}
@@ -181,7 +186,7 @@ func TestReferenceFindsACommandLookedUpAsAnAction(t *testing.T) {
 		}
 		leased <- request
 	}()
-	found, rpcErr := handler.callEditorAgentTool(t.Context(), "user", "editor_reference", lookup)
+	found, rpcErr := handler.callEditorAgentTool(editorCaller(t.Context()), "user", "editor_reference", lookup)
 	cancelPoll()
 	request := <-leased
 	if rpcErr != nil {
@@ -232,7 +237,7 @@ func waitForFinishedJob(t *testing.T, operation string, args map[string]any) {
 		}
 		browser <- nil
 	}()
-	called, rpcErr := (&MCPHandler{db: db}).callEditorAgentTool(t.Context(), "user", operation, args)
+	called, rpcErr := (&MCPHandler{db: db}).callEditorAgentTool(editorCaller(t.Context()), "user", operation, args)
 	if rpcErr != nil {
 		t.Fatal(rpcErr.Message)
 	}
@@ -278,7 +283,7 @@ func callDatabaseWithBrowser(ctx context.Context, t *testing.T, db *bun.DB, oper
 		}
 		browser <- nil
 	}()
-	called, rpcErr := (&MCPHandler{db: db}).callEditorAgentTool(ctx, "user", operation, args)
+	called, rpcErr := (&MCPHandler{db: db}).callEditorAgentTool(editorCaller(ctx), "user", operation, args)
 	if rpcErr != nil {
 		t.Fatal(rpcErr.Message)
 	}

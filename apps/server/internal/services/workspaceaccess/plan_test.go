@@ -67,6 +67,14 @@ func TestHostedWorkspaceNeedsAPlanToCreateAndConnect(t *testing.T) {
 		require.True(t, decide(LevelAdminister).Allowed, "someone without a plan can still delete the workspace")
 	}
 
+	t.Run("accepted work still requires a plan", func(t *testing.T) {
+		for _, level := range []Level{LevelEdit, LevelAdminister} {
+			d, err := NewAuthorizer(db).AuthorizeStored(ctx, StoredAuthority{UserID: "owner", WorkspaceID: "unpaid", OrganizationID: "org-unpaid"}, level)
+			require.NoError(t, err)
+			require.False(t, d.Allowed)
+			require.True(t, d.PlanMissing)
+		}
+	})
 	requireMissing("never paid")
 	subscribe("org-stranger", "active")
 	requireMissing("another person's plan does not cover it")

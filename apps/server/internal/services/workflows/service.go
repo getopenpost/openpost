@@ -61,7 +61,7 @@ func (s *Service) authorize(ctx context.Context, actor workspaceaccess.ActorFact
 	if !decision.Allowed {
 		return workspaceaccess.StoredAuthority{}, ErrAccess
 	}
-	return actor.Snapshot(workspaceID, decision, time.Now().UTC()), nil
+	return actor.WorkSnapshot(workspaceID, decision, time.Now().UTC()), nil
 }
 
 func (s *Service) List(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID string) ([]Workflow, error) {

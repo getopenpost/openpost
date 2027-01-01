@@ -315,3 +315,22 @@ func TestUpsertProviderCannotMutateAnotherOrganizationProvider(t *testing.T) {
 	require.Equal(t, otherProvider.Issuer, stored.Issuer)
 	require.Equal(t, otherProvider.ClientID, stored.ClientID)
 }
+
+func TestWorkspaceAccessRecordsTheTokensActualProvider(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f := newPolicyTestFixture(t)
+	f.setPolicy(t, models.OrganizationSSOTokensScoped)
+	other := f.provider
+	other.ID, other.Name, other.Issuer = "other-provider", "Another provider", "https://other.example.test"
+	_, err := f.db.NewInsert().Model(&other).Exec(ctx)
+	require.NoError(t, err)
+	_, err = f.db.ExecContext(ctx, `UPDATE organization_sso_policies SET provider_ids='["other-provider","policy-provider"]' WHERE organization_id=?`, f.workspace.OrganizationID)
+	require.NoError(t, err)
+	f.insertToken(t, "token", f.provider.ID, f.workspace.OrganizationID, f.workspace.ID, time.Now().UTC())
+	decision, err := EvaluateWorkspaceAccess(ctx, f.db, f.workspace.ID, f.user.ID, "", "token")
+	require.NoError(t, err)
+	require.True(t, decision.Allowed)
+	require.Equal(t, f.provider.ID, decision.ProviderID)
+	require.Equal(t, f.provider.Name, decision.ProviderName)
+}

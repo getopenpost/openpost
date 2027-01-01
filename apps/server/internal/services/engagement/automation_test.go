@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/workflows"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/services/workspaceaccess/authoritytest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -279,4 +280,24 @@ func TestTakeoverAfterPrivateAcceptanceCancelsRemainingWorkflow(t *testing.T) {
 	receipts, err := s.AutomationReplies(t.Context(), Actor{UserID: "u"}, "w", "c")
 	require.NoError(t, err)
 	require.Equal(t, "sent", receipts[0].State)
+}
+
+func TestStoredWorkAutomationRule(t *testing.T) {
+	t.Parallel()
+	authoritytest.StoredWork(t, func(t *testing.T, change authoritytest.Change) {
+		s, in, provider := campaignTest(t)
+		actor, apply := change.Submitter(t, s.db, "u", "w", "a")
+		in.Authority = actor.WorkSnapshot("w", workspaceaccess.Decision{OrganizationID: "o"}, time.Now().UTC())
+		apply()
+		reply, err := s.AdvanceAutomationReply(t.Context(), in)
+		if change.Allowed {
+			require.NoError(t, err)
+			require.Equal(t, "sending", reply.State)
+			completeCampaignJob(t, s, reply.JobID)
+			require.Equal(t, 1, provider.private)
+		} else {
+			require.ErrorIs(t, err, ErrAccessDenied)
+			require.Empty(t, reply.JobID)
+		}
+	})
 }

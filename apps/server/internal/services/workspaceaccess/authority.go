@@ -13,14 +13,20 @@ import (
 	"github.com/openpost/backend/internal/textutil"
 )
 
-// Snapshot copies the complete credential, including its original workspace
-// restriction. The outer WorkspaceID identifies the target resource.
-func (actor ActorFacts) Snapshot(workspaceID string, decision Decision, now time.Time) StoredAuthority {
+// CredentialSnapshot binds a ticket or relay to the login that must still
+// be active when it is presented to Restore.
+func (actor ActorFacts) CredentialSnapshot(workspaceID string, decision Decision, now time.Time) StoredAuthority {
 	actor = actor.Normalized()
-	authority := StoredAuthority{UserID: actor.UserID, WorkspaceID: workspaceID, OrganizationID: decision.OrganizationID, IdentityProviderID: decision.ProviderID, AssuredAt: now}
-	// Internal commands and pre-session logins have no credential to renew.
-	if actor != (ActorFacts{UserID: actor.UserID}) {
-		authority.Credential = &actor
+	return StoredAuthority{UserID: actor.UserID, WorkspaceID: workspaceID, OrganizationID: decision.OrganizationID, IdentityProviderID: decision.ProviderID, AssuredAt: now, Credential: &actor}
+}
+
+// WorkSnapshot records accepted work for AuthorizeStored. A worker acts on
+// the original request without borrowing the login that submitted it.
+func (actor ActorFacts) WorkSnapshot(workspaceID string, decision Decision, now time.Time) StoredAuthority {
+	authority := actor.CredentialSnapshot(workspaceID, decision, now)
+	authority.Credential.SessionID, authority.Credential.TokenID = "", ""
+	if *authority.Credential == (ActorFacts{UserID: authority.UserID}) {
+		authority.Credential = nil
 	}
 	return authority
 }
@@ -126,17 +132,35 @@ func (a Authorizer) currentScopes(ctx context.Context, actor ActorFacts) (bool, 
 	}
 }
 
-// RestoreWorkflow accepts workflows activated before the server recorded
-// credentials. Those runs keep the membership and organization checks.
-func (a Authorizer) RestoreWorkflow(ctx context.Context, authority StoredAuthority, level Level) (ActorFacts, Decision, error) {
-	if authority.Credential != nil {
-		return a.Restore(ctx, authority, level)
+// WorkActor propagates an authorized request's workspace and app restrictions
+// to nested commands. It never authenticates the worker as a live login.
+func (authority StoredAuthority) WorkActor() ActorFacts {
+	if authority.Credential == nil {
+		return LegacyActor(authority.UserID)
 	}
-	decision, err := a.AuthorizeStored(ctx, authority, level)
-	if err != nil || !decision.Allowed {
-		return ActorFacts{}, decision, err
+	actor := *authority.Credential
+	actor.SessionID, actor.TokenID = "", ""
+	return actor
+}
+
+// AuthorizeStored checks work already accepted for execution. Sign-out and
+// token rotation do not cancel it. The current policy, role, plan and any
+// installation and grants must still permit the operation.
+func (a Authorizer) AuthorizeStored(ctx context.Context, authority StoredAuthority, level Level) (Decision, error) {
+	actor := authority.WorkActor()
+	denied := Decision{Level: level, Reason: "stored workspace authority is unavailable"}
+	if actor.UserID != authority.UserID || !knownLevel(level) {
+		return denied, nil
 	}
-	return LegacyActor(authority.UserID), decision, nil
+	if actor.ExternalInstallationID != "" {
+		allowed, err := a.currentScopes(ctx, actor)
+		if err != nil || !allowed {
+			return denied, err
+		}
+	} else if actor.DelegatedScopes != "" || actor.Scope == apitokens.ScopeExternalApp {
+		return denied, nil
+	}
+	return a.authorize(ctx, authority.WorkspaceID, actor, level, &authority)
 }
 
 // LegacyActor identifies the author of an older record without asserting a session.

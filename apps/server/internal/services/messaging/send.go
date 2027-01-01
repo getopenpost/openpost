@@ -89,7 +89,7 @@ func (s *Service) queueMessageReceipt(ctx context.Context, tx bun.Tx, actor Acto
 			return nil, err
 		}
 	}
-	message, err = s.queueMessageWithDB(ctx, tx, conversation.ID, body, actor.Snapshot(conversation.WorkspaceID, decision, s.now()))
+	message, err = s.queueMessageWithDB(ctx, tx, conversation.ID, body, actor.WorkSnapshot(conversation.WorkspaceID, decision, s.now()))
 	if err != nil {
 		return nil, err
 	}

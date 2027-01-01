@@ -1199,7 +1199,7 @@ func QueueProviderCommentAction(ctx context.Context, db *bun.DB, gate FeatureGat
 			JobID: jobID, WorkspaceID: input.WorkspaceID, PublicationID: input.PublicationID,
 			RenditionID: input.RenditionID, SocialAccountID: input.SocialAccountID,
 			ProviderCommentID: input.ProviderCommentID, Action: input.Action,
-			Message: input.Message, UserID: input.Actor.UserID, Authority: input.Actor.Snapshot(input.WorkspaceID, decision, time.Now().UTC()),
+			Message: input.Message, UserID: input.Actor.UserID, Authority: input.Actor.WorkSnapshot(input.WorkspaceID, decision, time.Now().UTC()),
 		})
 		if err != nil {
 			return fmt.Errorf("encode provider comment action: %w", err)

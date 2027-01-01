@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/reposts"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/services/workspaceaccess/authoritytest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -105,20 +106,38 @@ func TestEditorRechecksCallerBeforeDelivery(t *testing.T) {
 	}
 }
 
-func TestGrowthRechecksSessionBeforeDiscovery(t *testing.T) {
+func TestStoredWorkGrowth(t *testing.T) {
 	t.Parallel()
-	srv := newGrowthTestServer(t)
-	provider := &countingGrowthProvider{}
-	srv.svc.SetProvider("bluesky", provider)
-	actor := workspaceaccess.ActorFacts{UserID: "user-1", SessionID: "browser"}
-	_, err := srv.db.NewInsert().Model(&models.UserSession{ID: actor.SessionID, UserID: actor.UserID, ExpiresAt: time.Now().Add(time.Hour)}).Exec(t.Context())
-	require.NoError(t, err)
-	job, err := srv.svc.QueueRefresh(t.Context(), actor, "ws-1", "acc-bluesky")
-	require.NoError(t, err)
-	_, err = srv.db.ExecContext(t.Context(), "UPDATE user_sessions SET revoked_at=now()")
-	require.NoError(t, err)
-	require.ErrorIs(t, executeGrowthJob(t, srv.db, srv.svc, job), growth.ErrAccessDenied)
-	require.Zero(t, provider.discoverCount)
+	authoritytest.StoredWork(t, func(t *testing.T, change authoritytest.Change) {
+		srv := newGrowthTestServer(t)
+		provider := &countingGrowthProvider{}
+		srv.svc.SetProvider("bluesky", provider)
+		ctx := t.Context()
+		_, err := srv.db.ExecContext(ctx, "UPDATE workspace_members SET role='admin' WHERE workspace_id='ws-1'")
+		require.NoError(t, err)
+		actor, apply := change.Submitter(t, srv.db, "user-1", "ws-1", "acc-bluesky")
+		now := time.Now().UTC()
+		_, err = srv.db.NewInsert().Model(&models.GrowthRecommendation{
+			ID: "rec", WorkspaceID: "ws-1", SocialAccountID: "acc-bluesky", Platform: "bluesky", RemoteAccountID: "remote", Handle: "reader", GenerationID: "gen", FollowState: models.GrowthRecommendationFollowIdle, CreatedAt: now, UpdatedAt: now, LastSeenAt: now,
+		}).Exec(ctx)
+		require.NoError(t, err)
+		follow, err := srv.svc.QueueFollow(ctx, actor, "ws-1", "rec")
+		require.NoError(t, err)
+		refresh, err := srv.svc.QueueRefresh(ctx, actor, "ws-1", "acc-bluesky")
+		require.NoError(t, err)
+		apply()
+		followErr := executeGrowthJob(t, srv.db, srv.svc, follow)
+		refreshErr := executeGrowthJob(t, srv.db, srv.svc, refresh)
+		if change.Allowed {
+			require.NoError(t, followErr)
+			require.NoError(t, refreshErr)
+		} else {
+			require.Error(t, followErr)
+			require.ErrorIs(t, refreshErr, growth.ErrAccessDenied)
+		}
+		require.Equal(t, change.Allowed, provider.followCount == 1)
+		require.Equal(t, change.Allowed, provider.discoverCount == 1)
+	})
 }
 
 func TestConnectionLinksRequireAnUnboundBrowserSession(t *testing.T) {

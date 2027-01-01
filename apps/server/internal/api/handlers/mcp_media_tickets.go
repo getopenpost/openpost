@@ -85,7 +85,7 @@ func (h *MCPHandler) createLocalMediaUploadTicket(ctx context.Context, userID st
 	input.MimeType = strings.TrimSpace(input.MimeType)
 	input.AltText = strings.TrimSpace(input.AltText)
 	input.IdempotencyKey = ""
-	return h.issueUploadTicket(ctx, request, keyed, input, actor.Snapshot(input.WorkspaceID, decision, now))
+	return h.issueUploadTicket(ctx, request, keyed, input, actor.CredentialSnapshot(input.WorkspaceID, decision, now))
 }
 
 func (h *MCPHandler) issueUploadTicket(ctx context.Context, request idempotency.Request, keyed bool, input uploadTicketInput, authority workspaceaccess.StoredAuthority) (any, *mcpError) {

@@ -69,7 +69,8 @@ func (actor ActorFacts) CreationPrincipal() string {
 }
 
 // StoredAuthority binds an authenticated actor to a workspace for later use.
-// Older membership-only evidence has no Credential.
+// Work carries the delegated restrictions without a live login. Only a
+// credential presented later retains a session or access-token ID.
 type StoredAuthority struct {
 	UserID             string
 	WorkspaceID        string
@@ -203,6 +204,10 @@ func (a Authorizer) requirePlan(ctx context.Context, workspaceID string, decisio
 }
 
 func (a Authorizer) Authorize(ctx context.Context, workspaceID string, actor ActorFacts, level Level) (Decision, error) {
+	return a.authorize(ctx, workspaceID, actor, level, nil)
+}
+
+func (a Authorizer) authorize(ctx context.Context, workspaceID string, actor ActorFacts, level Level, work *StoredAuthority) (Decision, error) {
 	workspaceID = strings.TrimSpace(workspaceID)
 	actor = actor.Normalized()
 	decision := Decision{Level: level}
@@ -214,7 +219,7 @@ func (a Authorizer) Authorize(ctx context.Context, workspaceID string, actor Act
 		decision.Reason = "credential is bound to another workspace"
 		return decision, nil
 	}
-	needsPlan := levelNeedsPlan(level)
+	needsPlan := levelNeedsPlan(level) || work != nil && (level == LevelAdminister || level == LevelApprove)
 	if actor.ExternalInstallationID != "" {
 		granted, err := a.installationGrants(actor).Where("workspace_grant.workspace_id = ?", workspaceID).Exists(ctx)
 		if err != nil {
@@ -225,9 +230,17 @@ func (a Authorizer) Authorize(ctx context.Context, workspaceID string, actor Act
 			return decision, nil
 		}
 		level = LevelAdminister
-		decision.Level = level
 	}
 
+	decision, err := a.authorizeMember(ctx, workspaceID, actor, level, work)
+	if err != nil || !decision.Allowed || !needsPlan {
+		return decision, err
+	}
+	return a.requirePlan(ctx, workspaceID, decision)
+}
+
+func (a Authorizer) authorizeMember(ctx context.Context, workspaceID string, actor ActorFacts, level Level, work *StoredAuthority) (Decision, error) {
+	decision := Decision{Level: level}
 	member, err := identity.LoadWorkspaceMembership(ctx, a.db, workspaceID, actor.UserID)
 	if errors.Is(err, sql.ErrNoRows) {
 		decision.Reason = "active workspace membership required"
@@ -243,7 +256,12 @@ func (a Authorizer) Authorize(ctx context.Context, workspaceID string, actor Act
 		return decision, nil
 	}
 
-	identityDecision, err := member.EvaluateAccess(ctx, a.db, actor.UserID, actor.SessionID, actor.TokenID)
+	var identityDecision identity.WorkspaceAccessDecision
+	if work != nil {
+		identityDecision, err = member.EvaluateStoredAccess(ctx, a.db, work.OrganizationID, work.IdentityProviderID, actor.ClientID != "" || actor.ExternalInstallationID != "")
+	} else {
+		identityDecision, err = member.EvaluateAccess(ctx, a.db, actor.UserID, actor.SessionID, actor.TokenID)
+	}
 	if err != nil {
 		return Decision{}, err
 	}
@@ -251,9 +269,6 @@ func (a Authorizer) Authorize(ctx context.Context, workspaceID string, actor Act
 	if !identityDecision.Allowed {
 		decision.Reason = textutil.FirstNonEmpty(identityDecision.Reason, "credential does not satisfy organization policy")
 		return decision, nil
-	}
-	if needsPlan {
-		return a.requirePlan(ctx, workspaceID, decision)
 	}
 	decision.Allowed = true
 	return decision, nil
@@ -435,72 +450,6 @@ func (a Authorizer) applyPlanDecisions(ctx context.Context, planCheckIDs []strin
 		decisions[id] = decision
 	}
 	return nil
-}
-
-// AuthorizeStored also accepts membership-only evidence, such as a
-// subscription or a workflow saved before credentials were recorded.
-func (a Authorizer) AuthorizeStored(ctx context.Context, authority StoredAuthority, level Level) (Decision, error) {
-	if authority.Credential != nil {
-		_, decision, err := a.Restore(ctx, authority, level)
-		return decision, err
-	}
-	authority.UserID = strings.TrimSpace(authority.UserID)
-	authority.WorkspaceID = strings.TrimSpace(authority.WorkspaceID)
-	authority.OrganizationID = strings.TrimSpace(authority.OrganizationID)
-	decision := Decision{Level: level}
-	if authority.UserID == "" || authority.WorkspaceID == "" || !knownLevel(level) {
-		decision.Reason = "stored workspace authority is incomplete"
-		return decision, nil
-	}
-	var workspace models.Workspace
-	if err := a.db.NewSelect().Model(&workspace).Column("id", "organization_id").Where("id = ?", authority.WorkspaceID).Scan(ctx); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			decision.Reason = "stored workspace authority is unavailable"
-			return decision, nil
-		}
-		return Decision{}, err
-	}
-	if authority.OrganizationID != "" && authority.OrganizationID != workspace.OrganizationID {
-		decision.Reason = "stored organization scope no longer matches workspace"
-		return decision, nil
-	}
-	var member models.WorkspaceMember
-	if err := a.db.NewSelect().Model(&member).
-		Where("workspace_id = ? AND user_id = ? AND status = ?", authority.WorkspaceID, authority.UserID, models.WorkspaceMemberStatusActive).
-		Scan(ctx); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			decision.Reason = "active workspace membership required"
-			return decision, nil
-		}
-		return Decision{}, err
-	}
-	decision.Role = member.Role
-	reviewOnly, err := a.approverReviewOnly(ctx, authority.WorkspaceID, member.Role)
-	if err != nil {
-		return Decision{}, err
-	}
-	decision.ReviewOnly = reviewOnly
-	if !memberHoldsLevel(member.Role, level, reviewOnly) {
-		decision.Reason = "workspace role does not allow this action"
-		return decision, nil
-	}
-	decision.Allowed = true
-	decision.OrganizationID = workspace.OrganizationID
-	decision.ProviderID = strings.TrimSpace(authority.IdentityProviderID)
-	return decision, nil
-}
-
-// approverReviewOnly reports whether this member is an approver in a workspace that
-// confines approvers to review. Only the approver role is ever confined, so other
-// roles skip the lookup. A missing workspace row confines nobody: membership
-// was already required, and a member of no workspace reaches no content.
-func (a Authorizer) approverReviewOnly(ctx context.Context, workspaceID, role string) (bool, error) {
-	if role != models.WorkspaceRoleApprover {
-		return false, nil
-	}
-	return a.db.NewSelect().Model((*models.Workspace)(nil)).
-		Where("id = ? AND approver_review_only = ?", workspaceID, true).
-		Exists(ctx)
 }
 
 // ConfinedToReview reports whether the user holds the approver role in a

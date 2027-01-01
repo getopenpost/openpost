@@ -90,7 +90,7 @@ func callEditorToolAsBrowser(t *testing.T, name string, args map[string]any, res
 	t.Helper()
 	db := workflowHandlerDB(t)
 	relay := editoragent.NewRelay(db)
-	session, err := relay.Register(t.Context(), "ws", workspaceaccess.ActorFacts{UserID: "user"}, editoragent.RegisterInput{ProjectID: "project", EditorKind: "video"})
+	session, err := relay.Register(t.Context(), "ws", workspaceaccess.ActorFacts{UserID: "user", SessionID: "session"}, editoragent.RegisterInput{ProjectID: "project", EditorKind: "video"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func callEditorToolAsBrowser(t *testing.T, name string, args map[string]any, res
 	if rpcErr := validateMCPToolArguments(name, args); rpcErr != nil {
 		t.Fatalf("%s rejected valid arguments: %s", name, rpcErr.Message)
 	}
-	called, rpcErr := (&MCPHandler{db: db}).callEditorAgentTool(t.Context(), "user", name, args)
+	called, rpcErr := (&MCPHandler{db: db}).callEditorAgentTool(editorCaller(t.Context()), "user", name, args)
 	if rpcErr != nil {
 		t.Fatalf("%s: %s", name, rpcErr.Message)
 	}

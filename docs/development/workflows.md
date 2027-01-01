@@ -40,7 +40,7 @@ Draft destinations reuse `SocialSetControl`, including its format and account-re
 
 Build draft keeps the node's complete writing instructions in `direction.instructions` (up to 10,000 characters), separate from the original source text and the short `direction.outcome`. All Builder roles receive those authored requirements. Replaying an accepted native build retains its original instructions.
 
-A workflow records the activating user's credential and workspace. Source polls and runs check that the session or token is still active, including any app installation, scopes and workspace grant. They also check current membership, organization policy and action permissions. If the activating credential expires or is revoked, sign in and activate the workflow again. Workflows activated before credential tracking keep their existing membership and organization checks until the next activation.
+Workflows keep running after you sign out or an access token expires. Before each source poll or run step, OpenPost checks the activating person's current role, the workspace plan and the organization’s sign-in policy. For work submitted through an app, OpenPost also checks its installation, scopes and workspace grant. Removing access stops further work.
 
 Live runs require administration. Editors can save and preview. Viewers can inspect. Native commands verify the workspace and user against the stored authority, which HTTP clients cannot supply.
 

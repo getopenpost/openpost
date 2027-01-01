@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/pgnotify/pgnotifytest"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/services/workspaceaccess/authoritytest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -161,4 +162,34 @@ func TestPruneFinishedKeepsActiveAndRecentRuns(t *testing.T) {
 	var remaining []string
 	require.NoError(t, db.NewSelect().Model((*record)(nil)).Column("id").Order("id").Scan(ctx, &remaining))
 	require.Equal(t, []string{"old-queued", "old-running", "recent-ready"}, remaining)
+}
+
+func TestStoredWorkPlanning(t *testing.T) {
+	t.Parallel()
+	authoritytest.StoredWork(t, func(t *testing.T, change authoritytest.Change) {
+		db := pgnotifytest.New(t)
+		ctx := t.Context()
+		for _, row := range []any{
+			&models.User{ID: "user", Email: "user@example.test"},
+			&models.Workspace{ID: "ws", Name: "Launch"},
+			&models.WorkspaceMember{WorkspaceID: "ws", UserID: "user", Role: models.WorkspaceRoleAdmin, Status: models.WorkspaceMemberStatusActive},
+		} {
+			_, err := db.NewInsert().Model(row).Exec(ctx)
+			require.NoError(t, err)
+		}
+		actor, apply := change.Submitter(t, db, "user", "ws", "")
+		s := New(db)
+		called := false
+		s.Register(KindDiscovery, func(context.Context, Task) (Outcome, error) {
+			called = true
+			return Outcome{Result: "ideas"}, nil
+		}, "failed")
+		_, err := s.Create(ctx, actor, "ws", KindDiscovery, "", map[string]string{"focus": "tools"})
+		require.NoError(t, err)
+		var job models.Job
+		require.NoError(t, db.NewSelect().Model(&job).Where("type = ?", jobregistry.TypePlanningRun).Scan(ctx))
+		apply()
+		require.NoError(t, s.HandleJob(ctx, job.Payload))
+		require.Equal(t, change.Allowed, called)
+	})
 }

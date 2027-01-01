@@ -100,14 +100,19 @@ func (s *Service) provider(account models.SocialAccount) Provider {
 }
 
 func (s *Service) authorize(ctx context.Context, workspaceID string, actor Actor, level workspaceaccess.Level) error {
+	_, err := s.workspaceDecision(ctx, workspaceID, actor, level)
+	return err
+}
+
+func (s *Service) workspaceDecision(ctx context.Context, workspaceID string, actor Actor, level workspaceaccess.Level) (workspaceaccess.Decision, error) {
 	decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, workspaceID, actor, level)
 	if err != nil {
-		return err
+		return decision, err
 	}
 	if !decision.Allowed {
-		return ErrAccessDenied
+		return decision, ErrAccessDenied
 	}
-	return nil
+	return decision, nil
 }
 
 func (s *Service) ScheduleSweep(ctx context.Context, runAt time.Time) error {

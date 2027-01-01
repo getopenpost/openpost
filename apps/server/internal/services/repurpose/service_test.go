@@ -10,6 +10,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/services/workspaceaccess/authoritytest"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
@@ -103,4 +104,21 @@ func TestRepurposeCancellationFencesInflightResultAndRetry(t *testing.T) {
 		require.NotNil(t, trace.TotalTokens)
 		require.EqualValues(t, 150, *trace.TotalTokens)
 	}
+}
+
+func TestStoredWorkRepurpose(t *testing.T) {
+	t.Parallel()
+	authoritytest.StoredWork(t, func(t *testing.T, change authoritytest.Change) {
+		called := false
+		s, _ := testService(t, generatorFunc(func(context.Context, ai.GenerateRequest) (ai.GenerateResult, error) {
+			called = true
+			return ai.GenerateResult{Text: validResponse, RequestID: "request", Usage: ai.Usage{TotalTokens: 150}}, nil
+		}))
+		actor, apply := change.Submitter(t, s.db, "user", "workspace", "")
+		run, err := s.Create(t.Context(), actor, "accepted", sourceRequest())
+		require.NoError(t, err)
+		apply()
+		require.NoError(t, s.HandleJob(t.Context(), payloadFor(t, s, run.ID)))
+		require.Equal(t, change.Allowed, called)
+	})
 }

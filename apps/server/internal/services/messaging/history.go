@@ -15,7 +15,8 @@ import (
 )
 
 func (s *Service) QueueHistory(ctx context.Context, actor Actor, workspaceID, conversationID string) error {
-	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelRead); err != nil {
+	decision, err := s.workspaceDecision(ctx, workspaceID, actor, workspaceaccess.LevelRead)
+	if err != nil {
 		return err
 	}
 	var c models.Conversation
@@ -34,9 +35,9 @@ func (s *Service) QueueHistory(ctx context.Context, actor Actor, workspaceID, co
 	if !s.isMessagingEnabled(ctx, account.ID) {
 		return ErrMessagingOff
 	}
-	authority := actor.Snapshot(workspaceID, workspaceaccess.Decision{}, s.now())
+	authority := actor.WorkSnapshot(workspaceID, decision, s.now())
 	payload, _ := json.Marshal(subjectJob{ID: account.ID, ConversationID: c.ID, Authority: &authority})
-	_, err := s.enqueue(ctx, workspaceID, JobTypeMessagesSync, string(payload), s.now())
+	_, err = s.enqueue(ctx, workspaceID, JobTypeMessagesSync, string(payload), s.now())
 	return err
 }
 

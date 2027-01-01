@@ -21,7 +21,7 @@ func TestPrincipalAuthorityRoundTrip(t *testing.T) {
 		fields.Field(i).SetString("value-for-" + fields.Type().Field(i).Name)
 	}
 	actor := Actor(WithPrincipal(t.Context(), &p))
-	snapshot := actor.Snapshot("workspace", workspaceaccess.Decision{}, time.Now())
+	snapshot := actor.CredentialSnapshot("workspace", workspaceaccess.Decision{}, time.Now())
 	raw, err := json.Marshal(snapshot)
 	require.NoError(t, err)
 	var stored workspaceaccess.StoredAuthority

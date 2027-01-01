@@ -35,10 +35,11 @@ func (a workflowActions) Execute(ctx context.Context, input workflows.EffectRequ
 	if input.Kind == workflows.KindApproval {
 		level = workspaceaccess.LevelApprove
 	}
-	actor, decision, err := workspaceaccess.NewAuthorizer(a.publications.db).RestoreWorkflow(ctx, input.Authority, level)
+	decision, err := workspaceaccess.NewAuthorizer(a.publications.db).AuthorizeStored(ctx, input.Authority, level)
 	if err != nil || !decision.Allowed {
 		return workflows.EffectResult{}, workflows.ErrAccess
 	}
+	actor := input.Authority.WorkActor()
 	actor.Origin = publicationauth.OriginWorker
 	ctx = publicationauth.WithActor(middleware.WithActor(ctx, actor), actor)
 	if input.Test && input.Kind != workflows.KindBuild {

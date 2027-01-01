@@ -17,6 +17,7 @@ func TestWaitForEditorJobForwardsWaitMSAndAvoidsMultiSecondPauseAfterLongPoll(t 
 	for _, statement := range []string{
 		"INSERT INTO users (id, email) VALUES ('user', 'user@example.test')",
 		"INSERT INTO workspaces (id, name) VALUES ('ws', 'Workspace')",
+		"INSERT INTO user_sessions (id,user_id,expires_at) VALUES ('session','user',now()+interval '1 hour')",
 		"INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ('ws','user','editor')",
 	} {
 		if _, err := db.Exec(statement); err != nil {
@@ -24,7 +25,7 @@ func TestWaitForEditorJobForwardsWaitMSAndAvoidsMultiSecondPauseAfterLongPoll(t 
 		}
 	}
 	relay := editoragent.NewRelay(db)
-	session, err := relay.Register(t.Context(), "ws", workspaceaccess.ActorFacts{UserID: "user"}, editoragent.RegisterInput{
+	session, err := relay.Register(t.Context(), "ws", workspaceaccess.ActorFacts{UserID: "user", SessionID: "session"}, editoragent.RegisterInput{
 		ProjectID:  "project",
 		EditorKind: "video",
 	})
@@ -62,7 +63,7 @@ func TestWaitForEditorJobForwardsWaitMSAndAvoidsMultiSecondPauseAfterLongPoll(t 
 	}()
 
 	started := time.Now()
-	reply, rpcErr := waitForEditorJob(t.Context(), relay, "ws", "user", "export_status", map[string]any{
+	reply, rpcErr := waitForEditorJob(editorCaller(t.Context()), relay, "ws", "user", "export_status", map[string]any{
 		"session_id": session.ID,
 		"project_id": "project",
 		"export_id":  "exp-1",

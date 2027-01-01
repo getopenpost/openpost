@@ -11,9 +11,6 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/url"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -21,6 +18,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/bounded"
+	"github.com/openpost/backend/internal/mediatools"
 	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/posttext"
 	"github.com/openpost/backend/internal/providerlimits"
@@ -296,13 +294,15 @@ func (b *BlueskyAdapter) UploadMediaResumable(ctx context.Context, accessToken, 
 	}
 	defer reader.Close()
 	if isGIFMime(req.MimeType) {
-		mp4Data, err := blueskyGIFToMP4(ctx, reader)
+		mp4File, err := blueskyGIFToMP4(ctx, reader)
 		if err != nil {
 			return "", err
 		}
-		defer mp4Data.close()
-		mp4Data.attach(&req)
+		defer func() { _ = mp4File.Close() }()
 		req.MimeType = videoTypeMP4
+		req.Size = mp4File.Size()
+		req.Reader = nil
+		req.OpenReaderAt = mp4File.OpenReaderAt
 		return b.uploadVideo(ctx, accessToken, accountID, req, checkpoint)
 	}
 	if err := checkUploadWrite(ctx, req); err != nil {
@@ -1419,71 +1419,60 @@ func attachBlueskySettingsEmbed(record map[string]interface{}, settings map[stri
 	return nil
 }
 
+type convertedMediaFile interface {
+	Size() int64
+	OpenReaderAt(offset int64) (io.ReadCloser, error)
+	Close() error
+}
+
+const (
+	blueskyGIFMaxDimension = 1280
+	blueskyGIFTimeout      = 5 * time.Minute
+)
+
 var blueskyGIFToMP4 = convertGIFToMP4
 
 func isGIFMime(mimeType string) bool {
 	return strings.EqualFold(strings.TrimSpace(mimeType), "image/gif")
 }
 
-// convertGIFToMP4 transcodes an animated GIF into a silent H.264/yuv420p MP4
-// suitable for Bluesky's video service, which renders animated GIFs via
+// convertGIFToMP4 transcodes an animated GIF into a bounded silent
+// H.264/yuv420p MP4 stored in a temporary file for streaming upload to
+// Bluesky's video service, which renders animated GIFs via
 // app.bsky.embed.video with presentation="gif" (app.bsky.embed.images flattens
 // GIFs into a static frame).
-func convertGIFToMP4(ctx context.Context, reader io.Reader) (*mediaSpool, error) {
-	const maxGIFBytes = providerlimits.BlueskyVideoMaxBytes
-	tmpDir, err := os.MkdirTemp("", "openpost-bluesky-gif-*")
+func convertGIFToMP4(ctx context.Context, reader io.Reader) (convertedMediaFile, error) {
+	const maxBytes = providerlimits.BlueskyVideoMaxBytes
+	out, err := mediatools.TranscodeGIFToMP4(ctx, mediatools.GIFTranscodeRequest{
+		Input:         reader,
+		MaxInputBytes: maxBytes,
+		MaxWidth:      blueskyGIFMaxDimension,
+		MaxHeight:     blueskyGIFMaxDimension,
+		Limits: mediatools.Limits{
+			MaxPixels:      mediatools.DefaultGIFMaxPixels,
+			MaxOutputBytes: maxBytes,
+			Timeout:        blueskyGIFTimeout,
+		},
+	})
 	if err != nil {
-		return nil, fmt.Errorf("creating temp directory for bluesky gif: %w", err)
+		return nil, formatBlueskyGIFError(err, maxBytes)
 	}
-	defer os.RemoveAll(tmpDir)
+	return out, nil
+}
 
-	inputPath := filepath.Join(tmpDir, "input.gif")
-	outputPath := filepath.Join(tmpDir, "output.mp4")
-	input, err := os.Create(inputPath)
-	if err != nil {
-		return nil, err
+func formatBlueskyGIFError(err error, maxBytes int64) error {
+	switch {
+	case errors.Is(err, mediatools.ErrInputTooLarge):
+		return fmt.Errorf("bluesky gif exceeds maximum size of %d bytes", maxBytes)
+	case errors.Is(err, mediatools.ErrPixelsExceeded):
+		return errors.New("bluesky gif dimensions exceed the 16-megapixel limit")
+	case errors.Is(err, mediatools.ErrOutputTooLarge):
+		return fmt.Errorf("converted bluesky gif exceeds maximum video size of %d bytes", maxBytes)
+	case errors.Is(err, context.DeadlineExceeded):
+		return errors.New("converting gif for bluesky timed out; try a shorter or smaller gif")
+	default:
+		return fmt.Errorf("converting gif for bluesky: %w", err)
 	}
-	size, copyErr := io.Copy(input, io.LimitReader(reader, maxGIFBytes+1))
-	if err := errors.Join(copyErr, input.Close()); err != nil {
-		return nil, fmt.Errorf("writing bluesky gif: %w", err)
-	}
-	if size == 0 || size > maxGIFBytes {
-		return nil, fmt.Errorf("invalid bluesky gif size: %d", size)
-	}
-	cmd := exec.CommandContext(
-		ctx,
-		"ffmpeg",
-		"-v", "error",
-		"-y",
-		"-i", inputPath,
-		"-movflags", "+faststart",
-		"-pix_fmt", "yuv420p",
-		"-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
-		"-c:v", "libx264",
-		"-an",
-		outputPath,
-	)
-	if output, err := cmd.CombinedOutput(); err != nil {
-		detail := strings.TrimSpace(string(output))
-		if detail != "" {
-			return nil, fmt.Errorf("converting gif for bluesky: %w (%s)", err, detail)
-		}
-		return nil, fmt.Errorf("converting gif for bluesky: %w", err)
-	}
-	output, err := os.Open(outputPath)
-	if err != nil {
-		return nil, fmt.Errorf("reading converted bluesky mp4: %w", err)
-	}
-	defer output.Close()
-	mp4Data, err := spoolMedia(output, 0, providerlimits.BlueskyVideoMaxBytes)
-	if err != nil {
-		return nil, err
-	}
-	if mp4Data.size == 0 {
-		mp4Data.close()
-		return nil, errors.New("converting gif for bluesky produced empty output")
-	}
-	return mp4Data, nil
 }
 
 func (b *BlueskyAdapter) attachMediaToRecord(record map[string]interface{}, req *PublishRequest) error {

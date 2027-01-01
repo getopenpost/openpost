@@ -46,6 +46,13 @@ linters:
           msg: "use internal/bytebudget.MarshalJSON to check projected JSON size before allocating"
         - pattern: '^(\(\*)?(net/)?url\.Values\)?\.Encode$'
           msg: "use internal/bytebudget.URLEncodeQuery to check projected query size before encoding"
+        # Child processes need limits on time, memory and output.
+        - pattern: '^exec\.(Cmd|Command|CommandContext)$'
+          msg: "run ffmpeg and ffprobe through internal/mediatools; only the packages that own a child process start one"
+        - pattern: '^os\.StartProcess$'
+          msg: "run ffmpeg and ffprobe through internal/mediatools; only the packages that own a child process start one"
+        - pattern: '^(syscall|unix)\.(Exec|ForkExec|StartProcess)$'
+          msg: "run ffmpeg and ffprobe through internal/mediatools; only the packages that own a child process start one"
     gocyclo:
       min-complexity: 15
     gocognit:
@@ -105,6 +112,10 @@ linters:
       - linters: [forbidigo]
         path: _test\.go$
         text: "use internal/bytebudget"
+      # These packages start a child process and bound it.
+      - linters: [forbidigo]
+        path: '(^internal/(mediatools|imageprepare|bundledpg)/|_test\.go$)'
+        text: "through internal/mediatools"
       # Tests attach hooks to the DB that services already captured, which
       # WithQueryHook's clone would bypass.
       - linters:

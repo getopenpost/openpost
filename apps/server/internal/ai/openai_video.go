@@ -1,26 +1,30 @@
 package ai
 
 import (
-	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/openpost/backend/internal/mediatools"
 )
 
 const (
 	directVideoMaxFrames           = 6
 	directVideoMaxTotalBytes       = 3 << 20
 	directVideoMaxSingleFrameBytes = 1 << 20
+	directVideoMaxProbeBytes       = 1 << 20
+	directVideoMaxDimension        = 1024
 	directVideoProbeTimeout        = 5 * time.Second
 	directVideoExtractTimeout      = 20 * time.Second
-	directVideoScaleFilter         = "scale=1024:-2:force_original_aspect_ratio=decrease"
 )
+
+var directVideoMaxPixels = mediatools.DefaultMaxPixels
 
 type sampledVideoFrame struct {
 	TimestampSeconds float64
@@ -161,20 +165,6 @@ func directVideoSampleTimes(durationSeconds float64) []float64 {
 	return times
 }
 
-type boundedBuffer struct {
-	buf      bytes.Buffer
-	limit    int
-	overflow bool
-}
-
-func (b *boundedBuffer) Write(p []byte) (int, error) {
-	if b.buf.Len()+len(p) > b.limit {
-		b.overflow = true
-		return 0, errors.New("extracted video frame exceeds size limit")
-	}
-	return b.buf.Write(p)
-}
-
 func writeDirectVideoTempFile(video Video) (string, error) {
 	if len(video.Data) == 0 {
 		return "", errors.New("data is required")
@@ -204,7 +194,7 @@ func sampleDirectVideoFrames(ctx context.Context, path string, timestamps []floa
 	frames := make([]sampledVideoFrame, 0, len(timestamps))
 	totalBytes := 0
 	for _, ts := range timestamps {
-		if len(frames) >= directVideoMaxFrames || totalBytes >= directVideoMaxTotalBytes {
+		if ctx.Err() != nil || len(frames) >= directVideoMaxFrames || totalBytes >= directVideoMaxTotalBytes {
 			break
 		}
 		frameBytes, err := renderVideoFrameJPEG(ctx, path, ts, true)
@@ -233,7 +223,10 @@ func extractDirectVideoKeyframes(ctx context.Context, video Video) ([]sampledVid
 	extractCtx, cancel := context.WithTimeout(ctx, directVideoExtractTimeout)
 	defer cancel()
 
-	duration := probeVideoDuration(extractCtx, tempPath)
+	duration, err := probeDirectVideo(extractCtx, tempPath)
+	if err != nil {
+		return nil, 0, fmt.Errorf("probe video for OpenAI: %w", err)
+	}
 	frames := sampleDirectVideoFrames(extractCtx, tempPath, directVideoSampleTimes(duration))
 	if len(frames) > 0 {
 		return frames, duration, nil
@@ -250,51 +243,77 @@ func extractDirectVideoKeyframes(ctx context.Context, video Video) ([]sampledVid
 	return []sampledVideoFrame{{TimestampSeconds: 0, Data: frameBytes}}, duration, nil
 }
 
-func probeVideoDuration(ctx context.Context, path string) float64 {
-	probeCtx, cancel := context.WithTimeout(ctx, directVideoProbeTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(
-		probeCtx,
-		"ffprobe",
-		"-v", "error",
-		"-show_entries", "format=duration",
-		"-of", "default=noprint_wrappers=1:nokey=1",
-		path,
-	)
-	out, err := cmd.Output()
+type directVideoProbeOutput struct {
+	Streams []struct {
+		CodecType string `json:"codec_type"`
+		Width     int    `json:"width"`
+		Height    int    `json:"height"`
+	} `json:"streams"`
+	Format struct {
+		Duration string `json:"duration"`
+	} `json:"format"`
+}
+
+func probeDirectVideo(ctx context.Context, path string) (float64, error) {
+	out, err := mediatools.Probe(ctx, mediatools.ProbeRequest{
+		InputPath: path,
+		Entries:   "format=duration:stream=codec_type,width,height",
+		Limits: mediatools.Limits{
+			MaxPixels:      mediatools.DefaultProbeMaxPixels,
+			MaxOutputBytes: directVideoMaxProbeBytes,
+			Timeout:        directVideoProbeTimeout,
+		},
+	})
 	if err != nil {
-		return 0
+		return 0, err
 	}
-	parsed, err := strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
-	if err != nil || parsed <= 0 || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
-		return 0
+	var parsed directVideoProbeOutput
+	if err := json.Unmarshal(out, &parsed); err != nil {
+		return 0, err
 	}
-	return parsed
+	foundVideo := false
+	for _, stream := range parsed.Streams {
+		if stream.CodecType != "video" {
+			continue
+		}
+		foundVideo = true
+		if !mediatools.WithinPixelLimit(stream.Width, stream.Height, directVideoMaxPixels) {
+			return 0, fmt.Errorf("%w: video dimensions %dx%d exceed %d pixels", mediatools.ErrPixelsExceeded, stream.Width, stream.Height, directVideoMaxPixels)
+		}
+		break
+	}
+	if !foundVideo {
+		return 0, errors.New("no video stream found")
+	}
+	duration, err := strconv.ParseFloat(strings.TrimSpace(parsed.Format.Duration), 64)
+	if err != nil || duration <= 0 || math.IsNaN(duration) || math.IsInf(duration, 0) {
+		return 0, nil
+	}
+	return duration, nil
 }
 
 func renderVideoFrameJPEG(ctx context.Context, path string, timestampSeconds float64, seek bool) ([]byte, error) {
-	args := []string{"-hide_banner", "-loglevel", "error"}
+	seekSeconds := 0.0
 	if seek && timestampSeconds > 0 {
-		args = append(args, "-ss", strconv.FormatFloat(timestampSeconds, 'f', 3, 64))
+		seekSeconds = timestampSeconds
 	}
-	args = append(
-		args,
-		"-i", path,
-		"-frames:v", "1",
-		"-vf", directVideoScaleFilter,
-		"-q:v", "4",
-		"-f", "image2pipe",
-		"-vcodec", "mjpeg",
-		"pipe:1",
-	)
-	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
-	out := &boundedBuffer{limit: directVideoMaxSingleFrameBytes}
-	cmd.Stdout = out
-	if err := cmd.Run(); err != nil {
+	data, err := mediatools.ExtractFrame(ctx, mediatools.FrameRequest{
+		InputPath:   path,
+		SeekSeconds: seekSeconds,
+		MaxWidth:    directVideoMaxDimension,
+		MaxHeight:   directVideoMaxDimension,
+		Quality:     4,
+		Limits: mediatools.Limits{
+			MaxPixels:      directVideoMaxPixels,
+			MaxOutputBytes: directVideoMaxSingleFrameBytes,
+			Timeout:        directVideoExtractTimeout,
+		},
+	})
+	if err != nil {
 		return nil, err
 	}
-	if out.overflow || out.buf.Len() == 0 {
+	if len(data) == 0 {
 		return nil, errors.New("video frame extraction produced no usable JPEG")
 	}
-	return out.buf.Bytes(), nil
+	return data, nil
 }

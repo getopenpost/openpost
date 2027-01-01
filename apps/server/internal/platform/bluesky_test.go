@@ -229,6 +229,24 @@ func TestBuildBlueskyPostRecordEmbedsGIFAsVideoWithGIFPresentation(t *testing.T)
 	require.ErrorContains(t, err, "only one gif")
 }
 
+type stubConvertedMediaFile struct {
+	data   []byte
+	closed bool
+}
+
+func (f *stubConvertedMediaFile) Size() int64 {
+	return int64(len(f.data))
+}
+
+func (f *stubConvertedMediaFile) OpenReaderAt(offset int64) (io.ReadCloser, error) {
+	return io.NopCloser(bytes.NewReader(f.data[offset:])), nil
+}
+
+func (f *stubConvertedMediaFile) Close() error {
+	f.closed = true
+	return nil
+}
+
 func TestBlueskyUploadMediaConvertsGIFAndUploadsToVideoService(t *testing.T) {
 	originalClient := httpClient
 	originalConverter := blueskyGIFToMP4
@@ -238,12 +256,13 @@ func TestBlueskyUploadMediaConvertsGIFAndUploadsToVideoService(t *testing.T) {
 	}()
 
 	converted := false
-	blueskyGIFToMP4 = func(_ context.Context, r io.Reader) (*mediaSpool, error) {
+	stubFile := &stubConvertedMediaFile{data: []byte("fake-mp4-bytes")}
+	blueskyGIFToMP4 = func(_ context.Context, r io.Reader) (convertedMediaFile, error) {
 		converted = true
 		data, err := io.ReadAll(r)
 		require.NoError(t, err)
 		require.Equal(t, []byte("GIF89a"), data)
-		return spoolMedia(strings.NewReader("fake-mp4-bytes"), 0, 100)
+		return stubFile, nil
 	}
 
 	uploadedContentType := ""
@@ -256,6 +275,7 @@ func TestBlueskyUploadMediaConvertsGIFAndUploadsToVideoService(t *testing.T) {
 			return jsonResponse(req, `{"token":"video-service-token"}`), nil
 		case req.URL.Host == "video.bsky.app" && strings.Contains(req.URL.Path, "app.bsky.video.uploadVideo"):
 			uploadedContentType = req.Header.Get("Content-Type")
+			require.Equal(t, int64(len("fake-mp4-bytes")), req.ContentLength)
 			body, err := io.ReadAll(req.Body)
 			require.NoError(t, err)
 			uploadedBody = string(body)
@@ -270,6 +290,7 @@ func TestBlueskyUploadMediaConvertsGIFAndUploadsToVideoService(t *testing.T) {
 	blobJSON, err := adapter.UploadMedia(t.Context(), base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"none"}`))+"."+base64.RawURLEncoding.EncodeToString([]byte(`{"aud":"did:web:bsky.social"}`))+".", "did:plc:openpost", "image/gif", bytes.NewReader([]byte("GIF89a")))
 	require.NoError(t, err)
 	require.True(t, converted)
+	require.True(t, stubFile.closed, "converted GIF file must be closed after upload")
 	require.Equal(t, "video/mp4", uploadedContentType)
 	require.Equal(t, "fake-mp4-bytes", uploadedBody)
 	require.Contains(t, blobJSON, "bafkreigifmp4")
@@ -291,11 +312,32 @@ func TestConvertGIFToMP4ProducesMP4WithOddDimensions(t *testing.T) {
 		Delay: []int{10, 10},
 	}))
 
-	spool, err := convertGIFToMP4(t.Context(), &buf)
+	mp4File, err := convertGIFToMP4(t.Context(), &buf)
 	require.NoError(t, err)
-	defer spool.close()
-	mp4Data, err := io.ReadAll(spool.reader())
+	defer func() { _ = mp4File.Close() }()
+	require.Positive(t, mp4File.Size())
+	reader, err := mp4File.OpenReaderAt(0)
 	require.NoError(t, err)
-	require.NotEmpty(t, mp4Data)
+	mp4Data, err := io.ReadAll(reader)
+	require.NoError(t, reader.Close())
+	require.NoError(t, err)
+	require.Equal(t, mp4File.Size(), int64(len(mp4Data)))
 	require.True(t, bytes.Contains(mp4Data, []byte("ftyp")), "expected valid MP4 ftyp header")
+}
+
+func TestConvertGIFToMP4RejectsPlaylistDisguisedAsGIF(t *testing.T) {
+	_, err := convertGIFToMP4(t.Context(), strings.NewReader("ffconcat version 1.0\nfile /etc/hostname\n"))
+	require.Error(t, err)
+}
+
+func TestConvertGIFToMP4RejectsOversizedCanvasWithPlainMessage(t *testing.T) {
+	// Minimal GIF89a header declaring a 5000x5000 canvas (25 MP > 16 MP limit).
+	header := []byte{
+		'G', 'I', 'F', '8', '9', 'a',
+		0x88, 0x13, // width = 5000 (little-endian)
+		0x88, 0x13, // height = 5000 (little-endian)
+		0x00, 0x00, 0x00,
+	}
+	_, err := convertGIFToMP4(t.Context(), bytes.NewReader(header))
+	require.ErrorContains(t, err, "16-megapixel")
 }

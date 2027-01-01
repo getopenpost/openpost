@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openpost/backend/internal/mediatools"
 	"github.com/stretchr/testify/require"
 )
 
@@ -179,4 +180,35 @@ func TestOpenRouterNonDirectRetainsNativeVideoURL(t *testing.T) {
 		}
 	}
 	require.True(t, sawVideoURL, "OpenRouter should keep native video_url encoding")
+}
+
+func TestExtractDirectVideoKeyframesRejectsConcatPlaylist(t *testing.T) {
+	videoBytes := generateTestMP4(t, 2)
+	sibling, err := os.CreateTemp("", "openpost-ai-sibling-*.mp4")
+	require.NoError(t, err)
+	siblingPath := sibling.Name()
+	t.Cleanup(func() { _ = os.Remove(siblingPath) })
+	_, err = sibling.Write(videoBytes)
+	require.NoError(t, err)
+	require.NoError(t, sibling.Close())
+
+	playlist := fmt.Sprintf("ffconcat version 1.0\nfile %s\n", filepath.Base(siblingPath))
+	frames, _, err := extractDirectVideoKeyframes(t.Context(), Video{
+		Data:     []byte(playlist),
+		MIMEType: "video/mp4",
+	})
+	require.Error(t, err, "expected concat playlist disguised as video to be rejected, got %d frames", len(frames))
+}
+
+func TestExtractDirectVideoKeyframesRejectsOversizedPixels(t *testing.T) {
+	videoBytes := generateTestMP4(t, 2)
+	original := directVideoMaxPixels
+	directVideoMaxPixels = 64 * 64
+	t.Cleanup(func() { directVideoMaxPixels = original })
+
+	_, _, err := extractDirectVideoKeyframes(t.Context(), Video{
+		Data:     videoBytes,
+		MIMEType: "video/mp4",
+	})
+	require.ErrorIs(t, err, mediatools.ErrPixelsExceeded)
 }

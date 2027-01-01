@@ -1,9 +1,14 @@
 package videoprocessing
 
 import (
+	"context"
+	"fmt"
+	"strings"
 	"testing"
 
+	"github.com/openpost/backend/internal/mediatools"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/mediaanalysis"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -50,5 +55,83 @@ func TestAnalysisSkipsUploadReservations(t *testing.T) {
 		require.NoError(t, db.NewSelect().Model(&retired).Where("id = 'retired'").Scan(ctx))
 		require.Equal(t, "failed", retired.ProcessingStatus)
 		require.Empty(t, retired.AnalysisError)
+	})
+}
+
+type stubAnalyzerFunc func(context.Context, mediaanalysis.Input) (mediaanalysis.Result, error)
+
+func (f stubAnalyzerFunc) Analyze(ctx context.Context, input mediaanalysis.Input) (mediaanalysis.Result, error) {
+	return f(ctx, input)
+}
+
+func TestHandleJobSanitizesStoredAnalysisError(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := testdb.New(t)
+	_, err := db.NewInsert().Model(&models.User{ID: "u1", Email: "u1@example.test"}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Organization{ID: "o1", Name: "Org", CreatedByID: "u1"}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Workspace{ID: "w1", Name: "WS", OrganizationID: "o1"}).Exec(ctx)
+	require.NoError(t, err)
+
+	storage := mediastore.NewLocalStorage(t.TempDir(), "")
+	seedMedia := func(id, filename, content string) {
+		t.Helper()
+		_, saveErr := mediastore.SaveWithContentType(ctx, storage, filename, strings.NewReader(content), "video/mp4")
+		require.NoError(t, saveErr)
+		_, insErr := db.NewInsert().Model(&models.MediaAttachment{
+			ID:               id,
+			WorkspaceID:      "w1",
+			FileHash:         "hash-" + id,
+			FilePath:         filename,
+			OriginalFilename: filename,
+			MimeType:         "video/mp4",
+			Size:             int64(len(content)),
+			ProcessingStatus: "processing",
+			AnalysisStatus:   "pending",
+		}).Exec(ctx)
+		require.NoError(t, insErr)
+	}
+
+	t.Run("raw ffprobe error and temp path are not persisted", func(t *testing.T) {
+		seedMedia("m-bad", "bad.mp4", "ffconcat version 1.0\nfile other.mp4\n")
+		svc := NewService(db, storage, mediaanalysis.FFmpegAnalyzer{})
+		jobErr := svc.HandleJob(ctx, JobTypeAnalyze, `{"media_id":"m-bad"}`)
+		require.Error(t, jobErr)
+
+		var row models.MediaAttachment
+		require.NoError(t, db.NewSelect().Model(&row).Where("id = ?", "m-bad").Scan(ctx))
+		require.Equal(t, "failed", row.AnalysisStatus)
+		require.Equal(t, "failed", row.ProcessingStatus)
+		require.Empty(t, row.AnalysisError, "raw ffprobe output and temp paths must not be stored in analysis_error")
+	})
+
+	t.Run("known timeout stores plain message while returning raw cause", func(t *testing.T) {
+		seedMedia("m-timeout", "slow.mp4", "not-a-real-video")
+		svc := NewService(db, storage, stubAnalyzerFunc(func(context.Context, mediaanalysis.Input) (mediaanalysis.Result, error) {
+			return mediaanalysis.Result{}, fmt.Errorf("ffprobe /tmp/openpost-video-123.mp4: %w", context.DeadlineExceeded)
+		}))
+		jobErr := svc.HandleJob(ctx, JobTypeAnalyze, `{"media_id":"m-timeout"}`)
+		require.ErrorIs(t, jobErr, context.DeadlineExceeded)
+
+		var row models.MediaAttachment
+		require.NoError(t, db.NewSelect().Model(&row).Where("id = ?", "m-timeout").Scan(ctx))
+		require.Equal(t, "failed", row.AnalysisStatus)
+		require.Equal(t, "Video analysis timed out. Try a shorter or smaller file.", row.AnalysisError)
+	})
+
+	t.Run("pixel limit stores plain message", func(t *testing.T) {
+		seedMedia("m-huge", "huge.mp4", "not-a-real-video")
+		svc := NewService(db, storage, stubAnalyzerFunc(func(context.Context, mediaanalysis.Input) (mediaanalysis.Result, error) {
+			return mediaanalysis.Result{}, fmt.Errorf("frame 9000x9000: %w", mediatools.ErrPixelsExceeded)
+		}))
+		jobErr := svc.HandleJob(ctx, JobTypeAnalyze, `{"media_id":"m-huge"}`)
+		require.ErrorIs(t, jobErr, mediatools.ErrPixelsExceeded)
+
+		var row models.MediaAttachment
+		require.NoError(t, db.NewSelect().Model(&row).Where("id = ?", "m-huge").Scan(ctx))
+		require.Equal(t, "failed", row.AnalysisStatus)
+		require.Equal(t, "This video's resolution is larger than OpenPost supports.", row.AnalysisError)
 	})
 }

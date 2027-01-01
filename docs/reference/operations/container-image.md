@@ -30,4 +30,4 @@ The container health check calls `/api/v1/health` to check that the HTTP process
 
 Dependabot checks the Docker directory weekly. Review Alpine's [release support dates](https://www.alpinelinux.org/releases/), update the Dockerfile, and run the image build, smoke test, and vulnerability scan. Scanner versions and severity settings live in `.github/workflows/ci.yml`.
 
-Standalone server binaries need `ffmpeg` and `ffprobe` on the host for media operations. They are bundled in the container and supplied by Devenv for local development.
+Standalone server binaries need `ffmpeg` and `ffprobe` on the host for media operations. They are bundled in the container and supplied by Devenv for local development. OpenPost limits media processing to two concurrent `ffmpeg` or `ffprobe` processes and caps each child at 1 GiB of virtual memory on Linux, so default deployment templates need no extra memory reservation.

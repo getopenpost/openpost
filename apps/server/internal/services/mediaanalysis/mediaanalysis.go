@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"os/exec"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/mediatools"
 	"github.com/openpost/backend/internal/textutil"
 )
 
@@ -20,6 +20,16 @@ const (
 	AnalysisStatusPending = "pending"
 	AnalysisStatusReady   = "ready"
 	AnalysisStatusFailed  = "failed"
+
+	// DefaultMaxPosterPixels skips poster decoding above 8K (7680x4320).
+	DefaultMaxPosterPixels int64 = mediatools.DefaultMaxPixels
+
+	defaultMaxPosterBytes int64 = 2 << 20
+	defaultMaxProbeBytes  int64 = 1 << 20
+	defaultMaxPacketBytes int64 = 32 << 20
+	defaultProbeTimeout         = 10 * time.Second
+	defaultPosterTimeout        = 30 * time.Second
+	posterMaxDimension          = 1280
 )
 
 type Input struct {
@@ -78,11 +88,7 @@ func (DisabledAnalyzer) AnalyzeFallback(mimeType string) Result {
 	}
 }
 
-type FFmpegAnalyzer struct {
-	FFprobePath string
-	FFmpegPath  string
-	Timeout     time.Duration
-}
+type FFmpegAnalyzer struct{}
 
 type probeStream struct {
 	CodecType         string `json:"codec_type"`
@@ -143,44 +149,40 @@ func (a FFmpegAnalyzer) Analyze(ctx context.Context, input Input) (Result, error
 	if result.DominantType == "audio" {
 		return result, nil
 	}
-	if poster, posterErr := a.renderPoster(ctx, input.Filename, durationSeconds); posterErr == nil {
-		result.PosterMIMEType = "image/jpeg"
-		result.PosterContent = poster
+	if shouldRenderPoster(video, result) {
+		if poster, posterErr := a.renderPoster(ctx, input.Filename, durationSeconds); posterErr == nil {
+			result.PosterMIMEType = "image/jpeg"
+			result.PosterContent = poster
+		}
 	}
 	return result, nil
+}
+
+func shouldRenderPoster(video *probeStream, result Result) bool {
+	return video != nil &&
+		mediatools.WithinPixelLimit(video.Width, video.Height, DefaultMaxPosterPixels) &&
+		mediatools.WithinPixelLimit(result.Width, result.Height, DefaultMaxPosterPixels)
 }
 
 // Streaming WebM recordings omit duration metadata. Read packet timestamps without
 // decoding frames or retaining a recording-sized packet list in memory.
 func (a FFmpegAnalyzer) recordingDuration(ctx context.Context, filename, selector string, frameRate float64) (float64, error) {
-	ffprobe := a.FFprobePath
-	if ffprobe == "" {
-		ffprobe = "ffprobe"
-	}
-	timeout := a.Timeout
-	if timeout == 0 {
-		timeout = 10 * time.Second
-	}
-	probeCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	cmd := exec.CommandContext(probeCtx, ffprobe, "-v", "error", "-select_streams", selector, "-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0", filename)
-	stdout, err := cmd.StdoutPipe()
+	var duration float64
+	err := mediatools.ProbePackets(ctx, mediatools.PacketProbeRequest{
+		InputPath: filename,
+		Selector:  selector,
+		Limits: mediatools.Limits{
+			MaxPixels:      mediatools.DefaultProbeMaxPixels,
+			MaxOutputBytes: defaultMaxPacketBytes,
+			Timeout:        defaultProbeTimeout,
+		},
+	}, func(packets io.Reader) error {
+		var parseErr error
+		duration, parseErr = packetDuration(packets, frameRate)
+		return parseErr
+	})
 	if err != nil {
 		return 0, err
-	}
-	if err := cmd.Start(); err != nil {
-		return 0, err
-	}
-	duration, scanErr := packetDuration(stdout, frameRate)
-	if scanErr != nil {
-		cancel()
-	}
-	waitErr := cmd.Wait()
-	if scanErr != nil {
-		return 0, scanErr
-	}
-	if waitErr != nil {
-		return 0, waitErr
 	}
 	return duration, nil
 }
@@ -220,26 +222,15 @@ func packetDuration(packets io.Reader, frameRate float64) (float64, error) {
 }
 
 func (a FFmpegAnalyzer) probe(ctx context.Context, filename string) (probeOutput, error) {
-	ffprobe := a.FFprobePath
-	if ffprobe == "" {
-		ffprobe = "ffprobe"
-	}
-	timeout := a.Timeout
-	if timeout == 0 {
-		timeout = 10 * time.Second
-	}
-	probeCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-
-	cmd := exec.CommandContext(
-		probeCtx,
-		ffprobe,
-		"-v", "error",
-		"-show_entries", "format=format_name,duration,bit_rate:stream=codec_type,codec_name,profile,pix_fmt,width,height,sample_aspect_ratio,avg_frame_rate,duration,bit_rate,channels,color_space,color_transfer,color_primaries:stream_tags=rotate:stream_side_data=rotation",
-		"-of", "json",
-		filename,
-	)
-	output, err := cmd.Output()
+	output, err := mediatools.Probe(ctx, mediatools.ProbeRequest{
+		InputPath: filename,
+		Entries:   "format=format_name,duration,bit_rate:stream=codec_type,codec_name,profile,pix_fmt,width,height,sample_aspect_ratio,avg_frame_rate,duration,bit_rate,channels,color_space,color_transfer,color_primaries:stream_tags=rotate:stream_side_data=rotation",
+		Limits: mediatools.Limits{
+			MaxPixels:      mediatools.DefaultProbeMaxPixels,
+			MaxOutputBytes: defaultMaxProbeBytes,
+			Timeout:        defaultProbeTimeout,
+		},
+	})
 	if err != nil {
 		return probeOutput{}, err
 	}
@@ -357,17 +348,6 @@ func failedVideoResult(err error) Result {
 }
 
 func (a FFmpegAnalyzer) renderPoster(ctx context.Context, filename string, durationSeconds float64) ([]byte, error) {
-	ffmpeg := strings.TrimSpace(a.FFmpegPath)
-	if ffmpeg == "" {
-		ffmpeg = "ffmpeg"
-	}
-	timeout := a.Timeout
-	if timeout == 0 {
-		timeout = 2 * time.Minute
-	}
-	posterCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-
 	timestamp := durationSeconds * 0.1
 	if timestamp > 5 {
 		timestamp = 5
@@ -375,20 +355,17 @@ func (a FFmpegAnalyzer) renderPoster(ctx context.Context, filename string, durat
 	if timestamp < 0.05 {
 		timestamp = 0.05
 	}
-	cmd := exec.CommandContext(
-		posterCtx,
-		ffmpeg,
-		"-hide_banner",
-		"-loglevel", "error",
-		"-ss", strconv.FormatFloat(timestamp, 'f', 3, 64),
-		"-i", filename,
-		"-frames:v", "1",
-		"-vf", "scale=1280:-2:force_original_aspect_ratio=decrease",
-		"-f", "image2pipe",
-		"-vcodec", "mjpeg",
-		"pipe:1",
-	)
-	poster, err := cmd.Output()
+	poster, err := mediatools.ExtractFrame(ctx, mediatools.FrameRequest{
+		InputPath:   filename,
+		SeekSeconds: timestamp,
+		MaxWidth:    posterMaxDimension,
+		MaxHeight:   posterMaxDimension,
+		Limits: mediatools.Limits{
+			MaxPixels:      DefaultMaxPosterPixels,
+			MaxOutputBytes: defaultMaxPosterBytes,
+			Timeout:        defaultPosterTimeout,
+		},
+	})
 	if err != nil {
 		return nil, err
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/textutil"
 
 	"github.com/openpost/backend/internal/jobregistry"
+	"github.com/openpost/backend/internal/mediatools"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediaanalysis"
 	"github.com/openpost/backend/internal/services/mediastore"
@@ -314,10 +315,7 @@ func (s *Service) stageMedia(ctx context.Context, media models.MediaAttachment) 
 }
 
 func (s *Service) failAnalysis(ctx context.Context, mediaID string, cause error) error {
-	message := strings.TrimSpace(cause.Error())
-	if len(message) > 1000 {
-		message = message[:1000]
-	}
+	message := publicAnalysisError(cause)
 	_, updateErr := s.db.NewUpdate().
 		Model((*models.MediaAttachment)(nil)).
 		Set("processing_status = ?", statusFailed).
@@ -330,6 +328,20 @@ func (s *Service) failAnalysis(ctx context.Context, mediaID string, cause error)
 		return fmt.Errorf("%v; persist analysis failure: %w", cause, updateErr)
 	}
 	return cause
+}
+
+// publicAnalysisError returns a safe user-facing message when the failure
+// reason is known, or an empty string so callers fall back to their generic
+// message without exposing ffprobe stderr or server paths.
+func publicAnalysisError(cause error) string {
+	switch {
+	case errors.Is(cause, context.DeadlineExceeded):
+		return "Video analysis timed out. Try a shorter or smaller file."
+	case errors.Is(cause, mediatools.ErrPixelsExceeded):
+		return "This video's resolution is larger than OpenPost supports."
+	default:
+		return ""
+	}
 }
 
 func (s *Service) setProgress(ctx context.Context, mediaID string, progress int) error {

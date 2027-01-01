@@ -118,9 +118,9 @@ func newURLLoader(
 		userAgent:         normalized.UserAgent,
 	}
 	if transport == nil {
-		loader.client = netguard.NewHTTPClient(normalized.Timeout, policy)
+		loader.client = netguard.NewHTTPClient(normalized.Timeout, policy, netguard.WithMaxRedirects(normalized.MaxRedirects))
 	} else {
-		loader.client = &http.Client{Timeout: normalized.Timeout, Transport: transport}
+		loader.client = netguard.NewHTTPClient(normalized.Timeout, policy, netguard.WithTransport(transport), netguard.WithMaxRedirects(normalized.MaxRedirects))
 	}
 	loader.client.CheckRedirect = loader.checkRedirect
 	return loader, nil
@@ -370,6 +370,7 @@ func hasCustomPort(remote *url.URL) bool {
 }
 
 func safeRequestError(ctx context.Context, err error) error {
+	err = netguard.SanitizeError(err)
 	if errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled) {
 		return context.Canceled
 	}

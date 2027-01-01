@@ -46,9 +46,9 @@ func NewService(options Options) *Service {
 		now = time.Now
 	}
 
-	client := http.DefaultClient
-	if options.HTTPClient != nil {
-		client = options.HTTPClient
+	client := options.HTTPClient
+	if client == nil {
+		client = netguard.NewFixedHostClient(requestTimeout, netguard.WithMaxRedirects(maxRedirects))
 	}
 	boundedClient := *client
 	boundedClient.CheckRedirect = sameHostRedirectPolicy

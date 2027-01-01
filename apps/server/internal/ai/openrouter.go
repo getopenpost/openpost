@@ -15,6 +15,7 @@ import (
 	"github.com/openai/openai-go/v3/option"
 	"github.com/openai/openai-go/v3/packages/param"
 	"github.com/openai/openai-go/v3/shared"
+	"github.com/openpost/backend/internal/netguard"
 )
 
 const (
@@ -132,7 +133,7 @@ func NewOpenRouter(config OpenRouterConfig) (*OpenRouter, error) {
 	}
 	client := config.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		client = netguard.NewFixedHostClient(timeout, netguard.WithNoRedirects())
 	}
 	options = append(options, option.WithHTTPClient(client))
 
@@ -649,17 +650,25 @@ func openRouterUsage(usage openRouterCompletionUsage) Usage {
 }
 
 func sanitizeOpenRouterError(err error) error {
-	if errors.Is(err, context.Canceled) {
+	return sanitizeProviderError("OpenRouter", err, true)
+}
+
+func sanitizeProviderError(provider string, err error, includeDetail bool) error {
+	sanitized := netguard.SanitizeError(err)
+	if errors.Is(sanitized, context.Canceled) {
 		return context.Canceled
 	}
-	if errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(sanitized, context.DeadlineExceeded) {
 		return context.DeadlineExceeded
 	}
 	status, detail := openRouterStatusCode(err), ""
-	if rejectsRequestShape(status) {
+	if includeDetail && rejectsRequestShape(status) {
 		detail = openRouterRejectionDetail(err)
 	}
-	return &ProviderError{Provider: "OpenRouter", StatusCode: status, Detail: detail}
+	if status == 0 {
+		return &ProviderError{Provider: provider, cause: sanitized}
+	}
+	return &ProviderError{Provider: provider, StatusCode: status, Detail: detail}
 }
 
 func openRouterStatusCode(err error) int {

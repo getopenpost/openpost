@@ -76,18 +76,18 @@ func Stream(ctx context.Context, rawURL string, bounds Bounds, use func(io.Reade
 	if err != nil {
 		return err
 	}
-	client := photoClient(bounds.Client, policy, label)
+	client := photoClient(bounds.Client, timeout, policy, label)
 	if bounds.Client == nil {
 		defer client.CloseIdleConnections()
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, remote.String(), nil)
 	if err != nil {
-		return fmt.Errorf("create %s request: %w", label, err)
+		return fmt.Errorf("create %s request: %w", label, netguard.SanitizeError(err))
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("fetch %s request failed: %w", label, err)
+		return fmt.Errorf("fetch %s request failed: %w", label, netguard.SanitizeError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
@@ -135,12 +135,13 @@ func validatedPhotoURL(ctx context.Context, rawURL, label string, policy netguar
 }
 
 // Keep redirect policy local to the fetch even when callers share a client.
-func photoClient(base *http.Client, policy netguard.URLPolicy, label string) *http.Client {
-	var client http.Client
+func photoClient(base *http.Client, timeout time.Duration, policy netguard.URLPolicy, label string) *http.Client {
+	var client *http.Client
 	if base != nil {
-		client = *base
+		cloned := *base
+		client = &cloned
 	} else {
-		client.Transport = netguard.NewTransport(policy)
+		client = netguard.NewHTTPClient(timeout, policy, netguard.WithMaxRedirects(10))
 	}
 	previous := client.CheckRedirect
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
@@ -158,7 +159,7 @@ func photoClient(base *http.Client, policy netguard.URLPolicy, label string) *ht
 		}
 		return nil
 	}
-	return &client
+	return client
 }
 
 func checkPixelBounds(data []byte, label string, maxPixels int64) error {

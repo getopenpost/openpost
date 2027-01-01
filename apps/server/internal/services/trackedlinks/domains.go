@@ -47,19 +47,22 @@ type networkVerifier struct {
 }
 
 func newNetworkVerifier() networkVerifier {
-	client := netguard.NewHTTPClient(8*time.Second, netguard.URLPolicy{Label: "link domain", AllowedSchemes: []string{"https"}})
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client := netguard.NewHTTPClient(
+		8*time.Second,
+		netguard.URLPolicy{Label: "link domain", AllowedSchemes: []string{"https"}},
+		netguard.WithNoRedirects(),
+	)
 	return networkVerifier{Resolver: net.DefaultResolver, client: client}
 }
 
 func (v networkVerifier) FetchProbe(ctx context.Context, url string) (string, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return "", err
+		return "", netguard.SanitizeError(err)
 	}
 	response, err := v.client.Do(request)
 	if err != nil {
-		return "", err
+		return "", netguard.SanitizeError(err)
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {

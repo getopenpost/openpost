@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/openpost/backend/internal/netguard"
 )
 
 const MediaURLConfigurationError = "Networks can only fetch media from a public web address. Ask your OpenPost admin to set OPENPOST_MEDIA_URL."
@@ -29,15 +31,15 @@ func (v HTTPVerifier) Verify(ctx context.Context, rawURL string) Result {
 	}
 	client := v.Client
 	if client == nil {
-		client = &http.Client{Timeout: 5 * time.Second}
+		client = netguard.NewFixedHostClient(5 * time.Second)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, rawURL, nil)
 	if err != nil {
-		return Result{CheckedAt: now, Error: err.Error()}
+		return Result{CheckedAt: now, Error: netguard.SanitizeError(err).Error()}
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return Result{CheckedAt: now, Error: err.Error()}
+		return Result{CheckedAt: now, Error: netguard.SanitizeError(err).Error()}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {

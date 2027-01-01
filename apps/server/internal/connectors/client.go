@@ -30,50 +30,6 @@ var (
 	errConnectorAddressOutsideAllowlist = errors.New("connector address is outside the private connector allowlist")
 )
 
-// connectorTransportError classifies a failed connector request without
-// retaining the request URL, matching the platform package boundary for
-// credential-bearing provider URLs.
-type connectorTransportError struct {
-	timeout  bool
-	canceled bool
-}
-
-func (e *connectorTransportError) Error() string {
-	switch {
-	case e.canceled:
-		return "connector request was canceled"
-	case e.timeout:
-		return "connector request timed out"
-	default:
-		return "connector request transport failed"
-	}
-}
-
-func sanitizeConnectorTransportError(err error) error {
-	// HTTP and redirect errors may contain credentials from a request URL or
-	// Location header. Only preserve known safe classifications.
-	if errors.Is(err, context.Canceled) {
-		return &connectorTransportError{canceled: true}
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return &connectorTransportError{timeout: true}
-	}
-	var networkErr net.Error
-	if errors.As(err, &networkErr) && networkErr.Timeout() {
-		return &connectorTransportError{timeout: true}
-	}
-	for _, policyErr := range []error{
-		errConnectorHostOutsideAllowlist,
-		errConnectorPortOutsideAllowlist,
-		errConnectorAddressOutsideAllowlist,
-	} {
-		if errors.Is(err, policyErr) {
-			return policyErr
-		}
-	}
-	return &connectorTransportError{}
-}
-
 type Resolver interface {
 	LookupIPAddr(context.Context, string) ([]net.IPAddr, error)
 }
@@ -132,10 +88,7 @@ func NewClient(installation InstallationConfig, options ClientOptions) (*Client,
 	return &Client{
 		installation: installation,
 		baseURL:      baseURL,
-		http: &http.Client{
-			Timeout: timeout, Transport: transport,
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
+		http:         netguard.NewFixedHostClient(timeout, netguard.WithTransport(transport), netguard.WithNoRedirects()),
 	}, nil
 }
 
@@ -235,7 +188,7 @@ func (c *Client) doJSON(ctx context.Context, method, path string, input, output 
 	}
 	request, err := http.NewRequestWithContext(ctx, method, endpoint.String(), body)
 	if err != nil {
-		return fmt.Errorf("create connector request: %w", err)
+		return fmt.Errorf("create connector request: %w", netguard.SanitizeError(err))
 	}
 	request.Header.Set("Accept", "application/json, application/problem+json")
 	request.Header.Set("Authorization", "Bearer "+c.installation.BearerToken)
@@ -244,7 +197,7 @@ func (c *Client) doJSON(ctx context.Context, method, path string, input, output 
 	}
 	response, err := c.http.Do(request)
 	if err != nil {
-		return fmt.Errorf("connector request failed: %w", sanitizeConnectorTransportError(err))
+		return fmt.Errorf("connector request failed: %w", netguard.SanitizeError(err))
 	}
 	defer response.Body.Close()
 	raw, err := bounded.Prefix(response.Body, maxResponseBytes+1)
@@ -379,7 +332,7 @@ func newPrivateTransport(endpoint EndpointConfig, resolver Resolver) (*http.Tran
 	if !slices.Contains(endpoint.AllowedHosts, strings.ToLower(base.Hostname())) {
 		return nil, fmt.Errorf("private connector host is not allowlisted")
 	}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport := netguard.CloneDefaultTransport()
 	transport.Proxy = nil
 	transport.TLSClientConfig = cloneTLSConfig(transport.TLSClientConfig)
 	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
@@ -447,7 +400,7 @@ func allowedPrivateAddresses(
 }
 
 func newUnixTransport(socketPath string) *http.Transport {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport := netguard.CloneDefaultTransport()
 	transport.Proxy = nil
 	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {

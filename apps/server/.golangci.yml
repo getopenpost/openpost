@@ -53,6 +53,15 @@ linters:
           msg: "run ffmpeg and ffprobe through internal/mediatools; only the packages that own a child process start one"
         - pattern: '^(syscall|unix)\.(Exec|ForkExec|StartProcess)$'
           msg: "run ffmpeg and ffprobe through internal/mediatools; only the packages that own a child process start one"
+        # Outbound clients need timeouts, redirect rules and private-address checks.
+        - pattern: '^http\.DefaultClient$'
+          msg: "Use netguard.NewHTTPClient or netguard.NewFixedHostClient instead of http.DefaultClient."
+        - pattern: '^http\.(Get|Post|PostForm|Head)$'
+          msg: "Use netguard.NewHTTPClient or netguard.NewFixedHostClient instead of package-level net/http request helpers."
+        - pattern: '^http\.Client$'
+          msg: "Use netguard.NewHTTPClient or netguard.NewFixedHostClient instead of bare http.Client."
+        - pattern: '^http\.Transport$'
+          msg: "Use netguard.NewTransport or netguard.CloneDefaultTransport instead of bare http.Transport."
     gocyclo:
       min-complexity: 15
     gocognit:
@@ -131,6 +140,17 @@ linters:
       - linters:
           - dupl
         path: internal/api/handlers/.*\.go
+      # Outbound HTTP client constructors and tests may use net/http client and transport literals directly.
+      - linters:
+          - forbidigo
+        path: '(_test\.go$|internal/netguard/)'
+        text: 'http\.'
+      # Allow *http.Client and *http.Transport type annotations in signatures,
+      # struct fields, and type assertions while forbidding bare construction.
+      - linters:
+          - forbidigo
+        text: 'use of `http\.(Client|Transport)` forbidden'
+        source: '\*http\.(Client|Transport)\b'
       # Retain the attributed upstream ICO/BMP parser algorithms. Complexity
       # exclusions apply only to these three functions; all other checks remain.
       - linters:

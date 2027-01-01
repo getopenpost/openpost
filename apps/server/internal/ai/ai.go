@@ -138,6 +138,7 @@ type ProviderError struct {
 	Provider   string
 	StatusCode int
 	Detail     string
+	cause      error
 }
 
 func (e *ProviderError) Error() string {
@@ -149,4 +150,11 @@ func (e *ProviderError) Error() string {
 		return fmt.Sprintf("%s provider request failed with status %d", provider, e.StatusCode)
 	}
 	return fmt.Sprintf("%s provider request failed", provider)
+}
+
+func (e *ProviderError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.cause
 }

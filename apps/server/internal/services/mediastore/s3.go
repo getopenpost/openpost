@@ -21,6 +21,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/openpost/backend/internal/bounded"
+	"github.com/openpost/backend/internal/netguard"
 )
 
 const (
@@ -171,7 +172,7 @@ var s3CopyHTTPClient = func() *http.Client {
 }()
 
 func s3HTTPClient() *http.Client {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport := netguard.CloneDefaultTransport()
 	transport.DialContext = (&net.Dialer{
 		Timeout:   10 * time.Second,
 		KeepAlive: 30 * time.Second,
@@ -179,7 +180,7 @@ func s3HTTPClient() *http.Client {
 	transport.TLSHandshakeTimeout = 10 * time.Second
 	transport.ResponseHeaderTimeout = 30 * time.Second
 	transport.ExpectContinueTimeout = time.Second
-	return &http.Client{Transport: transport}
+	return netguard.NewFixedHostClient(0, netguard.WithNoTimeout(), netguard.WithTransport(transport))
 }
 
 func (s *S3Storage) Driver() string {

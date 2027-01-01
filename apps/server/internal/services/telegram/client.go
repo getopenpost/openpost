@@ -11,12 +11,17 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/openpost/backend/internal/bounded"
+	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/platform"
 )
 
-const defaultBotAPIBaseURL = "https://api.telegram.org"
+const (
+	defaultBotAPIBaseURL = "https://api.telegram.org"
+	defaultBotAPITimeout = 10 * time.Minute
+)
 
 var RequiredUpdateTypes = []string{
 	"message",
@@ -131,7 +136,7 @@ type HTTPBotAPI struct {
 
 func NewHTTPBotAPI(token string, client *http.Client) *HTTPBotAPI {
 	if client == nil {
-		client = http.DefaultClient
+		client = netguard.NewFixedHostClient(defaultBotAPITimeout, netguard.WithNoRedirects())
 	}
 	return &HTTPBotAPI{token: strings.TrimSpace(token), baseURL: defaultBotAPIBaseURL, client: client}
 }

@@ -52,7 +52,7 @@ Unknown operations fail closed. Provider connection routes, account removal, bil
 
 Create a subscription with `POST /api/v1/external-webhooks`. Choose one granted workspace, an HTTPS endpoint, and lifecycle event types. OpenPost returns the signing secret once.
 
-Deliveries are durable jobs. The event record, delivery record, and queued job are created in the same database transaction. Retries use the normal bounded job policy, and the `(subscription_id, event_id)` constraint prevents duplicate enqueues.
+Deliveries are durable jobs. The event record, delivery record, and queued job are created in the same database transaction. Retries use the normal bounded job policy, and the `(subscription_id, event_id)` constraint prevents duplicate enqueues. Delivery requests never follow HTTP redirects (a `3xx` response fails the attempt instead of forwarding the signed payload), and transport failures omit the subscription URL path and query from stored delivery errors, job errors, and the deliveries API.
 
 Each request includes:
 

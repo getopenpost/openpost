@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/discordwebhook"
+	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/services/ownerissues"
 	"github.com/uptrace/bun"
 )
@@ -71,7 +72,7 @@ func NewIngester(config IngestConfig) *Ingester {
 	}
 	client := config.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: forwardTimeout}
+		client = netguard.NewFixedHostClient(forwardTimeout, netguard.WithNoRedirects())
 	}
 	perMinute := config.PerMinute
 	if perMinute <= 0 {

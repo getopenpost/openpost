@@ -3,12 +3,16 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/openpost/backend/internal/netguard"
 	"github.com/stretchr/testify/require"
 )
 
@@ -173,4 +177,24 @@ func TestOpenRouterDoesNotReplayGenerationOnRedirect(t *testing.T) {
 	_, err = generator.Generate(t.Context(), GenerateRequest{Model: "model", UserPrompt: "hello"})
 	require.Error(t, err)
 	require.Equal(t, int32(1), calls.Load())
+}
+
+func TestOpenRouterTransportErrorRedactsURLAndPreservesRefusal(t *testing.T) {
+	const secretPath = "secret-gateway-path-123"
+	client := &http.Client{Transport: imageTransport(func(*http.Request) (*http.Response, error) {
+		return nil, netguard.ErrCrossOriginRedirect
+	})}
+	generator, err := NewOpenRouter(OpenRouterConfig{
+		APIKey:             "test-key",
+		BaseURL:            "https://gateway.example.test/" + secretPath,
+		CompatibleEndpoint: true,
+		HTTPClient:         client,
+		RetryMaxInterval:   time.Millisecond,
+	})
+	require.NoError(t, err)
+	_, err = generator.Generate(t.Context(), GenerateRequest{Model: "model", UserPrompt: "hello"})
+	require.ErrorIs(t, err, netguard.ErrCrossOriginRedirect)
+	require.NotContains(t, err.Error(), secretPath)
+	var uerr *url.Error
+	require.False(t, errors.As(err, &uerr))
 }

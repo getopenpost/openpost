@@ -15,6 +15,8 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+
+	"github.com/openpost/backend/internal/netguard"
 )
 
 // MaxDrainBytes bounds how much of a webhook response body is discarded
@@ -29,7 +31,7 @@ const DefaultTimeout = 8 * time.Second
 // NewClient returns a client with the shared Discord webhook timeout for
 // callers that hold their own client.
 func NewClient() *http.Client {
-	return &http.Client{Timeout: DefaultTimeout}
+	return netguard.NewFixedHostClient(DefaultTimeout, netguard.WithNoRedirects())
 }
 
 // Send marshals payload as JSON and POSTs it to webhookURL with client's

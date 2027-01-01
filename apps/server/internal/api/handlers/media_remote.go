@@ -38,15 +38,7 @@ func uploadCapacityError(err error) error {
 }
 
 func remoteMediaHTTPClient() *http.Client {
-	client := netguard.NewHTTPClient(30*time.Second, mediaURLPolicy())
-	validateRedirect := client.CheckRedirect
-	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if len(via) > 10 {
-			return netguard.ErrTooManyRedirects
-		}
-		return validateRedirect(req, via)
-	}
-	return client
+	return netguard.NewHTTPClient(30*time.Second, mediaURLPolicy(), netguard.WithMaxRedirects(10))
 }
 
 func mediaURLPolicy() netguard.URLPolicy {

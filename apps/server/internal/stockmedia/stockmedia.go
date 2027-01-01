@@ -103,13 +103,7 @@ func (e *HTTPError) Error() string {
 func Request(ctx context.Context, client *http.Client, req *http.Request) (*http.Response, error) {
 	resp, err := client.Do(req.WithContext(ctx))
 	if err != nil {
-		// A url.Error includes the full request URL, including Pixabay's key.
-		for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
-			if errors.Is(err, cause) {
-				return nil, fmt.Errorf("%w: %w", ErrUnavailable, cause)
-			}
-		}
-		return nil, ErrUnavailable
+		return nil, fmt.Errorf("%w: %w", ErrUnavailable, netguard.SanitizeError(err))
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return resp, nil
@@ -140,10 +134,11 @@ func requestJSON(ctx context.Context, client *http.Client, req *http.Request, de
 	return nil
 }
 
-var stockTransport = netguard.NewTransport(netguard.URLPolicy{Label: "stock provider", AllowedSchemes: []string{"https"}})
+var stockURLPolicy = netguard.URLPolicy{Label: "stock provider", AllowedSchemes: []string{"https"}}
+var stockTransport = netguard.NewTransport(stockURLPolicy)
 
 func Client(base *http.Client) *http.Client {
-	client := http.Client{Timeout: 12 * time.Second, Transport: stockTransport}
+	client := *netguard.NewHTTPClient(12*time.Second, stockURLPolicy, netguard.WithTransport(stockTransport), netguard.WithMaxRedirects(9))
 	if base != nil {
 		client = *base
 	}

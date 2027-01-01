@@ -62,8 +62,11 @@ type Service struct {
 }
 
 func NewService(db *bun.DB, encryptor *servicecrypto.TokenEncryptor, config Config, costs *usage.Service) *Service {
-	client := netguard.NewHTTPClient(30*time.Second, netguard.URLPolicy{Label: "X OAuth2 URL", AllowedSchemes: []string{"https"}})
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client := netguard.NewHTTPClient(
+		30*time.Second,
+		netguard.URLPolicy{Label: "X OAuth2 URL", AllowedSchemes: []string{"https"}},
+		netguard.WithNoRedirects(),
+	)
 	return &Service{httpClient: client, db: db, encryptor: encryptor, config: config, costs: costs, apiBase: "https://api.x.com", authBase: "https://x.com/i/oauth2/authorize", now: func() time.Time { return time.Now().UTC() }}
 }
 
@@ -323,14 +326,14 @@ func (s *Service) paidEnabled() bool {
 func (s *Service) request(ctx context.Context, method, endpoint string, body io.Reader, headers map[string]string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, body)
 	if err != nil {
-		return nil, err
+		return nil, netguard.SanitizeError(err)
 	}
 	for key, value := range headers {
 		req.Header.Set(key, value)
 	}
 	response, err := s.httpClient.Do(req)
 	if err != nil {
-		return nil, &platform.TransportError{Kind: platform.TransportFailureConnection}
+		return nil, platform.SanitizeTransportError(err)
 	}
 	defer response.Body.Close()
 	raw, err := bounded.Prefix(response.Body, (1<<20)+1)

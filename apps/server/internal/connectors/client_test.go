@@ -72,7 +72,24 @@ func TestClientRejectsPrivateAddressOutsideConfiguredCIDR(t *testing.T) {
 	})})
 	require.NoError(t, err)
 	_, err = client.Manifest(context.Background())
+	require.ErrorIs(t, err, errConnectorAddressOutsideAllowlist)
 	require.ErrorContains(t, err, "outside the private connector allowlist")
+	require.NotContains(t, err.Error(), "connector.test")
+}
+
+func TestClientTransportErrorsOmitURLAndPreserveTimeoutAndCancellation(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer server.Close()
+
+	client := newPrivateTestClient(t, server.URL)
+	_, err := client.Manifest(ctx)
+	require.ErrorIs(t, err, context.Canceled)
+	require.NotContains(t, err.Error(), "connector.test")
+	require.NotContains(t, err.Error(), "/v1/manifest")
 }
 
 func newPrivateTestClient(t *testing.T, rawURL string) *Client {

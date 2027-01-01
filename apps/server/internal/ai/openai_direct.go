@@ -3,13 +3,12 @@ package ai
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/openai/openai-go/v3/option"
+	"github.com/openpost/backend/internal/netguard"
 )
 
 // NewOpenAI shares the Chat Completions wire format with compatible gateways.
@@ -17,10 +16,7 @@ import (
 func NewOpenAI(key string, timeout time.Duration) (*OpenRouter, error) {
 	c, err := NewOpenRouter(OpenRouterConfig{
 		APIKey: key, BaseURL: "https://api.openai.com/v1", CompatibleEndpoint: true, Timeout: timeout,
-		HTTPClient: &http.Client{
-			Timeout:       timeout,
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
+		HTTPClient: netguard.NewFixedHostClient(timeout, netguard.WithNoRedirects()),
 	})
 	if err != nil {
 		return nil, err
@@ -43,13 +39,7 @@ func (o *OpenRouter) providerError(err error) error {
 	if !o.direct {
 		return sanitizeOpenRouterError(err)
 	}
-	if errors.Is(err, context.Canceled) {
-		return context.Canceled
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return context.DeadlineExceeded
-	}
-	return &ProviderError{Provider: "OpenAI", StatusCode: openRouterStatusCode(err)}
+	return sanitizeProviderError("OpenAI", err, false)
 }
 
 type cacheTokens struct {

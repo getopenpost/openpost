@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/inflight"
+	"github.com/openpost/backend/internal/netguard"
 )
 
 type OpenAIImages struct {
@@ -21,10 +22,11 @@ type OpenAIImages struct {
 }
 
 func NewOpenAIImages(key string) *OpenAIImages {
-	return &OpenAIImages{key: key, baseURL: "https://api.openai.com", http: &http.Client{
-		Timeout:       4 * time.Minute,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}
+	return &OpenAIImages{
+		key:     key,
+		baseURL: "https://api.openai.com",
+		http:    netguard.NewFixedHostClient(4*time.Minute, netguard.WithNoRedirects()),
+	}
 }
 
 // A paid response has no second download. Give decoding and durable staging

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/openpost/backend/internal/netguard"
 )
 
 // Sender limits keep diagnostic delivery independent of application health:
@@ -96,7 +98,7 @@ func NewReporter(config Config) *Reporter {
 	}
 	client := config.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: defaultSendTimeout}
+		client = netguard.NewFixedHostClient(defaultSendTimeout, netguard.WithNoRedirects())
 	}
 	queueSize := config.QueueSize
 	if queueSize <= 0 {
@@ -125,7 +127,7 @@ func DisabledReporter() *Reporter {
 		stop:    make(chan struct{}),
 		stopped: make(chan struct{}),
 		now:     time.Now,
-		client:  &http.Client{Timeout: defaultSendTimeout},
+		client:  netguard.NewFixedHostClient(defaultSendTimeout, netguard.WithNoRedirects()),
 	}
 	close(reporter.stopped)
 	return reporter
@@ -381,12 +383,12 @@ func postReport(ctx context.Context, client *http.Client, receiver string, repor
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, receiver, bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("build diagnostics request: %w", err)
+		return fmt.Errorf("build diagnostics request: %w", netguard.SanitizeError(err))
 	}
 	request.Header.Set("Content-Type", "application/json")
 	response, err := client.Do(request)
 	if err != nil {
-		return fmt.Errorf("deliver diagnostics report: %w", err)
+		return fmt.Errorf("deliver diagnostics report: %w", netguard.SanitizeError(err))
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {

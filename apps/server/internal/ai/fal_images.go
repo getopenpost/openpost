@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/netguard"
 	fal "github.com/valksor/fal-go"
 )
 
@@ -27,9 +28,9 @@ type FalImages struct {
 }
 
 func NewFalImages(key string) *FalImages {
-	client := &http.Client{Timeout: 45 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
+	client := netguard.NewFixedHostClient(45*time.Second, netguard.WithNoRedirects())
 	sdkClient := *client
-	sdkClient.Transport = falMetadataTransport{http.DefaultTransport}
+	sdkClient.Transport = falMetadataTransport{client.Transport}
 	return &FalImages{key: key, http: client, sdk: fal.New(fal.WithKey(key), fal.WithHTTPClient(&sdkClient))}
 }
 

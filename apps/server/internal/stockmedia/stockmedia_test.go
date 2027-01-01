@@ -3,6 +3,7 @@ package stockmedia
 import (
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -170,4 +171,13 @@ func TestPixabaySearchRedactsKeyAndPreservesCancellation(t *testing.T) {
 	require.ErrorIs(t, err, ErrUnavailable)
 	require.NotContains(t, err.Error(), "pixabay-secret")
 	require.ErrorIs(t, err, context.Canceled)
+
+	timeoutClient := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, context.DeadlineExceeded })}
+	_, err = NewPixabay("pixabay-secret", timeoutClient).Search(t.Context(), SearchQuery{Query: "desk", Kind: "photo"})
+	require.ErrorIs(t, err, ErrUnavailable)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	var netErr net.Error
+	require.ErrorAs(t, err, &netErr)
+	require.True(t, netErr.Timeout())
+	require.NotContains(t, err.Error(), "pixabay-secret")
 }

@@ -65,7 +65,7 @@ type deliveryPayload struct {
 }
 
 func NewService(db *bun.DB, encryptor *servicecrypto.TokenEncryptor) *Service {
-	return &Service{db: db, encryptor: encryptor, httpClient: netguard.NewHTTPClient(15*time.Second, webhookURLPolicy), now: func() time.Time { return time.Now().UTC() }, validateURL: func(ctx context.Context, value *url.URL) error {
+	return &Service{db: db, encryptor: encryptor, httpClient: netguard.NewHTTPClient(15*time.Second, webhookURLPolicy, netguard.WithNoRedirects()), now: func() time.Time { return time.Now().UTC() }, validateURL: func(ctx context.Context, value *url.URL) error {
 		return netguard.ValidateURL(ctx, value, webhookURLPolicy)
 	}}
 }
@@ -258,7 +258,9 @@ func (s *Service) HandleJob(ctx context.Context, payload string) error {
 	signature := Signature(secret, timestamp, delivery.PayloadJSON)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, subscription.URL, bytes.NewBufferString(delivery.PayloadJSON))
 	if err != nil {
-		return err
+		safeErr := netguard.SanitizeError(err)
+		s.recordFailure(ctx, delivery.ID, 0, safeErr.Error())
+		return safeErr
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "OpenPost-Webhooks/1.0")
@@ -268,8 +270,9 @@ func (s *Service) HandleJob(ctx context.Context, payload string) error {
 	req.Header.Set("X-OpenPost-Signature", "v1="+signature)
 	response, err := s.httpClient.Do(req)
 	if err != nil {
-		s.recordFailure(ctx, delivery.ID, 0, err.Error())
-		return err
+		safeErr := netguard.SanitizeError(err)
+		s.recordFailure(ctx, delivery.ID, 0, safeErr.Error())
+		return safeErr
 	}
 	defer response.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 64*1024))

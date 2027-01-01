@@ -19,3 +19,12 @@ Add an ordered SQL file to [the schema directory](../../apps/server/internal/dat
 - Round trips cost more than most queries here. Load a list's related rows in one query per table, never one per row, and join facts that a request always needs together.
 - Sweeps read each account once and write only what changed. A sweep that rewrites unchanged rows costs WAL and vacuum on every pass.
 - Authorization is never cached. Make the check cheap instead.
+
+## Outbound HTTP
+
+Build every non-test outbound HTTP client through `internal/netguard` instead of `http.DefaultClient`, package-level `net/http` helpers, or bare `http.Client`/`http.Transport` literals. `forbidigo` in `apps/server/.golangci.yml` enforces this rule in CI.
+
+- Use `netguard.NewHTTPClient` for URLs chosen outside OpenPost. It validates the `netguard.URLPolicy` at dial and redirect time, applies a default 30-second timeout, caps redirects at 5, allows redirects only for `GET` and `HEAD`, and refuses cross-origin redirects when the request carries credentials, a signature, or a body. Callers that need stricter or wider limits pass explicit options (`WithNoRedirects`, `WithMaxRedirects`, `WithNoTimeout`).
+- Use `netguard.NewFixedHostClient` for fixed service hosts chosen by OpenPost. It applies an overall timeout, allows redirects only for `GET` and `HEAD`, and refuses all cross-origin redirects.
+- Use `netguard.ReadBounded` and `netguard.DecodeJSON` (backed by `internal/bounded`) so remote responses fail closed above a stated byte limit.
+- Pass errors from outbound requests through `netguard.SanitizeError` before storing, returning, or logging them so request URLs with embedded tokens or private webhook paths are stripped while `errors.Is` and `errors.As` continue to match timeouts, cancellation, and typed refusals.

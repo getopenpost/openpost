@@ -82,9 +82,9 @@ func NewService(options Options) *Service {
 		now = time.Now
 	}
 
-	client := http.DefaultClient
-	if options.HTTPClient != nil {
-		client = options.HTTPClient
+	client := options.HTTPClient
+	if client == nil {
+		client = netguard.NewFixedHostClient(checkTimeout, netguard.WithMaxRedirects(maxRedirects))
 	}
 	boundedClient := *client
 	boundedClient.CheckRedirect = sameHostRedirectPolicy
@@ -184,7 +184,7 @@ func (s *Service) fetchLatest(ctx context.Context) (githubRelease, string, bool,
 
 	req, err := http.NewRequestWithContext(requestCtx, http.MethodGet, latestReleaseURL, nil)
 	if err != nil {
-		return githubRelease{}, "", false, err
+		return githubRelease{}, "", false, netguard.SanitizeError(err)
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2026-03-10")
@@ -195,7 +195,7 @@ func (s *Service) fetchLatest(ctx context.Context) (githubRelease, string, bool,
 
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return githubRelease{}, "", false, err
+		return githubRelease{}, "", false, netguard.SanitizeError(err)
 	}
 	defer resp.Body.Close()
 

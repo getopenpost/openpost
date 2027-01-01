@@ -500,7 +500,7 @@ func (s *Service) verifyAuthorizationCode(
 	exchangeCtx := oidc.ClientContext(ctx, runtime.HTTPClient)
 	token, err := runtime.OAuth2.Exchange(exchangeCtx, strings.TrimSpace(code), oauth2.VerifierOption(verifier))
 	if err != nil {
-		return VerifiedIdentity{}, fmt.Errorf("oidc code exchange failed: %w", err)
+		return VerifiedIdentity{}, fmt.Errorf("oidc code exchange failed: %w", netguard.SanitizeError(err))
 	}
 	rawIDToken, ok := token.Extra("id_token").(string)
 	if !ok || strings.TrimSpace(rawIDToken) == "" {
@@ -588,7 +588,7 @@ func (s *Service) normalizedIdentity(
 	if provider.UseUserInfo {
 		userInfo, err := runtime.Provider.UserInfo(ctx, oauth2.StaticTokenSource(token))
 		if err != nil {
-			return VerifiedIdentity{}, fmt.Errorf("oidc userinfo request failed: %w", err)
+			return VerifiedIdentity{}, fmt.Errorf("oidc userinfo request failed: %w", netguard.SanitizeError(err))
 		}
 		if userInfo.Subject != identity.Subject {
 			return VerifiedIdentity{}, ErrUserInfoSubject
@@ -1212,7 +1212,7 @@ func (s *Service) runtime(ctx context.Context, provider models.IdentityProvider)
 
 	if client == nil {
 		if provider.Source == "environment" || provider.Source == "first_party" {
-			client = &http.Client{Timeout: 10 * time.Second}
+			client = netguard.NewFixedHostClient(10 * time.Second)
 		} else {
 			issuerURL, err := url.Parse(provider.Issuer)
 			if err != nil {
@@ -1227,7 +1227,7 @@ func (s *Service) runtime(ctx context.Context, provider models.IdentityProvider)
 	discoveryCtx := oidc.ClientContext(ctx, client)
 	discovered, err := oidc.NewProvider(discoveryCtx, provider.Issuer)
 	if err != nil {
-		return nil, err
+		return nil, netguard.SanitizeError(err)
 	}
 	var metadata providerMetadata
 	if err := discovered.Claims(&metadata); err != nil {

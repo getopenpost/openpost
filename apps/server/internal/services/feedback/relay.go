@@ -12,6 +12,7 @@ import (
 
 	"github.com/openpost/backend/internal/config"
 	"github.com/openpost/backend/internal/discordwebhook"
+	"github.com/openpost/backend/internal/netguard"
 	"github.com/uptrace/bun"
 )
 
@@ -40,10 +41,9 @@ func NewConfiguredService(db *bun.DB, cfg Config, webhook string) (*Service, err
 	}
 	if webhook == "" {
 		cfg.Recipient = "the OpenPost team on Discord"
-		return NewService(db, cfg, &openPostDestination{client: &http.Client{
-			Timeout:       13 * time.Second,
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		}}), nil
+		return NewService(db, cfg, &openPostDestination{
+			client: netguard.NewFixedHostClient(13*time.Second, netguard.WithNoRedirects()),
+		}), nil
 	}
 	destination := &DiscordDestination{webhookURL: webhook, client: discordwebhook.NewClient()}
 	return NewService(db, cfg, destination), nil

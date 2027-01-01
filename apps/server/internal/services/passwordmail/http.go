@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/openpost/backend/internal/bounded"
+	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/transactionalmail"
 )
@@ -51,7 +52,7 @@ func NewResendSender(config ResendConfig) (*ResendSender, error) {
 	}
 	client := config.Client
 	if client == nil {
-		client = &http.Client{Timeout: defaultTimeout}
+		client = netguard.NewFixedHostClient(defaultTimeout, netguard.WithNoRedirects())
 	}
 	return &ResendSender{apiKey: apiKey, from: from, baseURL: baseURL, client: client}, nil
 }
@@ -153,7 +154,7 @@ func NewCloudflareSender(config CloudflareConfig) (*CloudflareSender, error) {
 	}
 	client := config.Client
 	if client == nil {
-		client = &http.Client{Timeout: defaultTimeout}
+		client = netguard.NewFixedHostClient(defaultTimeout, netguard.WithNoRedirects())
 	}
 	return &CloudflareSender{accountID: accountID, apiToken: apiToken, from: from, baseURL: baseURL, client: client}, nil
 }
@@ -234,7 +235,7 @@ func sendJSON(
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(encoded))
 	if err != nil {
-		return fmt.Errorf("create %s request: %w", provider, err)
+		return fmt.Errorf("create %s request: %w", provider, netguard.SanitizeError(err))
 	}
 	request.Header.Set("Content-Type", "application/json")
 	for key, value := range headers {
@@ -242,7 +243,7 @@ func sendJSON(
 	}
 	response, err := client.Do(request)
 	if err != nil {
-		return fmt.Errorf("send email with %s: %w", provider, err)
+		return fmt.Errorf("send email with %s: %w", provider, netguard.SanitizeError(err))
 	}
 	defer response.Body.Close()
 	body, readErr := bounded.Prefix(response.Body, maxProviderErrorBody)

@@ -3,7 +3,6 @@ package mastodonapps
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -19,9 +18,10 @@ import (
 )
 
 const (
-	defaultScopes             = "read write"
-	registrationStatusActive  = "registered"
-	defaultRegistrationClient = "OpenPost"
+	defaultScopes                   = "read write"
+	registrationStatusActive        = "registered"
+	defaultRegistrationClient       = "OpenPost"
+	maxAppRegistrationResponseBytes = 64 * 1024
 )
 
 type URLValidator func(context.Context, *url.URL) error
@@ -271,19 +271,19 @@ func (s *Service) registerApp(ctx context.Context, instanceURL string) (appRegis
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, instanceURL+"/api/v1/apps", strings.NewReader(form.Encode()))
 	if err != nil {
-		return appRegistrationResponse{}, fmt.Errorf("failed to build mastodon app registration request: %w", err)
+		return appRegistrationResponse{}, fmt.Errorf("failed to build mastodon app registration request: %w", netguard.SanitizeError(err))
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := s.client().Do(req)
 	if err != nil {
-		return appRegistrationResponse{}, fmt.Errorf("failed to register mastodon app: %w", err)
+		return appRegistrationResponse{}, fmt.Errorf("failed to register mastodon app: %w", netguard.SanitizeError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return appRegistrationResponse{}, fmt.Errorf("mastodon app registration returned HTTP %d", resp.StatusCode)
 	}
 	var app appRegistrationResponse
-	if err := json.NewDecoder(resp.Body).Decode(&app); err != nil {
+	if err := netguard.DecodeJSON(resp.Body, maxAppRegistrationResponseBytes, &app); err != nil {
 		return appRegistrationResponse{}, fmt.Errorf("failed to decode mastodon app registration: %w", err)
 	}
 	if strings.TrimSpace(app.ClientID) == "" || strings.TrimSpace(app.ClientSecret) == "" {
@@ -332,11 +332,7 @@ func (s *Service) client() *http.Client {
 	if s.httpClient != nil {
 		return s.httpClient
 	}
-	client := netguard.NewHTTPClient(20*time.Second, mastodonURLPolicy())
-	client.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
-		return s.validateURL(req.Context(), req.URL)
-	}
-	return client
+	return netguard.NewHTTPClient(20*time.Second, mastodonURLPolicy(), netguard.WithNoRedirects())
 }
 
 func mastodonURLPolicy() netguard.URLPolicy {

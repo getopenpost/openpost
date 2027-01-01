@@ -8,6 +8,7 @@ import (
 
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/jobregistry"
+	"github.com/openpost/backend/internal/netguard"
 	"github.com/uptrace/bun"
 )
 
@@ -26,7 +27,7 @@ func NewAutomation(db *bun.DB, edition, ownerID string, evaluator ai.Evaluator, 
 	}
 	return &Automation{
 		db: db, ownerID: ownerID, evaluator: evaluator, model: model,
-		github: &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		github: netguard.NewFixedHostClient(12*time.Second, netguard.WithNoRedirects()),
 	}
 }
 

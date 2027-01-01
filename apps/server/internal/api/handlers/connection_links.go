@@ -10,6 +10,7 @@ import (
 	"github.com/openpost/backend/internal/services/publishingconnections"
 	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 type CreateConnectionLinkInput struct {
@@ -55,7 +56,7 @@ type StartConnectionLinkInput struct {
 type ConnectionLinkLaunch struct {
 	NoStore string `header:"Cache-Control"`
 	Body    struct {
-		AuthURL string `json:"auth_url"`
+		AuthURL weblink.Target `json:"auth_url"`
 	}
 }
 type LinkCallback struct {

@@ -22,6 +22,7 @@ import (
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/telemetry"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -273,7 +274,10 @@ func (h *BillingHandler) confirmFirstWorkspacePurchase(ctx context.Context, inpu
 	output.Body.WorkspaceID = confirmation.Workspace.ID
 	output.Body.OrganizationID = confirmation.OrganizationID
 	output.Body.WorkspaceName = confirmation.Workspace.Name
-	output.Body.Checkout = checkoutResponse(confirmation.Checkout)
+	output.Body.Checkout, err = checkoutResponse(confirmation.Checkout)
+	if err != nil {
+		return nil, err
+	}
 	return output, nil
 }
 
@@ -636,7 +640,7 @@ type CreateBillingCheckoutInput struct {
 }
 
 type BillingURLResponse struct {
-	URL                 string            `json:"url,omitempty" doc:"OpenPost checkout URL or short-lived Paddle customer portal URL"`
+	URL                 weblink.Target    `json:"url,omitzero" doc:"OpenPost checkout URL or short-lived Paddle customer portal URL"`
 	ID                  string            `json:"id,omitempty" doc:"OpenPost checkout attempt or Paddle portal session ID"`
 	ProviderPriceID     string            `json:"provider_price_id,omitempty" doc:"Paddle price ID for the selected plan and period"`
 	PriceIDs            map[string]string `json:"price_ids,omitempty" doc:"Paddle price IDs for localized previews in the selected billing period"`
@@ -692,7 +696,7 @@ func (h *BillingHandler) resumeCheckout(ctx context.Context, input *ResumeBillin
 	if err != nil {
 		return nil, billingAPIError(err)
 	}
-	return &BillingURLOutput{Body: checkoutResponse(result)}, nil
+	return checkoutOutput(result)
 }
 
 type BillingURLOutput struct {
@@ -740,7 +744,7 @@ func (h *BillingHandler) createCheckout(ctx context.Context, input *CreateBillin
 	if result.Created {
 		h.captureCheckoutCreated(ctx, userID, organizationID, workspaceID, result)
 	}
-	return &BillingURLOutput{Body: checkoutResponse(result)}, nil
+	return checkoutOutput(result)
 }
 
 type ConsumeBillingCheckoutReturnInput struct {
@@ -810,7 +814,7 @@ func (h *BillingHandler) createPortalSession(ctx context.Context, input *CreateB
 	if err != nil {
 		return nil, billingAPIError(err)
 	}
-	return &BillingURLOutput{Body: portalResponse(result)}, nil
+	return portalOutput(result)
 }
 
 type CreateOrganizationBillingCheckoutInput struct {
@@ -848,7 +852,7 @@ func (h *BillingHandler) createOrganizationCheckout(ctx context.Context, input *
 	if result.Created {
 		h.captureCheckoutCreated(ctx, userID, input.PathID, "", result)
 	}
-	return &BillingURLOutput{Body: checkoutResponse(result)}, nil
+	return checkoutOutput(result)
 }
 
 func (h *BillingHandler) captureCheckoutCreated(
@@ -877,9 +881,21 @@ func (h *BillingHandler) captureCheckoutCreated(
 	}
 }
 
-func checkoutResponse(result billing.CheckoutResult) BillingURLResponse {
+func checkoutOutput(result billing.CheckoutResult) (*BillingURLOutput, error) {
+	response, err := checkoutResponse(result)
+	if err != nil {
+		return nil, err
+	}
+	return &BillingURLOutput{Body: response}, nil
+}
+
+func checkoutResponse(result billing.CheckoutResult) (BillingURLResponse, error) {
+	target, err := browserTarget(result.URL)
+	if err != nil {
+		return BillingURLResponse{}, err
+	}
 	response := BillingURLResponse{
-		URL:             result.URL,
+		URL:             target,
 		ID:              result.ID,
 		ProviderPriceID: result.ProviderPriceID,
 		PriceIDs:        result.PriceIDs,
@@ -894,7 +910,7 @@ func checkoutResponse(result billing.CheckoutResult) BillingURLResponse {
 	if !result.TrialEndsAt.IsZero() {
 		response.TrialEndsAt = result.TrialEndsAt.UTC().Format(time.RFC3339)
 	}
-	return response
+	return response, nil
 }
 
 type CreateOrganizationBillingPortalInput struct {
@@ -917,15 +933,19 @@ func (h *BillingHandler) createOrganizationPortalSession(ctx context.Context, in
 	if err != nil {
 		return nil, billingAPIError(err)
 	}
-	return &BillingURLOutput{Body: portalResponse(result)}, nil
+	return portalOutput(result)
 }
 
-func portalResponse(result billing.CustomerPortalResult) BillingURLResponse {
-	usedGenericFallback := result.UsedGenericFallback
-	return BillingURLResponse{
-		ID: result.ID, URL: result.URL, Purpose: string(result.Purpose),
-		UsedGenericFallback: &usedGenericFallback,
+func portalOutput(result billing.CustomerPortalResult) (*BillingURLOutput, error) {
+	target, err := browserTarget(result.URL)
+	if err != nil {
+		return nil, err
 	}
+	usedGenericFallback := result.UsedGenericFallback
+	return &BillingURLOutput{Body: BillingURLResponse{
+		ID: result.ID, URL: target, Purpose: string(result.Purpose),
+		UsedGenericFallback: &usedGenericFallback,
+	}}, nil
 }
 
 // billingNotConfiguredDetail is the user-safe answer when this server has no

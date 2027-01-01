@@ -251,9 +251,7 @@ func (h *OAuthHandler) generateProviderAuthURL(
 	if authURL == "" {
 		return nil, huma.Error400BadRequest(fmt.Sprintf("%s does not support OAuth redirect", input.Platform))
 	}
-	resp := &GetAuthURLOutput{}
-	resp.Body.URL = authURL
-	return resp, nil
+	return authURLOutput(authURL)
 }
 
 type xSignInAdapter interface {
@@ -285,9 +283,7 @@ func (h *OAuthHandler) generateXAuthURL(
 		}
 		return nil, huma.Error400BadRequest("X did not start the sign-in. Try again in a moment.")
 	}
-	resp := &GetAuthURLOutput{}
-	resp.Body.URL = authURL
-	return resp, nil
+	return authURLOutput(authURL)
 }
 
 // generateXOAuth2AuthURL starts OAuth 2.0 PKCE. The verifier is stored
@@ -314,8 +310,16 @@ func (h *OAuthHandler) generateXOAuth2AuthURL(
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to create oauth state")
 	}
+	return authURLOutput(xAdapter.OAuth2AuthorizationURL(state, verifier))
+}
+
+func authURLOutput(address string) (*GetAuthURLOutput, error) {
+	target, err := browserTarget(address)
+	if err != nil {
+		return nil, err
+	}
 	resp := &GetAuthURLOutput{}
-	resp.Body.URL = xAdapter.OAuth2AuthorizationURL(state, verifier)
+	resp.Body.URL = target
 	return resp, nil
 }
 

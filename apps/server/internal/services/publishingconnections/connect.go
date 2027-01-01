@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/platform/zernio"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -102,7 +103,7 @@ func connectionCallback(base, path, state string) (string, error) {
 }
 
 type Launch struct {
-	AuthURL  string             `json:"auth_url" doc:"Open this URL to sign in. Empty for Telegram, which uses a one-time code instead."`
+	AuthURL  weblink.Target     `json:"auth_url" doc:"Open this URL to sign in. Empty for Telegram, which uses a one-time code instead."`
 	Telegram *TelegramChallenge `json:"telegram,omitempty"`
 }
 
@@ -152,6 +153,12 @@ func (s Service) Start(ctx context.Context, actor workspaceaccess.ActorFacts, wo
 	if !validLaunch(remote, network, c.ProfileID, key) {
 		return Launch{}, ErrDiscovery
 	}
+	var target weblink.Target
+	if remote.AuthURL != "" {
+		if target, err = weblink.ParseTarget(remote.AuthURL); err != nil {
+			return Launch{}, ErrDiscovery
+		}
+	}
 	now := time.Now().UTC()
 	expires := now.Add(30 * time.Minute)
 	if network == "telegram" {
@@ -183,7 +190,7 @@ func (s Service) Start(ctx context.Context, actor workspaceaccess.ActorFacts, wo
 			Code: code.Code, BotUsername: code.BotUsername, State: state, ExpiresAt: expires,
 		}}, nil
 	}
-	return Launch{AuthURL: remote.AuthURL}, nil
+	return Launch{AuthURL: target}, nil
 }
 
 func (s Service) pending(ctx context.Context, actor workspaceaccess.ActorFacts, state string) (login, error) {

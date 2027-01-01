@@ -25,6 +25,7 @@ import (
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/mcpoauth"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -111,7 +112,8 @@ type AuthorizeInput struct {
 }
 
 type AuthorizationResult struct {
-	RedirectURL, Code, InstallationID string
+	RedirectURL          weblink.Target
+	Code, InstallationID string
 }
 
 // MCPResource is this server's MCP resource URL and Resource is the RFC 8707
@@ -217,13 +219,16 @@ func (s *Service) Authorize(ctx context.Context, input AuthorizeInput) (*Authori
 		ID: uuid.NewString(), ApplicationID: app.ID, SponsorUserID: strings.TrimSpace(input.UserID),
 		Scopes: scopes, TokenFamilyID: uuid.NewString(), CreatedAt: now, UpdatedAt: now,
 	}
+	target, err := oauthRedirect(redirectURI, "code", codeSecret, input.State, s.publicURL)
+	if err != nil {
+		return nil, err
+	}
 	err = s.persistAuthorization(ctx, app, installation, grants, redirectURI, input.CodeChallenge, codeSecret, now)
 	if err != nil {
 		return nil, err
 	}
 	return &AuthorizationResult{
-		RedirectURL: oauthRedirect(redirectURI, codeSecret, input.State, s.publicURL),
-		Code:        codeSecret, InstallationID: installation.ID,
+		RedirectURL: target, Code: codeSecret, InstallationID: installation.ID,
 	}, nil
 }
 
@@ -298,7 +303,11 @@ func (s *Service) Deny(ctx context.Context, input AuthorizeInput) (*Authorizatio
 	if err != nil {
 		return nil, err
 	}
-	return &AuthorizationResult{RedirectURL: oauthErrorRedirect(redirectURI, "access_denied", input.State, s.publicURL)}, nil
+	target, err := oauthRedirect(redirectURI, "error", "access_denied", input.State, s.publicURL)
+	if err != nil {
+		return nil, err
+	}
+	return &AuthorizationResult{RedirectURL: target}, nil
 }
 
 func (s *Service) ExchangeCode(ctx context.Context, input ExchangeInput) (*TokenResult, error) {
@@ -793,22 +802,20 @@ func uniqueSorted(values []string) []string {
 	return out
 }
 
-func oauthRedirect(redirectURI, code, state, issuer string) string {
-	parsed, _ := url.Parse(redirectURI)
+// oauthRedirect adds the outcome to a registered redirect address.
+func oauthRedirect(redirectURI, outcome, value, state, issuer string) (weblink.Target, error) {
+	parsed, err := url.Parse(redirectURI)
+	if err != nil {
+		return weblink.Target{}, ErrInvalidClient
+	}
 	query := parsed.Query()
-	query.Set("code", code)
+	query.Set(outcome, value)
 	query.Set("state", state)
 	query.Set("iss", issuer)
 	parsed.RawQuery = query.Encode()
-	return parsed.String()
-}
-
-func oauthErrorRedirect(redirectURI, code, state, issuer string) string {
-	parsed, _ := url.Parse(redirectURI)
-	query := parsed.Query()
-	query.Set("error", code)
-	query.Set("state", state)
-	query.Set("iss", issuer)
-	parsed.RawQuery = query.Encode()
-	return parsed.String()
+	target, err := weblink.ParseTarget(parsed.String())
+	if err != nil {
+		return weblink.Target{}, ErrInvalidClient
+	}
+	return target, nil
 }

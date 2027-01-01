@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -209,48 +210,52 @@ func (s Service) spendLink(l clientLink, network string) error {
 	return nil
 }
 
-func (s Service) StartLink(ctx context.Context, token, network, browser, base string) (string, error) {
+func (s Service) StartLink(ctx context.Context, token, network, browser, base string) (weblink.Target, error) {
 	l, _, err := currentLink(ctx, s.DB, token, "")
 	if err != nil {
-		return "", err
+		return weblink.Target{}, err
 	}
 	if !slices.Contains(l.Platforms, network) {
-		return "", ErrState
+		return weblink.Target{}, ErrState
 	}
 	state := uuid.NewString()
 	redirect, err := connectionCallback(base, "connect", state)
 	if err != nil {
-		return "", err
+		return weblink.Target{}, err
 	}
 	if err = s.spendLink(l, network); err != nil {
-		return "", err
+		return weblink.Target{}, err
 	}
 	c, key, err := s.loginKey(ctx, l.issuer, l.WorkspaceID, network, true)
 	if err != nil {
-		return "", err
+		return weblink.Target{}, err
 	}
 	if err = s.Saver.CheckSocialAccountQuota(ctx, l.IssuerID, l.WorkspaceID); err != nil {
-		return "", err
+		return weblink.Target{}, err
 	}
 	result, err := s.DB.NewUpdate().Model((*clientLink)(nil)).Set("attempts=attempts+1").Where("id=? AND attempts<10 AND completed_at IS NULL AND revoked_at IS NULL AND expires_at>clock_timestamp()", l.ID).Exec(ctx)
 	if err != nil {
-		return "", err
+		return weblink.Target{}, err
 	}
 	if n, err := result.RowsAffected(); err != nil || n != 1 {
-		return "", ErrState
+		return weblink.Target{}, ErrState
 	}
 	remote, err := s.Client.StartConnection(ctx, key, zernio.ConnectionInput{Platform: network, ProfileID: c.ProfileID, RedirectURL: redirect})
 	if err != nil {
-		return "", s.providerError(ctx, c, key, err)
+		return weblink.Target{}, s.providerError(ctx, c, key, err)
 	}
 	if !validLaunch(remote, network, c.ProfileID, key) {
-		return "", ErrDiscovery
+		return weblink.Target{}, ErrDiscovery
+	}
+	target, err := weblink.ParseTarget(remote.AuthURL)
+	if err != nil {
+		return weblink.Target{}, ErrDiscovery
 	}
 	err = s.saveLinkAttempt(ctx, l, c, network, browser, state, remote)
 	if err != nil {
-		return "", err
+		return weblink.Target{}, err
 	}
-	return remote.AuthURL, nil
+	return target, nil
 }
 
 func (s Service) saveLinkAttempt(ctx context.Context, l clientLink, c connection, network, browser, state string, remote zernio.Connection) error {

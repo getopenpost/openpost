@@ -24,6 +24,7 @@ import (
 	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -77,7 +78,7 @@ type AuthorizationRequest struct {
 }
 
 type AuthorizationResult struct {
-	RedirectURL string
+	RedirectURL weblink.Target
 	Code        string
 }
 
@@ -189,14 +190,15 @@ func (s *Service) CreateAuthorizationCode(ctx context.Context, input Authorizati
 		return nil, err
 	}
 
-	return &AuthorizationResult{
-		RedirectURL: buildRedirect(redirectURI.String(), map[string]string{
-			"code":  code,
-			"state": input.State,
-			"iss":   issuerFromResource(resource),
-		}),
-		Code: code,
-	}, nil
+	target, err := buildRedirect(redirectURI, map[string]string{
+		"code":  code,
+		"state": input.State,
+		"iss":   issuerFromResource(resource),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &AuthorizationResult{RedirectURL: target, Code: code}, nil
 }
 
 func (s *Service) DenyRedirect(ctx context.Context, input AuthorizationRequest) (*AuthorizationResult, error) {
@@ -214,13 +216,15 @@ func (s *Service) DenyRedirect(ctx context.Context, input AuthorizationRequest) 
 	if _, err := s.resolveClient(ctx, input.ClientID, redirectURI.String(), scope); err != nil {
 		return nil, err
 	}
-	return &AuthorizationResult{
-		RedirectURL: buildRedirect(redirectURI.String(), map[string]string{
-			"error":             "access_denied",
-			"error_description": "The user denied the OpenPost MCP connection.",
-			"state":             input.State,
-		}),
-	}, nil
+	target, err := buildRedirect(redirectURI, map[string]string{
+		"error":             "access_denied",
+		"error_description": "The user denied the OpenPost MCP connection.",
+		"state":             input.State,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &AuthorizationResult{RedirectURL: target}, nil
 }
 
 func (s *Service) ExchangeCode(ctx context.Context, input TokenRequest) (*TokenResult, error) {
@@ -671,8 +675,8 @@ func hashSecret(secret string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func buildRedirect(raw string, params map[string]string) string {
-	redirect, _ := url.Parse(raw)
+func buildRedirect(redirectURI *url.URL, params map[string]string) (weblink.Target, error) {
+	redirect := *redirectURI
 	query := redirect.Query()
 	for key, value := range params {
 		if strings.TrimSpace(value) == "" {
@@ -681,7 +685,11 @@ func buildRedirect(raw string, params map[string]string) string {
 		query.Set(key, value)
 	}
 	redirect.RawQuery = query.Encode()
-	return redirect.String()
+	target, err := weblink.ParseTarget(redirect.String())
+	if err != nil {
+		return weblink.Target{}, ErrInvalidRequest
+	}
+	return target, nil
 }
 
 func issuerFromResource(resource string) string {

@@ -62,7 +62,7 @@ func TestCreateAndExchangeCodeWithClientMetadata(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, created.Code)
 
-	redirect, err := url.Parse(created.RedirectURL)
+	redirect, err := url.Parse(created.RedirectURL.String())
 	require.NoError(t, err)
 	require.Equal(t, redirectURI, redirect.Scheme+"://"+redirect.Host+redirect.Path)
 	require.Equal(t, "state-1", redirect.Query().Get("state"))

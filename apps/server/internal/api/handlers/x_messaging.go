@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/services/oauth2messaging"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 type XMessagingHandler struct {
@@ -35,7 +36,7 @@ type XMessagingAuthorizeInput struct {
 }
 type XMessagingAuthorizeOutput struct {
 	Body struct {
-		URL string `json:"url"`
+		URL weblink.Target `json:"url"`
 	}
 }
 type XMessagingReadinessOutput struct{ Body oauth2messaging.Readiness }
@@ -91,12 +92,16 @@ func (h *XMessagingHandler) Authorize(ctx context.Context, input *XMessagingAuth
 	if err := h.service.Authorize(ctx, middleware.Actor(ctx), input.Body.WorkspaceID, workspaceaccess.LevelConnect); err != nil {
 		return nil, xMessagingError(err)
 	}
-	url, err := h.service.Begin(ctx, middleware.Actor(ctx), input.Body.WorkspaceID, input.AccountID)
+	address, err := h.service.Begin(ctx, middleware.Actor(ctx), input.Body.WorkspaceID, input.AccountID)
 	if err != nil {
 		return nil, xMessagingError(err)
 	}
+	target, err := browserTarget(address)
+	if err != nil {
+		return nil, err
+	}
 	out := new(XMessagingAuthorizeOutput)
-	out.Body.URL = url
+	out.Body.URL = target
 	return out, nil
 }
 func (h *XMessagingHandler) Complete(ctx context.Context, input *XMessagingCompleteInput) (*XMessagingCompleteOutput, error) {

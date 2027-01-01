@@ -22,6 +22,7 @@ import (
 	"github.com/openpost/backend/internal/services/oauthstate"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/telemetry"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -259,7 +260,7 @@ type GetAuthURLInput struct {
 
 type GetAuthURLOutput struct {
 	Body struct {
-		URL string `json:"url" doc:"OAuth authorization URL"`
+		URL weblink.Target `json:"url" doc:"OAuth authorization URL"`
 	}
 }
 

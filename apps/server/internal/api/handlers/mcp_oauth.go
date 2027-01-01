@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/mcpoauth"
 	"github.com/openpost/backend/internal/services/ratelimit"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 const dynamicClientRegistrationsPerHour = 10
@@ -71,7 +72,7 @@ type CreateMCPOAuthAuthorizationInput struct {
 
 type CreateMCPOAuthAuthorizationOutput struct {
 	Body struct {
-		RedirectURL string `json:"redirect_url" doc:"URL the browser should redirect to after authorization"`
+		RedirectURL weblink.Target `json:"redirect_url" doc:"URL the browser should redirect to after authorization"`
 	}
 }
 

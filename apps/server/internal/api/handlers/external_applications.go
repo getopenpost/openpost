@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/externalapps"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -78,8 +79,8 @@ type AuthorizeExternalApplicationInput struct {
 
 type AuthorizeExternalApplicationOutput struct {
 	Body struct {
-		RedirectURL    string `json:"redirect_url"`
-		InstallationID string `json:"installation_id,omitempty"`
+		RedirectURL    weblink.Target `json:"redirect_url"`
+		InstallationID string         `json:"installation_id,omitempty"`
 	}
 }
 

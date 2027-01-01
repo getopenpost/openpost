@@ -2,14 +2,18 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/auth"
@@ -66,22 +70,7 @@ func TestMCPDelegatedUpload(t *testing.T) {
 				_, err := srv.db.ExecContext(ctx, "UPDATE external_app_workspace_grants SET identity_provider_id='provider',assured_at=now(),credential_expires_at=now()+interval '1 hour'")
 				require.NoError(t, err)
 			}
-			mint := func() string {
-				t.Helper()
-				response := srv.request(t, token, map[string]any{"jsonrpc": "2.0", "id": "issue", "method": "tools/call", "params": map[string]any{"name": mcpToolCreateTicket, "arguments": map[string]any{"workspace_id": "ws-1", "filename": "profile.png", "mime_type": "image/png", "size": len(png), "idempotency_key": "studio-upload-1"}}})
-				require.Equal(t, http.StatusOK, response.Code, response.Body.String())
-				var body struct {
-					Result struct {
-						Meta struct {
-							Upload struct{ Headers map[string]string }
-						} `json:"_meta"`
-					}
-				}
-				require.NoError(t, json.Unmarshal(response.Body.Bytes(), &body))
-				header := body.Result.Meta.Upload.Headers["Authorization"]
-				require.True(t, strings.HasPrefix(header, "Upload "), response.Body.String())
-				return header
-			}
+			mint := func() string { return mintUploadTicket(t, srv, token, len(png)) }
 			header := mint()
 			upload := func() int {
 				req := httptest.NewRequestWithContext(ctx, http.MethodPut, "/mcp/media-upload", bytes.NewReader(png))
@@ -123,6 +112,71 @@ func TestMCPDelegatedUpload(t *testing.T) {
 			count, err := srv.db.NewSelect().Model((*models.MediaAttachment)(nil)).Count(ctx)
 			require.NoError(t, err)
 			require.Equal(t, int64(1), count)
+		})
+	}
+}
+
+func mintUploadTicket(t *testing.T, srv *mcpTestServer, token string, size int) string {
+	t.Helper()
+	response := srv.request(t, token, map[string]any{"jsonrpc": "2.0", "id": "issue", "method": "tools/call", "params": map[string]any{"name": mcpToolCreateTicket, "arguments": map[string]any{"workspace_id": "ws-1", "filename": "profile.png", "mime_type": "image/png", "size": size, "idempotency_key": "studio-upload-1"}}})
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	var body struct {
+		Result struct {
+			Meta struct {
+				Upload struct{ Headers map[string]string }
+			} `json:"_meta"`
+		}
+	}
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &body))
+	header := body.Result.Meta.Upload.Headers["Authorization"]
+	require.True(t, strings.HasPrefix(header, "Upload "), response.Body.String())
+	return header
+}
+
+func TestMCPUploadTicketRetriesTemporaryFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+	}{
+		{"capacity", http.StatusTooManyRequests},
+		{"timeout", http.StatusServiceUnavailable},
+		{"invalid image", http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := newMCPTestServer(t)
+			data := importPNG(t)
+			header := mintUploadTicket(t, srv, installMCPApp(t, srv), len(data))
+			upload := func(body io.Reader) *httptest.ResponseRecorder {
+				req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/mcp/media-upload", body)
+				req.ContentLength = int64(len(data))
+				req.Header.Set("Authorization", header)
+				req.Header.Set("Content-Type", "image/png")
+				rec := httptest.NewRecorder()
+				srv.echo.ServeHTTP(rec, req)
+				return rec
+			}
+			var first *httptest.ResponseRecorder
+			switch tc.name {
+			case "capacity":
+				_, release, err := inflight.WithUploadBuffer(t.Context(), "user-1", 100<<20)
+				require.NoError(t, err)
+				first = upload(bytes.NewReader(data))
+				release()
+				require.Contains(t, first.Body.String(), "Too many uploads")
+			case "timeout":
+				first = upload(iotest.ErrReader(context.DeadlineExceeded))
+			case "invalid image":
+				first = upload(bytes.NewReader(make([]byte, len(data))))
+			}
+			require.Equal(t, tc.status, first.Code, first.Body.String())
+			n, err := srv.db.NewSelect().Model((*models.MediaAttachment)(nil)).Count(t.Context())
+			require.NoError(t, err)
+			require.Zero(t, n)
+			if tc.status != http.StatusBadRequest {
+				rec := upload(bytes.NewReader(data))
+				require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+			}
+			require.Equal(t, http.StatusUnauthorized, upload(bytes.NewReader(data)).Code)
 		})
 	}
 }

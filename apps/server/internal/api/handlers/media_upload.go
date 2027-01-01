@@ -12,6 +12,7 @@ import (
 	"io"
 	"log"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -525,7 +526,26 @@ func (h *MediaHandler) processStreamUpload(
 	return h.finishUpload(ctx, input, media)
 }
 
+// Keep retryable failures typed through streaming and storage cleanup without
+// exposing errors from the storage backend in an upload response.
+func temporaryUploadError(err error) huma.StatusError {
+	if status, ok := errors.AsType[huma.StatusError](uploadCapacityError(err)); ok {
+		switch status.GetStatus() {
+		case http.StatusTooManyRequests, http.StatusServiceUnavailable:
+			return status
+		}
+	}
+	timeout, ok := errors.AsType[net.Error](err)
+	if errors.Is(err, context.Canceled) || (ok && timeout.Timeout()) {
+		return huma.Error503ServiceUnavailable("Upload interrupted. Try again shortly.")
+	}
+	return nil
+}
+
 func streamUploadError(err error, size int64, fallback string) error {
+	if temporary := temporaryUploadError(err); temporary != nil {
+		return temporary
+	}
 	if limit, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		if size >= 0 {
 			return errors.New("uploaded media size does not match declared size")
@@ -541,7 +561,7 @@ func streamUploadError(err error, size int64, fallback string) error {
 func (h *MediaHandler) readStoredUpload(ctx context.Context, key string, size int64) ([]byte, error) {
 	stored, err := h.storage.Open(ctx, key)
 	if err != nil {
-		return nil, errors.New("failed to read uploaded image")
+		return nil, streamUploadError(err, size, "failed to read uploaded image")
 	}
 	return readUploadBuffer(ctx, stored, size)
 }
@@ -550,7 +570,7 @@ func readUploadBuffer(ctx context.Context, stored io.ReadCloser, size int64) ([]
 	defer stored.Close()
 	data, err := inflight.ReadUpload(ctx, stored, size)
 	if err != nil || int64(len(data)) != size {
-		return nil, errors.New("failed to read uploaded image")
+		return nil, streamUploadError(err, size, "failed to read uploaded image")
 	}
 	return data, nil
 }

@@ -416,6 +416,8 @@ boundary.
   app installation, scopes, workspace grant and current membership. Refusal
   leaves the ticket unused. Only one request can claim the ticket and stream
   the file through normal validation, quota, storage and deduplication.
+  If the server is busy (429) or the upload times out (503), retry the same
+  upload with the same ticket before it expires. Invalid files use up the ticket.
   Idempotent retries use a stored ticket ID to recover the same credential
   while the ticket is still valid. After upgrading, request a fresh ticket
   for any upload that was still pending.

@@ -179,10 +179,10 @@ func (h *MCPHandler) handleLocalMediaUpload(c echo.Context) error {
 	if c.Request().ContentLength >= 0 && c.Request().ContentLength != ticket.Size {
 		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "uploaded media size does not match declared size"})
 	}
-	var claimed string
+	var claimedAt time.Time
 	err = h.db.NewUpdate().Model(&ticket).Set("consumed_at = clock_timestamp()").
 		WherePK().Where("ticket_hash = ? AND consumed_at IS NULL AND expires_at > clock_timestamp()", hash).
-		Returning("id").Scan(ctx, &claimed)
+		Returning("consumed_at").Scan(ctx, &claimedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return invalidUploadTicket(c)
 	}
@@ -196,9 +196,29 @@ func (h *MCPHandler) handleLocalMediaUpload(c echo.Context) error {
 		mediaUploadBytesInput{AltText: ticket.AltText},
 	)
 	if uploadErr != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: uploadErr.Error()})
+		return h.uploadTicketFailure(c, ticket.ID, claimedAt, uploadErr)
 	}
 	return c.JSON(http.StatusCreated, result)
+}
+
+func (h *MCPHandler) uploadTicketFailure(c echo.Context, id string, claimedAt time.Time, err error) error {
+	ctx := c.Request().Context()
+	temporary := temporaryUploadError(err)
+	if temporary == nil && ctx.Err() != nil {
+		temporary = temporaryUploadError(ctx.Err())
+	}
+	if temporary == nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: err.Error()})
+	}
+	// The stream and its cleanup have finished. Release only this claim, even
+	// when the original request has timed out. The original expiry still applies.
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), mediaUploadCleanupTimeout)
+	defer cancel()
+	if _, err := h.db.NewUpdate().Model((*models.MCPMediaUploadTicket)(nil)).
+		Set("consumed_at = NULL").Where("id = ? AND consumed_at = ? AND expires_at > clock_timestamp()", id, claimedAt).Exec(cleanup); err != nil {
+		return c.JSON(http.StatusServiceUnavailable, map[string]string{fieldError: "Could not restore the upload ticket. Request a new one."})
+	}
+	return c.JSON(temporary.GetStatus(), map[string]string{fieldError: temporary.Error()})
 }
 
 func invalidUploadTicket(c echo.Context) error {

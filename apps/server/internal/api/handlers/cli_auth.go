@@ -36,6 +36,10 @@ func NewCLIAuthHandler(auth *cliauth.Service, authenticator middleware.Authentic
 	}
 }
 
+// A code is short enough to type, so a signed-in person may look up, approve
+// and deny only this many of them.
+var cliAuthCodes = ratelimit.Per("cli-auth-code", 30, 15*time.Minute)
+
 type StartCLIAuthInput struct {
 	Body struct {
 		ClientName      string `json:"client_name" maxLength:"120" doc:"CLI client name"`
@@ -167,9 +171,9 @@ func (h *CLIAuthHandler) RegisterRoutes(api huma.API) {
 		Summary:     "Get pending CLI authorization details",
 		Tags:        []string{tagAuth},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
-		Errors:      []int{403, 404},
+		Errors:      []int{403, 404, 429},
 	}, func(ctx context.Context, input *GetCLIAuthSessionInput) (*GetCLIAuthSessionOutput, error) {
-		if err := requireCLIAuthBrowserSession(ctx); err != nil {
+		if err := h.admitReview(ctx); err != nil {
 			return nil, err
 		}
 		session, err := h.auth.GetPendingByUserCode(ctx, input.UserCode)
@@ -192,9 +196,9 @@ func (h *CLIAuthHandler) RegisterRoutes(api huma.API) {
 		Summary:     "Approve CLI device authorization",
 		Tags:        []string{tagAuth},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
-		Errors:      []int{400, 403, 404, 409},
+		Errors:      []int{400, 403, 404, 409, 429},
 	}, func(ctx context.Context, input *ApproveCLIAuthInput) (*CLIAuthDecisionOutput, error) {
-		if err := requireCLIAuthBrowserSession(ctx); err != nil {
+		if err := h.admitReview(ctx); err != nil {
 			return nil, err
 		}
 		options := cliauth.ApprovalOptions{WorkspaceID: strings.TrimSpace(input.Body.WorkspaceID)}
@@ -235,9 +239,9 @@ func (h *CLIAuthHandler) RegisterRoutes(api huma.API) {
 		Summary:     "Deny CLI device authorization",
 		Tags:        []string{tagAuth},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
-		Errors:      []int{400, 403, 404, 409},
+		Errors:      []int{400, 403, 404, 409, 429},
 	}, func(ctx context.Context, input *DenyCLIAuthInput) (*CLIAuthDecisionOutput, error) {
-		if err := requireCLIAuthBrowserSession(ctx); err != nil {
+		if err := h.admitReview(ctx); err != nil {
 			return nil, err
 		}
 		if err := h.auth.DenySession(ctx, decisionCode(input.Body.DeviceCode, input.Body.UserCode)); err != nil {
@@ -247,9 +251,12 @@ func (h *CLIAuthHandler) RegisterRoutes(api huma.API) {
 	})
 }
 
-func requireCLIAuthBrowserSession(ctx context.Context) error {
+func (h *CLIAuthHandler) admitReview(ctx context.Context) error {
 	if strings.TrimSpace(middleware.GetSessionID(ctx)) == "" {
 		return huma.Error403Forbidden("a signed-in browser session is required to review CLI access")
+	}
+	if !h.limiter.Allow(cliAuthCodes, middleware.UserCaller(ctx)) {
+		return huma.Error429TooManyRequests("too many device codes tried, wait a few minutes and try again")
 	}
 	return nil
 }

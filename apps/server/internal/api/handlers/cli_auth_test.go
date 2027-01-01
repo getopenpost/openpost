@@ -353,6 +353,27 @@ func TestCLIAuthSessionNormalizesTypedCodesAndRejectsCompletedSessions(t *testin
 	require.Equal(t, http.StatusConflict, afterApprove.Code, afterApprove.Body.String())
 }
 
+func TestCLIAuthCodesCannotBeGuessedByASignedInPerson(t *testing.T) {
+	t.Parallel()
+
+	srv := newCLIAuthTestServer(t)
+	victim := srv.startCLIAuth(t)
+	for range 30 {
+		guess := srv.request(t, http.MethodGet, "/api/v1/cli/auth/session?user_code=AAAA-AAAA", nil, "web-token")
+		require.Equal(t, http.StatusNotFound, guess.Code, guess.Body.String())
+	}
+
+	found := srv.request(t, http.MethodGet, "/api/v1/cli/auth/session?user_code="+victim.UserCode, nil, "web-token")
+	require.Equal(t, http.StatusTooManyRequests, found.Code, found.Body.String())
+	for _, decision := range []string{"approve", "deny"} {
+		decided := srv.request(t, http.MethodPost, "/api/v1/cli/auth/"+decision, map[string]string{
+			"user_code": victim.UserCode,
+		}, "web-token")
+		require.Equal(t, http.StatusTooManyRequests, decided.Code, decided.Body.String())
+	}
+	require.Equal(t, "authorization_pending", srv.pollCLIAuth(t, victim.DeviceCode).Status)
+}
+
 type startResponse struct {
 	DeviceCode      string `json:"device_code"`
 	UserCode        string `json:"user_code"`

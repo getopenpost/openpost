@@ -316,7 +316,11 @@ func runReviewOnlySweep(t *testing.T) map[string]sweepResult {
 				required, _ := parameter["required"].(bool)
 				switch parameter["in"] {
 				case "path":
-					url = strings.ReplaceAll(url, "{"+name+"}", sweepPathValue(path, name))
+					value := sweepPathValue(path, name)
+					if kind := sweepType(schemas.resolve(schema)); kind == "integer" || kind == "number" {
+						value = fmt.Sprint(schemas.example(name, schema, 0))
+					}
+					url = strings.ReplaceAll(url, "{"+name+"}", value)
 				case "query":
 					value, known := sweepValue(name)
 					switch {
@@ -517,7 +521,7 @@ generate-series-post get-billing-checkout-config get-billing-status
 get-external-authorization-request get-image-generation get-link-preview
 get-organization-billing-status get-publication-angle-plan get-publication-discovery-run
 get-repurpose-suggestions get-theme-asset-content
-get-theme-revision get-totp-recovery-code-status get-x-messaging-readiness hide-comment
+get-totp-recovery-code-status get-x-messaging-readiness hide-comment
 ingest-diagnostics issue-telegram-connection-code list-image-generations
 list-linkable-oidc-providers list-login-oidc-providers login logout-oidc-session
 mark-notifications-read plan-publication-angles preview-organization-plan-change queue-engagement-action

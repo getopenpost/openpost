@@ -421,6 +421,9 @@ func (s *Service) consumeApprovedSessionInTx(
 		}
 		return err
 	}
+	if consumption.session.TokenExpiresAt.IsZero() {
+		consumption.session.TokenExpiresAt = now.Add(apitokens.DefaultExpiration)
+	}
 	terminalErr, err := approvedSessionTerminalError(ctx, tx, &consumption.session, now)
 	if err != nil {
 		return err
@@ -429,7 +432,7 @@ func (s *Service) consumeApprovedSessionInTx(
 		consumption.terminalErr = terminalErr
 		return expireApprovedSession(ctx, tx, consumption.session.ID)
 	}
-	consumption.generated, err = s.generateApprovedSessionToken(ctx, tx, &consumption.session, now)
+	consumption.generated, err = s.generateApprovedSessionToken(ctx, tx, &consumption.session)
 	if err != nil {
 		return err
 	}
@@ -460,24 +463,15 @@ func approvedSessionTerminalError(
 	if strings.TrimSpace(session.UserID) == "" {
 		return ErrNotFound, nil
 	}
-	if !session.ExpiresAt.After(now) ||
-		(!session.TokenExpiresAt.IsZero() && !session.TokenExpiresAt.After(now)) {
+	if !session.ExpiresAt.After(now) || !session.TokenExpiresAt.After(now) {
 		return ErrExpired, nil
 	}
-	if session.WorkspaceID == "" {
-		return nil, nil
-	}
-	decision, err := workspaceaccess.NewAuthorizer(tx).AuthorizeStored(ctx, workspaceaccess.StoredAuthority{
-		UserID:             session.UserID,
-		WorkspaceID:        session.WorkspaceID,
-		OrganizationID:     session.OrganizationID,
-		IdentityProviderID: session.IdentityProviderID,
-		AssuredAt:          session.AssuredAt,
-	}, workspaceaccess.LevelRead)
+	approval := workspaceaccess.TokenApproval(session.UserID, session.WorkspaceID, session.OrganizationID, session.IdentityProviderID, session.AssuredAt)
+	allowed, err := workspaceaccess.NewAuthorizer(tx).AuthorizeTokenGrant(ctx, approval, now, session.TokenExpiresAt)
 	if err != nil {
 		return nil, err
 	}
-	if !decision.Allowed {
+	if !allowed {
 		return ErrWorkspaceAccess, nil
 	}
 	return nil, nil
@@ -487,12 +481,7 @@ func (s *Service) generateApprovedSessionToken(
 	ctx context.Context,
 	tx bun.Tx,
 	session *models.CLIAuthSession,
-	now time.Time,
 ) (*apitokens.GeneratedToken, error) {
-	expiresAt := session.TokenExpiresAt
-	if expiresAt.IsZero() {
-		expiresAt = now.Add(apitokens.DefaultExpiration)
-	}
 	return s.tokens.GenerateTokenWithOptionsInTx(
 		ctx,
 		tx,
@@ -500,7 +489,7 @@ func (s *Service) generateApprovedSessionToken(
 		session.ClientName,
 		session.RequestedScopes,
 		apitokens.GenerateOptions{
-			ExpiresAt:          &expiresAt,
+			ExpiresAt:          &session.TokenExpiresAt,
 			WorkspaceID:        session.WorkspaceID,
 			OrganizationID:     session.OrganizationID,
 			IdentityProviderID: session.IdentityProviderID,

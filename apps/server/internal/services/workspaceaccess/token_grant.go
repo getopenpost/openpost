@@ -10,11 +10,16 @@ import (
 	"github.com/openpost/backend/internal/services/identity"
 )
 
+// TokenApproval reconstructs the evidence recorded at CLI or MCP consent.
+func TokenApproval(userID, workspaceID, organizationID, providerID string, assuredAt time.Time) StoredAuthority {
+	return StoredAuthority{UserID: userID, WorkspaceID: workspaceID, OrganizationID: organizationID, IdentityProviderID: providerID, AssuredAt: assuredAt}
+}
+
 // AuthorizeTokenGrant checks a previously approved token request inside the
 // exchange transaction. Issuing a credential requires fresh enough assurance
 // and a lifetime that still fits the organization's policy.
-func (a Authorizer) AuthorizeTokenGrant(ctx context.Context, approval StoredAuthority, level Level, now, expiresAt time.Time) (bool, error) {
-	if !expiresAt.After(now) || approval.UserID == "" || !knownLevel(level) {
+func (a Authorizer) AuthorizeTokenGrant(ctx context.Context, approval StoredAuthority, now, expiresAt time.Time) (bool, error) {
+	if !expiresAt.After(now) || approval.UserID == "" {
 		return false, nil
 	}
 	var userID string
@@ -28,7 +33,7 @@ func (a Authorizer) AuthorizeTokenGrant(ctx context.Context, approval StoredAuth
 	if approval.WorkspaceID == "" {
 		return approval.OrganizationID == "", nil
 	}
-	decision, err := a.AuthorizeStored(ctx, approval, level)
+	decision, err := a.AuthorizeStored(ctx, approval, LevelRead)
 	if err != nil || !decision.Allowed || !decision.SSORequired {
 		return decision.Allowed, err
 	}

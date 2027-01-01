@@ -270,8 +270,8 @@ func (s *Service) issueApprovedToken(ctx context.Context, tx bun.Tx, code *model
 	if err != nil {
 		return nil, ErrInvalidGrant
 	}
-	approval := workspaceaccess.StoredAuthority{UserID: code.UserID, WorkspaceID: code.WorkspaceID, OrganizationID: code.OrganizationID, IdentityProviderID: code.IdentityProviderID, AssuredAt: code.AssuredAt}
-	allowed, err := workspaceaccess.NewAuthorizer(tx).AuthorizeTokenGrant(ctx, approval, workspaceaccess.LevelRead, now, expiresAt)
+	approval := workspaceaccess.TokenApproval(code.UserID, code.WorkspaceID, code.OrganizationID, code.IdentityProviderID, code.AssuredAt)
+	allowed, err := workspaceaccess.NewAuthorizer(tx).AuthorizeTokenGrant(ctx, approval, now, expiresAt)
 	if err != nil {
 		return nil, err
 	}

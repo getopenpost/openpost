@@ -39,7 +39,7 @@ If an organization requires SSO, its token policy can deny app tokens or require
 
 The `scoped` token policy does not bind existing credentials to a workspace. Unbound tokens cannot access resources that require SSO. Revoke them and issue one assured token per required workspace, or choose `deny`.
 
-The browser CLI approval page lets the user choose a workspace or all workspaces. The backend verifies current membership before saving a bound approval. CLI and MCP approval endpoints require a signed-in browser session, so an existing bearer token cannot authorize a new credential. See the [CLI guide](https://openpo.st/docs/automate/cli) for the CLI device flow.
+The browser CLI approval page lets the user choose a workspace or all workspaces. The backend checks workspace access when you approve the connection and when the CLI or MCP client collects the token. If the organization requires SSO, exchange also checks that the original sign-in provider, assurance age and token lifetime still meet policy. CLI and MCP approval endpoints require a signed-in browser session, so an existing bearer token cannot authorize a new credential. See the [CLI guide](https://openpo.st/docs/automate/cli) for the CLI device flow.
 
 For installed apps, token validation checks that the app and installation remain active and that both still allow the granted scopes. Removing a scope also stops accepted work that depended on it.
 

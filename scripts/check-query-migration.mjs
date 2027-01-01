@@ -206,6 +206,13 @@ const imperativeReadAllowlist = [
     reason:
       "invitation-token preview for the invite, login and register pages, before any session or workspace state exists",
   },
+  {
+    file: "apps/web/src/lib/invitations.ts",
+    endpoint: "/workspace-invitations/{id}/preview",
+    count: 1,
+    reason:
+      "invitation-by-id preview for the signed-in invite confirmation page, before workspace state exists",
+  },
 ];
 
 const pairingReadAllowlist = [

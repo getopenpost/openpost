@@ -61,27 +61,3 @@ export function invitationRoleLabel(role: string): string {
 			return m.settings_role_editor();
 	}
 }
-
-// One acceptance per person and invitation for the life of the tab. Only an
-// explicit click adds an entry; if the invite page remounts while the workspace
-// list refreshes, the remounted instance resumes that promise instead of
-// accepting again.
-const acceptances = new Map<string, Promise<unknown>>();
-
-export function hasStartedInvitationAcceptance(key: string): boolean {
-	return acceptances.has(key);
-}
-
-export function acceptInvitationOnce<T>(key: string, accept: () => Promise<T>): Promise<T> {
-	const existing = acceptances.get(key);
-	if (existing) {
-		// SAFETY: a key only ever stores the promise its own accept() returned, so it resolves to T.
-		return existing as Promise<T>;
-	}
-	const pending = accept().catch((cause: unknown) => {
-		acceptances.delete(key);
-		throw cause;
-	});
-	acceptances.set(key, pending);
-	return pending;
-}

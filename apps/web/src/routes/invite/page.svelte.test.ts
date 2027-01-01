@@ -127,58 +127,6 @@ describe('signed-in invitation confirmation', () => {
 		expect(workspace.loadWorkspaces).toHaveBeenCalledWith(acceptedWorkspace.id, expect.any(Object));
 	});
 
-	it('accepts once across a remount after the click and finishes on the joined workspace', async () => {
-		const acceptDeferred = Promise.withResolvers<{
-			data: { workspace_id: string; workspace_name: string; role: string; accepted: boolean };
-			error: null;
-		}>();
-		const post = vi.fn().mockReturnValue(acceptDeferred.promise);
-		const workspace = {
-			workspaces: [acceptedWorkspace],
-			loadWorkspaces: vi.fn().mockResolvedValue({
-				authenticated: true,
-				user,
-				workspaces: [acceptedWorkspace],
-				selected_workspace_id: acceptedWorkspace.id,
-				selected_workspace_settings: null
-			})
-		};
-		const dependencies = {
-			page: { url: new URL('http://localhost/invite?token=remount-token-0001') },
-			auth,
-			workspace,
-			get: vi.fn().mockResolvedValue({ data: pendingPreview() }),
-			post,
-			navigate: vi.fn(),
-			cache: queryClient
-		};
-
-		const first = await render(InvitePage, { dependencies });
-		await expect.element(first.getByRole('button', { name: 'Join workspace' })).toBeVisible();
-		expect(post).not.toHaveBeenCalled();
-
-		await first.getByRole('button', { name: 'Join workspace' }).click();
-		expect(post).toHaveBeenCalledOnce();
-
-		first.unmount();
-		const second = await render(InvitePage, { dependencies });
-		acceptDeferred.resolve({
-			data: {
-				workspace_id: acceptedWorkspace.id,
-				workspace_name: acceptedWorkspace.name,
-				role: 'editor',
-				accepted: true
-			},
-			error: null
-		});
-
-		await expect
-			.element(second.getByRole('heading', { name: 'You joined Accepted Workspace' }))
-			.toBeVisible();
-		await expect.element(second.getByTestId('invite-error')).not.toBeInTheDocument();
-		expect(post).toHaveBeenCalledOnce();
-	});
-
 	it('previews notification links by ID and accepts only after clicking Join workspace', async () => {
 		const get = vi.fn().mockResolvedValue({
 			data: pendingPreview({ workspace_name: 'Agency Studio', role: 'approver' })

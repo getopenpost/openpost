@@ -23,8 +23,6 @@
 	import type { QueryClient } from '@tanstack/svelte-query';
 	import { apiProblem, errorStatus, toUserMessage } from '#lib/errors.ts';
 	import {
-		acceptInvitationOnce,
-		hasStartedInvitationAcceptance,
 		invitationRoleLabel,
 		loadInvitationPreview,
 		loadInvitationPreviewByID,
@@ -267,9 +265,7 @@
 		workspaceRefreshError = '';
 		workspaceRefreshPending = false;
 		try {
-			const data = await acceptInvitationOnce(`${currentActorID}\u0000${key}`, () =>
-				sendAcceptance(activeTarget)
-			);
+			const data = await sendAcceptance(activeTarget);
 			if (!isSameActor()) return;
 			const refreshContext: AcceptedWorkspaceRefreshContext = {
 				workspaceID: data.workspace_id,
@@ -360,20 +356,6 @@
 			if (previewLookupKey && loadedPreviewKey !== previewLookupKey) {
 				void loadPreview(target, previewLookupKey);
 			}
-			return;
-		}
-
-		// If the user already clicked Join in this tab and the page remounted while
-		// the workspace list refreshed, finish that in-flight acceptance without
-		// starting a new request.
-		if (
-			actorID &&
-			hasStartedInvitationAcceptance(`${actorID}\u0000${invitationKey}`) &&
-			!accepted &&
-			!loading &&
-			!error
-		) {
-			void acceptInvitation();
 			return;
 		}
 

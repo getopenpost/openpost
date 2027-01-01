@@ -169,7 +169,6 @@ async function updateStoredProject(
 		...change(current.document),
 		updatedAt: Date.now()
 	});
-	await repository.flush();
 }
 
 export function renameStoredProject(ref: StoredProjectRef, name: string): Promise<void> {

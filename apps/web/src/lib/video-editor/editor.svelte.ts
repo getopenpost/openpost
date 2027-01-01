@@ -42,6 +42,7 @@ import { unsupportedProjectSchemaVersion } from './project/project-editability';
 import { migrateProjectDocument } from './project/defaults';
 import { loadProjectFontAssets } from './typography/project-font-assets';
 import { m } from '#lib/paraglide/messages.js';
+import { showToast } from '#lib/toast.ts';
 import { toUserMessage } from '#lib/errors.ts';
 import {
 	CloudVideoProjectConflictError,
@@ -66,6 +67,7 @@ class EditorSession {
 	saveError = $state('');
 	private saveErrorCause = '';
 	saveConflict = $state(false);
+	localConflict = $state.raw<Project | null>(null);
 	projectDirty = $state(false);
 	/** When the project was last stored in this session, for the status chip. */
 	lastSavedAt = $state<number | null>(null);
@@ -216,6 +218,7 @@ class EditorSession {
 		this.cloudProject = null;
 		this.saveError = '';
 		this.saveConflict = false;
+		this.localConflict = null;
 		this.projectDirty = false;
 		this.saveRequested = false;
 		this.missingFontAssetIds = [];
@@ -230,7 +233,18 @@ class EditorSession {
 		generation: number
 	): Promise<void> {
 		this.resetProject(projectId, cloudWorkspaceId);
-		const cloudProject = this.cloudRepository ? await this.cloudRepository.get(projectId) : null;
+		const repository = this.cloudRepository;
+		if (repository) {
+			try {
+				const results = await repository.flush(projectId);
+				if (results.some((result) => result.outcome === 'conflict'))
+					showToast(m.video_editor_conflict_title(), 'warning');
+			} catch (error) {
+				showToast(toUserMessage(error, m.video_editor_save_failed_detail()), 'error');
+			}
+			if (generation !== this.loadGeneration) return;
+		}
+		const cloudProject = repository ? await repository.get(projectId) : null;
 		let project = cloudProject?.document ?? (await getProject(projectId));
 		if (generation !== this.loadGeneration) return;
 		if (!project) {
@@ -615,6 +629,7 @@ class EditorSession {
 				}
 				this.saveError = '';
 				this.saveConflict = false;
+				this.localConflict = null;
 				this.lastSavedAt = Date.now();
 				if (!this.saveRequested) {
 					timelineStore._clearDirty();
@@ -627,7 +642,10 @@ class EditorSession {
 					this.saveErrorCause = cause;
 					this.saveError = toUserMessage(error, m.video_editor_save_failed_detail());
 				}
-				this.saveConflict = error instanceof CloudVideoProjectConflictError;
+				if (error instanceof CloudVideoProjectConflictError) {
+					this.saveConflict = true;
+					this.localConflict = error.conflictId ? null : error.localDocument;
+				}
 				throw error;
 			} finally {
 				this.saving = false;

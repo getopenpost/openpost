@@ -174,7 +174,6 @@ export async function createSeededProject(
 		project.metadata.fps;
 	if (repository && created) {
 		await repository.save(created, project);
-		await repository.flush();
 	} else {
 		await updateProject(project.id, {
 			metadata: project.metadata,

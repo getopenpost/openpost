@@ -1,3 +1,4 @@
+import { UserFacingError } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { captureTelemetryEvent } from '@openpost/telemetry';
 import { isAudioCodecSupported } from '../media/audio-codec-support';
@@ -119,14 +120,28 @@ export class CloudVideoProjectConflictError<TDocument extends object> extends Er
 }
 
 class BrowserMutationStorage implements MutationOutboxStorage {
+	constructor(
+		private readonly workspaceId: string,
+		private readonly projectId: string
+	) {}
+
+	private owns(entry: PendingVideoProjectMutation) {
+		return entry.projectId === this.projectId && entry.batch.workspace_id === this.workspaceId;
+	}
+
 	async load(): Promise<PendingVideoProjectMutation[]> {
 		if (!browser) return [];
 		const database = await openOutboxDatabase();
 		return new Promise((resolve, reject) => {
 			const request = database.transaction(OUTBOX_STORE).objectStore(OUTBOX_STORE).get(OUTBOX_KEY);
+			database.close();
 			request.onsuccess = () => {
 				const stored = request.result;
-				resolve(Array.isArray(stored) ? stored.filter(isPendingMutation) : []);
+				resolve(
+					Array.isArray(stored)
+						? stored.filter(isPendingMutation).filter((entry) => this.owns(entry))
+						: []
+				);
 			};
 			request.onerror = () =>
 				reject(request.error ?? new Error('Could not read the Video Project outbox'));
@@ -138,7 +153,18 @@ class BrowserMutationStorage implements MutationOutboxStorage {
 		const database = await openOutboxDatabase();
 		await new Promise<void>((resolve, reject) => {
 			const transaction = database.transaction(OUTBOX_STORE, 'readwrite');
-			transaction.objectStore(OUTBOX_STORE).put(entries, OUTBOX_KEY);
+			database.close();
+			// Keep the existing on-device format. Merge other projects inside this
+			// write transaction so a concurrent save cannot replace their queue.
+			const store = transaction.objectStore(OUTBOX_STORE);
+			const request = store.get(OUTBOX_KEY);
+			request.onsuccess = () => {
+				const stored = request.result;
+				const others = Array.isArray(stored)
+					? stored.filter((entry) => !isPendingMutation(entry) || !this.owns(entry))
+					: [];
+				store.put([...others, ...entries], OUTBOX_KEY);
+			};
 			transaction.oncomplete = () => resolve();
 			transaction.onerror = () =>
 				reject(transaction.error ?? new Error('Could not save the Video Project outbox'));
@@ -198,9 +224,19 @@ function documentFromAPI<TDocument extends object>(value: CloudVideoProjectDocum
 }
 
 export class CloudProjectSourceUploadsPendingError extends Error {}
+export class CloudProjectSourceMissingError extends Error {}
 
 export class CloudVideoProjectRepository<TDocument extends object> {
-	readonly outbox = new VideoProjectMutationOutbox(new BrowserMutationStorage());
+	private readonly queues = new Map<string, VideoProjectMutationOutbox>();
+
+	private outbox(id: string) {
+		let queue = this.queues.get(id);
+		if (!queue) {
+			queue = new VideoProjectMutationOutbox(new BrowserMutationStorage(this.workspaceId, id));
+			this.queues.set(id, queue);
+		}
+		return queue;
+	}
 
 	constructor(readonly workspaceId: string) {}
 
@@ -280,6 +316,9 @@ export class CloudVideoProjectRepository<TDocument extends object> {
 				document: portable
 			}
 		});
+		if (response.status === 404 && options.sourceProjectId) {
+			throw new CloudProjectSourceMissingError();
+		}
 		if (response.status === 409 && options.sourceProjectId) {
 			throw new CloudProjectSourceUploadsPendingError();
 		}
@@ -303,7 +342,7 @@ export class CloudVideoProjectRepository<TDocument extends object> {
 			portable
 		) satisfies VideoProjectMutationOperation[];
 		if (operations.length === 0) return;
-		await this.outbox.enqueue({
+		await this.outbox(project.id).enqueue({
 			projectId: project.id,
 			batch: {
 				workspace_id: this.workspaceId,
@@ -315,12 +354,12 @@ export class CloudVideoProjectRepository<TDocument extends object> {
 			queuedAt: Date.now(),
 			attempts: 0
 		});
-		const results = await this.flush();
+		const results = await this.flush(project.id, portable);
 		const latest = results.at(-1);
 		if (latest?.outcome === 'conflict') {
 			throw new CloudVideoProjectConflictError(latest.conflictId, portable);
 		}
-		if (latest) project.headRevision = latest.revision;
+		if (latest?.outcome === 'applied') project.headRevision = latest.revision;
 		project.document = portable;
 	}
 
@@ -678,13 +717,14 @@ export class CloudVideoProjectRepository<TDocument extends object> {
 		return data.id;
 	}
 
-	async flush() {
-		return this.outbox.drain(async (entry) => {
-			const { data, error } = await client.POST('/video-projects/{id}/mutations', {
+	async flush(projectId: string, localDocument?: TDocument) {
+		const results = await this.outbox(projectId).drain(async (entry) => {
+			const { data, error, response } = await client.POST('/video-projects/{id}/mutations', {
 				params: { path: { id: entry.projectId } },
 				body: entry.batch
 			});
-			if (error || !data) throw new Error('Cloud Video Project save is waiting for a connection');
+			if ([400, 404, 409, 422].includes(response.status)) return { outcome: 'refused' };
+			if (error || !data) throw new UserFacingError(m.video_editor_save_failed_detail());
 			await this.invalidateProjectState(entry.projectId);
 			return data.outcome === 'conflict'
 				? {
@@ -694,6 +734,11 @@ export class CloudVideoProjectRepository<TDocument extends object> {
 					}
 				: { outcome: 'applied' as const, revision: data.revision };
 		});
+		if (results.some((result) => result.outcome === 'refused')) {
+			if (localDocument) throw new CloudVideoProjectConflictError('', localDocument);
+			throw new UserFacingError(m.video_editor_project_update_failed());
+		}
+		return results;
 	}
 
 	async trash(id: string): Promise<void> {

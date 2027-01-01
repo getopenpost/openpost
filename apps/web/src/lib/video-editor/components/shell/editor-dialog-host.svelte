@@ -127,6 +127,7 @@
 {#if historyPart.component && shell.env.cloudStorage && workspaceCtx.currentWorkspace}
 	<historyPart.component
 		bind:open={dialogs.historyOpen}
+		localCopy={editorSession.localConflict}
 		{projectId}
 		workspaceId={workspaceCtx.currentWorkspace.id}
 		onreload={() => editorSession.load(projectId, workspaceCtx.currentWorkspace?.id ?? '')}

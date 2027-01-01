@@ -32,7 +32,11 @@ Open **Version history** from the project name or save status in the header.
 - Choose **Restore** to make that version current. OpenPost saves it as a new revision.
 - If two tabs or devices edited the project simultaneously, inspect the conflict copy and keep the version you want.
 
-Create a named checkpoint for any version you want to keep. Each cloud project keeps up to 128 previous versions for up to 30 days. Large projects keep fewer versions when their stored history reaches 256 MiB. The current version, named checkpoints and versions needed for unresolved conflicts are exempt from these limits.
+If OpenPost can no longer apply your edit, keep the tab open. Choose **Save local edit as a copy** in **Version history** before reloading. If the original project was deleted, the copy keeps the timeline and you may need to relink its media. After a reload, the browser may only have the individual changes. OpenPost tells you if it can't save them.
+
+Create a named checkpoint for any version you want to keep. Cloud projects keep the latest 128 autosaves, then the last save in each 10-minute interval for the past day and each 6-hour interval for up to 30 days. Large projects keep fewer autosaves when their stored history reaches 256 MiB.
+
+OpenPost keeps the current version, named checkpoints, each device's last save and versions needed for unresolved conflicts outside those limits.
 
 Deleted cloud projects stay in **Trash** on the start screen for 30 days before permanent removal.
 

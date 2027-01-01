@@ -4,6 +4,8 @@ import { render } from 'vitest-browser-svelte';
 import { client } from '#lib/api/client.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { queryClient } from '#lib/query/client.ts';
+import { createBlankProject } from '../project/defaults';
+import { CloudVideoProjectRepository } from '../cloud/project-repository';
 import CloudProjectHistory from './cloud-project-history.svelte';
 import '../../../routes/layout.css';
 
@@ -108,5 +110,53 @@ it.each([320, 390, 1100])(
 			root.style.fontSize = previous.fontSize;
 			root.classList.toggle('dark', previous.dark);
 		}
+	}
+);
+
+it.each([200, 404])(
+	'saves a refused local edit as a copy when the source returns %i',
+	async (status) => {
+		const draft = createBlankProject('Local timeline');
+		const reload = vi.fn().mockResolvedValue(undefined);
+		const repo = CloudVideoProjectRepository.prototype;
+		vi.spyOn(repo, 'listRevisions').mockResolvedValue({ items: [], nextCursor: '' });
+		vi.spyOn(repo, 'listConflicts').mockResolvedValue({ items: [], nextCursor: '' });
+		const post = vi.spyOn(client, 'POST');
+		if (status === 404) {
+			// SAFETY: A deleted source cannot supply its media links.
+			post.mockResolvedValueOnce({ error: {}, response: new Response(null, { status }) } as never);
+		}
+		// SAFETY: Only the id and document of the copy are used by the dialog.
+		post.mockResolvedValueOnce({
+			data: { id: 'copy', document: draft },
+			response: new Response()
+		} as never);
+		const resolve = vi.spyOn(repo, 'resolveConflict');
+		await render(CloudProjectHistory, {
+			open: true,
+			projectId: 'source',
+			workspaceId: 'studio',
+			localCopy: draft,
+			onreload: reload
+		});
+		await page.getByRole('button', { name: m.video_editor_conflict_save_copy() }).click();
+		await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(status === 404 ? 2 : 1));
+		await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+		expect(post).toHaveBeenNthCalledWith(1, '/video-projects', {
+			body: expect.objectContaining({ source_project_id: 'source' })
+		});
+		expect(post).toHaveBeenLastCalledWith('/video-projects', {
+			body: expect.objectContaining({
+				source_project_id: status === 404 ? undefined : 'source',
+				document: expect.objectContaining({
+					metadata: draft.metadata,
+					timeline: expect.objectContaining({
+						tracks: draft.timeline?.tracks,
+						items: draft.timeline?.items
+					})
+				})
+			})
+		});
+		expect(resolve).not.toHaveBeenCalled();
 	}
 );

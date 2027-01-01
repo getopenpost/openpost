@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { showToast } from '#lib/toast.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import SectionLoading from '#lib/components/section-loading.svelte';
@@ -12,6 +13,7 @@
 	import {
 		CloudVideoProjectRepository,
 		CloudProjectSourceUploadsPendingError,
+		CloudProjectSourceMissingError,
 		type CloudVideoProjectConflict,
 		type CloudVideoProjectRevision
 	} from '#lib/video-editor/cloud/project-repository.ts';
@@ -22,11 +24,13 @@
 		open = $bindable(false),
 		projectId,
 		workspaceId,
+		localCopy = null,
 		onreload
 	}: {
 		open?: boolean;
 		projectId: string;
 		workspaceId: string;
+		localCopy?: Project | null;
 		onreload: () => Promise<void>;
 	} = $props();
 
@@ -176,31 +180,34 @@
 		}
 	}
 
-	async function saveConflictCopy(conflict: CloudVideoProjectConflict): Promise<void> {
+	async function saveConflictCopy(conflict?: CloudVideoProjectConflict): Promise<void> {
 		if (working) return;
 		working = true;
 		error = '';
 		try {
 			const repo = repository();
 			const sourceProjectId = projectId;
-			const document = await repo.historyDocument(
-				sourceProjectId,
-				conflict.id,
-				new AbortController().signal
-			);
+			const document = conflict
+				? await repo.historyDocument(sourceProjectId, conflict.id, new AbortController().signal)
+				: localCopy;
+			if (!document) return;
 			const copyName = m.image_editor_layer_copy_name({ name: document.name });
-			const copy = await repo.create(
-				copyName,
-				{
-					...document,
-					id: crypto.randomUUID(),
-					name: copyName,
-					createdAt: Date.now(),
-					updatedAt: Date.now()
-				},
-				{ sourceProjectId }
-			);
-			await repo.resolveConflict(sourceProjectId, conflict.id, 'keep_current');
+			const draft = {
+				...document,
+				id: crypto.randomUUID(),
+				name: copyName,
+				createdAt: Date.now(),
+				updatedAt: Date.now()
+			};
+			const copy = await repo.create(copyName, draft, { sourceProjectId }).catch(async (cause) => {
+				if (conflict || !(cause instanceof CloudProjectSourceMissingError)) throw cause;
+				// A deleted source has no media links to copy. Preserve the open timeline for relinking.
+				const recovered = await repo.create(copyName, draft);
+				if (draft.timeline?.items.length)
+					showToast(m.video_editor_media_recovery_description(), 'warning');
+				return recovered;
+			});
+			if (conflict) await repo.resolveConflict(sourceProjectId, conflict.id, 'keep_current');
 			await onreload();
 			open = false;
 			await goto(resolveAppPath(`/video-editor/${copy.id}?storage=cloud`));
@@ -289,6 +296,16 @@
 				<div {@attach reveal}>
 					<InlineNotice tone="error" message={error} />
 				</div>
+			{/if}
+
+			{#if localCopy}
+				<section class="space-y-2">
+					<h3 class="text-sm font-semibold">{m.video_editor_project_update_failed()}</h3>
+					<p class="text-sm break-words" dir="auto">{localCopy.name}</p>
+					<Button multiline disabled={working} onclick={() => void saveConflictCopy()}>
+						{m.video_editor_conflict_save_copy()}
+					</Button>
+				</section>
 			{/if}
 
 			{#if conflicts.length > 0}

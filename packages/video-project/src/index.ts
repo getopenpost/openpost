@@ -370,6 +370,7 @@ export interface MutationOutboxStorage {
 }
 
 export type MutationDeliveryResult =
+  | { outcome: "refused" }
   | { outcome: "applied"; revision: number }
   | { outcome: "conflict"; revision: number; conflictId: string };
 
@@ -607,6 +608,8 @@ export class VideoProjectMutationOutbox {
         result = await deliver(next);
       } catch (error) {
         await this.settle(next);
+        // Keep this retry queued, but report any edit already removed as unsavable.
+        if (results.some((result) => result.outcome === "refused")) return results;
         throw error;
       }
       await this.settle(next, result);

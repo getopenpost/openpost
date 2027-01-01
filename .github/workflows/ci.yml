@@ -1268,7 +1268,8 @@ jobs:
           # same history, so the release promotes this exact image unchanged.
           version="sha-${GITHUB_SHA}"
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            latest_tag="$(git tag --list 'v*' --sort=-v:refname | head -1)"
+            # Read the first tag without piping into head, which can send SIGPIPE (141) under pipefail.
+            IFS= read -r latest_tag <<< "$(git tag --list 'v*' --sort=-v:refname)" || true
             if [[ -n "$latest_tag" ]] && next="$(bun scripts/next-release-version.mjs "$latest_tag")"; then
               version="$next"
             fi

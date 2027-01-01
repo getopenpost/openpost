@@ -1,6 +1,6 @@
 import { afterEach, expect, mock, test } from "bun:test";
 import type { PostTextValue } from "@openpost/platform-text/mentions";
-import { act, useImperativeHandle } from "react";
+import { act, useImperativeHandle, useLayoutEffect } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 
 mock.module("react-native-enriched-html", () => ({ EnrichedTextInput: "EnrichedTextInput" }));
@@ -20,7 +20,9 @@ function Editor({ value }: { value: PostTextValue }) {
     rememberCandidate() {},
   });
   useImperativeHandle(input, () => ({ setValue: (html: string) => written.push(html) }) as never);
-  type = (text) => nativeEvents.onChangeText?.({ nativeEvent: { value: text } } as never);
+  useLayoutEffect(() => {
+    type = (text) => nativeEvents.onChangeText?.({ nativeEvent: { value: text } } as never);
+  });
   return null;
 }
 

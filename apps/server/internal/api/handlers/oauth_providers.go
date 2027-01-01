@@ -15,7 +15,6 @@ import (
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publishingconnections"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
-	"github.com/openpost/backend/internal/textutil"
 )
 
 func (h *OAuthHandler) getProvider(platform, serverName string) (platform.Adapter, error) {
@@ -120,13 +119,6 @@ func (h *OAuthHandler) registerProvider(key string, adapter platform.Adapter) {
 
 func (h *OAuthHandler) isDynamicMastodonConfigured() bool {
 	return h.mastodonApps != nil
-}
-
-func selectedAccountInstanceURL(provider string, values ...string) string {
-	if provider == "discord" || provider == "instagram" {
-		return ""
-	}
-	return textutil.FirstNonEmpty(values...)
 }
 
 // fediverseCapabilityState records the detected server software alongside a

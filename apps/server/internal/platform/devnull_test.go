@@ -18,6 +18,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -40,7 +41,13 @@ func devNullTestSigner(t *testing.T) (ssh.Signer, string) {
 
 func devNullTestServer(t *testing.T, commits http.HandlerFunc) *httptest.Server {
 	t.Helper()
+	var known string
 	mux := http.NewServeMux()
+	// Stands in for GitHub's list of testuser's public keys.
+	mux.HandleFunc("/testuser.keys", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintln(w, known) })
+	mux.HandleFunc("/otheruser.keys", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintln(w, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOtherAccountKey")
+	})
 	mux.HandleFunc("/api/cli/key-lookups", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		line := strings.TrimSpace(string(body))
@@ -48,6 +55,7 @@ func devNullTestServer(t *testing.T, commits http.HandlerFunc) *httptest.Server 
 			http.Error(w, "missing key", http.StatusBadRequest)
 			return
 		}
+		known = line
 		fmt.Fprintln(w, line)
 	})
 	mux.HandleFunc("/api/v1/users/testuser", func(w http.ResponseWriter, _ *http.Request) {
@@ -187,6 +195,19 @@ func TestDevNullRSASignatureAlgorithm(t *testing.T) {
 	}
 }
 
+func TestDevNullLoginRequiresTheKeyOfThatAccount(t *testing.T) {
+	server := devNullTestServer(t, func(http.ResponseWriter, *http.Request) {})
+	adapter := NewDevNullAdapter(server.URL)
+	adapter.keysURL = server.URL
+	_, pemKey := devNullTestSigner(t)
+	_, _, err := adapter.Login(t.Context(), "otheruser", pemKey)
+	require.ErrorContains(t, err, `not on GitHub account "otheruser"`)
+
+	identity, _, _, err := VerifyLogin(t.Context(), providerDevNull, adapter, "testuser", pemKey)
+	require.NoError(t, err)
+	require.Equal(t, "00000000-0000-4000-8000-000000000001", identity.Subject())
+}
+
 func TestDevNullPendingCommitStillSucceeds(t *testing.T) {
 	server := devNullTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -194,6 +215,7 @@ func TestDevNullPendingCommitStillSucceeds(t *testing.T) {
 		fmt.Fprintln(w, "Committed: https://dev-null.sh/@testuser/commits/01a14c0f (pending review, only you can see it until it is approved)")
 	})
 	adapter := NewDevNullAdapter(server.URL)
+	adapter.keysURL = server.URL
 	_, pemKey := devNullTestSigner(t)
 	token, _, err := adapter.Login(context.Background(), "testuser", pemKey)
 	if err != nil {
@@ -226,6 +248,7 @@ func TestDevNullImagePublishUsesMultipart(t *testing.T) {
 		fmt.Fprintln(w, "Committed: https://dev-null.sh/@testuser/commits/01a14c0f")
 	})
 	adapter := NewDevNullAdapter(server.URL)
+	adapter.keysURL = server.URL
 	_, pemKey := devNullTestSigner(t)
 	token, _, err := adapter.Login(context.Background(), "testuser", pemKey)
 	if err != nil {

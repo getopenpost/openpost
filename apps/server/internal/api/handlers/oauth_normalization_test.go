@@ -3,10 +3,10 @@ package handlers
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -40,11 +40,11 @@ func newNormServer(t *testing.T, providers map[string]platform.Adapter) (*echo.E
 	handler.SetAccountFeaturesService(af)
 	apps := make([]platform.AppConfig, 0, len(providers))
 	for p := range providers {
-		key := p
-		if len(p) > 8 && p[:8] == "mastodon" {
-			key = "mastodon"
-		}
-		apps = append(apps, platform.AppConfig{Provider: key, ClientID: key + "-app"})
+		key, instance, _ := strings.Cut(p, ":")
+		apps = append(apps, platform.AppConfig{
+			Provider: key, ClientID: key + "-app", InstanceURL: instance,
+			RedirectURI: "https://app.openpost.test/api/v1/accounts/" + key + "/callback",
+		})
 	}
 	if len(apps) == 0 {
 		apps = []platform.AppConfig{{Provider: "threads", ClientID: "threads-app"}}
@@ -116,37 +116,6 @@ func (m *normMessagingAdapter) Publish(_ context.Context, _, _ string, _ *platfo
 	return platform.PublishResult{}, nil
 }
 
-func TestBlueskyLoginUsesSessionIdentityWhenActorProfileIsUnavailable(t *testing.T) {
-	t.Parallel()
-	const pdsURL = "https://pds.example"
-
-	e, handler := newNormServer(t, map[string]platform.Adapter{
-		"bluesky": &loginSessionFixture{BlueskyAdapter: platform.NewBlueskyAdapter(pdsURL), did: "did:plc:creator"},
-	})
-	handler.blueskyPDS = func(context.Context, string) (string, string, error) {
-		return "", "", nil
-	}
-	handler.blueskyAdapter = func(pds string) blueskyLoginProvider { return platform.NewBlueskyAdapter(pds) }
-	response := oauthSelectionRequest(t, e, http.MethodPost, "/api/v1/accounts/bluesky/login", map[string]string{
-		"workspace_id": "ws-1",
-		"handle":       "submitted.bsky.social",
-		"app_password": "app-password",
-	}, true)
-	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
-
-	var account models.SocialAccount
-	require.NoError(t, handler.db.NewSelect().Model(&account).Where("account_id = ?", "did:plc:creator").Scan(t.Context()))
-	require.Equal(t, "canonical.bsky.social", account.AccountUsername)
-	require.Equal(t, pdsURL, account.InstanceURL)
-	require.Empty(t, account.AccountAvatarURL)
-
-	var grant models.OAuthGrant
-	require.NoError(t, handler.db.NewSelect().Model(&grant).Where("id = ?", account.OAuthGrantID).Scan(t.Context()))
-	require.Equal(t, pdsURL, grant.ProviderProjectID)
-	require.Equal(t, pdsURL, grant.InstanceURL)
-	require.JSONEq(t, `{"exchange":"create_session","pds_url":"`+pdsURL+`","protocol":"atproto","source":"account_connection"}`, grant.AuthorizationEvidence)
-}
-
 func TestNormComposerRedirectContainsOnlyContinuationData(t *testing.T) {
 	t.Parallel()
 	providers := map[string]platform.Adapter{
@@ -166,16 +135,4 @@ func TestNormComposerRedirectContainsOnlyContinuationData(t *testing.T) {
 	require.Empty(t, u.Query().Get("new_account_ids"))
 	require.Empty(t, u.Query().Get("open_fresh_composer"))
 	require.NotContains(t, loc, "code")
-}
-
-type loginSessionFixture struct {
-	*platform.BlueskyAdapter
-	did string
-}
-
-func (a *loginSessionFixture) CreateSession(context.Context, string, string) (string, string, string, string, int, error) {
-	return a.did, "canonical.bsky.social", "access-token", "refresh-token", 3600, nil
-}
-func (a *loginSessionFixture) GetProfile(context.Context, string) (*platform.UserProfile, error) {
-	return nil, errors.New("profile unavailable")
 }

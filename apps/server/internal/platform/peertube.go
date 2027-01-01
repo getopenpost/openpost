@@ -184,7 +184,7 @@ func (p *PeerTubeAdapter) GetProfile(ctx context.Context, accessToken string) (*
 		return nil, err
 	}
 	return &UserProfile{
-		ID:              textutil.FirstNonEmpty(me.Account.Name, me.Username, strconv.FormatInt(me.ID, 10)),
+		ID:              me.Account.Name,
 		Username:        textutil.FirstNonEmpty(me.Account.Name, me.Username),
 		DisplayName:     textutil.FirstNonEmpty(me.Account.DisplayName, me.Username),
 		CapabilityState: map[string]string{"fediverse_software": "peertube"},
@@ -277,7 +277,6 @@ func (p *PeerTubeAdapter) SelectAccount(ctx context.Context, token *TokenResult,
 			return &SelectedAccount{
 				AccountID:       option.ID,
 				AccountUsername: textutil.FirstNonEmpty(option.DisplayName, option.Username),
-				InstanceURL:     p.instanceURL,
 				Token:           token,
 				CapabilityState: map[string]string{"fediverse_software": "peertube", "peertube_channel": option.ID},
 			}, nil

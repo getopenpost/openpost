@@ -50,13 +50,21 @@ You can revoke an app password without changing your main password. See [Bluesky
   </Step>
 </Steps>
 
-OpenPost finds the account's Personal Data Server from its identity record, so you never enter a server URL.
+OpenPost finds the account's Personal Data Server from its identity record, so you never enter a server URL. After signing in, it checks that the record names that same server before it saves the account.
 
 ## Troubleshoot
 
 ### The connection is refused
 
 Check the handle and create a fresh app password in Bluesky. A revoked app password cannot reconnect.
+
+### OpenPost could not confirm the server
+
+The server that accepted the password is not the one in the account's identity record. Sign in with the account's handle. An email address only works for accounts hosted by Bluesky.
+
+### The account moved to another PDS
+
+Once its identity record names the new server, connect it again with an app password from that server. OpenPost updates the account you already have and keeps its posts.
 
 ### A custom PDS is not reachable
 

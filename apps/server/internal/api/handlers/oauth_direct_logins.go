@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -47,79 +48,35 @@ func (h *OAuthHandler) BlueskyLogin(api huma.API) {
 			return nil, err
 		}
 
-		adapter, ok := h.provider("bluesky")
-		if !ok {
+		if _, ok := h.provider("bluesky"); !ok {
 			return nil, huma.Error400BadRequest("Bluesky is not set up on this server. Ask your OpenPost admin.")
 		}
 		if err := h.requireProviderConnection(ctx, "bluesky", "", intent); err != nil {
 			return nil, err
 		}
 
-		loginAdapter, resolvedDID, err := h.blueskyLoginAdapter(ctx, adapter, input.Body.Handle)
+		connection, err := h.bluesky.Connect(ctx, input.Body.Handle, input.Body.AppPassword)
 		if err != nil {
-			return nil, err
-		}
-		pdsURL := loginAdapter.PDSURL()
-
-		did, handle, accessToken, refreshToken, expiresIn, err := loginAdapter.CreateSession(ctx, input.Body.Handle, input.Body.AppPassword)
-		if err != nil {
-			// Transport errors name internal hosts, so only the log carries the detail.
-			log.Printf("[BlueskyLogin] Session creation failed: %v", err)
-			h.captureDestinationConnectionFailed(ctx, "bluesky", "login_failed", input.Body.WorkspaceID)
-			return nil, huma.Error500InternalServerError("bluesky login failed")
-		}
-		if resolvedDID != "" && did != resolvedDID {
-			log.Printf("[BlueskyLogin] PDS %s returned did %s for a handle resolving to %s", pdsURL, did, resolvedDID)
-			return nil, huma.Error500InternalServerError("bluesky login failed")
+			return nil, h.blueskyLoginError(ctx, input.Body.WorkspaceID, err)
 		}
 		if err := h.requireProviderConnectionCompletion(
 			ctx, "bluesky", "", string(intent), userID,
 		); err != nil {
 			return nil, err
 		}
-
-		// Build a TokenResult for Bluesky and delegate saving to AccountSaver so encryption and DB insert are centralized
-		tokenResp := &platform.TokenResult{
-			AccessToken:  accessToken,
-			RefreshToken: refreshToken,
-			ExpiresIn:    expiresIn,
-			Extra:        nil,
-		}
-		profile := &platform.UserProfile{
-			ID:       did,
-			Username: textutil.FirstNonEmpty(handle, input.Body.Handle),
-		}
-		providerProfile, profileErr := loginAdapter.GetProfile(ctx, accessToken)
-		if profileErr != nil {
-			log.Printf("[BlueskyLogin] Profile unavailable after session creation: %v", profileErr)
-		} else if providerProfile != nil {
-			profile.ID = textutil.FirstNonEmpty(providerProfile.ID, profile.ID)
-			profile.Username = textutil.FirstNonEmpty(providerProfile.Username, profile.Username)
-			profile.DisplayName = providerProfile.DisplayName
-			profile.AvatarURL = providerProfile.AvatarURL
-			profile.CapabilityState = providerProfile.CapabilityState
-		}
-		if err := h.requireProviderConnectionCompletion(
-			ctx, "bluesky", "", string(intent), userID,
-		); err != nil {
-			return nil, err
-		}
-		accountID := textutil.FirstNonEmpty(profile.ID, did)
-		if providerKey := platform.AccountProviderKey("bluesky", pdsURL, ""); providerKey != "bluesky" {
-			h.registerProvider(providerKey, loginAdapter)
+		if providerKey := platform.AccountProviderKey("bluesky", connection.Identity.Instance(), ""); providerKey != "bluesky" {
+			h.registerProvider(providerKey, connection.Adapter)
 		}
 
 		account, err := h.accountSaver.SaveAccountFromInput(ctx, account_saver.SaveAccountInput{
 			Actor:            workspaceActor(ctx, userID),
 			UserID:           userID,
-			PlatformName:     "bluesky",
 			WorkspaceID:      input.Body.WorkspaceID,
-			AccountID:        accountID,
-			AccountUsername:  textutil.FirstNonEmpty(profile.Username, input.Body.Handle),
-			AccountAvatarURL: profile.AvatarURL,
-			InstanceURL:      pdsURL,
-			Token:            tokenResp,
-			Grant:            authorizationGrantInput(loginAdapter, accountID),
+			Identity:         connection.Identity,
+			AccountUsername:  connection.Profile.Username,
+			AccountAvatarURL: connection.Profile.AvatarURL,
+			Token:            connection.Token,
+			Grant:            authorizationGrantInput(connection.Adapter),
 		})
 		if err != nil {
 			log.Printf("[BlueskyLogin] Failed to save account: %v", err)
@@ -129,6 +86,21 @@ func (h *OAuthHandler) BlueskyLogin(api huma.API) {
 		resp := h.accountsConnected(ctx, input.Body.WorkspaceID, []*models.SocialAccount{account})
 		return &BlueskyLoginOutput{Body: resp}, nil
 	})
+}
+
+// Transport errors name internal hosts, so only the log carries the detail.
+func (h *OAuthHandler) blueskyLoginError(ctx context.Context, workspaceID string, err error) error {
+	log.Printf("[BlueskyLogin] Sign-in failed: %v", err)
+	switch {
+	case errors.Is(err, platform.ErrIdentityMismatch):
+		h.captureDestinationConnectionFailed(ctx, "bluesky", "identity_mismatch", workspaceID)
+		return huma.Error400BadRequest("Could not confirm that this server hosts the Bluesky account. Try again with the account's handle.")
+	case errors.Is(err, platform.ErrBlueskyServerUnresolved):
+		return huma.Error502BadGateway("could not resolve the Bluesky account's personal data server")
+	default:
+		h.captureDestinationConnectionFailed(ctx, "bluesky", "login_failed", workspaceID)
+		return huma.Error500InternalServerError("bluesky login failed")
+	}
 }
 
 type DevNullLoginInput struct {
@@ -173,13 +145,7 @@ func (h *OAuthHandler) DevNullLogin(api huma.API) {
 		if !ok {
 			return nil, huma.Error400BadRequest("devnull not configured")
 		}
-		loginAdapter, ok := adapter.(interface {
-			Login(context.Context, string, string) (*platform.TokenResult, *platform.UserProfile, error)
-		})
-		if !ok {
-			return nil, huma.Error500InternalServerError("devnull login failed")
-		}
-		tokenResp, profile, err := loginAdapter.Login(ctx, strings.TrimSpace(input.Body.Username), input.Body.PrivateKey)
+		identity, tokenResp, profile, err := platform.VerifyLogin(ctx, "devnull", adapter, strings.TrimSpace(input.Body.Username), input.Body.PrivateKey)
 		if err != nil {
 			log.Printf("[DevNullLogin] Login failed: %v", err)
 			return nil, huma.Error400BadRequest(devNullLoginErrorMessage(err))
@@ -191,15 +157,13 @@ func (h *OAuthHandler) DevNullLogin(api huma.API) {
 		account, err := h.accountSaver.SaveAccountFromInput(ctx, account_saver.SaveAccountInput{
 			Actor:            workspaceActor(ctx, userID),
 			UserID:           userID,
-			PlatformName:     "devnull",
 			WorkspaceID:      input.Body.WorkspaceID,
-			AccountID:        profile.ID,
+			Identity:         identity,
 			AccountUsername:  textutil.FirstNonEmpty(profile.Username, input.Body.Username),
 			AccountAvatarURL: profile.AvatarURL,
-			InstanceURL:      platform.DevNullDefaultBaseURL,
 			Token:            tokenResp,
 			CapabilityState:  profile.CapabilityState,
-			Grant:            authorizationGrantInput(adapter, profile.ID),
+			Grant:            authorizationGrantInput(adapter),
 		})
 		if err != nil {
 			log.Printf("[DevNullLogin] Failed to save account: %v", err)
@@ -267,7 +231,7 @@ func (h *OAuthHandler) fediverseLogin(ctx context.Context, provider string, body
 	}
 	h.registerProvider(platform.AccountProviderKey(provider, instanceURL, ""), adapter)
 
-	tokenResp, profile, err := fediverseInstanceLogin(ctx, adapter, strings.TrimSpace(body.Body.Username), body.Body.Password)
+	identity, tokenResp, profile, err := platform.VerifyLogin(ctx, provider, adapter, strings.TrimSpace(body.Body.Username), body.Body.Password)
 	if err != nil {
 		log.Printf("[FediverseLogin] Login failed: provider=%s instance=%s error=%v", provider, instanceURL, err)
 		h.captureDestinationConnectionFailed(ctx, provider, "login_failed", body.Body.WorkspaceID)
@@ -278,21 +242,19 @@ func (h *OAuthHandler) fediverseLogin(ctx context.Context, provider string, body
 	}
 
 	if provider == "peertube" {
-		return h.savePeerTubeLogin(ctx, userID, provider, body.Body.WorkspaceID, instanceURL, string(intent), adapter, tokenResp, profile, strings.TrimSpace(body.Body.Channel))
+		return h.savePeerTubeLogin(ctx, userID, provider, body.Body.WorkspaceID, instanceURL, string(intent), adapter, tokenResp, strings.TrimSpace(body.Body.Channel))
 	}
 
 	account, err := h.accountSaver.SaveAccountFromInput(ctx, account_saver.SaveAccountInput{
 		Actor:            workspaceActor(ctx, userID),
 		UserID:           userID,
-		PlatformName:     provider,
 		WorkspaceID:      body.Body.WorkspaceID,
-		AccountID:        profile.ID,
+		Identity:         identity,
 		AccountUsername:  textutil.FirstNonEmpty(profile.Username, body.Body.Username),
 		AccountAvatarURL: profile.AvatarURL,
-		InstanceURL:      instanceURL,
 		Token:            tokenResp,
 		CapabilityState:  profile.CapabilityState,
-		Grant:            authorizationGrantInput(adapter, profile.ID),
+		Grant:            authorizationGrantInput(adapter),
 	})
 	if err != nil {
 		log.Printf("[FediverseLogin] Failed to save account: %v", err)
@@ -302,23 +264,11 @@ func (h *OAuthHandler) fediverseLogin(ctx context.Context, provider string, body
 	return &FediverseLoginOutput{Body: FediverseLoginResponse{AccountConnectionResponse: resp}}, nil
 }
 
-func fediverseInstanceLogin(ctx context.Context, adapter platform.Adapter, username, password string) (*platform.TokenResult, *platform.UserProfile, error) {
-	type instanceLoginer interface {
-		Login(ctx context.Context, username, password string) (*platform.TokenResult, *platform.UserProfile, error)
-	}
-	loginer, ok := adapter.(instanceLoginer)
-	if !ok {
-		return nil, nil, fmt.Errorf("provider does not support instance credentials")
-	}
-	return loginer.Login(ctx, username, password)
-}
-
 func (h *OAuthHandler) savePeerTubeLogin(
 	ctx context.Context,
 	userID, provider, workspaceID, instanceURL, executionIntent string,
 	adapter platform.Adapter,
 	tokenResp *platform.TokenResult,
-	_ *platform.UserProfile,
 	requestedChannel string,
 ) (*FediverseLoginOutput, error) {
 	selector, ok := adapter.(platform.AccountSelectionAdapter)
@@ -333,15 +283,10 @@ func (h *OAuthHandler) savePeerTubeLogin(
 		return nil, huma.Error400BadRequest("This PeerTube account has no channels. Create one there, then connect again.")
 	}
 	if requestedChannel != "" {
-		for _, channel := range channels {
-			if channel.ID == requestedChannel {
-				return h.saveSelectedPeerTubeChannel(ctx, userID, provider, workspaceID, instanceURL, executionIntent, adapter, tokenResp, channel.ID)
-			}
-		}
-		return nil, huma.Error400BadRequest("unknown peertube channel selection")
+		return h.saveSelectedPeerTubeChannel(ctx, userID, provider, workspaceID, instanceURL, executionIntent, adapter, tokenResp, channels, requestedChannel)
 	}
 	if len(channels) == 1 {
-		return h.saveSelectedPeerTubeChannel(ctx, userID, provider, workspaceID, instanceURL, executionIntent, adapter, tokenResp, channels[0].ID)
+		return h.saveSelectedPeerTubeChannel(ctx, userID, provider, workspaceID, instanceURL, executionIntent, adapter, tokenResp, channels, channels[0].ID)
 	}
 	if err := h.requireProviderConnectionCompletion(ctx, provider, instanceURL, executionIntent, userID); err != nil {
 		return nil, err
@@ -358,13 +303,14 @@ func (h *OAuthHandler) saveSelectedPeerTubeChannel(
 	userID, provider, workspaceID, instanceURL, executionIntent string,
 	adapter platform.Adapter,
 	tokenResp *platform.TokenResult,
+	channels []platform.AccountSelectionOption,
 	channelID string,
 ) (*FediverseLoginOutput, error) {
 	selector, ok := adapter.(platform.AccountSelectionAdapter)
 	if !ok {
 		return nil, huma.Error500InternalServerError("peertube channel selection is unavailable")
 	}
-	selected, err := selector.SelectAccount(ctx, tokenResp, channelID)
+	identity, selected, err := platform.VerifySelection(ctx, provider, selector, tokenResp, channels, channelID)
 	if err != nil {
 		return nil, huma.Error400BadRequest(err.Error())
 	}
@@ -374,15 +320,13 @@ func (h *OAuthHandler) saveSelectedPeerTubeChannel(
 	account, err := h.accountSaver.SaveAccountFromInput(ctx, account_saver.SaveAccountInput{
 		Actor:            workspaceActor(ctx, userID),
 		UserID:           userID,
-		PlatformName:     provider,
 		WorkspaceID:      workspaceID,
-		AccountID:        selected.AccountID,
+		Identity:         identity,
 		AccountUsername:  selected.AccountUsername,
 		AccountAvatarURL: selected.AccountAvatarURL,
-		InstanceURL:      instanceURL,
 		Token:            selected.Token,
 		CapabilityState:  selected.CapabilityState,
-		Grant:            authorizationGrantInput(adapter, selected.AccountID),
+		Grant:            authorizationGrantInput(adapter),
 	})
 	if err != nil {
 		log.Printf("[FediverseLogin] Failed to save account: %v", err)
@@ -477,7 +421,8 @@ func (h *OAuthHandler) DiscordWebhookLogin(api huma.API) {
 			return nil, err
 		}
 		webhookURL := strings.TrimSpace(input.Body.WebhookURL)
-		profile, err := adapter.GetProfile(ctx, webhookURL)
+		token := &platform.TokenResult{AccessToken: webhookURL, TokenType: "Webhook"}
+		identity, profile, err := platform.VerifyProfile(ctx, "discord", adapter, token)
 		if err != nil {
 			h.captureDestinationConnectionFailed(ctx, "discord", "login_failed", input.Body.WorkspaceID)
 			return nil, huma.Error400BadRequest(err.Error())
@@ -487,21 +432,16 @@ func (h *OAuthHandler) DiscordWebhookLogin(api huma.API) {
 		); err != nil {
 			return nil, err
 		}
-		token := &platform.TokenResult{
-			AccessToken: webhookURL,
-			TokenType:   "Webhook",
-		}
 		account, err := h.accountSaver.SaveAccountFromInput(ctx, account_saver.SaveAccountInput{
 			Actor:            workspaceActor(ctx, userID),
 			UserID:           userID,
-			PlatformName:     "discord",
 			WorkspaceID:      input.Body.WorkspaceID,
-			AccountID:        profile.ID,
+			Identity:         identity,
 			AccountUsername:  textutil.FirstNonEmpty(profile.DisplayName, profile.Username),
 			AccountAvatarURL: profile.AvatarURL,
 			Token:            token,
 			CapabilityState:  profile.CapabilityState,
-			Grant:            authorizationGrantInput(adapter, profile.ID),
+			Grant:            authorizationGrantInput(adapter),
 		})
 		if err != nil {
 			logAccountConnectionError("discord", "account_save_failed", err)

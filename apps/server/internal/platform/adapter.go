@@ -333,7 +333,6 @@ type SelectedAccount struct {
 	AccountID        string
 	AccountUsername  string
 	AccountAvatarURL string
-	InstanceURL      string
 	Token            *TokenResult
 	CapabilityState  map[string]string
 }
@@ -467,6 +466,9 @@ type RefreshCapability struct {
 type RefreshTokenInput struct {
 	AccessToken  string
 	RefreshToken string
+	// Subject is the account the grant was issued to. A refresh that names
+	// another one fails with ErrIdentityMismatch.
+	Subject string
 }
 
 // Publisher is the smallest provider seam required by the delivery service.

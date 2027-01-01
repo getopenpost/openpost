@@ -1,17 +1,13 @@
 package handlers
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"log"
 	"net/url"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/config"
@@ -95,8 +91,7 @@ type OAuthHandler struct {
 	connectorStore               *connectors.Store
 	tokenSource                  AccessTokenSource
 	accountAvatars               accountavatar.Cache
-	blueskyPDS                   func(context.Context, string) (string, string, error)
-	blueskyAdapter               func(string) blueskyLoginProvider
+	bluesky                      *platform.BlueskySignIn
 	// frontendURL is the absolute base URL the SPA is served from
 	// (e.g. "https://openpost.example.com"). OAuth callback redirects go
 	// here so they work behind reverse proxies and subpath mounts.
@@ -136,43 +131,8 @@ func NewOAuthHandler(
 		accountSaver:                 account_saver.NewAccountSaver(db, encryptor),
 		oauthStates:                  oauthstate.NewStore(db),
 		frontendURL:                  strings.TrimRight(frontendURL, "/"),
-		blueskyPDS:                   platform.ResolveBlueskyPDS,
-		blueskyAdapter:               func(pds string) blueskyLoginProvider { return platform.NewResolvedBlueskyAdapter(pds) },
+		bluesky:                      platform.NewBlueskySignIn(nil, nil),
 	}
-}
-
-type blueskyLoginProvider interface {
-	platform.Adapter
-	PDSURL() string
-	CreateSession(context.Context, string, string) (string, string, string, string, int, error)
-}
-
-// blueskyLoginAdapter targets the PDS named by the handle's DID document. It
-// falls back to the configured PDS only when resolution succeeded and named
-// none; a resolution failure fails the login rather than signing in against a
-// server that may not hold the repository.
-func (h *OAuthHandler) blueskyLoginAdapter(ctx context.Context, adapter platform.Adapter, handle string) (blueskyLoginProvider, string, error) {
-	configured, ok := adapter.(blueskyLoginProvider)
-	if !ok {
-		return nil, "", huma.Error500InternalServerError("bluesky adapter type mismatch")
-	}
-	resolve := h.blueskyPDS
-	if resolve == nil {
-		resolve = platform.ResolveBlueskyPDS
-	}
-	pdsURL, resolvedDID, err := resolve(ctx, handle)
-	if err != nil {
-		log.Printf("[BlueskyLogin] PDS resolution failed: %v", err)
-		return nil, "", huma.Error502BadGateway("could not resolve the Bluesky account's personal data server")
-	}
-	if pdsURL == "" {
-		return configured, resolvedDID, nil
-	}
-	adapterFactory := h.blueskyAdapter
-	if adapterFactory == nil {
-		adapterFactory = func(pds string) blueskyLoginProvider { return platform.NewResolvedBlueskyAdapter(pds) }
-	}
-	return adapterFactory(pdsURL), resolvedDID, nil
 }
 
 // provider guards reads that can race dynamic PDS registration.
@@ -197,29 +157,17 @@ func cloneProviderAdapters(providers map[string]platform.Adapter) map[string]pla
 	return cloned
 }
 
-func authorizationGrantInput(adapter platform.Adapter, subject string) account_saver.AuthorizationGrantInput {
-	input := account_saver.AuthorizationGrantInput{ProviderSubject: strings.TrimSpace(subject)}
+func authorizationGrantInput(adapter platform.Adapter) account_saver.AuthorizationGrantInput {
 	describer, ok := adapter.(platform.AuthorizationGrantDescriber)
 	if !ok {
-		return input
+		return account_saver.AuthorizationGrantInput{}
 	}
 	descriptor := describer.AuthorizationGrantDescriptor()
-	input.ProviderProjectID = descriptor.ProjectID
-	input.ExecutionMode = descriptor.ExecutionMode
-	input.Evidence = descriptor.Evidence
-	return input
-}
-
-func firstNonEmptyTokenValue(token *platform.TokenResult, keys ...string) string {
-	if token == nil {
-		return ""
+	return account_saver.AuthorizationGrantInput{
+		ProviderProjectID: descriptor.ProjectID,
+		ExecutionMode:     descriptor.ExecutionMode,
+		Evidence:          descriptor.Evidence,
 	}
-	for _, key := range keys {
-		if value := strings.TrimSpace(token.Extra[key]); value != "" {
-			return value
-		}
-	}
-	return ""
 }
 
 func (h *OAuthHandler) SetEntitlement(entitlement entitlements.Service) {

@@ -305,7 +305,7 @@ func (tm *TokenManager) waitForGrantRefresh(ctx context.Context, grantID string,
 }
 
 func (tm *TokenManager) refreshInputForGrant(grant *models.OAuthGrant, source platform.RefreshCredentialSource) (platform.RefreshTokenInput, error) {
-	input := platform.RefreshTokenInput{}
+	input := platform.RefreshTokenInput{Subject: grant.ProviderSubject}
 	if source == platform.RefreshCredentialAccessToken {
 		accessToken, err := tm.crypto.Decrypt(grant.AccessTokenEnc)
 		if err != nil {

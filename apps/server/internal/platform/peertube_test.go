@@ -150,7 +150,6 @@ func TestPeerTubeLoginAndChannelSelection(t *testing.T) {
 	selected, err := adapter.SelectAccount(t.Context(), token, "demos")
 	require.NoError(t, err)
 	require.Equal(t, "demos", selected.AccountID)
-	require.Equal(t, server.URL, selected.InstanceURL)
 }
 
 func TestPeerTubeResumableUploadAndPublish(t *testing.T) {

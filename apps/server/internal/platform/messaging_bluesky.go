@@ -99,18 +99,10 @@ func (b *BlueskyAdapter) chatAdapter(ctx context.Context, did string) (*BlueskyA
 			return host.adapter, nil
 		}
 	}
-	documentURL, err := blueskyDIDDocumentURL(did)
-	if err != nil {
-		return nil, err
-	}
 	resolveCtx, cancel := context.WithTimeout(ctx, blueskyResolveTimeout)
 	defer cancel()
 	policy := blueskyPDSPolicy()
-	document, err := blueskyGuardedGet(resolveCtx, blueskyPDSHTTPClient(policy), policy, documentURL)
-	if err != nil {
-		return nil, fmt.Errorf("fetching bluesky did document for chat: %w", err)
-	}
-	endpoint, err := blueskyPDSEndpoint(document, did, "")
+	endpoint, err := fetchBlueskyPDSEndpoint(resolveCtx, blueskyPDSHTTPClient(policy), policy, did, "")
 	if err != nil {
 		return nil, err
 	}

@@ -45,11 +45,15 @@ import (
 type DevNullAdapter struct {
 	BaseAdapter
 	baseURL string
+	// keysURL is where GitHub publishes each account's public keys.
+	keysURL string
 }
 
 // DevNullDefaultBaseURL is the hosted dev-null.sh instance. Tests inject an
 // httptest server through NewDevNullAdapter.
 const DevNullDefaultBaseURL = "https://dev-null.sh"
+
+const devNullKeysURL = "https://github.com"
 
 const (
 	devNullNamespace       = "devnull-commit"
@@ -58,9 +62,9 @@ const (
 
 func NewDevNullAdapter(baseURL string) *DevNullAdapter {
 	if trimmed := strings.TrimRight(strings.TrimSpace(baseURL), "/"); trimmed != "" {
-		return &DevNullAdapter{baseURL: trimmed}
+		return &DevNullAdapter{baseURL: trimmed, keysURL: devNullKeysURL}
 	}
-	return &DevNullAdapter{baseURL: DevNullDefaultBaseURL}
+	return &DevNullAdapter{baseURL: DevNullDefaultBaseURL, keysURL: devNullKeysURL}
 }
 
 func (d *DevNullAdapter) BaseURL() string {
@@ -69,6 +73,9 @@ func (d *DevNullAdapter) BaseURL() string {
 	}
 	return d.baseURL
 }
+
+// InstanceURL is the one dev/null server.
+func (d *DevNullAdapter) InstanceURL() string { return d.BaseURL() }
 
 func (d *DevNullAdapter) AuthorizationGrantDescriptor() AuthorizationGrantDescriptor {
 	return AuthorizationGrantDescriptor{
@@ -130,6 +137,9 @@ func (d *DevNullAdapter) Login(ctx context.Context, username, privateKeyPEM stri
 	}
 	publicLine := devNullPublicKeyLine(signer.PublicKey())
 	if err := d.verifyKeyOwnership(ctx, publicLine); err != nil {
+		return nil, nil, err
+	}
+	if err := d.verifyKeyBelongsTo(ctx, username, publicLine); err != nil {
 		return nil, nil, err
 	}
 	profile, err := d.fetchUserProfile(ctx, username)
@@ -208,6 +218,23 @@ func (d *DevNullAdapter) verifyKeyOwnership(ctx context.Context, publicLine stri
 	return nil
 }
 
+// verifyKeyBelongsTo ties the key to the username that was typed. dev/null only
+// says that it knows the key, not whose it is, and attributes commits by the
+// GitHub account holding it.
+func (d *DevNullAdapter) verifyKeyBelongsTo(ctx context.Context, username, publicLine string) error {
+	body, err := DoRequestNoRedirect(ctx, http.MethodGet, d.keysURL+"/"+url.PathEscape(username)+".keys", nil, nil)
+	if err != nil {
+		return fmt.Errorf("could not read the public keys of GitHub account %q; check the username and try again", username)
+	}
+	want := strings.Fields(publicLine)
+	for line := range strings.Lines(string(body)) {
+		if fields := strings.Fields(line); len(fields) >= 2 && fields[0] == want[0] && fields[1] == want[1] {
+			return nil
+		}
+	}
+	return fmt.Errorf("this SSH key is not on GitHub account %q; enter the username of the account that holds it", username)
+}
+
 type devNullUserResponse struct {
 	Data struct {
 		ID        string `json:"id"`
@@ -232,8 +259,11 @@ func (d *DevNullAdapter) fetchUserProfile(ctx context.Context, username string) 
 	if strings.TrimSpace(handle) == "" {
 		return nil, fmt.Errorf("dev/null user %q was not found", username)
 	}
+	if response.Data.ID == "" || !strings.EqualFold(handle, strings.TrimSpace(username)) {
+		return nil, fmt.Errorf("dev/null user %q: %w", username, ErrIdentityMismatch)
+	}
 	return &UserProfile{
-		ID:              textutil.FirstNonEmpty(response.Data.ID, handle),
+		ID:              response.Data.ID,
 		Username:        handle,
 		DisplayName:     textutil.FirstNonEmpty(response.Data.Name, handle),
 		AvatarURL:       strings.TrimSpace(response.Data.AvatarURL),

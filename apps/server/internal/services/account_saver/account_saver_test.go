@@ -3,6 +3,7 @@ package account_saver
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -40,6 +41,40 @@ func seedWorkspaceMember(t *testing.T, db *bun.DB, workspaceID, userID string) {
 	require.NoError(t, err)
 }
 
+// identityFixture is a network that answers with one account, so tests get
+// identities the same way a real connection does.
+type identityFixture struct {
+	platform.Adapter
+	account, instance string
+}
+
+func (f identityFixture) InstanceURL() string { return f.instance }
+func (f identityFixture) GetProfile(context.Context, string) (*platform.UserProfile, error) {
+	return &platform.UserProfile{ID: f.account}, nil
+}
+func (f identityFixture) ListAccountSelections(context.Context, *platform.TokenResult) ([]platform.AccountSelectionOption, error) {
+	return nil, nil
+}
+func (f identityFixture) SelectAccount(context.Context, *platform.TokenResult, string) (*platform.SelectedAccount, error) {
+	return &platform.SelectedAccount{AccountID: f.account}, nil
+}
+
+func verifiedIdentity(t *testing.T, provider, account string) platform.Identity {
+	t.Helper()
+	identity, _, err := platform.VerifyProfile(t.Context(), provider, identityFixture{account: account}, &platform.TokenResult{AccessToken: "token"})
+	require.NoError(t, err)
+	return identity
+}
+
+func selectedIdentity(t *testing.T, provider, account string, token *platform.TokenResult) platform.Identity {
+	t.Helper()
+	selection := strings.TrimPrefix(account, "urn:li:")
+	identity, _, err := platform.VerifySelection(t.Context(), provider, identityFixture{account: account}, token,
+		[]platform.AccountSelectionOption{{ID: selection}}, selection)
+	require.NoError(t, err)
+	return identity
+}
+
 func loadAccountGrant(t *testing.T, db *bun.DB, account *models.SocialAccount) models.OAuthGrant {
 	t.Helper()
 	require.NotEmpty(t, account.OAuthGrantID)
@@ -70,13 +105,13 @@ func TestSaveAccountsFromInputsKeepsDestinationsDistinctFromGrantSubject(t *test
 
 			accounts, err := saver.SaveAccountsFromInputs(ctx, []SaveAccountInput{
 				{
-					Actor: accountSaverActor("user-1"), UserID: "user-1", WorkspaceID: "workspace-1", PlatformName: tc.provider,
-					AccountID: tc.firstID, AccountUsername: "Ada", Token: token,
+					Actor: accountSaverActor("user-1"), UserID: "user-1", WorkspaceID: "workspace-1", Identity: selectedIdentity(t, tc.provider, tc.firstID, token),
+					AccountUsername: "Ada", Token: token,
 					CapabilityState: tc.firstCapabilities,
 				},
 				{
-					Actor: accountSaverActor("user-1"), UserID: "user-1", WorkspaceID: "workspace-1", PlatformName: tc.provider,
-					AccountID: tc.secondID, AccountUsername: "OpenPost", Token: token,
+					Actor: accountSaverActor("user-1"), UserID: "user-1", WorkspaceID: "workspace-1", Identity: selectedIdentity(t, tc.provider, tc.secondID, token),
+					AccountUsername: "OpenPost", Token: token,
 					CapabilityState: tc.secondCapabilities,
 				},
 			})
@@ -105,7 +140,7 @@ func TestClientConnectionPersistsGrantAndRejectsRevokedMembership(t *testing.T) 
 	seedWorkspaceMember(t, db, "workspace-client", "client")
 	_, err := db.NewUpdate().Model((*models.WorkspaceMember)(nil)).Set("role = ?", models.WorkspaceRoleApprover).Where("workspace_id = ? AND user_id = ?", "workspace-client", "client").Exec(t.Context())
 	require.NoError(t, err)
-	input := SaveAccountInput{Actor: accountSaverActor("client"), UserID: "client", WorkspaceID: "workspace-client", PlatformName: "linkedin", AccountID: "urn:li:person:client", AccountUsername: "Client", Token: &platform.TokenResult{AccessToken: "client-token", Extra: map[string]string{"user_id": "client", "scope": "w_member_social"}}}
+	input := SaveAccountInput{Actor: accountSaverActor("client"), UserID: "client", WorkspaceID: "workspace-client", Identity: verifiedIdentity(t, "linkedin", "urn:li:person:client"), AccountUsername: "Client", Token: &platform.TokenResult{AccessToken: "client-token", Extra: map[string]string{"user_id": "client", "scope": "w_member_social"}}}
 	account, err := saver.SaveAccountFromInput(t.Context(), input)
 	require.NoError(t, err)
 	require.NotEmpty(t, loadAccountGrant(t, db, account).ID)
@@ -130,7 +165,7 @@ func TestAccountPhotosSurviveReconnectAndFailedDownloads(t *testing.T) {
 	saver := NewAccountSaver(db, crypto.NewTokenEncryptor("test-secret-key-for-testing-only"))
 	cache := &avatarCacheStub{url: "/avatars/avatar_account_first.jpg"}
 	saver.SetAvatarCache(cache)
-	input := SaveAccountInput{Actor: accountSaverActor("user"), UserID: "user", WorkspaceID: "ws", PlatformName: "facebook", AccountID: "page", AccountUsername: "Page", AccountAvatarURL: "https://cdn.example/photo?signature=temporary", Token: &platform.TokenResult{AccessToken: "token"}}
+	input := SaveAccountInput{Actor: accountSaverActor("user"), UserID: "user", WorkspaceID: "ws", Identity: verifiedIdentity(t, "facebook", "page"), AccountUsername: "Page", AccountAvatarURL: "https://cdn.example/photo?signature=temporary", Token: &platform.TokenResult{AccessToken: "token"}}
 	account, err := saver.SaveAccountFromInput(t.Context(), input)
 	require.NoError(t, err)
 	require.Equal(t, cache.url, account.AccountAvatarURL)
@@ -146,7 +181,7 @@ func TestAccountPhotosSurviveReconnectAndFailedDownloads(t *testing.T) {
 	require.Equal(t, account.ID, reconnected.ID)
 	require.Equal(t, account.AccountAvatarURL, reconnected.AccountAvatarURL)
 	require.Empty(t, cache.deleted)
-	input.AccountID = "new-page"
+	input.Identity = verifiedIdentity(t, "facebook", "new-page")
 	withoutPhoto, err := saver.SaveAccountFromInput(t.Context(), input)
 	require.NoError(t, err)
 	require.Empty(t, withoutPhoto.AccountAvatarURL, "never persist a temporary URL when caching fails")
@@ -154,7 +189,7 @@ func TestAccountPhotosSurviveReconnectAndFailedDownloads(t *testing.T) {
 	// A successful replacement retires the previous stored object after commit.
 	cache.err = nil
 	cache.url = "/avatars/avatar_account_replaced.jpg"
-	input.AccountID = "page"
+	input.Identity = verifiedIdentity(t, "facebook", "page")
 	replacement, err := saver.SaveAccountFromInput(t.Context(), input)
 	require.NoError(t, err)
 	require.Equal(t, cache.url, replacement.AccountAvatarURL)
@@ -193,7 +228,7 @@ func TestNativeReconnectDoesNotClaimPublishingAccount(t *testing.T) {
 	_, err = db.NewInsert().Model(&bound).Exec(ctx)
 	require.NoError(t, err)
 	saver := NewAccountSaver(db, crypto.NewTokenEncryptor("test-master-key"))
-	input := SaveAccountInput{Actor: accountSaverActor("user"), UserID: "user", WorkspaceID: "ws", PlatformName: "instagram", AccountID: "ig", AccountUsername: "ada", Token: &platform.TokenResult{AccessToken: "native-token"}}
+	input := SaveAccountInput{Actor: accountSaverActor("user"), UserID: "user", WorkspaceID: "ws", Identity: verifiedIdentity(t, "instagram", "ig"), AccountUsername: "ada", Token: &platform.TokenResult{AccessToken: "native-token"}}
 	native, err := saver.SaveAccountFromInput(ctx, input)
 	require.NoError(t, err)
 	require.NotEqual(t, bound.ID, native.ID)
@@ -203,6 +238,34 @@ func TestNativeReconnectDoesNotClaimPublishingAccount(t *testing.T) {
 	again, err := saver.SaveAccountFromInput(ctx, input)
 	require.NoError(t, err)
 	require.Equal(t, native.ID, again.ID)
+}
+
+func TestAccountHeldThroughAnotherServerIsNotReplaced(t *testing.T) {
+	ctx, db := t.Context(), createTestDB(t)
+	seedWorkspaceMember(t, db, "ws", "user")
+	held := models.SocialAccount{
+		ID: "held", WorkspaceID: "ws", Platform: "threads", AccountID: "ada", Slug: "threads-ada",
+		InstanceURL: "https://elsewhere.example", OAuthGrantID: "", AccessTokenEnc: []byte{}, IsActive: true,
+	}
+	_, err := db.NewInsert().Model(&held).Exec(ctx)
+	require.NoError(t, err)
+	saver := NewAccountSaver(db, crypto.NewTokenEncryptor("test-master-key"))
+	input := SaveAccountInput{Actor: accountSaverActor("user"), UserID: "user", WorkspaceID: "ws", Identity: verifiedIdentity(t, "threads", "ada"), Token: &platform.TokenResult{AccessToken: "token"}}
+	_, err = saver.SaveAccountFromInput(ctx, input)
+	require.ErrorIs(t, err, ErrAccountOnAnotherServer)
+
+	input.Identity = platform.Identity{}
+	_, err = saver.SaveAccountFromInput(ctx, input)
+	require.ErrorContains(t, err, "verified provider identity")
+
+	var stored []models.SocialAccount
+	require.NoError(t, db.NewSelect().Model(&stored).Scan(ctx))
+	require.Len(t, stored, 1)
+	require.Equal(t, "https://elsewhere.example", stored[0].InstanceURL)
+	require.Empty(t, stored[0].OAuthGrantID)
+	grants, err := db.NewSelect().Model((*models.OAuthGrant)(nil)).Count(ctx)
+	require.NoError(t, err)
+	require.Zero(t, grants)
 }
 
 func storedFeatures(t *testing.T, db *bun.DB, accountID string) map[string]bool {
@@ -220,7 +283,7 @@ func TestNewAccountsStartWithAnalyticsAndInbox(t *testing.T) {
 	ctx, db := t.Context(), createTestDB(t)
 	seedWorkspaceMember(t, db, "ws", "user")
 	saver := NewAccountSaver(db, crypto.NewTokenEncryptor("test-master-key"))
-	input := SaveAccountInput{Actor: accountSaverActor("user"), UserID: "user", WorkspaceID: "ws", PlatformName: "instagram", AccountID: "ig", AccountUsername: "ada", Token: &platform.TokenResult{AccessToken: "token"}}
+	input := SaveAccountInput{Actor: accountSaverActor("user"), UserID: "user", WorkspaceID: "ws", Identity: verifiedIdentity(t, "instagram", "ig"), AccountUsername: "ada", Token: &platform.TokenResult{AccessToken: "token"}}
 	account, err := saver.SaveAccountFromInput(ctx, input)
 	require.NoError(t, err)
 	require.Equal(t, map[string]bool{"analytics": true, "engagement": true}, storedFeatures(t, db, account.ID), "direct messages stay opt-in")
@@ -233,7 +296,7 @@ func TestNewAccountsStartWithAnalyticsAndInbox(t *testing.T) {
 	require.Equal(t, map[string]bool{"analytics": false, "engagement": true}, storedFeatures(t, db, account.ID))
 
 	// Direct X reads spend the workspace's paid X budget.
-	x, err := saver.SaveAccountFromInput(ctx, SaveAccountInput{Actor: accountSaverActor("user"), UserID: "user", WorkspaceID: "ws", PlatformName: "x", AccountID: "x-user", AccountUsername: "ada", Token: &platform.TokenResult{AccessToken: "token"}})
+	x, err := saver.SaveAccountFromInput(ctx, SaveAccountInput{Actor: accountSaverActor("user"), UserID: "user", WorkspaceID: "ws", Identity: verifiedIdentity(t, "x", "x-user"), AccountUsername: "ada", Token: &platform.TokenResult{AccessToken: "token"}})
 	require.NoError(t, err)
 	require.Empty(t, storedFeatures(t, db, x.ID))
 	var jobs []string

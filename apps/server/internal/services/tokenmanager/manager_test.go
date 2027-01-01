@@ -50,19 +50,22 @@ func TestForceRefreshAccessTokenMarksGrantFailedAfterPermanentProviderFailure(t 
 	encryptor := crypto.NewTokenEncryptor("grant-concurrency-secret")
 	seedSharedGrant(t, db, encryptor)
 	manager := NewTokenManager(db, encryptor)
-	manager.SetProvider("linkedin", &stubAdapter{
+	adapter := &stubAdapter{
 		capability: platform.RefreshCapability{
 			Supported:        true,
 			CredentialSource: platform.RefreshCredentialRefreshToken,
 		},
 		refreshErr: &platform.HTTPError{StatusCode: 401, Code: "invalid_grant"},
-	})
+	}
+	manager.SetProvider("linkedin", adapter)
 
 	_, err := manager.ForceRefreshAccessToken(t.Context(), "destination-person")
 	require.Error(t, err)
 
 	var grant models.OAuthGrant
 	require.NoError(t, db.NewSelect().Model(&grant).Where("id = ?", "grant-shared").Scan(t.Context()))
+	require.NotEmpty(t, grant.ProviderSubject)
+	require.Equal(t, grant.ProviderSubject, adapter.gotInput.Subject, "the adapter checks that the refreshed account is this one")
 	require.Equal(t, "refresh_failed", grant.ValidationStatus)
 	require.Empty(t, grant.RefreshLeaseOwner)
 	require.Equal(t, "provider_refresh_failed", grant.LastRefreshError)

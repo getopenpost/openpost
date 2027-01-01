@@ -377,7 +377,7 @@ func (h *OAuthHandler) finishOAuthCallback(ctx context.Context, input *OAuthCall
 			if tokenResp.Extra == nil {
 				tokenResp.Extra = map[string]string{}
 			}
-			tokenResp.Extra["_grant_subject"] = profile.ID
+			tokenResp.Extra[platform.GrantSubjectKey] = profile.ID
 		}
 		return h.saveAccountSelectionAndRedirect(
 			ctx, session.userID, input.Platform, session.workspaceID, session.instanceRef,
@@ -385,14 +385,17 @@ func (h *OAuthHandler) finishOAuthCallback(ctx context.Context, input *OAuthCall
 		)
 	}
 
-	profile, err := session.adapter.GetProfile(ctx, tokenResp.AccessToken)
+	identity, profile, err := platform.VerifyProfile(ctx, input.Platform, session.adapter, tokenResp)
+	if errors.Is(err, platform.ErrIdentityMismatch) {
+		return h.redirectWithOAuthFailure(ctx, input.Platform, "identity_mismatch", err, session.workspaceID)
+	}
 	if err != nil {
 		return h.redirectWithOAuthFailure(ctx, input.Platform, "profile_fetch_failed", err, session.workspaceID)
 	}
 
 	return h.saveAccountAndRedirect(
 		ctx, session.userID, input.Platform, session.workspaceID, session.instanceRef, session.executionIntent,
-		profile, tokenResp, session.adapter,
+		identity, profile, tokenResp, session.adapter,
 	)
 }
 
@@ -562,25 +565,11 @@ func (h *OAuthHandler) callbackErrorWorkspace(ctx context.Context, input *OAuthC
 func (h *OAuthHandler) saveAccountAndRedirect(
 	ctx context.Context,
 	userID, platformName, workspaceID, instanceURL, executionIntent string,
+	identity platform.Identity,
 	profile *platform.UserProfile,
 	tokenResp *platform.TokenResult,
 	adapter platform.Adapter,
 ) (*huma.StreamResponse, error) {
-	accountID := profile.ID
-	if platformName == "threads" && tokenResp.Extra != nil {
-		if uid, ok := tokenResp.Extra["user_id"]; ok && uid != "" {
-			if profile.ID != "" && uid != profile.ID {
-				return h.redirectWithOAuthFailure(ctx, platformName, "identity_mismatch", nil, workspaceID)
-			}
-			accountID = uid
-		}
-	}
-	grantSubject := accountID
-	if platformName == "instagram" && instanceURL == platform.ConnectionModeInstagramLogin {
-		// The code exchange identifies the app-scoped authorization subject;
-		// /me.user_id identifies the professional destination used by Graph.
-		grantSubject = textutil.FirstNonEmpty(firstNonEmptyTokenValue(tokenResp, "user_id"), accountID)
-	}
 	if err := h.requireProviderConnectionCompletion(
 		ctx, platformName, instanceURL, executionIntent, userID,
 	); err != nil {
@@ -590,15 +579,13 @@ func (h *OAuthHandler) saveAccountAndRedirect(
 	account, err := h.accountSaver.SaveAccountFromInput(ctx, account_saver.SaveAccountInput{
 		Actor:            workspaceActor(ctx, userID),
 		UserID:           userID,
-		PlatformName:     platformName,
 		WorkspaceID:      workspaceID,
-		AccountID:        accountID,
+		Identity:         identity,
 		AccountUsername:  profile.Username,
 		AccountAvatarURL: profile.AvatarURL,
-		InstanceURL:      selectedAccountInstanceURL(platformName, instanceURL),
 		Token:            tokenResp,
 		CapabilityState:  h.fediverseCapabilityState(ctx, platformName, instanceURL, profile),
-		Grant:            authorizationGrantInput(adapter, grantSubject),
+		Grant:            authorizationGrantInput(adapter),
 	})
 	if err != nil {
 		return h.redirectWithOAuthFailure(ctx, platformName, "account_save_failed", err, workspaceID)
@@ -735,7 +722,7 @@ func (h *OAuthHandler) exchangeCompatCode(ctx context.Context, provider string, 
 		return nil, err
 	}
 
-	profile, err := adapter.GetProfile(ctx, tokenResp.AccessToken)
+	identity, profile, err := platform.VerifyProfile(ctx, provider, adapter, tokenResp)
 	if err != nil {
 		logAccountConnectionError(provider, "compat_profile_fetch_failed", err)
 		return nil, huma.Error500InternalServerError("Provider profile lookup failed")
@@ -750,15 +737,13 @@ func (h *OAuthHandler) exchangeCompatCode(ctx context.Context, provider string, 
 	account, err := h.accountSaver.SaveAccountFromInput(ctx, account_saver.SaveAccountInput{
 		Actor:            workspaceActor(ctx, userID),
 		UserID:           userID,
-		PlatformName:     provider,
 		WorkspaceID:      input.Body.WorkspaceID,
-		AccountID:        profile.ID,
+		Identity:         identity,
 		AccountUsername:  profile.Username,
 		AccountAvatarURL: profile.AvatarURL,
-		InstanceURL:      instanceURL,
 		Token:            tokenResp,
 		CapabilityState:  h.fediverseCapabilityState(ctx, provider, instanceURL, profile),
-		Grant:            authorizationGrantInput(adapter, profile.ID),
+		Grant:            authorizationGrantInput(adapter),
 	})
 	if err != nil {
 		log.Printf("[ExchangeCode] Failed to save account: %v", err)

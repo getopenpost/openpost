@@ -141,7 +141,14 @@ func (t *TikTokAdapter) RefreshToken(ctx context.Context, input RefreshTokenInpu
 		grantType:                             oauthGrantRefresh,
 		string(RefreshCredentialRefreshToken): input.RefreshToken,
 	}
-	return t.exchangeToken(ctx, values, "tiktok token refresh")
+	token, err := t.exchangeToken(ctx, values, "tiktok token refresh")
+	if err != nil {
+		return nil, err
+	}
+	if openID := token.Extra["open_id"]; openID != "" && input.Subject != "" && openID != input.Subject {
+		return nil, fmt.Errorf("tiktok token refresh: %w", ErrIdentityMismatch)
+	}
+	return token, nil
 }
 
 func (t *TikTokAdapter) exchangeToken(ctx context.Context, values map[string]string, label string) (*TokenResult, error) {

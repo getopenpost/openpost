@@ -117,13 +117,9 @@ func TestResolvedBlueskyAdapterRevalidatesPDSBeforeSendingCredentials(t *testing
 	})
 	adapter := NewResolvedBlueskyAdapter("https://private.example")
 
-	did, handle, accessToken, refreshToken, expiresIn, err := adapter.CreateSession(t.Context(), "alice.example", "app-password")
+	session, err := adapter.CreateSession(t.Context(), "alice.example", "app-password")
 	require.ErrorContains(t, err, "private or local address")
-	require.Empty(t, did)
-	require.Empty(t, handle)
-	require.Empty(t, accessToken)
-	require.Empty(t, refreshToken)
-	require.Zero(t, expiresIn)
+	require.Nil(t, session)
 }
 
 func TestResolveBlueskyComposerReferencesUsesCompleteHandlesAndByteFacets(t *testing.T) {

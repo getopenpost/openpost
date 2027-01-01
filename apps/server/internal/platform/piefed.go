@@ -117,6 +117,9 @@ func (p *PieFedAdapter) GetProfile(ctx context.Context, accessToken string) (*Us
 		return nil, fmt.Errorf("piefed profile is unavailable")
 	}
 	person := site.MyUser.LocalUserView.Person
+	if person.ID <= 0 {
+		return nil, fmt.Errorf("piefed profile has no account id")
+	}
 	avatar := ""
 	if person.Avatar != nil {
 		avatar = strings.TrimSpace(*person.Avatar)

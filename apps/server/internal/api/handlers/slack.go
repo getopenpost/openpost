@@ -54,7 +54,7 @@ func (h *OAuthHandler) connectSlack(ctx context.Context, input *SlackChannelInpu
 		return nil, err
 	}
 	token := strings.TrimSpace(input.Body.BotToken)
-	channel, err := slack.Channel(ctx, token, strings.TrimSpace(input.Body.ChannelID))
+	identity, channel, err := platform.VerifyChannel(ctx, "slack", slack, token, strings.TrimSpace(input.Body.ChannelID))
 	if err != nil {
 		return nil, huma.Error400BadRequest("Check the bot token, channel ID and bot membership.")
 	}
@@ -65,9 +65,9 @@ func (h *OAuthHandler) connectSlack(ctx context.Context, input *SlackChannelInpu
 		return nil, err
 	}
 	saved, err := h.accountSaver.SaveAccountFromInput(ctx, account_saver.SaveAccountInput{
-		Actor: actor, UserID: user, WorkspaceID: workspace, PlatformName: "slack", AccountID: channel.ID, AccountUsername: channel.Username,
+		Actor: actor, UserID: user, WorkspaceID: workspace, Identity: identity, AccountUsername: channel.Username,
 		Token: &platform.TokenResult{AccessToken: token, TokenType: "Bearer"}, CapabilityState: channel.CapabilityState,
-		Grant: authorizationGrantInput(slack, channel.ID),
+		Grant: authorizationGrantInput(slack),
 	})
 	if err != nil {
 		return nil, huma.Error403Forbidden(accountConnectionErrorMessage(err))

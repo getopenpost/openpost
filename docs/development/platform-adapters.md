@@ -74,6 +74,22 @@ Do not store page/channel access tokens in selection options. Keep secrets in th
 
 Pending selections preserve both access-token and refresh-token expiry. The authorizing provider subject is resolved before selection so destinations created from one authorization can share the correct grant without treating a Page or organization ID as the authorizing user.
 
+## Verified identity
+
+`AccountSaver` takes a `platform.Identity`, never an account ID as text. Its fields are private, and only the checks in `internal/platform/identity.go` and Bluesky sign-in create one, from the provider's answer to the same credential that will be stored. Usernames and avatars travel beside it and cannot change it.
+
+| Check                   | Use it for                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------ |
+| `VerifyProfile`         | An OAuth token that connects its own account                                         |
+| `VerifyLogin`           | A username and secret                                                                |
+| `VerifySelection`       | A Page, channel or organization from the list the provider returned for this sign-in |
+| `VerifyChannel`         | A channel a bot credential belongs to                                                |
+| `BlueskySignIn.Connect` | Bluesky, where the DID document decides which server may speak for an account        |
+
+`identityScopes` says who assigns each provider's account IDs. If people choose the server, the provider is instance-scoped and the same ID on two servers is two accounts. `TestEveryProviderClassifiesItsIdentity` compares that with the registered adapters and fails for a provider that is missing.
+
+Reconnecting replaces credentials only for the same provider, ID and server. The one exception is a Bluesky account whose DID document names its new server. A refresh that answers for another account is an error.
+
 ## Saved authorization grants
 
 `oauth_grants` holds the encrypted credentials. `social_accounts.oauth_grant_id` links each destination to its grant. The legacy account token columns remain for compatibility. Keep them empty on writes and read credentials from the grant.
@@ -104,6 +120,7 @@ Provider copy that must appear verbatim goes in `Capability.Notices`, placed nex
 
 - [ ] Add the provider under `apps/server/internal/platform/`
 - [ ] Implement the publishing adapter
+- [ ] Add the provider to `identityScopes`, and give the adapter an `InstanceURL` method if people choose its server
 - [ ] Add its scenario to `publish_conformance_test.go`, so lost answers and refusals are told apart
 - [ ] Add only the optional analytics, comment, inbox, or account-selection interfaces the platform supports
 - [ ] Implement `AccountSelectionAdapter` if OAuth needs page, account, or channel selection

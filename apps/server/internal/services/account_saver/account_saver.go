@@ -42,16 +42,20 @@ type AccountSaver struct {
 	avatars     accountavatar.Cache
 }
 
+// ErrAccountOnAnotherServer refuses to replace the credentials of an account
+// that is connected through a server this identity does not speak for.
+var ErrAccountOnAnotherServer = errors.New("this account is connected through another server")
+
+// SaveAccountInput connects one account. Identity decides which account, and
+// everything else only describes it.
 type SaveAccountInput struct {
 	Actor                 workspaceaccess.ActorFacts
 	UserID                string
-	PlatformName          string
 	WorkspaceID           string
-	AccountID             string
+	Identity              platform.Identity
 	AccountUsername       string
 	AccountAvatarURL      string
 	ProfileFetchedAt      time.Time
-	InstanceURL           string
 	Token                 *platform.TokenResult
 	CapabilityState       map[string]string
 	Grant                 AuthorizationGrantInput
@@ -60,7 +64,6 @@ type SaveAccountInput struct {
 
 type AuthorizationGrantInput struct {
 	ProviderProjectID string
-	ProviderSubject   string
 	ExecutionMode     string
 	Evidence          map[string]string
 	ConsentedAt       time.Time
@@ -118,19 +121,15 @@ func (s *AccountSaver) SaveAccountsFromInputs(ctx context.Context, inputs []Save
 	if len(inputs) == 0 {
 		return nil, fmt.Errorf("at least one account is required")
 	}
-	normalizedInputs := append([]SaveAccountInput(nil), inputs...)
-	for index := range normalizedInputs {
-		normalizedInputs[index] = normalizeSaveAccountInput(normalizedInputs[index])
-	}
-	first := normalizedInputs[0]
+	first := inputs[0]
 	if err := s.validateSaveAccountInput(ctx, first); err != nil {
 		return nil, err
 	}
-	if err := checkSaveAccountCohort(first, normalizedInputs); err != nil {
+	if err := checkSaveAccountCohort(first, inputs); err != nil {
 		return nil, err
 	}
 
-	existingAccounts, quotaAmount, err := s.resolveExistingSaveAccounts(ctx, normalizedInputs)
+	existingAccounts, quotaAmount, err := s.resolveExistingSaveAccounts(ctx, inputs)
 	if err != nil {
 		return nil, err
 	}
@@ -150,24 +149,24 @@ func (s *AccountSaver) SaveAccountsFromInputs(ctx context.Context, inputs []Save
 		Scan(ctx); err != nil {
 		return nil, fmt.Errorf("loading account slugs: %w", err)
 	}
-	usedSlugs := make(map[string]string, len(activeAccounts)+len(normalizedInputs))
+	usedSlugs := make(map[string]string, len(activeAccounts)+len(inputs))
 	for _, account := range activeAccounts {
 		usedSlugs[account.Slug] = account.ID
 	}
 
 	now := time.Now().UTC()
-	preparedGrants, grantIndexes, err := s.prepareGrants(ctx, normalizedInputs, existingAccounts, now)
+	preparedGrants, grantIndexes, err := s.prepareGrants(ctx, inputs, existingAccounts, now)
 	if err != nil {
 		return nil, err
 	}
 
-	accounts, isExisting, err := assembleSaveAccountRecords(normalizedInputs, existingAccounts, usedSlugs, preparedGrants, grantIndexes, now)
+	accounts, isExisting, err := assembleSaveAccountRecords(inputs, existingAccounts, usedSlugs, preparedGrants, grantIndexes, now)
 	if err != nil {
 		return nil, err
 	}
 
-	cachedAvatars := s.cacheAccountAvatars(ctx, accounts, normalizedInputs)
-	retiredAvatars, err := s.persistSaveAccounts(ctx, first, accounts, isExisting, preparedGrants, cachedAvatars, now, alongside)
+	cachedAvatars := s.cacheAccountAvatars(ctx, accounts, inputs)
+	retiredAvatars, err := s.persistSaveAccounts(ctx, inputs, accounts, isExisting, preparedGrants, cachedAvatars, now, alongside)
 	if err != nil {
 		s.deleteUnusedAvatars(ctx, cachedAvatars)
 		return nil, err
@@ -191,23 +190,25 @@ func checkSaveAccountCohort(first SaveAccountInput, inputs []SaveAccountInput) e
 		if input.Token == nil {
 			return fmt.Errorf("token response is required")
 		}
+		if !input.Identity.Verified() {
+			return fmt.Errorf("a verified provider identity is required")
+		}
 	}
 	return nil
 }
 
 func (s *AccountSaver) resolveExistingSaveAccounts(ctx context.Context, inputs []SaveAccountInput) ([]*models.SocialAccount, int64, error) {
 	existingAccounts := make([]*models.SocialAccount, len(inputs))
-	seenIdentities := make(map[string]struct{}, len(inputs))
+	seenIdentities := make(map[[3]string]struct{}, len(inputs))
 	var quotaAmount int64
-	for index := range inputs {
-		inputs[index].AccountID = accountIDFromToken(inputs[index].AccountID, inputs[index].Token)
-		identity := accountIdentityKey(inputs[index])
-		if _, exists := seenIdentities[identity]; exists {
+	for index, input := range inputs {
+		key := [3]string{input.Identity.Provider(), input.Identity.Subject(), input.Identity.Instance()}
+		if _, exists := seenIdentities[key]; exists {
 			return nil, 0, fmt.Errorf("the same provider account was selected more than once")
 		}
-		seenIdentities[identity] = struct{}{}
+		seenIdentities[key] = struct{}{}
 
-		existing, err := s.findExistingAccount(ctx, inputs[index])
+		existing, err := findReplaceableAccount(ctx, s.db, input.WorkspaceID, input.Identity)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -238,23 +239,23 @@ func assembleSaveAccountRecords(inputs []SaveAccountInput, existingAccounts []*m
 		}
 		account.IsNewlyInserted = existing == nil
 
-		baseSlug := defaultSlug(input.PlatformName, input.AccountUsername, input.AccountID, input.InstanceURL)
+		baseSlug := defaultSlug(input.Identity.Provider(), input.AccountUsername, input.Identity.Subject(), input.Identity.Instance())
 		if existing == nil || (usedSlugs[account.Slug] != "" && usedSlugs[account.Slug] != account.ID) {
 			account.Slug = nextAvailableOwnedSlug(baseSlug, usedSlugs)
 		}
 		usedSlugs[account.Slug] = account.ID
 
 		account.WorkspaceID = input.WorkspaceID
-		account.Platform = input.PlatformName
-		account.AccountID = input.AccountID
+		account.Platform = input.Identity.Provider()
+		account.AccountID = input.Identity.Subject()
 		account.AccountUsername = input.AccountUsername
 		account.ProfileFetchedAt = input.ProfileFetchedAt
 		accountAvatarURL := strings.TrimSpace(input.AccountAvatarURL)
-		if accountAvatarURL == "" && existing != nil && (input.PlatformName != "youtube" || input.ProfileFetchedAt.IsZero()) {
+		if accountAvatarURL == "" && existing != nil && (account.Platform != "youtube" || input.ProfileFetchedAt.IsZero()) {
 			accountAvatarURL = existing.AccountAvatarURL
 		}
 		account.AccountAvatarURL = accountAvatarURL
-		account.InstanceURL = input.InstanceURL
+		account.InstanceURL = input.Identity.Instance()
 		account.OAuthGrantID = preparedGrants[grantIndexes[index]].grant.ID
 		account.AccessTokenEnc = []byte{}
 		account.RefreshTokenEnc = []byte{}
@@ -273,7 +274,8 @@ func assembleSaveAccountRecords(inputs []SaveAccountInput, existingAccounts []*m
 	return accounts, isExisting, nil
 }
 
-func (s *AccountSaver) persistSaveAccounts(ctx context.Context, first SaveAccountInput, accounts []*models.SocialAccount, isExisting []bool, preparedGrants []preparedGrant, cachedAvatars []string, now time.Time, alongside []func(context.Context, bun.Tx) error) ([]string, error) {
+func (s *AccountSaver) persistSaveAccounts(ctx context.Context, inputs []SaveAccountInput, accounts []*models.SocialAccount, isExisting []bool, preparedGrants []preparedGrant, cachedAvatars []string, now time.Time, alongside []func(context.Context, bun.Tx) error) ([]string, error) {
+	first := inputs[0]
 	var retiredAvatars []string
 	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		if err := organizationguard.LockWorkspace(txCtx, tx, first.WorkspaceID); err != nil {
@@ -285,7 +287,7 @@ func (s *AccountSaver) persistSaveAccounts(ctx context.Context, first SaveAccoun
 			return err
 		}
 		for index, account := range accounts {
-			existing, err := findExistingAccountWithDB(txCtx, tx, SaveAccountInput{WorkspaceID: account.WorkspaceID, PlatformName: account.Platform, AccountID: account.AccountID, InstanceURL: account.InstanceURL})
+			existing, err := findReplaceableAccount(txCtx, tx, account.WorkspaceID, inputs[index].Identity)
 			if err != nil {
 				return err
 			}
@@ -398,25 +400,6 @@ func claimFirstConnection(txCtx context.Context, tx bun.Tx, first SaveAccountInp
 	return nil
 }
 
-func normalizeSaveAccountInput(input SaveAccountInput) SaveAccountInput {
-	if input.PlatformName != "bluesky" {
-		return input
-	}
-	input.InstanceURL = platform.CanonicalBlueskyPDSURL(input.InstanceURL)
-	if strings.HasPrefix(input.Grant.ProviderProjectID, "http://") || strings.HasPrefix(input.Grant.ProviderProjectID, "https://") {
-		input.Grant.ProviderProjectID = platform.CanonicalBlueskyPDSURL(input.Grant.ProviderProjectID)
-	}
-	if pdsURL, ok := input.Grant.Evidence["pds_url"]; ok {
-		evidence := make(map[string]string, len(input.Grant.Evidence))
-		for key, value := range input.Grant.Evidence {
-			evidence[key] = value
-		}
-		evidence["pds_url"] = platform.CanonicalBlueskyPDSURL(pdsURL)
-		input.Grant.Evidence = evidence
-	}
-	return input
-}
-
 func (s *AccountSaver) prepareGrants(
 	ctx context.Context,
 	inputs []SaveAccountInput,
@@ -460,10 +443,10 @@ func (s *AccountSaver) prepareGrants(
 		grant := &models.OAuthGrant{
 			ID:                    uuid.NewString(),
 			WorkspaceID:           input.WorkspaceID,
-			Provider:              input.PlatformName,
+			Provider:              input.Identity.Provider(),
 			ProviderProjectID:     metadata.ProviderProjectID,
-			ProviderSubject:       metadata.ProviderSubject,
-			InstanceURL:           input.InstanceURL,
+			ProviderSubject:       input.Identity.Authorizer(),
+			InstanceURL:           input.Identity.Instance(),
 			AccessTokenEnc:        encAccess,
 			RefreshTokenEnc:       encRefresh,
 			AccessTokenExpiresAt:  tokenExpiresAtFrom(now, input.Token.ExpiresIn),
@@ -485,23 +468,19 @@ func (s *AccountSaver) prepareGrants(
 		if reuseID != "" {
 			if _, claimed := claimedExisting[reuseID]; !claimed {
 				var existingGrant models.OAuthGrant
-				query := s.db.NewSelect().Model(&existingGrant).
-					Where("id = ? AND workspace_id = ? AND provider = ?", reuseID, input.WorkspaceID, input.PlatformName).
-					Where("provider_subject = ?", metadata.ProviderSubject).
+				err := s.db.NewSelect().Model(&existingGrant).
+					Where("id = ? AND workspace_id = ? AND provider = ?", reuseID, input.WorkspaceID, input.Identity.Provider()).
+					Where("provider_subject = ?", input.Identity.Authorizer()).
 					Where("execution_mode = ?", metadata.ExecutionMode).
 					Where("revoked_at IS NULL").
-					Limit(1)
-				if input.PlatformName != "bluesky" {
-					query = query.
-						Where("provider_project_id = ?", metadata.ProviderProjectID).
-						Where("instance_url = ?", input.InstanceURL)
-				}
-				err := query.Scan(ctx)
-				if err == nil {
+					Limit(1).
+					Scan(ctx)
+				if err == nil && mayReuseGrant(input.Identity, &existingGrant, metadata) {
 					grant.ID = existingGrant.ID
 					grant.TokenVersion = existingGrant.TokenVersion
 					grant.CreatedAt = existingGrant.CreatedAt
-					if len(grant.RefreshTokenEnc) == 0 {
+					// A refresh token belongs to the server that issued it.
+					if len(grant.RefreshTokenEnc) == 0 && !input.Identity.MovedFrom(existingGrant.InstanceURL) {
 						grant.RefreshTokenEnc = existingGrant.RefreshTokenEnc
 						grant.RefreshTokenExpiresAt = existingGrant.RefreshTokenExpiresAt
 					}
@@ -509,7 +488,7 @@ func (s *AccountSaver) prepareGrants(
 					prepared = append(prepared, preparedGrant{grant: grant, isExisting: true})
 					continue
 				}
-				if !errors.Is(err, sql.ErrNoRows) {
+				if err != nil && !errors.Is(err, sql.ErrNoRows) {
 					return nil, nil, fmt.Errorf("loading existing oauth grant: %w", err)
 				}
 			}
@@ -517,6 +496,17 @@ func (s *AccountSaver) prepareGrants(
 		prepared = append(prepared, preparedGrant{grant: grant})
 	}
 	return prepared, grantIndexes, nil
+}
+
+// mayReuseGrant reports whether new credentials may replace the stored ones. The
+// grant must come from the same server and provider app. An app password has no
+// provider app, so a Bluesky grant follows its account, including to the server
+// its DID document moved to.
+func mayReuseGrant(identity platform.Identity, existing *models.OAuthGrant, metadata AuthorizationGrantInput) bool {
+	if !identity.MayReplace(existing.InstanceURL) {
+		return false
+	}
+	return identity.Provider() == "bluesky" || existing.ProviderProjectID == metadata.ProviderProjectID
 }
 
 func commonExistingGrantID(indexes []int, accounts []*models.SocialAccount) string {
@@ -544,10 +534,10 @@ func authorizationGrantKey(input SaveAccountInput) (string, error) {
 	}
 	payload, err := json.Marshal([]string{
 		input.WorkspaceID,
-		input.PlatformName,
-		input.InstanceURL,
+		input.Identity.Provider(),
+		input.Identity.Instance(),
 		metadata.ProviderProjectID,
-		metadata.ProviderSubject,
+		input.Identity.Authorizer(),
 		metadata.ExecutionMode,
 		input.Token.AccessToken,
 		input.Token.RefreshToken,
@@ -562,21 +552,14 @@ func normalizedAuthorizationGrant(input SaveAccountInput, now time.Time) (Author
 	metadata := input.Grant
 	metadata.ProviderProjectID = strings.TrimSpace(metadata.ProviderProjectID)
 	if metadata.ProviderProjectID == "" {
-		metadata.ProviderProjectID = input.PlatformName
-		if input.InstanceURL != "" {
-			metadata.ProviderProjectID += ":" + input.InstanceURL
+		metadata.ProviderProjectID = input.Identity.Provider()
+		if input.Identity.Instance() != "" {
+			metadata.ProviderProjectID += ":" + input.Identity.Instance()
 		}
-	}
-	metadata.ProviderSubject = strings.TrimSpace(metadata.ProviderSubject)
-	if metadata.ProviderSubject == "" {
-		metadata.ProviderSubject = firstNonEmptyTokenExtra(input.Token.Extra, "_grant_subject", "user_id", "open_id", "sub")
-	}
-	if metadata.ProviderSubject == "" {
-		metadata.ProviderSubject = input.AccountID
 	}
 	metadata.ExecutionMode = strings.TrimSpace(metadata.ExecutionMode)
 	if metadata.ExecutionMode == "" {
-		metadata.ExecutionMode = defaultExecutionMode(input.PlatformName)
+		metadata.ExecutionMode = defaultExecutionMode(input.Identity.Provider())
 	}
 	if metadata.ConsentedAt.IsZero() && !now.IsZero() {
 		metadata.ConsentedAt = now
@@ -656,24 +639,24 @@ func persistAuthorizationGrant(ctx context.Context, tx bun.Tx, prepared prepared
 	return nil
 }
 
-func (s *AccountSaver) findExistingAccount(ctx context.Context, input SaveAccountInput) (*models.SocialAccount, error) {
-	return findExistingAccountWithDB(ctx, s.db, input)
-}
-func findExistingAccountWithDB(ctx context.Context, db bun.IDB, input SaveAccountInput) (*models.SocialAccount, error) {
+// findReplaceableAccount finds the connected account this identity stands for. It
+// fails when the account is held through a server that identity does not speak
+// for, because saving would hand the account to other credentials.
+func findReplaceableAccount(ctx context.Context, db bun.IDB, workspaceID string, identity platform.Identity) (*models.SocialAccount, error) {
 	query := db.NewSelect().
 		Model((*models.SocialAccount)(nil)).
-		Where("workspace_id = ?", input.WorkspaceID).
-		Where("platform = ?", input.PlatformName).
+		Where("workspace_id = ?", workspaceID).
+		Where("platform = ?", identity.Provider()).
 		Where("publishing_connection_id IS NULL").
 		Order("is_active DESC", "created_at DESC").
 		Limit(1)
-	if input.PlatformName == "youtube" {
-		query = query.Where("account_id IN (?, ?)", input.AccountID, dataretention.RetiredYouTubeIdentity(input.WorkspaceID, input.AccountID))
+	if identity.Provider() == "youtube" {
+		query = query.Where("account_id IN (?, ?)", identity.Subject(), dataretention.RetiredYouTubeIdentity(workspaceID, identity.Subject()))
 	} else {
-		query = query.Where("account_id = ?", input.AccountID)
+		query = query.Where("account_id = ?", identity.Subject())
 	}
-	if platform.IsInstanceScopedProvider(input.PlatformName) {
-		query = query.Where("instance_url = ?", input.InstanceURL)
+	if platform.IsInstanceScopedProvider(identity.Provider()) {
+		query = query.Where("instance_url = ?", identity.Instance())
 	}
 	var account models.SocialAccount
 	if err := query.Scan(ctx, &account); err != nil {
@@ -682,15 +665,10 @@ func findExistingAccountWithDB(ctx context.Context, db bun.IDB, input SaveAccoun
 		}
 		return nil, fmt.Errorf("loading existing provider account: %w", err)
 	}
-	return &account, nil
-}
-
-func accountIdentityKey(input SaveAccountInput) string {
-	key := input.PlatformName + "\x00" + input.AccountID
-	if platform.IsInstanceScopedProvider(input.PlatformName) {
-		key += "\x00" + input.InstanceURL
+	if !identity.MayReplace(account.InstanceURL) {
+		return nil, ErrAccountOnAnotherServer
 	}
-	return key
+	return &account, nil
 }
 
 func encodeCapabilityState(state map[string]string) (string, time.Time, error) {
@@ -764,21 +742,6 @@ func (s *AccountSaver) encryptAccountTokens(token *platform.TokenResult) ([]byte
 		}
 	}
 	return encAccess, encRefresh, nil
-}
-
-func accountIDFromToken(fallback string, token *platform.TokenResult) string {
-	// A verified profile or selected destination is authoritative. Token user_id
-	// identifies the authorizing subject, which can differ from that destination.
-	if strings.TrimSpace(fallback) != "" {
-		return fallback
-	}
-	if token.Extra == nil {
-		return fallback
-	}
-	if uid, ok := token.Extra["user_id"]; ok && uid != "" {
-		return uid
-	}
-	return fallback
 }
 
 func tokenExpiresAtFrom(now time.Time, expiresIn int) time.Time {

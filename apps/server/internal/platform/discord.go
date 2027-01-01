@@ -69,7 +69,10 @@ func (d *DiscordAdapter) GetProfile(ctx context.Context, webhookURL string) (*Us
 	if err := json.Unmarshal(body, &webhook); err != nil {
 		return nil, fmt.Errorf("decoding discord webhook: %w", err)
 	}
-	id := textutil.FirstNonEmpty(webhook.ID, webhookID)
+	if webhook.ID != webhookID {
+		return nil, fmt.Errorf("discord webhook: %w", ErrIdentityMismatch)
+	}
+	id := webhook.ID
 	username := textutil.FirstNonEmpty(webhook.Name, webhook.Channel.Name, "Discord webhook")
 	displayName := username
 	if webhook.Guild.Name != "" && webhook.Channel.Name != "" {

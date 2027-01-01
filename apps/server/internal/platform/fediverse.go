@@ -80,18 +80,6 @@ func SoftwareFromInstanceVersion(version string, mastodonAPI bool) FediverseSoft
 	}
 }
 
-// IsInstanceScopedProvider reports whether accounts of this provider are
-// disambiguated by their instance URL. The same account ID can exist on
-// many independent servers, so workspace queries must scope by instance.
-func IsInstanceScopedProvider(provider string) bool {
-	switch NormalizeProviderKey(provider) {
-	case providerMastodon, providerPixelfed, providerPeerTube, providerLemmy, providerPieFed:
-		return true
-	default:
-		return false
-	}
-}
-
 // NormalizeProviderKey lowercases and trims a provider key for comparison.
 func NormalizeProviderKey(provider string) string {
 	return strings.ToLower(strings.TrimSpace(provider))

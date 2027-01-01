@@ -148,6 +148,9 @@ func (l *LemmyAdapter) GetProfile(ctx context.Context, accessToken string) (*Use
 		return nil, fmt.Errorf("lemmy profile is unavailable")
 	}
 	person := site.MyUser.LocalUserView.Person
+	if person.ID <= 0 {
+		return nil, fmt.Errorf("lemmy profile has no account id")
+	}
 	return &UserProfile{
 		ID:              strconv.FormatInt(person.ID, 10),
 		Username:        person.Name,

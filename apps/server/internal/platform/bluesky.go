@@ -107,7 +107,15 @@ func (b *BlueskyAdapter) AuthorizationGrantDescriptor() AuthorizationGrantDescri
 	}
 }
 
-func (b *BlueskyAdapter) CreateSession(ctx context.Context, handle, appPassword string) (did string, canonicalHandle string, accessToken string, refreshToken string, expiresIn int, err error) {
+// BlueskyAppSession is a server's own answer to an app password. Its DID is a
+// claim until BlueskySignIn checks it against the DID document.
+type BlueskyAppSession struct {
+	DID    string
+	Handle string
+	Token  *TokenResult
+}
+
+func (b *BlueskyAdapter) CreateSession(ctx context.Context, handle, appPassword string) (*BlueskyAppSession, error) {
 	payload := map[string]string{
 		"identifier": handle,
 		"password":   appPassword,
@@ -115,7 +123,7 @@ func (b *BlueskyAdapter) CreateSession(ctx context.Context, handle, appPassword 
 
 	respBody, err := b.doJSON(ctx, "POST", b.pdsURL+"/xrpc/com.atproto.server.createSession", payload, nil)
 	if err != nil {
-		return "", "", "", "", 0, fmt.Errorf("bluesky create session: %w", err)
+		return nil, fmt.Errorf("bluesky create session: %w", err)
 	}
 
 	var session struct {
@@ -125,15 +133,18 @@ func (b *BlueskyAdapter) CreateSession(ctx context.Context, handle, appPassword 
 		RefreshJwt string `json:"refreshJwt"`
 	}
 	if err := json.Unmarshal(respBody, &session); err != nil {
-		return "", "", "", "", 0, fmt.Errorf("decoding bluesky session: %w", err)
+		return nil, fmt.Errorf("decoding bluesky session: %w", err)
 	}
 
-	expiresIn, err = blueskyJWTExpiresIn(session.AccessJwt)
+	expiresIn, err := blueskyJWTExpiresIn(session.AccessJwt)
 	if err != nil {
-		return "", "", "", "", 0, err
+		return nil, err
 	}
 
-	return session.Did, session.Handle, session.AccessJwt, session.RefreshJwt, expiresIn, nil
+	return &BlueskyAppSession{
+		DID: session.Did, Handle: session.Handle,
+		Token: &TokenResult{AccessToken: session.AccessJwt, RefreshToken: session.RefreshJwt, ExpiresIn: expiresIn},
+	}, nil
 }
 
 func (b *BlueskyAdapter) ExchangeCode(_ context.Context, _ string, _ map[string]string) (*TokenResult, error) {
@@ -160,11 +171,15 @@ func (b *BlueskyAdapter) RefreshToken(ctx context.Context, input RefreshTokenInp
 	}
 
 	var session struct {
+		Did        string `json:"did"`
 		AccessJwt  string `json:"accessJwt"`
 		RefreshJwt string `json:"refreshJwt"`
 	}
 	if err := json.Unmarshal(respBody, &session); err != nil {
 		return nil, fmt.Errorf("decoding bluesky refresh: %w", err)
+	}
+	if input.Subject != "" && session.Did != input.Subject {
+		return nil, fmt.Errorf("bluesky refresh: %w", ErrIdentityMismatch)
 	}
 
 	expiresIn, err := blueskyJWTExpiresIn(session.AccessJwt)
@@ -232,9 +247,13 @@ func (b *BlueskyAdapter) GetProfile(ctx context.Context, accessToken string) (*U
 	if err != nil {
 		return nil, err
 	}
+	// The session names the account. A profile may only describe that account.
+	if session.Did == "" || profile.Did != session.Did {
+		return nil, fmt.Errorf("bluesky profile: %w", ErrIdentityMismatch)
+	}
 
 	return &UserProfile{
-		ID:              textutil.FirstNonEmpty(profile.Did, session.Did),
+		ID:              session.Did,
 		Username:        textutil.FirstNonEmpty(profile.Handle, session.Handle),
 		DisplayName:     profile.DisplayName,
 		AvatarURL:       profile.Avatar,
@@ -476,51 +495,18 @@ func blueskyPDSHTTPClient(policy netguard.URLPolicy) *http.Client {
 	return netguard.NewHTTPClient(blueskyResolveTimeout, policy)
 }
 
-// ResolveBlueskyPDS reads the personal data server hosting identifier from its
-// DID document. An empty pdsURL means an email identifier or a Bluesky-hosted
-// PDS, both of which use BlueskyDefaultPDSURL. Every other resolution failure
-// is an error because signing in against the wrong server would strand the
-// account on a PDS that does not hold its repository.
-func ResolveBlueskyPDS(ctx context.Context, identifier string) (pdsURL string, did string, err error) {
-	identifier = strings.TrimPrefix(strings.TrimSpace(identifier), "@")
-	if identifier == "" || strings.Contains(identifier, "@") {
-		return "", "", nil
-	}
-	handle := ""
-	if !strings.HasPrefix(identifier, "did:") {
-		handle = strings.ToLower(identifier)
-		if !blueskyHandlePattern.MatchString(handle) {
-			return "", "", fmt.Errorf("invalid bluesky handle")
-		}
-	}
-
-	ctx, cancel := context.WithTimeout(ctx, blueskyResolveTimeout)
-	defer cancel()
-
-	policy := blueskyPDSPolicy()
-	client := blueskyPDSHTTPClient(policy)
-
-	did, err = blueskyResolveDID(ctx, client, policy, identifier)
-	if err != nil {
-		return "", "", err
-	}
+// fetchBlueskyPDSEndpoint reads the personal data server named by a DID
+// document. With a handle, the document must claim that handle too.
+func fetchBlueskyPDSEndpoint(ctx context.Context, client *http.Client, policy netguard.URLPolicy, did, handle string) (string, error) {
 	documentURL, err := blueskyDIDDocumentURL(did)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	document, err := blueskyGuardedGet(ctx, client, policy, documentURL)
 	if err != nil {
-		return "", "", fmt.Errorf("fetching bluesky did document: %w", err)
+		return "", fmt.Errorf("fetching bluesky did document: %w", err)
 	}
-	endpoint, err := blueskyPDSEndpoint(document, did, handle)
-	if err != nil {
-		return "", "", err
-	}
-	pdsURL, err = normalizeBlueskyPDSURL(ctx, endpoint, policy)
-	if err != nil {
-		return "", "", err
-	}
-	return pdsURL, did, nil
+	return blueskyPDSEndpoint(document, did, handle)
 }
 
 func blueskyResolveDID(ctx context.Context, client *http.Client, policy netguard.URLPolicy, identifier string) (string, error) {
@@ -621,8 +607,8 @@ func blueskyDIDClaimsHandle(aliases []string, expectedHandle string) bool {
 	return false
 }
 
-// An empty return means the endpoint is Bluesky-hosted, which the default PDS
-// already serves.
+// normalizeBlueskyPDSURL returns the origin to talk to. Bluesky's own servers
+// under bsky.network are all reached through the default PDS.
 func normalizeBlueskyPDSURL(ctx context.Context, raw string, policy netguard.URLPolicy) (string, error) {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || parsed.Hostname() == "" {
@@ -637,7 +623,7 @@ func normalizeBlueskyPDSURL(ctx context.Context, raw string, policy netguard.URL
 	parsed.RawPath = ""
 
 	if host := strings.ToLower(parsed.Hostname()); host == "bsky.network" || strings.HasSuffix(host, ".bsky.network") {
-		return "", nil
+		return BlueskyDefaultPDSURL, nil
 	}
 	if err := netguard.ValidateURL(ctx, parsed, policy); err != nil {
 		return "", err

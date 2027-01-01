@@ -284,6 +284,10 @@ func (h *OAuthHandler) collectAccountSaveInputs(ctx context.Context, pending *mo
 	if pending.Platform != "linkedin" && len(normalizedSelections) > 1 {
 		return nil, huma.Error400BadRequest("Connect one account at a time for this network.")
 	}
+	offered, err := parseAccountSelectionOptions(pending.OptionsJSON)
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to parse account selection options")
+	}
 	saveInputs := make([]account_saver.SaveAccountInput, 0, len(normalizedSelections))
 	for _, selectionID := range normalizedSelections {
 		if err := h.requireProviderConnectionCompletion(
@@ -291,29 +295,24 @@ func (h *OAuthHandler) collectAccountSaveInputs(ctx context.Context, pending *mo
 		); err != nil {
 			return nil, err
 		}
-		selected, err := selector.SelectAccount(ctx, tokenResp, selectionID)
-		if err != nil {
-			return nil, huma.Error400BadRequest(err.Error())
-		}
-		if selected == nil {
+		identity, selected, err := platform.VerifySelection(ctx, pending.Platform, selector, tokenResp, offered, selectionID)
+		if errors.Is(err, platform.ErrSelectionNotOffered) {
 			return nil, huma.Error400BadRequest("That account is no longer offered. Start connecting again.")
 		}
-		if selected.Token == nil {
-			selected.Token = tokenResp
+		if err != nil {
+			return nil, huma.Error400BadRequest(err.Error())
 		}
 		saveInputs = append(saveInputs, account_saver.SaveAccountInput{
 			Actor:                 workspaceActor(ctx, userID),
 			UserID:                userID,
-			PlatformName:          pending.Platform,
 			WorkspaceID:           pending.WorkspaceID,
-			AccountID:             selected.AccountID,
+			Identity:              identity,
 			AccountUsername:       selected.AccountUsername,
 			AccountAvatarURL:      selected.AccountAvatarURL,
 			ProfileFetchedAt:      time.Now().UTC(),
-			InstanceURL:           selectedAccountInstanceURL(pending.Platform, selected.InstanceURL, pending.InstanceURL),
 			Token:                 selected.Token,
 			CapabilityState:       selected.CapabilityState,
-			Grant:                 authorizationGrantInput(adapter, firstNonEmptyTokenValue(tokenResp, "_grant_subject", "user_id", "open_id", "sub")),
+			Grant:                 authorizationGrantInput(adapter),
 			FirstConnectionOrigin: pending.ID,
 		})
 	}

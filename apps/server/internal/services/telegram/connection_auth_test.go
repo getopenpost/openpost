@@ -755,9 +755,8 @@ func TestTelegramWebhookBoundsBodySizeAndLimitsProbingPerChat(t *testing.T) {
 			},
 		},
 	}
-	db, _, ingress, e, server := setupTelegramConnectionTest(t, state)
+	_, _, ingress, e, server := setupTelegramConnectionTest(t, state)
 	defer server.Close()
-	ingress.SetConnectionAttemptLimitForTest(2, 15*time.Minute)
 
 	// Oversized webhook body is rejected before decoding.
 	oversized := strings.Repeat("a", botingress.MaxEventBodyBytes+1)
@@ -769,9 +768,9 @@ func TestTelegramWebhookBoundsBodySizeAndLimitsProbingPerChat(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// Two failed attempts from a non-admin exhaust that sender's attempt budget;
-	// the third attempt is blocked before calling getChatAdministrators again.
-	for i := range 3 {
+	// Once a non-admin has used up their attempts, the next one is refused
+	// before getChatAdministrators is called again.
+	for i := range botingress.ConnectionAttemptLimit + 1 {
 		body := fmt.Sprintf(
 			`{"update_id":%d,"message":{"message_id":%d,"date":1750000000,"from":{"id":5001,"is_bot":false,"first_name":"Member"},"chat":{"id":%s,"type":"supergroup","title":"Rate Limited"},"text":"/connect %s"}}`,
 			800+i, 80+i, chatID, issued.Credential,
@@ -782,9 +781,8 @@ func TestTelegramWebhookBoundsBodySizeAndLimitsProbingPerChat(t *testing.T) {
 	adminChecks := state.getChatAdminsCnt
 	replies := len(state.sentReplies)
 	state.mu.Unlock()
-	require.Equal(t, 2, adminChecks)
-	require.Equal(t, 2, replies)
-	_ = db
+	require.Equal(t, 10, adminChecks)
+	require.Equal(t, 10, replies)
 }
 
 func TestTelegramBotRemovedAndReaddedKeepsWorkspaceOwnershipAndRequiresAdmin(t *testing.T) {

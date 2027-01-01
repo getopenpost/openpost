@@ -8,9 +8,10 @@ import (
 	"time"
 )
 
+// A sender may try this many connection codes in one chat within the window.
 const (
-	DefaultConnectionAttemptLimit  = 10
-	DefaultConnectionAttemptWindow = 15 * time.Minute
+	ConnectionAttemptLimit  = 10
+	connectionAttemptWindow = 15 * time.Minute
 )
 
 // DestinationAdminCheck is implemented by a bot provider to verify directly
@@ -109,27 +110,6 @@ func (s *Service) verifyRegisteredAdmin(
 	}, nil
 }
 
-func (s *Service) SetConnectionAttemptLimitForTest(limit int, window time.Duration) {
-	if limit > 0 {
-		s.attemptLimit = limit
-	}
-	if window > 0 {
-		s.attemptWindow = window
-	}
-}
-
-func (s *Service) connectionAttemptConfig() (int, time.Duration) {
-	limit := s.attemptLimit
-	if limit <= 0 {
-		limit = DefaultConnectionAttemptLimit
-	}
-	window := s.attemptWindow
-	if window <= 0 {
-		window = DefaultConnectionAttemptWindow
-	}
-	return limit, window
-}
-
 // connectionAttemptKeyHash scopes rate limiting to (provider, chat, sender)
 // so one sender's failures can never lock out an administrator in the same chat.
 func connectionAttemptKeyHash(provider, subjectReference, actorReference string) string {
@@ -141,16 +121,15 @@ func (s *Service) recordConnectionAttempt(ctx context.Context, provider, subject
 	if s.db == nil {
 		return ErrIngressUnavailable
 	}
-	limit, window := s.connectionAttemptConfig()
 	hashed := connectionAttemptKeyHash(provider, subjectReference, actorReference)
 	nowMS := now.UnixMilli()
-	expiresMS := now.Add(window).UnixMilli()
+	expiresMS := now.Add(connectionAttemptWindow).UnixMilli()
 	result, err := s.db.NewRaw(`INSERT INTO auth_rate_limits (key_hash, expires_at, attempts) VALUES (?, ?, 1)
 ON CONFLICT (key_hash) DO UPDATE SET
 attempts = CASE WHEN auth_rate_limits.expires_at <= ? THEN 1 ELSE auth_rate_limits.attempts + 1 END,
 expires_at = CASE WHEN auth_rate_limits.expires_at <= ? THEN excluded.expires_at ELSE auth_rate_limits.expires_at END
 WHERE auth_rate_limits.expires_at <= ? OR auth_rate_limits.attempts < ?`,
-		hashed, expiresMS, nowMS, nowMS, nowMS, limit,
+		hashed, expiresMS, nowMS, nowMS, nowMS, ConnectionAttemptLimit,
 	).Exec(ctx)
 	if err != nil {
 		return ErrIngressUnavailable

@@ -237,7 +237,6 @@ func TestConnectionRedemptionRequiresRegisteredProviderAndSealedProof(t *testing
 func TestWrongOrUsedCodeCostsNoProviderCallAndRateLimitIsPerSender(t *testing.T) {
 	web, worker, now := newBotIngressServices(t)
 	ctx := t.Context()
-	worker.SetConnectionAttemptLimitForTest(2, 15*time.Minute)
 
 	stub := &stubConnectionProcessor{
 		verifyFn: func(_ context.Context, req DestinationAdminCheckRequest) (DestinationAdminCheckResult, error) {
@@ -255,27 +254,27 @@ func TestWrongOrUsedCodeCostsNoProviderCallAndRateLimitIsPerSender(t *testing.T)
 	require.Zero(t, stub.verifyCalls)
 
 	issued := issueTestNonce(t, web)
-	// Member exhausts their own per-sender attempt limit (2 attempts).
-	for i := range 2 {
+	// A member uses up their own attempts.
+	for i := range ConnectionAttemptLimit {
 		_, err = worker.RedeemConnection(ctx, testAcceptRequest(testConnectionEvent(issued.Credential, fmt.Sprintf("evt-m-%d", i), "tg-member-1", now)))
 		require.ErrorIs(t, err, ErrNotDestinationAdmin)
 	}
-	require.Equal(t, 2, stub.verifyCalls)
+	require.Equal(t, 10, stub.verifyCalls)
 
-	// Member's 3rd attempt is rate-limited before calling the provider.
+	// Their next attempt is refused before it reaches the provider.
 	_, err = worker.RedeemConnection(ctx, testAcceptRequest(testConnectionEvent(issued.Credential, "evt-m-blocked", "tg-member-1", now)))
 	require.ErrorIs(t, err, ErrTooManyAttempts)
-	require.Equal(t, 2, stub.verifyCalls)
+	require.Equal(t, 10, stub.verifyCalls)
 
 	// Another sender (admin) in the same chat is NOT blocked by the member's failures.
 	_, err = worker.RedeemConnection(ctx, testAcceptRequest(testConnectionEvent(issued.Credential, "evt-admin", "tg-admin-7", now)))
 	require.NoError(t, err)
-	require.Equal(t, 3, stub.verifyCalls)
+	require.Equal(t, 11, stub.verifyCalls)
 
 	// Now the code is used: another attempt with the used code costs zero provider calls.
 	_, err = worker.RedeemConnection(ctx, testAcceptRequest(testConnectionEvent(issued.Credential, "evt-used", "tg-admin-7", now)))
 	require.ErrorIs(t, err, ErrNonceConsumed)
-	require.Equal(t, 3, stub.verifyCalls)
+	require.Equal(t, 11, stub.verifyCalls)
 }
 
 func TestRecoverableRefusalReleasesNonceWhileTransientKeepsItReserved(t *testing.T) {

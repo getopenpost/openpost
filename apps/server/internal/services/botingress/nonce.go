@@ -26,12 +26,10 @@ const (
 )
 
 type Service struct {
-	db            *bun.DB
-	signingKey    []byte
-	now           func() time.Time
-	processors    processorRegistry
-	attemptLimit  int
-	attemptWindow time.Duration
+	db         *bun.DB
+	signingKey []byte
+	now        func() time.Time
+	processors processorRegistry
 }
 
 type IssueNonceInput struct {

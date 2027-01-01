@@ -84,7 +84,6 @@ func TestTelegramWrongOrUsedCodeCostsNoProviderCallAndMemberCannotLockOutAdmin(t
 	db, _, ingress, e, server := setupTelegramConnectionTest(t, state)
 	defer server.Close()
 	ctx := t.Context()
-	ingress.SetConnectionAttemptLimitForTest(2, 15*time.Minute)
 
 	// Bogus code must make zero Telegram API calls (no getChat, no getChatAdministrators, no getChatMember, no sendMessage).
 	badBody := fmt.Sprintf(
@@ -108,10 +107,10 @@ func TestTelegramWrongOrUsedCodeCostsNoProviderCallAndMemberCannotLockOutAdmin(t
 		Provider: "telegram", WorkspaceID: "ws-1", CreatedByUserID: "user-1", ExpectedSubjectReference: chatID,
 	})
 	require.NoError(t, err)
-	for i := range 3 {
+	for i := range botingress.ConnectionAttemptLimit + 1 {
 		memberBody := fmt.Sprintf(
 			`{"update_id":%d,"message":{"message_id":%d,"date":1750000000,"from":{"id":%d,"is_bot":false,"first_name":"Member"},"chat":{"id":%s,"type":"supergroup","title":"No Lockout"},"text":"/connect %s"}}`,
-			1210+i, 130+i, memberID, chatID, issued.Credential,
+			1300+i, 300+i, memberID, chatID, issued.Credential,
 		)
 		require.Equal(t, http.StatusOK, postWebhookUpdate(t, e, memberBody))
 	}

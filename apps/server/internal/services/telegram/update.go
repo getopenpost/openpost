@@ -188,8 +188,8 @@ func (normalizer *UpdateNormalizer) Normalize(body []byte) (botingress.Normalize
 //     administrator acting on behalf of the group.
 //   - Any other sender_chat (such as a linked channel or another channel) is
 //     not proof of group administration and is refused.
-//   - Otherwise, from must identify a non-bot user whose status is verified
-//     through getChatMember.
+//   - Otherwise, from must identify a non-bot user, whom
+//     VerifyDestinationAdmin looks up among the group's administrators.
 //
 // In channels:
 //   - Only channel administrators with posting rights can emit a channel_post.

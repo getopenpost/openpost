@@ -1,12 +1,20 @@
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import type { AnalyticsOverview, AnalyticsRangeDays, AnalyticsSort } from "@openpost/query-catalog";
+import {
+  analyticsOverviewQueryOptions,
+  type AnalyticsOverview,
+  type AnalyticsRangeDays,
+  type AnalyticsSort,
+} from "@openpost/query-catalog";
 import { analyticsCalendarDate as calendarDate } from "@/lib/analytics-date-range";
 import { analyticsAccountOptions } from "@/lib/analytics-accounts";
-import { useAnalytics, useSocialSets } from "@/lib/queries";
+import { daysBefore } from "@/lib/analytics-trend";
+import { mobileQueryAPI } from "@/lib/query-api";
+import { useAnalytics, useSocialSets, useWorkspaceId } from "@/lib/queries";
 
 export const RANGES: readonly AnalyticsRangeDays[] = [7, 30, 90, 365, 0];
 export const rangeLabel = (days: AnalyticsRangeDays) =>
-  days === 0 ? "All time" : days === 365 ? "Last year" : `${days} days`;
+  days === 0 ? "All time" : days === 365 ? "Last year" : `Last ${days} days`;
 
 type DateRange = { days: AnalyticsRangeDays; from: string; to: string };
 type Account = NonNullable<AnalyticsOverview["accounts"]>[number];
@@ -43,8 +51,34 @@ function accountCatalogue(
 const defaultStart = () => calendarDate(new Date(Date.now() - 30 * 86400000));
 const today = () => calendarDate(new Date());
 
+/** The same days one period earlier, for the line behind the chart. */
+function useAnalyticsBefore(
+  overview: AnalyticsOverview | undefined,
+  range: DateRange,
+  accountIds: string[],
+) {
+  const workspaceId = useWorkspaceId();
+  const span = daysBefore(range, overview);
+  const options = analyticsOverviewQueryOptions(mobileQueryAPI, workspaceId ?? "", {
+    days: 0,
+    from: span?.from,
+    to: span?.to,
+    accountIds,
+    limit: 1,
+  });
+  const query = useInfiniteQuery({
+    ...options,
+    // Another period's line would be wrong, so nothing stands in while it loads.
+    placeholderData: undefined,
+    enabled: Boolean(workspaceId && span),
+  });
+  const overviewBefore = query.data?.pages[0];
+  return span && overviewBefore ? { overview: overviewBefore, days: span.days } : undefined;
+}
+
 export function useAnalyticsScope(sort: AnalyticsSort) {
-  const [range, setRange] = useState<DateRange>({ days: 30, from: "", to: "" });
+  const [range, setRange] = useState<DateRange>({ days: 7, from: "", to: "" });
+  const [menuOpen, setMenuOpen] = useState(false);
   const [rangeOpen, setRangeOpen] = useState(false);
   const [custom, setCustom] = useState(false);
   const [draftFrom, setDraftFrom] = useState(defaultStart);
@@ -58,6 +92,7 @@ export function useAnalyticsScope(sort: AnalyticsSort) {
   const query = useAnalytics({ ...range, accountIds, sort });
   const socialSets = useSocialSets(accountPickerOpen);
   const overview = query.data?.pages[0];
+  const before = useAnalyticsBefore(overview, range, accountIds);
   const performance = overview?.performance;
   const [observedPerformance, setObservedPerformance] =
     useState<AnalyticsOverview["performance"]>();
@@ -77,6 +112,7 @@ export function useAnalyticsScope(sort: AnalyticsSort) {
     accountIds.length === 1 ? options.find((account) => account.id === accountIds[0]) : undefined;
 
   function openDateRange() {
+    setMenuOpen(false);
     setCustom(Boolean(range.from));
     setDraftFrom(range.from || defaultStart());
     setDraftTo(range.to || today());
@@ -90,6 +126,7 @@ export function useAnalyticsScope(sort: AnalyticsSort) {
   }
 
   function openAccountPicker() {
+    setMenuOpen(false);
     setDraftAccountIds(accountIds.length ? accountIds : options.map((account) => account.id));
     setAccountPickerOpen(true);
   }
@@ -108,6 +145,10 @@ export function useAnalyticsScope(sort: AnalyticsSort) {
   return {
     query,
     overview,
+    before,
+    menuOpen,
+    openMenu: () => setMenuOpen(true),
+    closeMenu: () => setMenuOpen(false),
     range,
     selectedAccount,
     accountIds,

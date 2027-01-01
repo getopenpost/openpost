@@ -1,10 +1,6 @@
 import { RANGES, rangeLabel, useAnalyticsScope } from "@/lib/use-analytics-scope";
 import { NativeText as Text } from "@/components/native-text";
-import {
-  analyticsCalendarPresetRange,
-  type AnalyticsSort,
-  type AnalyticsOverview,
-} from "@openpost/query-catalog";
+import { analyticsCalendarPresetRange, type AnalyticsSort } from "@openpost/query-catalog";
 import {
   analyticsCalendarDate as calendarDate,
   analyticsPickerDate,
@@ -14,7 +10,6 @@ import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { getServer } from "@/lib/server";
 import {
-  AnalyticsAccountPerformance,
   AnalyticsCoverage,
   AnalyticsPostResult,
   countLabel,
@@ -23,29 +18,38 @@ import {
   type AnalyticsPost,
 } from "@/components/analytics-results";
 import { useRef, useState } from "react";
-import {
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Platform, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 
+import { AccountBars } from "@/components/analytics/account-bars";
+import { AnalyticsPlaceholder } from "@/components/analytics/analytics-placeholder";
+import { TrendCard } from "@/components/analytics/trend-card";
 import { BottomDrawer } from "@/components/bottom-drawer";
-import { DailyBars } from "@/components/daily-bars";
-import { DitherPressable } from "@/components/dither-pressable";
 import { PageHeader } from "@/components/page-header";
-import { PressableRow, PressableSurface, RadioRow, RowGroup } from "@/components/pressable-row";
+import { PressableRow, RadioRow, RowGroup } from "@/components/pressable-row";
 import { Segments } from "@/components/segments";
-import { ThemeIcon } from "@/components/theme-icon";
-import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
-import { BodyText, Button, ContentTitle, EmptyState, Screen } from "@/components/ui";
+import { RoundButton } from "@/components/round-button";
+import { useTabBarSpace } from "@/components/tabs/tab-shell";
+import { InitialQueryError, QueryNotice } from "@/components/query-state";
+import { BodyText, Button, ContentTitle, EmptyState, Screen, SectionHeader } from "@/components/ui";
 import { DestinationChooser } from "@/components/destination-chooser";
+import type { TrendMetric } from "@/lib/analytics-trend";
 import { accountHandle, formatDateTime, platformLabel } from "@/lib/format";
 import { useWorkspaceId, useWorkspaceCapabilities } from "@/lib/queries";
 import { usePullRefresh } from "@/lib/use-pull-refresh";
 import { useNativeTheme } from "@/theme";
+
+const PERIODS = [
+  { value: "7", label: "7 days" },
+  { value: "30", label: "30 days" },
+  { value: "90", label: "90 days" },
+  { value: "365", label: "Year" },
+];
+const SORTS = [
+  { value: "visibility", label: "Visibility" },
+  { value: "engagement", label: "Engagement" },
+  { value: "newest", label: "Newest" },
+] as const;
+const POSTS_STEP = 10;
 
 export default function AnalyticsScreen() {
   const workspaceId = useWorkspaceId();
@@ -56,17 +60,39 @@ function AnalyticsDashboard() {
   const workspaceId = useWorkspaceId();
   const canRepurpose = useWorkspaceCapabilities()?.can_edit === true;
   const { colors, spacing } = useNativeTheme().manifest;
-  const [trend, setTrend] = useState<Trend>("visibility");
+  const [trend, setTrend] = useState<TrendMetric>("visibility");
   const [sort, setSort] = useState<AnalyticsSort>("visibility");
   const [coverageOpen, setCoverageOpen] = useState(false);
   const [selectedPost, setSelectedPost] = useState<AnalyticsPost | null>(null);
   const [actionError, setActionError] = useState("");
+  const [shownPosts, setShownPosts] = useState(POSTS_STEP);
   const scroll = useRef<ScrollView>(null);
+  const barSpace = useTabBarSpace();
 
   const scope = useAnalyticsScope(sort);
   const { query, overview, accountIds, range, selectedAccount } = scope;
   const pullRefresh = usePullRefresh(query);
   const error = query.error instanceof Error ? query.error.message : "Try again.";
+  const posts = query.data?.pages.flatMap((page) => page.content ?? []) ?? [];
+  const accountWords = selectedAccount
+    ? `${platformLabel(selectedAccount.platform)} · ${accountHandle(selectedAccount.username, platformLabel(selectedAccount.platform), selectedAccount.platform)}${selectedAccount.status === "inactive" ? " · Inactive" : ""}`
+    : accountIds.length
+      ? countLabel(accountIds.length, "account")
+      : "All accounts";
+  const shownAsPeriod = !range.from && PERIODS.some(({ value }) => value === String(range.days));
+  // What the switch and the filter button do not already show.
+  const scopeWords = [
+    shownAsPeriod ? "" : scope.selectedRangeLabel,
+    accountIds.length ? accountWords : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const periodWords =
+    shownAsPeriod && range.days === 365
+      ? { now: "Last year", before: "Year before" }
+      : shownAsPeriod
+        ? { now: `Last ${range.days} days`, before: `${range.days} days before` }
+        : { now: "This period", before: "Period before" };
   function openPost(reference: AnalyticsPost["reference"]) {
     if (reference.publication_id)
       router.push({
@@ -97,144 +123,166 @@ function AnalyticsDashboard() {
     });
   return (
     <Screen>
-      <PageHeader title="Analytics" />
-      <View
-        style={{
-          paddingHorizontal: spacing.large,
-          flexDirection: "row",
-          flexWrap: "wrap",
-          columnGap: spacing.extraLarge,
-        }}
-      >
-        <FilterButton
-          label={scope.selectedRangeLabel}
-          hint="Choose the analytics date range"
-          onPress={scope.openDateRange}
-        />
-        <FilterButton
-          label={
-            selectedAccount
-              ? `${platformLabel(selectedAccount.platform)} · ${accountHandle(selectedAccount.username, platformLabel(selectedAccount.platform), selectedAccount.platform)}${selectedAccount.status === "inactive" ? " · Inactive" : ""}`
-              : accountIds.length
-                ? countLabel(accountIds.length, "account")
-                : "All accounts"
-          }
-          hint="Filter analytics by account"
-          onPress={scope.openAccountPicker}
-        />
-      </View>
-      <AnalyticsDateDrawer scope={scope} />
       <ScrollView
         ref={scroll}
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{
-          paddingHorizontal: spacing.large,
-          paddingTop: spacing.small,
-          paddingBottom: spacing.extraLarge,
-          gap: spacing.extraLarge,
-        }}
+        contentContainerStyle={{ paddingBottom: spacing.large + barSpace }}
         refreshControl={<RefreshControl {...pullRefresh} tintColor={colors.onSurfaceVariant} />}
       >
-        <DelayedQueryPlaceholder
-          pending={!overview && query.isPending}
-          shape="list"
-          offline={query.fetchStatus === "paused"}
+        <PageHeader
+          title="Analytics"
+          actions={
+            <RoundButton
+              active={accountIds.length > 0}
+              icon="filter"
+              label="Filter"
+              onPress={scope.openMenu}
+            />
+          }
         />
-        {query.isError ? (
-          overview ? (
-            <QueryNotice
-              message="Could not refresh analytics. Saved results remain visible."
-              retry={() => void query.refetch()}
-            />
-          ) : (
-            <InitialQueryError
-              title="Could not load analytics"
-              message={error}
-              retry={() => void query.refetch()}
-            />
-          )
-        ) : null}
-        {overview && query.fetchStatus === "paused" ? (
-          <QueryNotice message="You are offline. Saved results remain visible." offline />
-        ) : null}
-        {overview ? (
-          <>
-            {actionError ? <BodyText accessibilityRole="alert">{actionError}</BodyText> : null}
-            {overview.performance?.some((account) => account.platform === "youtube") ? (
-              <BodyText>
-                YouTube reports figures for each channel and video. OpenPost excludes them from
-                totals, trends and rankings.
-              </BodyText>
-            ) : null}
-            <AnalyticsTrends
-              overview={overview}
-              trend={trend}
-              onSelect={setTrend}
-              onDetails={() => setCoverageOpen(true)}
-              accountCount={accountIds.length || (overview.accounts?.length ?? 0)}
-            />
-            <AnalyticsAccountPerformance
-              overview={overview}
-              metric={trend}
-              onSelect={
-                accountIds.length === 1
-                  ? undefined
-                  : (id) => {
-                      scope.applyAccounts([id]);
-                      // The answer is the headline numbers, which may be off screen.
-                      scroll.current?.scrollTo({ y: 0, animated: false });
-                    }
+        <View style={{ gap: 24, paddingHorizontal: spacing.large }}>
+          <View style={{ gap: 14 }}>
+            <Segments
+              values={PERIODS}
+              selected={range.from ? "" : String(range.days)}
+              onSelect={(days) =>
+                scope.applyRange({
+                  days: RANGES.find((value) => String(value) === days) ?? 7,
+                  from: "",
+                  to: "",
+                })
               }
             />
-            <RowGroup>
-              <PressableRow
-                chevron
-                title="Link clicks"
-                accessibilityHint="See clicks on your tracked links"
-                onPress={() => router.push("/links")}
-              />
-            </RowGroup>
-            <View style={{ gap: spacing.small }}>
-              <ContentTitle>Top posts</ContentTitle>
-              <Segments<AnalyticsSort>
-                variant="underline"
-                values={[
-                  { value: "visibility", label: "Visibility" },
-                  { value: "engagement", label: "Engagement" },
-                  { value: "newest", label: "Newest" },
-                ]}
-                selected={sort}
-                onSelect={setSort}
-              />
-              {(overview.content?.length ?? 0) === 0 ? (
-                <EmptyState iconRole="analytics" title="No published posts in this period" />
-              ) : (
-                query.data?.pages
-                  .flatMap((page) => page.content ?? [])
-                  .map((post) => (
-                    <AnalyticsPostResult
-                      key={post.reference.rendition_id ?? post.reference.external_post_id}
-                      post={post}
-                      onInspect={setSelectedPost}
-                    />
-                  ))
-              )}
-            </View>
-            {query.hasNextPage ? (
-              <Button
-                title={query.isFetchingNextPage ? "Loading posts…" : "More posts"}
-                disabled={query.isFetchingNextPage}
-                onPress={() => void query.fetchNextPage()}
-              />
+            {scopeWords ? <BodyText style={{ marginHorizontal: 6 }}>{scopeWords}</BodyText> : null}
+            {!overview && query.isPending ? (
+              <AnalyticsPlaceholder offline={query.fetchStatus === "paused"} />
             ) : null}
-            {overview.last_synced_at ? (
-              <BodyText>Last synced {formatDateTime(overview.last_synced_at)}</BodyText>
-            ) : (
-              <BodyText>Results use saved platform data.</BodyText>
-            )}
-          </>
-        ) : null}
+            {query.isError ? (
+              overview ? (
+                <QueryNotice
+                  message="Could not refresh analytics. Saved results remain visible."
+                  retry={() => void query.refetch()}
+                />
+              ) : (
+                <InitialQueryError
+                  title="Could not load analytics"
+                  message={error}
+                  retry={() => void query.refetch()}
+                />
+              )
+            ) : null}
+            {overview && query.fetchStatus === "paused" ? (
+              <QueryNotice message="You are offline. Saved results remain visible." offline />
+            ) : null}
+            {overview ? (
+              <>
+                {actionError ? <BodyText accessibilityRole="alert">{actionError}</BodyText> : null}
+                {overview.performance?.some((account) => account.platform === "youtube") ? (
+                  <BodyText>
+                    YouTube reports figures for each channel and video. OpenPost excludes them from
+                    totals, trends and rankings.
+                  </BodyText>
+                ) : null}
+                <TrendCard
+                  overview={overview}
+                  before={scope.before}
+                  labels={periodWords}
+                  metric={trend}
+                  onMetric={setTrend}
+                />
+              </>
+            ) : null}
+          </View>
+          {overview ? (
+            <>
+              <AccountBars
+                overview={overview}
+                metric={trend}
+                onSelect={
+                  accountIds.length === 1
+                    ? undefined
+                    : (id) => {
+                        scope.applyAccounts([id]);
+                        // The answer is the headline number, which may be off screen.
+                        scroll.current?.scrollTo({ y: 0, animated: false });
+                      }
+                }
+              />
+              <RowGroup>
+                <PressableRow
+                  chevron
+                  title="Link clicks"
+                  accessibilityHint="See clicks on your tracked links"
+                  onPress={() => router.push("/links")}
+                />
+              </RowGroup>
+              <View>
+                <SectionHeader label="Top posts" />
+                <View style={{ marginBottom: 10 }}>
+                  <Segments<AnalyticsSort> values={SORTS} selected={sort} onSelect={setSort} />
+                </View>
+                {posts.length === 0 ? (
+                  <EmptyState iconRole="analytics" title="No published posts in this period" />
+                ) : (
+                  <RowGroup>
+                    {posts.slice(0, shownPosts).map((post) => (
+                      <AnalyticsPostResult
+                        key={post.reference.rendition_id ?? post.reference.external_post_id}
+                        post={post}
+                        onInspect={setSelectedPost}
+                      />
+                    ))}
+                    {shownPosts < posts.length || query.hasNextPage ? (
+                      <PressableRow
+                        tone="link"
+                        title={query.isFetchingNextPage ? "Loading posts…" : "More posts"}
+                        disabled={query.isFetchingNextPage}
+                        onPress={() => {
+                          const next = shownPosts + POSTS_STEP;
+                          setShownPosts(next);
+                          if (next > posts.length && query.hasNextPage) void query.fetchNextPage();
+                        }}
+                      />
+                    ) : null}
+                  </RowGroup>
+                )}
+              </View>
+              <View>
+                <BodyText style={{ marginHorizontal: 6 }}>
+                  {overview.last_synced_at
+                    ? `Last synced ${formatDateTime(overview.last_synced_at)}`
+                    : "Results use saved platform data."}
+                </BodyText>
+                <Button
+                  title="How it’s measured"
+                  intent="quiet"
+                  style={{ alignSelf: "flex-start", paddingHorizontal: 6 }}
+                  onPress={() => setCoverageOpen(true)}
+                />
+              </View>
+            </>
+          ) : null}
+        </View>
       </ScrollView>
+      <BottomDrawer open={scope.menuOpen} onDismiss={scope.closeMenu} title="Filter" compact>
+        <RowGroup>
+          <PressableRow
+            chevron
+            title="Accounts"
+            detail={accountWords}
+            accessibilityHint="Filter analytics by account"
+            onPress={scope.openAccountPicker}
+          />
+          <PressableRow
+            chevron
+            title="Dates"
+            detail={scope.selectedRangeLabel}
+            accessibilityHint="Choose the analytics date range"
+            onPress={scope.openDateRange}
+          />
+        </RowGroup>
+      </BottomDrawer>
+      <AnalyticsDateDrawer scope={scope} />
       <BottomDrawer
         open={coverageOpen}
         onDismiss={() => setCoverageOpen(false)}
@@ -439,180 +487,6 @@ function AnalyticsAccountDrawer({ scope }: { scope: AnalyticsScope }) {
   );
 }
 
-const metrics = ["visibility", "engagement", "followers"] as const;
-type Trend = (typeof metrics)[number];
-
-function AnalyticsTrends({
-  overview,
-  trend,
-  onSelect,
-  onDetails,
-  accountCount,
-}: {
-  overview: AnalyticsOverview;
-  trend: Trend;
-  onSelect: (trend: Trend) => void;
-  onDetails: () => void;
-  accountCount: number;
-}) {
-  const { colors, spacing, typography } = useNativeTheme().manifest;
-  const measured = overview.summary[trend]?.measured ?? 0;
-  const coverage =
-    trend === "followers"
-      ? countLabel(accountCount, "account")
-      : countLabel(overview.content_total, "variant");
-  return (
-    <View style={{ gap: spacing.medium }}>
-      <MetricTabs overview={overview} selected={trend} onSelect={onSelect} />
-      <TrendChart
-        points={overview.trends[trend] ?? []}
-        metric={trend}
-        measured={measured > 0}
-        delta={trend === "followers" ? overview.summary.followers?.delta : null}
-      />
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          columnGap: spacing.small,
-        }}
-      >
-        <Text
-          accessibilityLiveRegion="polite"
-          style={[typography.labelMedium, { color: colors.onSurfaceVariant, flexShrink: 1 }]}
-        >
-          {countLabel(overview.publication_total, "post", metricNumber)} · {measured} of {coverage}{" "}
-          measured
-        </Text>
-        <DitherPressable
-          radius={0}
-          focusColor={colors.focus}
-          accessibilityRole="button"
-          accessibilityLabel="Measurement details"
-          onPress={onDetails}
-          style={{ minHeight: 44, justifyContent: "center" }}
-        >
-          <Text
-            style={[
-              typography.labelMedium,
-              { color: colors.onSurfaceVariant, textDecorationLine: "underline" },
-            ]}
-          >
-            How it’s measured
-          </Text>
-        </DitherPressable>
-      </View>
-    </View>
-  );
-}
-
-/** The headline numbers. Each one picks the chart and the account column below. */
-function MetricTabs({
-  overview,
-  selected,
-  onSelect,
-}: {
-  overview: AnalyticsOverview;
-  selected: Trend;
-  onSelect: (trend: Trend) => void;
-}) {
-  const { colors, spacing, typography } = useNativeTheme().manifest;
-  const { width, fontScale } = useWindowDimensions();
-  const stacked =
-    (width - spacing.large * 2) / metrics.length < typography.labelLarge.fontSize * fontScale * 7.5;
-  return (
-    <View
-      accessibilityRole="tablist"
-      style={{ flexDirection: stacked ? "column" : "row", gap: stacked ? 0 : spacing.medium }}
-    >
-      {metrics.map((metric) => {
-        const summary = overview.summary[metric];
-        const active = metric === selected;
-        const value = summary?.measured ? metricNumber(summary.value) : "–";
-        return (
-          <PressableSurface
-            key={metric}
-            haptic={active ? "none" : "selection"}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
-            accessibilityLabel={sentenceCase(metric)}
-            accessibilityHint="Show daily changes"
-            accessibilityValue={{ text: summary?.measured ? value : "No data" }}
-            onPress={() => onSelect(metric)}
-            containerStyle={{
-              flex: stacked ? undefined : 1,
-              borderBottomWidth: 2,
-              borderBottomColor: active ? colors.primary : colors.outlineVariant,
-            }}
-            style={{
-              flexDirection: stacked ? "row" : "column",
-              justifyContent: "space-between",
-              alignItems: stacked ? "center" : "flex-start",
-              flexWrap: stacked ? "wrap" : "nowrap",
-              gap: spacing.extraSmall,
-              paddingVertical: spacing.small,
-            }}
-          >
-            <Text
-              style={[
-                typography.labelLarge,
-                { color: active ? colors.onSurface : colors.onSurfaceVariant },
-              ]}
-            >
-              {sentenceCase(metric)}
-            </Text>
-            <Text
-              style={[
-                stacked ? typography.titleMedium : typography.headlineLarge,
-                {
-                  color: active ? colors.onSurface : colors.onSurfaceVariant,
-                  fontVariant: ["tabular-nums"],
-                },
-              ]}
-            >
-              {value}
-            </Text>
-          </PressableSurface>
-        );
-      })}
-    </View>
-  );
-}
-
-function FilterButton({
-  label,
-  hint,
-  onPress,
-}: {
-  label: string;
-  hint: string;
-  onPress: () => void;
-}) {
-  const { colors, spacing, typography } = useNativeTheme().manifest;
-  return (
-    <PressableSurface
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityHint={hint}
-      onPress={onPress}
-      containerStyle={{ maxWidth: "100%" }}
-      style={{ flexDirection: "row", alignItems: "center", gap: spacing.small }}
-    >
-      <Text
-        numberOfLines={1}
-        style={[typography.labelLarge, { color: colors.onSurface, flexShrink: 1 }]}
-      >
-        {label}
-      </Text>
-      <View style={{ transform: [{ rotate: "90deg" }] }}>
-        <ThemeIcon role="disclosure" size={14} tintColor={colors.onSurfaceVariant} />
-      </View>
-    </PressableSurface>
-  );
-}
-
 function ResultLine({ label, value }: { label: string; value: string }) {
   const { colors, spacing, typography } = useNativeTheme().manifest;
   return (
@@ -635,48 +509,6 @@ function ResultLine({ label, value }: { label: string; value: string }) {
       >
         {value}
       </Text>
-    </View>
-  );
-}
-
-function TrendChart({
-  points,
-  measured,
-  metric,
-  delta,
-}: {
-  delta?: number | null;
-  metric: Trend;
-  points: NonNullable<AnalyticsOverview["trends"]["visibility"]>;
-  measured: boolean;
-}) {
-  const { spacing } = useNativeTheme().manifest;
-  const change = delta == null ? "" : `${delta > 0 ? "+" : ""}${metricNumber(delta)}`;
-  if (!measured || !points.length)
-    return (
-      <BodyText>
-        {delta != null && measured
-          ? `${change} ${Math.abs(delta) === 1 ? "follower" : "followers"} overall. `
-          : ""}
-        No daily {metric === "followers" ? "follower" : metric} data in this period.
-      </BodyText>
-    );
-  return (
-    <View style={{ gap: spacing.small }}>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-        }}
-      >
-        <BodyText>
-          {metric === "followers" ? "Daily follower change" : `Daily change in ${metric}`}
-        </BodyText>
-        {change ? <BodyText>{change} overall</BodyText> : null}
-      </View>
-      <DailyBars points={points} label={metric} />
     </View>
   );
 }

@@ -119,7 +119,7 @@ export function Segments<T extends string>({
               maxWidth: "100%",
               minHeight: NATIVE_CONTROL_METRICS.buttonMinHeight - (pill ? 2 * TRACK_INSET : 0),
               minWidth: NATIVE_CONTROL_METRICS.buttonMinHeight,
-              paddingHorizontal: pill ? spacing.small : spacing.extraSmall,
+              paddingHorizontal: spacing.extraSmall,
             })}
           >
             <Text

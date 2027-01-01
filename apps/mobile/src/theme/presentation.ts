@@ -42,7 +42,8 @@ export function cardPresentation(manifest: NativeThemeManifest): NativeCardPrese
     borderRadius: recipe === "paper" ? manifest.shape.small : manifest.shape.large,
     borderWidth: recipe === "flat" || recipe === "lifted" ? 0 : 1,
     elevation: recipe === "lifted" ? 4 : 0,
-    shadowColor: manifest.colors.shadow,
+    // The theme's shadow is its ink, which glows around a card when the ink is light.
+    shadowColor: manifest.scheme === "dark" ? "#000000" : manifest.colors.shadow,
     shadowOpacity: recipe === "lifted" ? 0.18 : 0,
     shadowRadius: recipe === "lifted" ? 10 : 0,
   };

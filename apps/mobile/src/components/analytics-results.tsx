@@ -1,11 +1,10 @@
 import type { AnalyticsOverview } from "@openpost/query-catalog";
 import { hasEngagementMeasurement } from "@openpost/query-catalog";
-import { View, StyleSheet } from "react-native";
-import { AccountAvatar } from "./account-avatar";
+import { View } from "react-native";
 import { NativeText as Text } from "./native-text";
 import { PlatformIcon } from "./platform-icon";
 import { PressableSurface } from "./pressable-row";
-import { BodyText, ContentTitle } from "./ui";
+import { BodyText } from "./ui";
 import { useNativeTheme } from "@/theme";
 import { accountHandle, platformLabel } from "@/lib/format";
 
@@ -44,123 +43,6 @@ function visibilityLabel({ basis, value }: NonNullable<AnalyticsPost["visibility
   return countLabel(value, name, metricNumber);
 }
 
-export type AnalyticsMetric = "visibility" | "engagement" | "followers";
-
-/** One line per account, with the metric chosen above as the only number. */
-export function AnalyticsAccountPerformance({
-  overview,
-  metric,
-  onSelect,
-}: {
-  overview: AnalyticsOverview;
-  metric: AnalyticsMetric;
-  /** Leave out when the page already shows a single account. */
-  onSelect?: (accountId: string) => void;
-}) {
-  const { colors, spacing, typography } = useNativeTheme().manifest;
-  return (
-    <View>
-      <View
-        style={{
-          flexDirection: "row",
-          flexWrap: "wrap",
-          alignItems: "baseline",
-          justifyContent: "space-between",
-          gap: spacing.small,
-        }}
-      >
-        <ContentTitle>Accounts</ContentTitle>
-        {overview.performance?.length ? <BodyText>{sentenceCase(metric)}</BodyText> : null}
-      </View>
-      {!overview.performance?.length ? (
-        <BodyText style={{ paddingTop: spacing.small }}>
-          No account results in this period.
-        </BodyText>
-      ) : (
-        overview.performance.map((account) => {
-          const handle = accountHandle(
-            account.username,
-            platformLabel(account.platform),
-            account.platform,
-          );
-          const value = accountMetric(account, metric);
-          const delta = metric === "followers" ? account.follower_delta : undefined;
-          const change = delta ? `${delta > 0 ? "+" : ""}${metricNumber(delta)}` : "";
-          // The avatar badge already shows the network.
-          const detail = [
-            countLabel(account.publication_count, "post"),
-            account.status === "ok" ? "" : sentenceCase(account.status),
-          ]
-            .filter(Boolean)
-            .join(" · ");
-          return (
-            <PressableSurface
-              key={account.account_id}
-              accessibilityRole={onSelect ? "button" : "text"}
-              accessibilityLabel={[
-                handle,
-                platformLabel(account.platform),
-                detail,
-                `${sentenceCase(metric)} ${value ?? "not measured"}`,
-                change && `Change ${change}`,
-              ]
-                .filter(Boolean)
-                .join(", ")}
-              accessibilityHint={onSelect ? "Shows results for this account only" : undefined}
-              disabled={!onSelect}
-              onPress={() => onSelect?.(account.account_id)}
-              containerStyle={{
-                borderBottomWidth: StyleSheet.hairlineWidth,
-                borderBottomColor: colors.outlineVariant,
-              }}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: spacing.medium,
-                minHeight: 64,
-                paddingVertical: spacing.small,
-              }}
-            >
-              <AccountAvatar
-                name={account.username}
-                platform={account.platform}
-                avatarUrl={account.avatar_url}
-              />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text numberOfLines={1} style={[typography.bodyLarge, { color: colors.onSurface }]}>
-                  {handle}
-                </Text>
-                <BodyText numberOfLines={2}>{detail}</BodyText>
-              </View>
-              <View style={{ alignItems: "flex-end" }}>
-                <Text
-                  style={[
-                    typography.titleMedium,
-                    { color: colors.onSurface, fontVariant: ["tabular-nums"] },
-                  ]}
-                >
-                  {value ?? "–"}
-                </Text>
-                {change ? <BodyText>{change}</BodyText> : null}
-              </View>
-            </PressableSurface>
-          );
-        })
-      )}
-    </View>
-  );
-}
-
-function accountMetric(
-  account: NonNullable<AnalyticsOverview["performance"]>[number],
-  metric: AnalyticsMetric,
-): string | null {
-  if (metric === "followers")
-    return account.followers === undefined ? null : metricNumber(account.followers);
-  const result = account[metric];
-  return result.measured ? metricNumber(result.value) : null;
-}
-
 export function AnalyticsPostResult({
   post,
   onInspect,
@@ -185,11 +67,7 @@ export function AnalyticsPostResult({
         .join(", ")}
       accessibilityHint="Shows every result for this post"
       onPress={() => onInspect(post)}
-      containerStyle={{
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: colors.outlineVariant,
-      }}
-      style={{ gap: spacing.extraSmall, paddingVertical: spacing.medium }}
+      style={{ gap: spacing.extraSmall, paddingHorizontal: 15, paddingVertical: 13 }}
     >
       <Text numberOfLines={2} style={[typography.bodyLarge, { color: colors.onSurface }]}>
         {title}

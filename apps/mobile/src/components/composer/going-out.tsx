@@ -224,7 +224,6 @@ function GoingOutView({
           style={{ alignItems: "center", paddingTop: spacing.small }}
         >
           <View style={styles.count}>
-            {/* Not a Figure: at this size its shrink-to-fit collapses in fonts with tall lines. */}
             <NativeText
               maxFontSizeMultiplier={1.1}
               style={[

@@ -18,7 +18,6 @@ import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconButton } from "@/components/ui";
-import { drawerBottomPadding } from "@/lib/bottom-drawer-layout";
 import { useNativeTheme } from "@/theme";
 
 const drawerInputSpace = createContext<(height: number) => void>(() => {});
@@ -60,10 +59,11 @@ export function BottomDrawer({
   const { colors, shape, spacing, typography } = theme.manifest;
   const insets = useSafeAreaInsets();
   const fullHeight = useWindowDimensions().height * 0.9;
-  const restingBottomPadding = Math.max(spacing.extraLarge, insets.bottom + spacing.medium);
+  const restingBottomPadding =
+    spacing.large + Math.max(spacing.extraLarge, insets.bottom + spacing.medium);
   const { height: keyboardTranslation } = useReanimatedKeyboardAnimation();
   const keyboardPaddingStyle = useAnimatedStyle(() => ({
-    paddingBottom: drawerBottomPadding(restingBottomPadding, keyboardTranslation.value),
+    paddingBottom: Math.max(0, -keyboardTranslation.value),
   }));
 
   return (
@@ -122,7 +122,12 @@ export function BottomDrawer({
           <KeyboardAwareScrollView
             ref={scroll}
             bottomOffset={18 + Math.min(inputSpace, 160)}
-            contentContainerStyle={{ gap: spacing.large, padding: spacing.large }}
+            contentContainerStyle={{
+              gap: spacing.large,
+              padding: spacing.large,
+              // Inside the scroll, so long content runs to the edge of the sheet.
+              paddingBottom: restingBottomPadding,
+            }}
             contentInsetAdjustmentBehavior="never"
             keyboardDismissMode={process.env.EXPO_OS === "ios" ? "interactive" : "on-drag"}
             keyboardShouldPersistTaps="handled"

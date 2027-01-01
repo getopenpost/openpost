@@ -5,6 +5,8 @@ import { ThemeIcon } from "@/components/theme-icon";
 import { useNativeTheme } from "@/theme";
 
 const FIGURE_SIZES = { small: 25, medium: 42, large: 54 } as const;
+/** As many characters as a medium figure can have on half a phone: "10.9K" or "09:00". */
+const MEDIUM_LENGTH = 5;
 
 /** A number or a time as the largest thing on its card, in figures that do not shift width. */
 export function Figure({
@@ -17,21 +19,22 @@ export function Figure({
   accessibilityLabel?: string;
   color?: string;
   size?: keyof typeof FIGURE_SIZES;
-  /** Small words after the number, such as "of 6 sent". */
+  /** Small words after the number, such as "of 6 sent". They drop below it when there is no room. */
   unit?: string;
   value: string;
 }) {
   const { colors, typography } = useNativeTheme().manifest;
   const { displayLarge } = typography;
-  const fontSize = FIGURE_SIZES[size];
+  // Picked by length: iOS's own shrink-to-fit can leave a figure that changes as small as a dot.
+  const fontSize =
+    FIGURE_SIZES[size] *
+    (size === "medium" ? Math.min(1, MEDIUM_LENGTH / Math.max(value.length, 1)) : 1);
   const ratio = fontSize / displayLarge.fontSize;
-  return (
+  const figure = (
     <NativeText
-      accessibilityLabel={accessibilityLabel}
-      adjustsFontSizeToFit
+      accessibilityLabel={unit ? undefined : accessibilityLabel}
       // Already several times the size of the words around it.
       maxFontSizeMultiplier={size === "small" ? 1.6 : 1.25}
-      minimumFontScale={0.5}
       numberOfLines={1}
       style={[
         displayLarge,
@@ -45,14 +48,22 @@ export function Figure({
       ]}
     >
       {value}
-      {unit ? (
-        <NativeText
-          style={[typography.bodyLarge, { color: color ?? colors.onSurfaceVariant, fontSize: 16 }]}
-        >
-          {`  ${unit}`}
-        </NativeText>
-      ) : null}
     </NativeText>
+  );
+  if (!unit) return figure;
+  return (
+    <View
+      accessible
+      accessibilityLabel={accessibilityLabel ?? `${value} ${unit}`}
+      style={{ alignItems: "baseline", columnGap: 7, flexDirection: "row", flexWrap: "wrap" }}
+    >
+      {figure}
+      <NativeText
+        style={[typography.bodyLarge, { color: color ?? colors.onSurfaceVariant, fontSize: 16 }]}
+      >
+        {unit}
+      </NativeText>
+    </View>
   );
 }
 

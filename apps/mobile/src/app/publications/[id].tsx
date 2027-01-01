@@ -7,10 +7,11 @@ import { PostLinkClicks } from "@/components/link-report";
 import { NativeText as Text } from "@/components/native-text";
 import { Figure } from "@/components/figure";
 import { DestinationRow } from "@/components/posts/destination-row";
+import { MovePost } from "@/components/posts/move-post";
 import { PostStatus } from "@/components/posts/post-status";
 import { MediaImage } from "@/components/media-image";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -18,7 +19,6 @@ import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/compo
 import { BodyText, Button, IconButton, Screen } from "@/components/ui";
 import { openAccountSettings } from "@/lib/account-settings";
 import { api, errorMessage } from "@/lib/api/client";
-import { isPast, nextHour, SchedulePicker } from "@/lib/composer/schedule-picker";
 import { usePendingAction } from "@/lib/use-pending-action";
 import { dayTitle, formatDateTime, formatTime } from "@/lib/format";
 import { canRetryFailed } from "@/lib/failed-destinations";
@@ -36,7 +36,6 @@ import { getWorkspaceId } from "@/lib/api/token-store";
 import {
   captureWorkspaceQueryScope,
   queryActorScopeIsCurrent,
-  requireCurrentQueryActor,
   requireCurrentQuerySession,
   workspaceQueryScopeIsCurrent,
   type WorkspaceQueryScope,
@@ -47,11 +46,6 @@ type PublicationMutationScope = WorkspaceQueryScope & {
   publicationId: string;
 };
 
-type RescheduleRequest = {
-  scope: PublicationMutationScope;
-  when: Date;
-};
-
 export default function PostScreen() {
   const theme = useNativeTheme();
   const { colors, spacing, typography } = theme.manifest;
@@ -60,7 +54,7 @@ export default function PostScreen() {
   const canEdit = Boolean(useWorkspaceCapabilities()?.can_edit);
   const [expandedDestination, setExpandedDestination] = useState<string | null>(null);
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [newDate, setNewDate] = useState<Date | null>(null);
+  const [moving, setMoving] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const { pending: acting, run: runOnce } = usePendingAction();
   const [deleteRevision, setDeleteRevision] = useState<number | null>(null);
@@ -136,46 +130,6 @@ export default function PostScreen() {
     void publication.refetch();
   }
 
-  const reschedule = useMutation({
-    mutationFn: async ({ scope, when }: RescheduleRequest) => {
-      if (!pub) throw new Error("Not loaded");
-      requireCurrentQuerySession(scope);
-      const requestApi = api();
-      const updated = await requestApi.PUT("/publications/{id}", {
-        params: { path: { id: scope.publicationId } },
-        body: {
-          expected_revision: pub.revision ?? 0,
-          scheduled_at: when.toISOString(),
-        },
-      });
-      if (updated.error) {
-        throw new Error(errorMessage(updated.response, "Could not reschedule", updated.error));
-      }
-      requireCurrentQueryActor(scope);
-      const revision = updated.data?.revision ?? (pub.revision ?? 0) + 1;
-      const { error, response } = await requestApi.POST("/publications/{id}/schedule", {
-        params: { path: { id: scope.publicationId } },
-        body: { expected_revision: revision },
-      });
-      if (error) throw new Error(errorMessage(response, "Could not schedule", error));
-      requireCurrentQueryActor(scope);
-    },
-    onSuccess: (_, { scope }) => {
-      if (scopeIsCurrent(scope)) {
-        setNewDate(null);
-        void successHaptic();
-      }
-      invalidate(scope, { activities: ["scheduled"], calendar: true });
-    },
-    onError: (err, { scope }) => {
-      if (scopeIsCurrent(scope)) {
-        setActionError(err.message);
-        void errorHaptic();
-      }
-      invalidate(scope, { activities: ["scheduled"], calendar: true });
-    },
-  });
-
   if (publication.isPending && !pub) {
     return (
       <Screen safeTop={false} style={styles.coldState}>
@@ -215,11 +169,11 @@ export default function PostScreen() {
   const revision = pub.revision ?? 0;
   const dismissed = Boolean(pub.failure_dismissed_at);
   const editable = canEdit && (status === "draft" || status === "ready");
-  const canReschedule = canEdit && status === "scheduled";
+  const canMove = canEdit && status === "scheduled";
   const canRetry = canEdit && status === "failed" && canRetryFailed(pub);
   const canDismiss = canEdit && status === "failed";
-  const shownError = newDate === null && deleteRevision === null ? actionError : null;
-  const hasActions = editable || canReschedule || canRetry || Boolean(shownError);
+  const shownError = deleteRevision === null ? actionError : null;
+  const hasActions = editable || canMove || canRetry || Boolean(shownError);
 
   const schedule = () =>
     run(
@@ -278,7 +232,7 @@ export default function PostScreen() {
           title: "",
           headerTintColor: colors.onSurface,
           headerRight:
-            canDelete || canDismiss || canReschedule
+            canDelete || canDismiss || canMove
               ? () => (
                   <IconButton label="More actions" role="more" onPress={() => setMenuOpen(true)} />
                 )
@@ -377,15 +331,15 @@ export default function PostScreen() {
                 onPress={() => void schedule()}
               />
             ) : null}
-            {canReschedule ? (
+            {canMove ? (
               <Button
-                title="Reschedule"
+                title="Move"
                 icon="clock"
                 disabled={acting}
                 intent="ordinary"
                 onPress={() => {
                   setActionError(null);
-                  setNewDate(pub.scheduled_at ? new Date(pub.scheduled_at) : nextHour());
+                  setMoving(true);
                 }}
               />
             ) : null}
@@ -440,7 +394,7 @@ export default function PostScreen() {
         onDismiss={() => setMenuOpen(false)}
       >
         <RowGroup>
-          {canReschedule ? (
+          {canMove ? (
             <PressableRow
               icon="close"
               title="Cancel schedule"
@@ -475,36 +429,7 @@ export default function PostScreen() {
           ) : null}
         </RowGroup>
       </BottomDrawer>
-      {newDate && canEdit && status === "scheduled" ? (
-        <BottomDrawer
-          compact
-          open
-          title="Reschedule"
-          dismissible={!reschedule.isPending}
-          onDismiss={() => setNewDate(null)}
-        >
-          <SchedulePicker value={newDate} onChange={setNewDate} />
-          {actionError ? <QueryNotice message={actionError} /> : null}
-          <Button
-            title={
-              isPast(newDate)
-                ? "Choose a later time"
-                : `Move to ${formatDateTime(newDate.toISOString())}`
-            }
-            intent="focal"
-            loading={reschedule.isPending}
-            disabled={
-              isPast(newDate) ||
-              // The time can be saved even when queueing it failed, so leave a way to try again.
-              (!actionError && newDate.getTime() === new Date(pub.scheduled_at ?? 0).getTime())
-            }
-            onPress={() => {
-              setActionError(null);
-              reschedule.mutate({ scope: captureScope(), when: newDate });
-            }}
-          />
-        </BottomDrawer>
-      ) : null}
+      {moving && canMove ? <MovePost publication={pub} onClose={() => setMoving(false)} /> : null}
       <ConfirmDrawer
         open={deleteRevision !== null}
         title="Delete post?"

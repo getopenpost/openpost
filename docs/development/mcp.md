@@ -419,8 +419,9 @@ boundary.
   If the server is busy (429) or the upload times out (503), retry the same
   upload with the same ticket before it expires. Invalid files use up the ticket.
   Idempotent retries use a stored ticket ID to recover the same credential
-  while the ticket is still valid. After upgrading, request a fresh ticket
-  for any upload that was still pending.
+  while the ticket is still valid. Instance backups omit tickets and their
+  authority records. After an upgrade or restore, request a fresh ticket
+  for any pending upload.
 
 Operations whose schemas include `idempotency_key` route it into
 the existing REST idempotency path (`mutationIdempotencyRequest` plus

@@ -180,6 +180,9 @@ func TestBackupLeavesShortLivedCredentialsOut(t *testing.T) {
 	f.exec(t, `INSERT INTO oauth_account_selections (id, user_id, workspace_id, platform, access_token_encrypted, expires_at)
 		VALUES ('pending', 'u1', 'w1', 'facebook', 'broad-user-token', now() + interval '20 minutes')`)
 	f.exec(t, `INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at) VALUES ('reset', 'u1', 'reset-link-hash', now() + interval '1 hour')`)
+	f.exec(t, `INSERT INTO mcp_media_upload_tickets (id, ticket_hash, workspace_id, user_id, filename, size, expires_at)
+		VALUES ('upload', 'ticket-hash', 'w1', 'u1', 'image.png', 10, now() + interval '5 minutes')`)
+	f.exec(t, `INSERT INTO mcp_media_upload_authorities (ticket_id, authority) VALUES ('upload', '{"UserID":"u1","WorkspaceID":"w1"}')`)
 	archive := f.export(t)
 
 	reader, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
@@ -190,7 +193,10 @@ func TestBackupLeavesShortLivedCredentialsOut(t *testing.T) {
 	for _, file := range reader.File {
 		sizes[file.Name] = file.UncompressedSize64
 	}
-	for _, name := range []string{"database/oauth_account_selections.copy", "database/password_reset_tokens.copy"} {
+	for _, name := range []string{
+		"database/oauth_account_selections.copy", "database/password_reset_tokens.copy",
+		"database/mcp_media_upload_tickets.copy", "database/mcp_media_upload_authorities.copy",
+	} {
 		if size, present := sizes[name]; !present || size != 0 {
 			t.Fatalf("%s: present = %v, size = %d; want an empty entry", name, present, size)
 		}

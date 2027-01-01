@@ -47,6 +47,9 @@ type Purge struct {
 	// Done optionally names a column that is set when the row has served its
 	// purpose and nothing reads it again.
 	Done string
+	// Companions are removed by ON DELETE CASCADE and must be omitted
+	// alongside their parent in a backup.
+	Companions []string
 }
 
 // Table is one table that stores secrets, and what ends them.
@@ -67,8 +70,8 @@ type Table struct {
 
 // dayAfterExpiry keeps an expired row for a day, so someone who returns late
 // still reads "expired" and can ask for a new one, rather than "not found".
-func dayAfterExpiry() *Purge {
-	return &Purge{Since: "expires_at", Grace: 24 * time.Hour}
+func dayAfterExpiry(companions ...string) *Purge {
+	return &Purge{Since: "expires_at", Grace: 24 * time.Hour, Companions: companions}
 }
 
 var tables = []Table{
@@ -189,7 +192,7 @@ var tables = []Table{
 		Name: "mcp_media_upload_tickets", PrimaryKey: []string{"id"}, Parents: []string{"users", "workspaces"},
 		Secrets: []Secret{{Column: "ticket_hash", Kind: Hashed, Purpose: "one file upload by an agent"}},
 		Ends:    "Used once. A used, expired or missing ticket gets the same refusal.",
-		Purge:   dayAfterExpiry(),
+		Purge:   dayAfterExpiry("mcp_media_upload_authorities"),
 	},
 	{
 		Name: "design_return_tokens", PrimaryKey: []string{"id"}, Parents: []string{"users", "workspaces"},
@@ -464,6 +467,9 @@ func ShortLivedTables() map[string]bool {
 	for _, table := range tables {
 		if table.Purge != nil {
 			names[table.Name] = true
+			for _, companion := range table.Purge.Companions {
+				names[companion] = true
+			}
 		}
 	}
 	return names

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/transactionalmail"
 )
@@ -252,8 +253,7 @@ func (s *SMTPSender) send(ctx context.Context, recipient *mail.Address, raw []by
 
 func (s *SMTPSender) connect(ctx context.Context) (*smtp.Client, net.Conn, error) {
 	address := net.JoinHostPort(s.config.Host, strconv.Itoa(s.config.Port))
-	dialer := &net.Dialer{Timeout: s.config.Timeout}
-	conn, err := dialer.DialContext(ctx, "tcp", address)
+	conn, err := netguard.NewDialer(s.config.Timeout).DialContext(ctx, "tcp", address)
 	if err != nil {
 		return nil, nil, fmt.Errorf("connect to SMTP server: %w", err)
 	}

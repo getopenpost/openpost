@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -173,10 +172,7 @@ var s3CopyHTTPClient = func() *http.Client {
 
 func s3HTTPClient() *http.Client {
 	transport := netguard.CloneDefaultTransport()
-	transport.DialContext = (&net.Dialer{
-		Timeout:   10 * time.Second,
-		KeepAlive: 30 * time.Second,
-	}).DialContext
+	transport.DialContext = netguard.NewDialer(10 * time.Second).DialContext
 	transport.TLSHandshakeTimeout = 10 * time.Second
 	transport.ResponseHeaderTimeout = 30 * time.Second
 	transport.ExpectContinueTimeout = time.Second

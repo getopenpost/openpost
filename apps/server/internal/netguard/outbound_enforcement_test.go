@@ -5,102 +5,142 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
-func TestNoBareOutboundHTTPClientsOutsideNetguard(t *testing.T) {
+// Production code builds its clients and dialers here, so redirects, timeouts
+// and the rule that tests stay on this machine hold for every connection.
+func TestOutboundConnectionsGoThroughNetguard(t *testing.T) {
 	t.Parallel()
 
 	serverRoot, err := filepath.Abs(filepath.Join("..", ".."))
 	require.NoError(t, err)
-	netguardDir := filepath.Join(serverRoot, "internal", "netguard")
-	fset := token.NewFileSet()
+	files := token.NewFileSet()
 	var violations []string
-
-	err = filepath.WalkDir(serverRoot, func(path string, d fs.DirEntry, walkErr error) error {
+	err = filepath.WalkDir(serverRoot, func(name string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
-		if d.IsDir() {
-			if path == netguardDir || d.Name() == "vendor" || d.Name() == "testdata" {
+		if entry.IsDir() {
+			if name == filepath.Join(serverRoot, "internal", "netguard") || entry.Name() == "vendor" || entry.Name() == "testdata" {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			return nil
 		}
-		file, parseErr := parser.ParseFile(fset, path, nil, 0)
-		if parseErr != nil {
-			return parseErr
+		file, err := parser.ParseFile(files, name, nil, 0)
+		if err != nil {
+			return err
 		}
-		httpAliases := map[string]bool{}
-		for _, imp := range file.Imports {
-			if strings.Trim(imp.Path.Value, `"`) != "net/http" {
-				continue
-			}
-			if imp.Name != nil && imp.Name.Name != "_" && imp.Name.Name != "." {
-				httpAliases[imp.Name.Name] = true
-			} else if imp.Name == nil {
-				httpAliases["http"] = true
-			}
-		}
-		if len(httpAliases) == 0 {
-			return nil
-		}
-		isHTTPSelector := func(expr ast.Expr, names ...string) (string, bool) {
-			sel, ok := expr.(*ast.SelectorExpr)
-			if !ok {
-				return "", false
-			}
-			ident, ok := sel.X.(*ast.Ident)
-			if !ok || !httpAliases[ident.Name] {
-				return "", false
-			}
-			for _, name := range names {
-				if sel.Sel.Name == name {
-					return ident.Name + "." + sel.Sel.Name, true
-				}
-			}
-			return "", false
-		}
-		ast.Inspect(file, func(n ast.Node) bool {
-			switch node := n.(type) {
-			case *ast.CompositeLit:
-				if sym, ok := isHTTPSelector(node.Type, "Client", "Transport"); ok {
-					pos := fset.Position(node.Pos())
-					violations = append(violations, pos.String()+": bare "+sym+"{}")
-				}
-			case *ast.ValueSpec:
-				if sym, ok := isHTTPSelector(node.Type, "Client", "Transport"); ok {
-					pos := fset.Position(node.Pos())
-					violations = append(violations, pos.String()+": value declaration of "+sym)
-				}
-			case *ast.CallExpr:
-				if sym, ok := isHTTPSelector(node.Fun, "Get", "Post", "PostForm", "Head"); ok {
-					pos := fset.Position(node.Pos())
-					violations = append(violations, pos.String()+": call to "+sym)
-				}
-				if ident, ok := node.Fun.(*ast.Ident); ok && ident.Name == "new" && len(node.Args) == 1 {
-					if sym, ok := isHTTPSelector(node.Args[0], "Client", "Transport"); ok {
-						pos := fset.Position(node.Pos())
-						violations = append(violations, pos.String()+": new("+sym+")")
-					}
-				}
-			case *ast.SelectorExpr:
-				if sym, ok := isHTTPSelector(node, "DefaultClient", "DefaultTransport"); ok {
-					pos := fset.Position(node.Pos())
-					violations = append(violations, pos.String()+": use of "+sym)
-				}
+		ast.Inspect(file, func(node ast.Node) bool {
+			if what := ownConnection(file, node); what != "" {
+				violations = append(violations, files.Position(node.Pos()).String()+": "+what)
 			}
 			return true
 		})
 		return nil
 	})
 	require.NoError(t, err)
-	require.Empty(t, violations, "non-test code outside internal/netguard must construct HTTP clients through netguard")
+	require.Empty(t, violations, "code outside internal/netguard must build HTTP clients and dialers through netguard")
+}
+
+func TestOwnConnectionsAreFound(t *testing.T) {
+	t.Parallel()
+	for statement, want := range map[string]string{
+		`_ = web.Client{}`:                        "bare web.Client{}",
+		`_ = &web.Transport{}`:                    "bare web.Transport{}",
+		`var client web.Client`:                   "value declaration of web.Client",
+		`_ = new(web.Client)`:                     "new(web.Client)",
+		`_, _ = web.Get("https://example.com")`:   "call to web.Get",
+		`_ = web.DefaultClient`:                   "use of web.DefaultClient",
+		`_ = net.Dialer{}`:                        "bare net.Dialer{}",
+		`_, _ = net.Dial("tcp", "example.com:1")`: "call to net.Dial",
+		`_ = web.StatusOK`:                        "",
+		`var dialer *net.Dialer`:                  "",
+		`_ = net.ParseIP("192.0.2.1")`:            "",
+	} {
+		source := "package example\nimport (\n\"net\"\nweb \"net/http\"\n)\nfunc run() {\n" + statement + "\n}\n"
+		file, err := parser.ParseFile(token.NewFileSet(), "example.go", source, 0)
+		require.NoError(t, err)
+		found := ""
+		ast.Inspect(file, func(node ast.Node) bool {
+			if found == "" {
+				found = ownConnection(file, node)
+			}
+			return true
+		})
+		require.Equal(t, want, found, statement)
+	}
+}
+
+// ownConnection names the client, transport, dialer or call a node builds on
+// its own, or returns an empty string.
+func ownConnection(file *ast.File, node ast.Node) string {
+	builds := func(expr ast.Expr) string {
+		if name := selected(file, expr, "net/http", "Client", "Transport"); name != "" {
+			return name
+		}
+		return selected(file, expr, "net", "Dialer")
+	}
+	switch node := node.(type) {
+	case *ast.CompositeLit:
+		if name := builds(node.Type); name != "" {
+			return "bare " + name + "{}"
+		}
+	case *ast.ValueSpec:
+		if name := builds(node.Type); name != "" {
+			return "value declaration of " + name
+		}
+	case *ast.CallExpr:
+		if called, ok := node.Fun.(*ast.Ident); ok && called.Name == "new" && len(node.Args) == 1 {
+			if name := builds(node.Args[0]); name != "" {
+				return "new(" + name + ")"
+			}
+		}
+		if name := selected(file, node.Fun, "net/http", "Get", "Post", "PostForm", "Head"); name != "" {
+			return "call to " + name
+		}
+		if name := selected(file, node.Fun, "net", "Dial", "DialTimeout", "DialTCP", "DialUDP", "DialIP"); name != "" {
+			return "call to " + name
+		}
+	case *ast.SelectorExpr:
+		if name := selected(file, node, "net/http", "DefaultClient", "DefaultTransport"); name != "" {
+			return "use of " + name
+		}
+	}
+	return ""
+}
+
+// selected returns how the file writes one of the names of an imported package,
+// or an empty string when the expression is something else.
+func selected(file *ast.File, expr ast.Expr, importPath string, names ...string) string {
+	selector, ok := expr.(*ast.SelectorExpr)
+	if !ok || !slices.Contains(names, selector.Sel.Name) {
+		return ""
+	}
+	qualifier, ok := selector.X.(*ast.Ident)
+	if !ok {
+		return ""
+	}
+	for _, imported := range file.Imports {
+		if strings.Trim(imported.Path.Value, `"`) != importPath {
+			continue
+		}
+		name := path.Base(importPath)
+		if imported.Name != nil {
+			name = imported.Name.Name
+		}
+		if qualifier.Name == name {
+			return name + "." + selector.Sel.Name
+		}
+	}
+	return ""
 }

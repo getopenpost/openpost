@@ -335,7 +335,7 @@ func newPrivateTransport(endpoint EndpointConfig, resolver Resolver) (*http.Tran
 	transport := netguard.CloneDefaultTransport()
 	transport.Proxy = nil
 	transport.TLSClientConfig = cloneTLSConfig(transport.TLSClientConfig)
-	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	dialer := netguard.NewDialer(10 * time.Second)
 	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
 		return dialPrivateConnector(ctx, network, address, endpoint, resolver, dialer)
 	}
@@ -402,7 +402,7 @@ func allowedPrivateAddresses(
 func newUnixTransport(socketPath string) *http.Transport {
 	transport := netguard.CloneDefaultTransport()
 	transport.Proxy = nil
-	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	dialer := netguard.NewDialer(10 * time.Second)
 	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return dialer.DialContext(ctx, "unix", socketPath)
 	}

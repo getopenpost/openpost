@@ -164,7 +164,7 @@ describe('CLI authorization request identity', () => {
 		await expect
 			.element(
 				screen.getByText(
-					'Approving lets this device use Launch as you until you remove it in Settings.'
+					'Approving lets this device use Launch as you until it expires or you remove it.'
 				)
 			)
 			.toBeVisible();
@@ -178,7 +178,7 @@ describe('CLI authorization request identity', () => {
 		await expect
 			.element(
 				screen.getByText(
-					'Approving lets this device use your workspaces as you until you remove it in Settings.'
+					'Approving lets this device use your workspaces as you until it expires or you remove it.'
 				)
 			)
 			.toBeVisible();
@@ -197,14 +197,20 @@ describe('CLI authorization request identity', () => {
 		});
 		const screen = await renderAuthorizePage();
 
-		await expect.element(screen.getByText('Check that your device shows this code.')).toBeVisible();
+		await expect
+			.element(
+				screen.getByText(
+					'Check that your device shows this code. Only approve if you just started this yourself.'
+				)
+			)
+			.toBeVisible();
 		await expect.element(screen.getByTestId('cli-authorize-code')).toHaveTextContent('WXYZ-2345');
 		await expect.element(screen.getByText('Device calls itself')).toBeVisible();
 		await expect.element(screen.getByText('OpenPost Mobile')).toBeVisible();
 		await expect
 			.element(
 				screen.getByText(
-					'Approving lets this device use Launch as you until you remove it in Settings.'
+					'Approving lets this device use Launch as you until it expires or you remove it.'
 				)
 			)
 			.toBeVisible();
@@ -214,10 +220,12 @@ describe('CLI authorization request identity', () => {
 
 		await expect.element(screen.getByRole('heading', { name: 'Access approved' })).toBeVisible();
 		await expect
-			.element(screen.getByText('Remove this device anytime under API tokens in Settings.'))
+			.element(
+				screen.getByText('Remove this device anytime under CLI devices and API tokens in Settings.')
+			)
 			.toBeVisible();
 		await expect
-			.element(screen.getByRole('link', { name: 'Open API tokens in Settings' }))
+			.element(screen.getByRole('link', { name: 'Open CLI devices and API tokens' }))
 			.toHaveAttribute('href', '/settings?tab=developer#api-tokens');
 	});
 

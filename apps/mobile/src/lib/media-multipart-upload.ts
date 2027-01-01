@@ -105,7 +105,7 @@ export async function uploadMultipartFile(options: MultipartUploadOptions): Prom
       })
       .then(async ({ data, error, response }) => {
         if (error || !data) {
-          throw new Error(await errorMessage(response, "Could not sign upload parts", error));
+          throw new Error(errorMessage(response, "Could not sign upload parts", error));
         }
         const byNumber = new Map((data.parts ?? []).map((part) => [part.part_number, part]));
         return byNumber;

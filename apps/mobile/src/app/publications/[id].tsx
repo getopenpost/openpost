@@ -1,6 +1,7 @@
 import { FormScrollView } from "@/components/form-scroll-view";
+import { BottomDrawer } from "@/components/bottom-drawer";
 import { ConfirmDrawer } from "@/components/confirm-drawer";
-import { PressableSurface } from "@/components/pressable-row";
+import { PressableRow, PressableSurface, RowGroup } from "@/components/pressable-row";
 import { PublicationReviews } from "@/components/publication-reviews";
 import { PostLinkClicks } from "@/components/link-report";
 import { NativeText as Text } from "@/components/native-text";
@@ -8,24 +9,17 @@ import { AccountAvatar } from "@/components/account-avatar";
 import { MediaImage } from "@/components/media-image";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import DateTimePicker from "@react-native-community/datetimepicker";
 import { useState } from "react";
-import { ActivityIndicator, Linking, Platform, StyleSheet, View } from "react-native";
+import { Linking, StyleSheet, View } from "react-native";
 
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
-import {
-  BodyText,
-  Button,
-  ContentSection,
-  Screen,
-  StatusBadge,
-  SectionHeader,
-} from "@/components/ui";
+import { BodyText, Button, IconButton, Screen, StatusBadge, SectionHeader } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api/client";
-import { applyPickerValue, firstPickerStep, type PickerStep } from "@/lib/date-time-picker";
+import { isPast, nextHour, SchedulePicker } from "@/lib/composer/schedule-picker";
+import { usePendingAction } from "@/lib/use-pending-action";
+import { accountHandle, formatDateTime, platformLabel } from "@/lib/format";
 import { canRetryFailed, networkUrl, opensNetwork } from "@/lib/failed-destinations";
 import { refusedPartMessages } from "@/lib/refused-parts";
-import { accountHandle, formatDateTime, platformLabel } from "@/lib/format";
 import { errorHaptic, successHaptic } from "@/lib/haptics";
 import { invalidatePublicationData } from "@/lib/query-cache";
 import {
@@ -60,14 +54,15 @@ type RescheduleRequest = {
 
 export default function PostScreen() {
   const theme = useNativeTheme();
-  const { colors, spacing, typography } = theme.manifest;
+  const { colors, shape, spacing, typography } = theme.manifest;
   const queryClient = useQueryClient();
   const accounts = useAccounts();
   const canEdit = Boolean(useWorkspaceCapabilities()?.can_edit);
   const [expandedDestination, setExpandedDestination] = useState<string | null>(null);
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [pickerStep, setPickerStep] = useState<PickerStep | null>(null);
   const [newDate, setNewDate] = useState<Date | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { pending: acting, run: runOnce } = usePendingAction();
   const [deleteRevision, setDeleteRevision] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -111,18 +106,20 @@ export default function PostScreen() {
     },
   ): Promise<void> {
     const scope = captureScope();
-    setActionError(null);
-    try {
-      await action(scope);
-      if (scopeIsCurrent(scope)) void successHaptic();
-    } catch (err) {
-      if (scopeIsCurrent(scope)) {
-        setActionError(err instanceof Error ? err.message : "Action failed");
-        void errorHaptic();
+    await runOnce(async () => {
+      setActionError(null);
+      try {
+        await action(scope);
+        if (scopeIsCurrent(scope)) void successHaptic();
+      } catch (err) {
+        if (scopeIsCurrent(scope)) {
+          setActionError(err instanceof Error ? err.message : "Action failed");
+          void errorHaptic();
+        }
+      } finally {
+        invalidate(scope, refresh);
       }
-    } finally {
-      invalidate(scope, refresh);
-    }
+    });
   }
 
   const pub = publication.data;
@@ -140,7 +137,7 @@ export default function PostScreen() {
         },
       });
       if (updated.error) {
-        throw new Error(await errorMessage(updated.response, "Could not reschedule"));
+        throw new Error(errorMessage(updated.response, "Could not reschedule", updated.error));
       }
       requireCurrentQueryActor(scope);
       const revision = updated.data?.revision ?? (pub.revision ?? 0) + 1;
@@ -148,12 +145,11 @@ export default function PostScreen() {
         params: { path: { id: scope.publicationId } },
         body: { expected_revision: revision },
       });
-      if (error) throw new Error(await errorMessage(response, "Could not schedule"));
+      if (error) throw new Error(errorMessage(response, "Could not schedule", error));
       requireCurrentQueryActor(scope);
     },
     onSuccess: (_, { scope }) => {
       if (scopeIsCurrent(scope)) {
-        setPickerStep(null);
         setNewDate(null);
         void successHaptic();
       }
@@ -161,7 +157,6 @@ export default function PostScreen() {
     },
     onError: (err, { scope }) => {
       if (scopeIsCurrent(scope)) {
-        setNewDate(null);
         setActionError(err.message);
         void errorHaptic();
       }
@@ -171,7 +166,7 @@ export default function PostScreen() {
 
   if (publication.isPending && !pub) {
     return (
-      <Screen style={styles.coldState}>
+      <Screen safeTop={false} style={styles.coldState}>
         <DelayedQueryPlaceholder
           pending
           shape="detail"
@@ -183,7 +178,7 @@ export default function PostScreen() {
 
   if (!pub) {
     return (
-      <Screen style={styles.coldState}>
+      <Screen safeTop={false} style={styles.coldState}>
         <InitialQueryError
           title="Could not load this post"
           message={
@@ -197,7 +192,12 @@ export default function PostScreen() {
   }
 
   const status = pub.status;
+  const canDelete =
+    canEdit && (status === "failed" || status === "scheduled") && pub.revision !== undefined;
   const body = pub.source_text || pub.renditions?.find((rendition) => rendition.body)?.body || "";
+  // Posts without their own title carry the opening of their text as one.
+  const title = pub.title?.trim().replace(/(…|\.\.\.)$/, "") ?? "";
+  const showTitle = Boolean(title) && !plainText(body).startsWith(plainText(title));
 
   return (
     <Screen safeTop={false}>
@@ -205,21 +205,21 @@ export default function PostScreen() {
         options={{
           title: "",
           headerTintColor: colors.onSurface,
-          headerBackTitle: "Back",
+          headerRight: canDelete
+            ? () => (
+                <IconButton label="More actions" role="more" onPress={() => setMenuOpen(true)} />
+              )
+            : undefined,
         }}
       />
       <FormScrollView
         contentContainerStyle={{
           gap: spacing.large,
-          padding: spacing.large,
+          paddingHorizontal: spacing.large,
+          paddingTop: spacing.small,
           paddingBottom: spacing.doubleExtraLarge + spacing.extraLarge,
         }}
       >
-        {actionError ? (
-          <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
-            {actionError}
-          </BodyText>
-        ) : null}
         {publication.isError ? (
           <QueryNotice
             message="Could not refresh this post. The current copy remains visible."
@@ -230,12 +230,12 @@ export default function PostScreen() {
           <QueryNotice message="You are offline. The current post remains visible." offline />
         ) : null}
 
-        <ContentSection style={{ gap: spacing.small }}>
+        <View style={{ gap: spacing.medium }}>
           <View style={[styles.headerRow, { gap: spacing.small }]}>
             <StatusBadge status={status} />
             {pub.scheduled_at ? <BodyText>{formatDateTime(pub.scheduled_at)}</BodyText> : null}
           </View>
-          {pub.title ? (
+          {showTitle ? (
             <Text
               accessibilityRole="header"
               style={[typography.titleLarge, { color: colors.onSurface }]}
@@ -244,11 +244,11 @@ export default function PostScreen() {
             </Text>
           ) : null}
           {body ? (
-            <BodyText selectable style={{ color: colors.onSurface }}>
+            <Text selectable style={[typography.bodyLarge, { color: colors.onSurface }]}>
               {body}
-            </BodyText>
+            </Text>
           ) : null}
-        </ContentSection>
+        </View>
 
         {(pub.media ?? [])
           .filter((media) => media.mime_type?.startsWith("image/"))
@@ -257,12 +257,16 @@ export default function PostScreen() {
               key={media.id}
               uri={media.url}
               size="original"
-              contentFit="contain"
-              style={{ width: "100%", height: 200 }}
-              accessibilityLabel={media.original_filename || "Post image"}
+              contentFit="cover"
+              style={{
+                width: "100%",
+                aspectRatio: previewRatio(media.width, media.height),
+                borderRadius: shape.medium,
+              }}
+              accessibilityLabel={media.alt_text || media.original_filename || "Post image"}
             />
           ))}
-        <View style={{ gap: spacing.small }}>
+        <View>
           <SectionHeader label={`Destinations · ${pub.renditions?.length ?? 0}`} />
           {(pub.renditions ?? []).map((rendition) => {
             const account = accounts.data?.find(
@@ -305,7 +309,11 @@ export default function PostScreen() {
                     </Text>
                     {label !== platform ? <BodyText>{platform}</BodyText> : null}
                   </View>
-                  <StatusBadge status={rendition.status} />
+                  {rendition.status === status ? null : (
+                    <View>
+                      <StatusBadge status={rendition.status} />
+                    </View>
+                  )}
                 </PressableSurface>
                 {rendition.error_message ? (
                   <BodyText
@@ -413,188 +421,201 @@ export default function PostScreen() {
         ) : null}
 
         {canEdit ? (
-          <>
-            <SectionHeader label="Actions" />
-            <View style={{ gap: spacing.small }}>
-              {status === "draft" || status === "ready" ? (
-                <>
+          <View style={{ gap: spacing.small }}>
+            {actionError && newDate === null && deleteRevision === null ? (
+              <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
+                {actionError}
+              </BodyText>
+            ) : null}
+            {status === "draft" || status === "ready" ? (
+              <>
+                <Button
+                  title="Edit"
+                  intent="focal"
+                  onPress={() => {
+                    const scope = captureScope();
+                    void prefetchPublicationEditor(
+                      queryClient,
+                      scope.workspaceId,
+                      scope.publicationId,
+                    );
+                    router.push({
+                      pathname: "/publications/[id]/edit",
+                      params: { id: scope.publicationId },
+                    });
+                  }}
+                />
+                {pub.scheduled_at ? (
                   <Button
-                    title="Edit"
-                    intent="primary"
-                    onPress={() => {
-                      const scope = captureScope();
-                      void prefetchPublicationEditor(
-                        queryClient,
-                        scope.workspaceId,
-                        scope.publicationId,
-                      );
-                      router.push({
-                        pathname: "/publications/[id]/edit",
-                        params: { id: scope.publicationId },
-                      });
-                    }}
-                  />
-                  {pub.scheduled_at ? (
-                    <Button
-                      title="Schedule & queue"
-                      intent="ordinary"
-                      onPress={() =>
-                        run(
-                          async (scope) => {
-                            const { error, response } = await api().POST(
-                              "/publications/{id}/schedule",
-                              {
-                                params: { path: { id: scope.publicationId } },
-                                body: { expected_revision: pub.revision ?? 0 },
-                              },
-                            );
-                            if (error)
-                              throw new Error(await errorMessage(response, "Could not schedule"));
-                          },
-                          {
-                            activities: ["draft", "scheduled"],
-                            calendar: true,
-                          },
-                        )
-                      }
-                    />
-                  ) : null}
-                </>
-              ) : null}
-
-              {status === "scheduled" ? (
-                <>
-                  <Button
-                    title="Reschedule"
+                    title={`Schedule for ${formatDateTime(pub.scheduled_at)}`}
                     intent="ordinary"
-                    onPress={() =>
-                      setPickerStep((current) =>
-                        current
-                          ? null
-                          : firstPickerStep(Platform.OS === "android" ? "android" : "ios"),
-                      )
-                    }
-                  />
-                  <Button
-                    title="Cancel schedule"
-                    intent="destructive"
+                    loading={acting}
                     onPress={() =>
                       run(
                         async (scope) => {
                           const { error, response } = await api().POST(
-                            "/publications/{id}/cancel",
+                            "/publications/{id}/schedule",
                             {
                               params: { path: { id: scope.publicationId } },
                               body: { expected_revision: pub.revision ?? 0 },
                             },
                           );
                           if (error)
-                            throw new Error(await errorMessage(response, "Could not cancel"));
+                            throw new Error(errorMessage(response, "Could not schedule", error));
                         },
-                        { activities: ["draft", "scheduled"], calendar: true },
+                        {
+                          activities: ["draft", "scheduled"],
+                          calendar: true,
+                        },
                       )
                     }
                   />
-                </>
-              ) : null}
+                ) : null}
+              </>
+            ) : null}
 
-              {status === "failed" ? (
-                <>
-                  {canRetryFailed(pub) ? (
-                    <Button
-                      title="Retry failed destinations"
-                      intent="primary"
-                      onPress={() =>
-                        run(
-                          async (scope) => {
-                            const { error, response } = await api().POST(
-                              "/publications/{id}/retry-failed",
-                              {
-                                params: { path: { id: scope.publicationId } },
-                              },
-                            );
-                            if (error)
-                              throw new Error(await errorMessage(response, "Could not retry"));
-                          },
-                          { activities: ["failed", "scheduled"], calendar: true },
-                        )
-                      }
-                    />
-                  ) : null}
+            {status === "scheduled" ? (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.small }}>
+                <Button
+                  title="Reschedule"
+                  disabled={acting}
+                  style={styles.action}
+                  intent="ordinary"
+                  onPress={() => {
+                    setActionError(null);
+                    setNewDate(pub.scheduled_at ? new Date(pub.scheduled_at) : nextHour());
+                  }}
+                />
+                <Button
+                  title="Cancel schedule"
+                  intent="quiet"
+                  loading={acting}
+                  style={styles.action}
+                  onPress={() =>
+                    run(
+                      async (scope) => {
+                        const { error, response } = await api().POST("/publications/{id}/cancel", {
+                          params: { path: { id: scope.publicationId } },
+                          body: { expected_revision: pub.revision ?? 0 },
+                        });
+                        if (error)
+                          throw new Error(errorMessage(response, "Could not cancel", error));
+                      },
+                      { activities: ["draft", "scheduled"], calendar: true },
+                    )
+                  }
+                />
+              </View>
+            ) : null}
+
+            {status === "failed" ? (
+              <>
+                {canRetryFailed(pub) ? (
                   <Button
-                    title={
-                      pub.failure_dismissed_at
-                        ? "Restore in failed posts"
-                        : "Dismiss from failed posts"
-                    }
-                    intent="quiet"
+                    title="Retry failed destinations"
+                    intent="focal"
+                    loading={acting}
                     onPress={() =>
                       run(
                         async (scope) => {
-                          const result = pub.failure_dismissed_at
-                            ? await api().DELETE("/publications/{id}/failure-dismissal", {
-                                params: { path: { id: scope.publicationId } },
-                              })
-                            : await api().POST("/publications/{id}/failure-dismissal", {
-                                params: { path: { id: scope.publicationId } },
-                              });
-                          if (result.error)
-                            throw new Error(
-                              await errorMessage(result.response, "Could not update failed post"),
-                            );
+                          const { error, response } = await api().POST(
+                            "/publications/{id}/retry-failed",
+                            {
+                              params: { path: { id: scope.publicationId } },
+                            },
+                          );
+                          if (error)
+                            throw new Error(errorMessage(response, "Could not retry", error));
                         },
-                        { activities: ["failed"] },
+                        { activities: ["failed", "scheduled"], calendar: true },
                       )
                     }
                   />
-                </>
-              ) : null}
-
-              {(status === "failed" || status === "scheduled") && pub.revision !== undefined ? (
+                ) : null}
                 <Button
-                  title="Delete post"
-                  intent="destructive"
-                  onPress={() => setDeleteRevision(pub.revision ?? null)}
+                  title={
+                    pub.failure_dismissed_at
+                      ? "Restore in failed posts"
+                      : "Dismiss from failed posts"
+                  }
+                  intent="quiet"
+                  disabled={acting}
+                  onPress={() =>
+                    run(
+                      async (scope) => {
+                        const result = pub.failure_dismissed_at
+                          ? await api().DELETE("/publications/{id}/failure-dismissal", {
+                              params: { path: { id: scope.publicationId } },
+                            })
+                          : await api().POST("/publications/{id}/failure-dismissal", {
+                              params: { path: { id: scope.publicationId } },
+                            });
+                        if (result.error)
+                          throw new Error(
+                            errorMessage(
+                              result.response,
+                              "Could not update failed post",
+                              result.error,
+                            ),
+                          );
+                      },
+                      { activities: ["failed"] },
+                    )
+                  }
                 />
-              ) : null}
-
-              {status === "published" ? (
-                <BodyText style={{ textAlign: "center" }}>
-                  Published. Open a destination above to see the live post.
-                </BodyText>
-              ) : null}
-            </View>
-          </>
-        ) : null}
-        {canEdit && pickerStep && status === "scheduled" ? (
-          <ContentSection style={{ marginTop: spacing.medium, gap: spacing.small }}>
-            <DateTimePicker
-              value={newDate ?? (pub.scheduled_at ? new Date(pub.scheduled_at) : nextHour())}
-              mode={pickerStep}
-              onChange={(event, date) => {
-                if (event.type !== "set" || !date) {
-                  setPickerStep(null);
-                  return;
-                }
-                const result = applyPickerValue(
-                  newDate ?? (pub.scheduled_at ? new Date(pub.scheduled_at) : nextHour()),
-                  date,
-                  pickerStep,
-                );
-                setNewDate(result.value);
-                setPickerStep(result.nextStep);
-                if (!result.nextStep) {
-                  reschedule.mutate({ scope: captureScope(), when: result.value });
-                }
-              }}
-            />
-            {reschedule.isPending ? <ActivityIndicator color={colors.primary} /> : null}
-            {newDate && reschedule.isPending ? (
-              <BodyText>Moving to {formatDateTime(newDate.toISOString())}...</BodyText>
+              </>
             ) : null}
-          </ContentSection>
+          </View>
         ) : null}
       </FormScrollView>
+      <BottomDrawer
+        compact
+        open={menuOpen}
+        title="Post actions"
+        onDismiss={() => setMenuOpen(false)}
+      >
+        <RowGroup>
+          <PressableRow
+            icon="delete"
+            tone="destructive"
+            title="Delete post"
+            onPress={() => {
+              setMenuOpen(false);
+              setDeleteRevision(pub.revision ?? null);
+            }}
+          />
+        </RowGroup>
+      </BottomDrawer>
+      {newDate && canEdit && status === "scheduled" ? (
+        <BottomDrawer
+          compact
+          open
+          title="Reschedule"
+          dismissible={!reschedule.isPending}
+          onDismiss={() => setNewDate(null)}
+        >
+          <SchedulePicker value={newDate} onChange={setNewDate} />
+          {actionError ? <QueryNotice message={actionError} /> : null}
+          <Button
+            title={
+              isPast(newDate)
+                ? "Choose a later time"
+                : `Move to ${formatDateTime(newDate.toISOString())}`
+            }
+            intent="focal"
+            loading={reschedule.isPending}
+            disabled={
+              isPast(newDate) ||
+              // The time can be saved even when queueing it failed, so leave a way to try again.
+              (!actionError && newDate.getTime() === new Date(pub.scheduled_at ?? 0).getTime())
+            }
+            onPress={() => {
+              setActionError(null);
+              reschedule.mutate({ scope: captureScope(), when: newDate });
+            }}
+          />
+        </BottomDrawer>
+      ) : null}
       <ConfirmDrawer
         open={deleteRevision !== null}
         title="Delete post?"
@@ -614,7 +635,7 @@ export default function PostScreen() {
                 query: { confirm: true, expected_revision: deleteRevision },
               },
             });
-            if (error) throw new Error(await errorMessage(response, "Could not delete"));
+            if (error) throw new Error(errorMessage(response, "Could not delete", error));
           } catch (cause) {
             if (scopeIsCurrent(scope)) {
               setActionError(cause instanceof Error ? cause.message : "Could not delete the post.");
@@ -633,10 +654,13 @@ export default function PostScreen() {
   );
 }
 
-function nextHour(): Date {
-  const date = new Date();
-  date.setHours(date.getHours() + 1, 0, 0, 0);
-  return date;
+function plainText(value: string): string {
+  return value.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/** A tall image is cropped here; its destination shows all of it. */
+function previewRatio(width?: number | null, height?: number | null): number {
+  return width && height ? Math.max(width / height, 0.8) : 1.5;
 }
 
 const styles = StyleSheet.create({
@@ -649,6 +673,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     flexWrap: "wrap",
+  },
+  action: {
+    flexGrow: 1,
+    flexBasis: 140,
   },
   renditionRow: {
     flexDirection: "row",

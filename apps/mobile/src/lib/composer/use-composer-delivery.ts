@@ -21,13 +21,15 @@ type DeliveryRequest = {
   action: Action;
   scope: EditorMutationScope;
   onSlot?: (date: Date) => void;
+  /** The time shown to the person, when it is newer than the draft's own. */
+  when?: Date;
 };
 
 async function loadNextSlot(requestApi: Api, scope: EditorMutationScope) {
   const { data, error, response } = await requestApi.GET("/posting-schedules/next-slot", {
     params: { query: { workspace_id: scope.workspaceId } },
   });
-  if (error || !data) throw new Error(await errorMessage(response, "No slot found", error));
+  if (error || !data) throw new Error(errorMessage(response, "No slot found", error));
   requireCurrentQueryActor(scope);
   return new Date(data.slot_time);
 }
@@ -74,10 +76,11 @@ export function useComposerDelivery({
     action: "publish" | "schedule" | "queue",
     scope: EditorMutationScope,
     requestApi: Api,
+    when?: Date,
   ) {
     const { scheduledAt, markEditorDirty, setScheduledAt } = draft;
-    if (action === "schedule" && !scheduledAt) throw new Error("Pick a time first");
-    let slot: Date | undefined;
+    if (action === "schedule" && !when && !scheduledAt) throw new Error("Pick a time first");
+    let slot = when;
     if (action === "queue") {
       if (!destinationCount) throw new Error("Choose at least one destination");
       slot = await loadNextSlot(requestApi, scope);
@@ -106,7 +109,7 @@ export function useComposerDelivery({
   }
 
   const mutation = useMutation({
-    mutationFn: async ({ action, scope }: DeliveryRequest) => {
+    mutationFn: async ({ action, scope, when }: DeliveryRequest) => {
       requireCurrentQuerySession(scope);
       const requestApi = api();
       switch (action) {
@@ -130,7 +133,7 @@ export function useComposerDelivery({
           return;
         }
         default:
-          await submit(action, scope, requestApi);
+          await submit(action, scope, requestApi, when);
       }
     },
     onSuccess: (slot, { action, scope, onSlot }) => {
@@ -163,11 +166,14 @@ export function useComposerDelivery({
     },
   });
 
-  function run(action: Exclude<Action, "delete">, onSlot?: (date: Date) => void) {
+  function run(
+    action: Exclude<Action, "delete">,
+    { onSlot, when }: Pick<DeliveryRequest, "onSlot" | "when"> = {},
+  ) {
     if (running.current) return;
     running.current = true;
     setActionError(null);
-    mutation.mutate({ action, scope: captureScope(), onSlot });
+    mutation.mutate({ action, scope: captureScope(), onSlot, when });
   }
 
   return {

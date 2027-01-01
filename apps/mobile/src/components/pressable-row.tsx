@@ -243,7 +243,7 @@ export function RowGroup({
       <View
         accessibilityLabel={accessibilityLabel}
         accessibilityRole={accessibilityRole}
-        style={{ marginHorizontal: spacing.extraSmall - spacing.medium }}
+        style={{ marginHorizontal: -spacing.medium }}
       >
         {Children.toArray(children).map((row, index) => (
           <Fragment key={isValidElement(row) ? row.key : index}>

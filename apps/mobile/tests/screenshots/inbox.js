@@ -229,8 +229,8 @@ exports.createInboxSamples = ({ workspace, accounts, media, now, SystemDate }) =
             direction: "outbound",
             body: body.message,
             send_status: "queued",
-            created_at: new SystemDate().toISOString(),
-            remote_created_at: new SystemDate().toISOString(),
+            created_at: now.toISOString(),
+            remote_created_at: now.toISOString(),
           };
           messages.push(message);
         }

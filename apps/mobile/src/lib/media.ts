@@ -115,7 +115,7 @@ async function completeUpload(client: Api, workspaceId: string, mediaId: string)
       body: { workspace_id: workspaceId, accept_pending: true },
     });
     if (error) {
-      throw new Error(await errorMessage(response, "Upload could not be finalized", error));
+      throw new Error(errorMessage(response, "Upload could not be finalized", error));
     }
     if (response.status !== 202) return;
     if (Date.now() >= deadline) {
@@ -185,8 +185,7 @@ export async function uploadAttachment(
       ...(altText ? { alt_text: altText } : {}),
     },
   });
-  if (error || !session)
-    throw new Error(await errorMessage(response, "Upload failed to start", error));
+  if (error || !session) throw new Error(errorMessage(response, "Upload failed to start", error));
 
   await uploadSessionFile(client, workspaceId, session, file.uri, size, "Upload failed");
   await completeUpload(client, workspaceId, session.media_id);

@@ -183,19 +183,12 @@ export async function settleApiUnauthorized(
   if (await clearTokenForIdentity(identity)) await purgeUnauthorizedDeviceData();
 }
 
-/** Extract a readable message from an openapi-fetch error response. */
-export async function errorMessage(
+/** The reason in openapi-fetch's parsed `error`; by then the response body has been read. */
+export function errorMessage(
   response: Response | undefined,
   fallback: string,
-  problem?: unknown,
-): Promise<string> {
-  if (problem === undefined && response && !response.bodyUsed) {
-    try {
-      problem = await response.json();
-    } catch {
-      // Non-JSON responses still need a readable status fallback.
-    }
-  }
+  problem: unknown,
+): string {
   if (problem && typeof problem === "object") {
     if ("errors" in problem && Array.isArray(problem.errors)) {
       const details = problem.errors.flatMap((error: unknown) => {

@@ -212,7 +212,9 @@ async function uploadCapture(capture: PendingCapture): Promise<void> {
     },
   });
   if (created.error || !created.data) {
-    throw new Error(await errorMessage(created.response, "Could not create Video Project"));
+    throw new Error(
+      errorMessage(created.response, "Could not create Video Project", created.error),
+    );
   }
   const reserved = await client.POST("/video-projects/{id}/assets", {
     params: { path: { id: created.data.id } },
@@ -228,14 +230,18 @@ async function uploadCapture(capture: PendingCapture): Promise<void> {
     },
   });
   if (reserved.error || !reserved.data) {
-    throw new Error(await errorMessage(reserved.response, "Could not prepare Project Asset"));
+    throw new Error(
+      errorMessage(reserved.response, "Could not prepare Project Asset", reserved.error),
+    );
   }
   const begin = await client.POST("/video-projects/{id}/assets/{asset_id}/begin-upload", {
     params: { path: { id: created.data.id, asset_id: reserved.data.id } },
     body: { workspace_id: capture.workspaceId },
   });
   if (begin.error || !begin.data) {
-    throw new Error(await errorMessage(begin.response, "Could not begin Project Asset upload"));
+    throw new Error(
+      errorMessage(begin.response, "Could not begin Project Asset upload", begin.error),
+    );
   }
   const session = await client.POST("/media/upload-session", {
     body: {
@@ -251,7 +257,9 @@ async function uploadCapture(capture: PendingCapture): Promise<void> {
     },
   });
   if (session.error || !session.data) {
-    throw new Error(await errorMessage(session.response, "Could not start Project Asset upload"));
+    throw new Error(
+      errorMessage(session.response, "Could not start Project Asset upload", session.error),
+    );
   }
   await uploadSessionFile(
     client,
@@ -266,7 +274,9 @@ async function uploadCapture(capture: PendingCapture): Promise<void> {
     body: { workspace_id: capture.workspaceId },
   });
   if (complete.error) {
-    throw new Error(await errorMessage(complete.response, "Could not finish Project Asset upload"));
+    throw new Error(
+      errorMessage(complete.response, "Could not finish Project Asset upload", complete.error),
+    );
   }
 }
 

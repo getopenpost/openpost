@@ -1,17 +1,26 @@
 import * as WebBrowser from "expo-web-browser";
-import { BodyText, Button } from "../ui";
-import { getServer } from "@/lib/server";
 import { View } from "react-native";
-import { usePendingAction } from "@/lib/use-pending-action";
 import { useState } from "react";
+import { BodyText, Button } from "@/components/ui";
+import { getServer } from "@/lib/server";
+import { usePendingAction } from "@/lib/use-pending-action";
+import { useNativeTheme } from "@/theme";
 
-export function XMessagingRecovery({
+/** Names an account that needs attention and opens its settings, where it can be fixed. */
+export function AccountNotice({
   accountId,
   workspaceId,
+  title,
+  message,
+  action = "Settings",
 }: {
   accountId: string;
   workspaceId: string;
+  title?: string;
+  message: string;
+  action?: string;
 }) {
+  const { colors, spacing } = useNativeTheme().manifest;
   const [error, setError] = useState<string | null>(null);
   const { pending, run } = usePendingAction();
   async function openSettings() {
@@ -32,19 +41,43 @@ export function XMessagingRecovery({
     }
   }
   return (
-    <View style={{ gap: 8 }}>
-      <BodyText>
-        X messaging uses its own authorization and account limits. Manage messaging access in
-        account settings.
-      </BodyText>
-      <Button
-        title="Manage X messaging"
-        intent="ordinary"
-        loading={pending}
-        accessibilityRole="link"
-        onPress={() => void run(openSettings)}
-      />
+    <View style={{ gap: spacing.extraSmall }}>
+      <View
+        style={{
+          alignItems: "center",
+          columnGap: spacing.small,
+          flexDirection: "row",
+          flexWrap: "wrap",
+        }}
+      >
+        <View style={{ flexBasis: 180, flexGrow: 1, flexShrink: 1 }}>
+          {title ? (
+            <BodyText numberOfLines={2} style={{ color: colors.onSurface }}>
+              {title}
+            </BodyText>
+          ) : null}
+          <BodyText numberOfLines={2}>{message}</BodyText>
+        </View>
+        <Button
+          title={action}
+          accessibilityLabel={`${action}, open account settings`}
+          accessibilityHint="Opens in the browser"
+          accessibilityRole="link"
+          intent="ordinary"
+          loading={pending}
+          onPress={() => void run(openSettings)}
+        />
+      </View>
       {error ? <BodyText accessibilityRole="alert">{error}</BodyText> : null}
     </View>
+  );
+}
+
+export function XMessagingRecovery(props: { accountId: string; workspaceId: string }) {
+  return (
+    <AccountNotice
+      {...props}
+      message="X messages need their own permission and have account limits."
+    />
   );
 }

@@ -88,6 +88,7 @@ export const mobileInboxAPI: InboxQueryAPI &
               publication_id: filters.publicationId || undefined,
               kind: filters.kind,
               unread_only: filters.unreadOnly,
+              follow_up_only: filters.followUpOnly || undefined,
               archived: filters.archived,
               limit: filters.limit,
               cursor: cursor || undefined,
@@ -142,6 +143,7 @@ function listConversations(
     accountId?: string;
     archived?: boolean;
     unreadOnly?: boolean;
+    followUpOnly?: boolean;
     search?: string;
     limit?: number;
   },
@@ -158,6 +160,7 @@ function listConversations(
             account_id: filters.accountId || undefined,
             archived: filters.archived ?? false,
             unread_only: filters.unreadOnly ?? false,
+            follow_up_only: filters.followUpOnly || undefined,
             search: filters.search?.trim() ?? "",
             limit: filters.limit ?? 50,
             cursor: cursor || undefined,
@@ -226,7 +229,7 @@ export async function sendMessage(
 export async function setConversationState(
   workspaceId: string,
   conversationId: string,
-  state: { read?: boolean; archived?: boolean },
+  state: { read?: boolean; archived?: boolean; follow_up?: boolean },
   canEdit: boolean,
 ) {
   if (!canEdit) return;
@@ -248,7 +251,7 @@ export async function setConversationState(
 export async function setCommentState(
   workspaceId: string,
   id: string,
-  state: { read?: boolean; archived?: boolean },
+  state: { read?: boolean; archived?: boolean; follow_up?: boolean },
   canEdit: boolean,
 ) {
   if (!canEdit) return;

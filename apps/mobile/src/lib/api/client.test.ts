@@ -32,22 +32,16 @@ test("shows validation details after openapi-fetch consumes the error response",
     body: { expected_revision: 1, source_text: "Draft" },
   });
   expect(response.bodyUsed).toBe(true);
-  expect(await errorMessage(response, "Could not save", error)).toBe(
-    "body.media: unexpected property",
-  );
+  expect(errorMessage(response, "Could not save", error)).toBe("body.media: unexpected property");
 });
 
-test("shows server detail and keeps a readable fallback for missing or malformed errors", async () => {
+test("shows server detail and keeps a readable fallback for missing or malformed errors", () => {
+  const unavailable = new Response(null, { status: 503 });
   expect(
-    await errorMessage(
-      Response.json({ detail: "Pick a future publish time" }, { status: 400 }),
-      "Could not save",
-    ),
+    errorMessage(unavailable, "Could not save", { detail: "Pick a future publish time" }),
   ).toBe("Pick a future publish time");
-  expect(await errorMessage(new Response("Unavailable", { status: 503 }), "Could not save")).toBe(
-    "Could not save (503)",
-  );
-  expect(await errorMessage(undefined, "Could not save")).toBe("Could not save");
+  expect(errorMessage(unavailable, "Could not save", "Unavailable")).toBe("Could not save (503)");
+  expect(errorMessage(undefined, "Could not save", undefined)).toBe("Could not save");
 });
 
 test("native API sends proxy credentials for pairing and refreshes them after editing", async () => {

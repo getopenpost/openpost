@@ -1,17 +1,16 @@
 import { NativeText } from "@/components/native-text";
-import { AccountAvatar } from "@/components/account-avatar";
 import { PressableSurface } from "@/components/pressable-row";
 import { MediaImage } from "@/components/media-image";
 import { PlatformIcon } from "@/components/platform-icon";
+import { memo } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { BodyText, StatusBadge } from "@/components/ui";
-import { ThemeIcon } from "@/components/theme-icon";
-import { useAccounts, type PublicationListItem } from "@/lib/queries";
-import { accountHandle, platformLabel, STATUS_LABEL } from "@/lib/format";
+import type { PublicationListItem } from "@/lib/queries";
+import { platformLabel, STATUS_LABEL } from "@/lib/format";
 import { useNativeTheme } from "@/theme";
 
-function publicationTitle(publication: PublicationListItem) {
+export function publicationTitle(publication: PublicationListItem) {
   return (
     publication.source_text?.trim() ||
     publication.title?.trim() ||
@@ -20,34 +19,27 @@ function publicationTitle(publication: PublicationListItem) {
   );
 }
 
-export function PublicationRow({
+export const PublicationRow = memo(function PublicationRow({
   publication,
   onPress,
   detail,
   showStatus = false,
 }: {
   publication: PublicationListItem;
-  onPress: () => void;
+  onPress: (publication: PublicationListItem) => void;
   detail: string;
   showStatus?: boolean;
 }) {
   const { colors, shape, spacing, typography } = useNativeTheme().manifest;
-  const accounts = useAccounts();
   const title = publicationTitle(publication);
-  const platforms = new Map<string, string | undefined>();
-  for (const { platform, social_account_id } of publication.renditions ?? []) {
-    if (platform && !platforms.has(platform)) platforms.set(platform, social_account_id);
-  }
-  const destinations = Array.from(platforms, ([platform, accountId]) => ({
-    platform,
-    label: platformLabel(platform),
-    account: accounts.data?.find((candidate) => candidate.id === accountId),
-  }));
+  const platforms = Array.from(
+    new Set((publication.renditions ?? []).map(({ platform }) => platform).filter(Boolean)),
+  );
   const rowLabel = [
     title,
     detail,
     showStatus && (STATUS_LABEL[publication.status] ?? publication.status),
-    destinations.map(({ label }) => label).join(", "),
+    platforms.map(platformLabel).join(", "),
   ]
     .filter(Boolean)
     .join(". ");
@@ -56,7 +48,7 @@ export function PublicationRow({
     <PressableSurface
       accessibilityRole="button"
       accessibilityLabel={rowLabel}
-      onPress={onPress}
+      onPress={() => onPress(publication)}
       containerStyle={{
         borderBottomWidth: StyleSheet.hairlineWidth,
         borderBottomColor: colors.outlineVariant,
@@ -66,17 +58,9 @@ export function PublicationRow({
         alignItems: "center",
         gap: spacing.medium,
         paddingVertical: spacing.medium,
-        minHeight: 80,
+        minHeight: 72,
       }}
     >
-      {image?.url ? (
-        <MediaImage
-          uri={image.url}
-          size="md"
-          contentFit="cover"
-          style={{ width: 64, height: 56, borderRadius: shape.medium }}
-        />
-      ) : null}
       <View style={{ flex: 1, gap: spacing.extraSmall }}>
         <NativeText numberOfLines={2} style={[typography.bodyLarge, { color: colors.onSurface }]}>
           {title}
@@ -86,54 +70,35 @@ export function PublicationRow({
             flexDirection: "row",
             flexWrap: "wrap",
             alignItems: "center",
-            gap: spacing.small,
+            columnGap: spacing.small,
+            rowGap: spacing.extraSmall,
           }}
         >
           <BodyText>{detail}</BodyText>
           {showStatus ? <StatusBadge status={publication.status} /> : null}
+          {platforms.map((platform) => (
+            <PlatformIcon key={platform} platform={platform} size={15} />
+          ))}
         </View>
-        {destinations.length > 0 && (
-          <View
-            style={{
-              flexDirection: "row",
-              flexWrap: "wrap",
-              alignItems: "center",
-              gap: spacing.small,
-              marginTop: spacing.extraSmall,
-            }}
-          >
-            {destinations.map(({ platform, label, account }) => {
-              if (!account || (destinations.length > 1 && !account.account_avatar_url)) {
-                return <PlatformIcon key={platform} platform={platform} size={16} />;
-              }
-              return (
-                <View
-                  key={platform}
-                  style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}
-                >
-                  <AccountAvatar
-                    name={accountHandle(account.account_username, label, platform, account.alias)}
-                    platform={platform}
-                    avatarUrl={account.account_avatar_url}
-                    size={28}
-                  />
-                  {label === "YouTube" ? (
-                    <NativeText
-                      style={[
-                        typography.labelMedium,
-                        { color: colors.onSurfaceVariant, flexShrink: 1 },
-                      ]}
-                    >
-                      YouTube
-                    </NativeText>
-                  ) : null}
-                </View>
-              );
-            })}
-          </View>
-        )}
       </View>
-      <ThemeIcon role="disclosure" size={16} tintColor={colors.onSurfaceVariant} />
+      {image?.url ? (
+        <View
+          style={{
+            width: 56,
+            height: 56,
+            borderRadius: shape.medium,
+            backgroundColor: colors.surfaceContainer,
+            overflow: "hidden",
+          }}
+        >
+          <MediaImage
+            uri={image.url}
+            size="md"
+            contentFit="cover"
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
+      ) : null}
     </PressableSurface>
   );
-}
+});

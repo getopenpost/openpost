@@ -34,10 +34,12 @@ function LinkDetail({ id }: { id: string }) {
   return (
     <Screen safeTop={false}>
       <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
-          gap: spacing.large,
-          padding: spacing.large,
-          paddingBottom: spacing.doubleExtraLarge,
+          gap: spacing.extraLarge,
+          paddingHorizontal: spacing.large,
+          paddingTop: spacing.small,
+          paddingBottom: spacing.extraLarge,
         }}
       >
         {link ? (
@@ -48,10 +50,19 @@ function LinkDetail({ id }: { id: string }) {
                 {shortLinkLabel(link.short_url)}
               </BodyText>
             ) : null}
-            <BodyText selectable>{link.destination}</BodyText>
+            <BodyText selectable numberOfLines={2}>
+              {shortLinkLabel(link.destination)}
+            </BodyText>
             {state ? <BodyText>{state}</BodyText> : null}
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.small }}>
-              <CopyLinkButton url={link.short_url} intent="primary" style={{ flexGrow: 1 }} />
+            <View
+              style={{
+                flexDirection: "row",
+                flexWrap: "wrap",
+                gap: spacing.small,
+                paddingTop: spacing.small,
+              }}
+            >
+              <CopyLinkButton url={link.short_url} intent="focal" style={{ flexGrow: 1 }} />
               <Button
                 title="Open destination"
                 intent="ordinary"

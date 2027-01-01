@@ -1,15 +1,30 @@
-import { useState } from "react";
-import { FlatList, RefreshControl, View } from "react-native";
+import { memo, useEffect, useRef, useState } from "react";
+import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { mediaListQueryOptions, type MediaListItem } from "@openpost/query-catalog";
-import { Screen, BodyText, Button, ContentTitle, EmptyState, TextField } from "@/components/ui";
+import { sentenceCase } from "@/components/analytics-results";
+import { NativeText as Text } from "@/components/native-text";
+import { Screen, BodyText, Button, EmptyState, TextField } from "@/components/ui";
 import { formatBytes } from "@/lib/format";
 import { MediaImage } from "@/components/media-image";
 import { Segments } from "@/components/segments";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import { mobileMediaAPI } from "@/lib/inbox/api";
 import { useWorkspaceId } from "@/lib/queries";
+import { usePullRefresh } from "@/lib/use-pull-refresh";
 import { useNativeTheme } from "@/theme";
+
+const PAGE = 40;
+const FORMAT_NAMES: Readonly<Record<string, string>> = {
+  jpeg: "JPEG",
+  quicktime: "MOV",
+  mpeg: "MPEG",
+  "svg+xml": "SVG",
+  webp: "WebP",
+  webm: "WebM",
+  "x-wav": "WAV",
+  "x-m4a": "M4A",
+};
 
 export default function MediaScreen() {
   const workspaceId = useWorkspaceId() ?? "";
@@ -17,29 +32,55 @@ export default function MediaScreen() {
   const [search, setSearch] = useState("");
   const [type, setType] = useState<"" | "image" | "video" | "audio">("");
   const [offset, setOffset] = useState(0);
+  const [query, setQuery] = useState("");
+  const list = useRef<FlatList<MediaListItem>>(null);
+  useEffect(() => {
+    if (search.trim() === query) return;
+    const timer = setTimeout(() => {
+      setQuery(search.trim());
+      setOffset(0);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query, search]);
   const media = useQuery(
     mediaListQueryOptions(mobileMediaAPI, workspaceId, {
-      search,
+      search: query,
       type,
-      limit: 40,
+      limit: PAGE,
       offset,
       lifecycle: "library",
     }),
   );
+  const pullRefresh = usePullRefresh(media);
   const hasMediaData = media.data !== undefined;
+  const filtered = Boolean(query || type);
+  const total = media.data?.total ?? 0;
+  const shown = media.data?.media?.length ?? 0;
+  function page(next: number) {
+    setOffset(next);
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+  }
   return (
     <Screen safeTop={false}>
-      <View style={{ paddingHorizontal: spacing.large, paddingBottom: 12, gap: 12 }}>
+      <View
+        style={{
+          paddingHorizontal: spacing.large,
+          paddingTop: spacing.small,
+          gap: spacing.small,
+        }}
+      >
         <TextField
           accessibilityLabel="Search media library"
           placeholder="Search media"
           value={search}
-          onChangeText={(value) => {
-            setSearch(value);
-            setOffset(0);
-          }}
+          onChangeText={setSearch}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          clearButtonMode="while-editing"
         />
         <Segments
+          variant="underline"
           values={[
             { value: "", label: "All" },
             { value: "image", label: "Images" },
@@ -54,15 +95,15 @@ export default function MediaScreen() {
         />
       </View>
       <FlatList
+        ref={list}
         data={media.data?.media ?? []}
-        contentContainerStyle={{ paddingHorizontal: spacing.large, paddingBottom: 32, gap: 12 }}
-        refreshControl={
-          <RefreshControl
-            refreshing={media.isRefetching}
-            onRefresh={() => void media.refetch()}
-            tintColor={colors.onSurfaceVariant}
-          />
-        }
+        keyExtractor={mediaKey}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{
+          paddingHorizontal: spacing.large,
+          paddingBottom: spacing.extraLarge,
+        }}
+        refreshControl={<RefreshControl {...pullRefresh} tintColor={colors.onSurfaceVariant} />}
         ListHeaderComponent={
           <>
             <DelayedQueryPlaceholder pending={!hasMediaData && media.isPending} />
@@ -83,41 +124,59 @@ export default function MediaScreen() {
                 retry={() => void media.refetch()}
               />
             ) : null}
-            {media.data ? (
-              <BodyText>
-                {media.data.total} {media.data.total === 1 ? "item" : "items"}
-              </BodyText>
-            ) : null}
           </>
         }
         ListEmptyComponent={
           !media.isPending && !media.isError ? (
-            <EmptyState
-              iconRole="videoProjects"
-              title="No media found"
-              body="Uploaded and saved assets appear in your Workspace library."
-            />
+            <View style={{ paddingTop: spacing.extraLarge }}>
+              {filtered ? (
+                <EmptyState
+                  iconRole="search"
+                  title="No matches"
+                  action={{
+                    label: "Show all media",
+                    onPress: () => {
+                      setSearch("");
+                      setQuery("");
+                      setType("");
+                      setOffset(0);
+                    },
+                  }}
+                />
+              ) : (
+                <EmptyState
+                  iconRole="videoProjects"
+                  title="No media yet"
+                  body="Files you add to posts appear here."
+                />
+              )}
+            </View>
           ) : null
         }
         ListFooterComponent={
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            {offset > 0 ? (
-              <Button
-                title="Previous"
-                intent="ordinary"
-                onPress={() => setOffset(Math.max(0, offset - 40))}
-                style={{ flex: 1 }}
-              />
-            ) : null}
-            {offset + 40 < (media.data?.total ?? 0) ? (
-              <Button
-                title="Next"
-                intent="ordinary"
-                onPress={() => setOffset(offset + 40)}
-                style={{ flex: 1 }}
-              />
-            ) : null}
-          </View>
+          total > PAGE ? (
+            <View style={{ gap: spacing.small, paddingTop: spacing.medium }}>
+              <BodyText style={{ textAlign: "center" }}>
+                {offset + 1} to {offset + shown} of {total}
+              </BodyText>
+              <View style={{ flexDirection: "row", gap: spacing.small }}>
+                <Button
+                  title="Previous"
+                  intent="ordinary"
+                  disabled={offset === 0}
+                  onPress={() => page(Math.max(0, offset - PAGE))}
+                  style={{ flex: 1 }}
+                />
+                <Button
+                  title="Next"
+                  intent="ordinary"
+                  disabled={offset + PAGE >= total}
+                  onPress={() => page(offset + PAGE)}
+                  style={{ flex: 1 }}
+                />
+              </View>
+            </View>
+          ) : null
         }
         renderItem={renderMedia}
         keyboardDismissMode={process.env.EXPO_OS === "ios" ? "interactive" : "on-drag"}
@@ -127,42 +186,65 @@ export default function MediaScreen() {
   );
 }
 
+const mediaKey = (item: MediaListItem) => item.id;
+
 function renderMedia({ item }: { item: MediaListItem }) {
   return <MediaRow item={item} />;
 }
 
-function MediaRow({ item }: { item: MediaListItem }) {
-  const { colors } = useNativeTheme().manifest;
+/** "image/png" reads "PNG image". Vendor and parameter noise is left out. */
+function mediaTypeLabel(mime: string): string {
+  const [kind, format = ""] = mime.split(";")[0].split("/");
+  const name = FORMAT_NAMES[format] ?? (/^[a-z\d]{2,5}$/.test(format) ? format.toUpperCase() : "");
+  const label = kind === "image" || kind === "video" || kind === "audio" ? kind : "file";
+  return name ? `${name} ${label}` : label[0].toUpperCase() + label.slice(1);
+}
+
+const MediaRow = memo(function MediaRow({ item }: { item: MediaListItem }) {
+  const { colors, shape, spacing, typography } = useNativeTheme().manifest;
+  const name = item.original_filename || "Untitled media";
+  const detail = [
+    mediaTypeLabel(item.mime_type),
+    formatBytes(item.size),
+    item.processing_status && item.processing_status !== "ready"
+      ? sentenceCase(item.processing_status)
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const visual = item.mime_type.startsWith("image/") || item.mime_type.startsWith("video/");
   return (
     <View
+      accessible
+      accessibilityLabel={[name, item.alt_text, detail].filter(Boolean).join(", ")}
       style={{
         flexDirection: "row",
-        gap: 12,
         alignItems: "center",
-        minHeight: 88,
-        borderBottomWidth: 1,
+        gap: spacing.medium,
+        minHeight: 72,
+        paddingVertical: spacing.medium,
+        borderBottomWidth: StyleSheet.hairlineWidth,
         borderBottomColor: colors.outlineVariant,
-        paddingBottom: 12,
       }}
     >
-      {item.mime_type.startsWith("image/") || item.mime_type.startsWith("video/") ? (
+      <View style={{ flex: 1, minWidth: 0, gap: spacing.extraSmall }}>
+        <Text
+          ellipsizeMode="middle"
+          numberOfLines={1}
+          style={[typography.bodyLarge, { color: colors.onSurface }]}
+        >
+          {name}
+        </Text>
+        <BodyText>{detail}</BodyText>
+      </View>
+      {visual ? (
         <MediaImage
           uri={item.url}
-          size="sm"
-          accessibilityLabel={item.alt_text || item.original_filename}
+          size="md"
           contentFit="cover"
-          style={{ width: 76, height: 76, borderRadius: 10 }}
+          style={{ width: 56, height: 56, borderRadius: shape.medium }}
         />
       ) : null}
-      <View style={{ flex: 1, gap: 6 }}>
-        <ContentTitle ellipsizeMode="middle" numberOfLines={1}>
-          {item.original_filename || "Untitled media"}
-        </ContentTitle>
-        <BodyText>{[item.mime_type, formatBytes(item.size)].filter(Boolean).join(" · ")}</BodyText>
-        {item.processing_status && item.processing_status !== "ready" ? (
-          <BodyText>{item.processing_status}</BodyText>
-        ) : null}
-      </View>
     </View>
   );
-}
+});

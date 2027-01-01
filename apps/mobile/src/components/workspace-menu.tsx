@@ -1,32 +1,38 @@
-import { type Href, router } from "expo-router";
+import { router } from "expo-router";
 import { useState } from "react";
-import { Linking } from "react-native";
+import { ActivityIndicator, Linking } from "react-native";
+import { WorkspaceAvatar } from "@/components/account-avatar";
 import { BottomDrawer } from "@/components/bottom-drawer";
 import { PressableRow, RowGroup } from "@/components/pressable-row";
+import { ThemeIcon } from "@/components/theme-icon";
 import { BodyText } from "@/components/ui";
 import { getWorkspaceId } from "@/lib/api/token-store";
 import { getServer } from "@/lib/server";
 import { signOut } from "@/lib/auth";
 import { errorHaptic } from "@/lib/haptics";
+import { useWorkspaceSwitch } from "@/lib/use-workspace-switch";
 import { useNativeTheme } from "@/theme";
 
+/** Another workspace is one tap away. Everything about this device lives under More. */
 export function WorkspaceMenu({
   onClose,
   workspaces,
 }: {
   onClose: () => void;
-  workspaces: { id: string; name?: string | null }[];
+  workspaces: {
+    id: string;
+    name?: string | null;
+    avatar_url?: string | null;
+    color?: string | null;
+  }[];
 }) {
   const { colors } = useNativeTheme().manifest;
+  const { selection, switchTo } = useWorkspaceSwitch();
   const [signOutBusy, setSignOutBusy] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const server = getServer();
-  const activeWorkspace = workspaces.find((workspace) => workspace.id === getWorkspaceId());
-
-  function open(href: Href) {
-    onClose();
-    router.push(href);
-  }
+  const activeId = getWorkspaceId();
+  const busy = signOutBusy || selection.selected !== null;
 
   async function leave() {
     setSignOutBusy(true);
@@ -45,48 +51,48 @@ export function WorkspaceMenu({
     void errorHaptic();
   }
 
+  const error = selection.error ?? signOutError;
   return (
-    <BottomDrawer compact onDismiss={onClose} open title="Workspace">
+    <BottomDrawer compact onDismiss={onClose} open title="Workspaces">
+      <RowGroup accessibilityRole="radiogroup" accessibilityLabel="Workspaces">
+        {workspaces.map((workspace) => {
+          const active = workspace.id === activeId;
+          return (
+            <PressableRow
+              key={workspace.id}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: active, busy: selection.selected === workspace.id }}
+              disabled={busy}
+              haptic={active ? "none" : "selection"}
+              leading={
+                <WorkspaceAvatar
+                  name={workspace.name ?? ""}
+                  avatarUrl={workspace.avatar_url}
+                  color={workspace.color}
+                  size={32}
+                />
+              }
+              title={workspace.name ?? "Workspace"}
+              trailing={
+                selection.selected === workspace.id ? (
+                  <ActivityIndicator color={colors.primary} />
+                ) : active ? (
+                  <ThemeIcon role="check" size={20} tintColor={colors.primary} />
+                ) : null
+              }
+              onPress={() => {
+                if (active) onClose();
+                else void switchTo(workspace.id).then((moved) => moved && onClose());
+              }}
+            />
+          );
+        })}
+      </RowGroup>
       <RowGroup>
-        <PressableRow
-          icon="sparkles"
-          title="Write with AI"
-          detail="Turn an idea into four posts"
-          onPress={() => open("/ideate")}
-        />
-        {workspaces.length > 1 ? (
-          <PressableRow
-            icon="workspace"
-            title="Switch workspace"
-            detail={activeWorkspace?.name ?? "Choose another workspace"}
-            onPress={() => open({ pathname: "/onboarding/workspace", params: { mode: "switch" } })}
-          />
-        ) : null}
-        <PressableRow
-          icon="settings"
-          title="Appearance"
-          detail="Light or dark mode"
-          onPress={() => open("/appearance")}
-        />
-        <PressableRow
-          icon="info"
-          title="Privacy"
-          detail="App analytics choices"
-          onPress={() => open("/privacy")}
-        />
-        {server && !server.isHosted ? (
-          <PressableRow
-            icon="edit"
-            title="Proxy headers"
-            detail="Access your self-hosted server"
-            onPress={() => open("/proxy-headers")}
-          />
-        ) : null}
         {server ? (
           <PressableRow
             accessibilityRole="link"
-            icon="link"
-            tone="link"
+            icon="workspace"
             title="Open web app"
             detail="Manage accounts and settings"
             onPress={() => {
@@ -97,16 +103,16 @@ export function WorkspaceMenu({
         ) : null}
         <PressableRow
           accessibilityState={{ busy: signOutBusy }}
-          disabled={signOutBusy}
+          disabled={busy}
           icon="account"
           tone="destructive"
           title="Sign out"
           onPress={() => void leave()}
         />
       </RowGroup>
-      {signOutError ? (
+      {error ? (
         <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
-          {signOutError}
+          {error}
         </BodyText>
       ) : null}
     </BottomDrawer>

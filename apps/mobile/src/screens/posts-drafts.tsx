@@ -2,8 +2,8 @@ import { FormScrollView } from "@/components/form-scroll-view";
 import { Image } from "expo-image";
 import { router, useFocusEffect } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { RefreshControl, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { FlatList, RefreshControl, StyleSheet, TextInput, View } from "react-native";
 import { useShareIntentContext } from "expo-share-intent";
 
 import { usePendingAction } from "@/lib/use-pending-action";
@@ -28,6 +28,7 @@ import {
   prefetchPublicationEditor,
   usePublications,
   useWorkspaces,
+  type PublicationListItem,
 } from "@/lib/queries";
 import { getWorkspaceId } from "@/lib/api/token-store";
 import {
@@ -37,6 +38,7 @@ import {
   workspaceQueryScopeIsCurrent,
   type WorkspaceQueryScope,
 } from "@/lib/query-session";
+import { usePullRefresh } from "@/lib/use-pull-refresh";
 import { useNativeTheme } from "@/theme";
 
 type CreateDraftRequest = {
@@ -45,21 +47,15 @@ type CreateDraftRequest = {
 };
 
 export default function DraftsScreen({ canEdit, compose }: { canEdit: boolean; compose: boolean }) {
-  const { fontScale } = useWindowDimensions();
   const theme = useNativeTheme();
   const { colors, shape, spacing, typography } = theme.manifest;
-  const captureButton = {
-    flexBasis: 120 * Math.max(fontScale, 1),
-    flexGrow: 1,
-    flexShrink: 1,
-    paddingHorizontal: spacing.small,
-  };
   const queryClient = useQueryClient();
   const [idea, setIdea] = useState("");
   const [image, setImage] = useState<PendingAttachment | null>(null);
   const [captureError, setCaptureError] = useState<string | null>(null);
   const ideaInputRef = useRef<TextInput | null>(null);
   const drafts = usePublications("draft");
+  const pullRefresh = usePullRefresh(drafts);
   const workspaces = useWorkspaces();
   const [replacement, setReplacement] = useState<{
     image: PendingAttachment;
@@ -106,7 +102,7 @@ export default function DraftsScreen({ canEdit, compose }: { canEdit: boolean; c
           source_text: text,
         },
       });
-      if (error || !data) throw new Error(await errorMessage(response, "Could not save draft"));
+      if (error || !data) throw new Error(errorMessage(response, "Could not save draft", error));
       return { publication: data, scope };
     },
     onSuccess: async ({ publication, scope }) => {
@@ -144,7 +140,10 @@ export default function DraftsScreen({ canEdit, compose }: { canEdit: boolean; c
       });
       return;
     }
-    if (!text && !image) return;
+    if (!text && !image) {
+      ideaInputRef.current?.focus();
+      return;
+    }
     const scope = captureWorkspaceQueryScope(currentWorkspaceId());
     setCaptureError(null);
     try {
@@ -256,180 +255,172 @@ export default function DraftsScreen({ canEdit, compose }: { canEdit: boolean; c
     importSharedFiles();
   }, [hasShareIntent, canEdit, workspaces.data, busy, shareChoice]);
 
-  const list = drafts.data ?? [];
+  // The server pages drafts by creation; the row says when each was last edited.
+  const list = useMemo(
+    () => [...(drafts.data ?? [])].sort((a, b) => b.updated_at.localeCompare(a.updated_at)),
+    [drafts.data],
+  );
   const hasDraftData = drafts.data !== undefined;
+
+  const openDraft = useCallback(
+    (draft: PublicationListItem) => {
+      void prefetchPublicationEditor(queryClient, currentWorkspaceId(), draft.id);
+      router.push({
+        pathname: canEdit ? "/publications/[id]/edit" : "/publications/[id]",
+        params: { id: draft.id },
+      });
+    },
+    [canEdit, queryClient],
+  );
+
+  const capture = (
+    <View style={{ gap: spacing.large, paddingBottom: spacing.small }}>
+      {canEdit ? (
+        <DitherPanel>
+          <TextField
+            ref={ideaInputRef}
+            value={idea}
+            editable={!busy}
+            onChangeText={setIdea}
+            accessibilityLabel="Draft idea"
+            placeholder="What are you building?"
+            multiline
+            textAlignVertical="top"
+            imageKeyboard={{
+              onImageReceived: (attachment, context) => applyImage(attachment, context.focus),
+              onError: (message, context) => {
+                setCaptureError(message);
+                void errorHaptic();
+                context.focus();
+              },
+            }}
+            style={[
+              styles.ideaField,
+              typography.bodyLarge,
+              { backgroundColor: "transparent", borderColor: "transparent" },
+            ]}
+          />
+          {image ? (
+            <View
+              style={[
+                styles.attachmentRow,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.outlineVariant,
+                  borderRadius: shape.medium,
+                  gap: spacing.medium,
+                  padding: spacing.small,
+                },
+              ]}
+            >
+              <Image
+                source={{ uri: image.uri }}
+                style={[styles.attachmentThumb, { borderRadius: shape.small }]}
+                contentFit="cover"
+              />
+              <BodyText numberOfLines={1} style={{ color: colors.onSurface, flex: 1 }}>
+                {image.filename}
+              </BodyText>
+              <IconButton
+                label={`Remove ${image.filename}`}
+                role="delete"
+                color={colors.error}
+                disabled={busy}
+                onPress={() => setImage(null)}
+              />
+            </View>
+          ) : null}
+          {captureError ? (
+            <BodyText accessibilityRole="alert" style={{ color: colors.error, marginTop: 6 }}>
+              {captureError}
+            </BodyText>
+          ) : null}
+          <View style={[styles.captureActions, { gap: spacing.small }]}>
+            <View style={{ flexDirection: "row", gap: spacing.extraSmall }}>
+              <IconButton
+                label={image ? "Replace image" : "Add image"}
+                role="gallery"
+                disabled={busy}
+                onPress={() => void run(() => pickImage())}
+              />
+              <IconButton
+                label="Take a photo"
+                role="camera"
+                disabled={busy}
+                onPress={() => void run(() => pickImage("camera"))}
+              />
+            </View>
+            <View style={[styles.captureGroup, { gap: spacing.small }]}>
+              <Button
+                title="Write with AI"
+                intent="ordinary"
+                onPress={() => void run(() => quickCapture(true))}
+                disabled={busy}
+                style={{ paddingHorizontal: spacing.medium }}
+              />
+              <Button
+                title="Write"
+                accessibilityLabel="Write post"
+                intent="focal"
+                onPress={() => void run(() => quickCapture(false))}
+                loading={createDraft.isPending}
+                disabled={busy}
+              />
+            </View>
+          </View>
+        </DitherPanel>
+      ) : null}
+
+      {list.length > 0 ? <ContentTitle>Recent drafts</ContentTitle> : null}
+      <DelayedQueryPlaceholder
+        pending={!hasDraftData && drafts.isPending}
+        shape="list"
+        offline={drafts.fetchStatus === "paused"}
+      />
+      {drafts.isError && !hasDraftData ? (
+        <InitialQueryError
+          title="Could not load drafts"
+          message={
+            drafts.error instanceof Error
+              ? drafts.error.message
+              : "Check your connection and try again."
+          }
+          retry={() => void drafts.refetch()}
+        />
+      ) : null}
+      {drafts.isError && hasDraftData ? (
+        <QueryNotice message="Could not refresh drafts." retry={() => void drafts.refetch()} />
+      ) : null}
+      {hasDraftData && drafts.fetchStatus === "paused" ? (
+        <QueryNotice message="You are offline. Drafts may be out of date." offline />
+      ) : null}
+    </View>
+  );
 
   return (
     <>
-      <FormScrollView
+      <FlatList
+        data={list}
+        keyExtractor={(draft) => draft.id}
+        renderItem={({ item }) => (
+          <PublicationRow
+            publication={item}
+            detail={`Edited ${relativeTime(item.updated_at)}`}
+            onPress={openDraft}
+          />
+        )}
+        initialNumToRender={8}
+        contentInsetAdjustmentBehavior="automatic"
+        ListHeaderComponent={capture}
+        ListEmptyComponent={hasDraftData ? <EmptyState title="No drafts yet" /> : null}
+        renderScrollComponent={(props) => <FormScrollView {...props} />}
         contentContainerStyle={{
-          gap: spacing.large,
           paddingHorizontal: spacing.large,
           paddingTop: spacing.small,
           paddingBottom: spacing.large,
         }}
-        refreshControl={
-          <RefreshControl
-            refreshing={drafts.isRefetching}
-            onRefresh={() => void drafts.refetch()}
-            tintColor={colors.onSurfaceVariant}
-          />
-        }
-      >
-        {canEdit ? (
-          <DitherPanel>
-            <TextField
-              ref={ideaInputRef}
-              value={idea}
-              editable={!busy}
-              onChangeText={setIdea}
-              accessibilityLabel="Draft idea"
-              placeholder="What are you building?"
-              multiline
-              textAlignVertical="top"
-              imageKeyboard={{
-                onImageReceived: (attachment, context) => applyImage(attachment, context.focus),
-                onError: (message, context) => {
-                  setCaptureError(message);
-                  void errorHaptic();
-                  context.focus();
-                },
-              }}
-              style={[
-                styles.ideaField,
-                typography.bodyLarge,
-                { backgroundColor: "transparent", borderColor: "transparent" },
-              ]}
-            />
-            {image ? (
-              <View
-                style={[
-                  styles.attachmentRow,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.outlineVariant,
-                    borderRadius: shape.medium,
-                    gap: spacing.medium,
-                    padding: spacing.small,
-                  },
-                ]}
-              >
-                <Image
-                  source={{ uri: image.uri }}
-                  style={[styles.attachmentThumb, { borderRadius: shape.small }]}
-                  contentFit="cover"
-                />
-                <BodyText numberOfLines={1} style={{ color: colors.onSurface, flex: 1 }}>
-                  {image.filename}
-                </BodyText>
-                <IconButton
-                  label={`Remove ${image.filename}`}
-                  role="delete"
-                  color={colors.error}
-                  disabled={busy}
-                  onPress={() => setImage(null)}
-                />
-              </View>
-            ) : null}
-            <View style={[styles.captureActions, { gap: spacing.small }]}>
-              <Button
-                icon="gallery"
-                title={image ? "Replace image" : "Add image"}
-                intent="ordinary"
-                disabled={busy}
-                onPress={() => void run(() => pickImage())}
-                style={captureButton}
-              />
-              <Button
-                title="Camera"
-                icon="camera"
-                intent="ordinary"
-                disabled={busy}
-                onPress={() => void run(() => pickImage("camera"))}
-                style={captureButton}
-              />
-            </View>
-            {captureError ? (
-              <BodyText accessibilityRole="alert" style={{ color: colors.error, marginTop: 6 }}>
-                {captureError}
-              </BodyText>
-            ) : null}
-            <View style={[styles.captureActions, { gap: spacing.small }]}>
-              <Button
-                title="Write with AI"
-                icon="sparkles"
-                intent="focal"
-                onPress={() => void run(() => quickCapture(true))}
-                disabled={busy}
-                style={captureButton}
-              />
-              <Button
-                title="Write post"
-                intent="ordinary"
-                style={captureButton}
-                onPress={() => void run(() => quickCapture(false))}
-                loading={createDraft.isPending}
-                disabled={busy || (idea.trim().length === 0 && !image)}
-              />
-            </View>
-          </DitherPanel>
-        ) : null}
-
-        <ContentTitle>Recent drafts</ContentTitle>
-        <DelayedQueryPlaceholder
-          pending={!hasDraftData && drafts.isPending}
-          shape="list"
-          offline={drafts.fetchStatus === "paused"}
-        />
-        {drafts.isError && !hasDraftData ? (
-          <InitialQueryError
-            title="Could not load drafts"
-            message={
-              drafts.error instanceof Error
-                ? drafts.error.message
-                : "Check your connection and try again."
-            }
-            retry={() => void drafts.refetch()}
-          />
-        ) : null}
-        {drafts.isError && hasDraftData ? (
-          <QueryNotice message="Could not refresh drafts." retry={() => void drafts.refetch()} />
-        ) : null}
-        {hasDraftData && drafts.fetchStatus === "paused" ? (
-          <QueryNotice message="You are offline. Drafts may be out of date." offline />
-        ) : null}
-        {list.length === 0 && hasDraftData ? (
-          <EmptyState
-            title="No drafts yet"
-            action={
-              canEdit
-                ? {
-                    label: "New post",
-                    icon: "add",
-                    onPress: () => ideaInputRef.current?.focus(),
-                  }
-                : undefined
-            }
-          />
-        ) : null}
-        <View>
-          {list.map((draft) => (
-            <PublicationRow
-              key={draft.id}
-              publication={draft}
-              detail={`Edited ${relativeTime(draft.updated_at)}`}
-              onPress={() => {
-                const workspaceId = currentWorkspaceId();
-                void prefetchPublicationEditor(queryClient, workspaceId, draft.id);
-                router.push({
-                  pathname: canEdit ? "/publications/[id]/edit" : "/publications/[id]",
-                  params: { id: draft.id },
-                });
-              }}
-            />
-          ))}
-        </View>
-      </FormScrollView>
+        refreshControl={<RefreshControl {...pullRefresh} tintColor={colors.onSurfaceVariant} />}
+      />
       {shareChoice ? (
         <BottomDrawer compact open title="Save shared content" onDismiss={resetShareIntent}>
           <RowGroup>
@@ -475,7 +466,7 @@ export default function DraftsScreen({ canEdit, compose }: { canEdit: boolean; c
 
 const styles = StyleSheet.create({
   ideaField: {
-    minHeight: 80,
+    minHeight: 72,
     paddingHorizontal: 0,
     paddingTop: 10,
   },
@@ -490,8 +481,14 @@ const styles = StyleSheet.create({
     width: 64,
   },
   captureActions: {
-    alignItems: "stretch",
+    alignItems: "center",
     flexDirection: "row",
     flexWrap: "wrap",
+    justifyContent: "space-between",
+  },
+  captureGroup: {
+    alignItems: "center",
+    flexDirection: "row",
+    marginStart: "auto",
   },
 });

@@ -18,9 +18,7 @@ export async function writeScratchpad(input: ScratchpadInput, id?: string, start
     await settleApiUnauthorized(identity, result.response);
     if (!current()) throw new Error("Your Workspace changed.");
     if (!result.data || result.error)
-      throw new Error(
-        await errorMessage(result.response, "Could not save your changes", result.error),
-      );
+      throw new Error(errorMessage(result.response, "Could not save your changes", result.error));
     if (result.data.workspace_id !== input.workspace_id || (id && result.data.id !== id))
       throw new Error("This item does not match your Workspace or note.");
     return result.data;

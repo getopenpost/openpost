@@ -7,7 +7,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { BodyText, Button, Card, ContentTitle, Screen, TextField } from "@/components/ui";
 import { DelayedQueryPlaceholder, InitialQueryError } from "@/components/query-state";
 import { BottomDrawer } from "@/components/bottom-drawer";
-import { RadioRow, RowGroup } from "@/components/pressable-row";
+import { PressableRow, RadioRow, RowGroup } from "@/components/pressable-row";
 import { DestinationChooser } from "@/components/destination-chooser";
 import { IdeateOption } from "@/components/ideate-option";
 import { useWorkspaceId, useWorkspaceCapabilities } from "@/lib/queries";
@@ -98,13 +98,13 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
         options={{
           title: "Write with AI",
           headerShown: true,
-          headerBackTitle: "Back",
         }}
       />
       <FormScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
-          padding: spacing.large,
+          paddingHorizontal: spacing.large,
+          paddingTop: spacing.small,
           gap: spacing.large,
           paddingBottom: spacing.extraLarge,
         }}
@@ -166,16 +166,7 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
                 onPress={() => void attach()}
                 disabled={disabled || assets.length >= MAX_MOBILE_ATTACHMENT_COUNT}
               />
-              <Button
-                title={destinationSummaryLabel(summarySetName, fullSelection.length)}
-                intent="ordinary"
-                onPress={() => setDestinationsOpen(true)}
-                disabled={disabled}
-              />
             </View>
-            {!accountIds.length && accounts.data ? (
-              <BodyText>Select at least one account.</BodyText>
-            ) : null}
             {assets.map((asset) => (
               <View key={asset.id} style={{ gap: spacing.small }}>
                 <View
@@ -223,13 +214,30 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
                 </View>
               </View>
             ))}
-            <Button
-              title="Voice and context"
-              intent="quiet"
-              accessibilityState={{ expanded: contextOpen }}
-              onPress={() => setContextOpen((value) => !value)}
-              disabled={disabled}
-            />
+            <View>
+              <RowGroup>
+                <PressableRow
+                  chevron
+                  icon="account"
+                  title="Post to"
+                  detail={
+                    fullSelection.length
+                      ? destinationSummaryLabel(summarySetName, fullSelection.length)
+                      : "No accounts chosen"
+                  }
+                  onPress={() => setDestinationsOpen(true)}
+                  disabled={disabled}
+                />
+                <PressableRow
+                  icon="sparkles"
+                  title="Voice and context"
+                  value={contextOpen ? "Hide" : "Optional"}
+                  accessibilityState={{ expanded: contextOpen }}
+                  onPress={() => setContextOpen((value) => !value)}
+                  disabled={disabled}
+                />
+              </RowGroup>
+            </View>
             {contextOpen ? (
               <View style={{ gap: spacing.small }}>
                 <Button
@@ -251,16 +259,25 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
                 />
               </View>
             ) : null}
-            <Button
-              title="Give me four posts"
-              icon="sparkles"
-              intent="focal"
-              onPress={generate}
-              disabled={
-                disabled || !idea.trim() || !accountIds.length || accounts.isError || sets.isError
-              }
-              loading={busy && !selectingId && !running}
-            />
+            {accounts.data && !accountIds.length ? (
+              <Button
+                title="Choose accounts"
+                intent="focal"
+                onPress={() => setDestinationsOpen(true)}
+                disabled={disabled}
+              />
+            ) : (
+              <Button
+                title="Give me four posts"
+                icon="sparkles"
+                intent="focal"
+                onPress={generate}
+                disabled={
+                  disabled || !idea.trim() || !accountIds.length || accounts.isError || sets.isError
+                }
+                loading={busy && !selectingId && !running}
+              />
+            )}
           </View>
         ) : (
           <View
@@ -299,12 +316,13 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
             <BodyText accessibilityRole="alert">
               {build.error_message || "These posts could not be generated."}
             </BodyText>
-            <Button title="Retry generation" onPress={retryBuild} disabled={busy} />
+            <Button title="Retry generation" intent="focal" onPress={retryBuild} disabled={busy} />
           </Card>
         ) : null}
         {build?.state === "committed" && build.publication_id ? (
           <Button
             title="Open draft"
+            intent="focal"
             disabled={busy}
             onPress={() => openDraft(build.publication_id!)}
           />
@@ -328,7 +346,7 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
       </FormScrollView>
       <BottomDrawer
         open={destinationsOpen}
-        title="Social Set"
+        title="Post to"
         onDismiss={() => setDestinationsOpen(false)}
       >
         <DestinationChooser

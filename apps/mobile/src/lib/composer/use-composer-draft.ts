@@ -118,6 +118,7 @@ export function useComposerDraft(
     acceptSnapshot,
     beginGeneration,
     markEditorDirty,
+    hasUnsavedChanges: () => editorDirty.current,
     body,
     setBody,
     scheduledAt,

@@ -4,7 +4,7 @@ import { useShareIntentContext } from "expo-share-intent";
 import DraftsScreen from "@/screens/posts-drafts";
 import CalendarScreen from "@/screens/posts-calendar";
 import QueueScreen from "@/screens/posts-queue";
-import { Screen, IconButton } from "@/components/ui";
+import { Screen } from "@/components/ui";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { useNativeTheme } from "@/theme";
 import { Segments } from "@/components/segments";
@@ -30,15 +30,7 @@ export default function PostsScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ headerShown: false }} />
-      <WorkspaceHeader>
-        {view === "calendar" && canEdit ? (
-          <IconButton
-            label="Write a post"
-            role="add"
-            onPress={() => router.setParams({ view: "drafts", compose: "1" })}
-          />
-        ) : null}
-      </WorkspaceHeader>
+      <WorkspaceHeader />
       <View
         style={{
           paddingHorizontal: spacing.large,

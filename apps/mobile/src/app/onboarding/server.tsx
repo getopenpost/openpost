@@ -10,7 +10,6 @@ import {
   ContentTitle,
   PageTitle,
   Screen,
-  SectionHeader,
   TextField,
   useColors,
 } from "@/components/ui";
@@ -21,6 +20,10 @@ import { ProxyHeadersEditor } from "@/components/proxy-headers-editor";
 import { validateServerHeaders, type ServerHeader } from "@/lib/server-headers";
 import { HOSTED_URL, probeServer, setServer } from "@/lib/server";
 
+type Kind = "hosted" | "custom";
+/** Keeps an error line and the Connect button above the keyboard, not only the address field. */
+const CONNECT_SPACE = 136;
+
 export default function ServerScreen() {
   const colors = useColors();
   const router = useRouter();
@@ -28,18 +31,21 @@ export default function ServerScreen() {
   const [headers, setHeaders] = useState<ServerHeader[]>([]);
   const [url, setUrl] = useState("");
   const [showSelfHosted, setShowSelfHosted] = useState(false);
-  const [busy, setBusy] = useState<"hosted" | "custom" | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<Kind | null>(null);
+  const [error, setError] = useState<{ kind: Kind; message: string } | null>(null);
   const [serverChoice] = useState(() =>
     createServerChoice({ probe: probeServer, persist: setServer }),
   );
 
-  async function choose(target: string, kind: "hosted" | "custom") {
+  async function choose(target: string, kind: Kind) {
     let selectedHeaders: ServerHeader[];
     try {
       selectedHeaders = kind === "custom" ? validateServerHeaders(headers) : [];
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Check the proxy headers.");
+      setError({
+        kind,
+        message: cause instanceof Error ? cause.message : "Check the proxy headers.",
+      });
       return;
     }
     const operation = serverChoice.start(target, selectedHeaders);
@@ -49,14 +55,14 @@ export default function ServerScreen() {
     try {
       const result = await operation;
       if (result.status === "failed") {
-        setError(result.message);
+        setError({ kind, message: result.message });
         void errorHaptic();
         return;
       }
       void successHaptic();
       router.replace(params.from === "settings" ? "/" : "/onboarding/login");
     } catch (cause) {
-      setError(serverChoiceErrorMessage(cause));
+      setError({ kind, message: serverChoiceErrorMessage(cause) });
       void errorHaptic();
     } finally {
       setBusy(null);
@@ -66,7 +72,7 @@ export default function ServerScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ headerShown: false }} />
-      <FormScrollView contentContainerStyle={styles.content}>
+      <FormScrollView bottomOffset={CONNECT_SPACE} contentContainerStyle={styles.content}>
         <Brand style={styles.brand} />
         <PageTitle>Sign in to OpenPost</PageTitle>
         <BodyText style={styles.subtitle}>Choose where to sign in.</BodyText>
@@ -84,9 +90,9 @@ export default function ServerScreen() {
           />
         </ContentSection>
 
-        {error ? (
+        {error?.kind === "hosted" ? (
           <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
-            {error}
+            {error.message}
           </BodyText>
         ) : null}
 
@@ -96,33 +102,50 @@ export default function ServerScreen() {
           accessibilityHint={`${showSelfHosted ? "Hides" : "Shows"} the self-hosted server address field`}
           accessibilityState={{ expanded: showSelfHosted }}
           disabled={busy !== null}
-          onPress={() => setShowSelfHosted((current) => !current)}
+          onPress={() => {
+            setShowSelfHosted((current) => !current);
+            setError(null);
+          }}
         />
 
         {showSelfHosted ? (
           <>
-            <SectionHeader label="Your server" />
             <TextField
               value={url}
-              onChangeText={setUrl}
+              onChangeText={(value) => {
+                setUrl(value);
+                setError(null);
+              }}
               accessibilityLabel="Self-hosted server address"
-              placeholder="openpost.example.com"
+              placeholder="https://openpost.example.com"
               autoCapitalize="none"
               autoCorrect={false}
+              autoFocus
+              editable={busy === null}
               keyboardType="url"
-              returnKeyType="done"
-              onSubmitEditing={() => void choose(url, "custom")}
+              returnKeyType="go"
+              submitBehavior="submit"
+              onSubmitEditing={() => {
+                if (url.trim()) void choose(url, "custom");
+              }}
             />
-            <BodyText>Use the HTTPS address for your OpenPost server.</BodyText>
-            <ProxyHeadersEditor headers={headers} onChange={setHeaders} disabled={busy !== null} />
+            {error?.kind === "custom" ? (
+              <BodyText
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+                style={{ color: colors.error }}
+              >
+                {error.message}
+              </BodyText>
+            ) : null}
             <Button
               title="Connect to server"
               intent="ordinary"
               disabled={busy !== null || url.trim().length === 0}
               loading={busy === "custom"}
               onPress={() => void choose(url, "custom")}
-              style={styles.connectButton}
             />
+            <ProxyHeadersEditor headers={headers} onChange={setHeaders} disabled={busy !== null} />
           </>
         ) : null}
       </FormScrollView>
@@ -148,8 +171,5 @@ const styles = StyleSheet.create({
   },
   hostedButton: {
     marginTop: 12,
-  },
-  connectButton: {
-    marginTop: 4,
   },
 });

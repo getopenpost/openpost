@@ -29,6 +29,9 @@ type DestinationChooserAccount = {
   account_avatar_url?: string | null;
 };
 
+/** Up to here the whole list is quicker to read than to search. */
+const MANY_ACCOUNTS = 8;
+
 type CatalogQuery<T> = {
   data: T | undefined;
   isPending: boolean;
@@ -116,8 +119,13 @@ function DestinationChooserLayout({
   const { fontScale } = useWindowDimensions();
   const hasSearch = search.trim().length > 0;
   const { selectedIds, unavailable } = catalog;
+  // Chosen accounts lead the list as it opens. Rows then stay put while someone taps them.
+  const [chosenOnOpen] = useState(selectedIds);
+  const orderedAccounts = [...catalog.accounts].sort(
+    (a, b) => Number(chosenOnOpen.includes(b.id)) - Number(chosenOnOpen.includes(a.id)),
+  );
   const needsSelection = !allowEmpty && selectedIds.length === 0;
-  const visibleAccounts = filterDestinationAccounts(catalog.accounts, search).filter(
+  const visibleAccounts = filterDestinationAccounts(orderedAccounts, search).filter(
     (account) => !selectedOnly || selectedIds.includes(account.id),
   );
   // Inline account editors need the full drawer width. Narrow screens and
@@ -127,12 +135,6 @@ function DestinationChooserLayout({
 
   return (
     <View style={styles.body} onLayout={(event) => setContentWidth(event.nativeEvent.layout.width)}>
-      <View style={styles.summary}>
-        <BodyText style={{ flex: 1 }}>
-          {`${selectedIds.length} ${selectedIds.length === 1 ? "destination" : "destinations"} selected`}
-        </BodyText>
-        <Button title="Done" onPress={onConfirm} disabled={needsSelection} />
-      </View>
       {catalog.sets.length > 0 ? (
         <ScrollView
           horizontal
@@ -170,7 +172,6 @@ function DestinationChooserLayout({
           ))}
         </ScrollView>
       ) : null}
-      <BodyText>Choose a saved set or fine-tune the accounts below.</BodyText>
       {catalog.pending ? (
         <DelayedQueryPlaceholder pending shape="list" offline={catalog.offlinePlaceholder} />
       ) : null}
@@ -179,7 +180,7 @@ function DestinationChooserLayout({
         <QueryNotice message="You are offline. Current destinations remain visible." offline />
       ) : null}
       {notice}
-      {catalog.accounts.length > 5 || search || selectedOnly ? (
+      {catalog.accounts.length > MANY_ACCOUNTS || search || selectedOnly ? (
         <View style={styles.body}>
           <TextField
             accessibilityLabel="Search accounts"
@@ -191,20 +192,13 @@ function DestinationChooserLayout({
             returnKeyType="search"
             clearButtonMode="while-editing"
           />
-          <View style={styles.chipRow}>
-            <Button
-              title={selectedOnly ? "Show all accounts" : "Show selected"}
-              intent="ordinary"
-              accessibilityState={{ selected: selectedOnly }}
-              onPress={() => setSelectedOnly(!selectedOnly)}
-            />
-            {hasSearch ? (
-              <Button title="Clear search" intent="quiet" onPress={() => setSearch("")} />
-            ) : null}
-          </View>
-          <BodyText accessibilityLiveRegion="polite">
-            {visibleAccounts.length} {visibleAccounts.length === 1 ? "account" : "accounts"} shown
-          </BodyText>
+          <Button
+            title={selectedOnly ? "Show all accounts" : `Show ${selectedIds.length} selected`}
+            intent="quiet"
+            accessibilityState={{ selected: selectedOnly }}
+            onPress={() => setSelectedOnly(!selectedOnly)}
+            style={{ alignSelf: "flex-start" }}
+          />
         </View>
       ) : null}
       {accountsLoadedEmpty && unavailable.length === 0 && !catalog.error ? (
@@ -287,10 +281,12 @@ function DestinationChooserLayout({
           ))}
         </View>
       )}
-      {needsSelection ? <BodyText>Select at least one destination to continue.</BodyText> : null}
-      {visibleAccounts.length + unavailable.length > 5 ? (
-        <Button title="Done" onPress={onConfirm} disabled={needsSelection} />
-      ) : null}
+      <Button
+        title={needsSelection ? "Choose at least one account" : "Done"}
+        intent="focal"
+        onPress={onConfirm}
+        disabled={needsSelection}
+      />
     </View>
   );
 }
@@ -374,11 +370,6 @@ const styles = StyleSheet.create({
   body: {
     gap: 12,
   },
-  summary: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
   chipRow: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -393,7 +384,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   accountList: {
-    gap: 8,
+    gap: 4,
   },
   accountGrid: {
     flexDirection: "row",

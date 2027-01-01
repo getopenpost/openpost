@@ -34,7 +34,7 @@ export async function login(
   });
   throwIfAborted(signal);
   requireCurrentIdentity(identity);
-  if (error || !data) throw new Error(await errorMessage(response, "Sign in failed"));
+  if (error || !data) throw new Error(errorMessage(response, "Sign in failed", error));
   if (data.requires_mfa) {
     return {
       kind: "mfa",
@@ -63,7 +63,7 @@ export async function verifyTotp(
   });
   throwIfAborted(signal);
   requireCurrentIdentity(identity);
-  if (error || !data) throw new Error(await errorMessage(response, "Invalid code"));
+  if (error || !data) throw new Error(errorMessage(response, "Invalid code", error));
   if (!data.token) throw new Error("Verification did not return a session");
   requireCommittedIdentity(
     await commitTokenForIdentity(data.token, identity, () => signal?.aborted !== true),
@@ -98,7 +98,7 @@ export async function startPairing(
   });
   throwIfAborted(signal);
   requireCurrentIdentity(identity);
-  if (error || !data) throw new Error(await errorMessage(response, "Could not start pairing"));
+  if (error || !data) throw new Error(errorMessage(response, "Could not start pairing", error));
   return {
     deviceCode: data.device_code,
     userCode: data.user_code,
@@ -115,7 +115,7 @@ export async function pollPairing(deviceCode: string, signal?: AbortSignal): Pro
   });
   throwIfAborted(signal);
   requireCurrentIdentity(identity);
-  if (error || !data) throw new Error(await errorMessage(response, "Pairing check failed"));
+  if (error || !data) throw new Error(errorMessage(response, "Pairing check failed", error));
   switch (data.status) {
     case "authorization_pending":
       return { status: "pending", intervalMs: (data.interval ?? 5) * 1000 };

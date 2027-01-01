@@ -148,9 +148,9 @@ export function relativeTime(iso: string | null | undefined): string {
   const diffMs = date.getTime() - Date.now();
   const absMinutes = Math.abs(diffMs) / 60000;
   if (absMinutes < 1) return "just now";
-  if (absMinutes < 60) return relativeUnit(Math.round(diffMs / 60000), "minute");
-  if (absMinutes < 60 * 24) return relativeUnit(Math.round(diffMs / 3600000), "hour");
-  if (absMinutes < 60 * 24 * 7) return relativeUnit(Math.round(diffMs / 86400000), "day");
+  if (absMinutes < 60) return relativeUnit(Math.trunc(diffMs / 60000), "minute");
+  if (absMinutes < 60 * 24) return relativeUnit(Math.trunc(diffMs / 3600000), "hour");
+  if (absMinutes < 60 * 24 * 7) return relativeUnit(Math.trunc(diffMs / 86400000), "day");
   return date.toLocaleDateString("en", { month: "short", day: "numeric" });
 }
 
@@ -168,6 +168,26 @@ export function formatDateTime(iso: string | null | undefined): string {
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+  });
+}
+
+export function formatTime(iso: string | null | undefined): string {
+  if (!iso) return "";
+  return new Date(iso).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" });
+}
+
+/** "Today", "Tomorrow", or the weekday and date. */
+export function dayTitle(date: Date, now = new Date()): string {
+  const key = dayKey(date);
+  if (key === dayKey(now)) return "Today";
+  if (key === dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1))) {
+    return "Tomorrow";
+  }
+  return date.toLocaleDateString("en", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
   });
 }
 

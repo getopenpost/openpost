@@ -28,8 +28,7 @@ export async function createTrackedLinks(
     params: { path: { workspace_id: scope.workspaceId } },
     body: { request_id: requestId, links },
   });
-  if (error || !data)
-    throw new Error(await errorMessage(response, "Could not create the link", error));
+  if (error || !data) throw new Error(errorMessage(response, "Could not create the link", error));
   requireCurrentQueryActor(scope);
   if (data.links.length !== links.length)
     throw new Error("The server did not return every link. Try again.");

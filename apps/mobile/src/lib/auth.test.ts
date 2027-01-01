@@ -81,6 +81,22 @@ describe("auth request identity", () => {
     });
   }
 
+  test("a refused sign-in says what the server said", async () => {
+    await setServer("https://refused-login.example.com");
+    globalThis.fetch = Object.assign(
+      async () =>
+        Response.json(
+          { title: "Unauthorized", status: 401, detail: "Email or password is incorrect." },
+          { status: 401, headers: { "Content-Type": "application/problem+json" } },
+        ),
+      { preconnect: () => undefined },
+    );
+
+    await expect(login("founder@example.com", "wrong")).rejects.toThrow(
+      "Email or password is incorrect.",
+    );
+  });
+
   const methods = {
     login: () => login("founder@example.com", "password"),
     pairing: () => pollPairing("device-code"),

@@ -84,20 +84,21 @@ test("viewer refresh reads stored state without admitting or observing collectio
   });
   expect(reloads).toBe(1);
   expect(f.reads).toEqual([]);
-  expect(result).toContain("Stored items refreshed");
+  expect(result).toBeUndefined();
   f.queryClient.clear();
 });
-test("an empty receipt never claims upstream freshness without an advanced success timestamp", async () => {
+test("a refresh speaks up only when the networks could not be checked", async () => {
   const f = fixture();
-  const message = await refreshInbox({
-    ...f,
-    canEdit: true,
-    previousSuccess: "2026-10-20T10:00:00Z",
-    queue: async () => ({ status: "queued", queued: 0, job_ids: [] }),
-    reloadStored: async () => "2026-10-20T10:00:00Z",
-  });
-  expect(message).toContain("No newer successful collection");
+  const refresh = (queue: Parameters<typeof refreshInbox>[0]["queue"]) =>
+    refreshInbox({ ...f, canEdit: true, queue, reloadStored: async () => undefined });
+  expect(await refresh(async () => ({ status: "queued", queued: 0, job_ids: [] }))).toBeUndefined();
   expect(f.reads).toEqual([]);
+  expect(await refresh(async () => ({ status: "failed", queued: 0, job_ids: [] }))).toContain(
+    "Could not check the networks",
+  );
+  expect(await refresh(async () => ({ status: "unavailable", queued: 0, job_ids: [] }))).toContain(
+    "cannot be checked",
+  );
   f.queryClient.clear();
 });
 
@@ -123,7 +124,7 @@ test("collection and reply observation support React Native's actual AbortContro
         },
         reloadStored: async () => undefined,
       }),
-    ).toContain("Stored items refreshed");
+    ).toBeUndefined();
   } finally {
     globalThis.AbortController = browserController;
     f.queryClient.clear();

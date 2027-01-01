@@ -10,21 +10,13 @@ import {
   type CameraType,
   type VideoQuality,
 } from "expo-camera";
-import { WorkspaceHeader } from "@/components/workspace-header";
-import { DitherPanel } from "@/components/dither-panel";
+import { Segments } from "@/components/segments";
+import { sentenceCase } from "@/components/analytics-results";
 import { Stack, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshControl, StyleSheet, Switch, View } from "react-native";
 
-import {
-  BodyText,
-  Button,
-  ContentSection,
-  ContentTitle,
-  EmptyState,
-  Screen,
-  TextField,
-} from "@/components/ui";
+import { BodyText, Button, ContentTitle, EmptyState, Screen, TextField } from "@/components/ui";
 import { useQuery } from "@tanstack/react-query";
 import { videoProjectSummariesQueryOptions } from "@openpost/query-catalog";
 import { mobileQueryAPI } from "@/lib/query-api";
@@ -42,6 +34,7 @@ import {
   syncPendingVideoCaptures,
   type VideoCaptureAsset,
 } from "@/lib/video-projects";
+import { usePullRefresh } from "@/lib/use-pull-refresh";
 import { useNativeTheme } from "@/theme";
 
 export default function VideoProjectsScreen() {
@@ -53,6 +46,7 @@ function WorkspaceProjects({ workspaceId }: { workspaceId: string }) {
   const theme = useNativeTheme();
   const { colors, spacing, typography } = theme.manifest;
   const projects = useQuery(videoProjectSummariesQueryOptions(mobileQueryAPI, workspaceId));
+  const pullRefresh = usePullRefresh(projects);
   const [pending, setPending] = useState(0);
   const [allowCellularUploads, setAllowCellularUploads] = useState(false);
   const { pending: busy, run } = usePendingAction();
@@ -328,9 +322,9 @@ function WorkspaceProjects({ workspaceId }: { workspaceId: string }) {
 
   return (
     <Screen safeTop={false}>
-      <Stack.Screen options={{ title: "Video Projects", headerBackTitle: "More" }} />
-      <WorkspaceHeader />
+      <Stack.Screen options={{ title: "Video projects" }} />
       <FormScrollView
+        contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
           gap: spacing.large,
           paddingHorizontal: spacing.large,
@@ -339,15 +333,15 @@ function WorkspaceProjects({ workspaceId }: { workspaceId: string }) {
         }}
         refreshControl={
           <RefreshControl
-            refreshing={projects.isRefetching}
+            refreshing={pullRefresh.refreshing}
             onRefresh={() => {
-              void projects.refetch();
+              pullRefresh.onRefresh();
               void refreshPending();
             }}
           />
         }
       >
-        <DitherPanel>
+        <View style={{ gap: spacing.medium }}>
           <View style={styles.actions}>
             <Button
               title="Record video"
@@ -407,19 +401,17 @@ function WorkspaceProjects({ workspaceId }: { workspaceId: string }) {
                   disabled={recording || !microphonePermission?.granted}
                 />
               </View>
-              <BodyText>Recording quality</BodyText>
-              <View style={styles.actions}>
-                {(["720p", "1080p", "2160p"] as const).map((quality) => (
-                  <Button
-                    key={quality}
-                    title={quality}
-                    accessibilityState={{ selected: videoQuality === quality }}
-                    intent={videoQuality === quality ? "primary" : "ordinary"}
-                    onPress={() => setVideoQuality(quality)}
-                    disabled={recording}
-                  />
-                ))}
-              </View>
+              <OptionGroup<VideoQuality>
+                label="Recording quality"
+                disabled={recording}
+                values={[
+                  { value: "720p", label: "720p" },
+                  { value: "1080p", label: "1080p" },
+                  { value: "2160p", label: "4K" },
+                ]}
+                selected={videoQuality}
+                onSelect={setVideoQuality}
+              />
               <View style={styles.actions}>
                 {recording ? (
                   <>
@@ -471,32 +463,29 @@ function WorkspaceProjects({ workspaceId }: { workspaceId: string }) {
                   />
                 </View>
               </View>
-              <BodyText>Crop</BodyText>
-              <View style={styles.actions}>
-                {(["full", "square", "vertical"] as const).map((value) => (
-                  <Button
-                    key={value}
-                    title={value === "full" ? "Full frame" : value}
-                    disabled={busy}
-                    accessibilityState={{ selected: crop === value }}
-                    intent={crop === value ? "primary" : "ordinary"}
-                    onPress={() => setCrop(value)}
-                  />
-                ))}
-              </View>
-              <BodyText>Rotation</BodyText>
-              <View style={styles.actions}>
-                {([0, 90, 180, 270] as const).map((value) => (
-                  <Button
-                    key={value}
-                    title={`${value}°`}
-                    disabled={busy}
-                    accessibilityState={{ selected: rotation === value }}
-                    intent={rotation === value ? "primary" : "ordinary"}
-                    onPress={() => setRotation(value)}
-                  />
-                ))}
-              </View>
+              <OptionGroup
+                label="Crop"
+                disabled={busy}
+                values={[
+                  { value: "full", label: "Full frame" },
+                  { value: "square", label: "Square" },
+                  { value: "vertical", label: "Vertical" },
+                ]}
+                selected={crop}
+                onSelect={setCrop}
+              />
+              <OptionGroup
+                label="Rotation"
+                disabled={busy}
+                values={[
+                  { value: "0", label: "0°" },
+                  { value: "90", label: "90°" },
+                  { value: "180", label: "180°" },
+                  { value: "270", label: "270°" },
+                ]}
+                selected={`${rotation}`}
+                onSelect={(value) => setRotation(Number(value) as typeof rotation)}
+              />
               <View style={styles.actions}>
                 <View style={styles.field}>
                   <BodyText>Volume, 0 to 2</BodyText>
@@ -546,7 +535,7 @@ function WorkspaceProjects({ workspaceId }: { workspaceId: string }) {
             />
           ) : null}
           <View style={styles.switchRow}>
-            <BodyText style={{ flex: 1 }}>Upload over cellular</BodyText>
+            <BodyText style={{ flex: 1, color: colors.onSurface }}>Upload over cellular</BodyText>
             <Switch
               hitSlop={8}
               disabled={preference.pending || !preferenceReady}
@@ -557,7 +546,7 @@ function WorkspaceProjects({ workspaceId }: { workspaceId: string }) {
               accessibilityLabel="Upload large videos over cellular"
             />
           </View>
-        </DitherPanel>
+        </View>
         {message ? (
           <Text
             accessibilityLiveRegion="polite"
@@ -580,32 +569,65 @@ function WorkspaceProjects({ workspaceId }: { workspaceId: string }) {
         {projects.data?.length === 0 ? (
           <EmptyState
             iconRole="videoProjects"
-            title="No cloud projects yet"
+            title="No projects yet"
             body="Record or import a video to start one."
           />
         ) : (
-          <View style={{ gap: spacing.small }}>
+          <View>
             {projects.data?.map((project) => (
-              <ContentSection
+              <View
                 key={project.id}
+                accessible
                 style={{
                   gap: spacing.extraSmall,
+                  justifyContent: "center",
+                  minHeight: 72,
+                  paddingVertical: spacing.medium,
                   borderBottomWidth: StyleSheet.hairlineWidth,
                   borderBottomColor: colors.outlineVariant,
                 }}
               >
-                <ContentTitle>{project.name}</ContentTitle>
+                <Text style={[typography.bodyLarge, { color: colors.onSurface }]}>
+                  {project.name}
+                </Text>
                 <BodyText>
                   {project.sync_status === "needs_attention"
                     ? project.attention_reason || "Needs attention"
-                    : project.sync_status.replace("_", " ")}
+                    : sentenceCase(project.sync_status)}
                 </BodyText>
-              </ContentSection>
+              </View>
             ))}
           </View>
         )}
       </FormScrollView>
     </Screen>
+  );
+}
+
+/** One choice from a few, held still while the camera or a save is using it. */
+function OptionGroup<T extends string>({
+  disabled,
+  label,
+  onSelect,
+  selected,
+  values,
+}: {
+  disabled: boolean;
+  label: string;
+  onSelect: (value: T) => void;
+  selected: NoInfer<T>;
+  values: readonly { value: T; label: string }[];
+}) {
+  return (
+    <View
+      accessibilityElementsHidden={disabled}
+      importantForAccessibility={disabled ? "no-hide-descendants" : "auto"}
+      pointerEvents={disabled ? "none" : "auto"}
+      style={{ gap: 6, opacity: disabled ? 0.5 : 1 }}
+    >
+      <BodyText>{label}</BodyText>
+      <Segments values={values} selected={selected} onSelect={onSelect} />
+    </View>
   );
 }
 

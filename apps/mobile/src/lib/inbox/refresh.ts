@@ -4,6 +4,8 @@ import { throwIfAborted, type JobStatusQueryAPI } from "@openpost/query-catalog"
 import { inboxAbortScope } from "./abort";
 import { waitForInboxJobs } from "./jobs";
 
+const STILL_CHECKING = "The networks are still answering. New items appear here as they arrive.";
+
 type RefreshOutcome = components["schemas"]["RefreshCapabilityOutcome"];
 export function lastSuccessfulSync(
   states: readonly { social_account_id: string; last_success_at?: string }[] | null | undefined,
@@ -18,12 +20,15 @@ export function lastSuccessfulSync(
     )
     .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
 }
-/** Pull-to-refresh owns collection admission; ordinary page reads remain stored-only. */
+/**
+ * Pull-to-refresh owns collection admission; ordinary page reads remain stored-only.
+ * It answers only what someone has to know: the list itself shows what arrived, and the
+ * line under it says when it was last synced.
+ */
 export async function refreshInbox({
   canEdit,
   queue,
   reloadStored,
-  previousSuccess,
   api,
   queryClient,
   workspaceId,
@@ -31,18 +36,17 @@ export async function refreshInbox({
 }: {
   canEdit: boolean;
   queue(signal: AbortSignal): Promise<RefreshOutcome>;
-  reloadStored(): Promise<string | undefined>;
-  previousSuccess?: string;
+  reloadStored(): Promise<unknown>;
   api: JobStatusQueryAPI;
   queryClient: QueryClient;
   workspaceId: string;
   signal: AbortSignal;
-}): Promise<string> {
+}): Promise<string | undefined> {
   throwIfAborted(signal);
   if (!canEdit) {
     await reloadStored();
     throwIfAborted(signal);
-    return "Stored items refreshed. Your Workspace role cannot request upstream collection.";
+    return undefined;
   }
   const deadline = inboxAbortScope([signal], 30_000);
   const boundedSignal = deadline.signal;
@@ -61,26 +65,18 @@ export async function refreshInbox({
           })
         : undefined;
     throwIfAborted(signal);
-    const latestSuccess = await reloadStored();
+    await reloadStored();
     throwIfAborted(signal);
     if (receipt.status === "failed" || result?.outcome === "failed")
-      return `Collection failed. ${result?.jobs.find((job) => job.status === "failed")?.last_error || receipt.error_code || "Check account settings and try again."} Stored items remain available.`;
+      return `Could not check the networks. ${result?.jobs.find((job) => job.status === "failed")?.last_error || "Check the account settings and try again."}`;
     if (receipt.status === "unavailable")
-      return "Collection is unavailable for these accounts. Showing stored items.";
-    if (result?.outcome === "running")
-      return "Collection is still running. Showing stored items while the networks respond.";
-    if (result?.outcome === "check")
-      return "Collection needs checking. Showing stored items; upstream completion is unconfirmed.";
-    if (
-      latestSuccess &&
-      (!previousSuccess || Date.parse(latestSuccess) > Date.parse(previousSuccess))
-    )
-      return "A successful collection was recorded. Networks may deliver updates later.";
-    return "Stored items refreshed. No newer successful collection has been confirmed; networks may deliver updates later.";
+      return "These accounts cannot be checked for new items right now.";
+    if (result?.outcome === "running") return STILL_CHECKING;
+    if (result?.outcome === "check") return "Could not confirm that every network was checked.";
+    return undefined;
   } catch (error) {
     throwIfAborted(signal);
-    if (deadline.timedOut())
-      return "Collection may still be running. Upstream completion is unconfirmed; showing stored items.";
+    if (deadline.timedOut()) return STILL_CHECKING;
     throw error;
   } finally {
     deadline.dispose();

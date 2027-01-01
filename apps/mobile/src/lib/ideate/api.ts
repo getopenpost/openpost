@@ -30,7 +30,7 @@ export function createIdeateAPI(client: Api = api()) {
     if (!apiRequestIdentityIsCurrent(identity))
       throw new Error("Your Workspace or session changed. Try again.");
     if (result.error || result.data === undefined)
-      throw new Error(await errorMessage(result.response, fallback, result.error));
+      throw new Error(errorMessage(result.response, fallback, result.error));
     return result.data;
   }
   return {

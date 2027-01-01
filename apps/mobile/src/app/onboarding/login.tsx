@@ -1,7 +1,7 @@
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, type TextInput } from "react-native";
 
 import {
   BodyText,
@@ -17,6 +17,9 @@ import { login, verifyTotp } from "@/lib/auth";
 import { errorHaptic, successHaptic } from "@/lib/haptics";
 import { clearServer, getServer, subscribeServer } from "@/lib/server";
 
+/** Keeps an error line and Continue above the keyboard, not only the focused field. */
+const CONTINUE_SPACE = 120;
+
 export default function LoginScreen() {
   const colors = useColors();
   const server = useSyncExternalStore(subscribeServer, getServer);
@@ -26,6 +29,7 @@ export default function LoginScreen() {
   const [mfaToken, setMfaToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const passwordField = useRef<TextInput>(null);
   const requestController = useRef<AbortController | null>(null);
 
   useFocusEffect(
@@ -88,7 +92,7 @@ export default function LoginScreen() {
     <Screen>
       <Stack.Screen options={{ headerShown: false }} />
       <KeyboardAwareScrollView
-        bottomOffset={18}
+        bottomOffset={CONTINUE_SPACE}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={process.env.EXPO_OS === "ios" ? "interactive" : "on-drag"}
@@ -98,7 +102,9 @@ export default function LoginScreen() {
         <BodyText style={styles.subtitle}>
           {mfaToken
             ? "Enter the 6-digit code from your authenticator app."
-            : "Use your OpenPost account."}
+            : server && !server.isHosted
+              ? `Use your account on ${new URL(server.baseUrl).host}.`
+              : "Use your OpenPost account."}
         </BodyText>
 
         {mfaToken ? (
@@ -125,8 +131,12 @@ export default function LoginScreen() {
               keyboardType="email-address"
               textContentType="emailAddress"
               autoComplete="email"
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={() => passwordField.current?.focus()}
             />
             <TextField
+              ref={passwordField}
               value={password}
               onChangeText={setPassword}
               accessibilityLabel="Password"
@@ -134,7 +144,10 @@ export default function LoginScreen() {
               secureTextEntry
               textContentType="password"
               autoComplete="password"
-              onSubmitEditing={() => void submit()}
+              returnKeyType="go"
+              onSubmitEditing={() => {
+                if (email && password && !busy) void submit();
+              }}
             />
           </>
         )}

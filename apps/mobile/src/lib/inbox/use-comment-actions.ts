@@ -1,6 +1,8 @@
 import { countUTF8Bytes } from "@openpost/platform-text";
 import { useEffect, useRef, useState } from "react";
+import { router } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { setArchiveChange } from "@/lib/inbox/undo";
 import { inboxQueryKeys } from "@openpost/query-catalog";
 import { useComment } from "@/lib/inbox/queries";
 import { commentAction, setCommentState } from "@/lib/inbox/api";
@@ -11,6 +13,14 @@ import { captureApiRequestIdentity, apiRequestIdentityIsCurrent } from "@/lib/ap
 import { useInboxUpdates } from "@/lib/inbox/lifecycle";
 import { newInboxOperationId } from "@/lib/inbox/storage";
 import { useAccounts, useWorkspaceCapabilities } from "@/lib/queries";
+
+const ACTION_NAME = { hide: "hide", delete: "deletion", like: "like", unlike: "unlike" } as const;
+const ACTION_PROGRESS = {
+  hide: "Hiding",
+  delete: "Deleting",
+  like: "Liking",
+  unlike: "Removing your like",
+} as const;
 
 export function useCommentActions(workspaceId: string, id: string, focused: boolean) {
   const item = useComment(id);
@@ -37,7 +47,7 @@ export function useCommentActions(workspaceId: string, id: string, focused: bool
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [undoArchive, setUndoArchive] = useState<boolean | null>(null);
+  const [moderationName, setModerationName] = useState("action");
   const [moderationJobId, setModerationJobId] = useState<string>();
   const moderation = useInboxJob(workspaceId, isReview ? comment?.reply_job_id : moderationJobId);
   const inFlight = useRef(false);
@@ -73,7 +83,7 @@ export function useCommentActions(workspaceId: string, id: string, focused: bool
         queryKey: inboxQueryKeys.engagementRoot(workspaceId),
       });
   }, [removal.receipt.job, queryClient, workspaceId]);
-  async function archive(archived: boolean, undo = false) {
+  async function archive(archived: boolean) {
     if (!canEdit || !comment || inFlight.current) return;
     const identity = captureApiRequestIdentity();
     inFlight.current = true;
@@ -82,10 +92,9 @@ export function useCommentActions(workspaceId: string, id: string, focused: bool
     try {
       await setCommentState(workspaceId, id, { archived }, canEdit);
       if (!mounted.current || !apiRequestIdentityIsCurrent(identity)) return;
-      setUndoArchive(undo ? null : !!comment.archived_at);
-      setNotice(
-        `${activityName[0].toUpperCase()}${activityName.slice(1)} ${archived ? "archived" : "reopened"}`,
-      );
+      setArchiveChange(archived ? { workspaceId, kind: "comment", id, archived } : null);
+      // An archived item is done with; the Inbox offers Undo.
+      if (archived && router.canGoBack()) router.back();
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: inboxQueryKeys.engagementRoot(workspaceId),
@@ -114,7 +123,8 @@ export function useCommentActions(workspaceId: string, id: string, focused: bool
       if (!mounted.current || !apiRequestIdentityIsCurrent(identity)) return;
       if (!receipt.job_id) throw new Error("The server did not confirm a durable action receipt.");
       setModerationJobId(receipt.job_id);
-      setNotice("Action queued. Waiting for network confirmation.");
+      setModerationName(ACTION_NAME[kind]);
+      setNotice(`${ACTION_PROGRESS[kind]}…`);
       return receipt.job_id;
     } catch (cause) {
       if (mounted.current && apiRequestIdentityIsCurrent(identity))
@@ -156,6 +166,9 @@ export function useCommentActions(workspaceId: string, id: string, focused: bool
         : isReview
           ? "Save owner reply"
           : "Reply publicly",
+    /** The word on the button; `label` says the whole thing to screen readers. */
+    shortLabel:
+      replyState === "ambiguous" && !reply.operation?.jobId ? "Retry" : isReview ? "Save" : "Reply",
     editOwnerReply: () => {
       const text = ownerReply?.text || "";
       if (replyState === "confirmed") reply.startNewReply(text);
@@ -180,8 +193,8 @@ export function useCommentActions(workspaceId: string, id: string, focused: bool
     busy,
     error,
     notice,
-    undoArchive,
     moderation,
+    moderationName,
     archive,
     action,
     liveError,

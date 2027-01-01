@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, StyleSheet, View, type PressableProps } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { DITHER_BUTTON_OPACITY, gradientSvg } from "@openpost/dither/paint";
@@ -8,17 +8,42 @@ const INTERACTION_STEPS = 16;
 const PRESS_INTENSITY = 1.5;
 const TRANSITION_MS = 160;
 
+// Buttons of one height and ink share their drawn steps, so a screen full of
+// them draws each pattern once.
+const drawnFrames = new Map<string, string>();
+const MAX_DRAWN_FRAMES = 256;
+
+function textureFrame(height: number, ink: string, step: number): string {
+  const key = `${height}:${ink}:${step}`;
+  const drawn = drawnFrames.get(key);
+  if (drawn !== undefined) return drawn;
+  const pattern = gradientSvg({
+    length: height,
+    kind: "button",
+    direction: "up",
+    intensity: (step / INTERACTION_STEPS) * PRESS_INTENSITY,
+    ink,
+  });
+  const frame = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="${height}"><defs><pattern id="dither" width="8" height="${height}" patternUnits="userSpaceOnUse">${pattern}</pattern></defs><rect width="100%" height="${height}" fill="url(#dither)"/></svg>`;
+  if (drawnFrames.size >= MAX_DRAWN_FRAMES) drawnFrames.clear();
+  drawnFrames.set(key, frame);
+  return frame;
+}
+
 /** Native input drives the shared Bayer material, without frames running at rest. */
 export function DitherPressable({
   children,
   radius,
   textureInk,
+  textureAtRest = true,
   textureOpacity = DITHER_BUTTON_OPACITY,
   focusColor,
   ...props
-}: PressableProps & {
+}: Omit<PressableProps, "ref"> & {
   radius: number;
   textureInk?: string;
+  /** Turn off for ordinary actions, which show the texture only while pressed, hovered or focused. */
+  textureAtRest?: boolean;
   textureOpacity?: number;
   focusColor: string;
 }) {
@@ -29,23 +54,13 @@ export function DitherPressable({
   const [focused, setFocused] = useState(false);
   const ink = textureInk;
   const opacity = textureOpacity;
+  const box = useRef<View>(null);
+  // Measured before the first paint, so the texture appears together with its button.
+  useLayoutEffect(() => {
+    const measured = box.current?.getBoundingClientRect?.().height;
+    if (measured) setHeight(Math.ceil(measured));
+  }, []);
   const interaction = useRef({ hovered: false, focused: false, pressed: false });
-  const frames = useMemo(
-    () =>
-      height && ink
-        ? Array.from({ length: INTERACTION_STEPS + 1 }, (_, index) =>
-            gradientSvg({
-              length: height,
-              kind: "button",
-              direction: "up",
-              intensity: (index / INTERACTION_STEPS) * PRESS_INTENSITY,
-              ink,
-            }),
-          )
-        : [],
-    [height, ink],
-  );
-
   useEffect(() => {
     if (!ink) return;
     const subscription = progress.addListener(({ value }) =>
@@ -85,6 +100,7 @@ export function DitherPressable({
   return (
     <Pressable
       {...props}
+      ref={box}
       onLayout={(event) => {
         setHeight(Math.ceil(event.nativeEvent.layout.height));
         props.onLayout?.(event);
@@ -124,7 +140,7 @@ export function DitherPressable({
     >
       {(state) => (
         <>
-          {!props.disabled && frames.length ? (
+          {!props.disabled && ink && height && (textureAtRest || step > 0) ? (
             <View
               accessible={false}
               accessibilityElementsHidden
@@ -135,11 +151,7 @@ export function DitherPressable({
                 { borderRadius: radius, overflow: "hidden", opacity },
               ]}
             >
-              <SvgXml
-                xml={`<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="${height}"><defs><pattern id="dither" width="8" height="${height}" patternUnits="userSpaceOnUse">${frames[step]}</pattern></defs><rect width="100%" height="${height}" fill="url(#dither)"/></svg>`}
-                width="100%"
-                height={height}
-              />
+              <SvgXml xml={textureFrame(height, ink, step)} width="100%" height={height} />
             </View>
           ) : null}
           {focused ? (

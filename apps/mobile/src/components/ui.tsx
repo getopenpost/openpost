@@ -125,7 +125,6 @@ export function SectionHeader({ label }: { label: string }) {
         {
           color: theme.manifest.colors.onSurfaceVariant,
           marginBottom: theme.manifest.spacing.small,
-          marginHorizontal: theme.manifest.spacing.extraSmall,
         },
       ]}
     >
@@ -216,6 +215,7 @@ export function Button({
     <DitherPressable
       radius={buttonRadius(theme.manifest)}
       textureInk={inactive || quiet ? undefined : material?.ink}
+      textureAtRest={intent === "primary" || intent === "focal"}
       textureOpacity={material?.opacity}
       focusColor={material?.focus ?? theme.manifest.colors.focus}
       accessibilityRole={accessibilityRole}
@@ -237,8 +237,12 @@ export function Button({
             : pressed && quiet
               ? presentation.pressedContainer
               : presentation.container,
-          borderColor: presentation.border,
-          borderBottomColor: hasDepth ? presentation.depthColor : presentation.border,
+          borderColor: inactive ? theme.manifest.colors.outlineVariant : presentation.border,
+          borderBottomColor: inactive
+            ? theme.manifest.colors.outlineVariant
+            : hasDepth
+              ? presentation.depthColor
+              : presentation.border,
           borderBottomWidth: hasDepth
             ? Math.max(presentation.borderWidth, pressed ? 0 : presentation.depth)
             : presentation.borderWidth,
@@ -457,7 +461,7 @@ export function IconButton({
 }: {
   disabled?: boolean;
   label: string;
-  role: NativeIconRole;
+  role: IconRole;
   onPress: () => void;
   color?: string;
 }) {
@@ -477,6 +481,7 @@ export function IconButton({
     <DitherPressable
       radius={buttonRadius(theme.manifest)}
       textureInk={material?.ink}
+      textureAtRest={false}
       textureOpacity={material?.opacity}
       focusColor={material?.focus ?? theme.manifest.colors.focus}
       accessibilityRole="button"
@@ -490,11 +495,10 @@ export function IconButton({
         styles.iconButton,
         {
           borderRadius: buttonRadius(theme.manifest),
-          backgroundColor: presentation.container,
         },
       ]}
     >
-      <ThemeIcon
+      <RoleIcon
         role={role}
         size={24}
         tintColor={material?.content ?? color ?? presentation.content}

@@ -42,6 +42,22 @@ export function readConversationDraft(scope: InboxStorageScope, conversationId: 
     return parseDraft(await FileSystem.readAsStringAsync(file));
   });
 }
+/** The started replies among these chats. Chats without a saved file cost no read. */
+export function readDraftTexts(scope: InboxStorageScope, conversationIds: readonly string[]) {
+  return enqueue(async (): Promise<ReadonlyMap<string, string>> => {
+    const texts = new Map<string, string>();
+    if (!scope.current() || scope.generation !== generation) return texts;
+    if (!(await FileSystem.getInfoAsync(directory)).exists) return texts;
+    const saved = new Set(await FileSystem.readDirectoryAsync(directory));
+    for (const id of conversationIds) {
+      const file = path(scope, id);
+      if (!saved.has(file.slice(directory.length))) continue;
+      const text = parseDraft(await FileSystem.readAsStringAsync(file)).text.trim();
+      if (text) texts.set(id, text);
+    }
+    return texts;
+  });
+}
 export interface DraftAdmission {
   eligible(): boolean;
   rollback: ConversationDraft;

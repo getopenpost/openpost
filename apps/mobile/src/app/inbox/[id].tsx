@@ -1,8 +1,8 @@
 import { useReduceMotion } from "@/components/use-reduce-motion";
 import { selectionHaptic } from "@/lib/haptics";
 import { InboxSessionBoundary } from "@/components/inbox/session-boundary";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Linking, View } from "react-native";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FlatList, Linking, useWindowDimensions, View } from "react-native";
 import { Stack, useLocalSearchParams, router } from "expo-router";
 import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -14,8 +14,16 @@ import {
   isReplyWindowClosed,
   messagesQueryOptions,
 } from "@openpost/query-catalog";
-import { XMessagingRecovery } from "@/components/inbox/account-recovery";
-import { BodyText, Button, EmptyState, Screen, TextField } from "@/components/ui";
+import { accountLabel } from "@/components/inbox/controls";
+import { AccountNotice, XMessagingRecovery } from "@/components/inbox/account-recovery";
+import { InboxComposer } from "@/components/inbox/composer";
+import { PlatformIcon } from "@/components/platform-icon";
+import { NativeText as Text } from "@/components/native-text";
+import { InboxItemActions, type InboxItemChange } from "@/components/inbox/item-actions";
+import { BodyText, Button, EmptyState, IconButton, Screen } from "@/components/ui";
+import { setArchiveChange } from "@/lib/inbox/undo";
+import { useListedConversation } from "@/lib/inbox/queries";
+import { isOwnMessage, threadRows, type ThreadRow } from "@/lib/inbox/thread";
 import { DelayedQueryPlaceholder, QueryNotice } from "@/components/query-state";
 import { MediaImage } from "@/components/media-image";
 import { useAccounts, useWorkspaceCapabilities, useWorkspaceId } from "@/lib/queries";
@@ -25,29 +33,13 @@ import {
   requestOlderHistory,
   retryMessage,
   setConversationState,
-  type DirectMessage,
 } from "@/lib/inbox/api";
 import { getInboxOnline, useInboxOnline } from "@/lib/inbox/connection";
 import { useChatComposer } from "@/lib/inbox/use-composer";
-import { uniqueMessages, type PendingSend } from "@/lib/inbox/state";
+import { uniqueMessages } from "@/lib/inbox/state";
 import { useInboxUpdates } from "@/lib/inbox/lifecycle";
 import { platformLabel } from "@/lib/format";
 import { useNativeTheme } from "@/theme";
-
-const MESSAGE_GROUP_GAP_MS = 5 * 60 * 1000;
-
-type ChatRow = {
-  key: string;
-  message: DirectMessage | PendingSend;
-  timeLabel: string | null;
-};
-
-function messageTime(message: DirectMessage | PendingSend): number {
-  const raw =
-    "operationId" in message ? message.createdAt : message.remote_created_at || message.created_at;
-  const parsed = new Date(raw).getTime();
-  return Number.isFinite(parsed) ? parsed : Number.NaN;
-}
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -65,10 +57,10 @@ function ChatContent({
   workspaceId: string;
   conversationId: string;
 }) {
-  const { colors, spacing, shape } = useNativeTheme().manifest;
+  const { spacing } = useNativeTheme().manifest;
   const reduceMotion = useReduceMotion();
-  const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
+  const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   const accounts = useAccounts();
   const canEdit = !!useWorkspaceCapabilities()?.can_edit;
@@ -82,7 +74,7 @@ function ChatContent({
   const [historyNotice, setHistoryNotice] = useState<string | null>(null);
   const messages = useMemo(() => uniqueMessages(history.data?.pages ?? []), [history.data]);
   const composer = useChatComposer(workspaceId, conversationId, messages);
-  const list = useRef<FlatList<ChatRow>>(null);
+  const list = useRef<FlatList<ThreadRow>>(null);
   const nearLatest = useRef(true);
   const [atLatest, setAtLatest] = useState(true);
   const [newMessages, setNewMessages] = useState(false);
@@ -90,7 +82,9 @@ function ChatContent({
   const [actionError, setActionError] = useState<string | null>(null);
   const [stateBusy, setStateBusy] = useState(false);
   const messagePage = history.data?.pages[0];
-  const chat = messagePage?.conversation;
+  const listed = useListedConversation(workspaceId, conversationId);
+  const loadedChat = messagePage?.conversation;
+  const chat = loadedChat ?? listed;
   const account = accounts.data?.find((row) => row.id === chat?.social_account_id);
   const features = useQuery(
     accountFeaturesQueryOptions(mobileInboxAPI, workspaceId, chat ? [chat.social_account_id] : []),
@@ -117,49 +111,68 @@ function ChatContent({
     !chat.archived_at;
   const canSend = canCompose && online;
   const liveError = useInboxUpdates("conversation", conversationId);
+  const [acting, setActing] = useState(false);
+  /** Someone asked to keep this unread, so closing the chat must not read it again. */
+  const keepUnread = useRef(false);
   const readInFlight = useRef(false);
   useEffect(() => {
     if (
       !canEdit ||
       !focused ||
       !atLatest ||
-      !chat ||
-      chat.unread_count === 0 ||
-      readInFlight.current
+      !loadedChat ||
+      loadedChat.unread_count === 0 ||
+      readInFlight.current ||
+      keepUnread.current
     )
       return;
     readInFlight.current = true;
     void setConversationState(workspaceId, conversationId, { read: true }, canEdit)
       .then(() =>
-        queryClient.invalidateQueries({ queryKey: inboxQueryKeys.conversationsRoot(workspaceId) }),
+        Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: inboxQueryKeys.conversationsRoot(workspaceId),
+          }),
+          queryClient.invalidateQueries({ queryKey: inboxQueryKeys.summary(workspaceId) }),
+        ]),
       )
       .catch(() => setActionError("Could not mark this chat read. Reopen it to retry."))
       .finally(() => {
         readInFlight.current = false;
       });
-  }, [canEdit, chat, focused, atLatest, workspaceId, conversationId, queryClient]);
+  }, [canEdit, loadedChat, focused, atLatest, workspaceId, conversationId, queryClient]);
   useEffect(() => {
     const latest = messages[0]?.id;
     if (latest && newest.current && latest !== newest.current && !nearLatest.current)
       setNewMessages(true);
     newest.current = latest;
   }, [messages]);
-  async function archive() {
+  const focusedNow = useRef(focused);
+  useEffect(() => {
+    focusedNow.current = focused;
+  }, [focused]);
+  async function changeState(change: InboxItemChange) {
     if (!canEdit || !chat || stateBusy) return;
     setStateBusy(true);
     setActionError(null);
+    const { archived } = change;
+    keepUnread.current = change.read === false;
     try {
-      await setConversationState(
-        workspaceId,
-        conversationId,
-        { archived: !chat.archived_at },
-        canEdit,
-      );
+      await setConversationState(workspaceId, conversationId, change, canEdit);
+      if (archived !== undefined)
+        setArchiveChange(
+          archived ? { workspaceId, kind: "chat", id: conversationId, archived } : null,
+        );
+      // An archived or unread chat is left for later; the Inbox offers Undo for the first.
+      if ((archived || keepUnread.current) && focusedNow.current && router.canGoBack())
+        router.back();
       await Promise.all([
         history.refetch(),
         queryClient.invalidateQueries({ queryKey: inboxQueryKeys.conversationsRoot(workspaceId) }),
+        queryClient.invalidateQueries({ queryKey: inboxQueryKeys.summary(workspaceId) }),
       ]);
     } catch (error) {
+      keepUnread.current = false;
       setActionError(error instanceof Error ? error.message : "Could not update chat");
     } finally {
       setStateBusy(false);
@@ -171,7 +184,7 @@ function ChatContent({
     setHistoryNotice(null);
     try {
       await requestOlderHistory(workspaceId, conversationId);
-      setHistoryNotice("Older history requested. It will appear here when the network responds.");
+      setHistoryNotice("Asked the network for older messages. They appear here when it answers.");
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : "Could not load older history");
     } finally {
@@ -192,42 +205,17 @@ function ChatContent({
     },
     [canSend, workspaceId, conversationId, refetchHistory],
   );
-  const rows: ChatRow[] = useMemo(() => {
-    const flat: (DirectMessage | PendingSend)[] = [...composer.draft.sends].reverse();
-    flat.push(...messages);
-    return flat.map((message, index) => {
-      const next = flat[index + 1];
-      const outgoing = "operationId" in message ? true : message.direction === "outbound";
-      const nextOutgoing = next
-        ? "operationId" in next
-          ? true
-          : next.direction === "outbound"
-        : null;
-      const time = messageTime(message);
-      const nextTime = next ? messageTime(next) : Number.NaN;
-      const breaks =
-        !next ||
-        nextOutgoing !== outgoing ||
-        !Number.isFinite(time) ||
-        !Number.isFinite(nextTime) ||
-        Math.abs(time - nextTime) > MESSAGE_GROUP_GAP_MS;
-      return {
-        key: "operationId" in message ? message.operationId : message.id,
-        message,
-        timeLabel:
-          breaks && Number.isFinite(time)
-            ? new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-            : null,
-      };
-    });
-  }, [composer.draft.sends, messages]);
+  const rows = useMemo(
+    () => threadRows([...[...composer.draft.sends].reverse(), ...messages]),
+    [composer.draft.sends, messages],
+  );
   const renderItem = useCallback(
-    ({ item }: { item: ChatRow }) => (
+    ({ item }: { item: ThreadRow }) => (
       <MessageBubble
-        message={item.message}
-        timeLabel={item.timeLabel}
+        row={item}
         retry={
-          canSend
+          // The network may already have an unconfirmed message, and only its thread can tell.
+          canSend && !("send_status" in item.message && item.message.send_status === "ambiguous")
             ? () => {
                 if ("operationId" in item.message) void submit(item.message);
                 else void retryServer(item.message.id);
@@ -246,8 +234,10 @@ function ChatContent({
   useEffect(() => {
     if (nearLatest.current) list.current?.scrollToOffset({ offset: 0, animated: false });
   }, [headRowKey]);
+  const messagingOff =
+    !replyWindowClosed && !chat?.archived_at && messaging?.effective_enabled === false;
   const blocked = replyWindowClosed
-    ? "The network's reply window has closed."
+    ? "The network’s reply window has closed."
     : chat?.archived_at
       ? "Reopen this chat to reply."
       : messaging && !messaging.effective_enabled
@@ -257,22 +247,36 @@ function ChatContent({
           : features.isError
             ? "Could not check messaging permission. Try again before sending."
             : undefined;
+  async function send() {
+    nearLatest.current = true;
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+    if (await composer.submit()) void selectionHaptic();
+  }
   return (
     <Screen safeTop={false}>
       <Stack.Screen
         options={{
           headerShown: true,
           title: chat?.counterpart_name || chat?.counterpart_handle || "Chat",
-          headerBackTitle: "Inbox",
+          headerTitleAlign: "center",
+          headerTitle: chat
+            ? () => (
+                <ChatTitle
+                  name={chat.counterpart_name || chat.counterpart_handle || "Chat"}
+                  handle={chat.counterpart_name ? chat.counterpart_handle : ""}
+                  account={account?.alias || account?.account_username || "connected account"}
+                  platform={chat.platform}
+                />
+              )
+            : undefined,
           headerRight:
             chat && canEdit
               ? () => (
-                  <Button
-                    title={chat.archived_at ? "Reopen" : "Archive"}
-                    intent="quiet"
-                    loading={stateBusy}
-                    onPress={() => void archive()}
-                    style={{ minHeight: 44, paddingHorizontal: spacing.small }}
+                  <IconButton
+                    label="More actions"
+                    role="more"
+                    disabled={stateBusy}
+                    onPress={() => setActing(true)}
                   />
                 )
               : undefined,
@@ -287,22 +291,25 @@ function ChatContent({
               ),
         }}
       />
-      {chat ? (
-        <BodyText
-          numberOfLines={1}
-          style={{ paddingHorizontal: spacing.large, paddingVertical: 8, textAlign: "center" }}
-        >
-          {chat.counterpart_handle || chat.counterpart_name} · via{" "}
-          {account?.alias || account?.account_username || "receiving account"} ·{" "}
-          {platformLabel(chat.platform)}
-        </BodyText>
+      {chat && acting ? (
+        <InboxItemActions
+          title={chat.counterpart_name || chat.counterpart_handle || "Chat"}
+          unread={false}
+          followUp={!!chat.follow_up_at}
+          archived={!!chat.archived_at}
+          onChange={(change) => void changeState(change)}
+          onDismiss={() => setActing(false)}
+        />
       ) : null}
       <KeyboardAvoidingView
         behavior="padding"
         style={{ flex: 1 }}
-        keyboardVerticalOffset={headerHeight}
+        // The composer already clears the home indicator, which the keyboard covers.
+        keyboardVerticalOffset={headerHeight - insets.bottom + spacing.small}
       >
-        <DelayedQueryPlaceholder pending={history.isPending} shape="detail" />
+        <View style={{ paddingHorizontal: spacing.large }}>
+          <DelayedQueryPlaceholder pending={history.isPending} shape="detail" />
+        </View>
         {history.isError ? (
           <QueryNotice
             message={
@@ -312,7 +319,7 @@ function ChatContent({
           />
         ) : null}
         {liveError ? (
-          <BodyText accessibilityLiveRegion="polite" style={{ paddingHorizontal: 16 }}>
+          <BodyText accessibilityLiveRegion="polite" style={{ paddingHorizontal: spacing.large }}>
             Reconnecting… Your messages remain here.
           </BodyText>
         ) : null}
@@ -325,7 +332,7 @@ function ChatContent({
             }}
           />
         ) : null}
-        <FlatList<ChatRow>
+        <FlatList<ThreadRow>
           ref={list}
           inverted
           data={rows}
@@ -341,7 +348,6 @@ function ChatContent({
           contentContainerStyle={{
             paddingHorizontal: spacing.large,
             paddingVertical: 12,
-            gap: 10,
             flexGrow: 1,
           }}
           onEndReached={() => {
@@ -359,7 +365,7 @@ function ChatContent({
                 />
               ) : canEdit && history.data?.pages.some((page) => page.history_available) ? (
                 <Button
-                  title="Load older history from network"
+                  title="Load older messages"
                   intent="ordinary"
                   loading={historyBusy}
                   onPress={() => void olderHistory()}
@@ -371,10 +377,7 @@ function ChatContent({
           ListEmptyComponent={
             !history.isPending && !history.isError ? (
               <View style={{ transform: [{ scaleY: -1 }] }}>
-                <EmptyState
-                  title="No stored messages"
-                  body="Older history depends on what this network makes available."
-                />
+                <EmptyState title="No messages yet" />
               </View>
             ) : null
           }
@@ -394,101 +397,136 @@ function ChatContent({
             style={{ alignSelf: "center", margin: 8 }}
           />
         ) : null}
-        <View
-          style={{
-            paddingHorizontal: spacing.large,
-            paddingTop: 10,
-            paddingBottom: Math.max(insets.bottom, 12),
-            gap: 8,
-            borderTopWidth: 1,
-            borderTopColor: colors.outlineVariant,
-          }}
+        <InboxComposer
+          accessibilityLabel="Message"
+          placeholder={blocked ? "Reply unavailable" : "Write a message"}
+          value={composer.draft.text}
+          onChangeText={composer.setText}
+          editable={canCompose && composer.ready && !composer.admissionBusy}
+          maxLength={10000}
+          action={
+            replyWindowClosed || (blocked && !composer.draft.text)
+              ? null
+              : {
+                  label: "Send",
+                  disabled:
+                    !canSend ||
+                    !composer.ready ||
+                    composer.admissionBusy ||
+                    !composer.draft.text.trim(),
+                  onPress: () => void send(),
+                }
+          }
         >
           {chat?.platform === "x" && blocked ? (
             <XMessagingRecovery accountId={chat.social_account_id} workspaceId={workspaceId} />
           ) : null}
-          {blocked ? <BodyText>{blocked}</BodyText> : null}
+          {chat && messagingOff && chat.platform !== "x" ? (
+            <AccountNotice
+              accountId={chat.social_account_id}
+              workspaceId={workspaceId}
+              title={`Replies are off for ${account ? accountLabel(account) : "this account"}`}
+              message={messaging?.unavailable_reason || "Turn on messaging in its settings."}
+            />
+          ) : blocked ? (
+            <BodyText>{blocked}</BodyText>
+          ) : null}
           {!online && !replyWindowClosed ? (
-            <BodyText>You’re offline. Your draft is saved. Reconnect, then tap Send.</BodyText>
+            <BodyText>You’re offline. Your draft is saved.</BodyText>
           ) : null}
           {composer.error ? <BodyText accessibilityRole="alert">{composer.error}</BodyText> : null}
-          {!replyWindowClosed ? (
-            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
-              <TextField
-                accessibilityLabel="Message"
-                placeholder={canCompose ? "Message" : "Reply unavailable"}
-                value={composer.draft.text}
-                onChangeText={composer.setText}
-                editable={canCompose && composer.ready && !composer.admissionBusy}
-                multiline
-                maxLength={10000}
-                style={{
-                  flex: 1,
-                  maxHeight: 160,
-                  minHeight: 48,
-                  paddingVertical: 12,
-                  borderRadius: shape.medium,
-                }}
-              />
-              <Button
-                title="Send"
-                intent="focal"
-                disabled={
-                  !canSend ||
-                  !composer.ready ||
-                  composer.admissionBusy ||
-                  !composer.draft.text.trim()
-                }
-                onPress={async () => {
-                  nearLatest.current = true;
-                  list.current?.scrollToOffset({ offset: 0, animated: false });
-                  if (await composer.submit()) void selectionHaptic();
-                }}
-              />
-            </View>
-          ) : null}
-        </View>
+        </InboxComposer>
       </KeyboardAvoidingView>
     </Screen>
   );
 }
-function MessageBubble({
-  message,
-  timeLabel,
+/** Who this is and which of our accounts they wrote to, in the space of a title. */
+function ChatTitle({
+  name,
+  handle,
+  account,
+  platform,
+}: {
+  name: string;
+  handle: string;
+  account: string;
+  platform: string;
+}) {
+  const { colors, spacing, typography } = useNativeTheme().manifest;
+  const { width } = useWindowDimensions();
+  const detail = `${handle && handle !== name ? `${handle} · ` : ""}via ${account}`;
+  return (
+    <View
+      accessible
+      accessibilityRole="header"
+      accessibilityLabel={`${name}, ${detail}, ${platformLabel(platform)}`}
+      style={{ alignItems: "center", maxWidth: width - 200 }}
+    >
+      <Text
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.3}
+        style={[typography.titleMedium, { color: colors.onSurface, fontSize: 16, lineHeight: 20 }]}
+      >
+        {name}
+      </Text>
+      <View style={{ alignItems: "center", flexDirection: "row", gap: spacing.extraSmall }}>
+        <PlatformIcon platform={platform} size={12} />
+        <Text
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.3}
+          style={[typography.labelMedium, { color: colors.onSurfaceVariant, flexShrink: 1 }]}
+        >
+          {detail}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function deliveryStatus(message: ThreadRow["message"]) {
+  if ("operationId" in message)
+    return {
+      sending: "Sending…",
+      queued: "Queued",
+      confirmed: "Sent",
+      failed: "Not sent",
+      ambiguous: "Delivery unconfirmed",
+    }[message.state];
+  if (message.provider_read_at) return "Read";
+  if (message.send_status === "sent") return "Sent";
+  if (message.send_status === "queued") return "Queued";
+  if (message.send_status === "failed") return "Not sent";
+  if (message.send_status === "ambiguous") return "Delivery unconfirmed";
+  return message.send_status;
+}
+
+const MessageBubble = memo(function MessageBubble({
+  row,
   retry,
 }: {
-  message: DirectMessage | PendingSend;
-  timeLabel: string | null;
+  row: ThreadRow;
   retry?: () => void;
 }) {
   const { colors, shape, spacing, typography } = useNativeTheme().manifest;
+  const { message, divider, grouped, newestOwn, spokenTime } = row;
   const local = "operationId" in message;
-  const outgoing = local || message.direction === "outbound";
+  const outgoing = isOwnMessage(message);
   const failed = local
     ? message.state === "failed" || message.state === "ambiguous"
-    : message.send_status === "failed";
-  const status = local
-    ? message.state === "sending"
-      ? "Sending…"
-      : message.state === "queued"
-        ? "Queued"
-        : message.state === "failed"
-          ? "Failed"
-          : "Delivery unconfirmed"
-    : message.provider_read_at
-      ? "Read"
-      : message.send_status === "sent"
-        ? "Sent"
-        : message.send_status === "queued"
-          ? "Queued"
-          : message.send_status === "failed"
-            ? "Failed"
-            : message.send_status;
+    : message.send_status === "failed" || message.send_status === "ambiguous";
+  const status = outgoing ? deliveryStatus(message) : "";
+  const settled = status === "Sent" || status === "Read";
+  const body = !local && message.deleted_at ? "This message was deleted." : message.body;
   return (
-    <View style={{ gap: 4 }}>
-      {timeLabel ? (
-        <BodyText style={[typography.labelMedium, { alignSelf: "center", paddingBottom: 2 }]}>
-          {timeLabel}
+    <View style={{ marginTop: grouped ? spacing.extraSmall : spacing.medium }}>
+      {divider ? (
+        <BodyText
+          style={[
+            typography.labelMedium,
+            { alignSelf: "center", paddingBottom: spacing.medium, paddingTop: spacing.small },
+          ]}
+        >
+          {divider}
         </BodyText>
       ) : null}
       <View style={{ alignSelf: outgoing ? "flex-end" : "flex-start", maxWidth: "88%", gap: 4 }}>
@@ -496,35 +534,57 @@ function MessageBubble({
           style={{
             backgroundColor: outgoing ? colors.secondaryContainer : colors.surfaceContainer,
             borderRadius: shape.large,
-            padding: spacing.medium,
-            gap: 8,
+            gap: spacing.small,
+            paddingHorizontal: spacing.medium,
+            paddingVertical: spacing.small,
           }}
         >
-          <BodyText
-            selectable
-            style={{ color: outgoing ? colors.onSecondaryContainer : colors.onSurface }}
-          >
-            {!local && message.deleted_at ? "This message was deleted." : message.body}
-          </BodyText>
+          {body ? (
+            <BodyText
+              selectable
+              accessibilityLabel={[outgoing ? "You" : "", body, spokenTime, status]
+                .filter(Boolean)
+                .join(", ")}
+              style={{ color: outgoing ? colors.onSecondaryContainer : colors.onSurface }}
+            >
+              {body}
+            </BodyText>
+          ) : null}
           {!local && !message.deleted_at ? (
             <MessageAttachments value={message.attachments_json} />
           ) : null}
         </View>
-        {outgoing ? (
-          <BodyText style={[typography.labelMedium, { alignSelf: "flex-end" }]}>{status}</BodyText>
+        {status && (newestOwn || !settled) ? (
+          <BodyText
+            style={[
+              typography.labelMedium,
+              { alignSelf: "flex-end" },
+              failed && { color: colors.error },
+            ]}
+          >
+            {status}
+          </BodyText>
         ) : null}
         {failed ? (
           <>
-            <BodyText accessibilityRole="alert">
+            <BodyText accessibilityRole="alert" style={{ textAlign: "right" }}>
               {local ? message.error : message.error_message}
             </BodyText>
-            {retry ? <Button title="Retry safely" intent="ordinary" onPress={retry} /> : null}
+            {retry ? (
+              <Button
+                title="Try again"
+                accessibilityHint="Sends the same message without repeating it"
+                intent="ordinary"
+                onPress={retry}
+                style={{ alignSelf: "flex-end" }}
+              />
+            ) : null}
           </>
         ) : null}
       </View>
     </View>
   );
-}
+});
 function MessageAttachments({ value }: { value: string }) {
   let attachments: unknown;
   try {

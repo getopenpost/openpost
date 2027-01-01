@@ -1,7 +1,7 @@
 import { PressableRow, RowGroup } from "@/components/pressable-row";
 import * as WebBrowser from "expo-web-browser";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet } from "react-native";
 
 import { BodyText, Button, ContentSection, ContentTitle, PageTitle, Screen } from "@/components/ui";
@@ -9,19 +9,12 @@ import { Brand } from "@/components/brand";
 import { WorkspaceAvatar } from "@/components/account-avatar";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import { getWorkspaceId } from "@/lib/api/token-store";
-import { destinationState, workspaceEmptyState } from "@/lib/first-use";
+import { workspaceEmptyState } from "@/lib/first-use";
 import { useWorkspaces } from "@/lib/queries";
 import { getServer } from "@/lib/server";
-import {
-  automaticWorkspaceSelectionId,
-  idleWorkspaceSelection,
-  selectWorkspaceForNavigation,
-} from "@/lib/workspace-selection";
-import {
-  beginNativeThemeWorkspaceTransition,
-  cancelNativeThemeWorkspaceTransition,
-  useNativeTheme,
-} from "@/theme";
+import { useWorkspaceSwitch } from "@/lib/use-workspace-switch";
+import { automaticWorkspaceSelectionId } from "@/lib/workspace-selection";
+import { useNativeTheme } from "@/theme";
 
 export default function WorkspaceScreen() {
   const theme = useNativeTheme();
@@ -31,8 +24,7 @@ export default function WorkspaceScreen() {
     mode?: string;
   }>();
   const switching = mode === "switch";
-  const [selection, setSelection] = useState(idleWorkspaceSelection);
-  const selectionInFlight = useRef(false);
+  const { selection, switchTo: finish } = useWorkspaceSwitch();
   const automaticAttempted = useRef<string | null>(null);
   const server = getServer();
   const emptyState = server ? workspaceEmptyState(server.baseUrl) : null;
@@ -41,23 +33,6 @@ export default function WorkspaceScreen() {
 
   const list = useMemo(() => workspaces.data ?? [], [workspaces.data]);
   const hasData = workspaces.data !== undefined;
-
-  const finish = useCallback(async (id: string) => {
-    if (selectionInFlight.current) return false;
-    selectionInFlight.current = true;
-    beginNativeThemeWorkspaceTransition(id);
-    try {
-      const committed = await selectWorkspaceForNavigation(
-        id,
-        () => router.replace(destinationState(null).route),
-        setSelection,
-      );
-      if (!committed) cancelNativeThemeWorkspaceTransition(id);
-      return committed;
-    } finally {
-      selectionInFlight.current = false;
-    }
-  }, []);
 
   useEffect(() => {
     if (switching || selection.selected || list.length === 0) return;

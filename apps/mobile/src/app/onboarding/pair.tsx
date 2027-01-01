@@ -99,7 +99,7 @@ export default function PairScreen() {
 
   const title =
     phase === "approved"
-      ? "Paired!"
+      ? "Device paired"
       : phase === "denied"
         ? "Pairing denied"
         : phase === "expired"
@@ -139,20 +139,27 @@ export default function PairScreen() {
                 </Text>
               )}
             </ContentSection>
-            <BodyText style={styles.center}>Enter this code at</BodyText>
-            <BodyText style={[styles.center, styles.url, { color: colors.onSurface }]}>
-              {verificationUrl.replace(/^https?:\/\//, "").replace(/\?.*$/, "")}
-            </BodyText>
+            {verificationUrl ? (
+              <>
+                <BodyText style={styles.center}>Enter this code at</BodyText>
+                <BodyText style={[styles.center, styles.url, { color: colors.onSurface }]}>
+                  {verificationUrl.replace(/^https?:\/\//, "").replace(/\?.*$/, "")}
+                </BodyText>
+              </>
+            ) : null}
             <Button
               title="Open verification page"
               intent="focal"
+              disabled={!verificationUrl}
               onPress={() => void WebBrowser.openBrowserAsync(verificationUrl)}
               style={styles.openButton}
             />
-            <View accessibilityLiveRegion="polite" style={styles.waitRow}>
-              <ActivityIndicator color={colors.primary} />
-              <BodyText>Waiting for approval</BodyText>
-            </View>
+            {phase === "waiting" ? (
+              <View accessibilityLiveRegion="polite" style={styles.waitRow}>
+                <ActivityIndicator color={colors.primary} />
+                <BodyText>Waiting for approval</BodyText>
+              </View>
+            ) : null}
           </>
         ) : null}
 
@@ -230,6 +237,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 10,
     marginTop: 20,
   },
   approved: {

@@ -2,7 +2,6 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { NativeText } from "@/components/native-text";
-import { Brand } from "@/components/brand";
 import { WorkspaceAvatar } from "@/components/account-avatar";
 import { PressableSurface } from "@/components/pressable-row";
 import { ThemeIcon } from "@/components/theme-icon";
@@ -10,6 +9,7 @@ import { WorkspaceMenu } from "@/components/workspace-menu";
 import { useWorkspaces, useWorkspaceId } from "@/lib/queries";
 import { useNativeTheme } from "@/theme";
 
+/** The one line above every tab: which workspace this is, and the way to another one. */
 export function WorkspaceHeader({ children }: { children?: React.ReactNode }) {
   const { colors, spacing, typography } = useNativeTheme().manifest;
   const workspaces = useWorkspaces();
@@ -24,31 +24,30 @@ export function WorkspaceHeader({ children }: { children?: React.ReactNode }) {
         alignItems: "center",
         gap: spacing.small,
         paddingHorizontal: spacing.large,
-        paddingVertical: spacing.extraSmall,
       }}
     >
       <PressableSurface
-        containerStyle={{ flex: 1 }}
+        containerStyle={{ flex: 1, alignItems: "flex-start" }}
         accessibilityLabel={`Open workspace menu${name ? `, ${name}` : ""}`}
         onPress={() => setMenuOpen(true)}
         style={{ flexDirection: "row", alignItems: "center", gap: spacing.small }}
       >
         <WorkspaceAvatar
-          name={workspace?.name ?? ""}
+          name={name ?? ""}
           avatarUrl={workspace?.avatar_url}
           color={workspace?.color}
           size={28}
         />
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Brand compact workspace />
-          <NativeText
-            numberOfLines={1}
-            style={[typography.labelMedium, { color: colors.onSurfaceVariant }]}
-          >
-            {name}
-          </NativeText>
+        <NativeText
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.5}
+          style={[typography.titleMedium, { color: colors.onSurface, flexShrink: 1 }]}
+        >
+          {name}
+        </NativeText>
+        <View style={{ transform: [{ rotate: "90deg" }] }}>
+          <ThemeIcon role="disclosure" size={14} tintColor={colors.onSurfaceVariant} />
         </View>
-        <ThemeIcon role="disclosure" size={14} tintColor={colors.onSurfaceVariant} />
       </PressableSurface>
       {children}
       {menuOpen ? (

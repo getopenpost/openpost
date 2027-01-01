@@ -68,7 +68,7 @@ export function AccountImageFit({
       });
       if (request.signal.aborted || !apiRequestIdentityIsCurrent(identity)) return;
       if (error || !data)
-        throw new Error(await errorMessage(response, "Could not fit this image", error));
+        throw new Error(errorMessage(response, "Could not fit this image", error));
       onChange({ accountId, originalId: media.id, profile, prepared: data.media, selected: false });
     } catch (cause) {
       if (!apiRequestIdentityIsCurrent(identity)) return;
@@ -96,11 +96,9 @@ export function AccountImageFit({
           aspectRatio: shown.width && shown.height ? shown.width / shown.height : 1,
         }}
       />
-      <BodyText>
-        {current?.selected
-          ? "Fitted copy selected for this account. The original stays in Media."
-          : "Fit a separate copy to this account’s image limits."}
-      </BodyText>
+      {current?.selected ? (
+        <BodyText>Fitted copy used for this account. The original stays in Media.</BodyText>
+      ) : null}
       {!current ? (
         <Button
           title={busy ? "Fitting image…" : "Fit image for this account"}

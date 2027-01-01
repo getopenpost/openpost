@@ -12,6 +12,7 @@ export function ProxyHeadersEditor({
   headers: ServerHeader[];
   onChange: (headers: ServerHeader[]) => void;
   disabled?: boolean;
+  /** Always open, for a page that is only about headers. */
   expanded?: boolean;
 }) {
   const [open, setOpen] = useState(expanded);
@@ -24,13 +25,15 @@ export function ProxyHeadersEditor({
   }
   return (
     <View style={{ gap: 12 }}>
-      <Button
-        title="Advanced: proxy headers"
-        intent="quiet"
-        accessibilityState={{ expanded: open }}
-        disabled={disabled}
-        onPress={() => setOpen(!open)}
-      />
+      {expanded ? null : (
+        <Button
+          title={open ? "Hide proxy headers" : "Add proxy headers"}
+          intent="quiet"
+          accessibilityState={{ expanded: open }}
+          disabled={disabled}
+          onPress={() => setOpen(!open)}
+        />
+      )}
       {open ? (
         <>
           <BodyText>

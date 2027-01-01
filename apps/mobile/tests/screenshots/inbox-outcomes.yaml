@@ -10,33 +10,33 @@ appId: com.openpost.app
       - tapOn: Open
 - runFlow: settings-guard.yaml
 - extendedWaitUntil:
-    visible: Original post
+    visible: On your post
     timeout: 20000
-- tapOn: ".*Public reply.*Write a public reply.*"
+- tapOn: Public reply
 - inputText: Thanks, Alex. I will share the release notes.
 - tapOn: Reply publicly
-- assertVisible: Public reply queued.*
+- assertVisible: Sending to the network.*
 - takeScreenshot: reply-job-queued-${SCHEME}
 - extendedWaitUntil:
-    visible: Public reply confirmed by the network.
+    visible: Reply published.
     timeout: 20000
 - takeScreenshot: reply-job-confirmed-${SCHEME}
 - openLink: openpost:///inbox/comment/comment-provider-failure-${CASE_ID}
 - extendedWaitUntil:
-    visible: Original post
+    visible: On your post
     timeout: 20000
-- tapOn: ".*Public reply.*Write a public reply.*"
+- tapOn: Public reply
 - inputText: I will share the demo video today.
 - tapOn: Reply publicly
 - extendedWaitUntil:
-    visible: Public reply failed.*
+    visible: Could not confirm this reply.*
     timeout: 20000
 - assertVisible: I will share the demo video today.
-- assertVisible: Check original thread
+- assertVisible: Open thread
 - takeScreenshot: reply-job-failed-${SCHEME}
-- tapOn: Start a new reply
+- tapOn: Edit this reply and send it again
 - assertVisible: I will share the demo video today.
-- assertVisible: Previous reply receipts.*
+- assertVisible: Earlier replies.*
 - takeScreenshot: reply-explicit-recovery-${SCHEME}
 - openLink: openpost:///inbox/comment/comment-nested
 - extendedWaitUntil:

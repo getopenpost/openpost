@@ -10,15 +10,13 @@ export function useInboxRefresh({
   view,
   viewKey,
   canEdit,
-  previousSuccess,
   reloadStored,
 }: {
   workspaceId: string;
   view: "chats" | "comments";
   viewKey: string;
   canEdit: boolean;
-  previousSuccess?: string;
-  reloadStored(): Promise<string | undefined>;
+  reloadStored(): Promise<unknown>;
 }) {
   const active = useInboxActive();
   const queryClient = useQueryClient();
@@ -49,7 +47,6 @@ export function useInboxRefresh({
       const notice = await refreshInbox({
         canEdit,
         workspaceId,
-        previousSuccess,
         api: mobileInboxAPI,
         queryClient,
         signal: run.signal,
@@ -65,14 +62,14 @@ export function useInboxRefresh({
           busy: false,
           notice:
             error instanceof Error
-              ? `Could not confirm collection: ${error.message}. Check the stored sync time before requesting another refresh.`
-              : "Could not confirm collection. Showing stored items.",
+              ? `Could not refresh. ${error.message}`
+              : "Could not refresh. Try again.",
         });
     } finally {
       if (controller.current === run) controller.current = undefined;
       setState((state) => (state.signal === run.signal ? { ...state, busy: false } : state));
     }
-  }, [active, canEdit, workspaceId, view, viewKey, previousSuccess, queryClient, reloadStored]);
+  }, [active, canEdit, workspaceId, view, viewKey, queryClient, reloadStored]);
   return {
     refresh,
     refreshing: active && state.key === viewKey && state.busy && !state.signal?.aborted,

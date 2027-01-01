@@ -14,12 +14,12 @@ import { useReduceMotion } from "@/components/use-reduce-motion";
 import { selectionHaptic } from "@/lib/haptics";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import { Button, ContentSection, ContentTitle, IconButton } from "@/components/ui";
-import { DitherPanel } from "@/components/dither-panel";
 import { PublicationRow } from "@/components/publication-row";
 import type { PublicationListItem } from "@/lib/queries";
 import { calendarWeeks, shiftCalendarMonth } from "@/lib/calendar";
 import { calendarOccurrence, dayKey, statusColor } from "@/lib/format";
 import { useCalendarPublications } from "@/lib/queries";
+import { usePullRefresh } from "@/lib/use-pull-refresh";
 import { useNativeTheme } from "@/theme";
 
 const WEEKDAYS = [
@@ -42,8 +42,7 @@ export default function CalendarScreen({ canEdit }: { canEdit: boolean }) {
   const { colors, shape, spacing, typography } = theme.manifest;
   const daySize = Math.max(36, typography.bodyMedium.lineHeight * fontScale + 8);
   const gridMinWidth = WEEKDAYS.length * (daySize + 8);
-  const narrow =
-    width < gridMinWidth + 2 * (spacing.large + spacing.small + StyleSheet.hairlineWidth);
+  const narrow = width < gridMinWidth + 2 * spacing.large;
   const stackedMonthControls = narrow || fontScale >= 1.3;
   const today = dayKey(new Date());
   const [selectedDate, setSelectedDate] = useState(() => new Date());
@@ -74,6 +73,8 @@ export default function CalendarScreen({ canEdit }: { canEdit: boolean }) {
   const monthEnd = new Date(month.getFullYear(), month.getMonth() + 1, 1);
   const publications = useCalendarPublications(monthStart.toISOString(), monthEnd.toISOString());
 
+  const pullRefresh = usePullRefresh(publications);
+
   const byDay = useMemo(() => {
     const map = new Map<string, { publication: PublicationListItem; time: Date }[]>();
     for (const publication of publications.data ?? []) {
@@ -103,21 +104,16 @@ export default function CalendarScreen({ canEdit }: { canEdit: boolean }) {
 
   return (
     <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={[
         styles.content,
         {
           paddingHorizontal: spacing.large,
           paddingTop: spacing.small,
-          paddingBottom: spacing.doubleExtraLarge + spacing.large,
+          paddingBottom: spacing.large,
         },
       ]}
-      refreshControl={
-        <RefreshControl
-          refreshing={publications.isRefetching}
-          onRefresh={() => void publications.refetch()}
-          tintColor={colors.onSurfaceVariant}
-        />
-      }
+      refreshControl={<RefreshControl {...pullRefresh} tintColor={colors.onSurfaceVariant} />}
     >
       <DelayedQueryPlaceholder
         pending={coldPending}
@@ -147,18 +143,16 @@ export default function CalendarScreen({ canEdit }: { canEdit: boolean }) {
 
       {hasData ? (
         <>
-          <DitherPanel
+          <View
             style={{
               marginHorizontal: narrow ? spacing.extraSmall - spacing.large : 0,
-              paddingHorizontal: narrow ? 0 : spacing.small,
-              paddingVertical: spacing.small,
               gap: spacing.small,
             }}
           >
             <View
               style={[
                 styles.header,
-                narrow && { paddingHorizontal: spacing.small },
+                narrow && { paddingHorizontal: spacing.large - spacing.extraSmall },
                 stackedMonthControls && {
                   flexDirection: "column",
                   alignItems: "flex-start",
@@ -173,24 +167,16 @@ export default function CalendarScreen({ canEdit }: { canEdit: boolean }) {
                 })}
               </ContentTitle>
               <View style={[styles.nav, { gap: spacing.extraSmall }]}>
-                <IconButton
-                  label="Previous month"
-                  role="back"
-                  color={colors.primary}
-                  onPress={() => shiftMonth(-1)}
-                />
-                <Button
-                  title="Today"
-                  intent="ordinary"
-                  style={{ paddingHorizontal: spacing.medium }}
-                  onPress={() => setSelectedDate(new Date())}
-                />
-                <IconButton
-                  label="Next month"
-                  role="next"
-                  color={colors.primary}
-                  onPress={() => shiftMonth(1)}
-                />
+                {selectedDay === today ? null : (
+                  <Button
+                    title="Today"
+                    intent="quiet"
+                    style={{ paddingHorizontal: spacing.medium }}
+                    onPress={() => setSelectedDate(new Date())}
+                  />
+                )}
+                <IconButton label="Previous month" role="back" onPress={() => shiftMonth(-1)} />
+                <IconButton label="Next month" role="next" onPress={() => shiftMonth(1)} />
               </View>
             </View>
 
@@ -306,7 +292,7 @@ export default function CalendarScreen({ canEdit }: { canEdit: boolean }) {
                 </View>
               </View>
             </ScrollView>
-          </DitherPanel>
+          </View>
           <ContentSection>
             <ContentTitle>{dateLabel(selectedDate)}</ContentTitle>
             {selectedItems.length === 0 ? (
@@ -316,7 +302,9 @@ export default function CalendarScreen({ canEdit }: { canEdit: boolean }) {
                 </Text>
                 {canEdit ? (
                   <Button
-                    title="Write a post"
+                    title="New post"
+                    icon="add"
+                    intent="ordinary"
                     onPress={() => router.setParams({ view: "drafts", compose: "1" })}
                   />
                 ) : null}
@@ -331,11 +319,8 @@ export default function CalendarScreen({ canEdit }: { canEdit: boolean }) {
                     hour: "numeric",
                     minute: "2-digit",
                   })}
-                  onPress={() =>
-                    router.push({
-                      pathname: "/publications/[id]",
-                      params: { id: item.publication.id },
-                    })
+                  onPress={({ id }) =>
+                    router.push({ pathname: "/publications/[id]", params: { id } })
                   }
                 />
               ))

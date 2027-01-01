@@ -25,11 +25,12 @@ appId: com.openpost.app
 - takeScreenshot: calendar-${SCHEME}
 - openLink: com.openpost.app:///analytics
 - runFlow: open-link-guard.yaml
-- assertVisible: Followers
-- assertVisible: Trends
+- extendedWaitUntil:
+    visible: Followers.*
+    timeout: 20000
+- assertVisible: Top posts
 - takeScreenshot: analytics-${SCHEME}
-- tapOn: Followers
-- assertVisible: Daily follower change
+- tapOn: Followers.*
 - openLink: com.openpost.app:///inbox
 - runFlow: open-link-guard.yaml
 - extendedWaitUntil:
@@ -41,10 +42,14 @@ appId: com.openpost.app
     timeout: 20000
 - assertVisible: More
 - takeScreenshot: inbox-preview-${SCHEME}
-- tapOn: All accounts
-- assertVisible: Filter by account
+- tapOn: Filter
+- extendedWaitUntil:
+    visible: All accounts
+    timeout: 20000
 - tapOn: "studio.bsky.social · Bluesky"
-- assertNotVisible: Filter by account
+- extendedWaitUntil:
+    visible: "Filter, 1 on"
+    timeout: 20000
 - openLink: com.openpost.app:///drafts
 - runFlow: open-link-guard.yaml
 - extendedWaitUntil:
@@ -57,7 +62,7 @@ appId: com.openpost.app
 - extendedWaitUntil:
     visible: ".*Social Set.*"
     timeout: 20000
-- assertVisible: Queue next slot
+- assertVisible: Schedule
 - takeScreenshot: composer-${SCHEME}
 - tapOn: ".*Choose Social Set and destinations.*"
 # The chooser loads Social Sets and accounts after it opens.
@@ -65,9 +70,9 @@ appId: com.openpost.app
     visible: Shortform writing
     timeout: 20000
 # With more than five accounts the chooser adds search above the list, so
-# later rows sit below the fold. The count line proves the accounts loaded.
+# later rows sit below the fold. The first row proves the accounts loaded.
 - extendedWaitUntil:
-    visible: ".*accounts shown"
+    visible: ".*studio.bsky.social.*"
     timeout: 20000
 - assertVisible: Close
 - tapOn: Close
@@ -127,10 +132,7 @@ appId: com.openpost.app
     element: A message from the codebase
     direction: UP
     centerElement: true
-- tapOn:
-    text: Use this post
-    below: A message from the codebase
-    index: 0
+- tapOn: Use this post, A message from the codebase
 - extendedWaitUntil:
     visible: Destinations.*
     timeout: 20000
@@ -150,8 +152,8 @@ appId: com.openpost.app
 - assertVisible: Allow analytics
 - tapOn: Decline
 - assertVisible:
-    text: Decline
-    checked: true
+    text: radio button, checked
+    above: Allow analytics
 - takeScreenshot: privacy-${SCHEME}
 
 - openLink: com.openpost.app:///publications/client-review

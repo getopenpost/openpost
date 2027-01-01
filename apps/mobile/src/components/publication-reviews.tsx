@@ -37,7 +37,8 @@ function reviewHeadline(review: PublicationReview) {
 }
 
 export function PublicationReviews({ publication }: { publication: Publication }) {
-  const { spacing } = useNativeTheme().manifest;
+  const { colors, spacing } = useNativeTheme().manifest;
+  const strong = { color: colors.onSurface };
   const workspace = useWorkspaceCapabilities();
   const queryClient = useQueryClient();
   const reviews = useQuery(
@@ -95,7 +96,7 @@ export function PublicationReviews({ publication }: { publication: Publication }
         body: { expected_epoch: latest.epoch, decision, feedback },
       });
       if (result.error)
-        throw new Error(await errorMessage(result.response, "Could not save the review"));
+        throw new Error(errorMessage(result.response, "Could not save the review", result.error));
       if (!current()) return;
       setNote({ version, text: "" });
       await Promise.all([
@@ -114,9 +115,8 @@ export function PublicationReviews({ publication }: { publication: Publication }
     }
   }
   return (
-    <View style={{ gap: spacing.medium }}>
+    <View style={{ gap: spacing.small }}>
       <SectionHeader label="Client review" />
-      <BodyText>Approval does not publish the post.</BodyText>
       {reviews.isPending ? (
         <BodyText accessibilityRole="progressbar">Loading reviews…</BodyText>
       ) : null}
@@ -138,8 +138,16 @@ export function PublicationReviews({ publication }: { publication: Publication }
               {reviewHeadline(review)} · {formatDateTime(review.created_at)}
             </BodyText>
             {!review.current ? <BodyText>Previous version</BodyText> : null}
-            {review.note ? <BodyText selectable>{review.note}</BodyText> : null}
-            {review.feedback ? <BodyText selectable>{review.feedback}</BodyText> : null}
+            {review.note ? (
+              <BodyText selectable style={strong}>
+                {review.note}
+              </BodyText>
+            ) : null}
+            {review.feedback ? (
+              <BodyText selectable style={strong}>
+                {review.feedback}
+              </BodyText>
+            ) : null}
             {index === 0 && canDecide ? null : (
               <Button
                 title={visible ? "Hide submitted version" : "Inspect submitted version"}
@@ -151,6 +159,7 @@ export function PublicationReviews({ publication }: { publication: Publication }
             {visible ? <ReviewSnapshot publication={review.snapshot} /> : null}
             {index === 0 && canDecide ? (
               <>
+                <BodyText>Approval does not publish the post.</BodyText>
                 <TextField
                   accessibilityLabel="Feedback"
                   placeholder="Feedback"
@@ -181,7 +190,7 @@ export function PublicationReviews({ publication }: { publication: Publication }
   );
 }
 const ReviewSnapshot = memo(function ReviewSnapshot({ publication }: { publication: Publication }) {
-  const { spacing } = useNativeTheme().manifest;
+  const { colors, spacing } = useNativeTheme().manifest;
   const accounts = useAccounts();
   const byId = new Map(accounts.data?.map((account) => [account.id, account]));
   return (
@@ -211,7 +220,9 @@ const ReviewSnapshot = memo(function ReviewSnapshot({ publication }: { publicati
               <View key={segment?.id ?? rendition.id} style={{ gap: spacing.small }}>
                 {title ? <BodyText selectable>Title: {title}</BodyText> : null}
                 {description ? <BodyText selectable>Description: {description}</BodyText> : null}
-                <BodyText selectable>{segment?.body ?? rendition.body}</BodyText>
+                <BodyText selectable style={{ color: colors.onSurface }}>
+                  {segment?.body ?? rendition.body}
+                </BodyText>
                 {segment?.url ? <BodyText selectable>{segment.url}</BodyText> : null}
                 {(segment?.output_media ?? segment?.media ?? rendition.media ?? []).map((media) => (
                   <View key={media.id} style={{ gap: spacing.small }}>

@@ -10,7 +10,7 @@ Names contain 1 to 60 characters without control characters. Logos are square PN
 
 ## Runtime boundary
 
-The web app applies branding to navigation, contextual logos and loading screens, document titles and the browser favicon. The native app shows the same name and logo in workspace headers. A logo that fails to load falls back to the OpenPost mark with the brand name.
+The web app applies branding to navigation, contextual logos and loading screens, document titles and the browser favicon. The native app shows the same name and logo while it opens a workspace; its tab headers name the workspace only. A logo that fails to load falls back to the OpenPost mark with the brand name.
 
 Sign-in and other public entry screens, public profiles, emails, installed PWA and native icons, store listings, documentation, provider authorization, billing and operator identity, and technical identifiers keep OpenPost. Branding is not a global string replacement. Custom domains and public entry branding need a separate product boundary.
 

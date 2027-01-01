@@ -1,15 +1,16 @@
 import { NativeText as Text } from "@/components/native-text";
 import { router } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
-import { useState } from "react";
+import { RefreshControl, SectionList, StyleSheet, View } from "react-native";
+import { useCallback, useMemo, useState } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SwipeAction } from "@/components/swipe-action";
 
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
-import { BodyText, Button, ContentSection, EmptyState, StatusBadge } from "@/components/ui";
+import { BodyText, Button, ContentTitle, EmptyState } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api/client";
 import { canRetryFailed } from "@/lib/failed-destinations";
-import { formatDateTime, platformLabel, relativeTime } from "@/lib/format";
+import { dayKey, dayTitle, formatTime, platformLabel, relativeTime } from "@/lib/format";
 import { errorHaptic, selectionHaptic, successHaptic } from "@/lib/haptics";
 import { invalidatePublicationData } from "@/lib/query-cache";
 import { initialQueryBoundaryPending } from "@/lib/query-loading";
@@ -23,7 +24,9 @@ import {
   type WorkspaceQueryScope,
 } from "@/lib/query-session";
 import { PressableSurface } from "@/components/pressable-row";
-import { PublicationRow } from "@/components/publication-row";
+import { UndoBar } from "@/components/undo-bar";
+import { PublicationRow, publicationTitle } from "@/components/publication-row";
+import { usePullRefresh } from "@/lib/use-pull-refresh";
 import { useNativeTheme } from "@/theme";
 
 type PublicationMutationRequest = {
@@ -40,9 +43,28 @@ type DismissedPublication = {
   scope: WorkspaceQueryScope;
 };
 
+type QueueSection = { key: string; title: string; data: PublicationListItem[] };
+
+/** Scheduled posts arrive in time order, so each new day starts the next section. */
+function daySections(scheduled: readonly PublicationListItem[]): QueueSection[] {
+  const sections: QueueSection[] = [];
+  for (const publication of scheduled) {
+    const date = publication.scheduled_at ? new Date(publication.scheduled_at) : null;
+    const key = date ? dayKey(date) : "undated";
+    const last = sections.at(-1);
+    if (last?.key === key) last.data.push(publication);
+    else sections.push({ key, title: date ? dayTitle(date) : "No date", data: [publication] });
+  }
+  return sections;
+}
+
+function openPublication({ id }: PublicationListItem) {
+  router.push({ pathname: "/publications/[id]", params: { id } });
+}
+
 export default function QueueScreen({ canEdit }: { canEdit: boolean }) {
   const theme = useNativeTheme();
-  const { colors, shape, spacing, typography } = theme.manifest;
+  const { colors, spacing } = theme.manifest;
   const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<DismissedPublication | null>(null);
@@ -81,7 +103,7 @@ export default function QueueScreen({ canEdit }: { canEdit: boolean }) {
       const { error, response } = await api().POST("/publications/{id}/retry-failed", {
         params: { path: { id: publicationId } },
       });
-      if (error) throw new Error(await errorMessage(response, "Retry failed"));
+      if (error) throw new Error(errorMessage(response, "Retry failed", error));
     },
     onSuccess: (_, request) => {
       if (scopeIsCurrent(request.scope)) void successHaptic();
@@ -102,7 +124,7 @@ export default function QueueScreen({ canEdit }: { canEdit: boolean }) {
       const { error, response } = await api().POST("/publications/{id}/failure-dismissal", {
         params: { path: { id: publicationId } },
       });
-      if (error) throw new Error(await errorMessage(response, "Could not dismiss failed post"));
+      if (error) throw new Error(errorMessage(response, "Could not dismiss failed post", error));
     },
     onSuccess: (_, request) => {
       if (scopeIsCurrent(request.scope)) {
@@ -130,7 +152,7 @@ export default function QueueScreen({ canEdit }: { canEdit: boolean }) {
       const { error, response } = await api().DELETE("/publications/{id}/failure-dismissal", {
         params: { path: { id: publicationId } },
       });
-      if (error) throw new Error(await errorMessage(response, "Could not restore failed post"));
+      if (error) throw new Error(errorMessage(response, "Could not restore failed post", error));
     },
     onSuccess: (_, request) => {
       if (scopeIsCurrent(request.scope)) {
@@ -148,10 +170,11 @@ export default function QueueScreen({ canEdit }: { canEdit: boolean }) {
     },
   });
 
-  const refreshing = scheduled.isRefetching || failed.isRefetching;
+  const insets = useSafeAreaInsets();
+  const clearDismissed = useCallback(() => setDismissed(null), []);
+  const pullRefresh = usePullRefresh(scheduled, failed);
   const hasScheduledData = scheduled.data !== undefined;
   const hasFailedData = failed.data !== undefined;
-  const failedCount = failed.data?.length ?? 0;
   const offline = scheduled.fetchStatus === "paused" || failed.fetchStatus === "paused";
   const coldPending = initialQueryBoundaryPending([
     {
@@ -166,125 +189,109 @@ export default function QueueScreen({ canEdit }: { canEdit: boolean }) {
     },
   ]);
 
-  function refresh() {
-    void scheduled.refetch();
-    void failed.refetch();
-  }
+  const sections = useMemo(() => {
+    const days = daySections(scheduled.data ?? []);
+    return failed.data?.length
+      ? [{ key: "failed", title: "Failed", data: failed.data }, ...days]
+      : days;
+  }, [failed.data, scheduled.data]);
 
   return (
     <>
-      <ScrollView
-        contentContainerStyle={{
-          gap: spacing.large,
-          paddingHorizontal: spacing.large,
-          paddingTop: spacing.small,
-          paddingBottom: spacing.doubleExtraLarge + spacing.small,
-        }}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={refresh}
-            tintColor={colors.onSurfaceVariant}
-          />
+      <SectionList
+        sections={coldPending ? [] : sections}
+        keyExtractor={(publication) => publication.id}
+        stickySectionHeadersEnabled={false}
+        initialNumToRender={10}
+        contentInsetAdjustmentBehavior="automatic"
+        renderSectionHeader={({ section }) => (
+          <ContentTitle style={{ paddingTop: spacing.medium }}>{section.title}</ContentTitle>
+        )}
+        renderItem={({ item, section }) =>
+          section.key === "failed" ? (
+            <FailedRow
+              publication={item}
+              canEdit={canEdit}
+              dismissing={
+                dismissFailed.isPending && dismissFailed.variables?.publicationId === item.id
+              }
+              onRetry={() => retryFailed.mutate(mutationRequest(item.id))}
+              onDismiss={() =>
+                dismissFailed.mutate({ ...mutationRequest(item.id), publication: item })
+              }
+              pending={retryFailed.isPending && retryFailed.variables?.publicationId === item.id}
+            />
+          ) : (
+            <PublicationRow
+              publication={item}
+              showStatus={item.status !== "scheduled"}
+              detail={formatTime(item.scheduled_at)}
+              onPress={openPublication}
+            />
+          )
         }
-      >
-        <DelayedQueryPlaceholder pending={coldPending} shape="list" offline={offline} />
-        {actionError ? (
-          <BodyText
-            accessibilityRole="alert"
-            style={{ color: colors.error, marginBottom: spacing.small }}
-          >
-            {actionError}
-          </BodyText>
-        ) : null}
-
-        {!coldPending && offline ? (
-          <QueryNotice message="You are offline. The queue may be out of date." offline />
-        ) : null}
-        {!coldPending && (failedCount > 0 || failed.isError) ? (
-          <Section title="Failed" count={failedCount}>
-            {failed.isError ? (
+        ListHeaderComponent={
+          <View style={{ gap: spacing.small }}>
+            <DelayedQueryPlaceholder pending={coldPending} shape="list" offline={offline} />
+            {actionError ? (
+              <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
+                {actionError}
+              </BodyText>
+            ) : null}
+            {!coldPending && offline ? (
+              <QueryNotice message="You are offline. The queue may be out of date." offline />
+            ) : null}
+            {!coldPending && failed.isError ? (
               <QueryError query={failed} label="failed posts" hasData={hasFailedData} />
             ) : null}
-            {(failed.data ?? []).map((publication) => (
-              <FailedCard
-                key={publication.id}
-                publication={publication}
-                canEdit={canEdit}
-                dismissing={
-                  dismissFailed.isPending &&
-                  dismissFailed.variables?.publicationId === publication.id
-                }
-                onRetry={() => retryFailed.mutate(mutationRequest(publication.id))}
-                onDismiss={() =>
-                  dismissFailed.mutate({
-                    ...mutationRequest(publication.id),
-                    publication,
-                  })
-                }
-                pending={
-                  retryFailed.isPending && retryFailed.variables?.publicationId === publication.id
-                }
-              />
-            ))}
-          </Section>
-        ) : null}
-
-        {!coldPending ? (
-          <Section title="Upcoming" count={scheduled.data?.length ?? 0}>
-            {scheduled.isError ? (
+            {!coldPending && scheduled.isError ? (
               <QueryError query={scheduled} label="scheduled posts" hasData={hasScheduledData} />
             ) : null}
-            {(scheduled.data ?? []).map((publication) => (
-              <QueueRow key={publication.id} publication={publication} />
-            ))}
-            {(scheduled.data?.length ?? 0) === 0 && hasScheduledData ? (
-              <EmptyState
-                iconRole="queue"
-                title="Nothing scheduled yet"
-                action={
-                  canEdit
-                    ? {
-                        label: "New post",
-                        icon: "add",
-                        onPress: () => router.setParams({ view: "drafts", compose: "1" }),
-                      }
-                    : undefined
-                }
-              />
-            ) : null}
-          </Section>
-        ) : null}
-      </ScrollView>
+          </View>
+        }
+        ListFooterComponent={
+          !coldPending && scheduled.data?.length === 0 ? (
+            <EmptyState
+              iconRole="queue"
+              title="Nothing scheduled yet"
+              action={
+                canEdit
+                  ? {
+                      label: "New post",
+                      icon: "add",
+                      onPress: () => router.setParams({ view: "drafts", compose: "1" }),
+                    }
+                  : undefined
+              }
+            />
+          ) : null
+        }
+        contentContainerStyle={{
+          paddingHorizontal: spacing.large,
+          paddingBottom: spacing.large,
+        }}
+        refreshControl={<RefreshControl {...pullRefresh} tintColor={colors.onSurfaceVariant} />}
+      />
       {canEdit && dismissed && scopeIsCurrent(dismissed.scope) ? (
         <View
-          style={[
-            styles.undoBar,
-            {
-              backgroundColor: colors.onSurface,
-              borderRadius: shape.medium,
-              bottom: spacing.large,
-              start: spacing.extraLarge,
-              paddingStart: spacing.large,
-              end: spacing.extraLarge,
-            },
-          ]}
-          accessibilityRole="alert"
+          style={{
+            bottom: insets.bottom + spacing.small,
+            end: spacing.large,
+            position: "absolute",
+            start: spacing.large,
+          }}
         >
-          <Text style={[typography.bodyMedium, { color: colors.background, flex: 1 }]}>
-            Failed post dismissed
-          </Text>
-          <Button
-            title="Undo"
-            intent="ordinary"
-            onPress={() =>
+          <UndoBar
+            key={dismissed.publication.id}
+            message="Failed post dismissed"
+            disabled={restoreFailed.isPending}
+            onUndo={() =>
               restoreFailed.mutate({
                 publicationId: dismissed.publication.id,
                 scope: dismissed.scope,
               })
             }
-            loading={restoreFailed.isPending}
-            style={styles.undoButton}
+            onExpire={clearDismissed}
           />
         </View>
       ) : null}
@@ -314,54 +321,7 @@ function QueryError({
   );
 }
 
-function Section({
-  title,
-  count,
-  children,
-}: {
-  title: string;
-  count: number;
-  children: React.ReactNode;
-}) {
-  const theme = useNativeTheme();
-  const { colors, spacing, typography } = theme.manifest;
-  return (
-    <View style={{ gap: spacing.small }}>
-      <Text
-        accessibilityRole="header"
-        style={[
-          typography.titleMedium,
-          {
-            color: colors.onSurface,
-            marginHorizontal: spacing.extraSmall,
-          },
-        ]}
-      >
-        {title}
-        {count > 0 ? ` · ${count}` : ""}
-      </Text>
-      {children}
-    </View>
-  );
-}
-
-function QueueRow({ publication }: { publication: PublicationListItem }) {
-  return (
-    <PublicationRow
-      publication={publication}
-      showStatus
-      detail={formatDateTime(publication.scheduled_at)}
-      onPress={() =>
-        router.push({
-          pathname: "/publications/[id]",
-          params: { id: publication.id },
-        })
-      }
-    />
-  );
-}
-
-function FailedCard({
+function FailedRow({
   publication,
   onRetry,
   canEdit,
@@ -378,14 +338,14 @@ function FailedCard({
 }) {
   const theme = useNativeTheme();
   const { colors, spacing, typography } = theme.manifest;
-  const { width, fontScale } = useWindowDimensions();
-  const stack = width < 360 || fontScale >= 1.4;
   const errors = (publication.renditions ?? [])
     .filter((rendition) => rendition.status === "failed")
-    .map((rendition) => ({
-      platform: rendition.platform,
-      message: rendition.error_message,
-    }));
+    .map(({ platform, error_message }) => {
+      const message = error_message || "Post failed";
+      const network = platform ? platformLabel(platform) : "";
+      // Many reasons already start with the network's name.
+      return !network || message.startsWith(network) ? message : `${network}: ${message}`;
+    });
   return (
     <SwipeAction
       edge="start"
@@ -394,34 +354,30 @@ function FailedCard({
       enabled={canEdit && !pending && !dismissing}
       onAction={onDismiss}
     >
-      <ContentSection
-        style={[!stack && styles.row, { gap: spacing.medium, paddingVertical: spacing.large }]}
+      <View
+        style={{
+          backgroundColor: colors.background,
+          borderBottomColor: colors.outlineVariant,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          gap: spacing.small,
+          paddingVertical: spacing.medium,
+        }}
       >
-        <PressableSurface
-          containerStyle={stack ? undefined : { flex: 1, minWidth: 0 }}
-          onPress={() =>
-            router.push({
-              pathname: "/publications/[id]",
-              params: { id: publication.id },
-            })
-          }
-        >
-          <View style={{ gap: spacing.small }}>
+        <PressableSurface accessibilityRole="button" onPress={() => openPublication(publication)}>
+          <View style={{ gap: spacing.extraSmall }}>
             <Text style={[typography.bodyLarge, { color: colors.onSurface }]} numberOfLines={2}>
-              {titleFor(publication)}
+              {publicationTitle(publication)}
             </Text>
-            <StatusBadge status="failed" />
-            {errors.slice(0, 2).map((error, index) => (
-              <BodyText key={index} numberOfLines={2}>
-                {error.platform ? `${platformLabel(error.platform)}: ` : ""}
-                {error.message ?? "Post failed"}
-              </BodyText>
+            {errors.map((error, index) => (
+              <Text key={index} style={[typography.bodyMedium, { color: colors.error }]}>
+                {error}
+              </Text>
             ))}
             <BodyText>{relativeTime(publication.updated_at)}</BodyText>
           </View>
         </PressableSurface>
         {canEdit ? (
-          <View style={[stack && styles.inlineActions, { gap: spacing.extraSmall }]}>
+          <View style={[styles.actions, { gap: spacing.small }]}>
             {canRetryFailed(publication) ? (
               <Button
                 title="Retry"
@@ -429,9 +385,15 @@ function FailedCard({
                 onPress={onRetry}
                 disabled={pending || dismissing}
                 loading={pending}
-                style={styles.retryButton}
               />
-            ) : null}
+            ) : (
+              <Button
+                title="Review"
+                intent="ordinary"
+                onPress={() => openPublication(publication)}
+                disabled={dismissing}
+              />
+            )}
             <Button
               title="Dismiss"
               intent="quiet"
@@ -441,34 +403,11 @@ function FailedCard({
             />
           </View>
         ) : null}
-      </ContentSection>
+      </View>
     </SwipeAction>
   );
 }
 
-function titleFor(publication: PublicationListItem): string {
-  if (publication.title) return publication.title;
-  for (const rendition of publication.renditions ?? []) {
-    if (rendition.body) return rendition.body.split("\n")[0];
-  }
-  return "Untitled";
-}
-
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  retryButton: {
-    paddingHorizontal: 12,
-  },
-  inlineActions: { flexDirection: "row", flexWrap: "wrap" },
-  undoBar: {
-    alignItems: "center",
-    flexDirection: "row",
-    position: "absolute",
-  },
-  undoButton: {
-    minHeight: 48,
-  },
+  actions: { flexDirection: "row", flexWrap: "wrap" },
 });

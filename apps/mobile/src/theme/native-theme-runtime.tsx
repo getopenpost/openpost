@@ -6,7 +6,7 @@ import {
   useState,
   type PropsWithChildren,
 } from "react";
-import { useColorScheme } from "react-native";
+import { Appearance, useColorScheme } from "react-native";
 
 import type {
   NativeResolvedThemeContract,
@@ -51,6 +51,10 @@ export function NativeThemeRuntime({
   workspaceId: string | null;
 }>) {
   const detectedScheme = useColorScheme();
+  // The tab bar, keyboard and system dialogs draw themselves, so iOS has to know the choice.
+  useEffect(() => {
+    Appearance.setColorScheme(preference === "system" ? "unspecified" : preference);
+  }, [preference]);
   const systemScheme =
     systemSchemeOverride ??
     (detectedScheme === "dark" ? "dark" : detectedScheme === "light" ? "light" : null);

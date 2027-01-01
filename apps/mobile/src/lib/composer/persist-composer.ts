@@ -19,7 +19,7 @@ export async function httpError(
   if (response?.status === 409) {
     return new Error("This post changed elsewhere. Close and reopen it before trying again.");
   }
-  return new Error(await errorMessage(response, fallback, problem));
+  return new Error(errorMessage(response, fallback, problem));
 }
 
 function receivedPublication(data: Publication | undefined, fallback: string): Publication {

@@ -103,7 +103,7 @@ function sessionChanged(): Error {
   return createAbortError("The signed-in session changed");
 }
 
-function currentSessionState(loaders: {
+export function currentSessionState(loaders: {
   getServer: () => unknown;
   getToken: () => string | null;
   getWorkspaceId: () => string | null;

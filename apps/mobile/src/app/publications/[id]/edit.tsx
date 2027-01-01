@@ -1,6 +1,6 @@
 import { FormScrollView } from "@/components/form-scroll-view";
 import { ConfirmDrawer } from "@/components/confirm-drawer";
-import { PressableSurface } from "@/components/pressable-row";
+import { PressableRow, RowGroup } from "@/components/pressable-row";
 import { usePublicationComposer } from "@/lib/composer/use-publication-composer";
 import { AccountImageFit } from "@/components/account-image-fit";
 import { PostEditor } from "@/components/post-editor";
@@ -11,26 +11,17 @@ import { MediaImage } from "@/components/media-image";
 import { ComposerLinks } from "@/components/composer-links";
 import { DestinationChooser } from "@/components/destination-chooser";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import DateTimePicker from "@react-native-community/datetimepicker";
 import { type ReactNode, useState } from "react";
-import { ActivityIndicator, Linking, Platform, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Keyboard, Linking, StyleSheet, View } from "react-native";
+import { KeyboardStickyView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import {
-  BodyText,
-  Button,
-  ContentSection,
-  IconButton,
-  Screen,
-  StatusBadge,
-  TextField,
-} from "@/components/ui";
+import { BodyText, Button, IconButton, Screen, StatusBadge, TextField } from "@/components/ui";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import { CelebrationBurst } from "@/components/celebration-burst";
-import { DitherPanel } from "@/components/dither-panel";
 import { BottomDrawer } from "@/components/bottom-drawer";
-import { ThemeIcon } from "@/components/theme-icon";
 import { ProtectedIcon } from "@/components/protected-icon";
-import { applyPickerValue, firstPickerStep, type PickerStep } from "@/lib/date-time-picker";
+import { isPast, nextHour, SchedulePicker } from "@/lib/composer/schedule-picker";
 import { destinationSummaryLabel } from "@/lib/destination-selection";
 import {
   destinationIssueMessages,
@@ -145,7 +136,7 @@ function Composer({
   buildOnOpen: boolean;
   celebrateOnOpen: boolean;
 }) {
-  const { colors, spacing, typography } = useNativeTheme().manifest;
+  const { colors, spacing } = useNativeTheme().manifest;
   const { draft, media, readiness, delivery, generation, destinations, actionError } =
     usePublicationComposer({
       publication: pub,
@@ -166,11 +157,29 @@ function Composer({
   const { statusMessage, celebrationTrigger } = generation;
   const { selectedNotices, readinessByAccount, readinessError, retryReadiness, attentionCount } =
     readiness;
+  const insets = useSafeAreaInsets();
+  const [footerHeight, setFooterHeight] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [destinationDrawerOpen, setDestinationDrawerOpen] = useState(false);
   const [scheduleDrawerOpen, setScheduleDrawerOpen] = useState(false);
   const [expandedAccount, setExpandedAccount] = useState<string | null>(null);
   const isScheduled = snapshot.status === "scheduled" || snapshot.status === "publishing";
+  const canPublish = snapshot.status !== "published" && snapshot.status !== "publishing";
+  const busy = delivery.pending !== null;
+  const catalogFailed = destinationsOffline || missingCatalogs.some((query) => query.isError);
+
+  /** A sheet has the whole screen only once the keyboard is gone. */
+  function openSheet(open: (value: boolean) => void) {
+    Keyboard.dismiss();
+    open(true);
+  }
+
+  function close() {
+    if (draft.hasUnsavedChanges()) openSheet(setDiscardOpen);
+    else router.back();
+  }
 
   function renderPublishNotices() {
     // Two destinations on the same provider return the same declaration once.
@@ -232,7 +241,7 @@ function Composer({
       <>
         {postingAs ? <BodyText numberOfLines={1}>{`Posting to ${postingAs}`}</BodyText> : null}
         {attention ? (
-          <BodyText accessibilityRole="alert" numberOfLines={2} style={{ color: colors.error }}>
+          <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
             {readinessSummary(capability)}
           </BodyText>
         ) : null}
@@ -252,21 +261,43 @@ function Composer({
 
   return (
     <Screen>
-      <Stack.Screen options={{ headerShown: false }} />
-      <View style={[styles.modalHeader, { borderBottomColor: colors.outlineVariant }]}>
-        <Button title="Cancel" intent="quiet" onPress={() => router.back()} />
-        <StatusBadge status={snapshot.status} />
-        <Button
-          title="Done"
-          intent="quiet"
-          loading={delivery.pending === "save"}
-          disabled={!destinations.resolved}
-          accessibilityHint="Save draft and close the editor"
-          onPress={() => delivery.run("save")}
-        />
+      <Stack.Screen options={{ headerShown: false, gestureEnabled: false }} />
+      <View style={styles.modalHeader}>
+        <View style={styles.headerSide}>
+          <Button title="Cancel" intent="quiet" onPress={close} style={styles.headerCancel} />
+        </View>
+        <View>
+          <StatusBadge status={snapshot.status} />
+        </View>
+        <View style={[styles.headerSide, styles.headerEnd]}>
+          <IconButton label="More actions" role="more" onPress={() => openSheet(setMenuOpen)} />
+          <Button
+            title="Done"
+            intent="quiet"
+            loading={delivery.pending === "save"}
+            disabled={!destinations.resolved}
+            accessibilityHint="Save draft and close the editor"
+            onPress={() => delivery.run("save")}
+            style={styles.headerDone}
+          />
+        </View>
       </View>
 
-      <FormScrollView contentContainerStyle={styles.content}>
+      <FormScrollView
+        bottomOffset={footerHeight + spacing.large}
+        contentContainerStyle={[
+          styles.content,
+          { gap: spacing.large, paddingHorizontal: spacing.large },
+        ]}
+        style={{ flex: 1 }}
+      >
+        <ComposerText
+          draft={draft}
+          media={media}
+          generation={generation}
+          hasDestinations={hasDestinations}
+        />
+        <ComposerAttachmentList attachments={draft.attachments} media={media} />
         {(snapshot.renditions ?? []).flatMap((rendition) =>
           (rendition.segments ?? []).flatMap((segment) => {
             const requirement = attachmentRequirement(segment.settings);
@@ -275,33 +306,19 @@ function Composer({
                 media.mime_type.startsWith(`${requirement.kind}/`),
               )
               ? [
-                  <ContentSection key={segment.id}>
+                  <View key={segment.id} style={{ gap: spacing.extraSmall }}>
                     <BodyText style={{ color: colors.onSurface }}>
                       {requirement.kind === "video" ? "Demo video needed" : "Image needed"}
                     </BodyText>
                     <BodyText>{requirement.brief}</BodyText>
                     <BodyText>Add it using Photos before publishing.</BodyText>
-                  </ContentSection>,
+                  </View>,
                 ]
               : [];
           }),
         )}
         {statusMessage ? (
-          <ContentSection accessibilityRole="alert">
-            <BodyText
-              style={[
-                typography.labelLarge,
-                { color: colors.status.published, textAlign: "center" },
-              ]}
-            >
-              {statusMessage}
-            </BodyText>
-          </ContentSection>
-        ) : null}
-        {actionError ? (
-          <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
-            {actionError}
-          </BodyText>
+          <BodyText accessibilityLiveRegion="polite">{statusMessage}</BodyText>
         ) : null}
         {refreshError ? (
           <QueryNotice
@@ -312,142 +329,107 @@ function Composer({
         {refreshPaused ? (
           <QueryNotice message="You are offline. You can keep editing the current draft." offline />
         ) : null}
-        {!destinations.resolved ? (
-          destinationsOffline || missingCatalogs.some((query) => query.isError) ? (
-            <QueryNotice
-              message="Could not load destinations. You can keep editing while you retry."
-              offline={destinationsOffline}
-              retry={() => missingCatalogs.forEach((query) => void query.refetch())}
-            />
-          ) : (
-            <BodyText accessibilityLiveRegion="polite">Loading destinations…</BodyText>
-          )
+        {!destinations.resolved && catalogFailed ? (
+          <QueryNotice
+            message="Could not load destinations. You can keep editing while you retry."
+            offline={destinationsOffline}
+            retry={() => missingCatalogs.forEach((query) => void query.refetch())}
+          />
         ) : null}
-
-        <ComposerText
-          draft={draft}
-          media={media}
-          generation={generation}
-          hasDestinations={hasDestinations}
-        />
-        <ComposerAttachmentList attachments={draft.attachments} media={media} />
-        <PressableSurface
-          accessibilityRole="button"
-          accessibilityLabel="Choose Social Set and destinations"
-          onPress={() => setDestinationDrawerOpen(true)}
-        >
-          <ContentSection
-            style={[
-              styles.settingCard,
-              {
-                borderBottomWidth: StyleSheet.hairlineWidth,
-                borderBottomColor: colors.outlineVariant,
-              },
-            ]}
-          >
-            <View style={styles.settingIcon}>
-              <ThemeIcon role="account" size={22} tintColor={colors.primary} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[typography.titleMedium, { color: colors.onSurface }]}>Social Set</Text>
-              <BodyText numberOfLines={1}>
-                {selectedSetLabel(
-                  socialSets.data ?? [],
-                  activeSocialSetId,
-                  selectedIds.length,
-                  attentionCount,
-                )}
-              </BodyText>
-            </View>
-            <ThemeIcon role="disclosure" size={20} tintColor={colors.onSurfaceVariant} />
-          </ContentSection>
-        </PressableSurface>
-        <ComposerLinks
-          draft={draft}
-          accounts={accounts.data ?? []}
-          accountIds={selectedIds}
-          disabled={delivery.pending !== null}
-          onChooseAccounts={() => setDestinationDrawerOpen(true)}
-        />
-        <PressableSurface
-          accessibilityRole="button"
-          accessibilityLabel="Choose a custom publishing time"
-          onPress={() => setScheduleDrawerOpen(true)}
-        >
-          <ContentSection
-            style={[
-              styles.settingCard,
-              {
-                borderBottomWidth: StyleSheet.hairlineWidth,
-                borderBottomColor: colors.outlineVariant,
-              },
-            ]}
-          >
-            <View style={styles.settingIcon}>
-              <ThemeIcon role="calendar" size={22} tintColor={colors.primary} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[typography.titleMedium, { color: colors.onSurface }]}>
-                Publish time
-              </Text>
-              <BodyText>
-                {scheduledAt ? formatDateTime(scheduledAt.toISOString()) : "Use the next open slot"}
-              </BodyText>
-            </View>
-            <ThemeIcon role="disclosure" size={20} tintColor={colors.onSurfaceVariant} />
-          </ContentSection>
-        </PressableSurface>
+        <View>
+          <RowGroup>
+            <PressableRow
+              chevron
+              icon="account"
+              title="Post to"
+              detail={
+                destinations.resolved || catalogFailed
+                  ? selectedIds.length
+                    ? selectedSetLabel(
+                        socialSets.data ?? [],
+                        activeSocialSetId,
+                        selectedIds.length,
+                        attentionCount,
+                      )
+                    : "No accounts chosen"
+                  : "Loading destinations…"
+              }
+              accessibilityLabel="Choose Social Set and destinations"
+              onPress={() => openSheet(setDestinationDrawerOpen)}
+            />
+            <PressableRow
+              chevron
+              icon="calendar"
+              title="Publish time"
+              detail={scheduledAt ? formatDateTime(scheduledAt.toISOString()) : "Next open slot"}
+              onPress={() => openSheet(setScheduleDrawerOpen)}
+            />
+          </RowGroup>
+          <ComposerLinks
+            draft={draft}
+            accounts={accounts.data ?? []}
+            accountIds={selectedIds}
+            disabled={busy}
+            onChooseAccounts={() => openSheet(setDestinationDrawerOpen)}
+          />
+        </View>
 
         {renderPublishNotices()}
-        {destinations.hasMessagingOnly ? (
-          <BodyText>Remove messaging-only accounts before publishing or scheduling.</BodyText>
-        ) : null}
-
-        <View style={styles.footer}>
-          {snapshot.status !== "published" && snapshot.status !== "publishing" ? (
-            <Button
-              title="Publish now"
-              intent="ordinary"
-              onPress={() => delivery.run("publish")}
-              disabled={delivery.pending === "publish" || !canDeliver}
-            />
-          ) : null}
-          <Button
-            title="Delete draft"
-            intent="destructive"
-            onPress={() => setDeleteOpen(true)}
-            disabled={delivery.pending !== null}
-          />
-        </View>
       </FormScrollView>
-      {!isScheduled ? (
+      <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
         <View
-          style={[
-            styles.stickyFooter,
-            {
-              backgroundColor: colors.background,
-              borderTopColor: colors.outlineVariant,
-            },
-          ]}
+          onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
+          style={{
+            backgroundColor: colors.background,
+            borderTopColor: colors.outlineVariant,
+            borderTopWidth: StyleSheet.hairlineWidth,
+            gap: spacing.small,
+            paddingHorizontal: spacing.large,
+            paddingTop: spacing.small,
+            paddingBottom: insets.bottom + spacing.small,
+          }}
         >
-          <Button
-            title="Queue next slot"
-            intent="focal"
-            onPress={() => delivery.run("queue")}
-            disabled={delivery.pending === "queue" || !canDeliver || !body.trim()}
-            loading={delivery.pending === "queue"}
-            style={{ flex: 1 }}
-          />
-          <IconButton
-            label="Choose publishing time"
-            role="calendar"
-            onPress={() => setScheduleDrawerOpen(true)}
-          />
+          {actionError ? (
+            <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
+              {actionError}
+            </BodyText>
+          ) : destinations.hasMessagingOnly ? (
+            <BodyText>Remove messaging-only accounts before publishing or scheduling.</BodyText>
+          ) : null}
+          {canPublish ? (
+            <View style={styles.footerActions}>
+              <Button
+                title="Publish now"
+                intent="quiet"
+                onPress={() => delivery.run("publish")}
+                disabled={busy || !canDeliver}
+                loading={delivery.pending === "publish"}
+                style={styles.footerAction}
+              />
+              {isScheduled ? null : destinations.resolved && !selectedIds.length ? (
+                <Button
+                  title="Choose accounts"
+                  intent="focal"
+                  onPress={() => openSheet(setDestinationDrawerOpen)}
+                  style={styles.footerAction}
+                />
+              ) : (
+                <Button
+                  title={scheduledAt ? "Schedule" : "Queue next slot"}
+                  intent="focal"
+                  onPress={() => delivery.run(scheduledAt ? "schedule" : "queue")}
+                  disabled={busy || !canDeliver || !body.trim()}
+                  loading={delivery.pending === "queue" || delivery.pending === "schedule"}
+                  style={styles.footerAction}
+                />
+              )}
+            </View>
+          ) : null}
         </View>
-      ) : null}
+      </KeyboardStickyView>
 
       {destinationDrawerOpen ? (
-        <BottomDrawer open title="Social Set" onDismiss={() => setDestinationDrawerOpen(false)}>
+        <BottomDrawer open title="Post to" onDismiss={() => setDestinationDrawerOpen(false)}>
           <DestinationChooser
             allowEmpty
             accounts={accounts}
@@ -474,6 +456,33 @@ function Composer({
         </BottomDrawer>
       ) : null}
 
+      <BottomDrawer
+        compact
+        open={menuOpen}
+        title="Post actions"
+        onDismiss={() => setMenuOpen(false)}
+      >
+        <RowGroup>
+          <PressableRow
+            icon="delete"
+            tone="destructive"
+            title="Delete draft"
+            disabled={busy}
+            onPress={() => {
+              setMenuOpen(false);
+              setDeleteOpen(true);
+            }}
+          />
+        </RowGroup>
+      </BottomDrawer>
+      <ConfirmDrawer
+        open={discardOpen}
+        title="Discard your changes?"
+        cancelLabel="Keep editing"
+        confirmLabel="Discard"
+        onConfirm={() => router.back()}
+        onDismiss={() => setDiscardOpen(false)}
+      />
       <ConfirmDrawer
         open={deleteOpen}
         title="Delete draft?"
@@ -509,7 +518,7 @@ function AccountOverrides({
   draft: ComposerState["draft"];
   capability?: ResolvedDestinationCapability;
 }) {
-  const { spacing } = useNativeTheme().manifest;
+  const { colors, shape, spacing } = useNativeTheme().manifest;
   const {
     snapshot,
     imageChoices,
@@ -523,42 +532,19 @@ function AccountOverrides({
   const platform = account?.platform ?? "";
   const accountKind = account?.account_kind;
   return (
-    <View style={{ gap: spacing.small }}>
-      {(() => {
-        const rendition = snapshot.renditions?.find((item) => item.social_account_id === accountId);
-        const profile = rendition?.output_profile || capability?.output_profile || "";
-        const images = rendition
-          ? renditionImages(rendition)
-          : [
-              ...new Map(
-                (snapshot.segments ?? [])
-                  .flatMap((source) => source.media ?? [])
-                  .filter((media) => media.mime_type?.startsWith("image/"))
-                  .map((media) => [media.id, media]),
-              ).values(),
-            ];
-        return images.map((media) => (
-          <AccountImageFit
-            key={`${accountId}:${profile}:${media.id}`}
-            accountId={accountId}
-            media={media}
-            profile={profile}
-            settings={rendition?.settings ?? {}}
-            choice={imageChoices[`${accountId}:${media.id}`]}
-            onChange={(choice) => {
-              if (choice.selected || imageChoices[`${accountId}:${media.id}`]?.selected)
-                markEditorDirty();
-              setImageChoices((current) => ({
-                ...current,
-                [`${accountId}:${media.id}`]: choice,
-              }));
-            }}
-          />
-        ));
-      })()}
-
+    <View style={{ gap: spacing.medium, paddingVertical: spacing.medium }}>
       {mobileRenditionTextFields(snapshot, accountId).map((field, index, fields) => (
-        <View key={field.key} style={{ gap: spacing.extraSmall }}>
+        <View
+          key={field.key}
+          style={{
+            backgroundColor: colors.background,
+            borderColor: colors.outlineVariant,
+            borderRadius: shape.medium,
+            borderWidth: StyleSheet.hairlineWidth,
+            paddingHorizontal: spacing.medium,
+            paddingVertical: spacing.extraSmall,
+          }}
+        >
           {fields.length > 1 ? <BodyText>Text {index + 1}</BodyText> : null}
           <PostEditor
             value={
@@ -594,6 +580,38 @@ function AccountOverrides({
           />
         </View>
       ))}
+      {(() => {
+        const rendition = snapshot.renditions?.find((item) => item.social_account_id === accountId);
+        const profile = rendition?.output_profile || capability?.output_profile || "";
+        const images = rendition
+          ? renditionImages(rendition)
+          : [
+              ...new Map(
+                (snapshot.segments ?? [])
+                  .flatMap((source) => source.media ?? [])
+                  .filter((media) => media.mime_type?.startsWith("image/"))
+                  .map((media) => [media.id, media]),
+              ).values(),
+            ];
+        return images.map((media) => (
+          <AccountImageFit
+            key={`${accountId}:${profile}:${media.id}`}
+            accountId={accountId}
+            media={media}
+            profile={profile}
+            settings={rendition?.settings ?? {}}
+            choice={imageChoices[`${accountId}:${media.id}`]}
+            onChange={(choice) => {
+              if (choice.selected || imageChoices[`${accountId}:${media.id}`]?.selected)
+                markEditorDirty();
+              setImageChoices((current) => ({
+                ...current,
+                [`${accountId}:${media.id}`]: choice,
+              }));
+            }}
+          />
+        ));
+      })()}
     </View>
   );
 }
@@ -609,14 +627,14 @@ function ComposerText({
   generation: ComposerState["generation"];
   hasDestinations: boolean;
 }) {
-  const { spacing } = useNativeTheme().manifest;
+  const { colors, spacing } = useNativeTheme().manifest;
   const { snapshot, body, setBody, canonicalTextEdits, setCanonicalTextEdits, markEditorDirty } =
     draft;
   const { appendAttachments, pickFromLibrary, takePhoto } = media;
   const { generatePost } = generation;
   const firstKey = snapshot.segments?.[0]?.id ?? "first";
   return (
-    <DitherPanel style={{ backgroundColor: "transparent", borderWidth: 0, padding: 0 }}>
+    <View style={{ gap: spacing.medium }}>
       <PostEditor
         workspaceId={snapshot.workspace_id}
         value={
@@ -635,11 +653,19 @@ function ComposerText({
           if (value.body.trim()) void recordNativeFirstComposition("text");
         }}
         label="Post text"
+        minHeight={(snapshot.segments?.length ?? 0) > 1 ? 88 : 144}
         placeholder="What do you want to say?"
         onImages={(images, focus) => appendAttachments(images, focus)}
       />
       {(snapshot.segments ?? []).slice(1).map((segment, index) => (
-        <View key={segment.id} style={{ gap: spacing.extraSmall }}>
+        <View
+          key={segment.id}
+          style={{
+            borderTopColor: colors.outlineVariant,
+            borderTopWidth: StyleSheet.hairlineWidth,
+            paddingTop: spacing.medium,
+          }}
+        >
           <BodyText>Text {index + 2}</BodyText>
           <PostEditor
             workspaceId={snapshot.workspace_id}
@@ -684,10 +710,9 @@ function ComposerText({
           onPress={() => generatePost.run()}
           disabled={generatePost.pending || !hasDestinations || !body.trim()}
           loading={generatePost.pending}
-          style={{ flex: 1, minWidth: 96 }}
         />
       </View>
-    </DitherPanel>
+    </View>
   );
 }
 
@@ -698,24 +723,21 @@ function ComposerAttachmentList({
   attachments: ComposerState["draft"]["attachments"];
   media: ComposerState["media"];
 }) {
-  const { colors, editor } = useNativeTheme().manifest;
+  const { colors, editor, shape, spacing } = useNativeTheme().manifest;
   const { setAttachmentAlt, moveAttachment, removeAttachment } = media;
+  if (!attachments.length) return null;
   return (
-    <View style={styles.attachmentList}>
+    <View style={{ gap: spacing.large }}>
       {attachments.map((attachment, index) => (
-        <View
-          key={attachment.localId}
-          style={[
-            styles.attachmentRow,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.outlineVariant,
-            },
-          ]}
-        >
+        <View key={attachment.localId} style={{ flexDirection: "row", gap: spacing.medium }}>
           <View style={styles.thumbWrap}>
             {attachment.uri && attachment.mimeType.startsWith("image/") ? (
-              <MediaImage uri={attachment.uri} size="md" style={styles.thumb} contentFit="cover" />
+              <MediaImage
+                uri={attachment.uri}
+                size="md"
+                style={[styles.thumb, { borderRadius: shape.medium }]}
+                contentFit="cover"
+              />
             ) : (
               <View
                 style={[
@@ -752,19 +774,10 @@ function ComposerAttachmentList({
             ) : null}
           </View>
           <View style={styles.attachmentDetails}>
-            <BodyText numberOfLines={1} style={{ color: colors.onSurface }}>
-              {attachment.filename}
-            </BodyText>
-            <TextField
-              value={attachment.altText}
-              onChangeText={(text) => setAttachmentAlt(attachment.localId, text)}
-              accessibilityLabel={`Alt text for ${attachment.filename}`}
-              placeholder="Describe this media for people who cannot see it"
-              multiline
-              textAlignVertical="top"
-              style={styles.altField}
-            />
             <View style={styles.attachmentActions}>
+              <BodyText numberOfLines={1} ellipsizeMode="middle" style={{ flex: 1 }}>
+                {attachment.filename}
+              </BodyText>
               {index > 0 ? (
                 <IconButton
                   label="Move attachment earlier"
@@ -782,10 +795,22 @@ function ComposerAttachmentList({
               <IconButton
                 label={`Remove ${attachment.filename}`}
                 role="delete"
-                color={colors.error}
                 onPress={() => removeAttachment(attachment.localId)}
               />
             </View>
+            <TextField
+              value={attachment.altText}
+              onChangeText={(text) => setAttachmentAlt(attachment.localId, text)}
+              accessibilityLabel={`Alt text for ${attachment.filename}`}
+              placeholder={
+                attachment.mimeType.startsWith("video/")
+                  ? "Describe this video"
+                  : "Describe this image"
+              }
+              multiline
+              textAlignVertical="top"
+              style={{ paddingVertical: spacing.medium }}
+            />
           </View>
         </View>
       ))}
@@ -808,81 +833,59 @@ function ComposerScheduleDrawer({
   hasDestinations: boolean;
   actionError: string | null;
 }) {
-  const { colors, typography } = useNativeTheme().manifest;
   const { scheduledAt, setScheduledAt, markEditorDirty } = draft;
-  const [pickerStep, setPickerStep] = useState<PickerStep | null>(null);
+  const [suggested] = useState(nextHour);
+  const shown = scheduledAt ?? suggested;
   if (!open) return null;
   return (
-    <BottomDrawer open title="Publish time" onDismiss={onDismiss}>
-      <ContentSection style={styles.scheduleCard}>
-        <Text style={[typography.titleMedium, { color: colors.onSurface }]}>
-          {scheduledAt ? formatDateTime(scheduledAt.toISOString()) : "Not scheduled"}
-        </Text>
-        <View style={styles.scheduleActions}>
+    <BottomDrawer compact open title="Publish time" onDismiss={onDismiss}>
+      <SchedulePicker
+        value={shown}
+        onChange={(date) => {
+          markEditorDirty();
+          setScheduledAt(date);
+        }}
+      />
+      <View style={styles.footerActions}>
+        <Button
+          title="Next open slot"
+          intent="ordinary"
+          onPress={() => delivery.run("next-slot", { onSlot: setScheduledAt })}
+          loading={delivery.pending === "next-slot"}
+          style={styles.footerAction}
+        />
+        {scheduledAt ? (
           <Button
-            title={pickerStep ? "Hide picker" : "Pick date and time"}
-            intent="ordinary"
-            onPress={() =>
-              setPickerStep((current) =>
-                current ? null : firstPickerStep(Platform.OS === "android" ? "android" : "ios"),
-              )
-            }
-          />
-          <Button
-            title="Use next slot"
-            intent="ordinary"
-            onPress={() =>
-              delivery.run("next-slot", (date) => {
-                setScheduledAt(date);
-                setPickerStep(null);
-              })
-            }
-            loading={delivery.pending === "next-slot"}
-          />
-          {scheduledAt ? (
-            <Button
-              title="Clear"
-              intent="quiet"
-              onPress={() => {
-                markEditorDirty();
-                setScheduledAt(null);
-              }}
-            />
-          ) : null}
-        </View>
-        {pickerStep ? (
-          <DateTimePicker
-            value={scheduledAt ?? nextHour()}
-            mode={pickerStep}
-            onChange={(event, date) => {
-              if (event.type !== "set" || !date) {
-                setPickerStep(null);
-                return;
-              }
-              const result = applyPickerValue(scheduledAt ?? nextHour(), date, pickerStep);
+            title="Clear time"
+            intent="quiet"
+            onPress={() => {
               markEditorDirty();
-              setScheduledAt(result.value);
-              setPickerStep(result.nextStep);
+              setScheduledAt(null);
+              onDismiss();
             }}
+            style={styles.footerAction}
           />
         ) : null}
-      </ContentSection>
+      </View>
       {actionError ? <QueryNotice message={actionError} /> : null}
       <Button
-        title="Schedule and queue"
+        title={
+          isPast(shown)
+            ? "Choose a later time"
+            : `Schedule for ${formatDateTime(shown.toISOString())}`
+        }
         intent="focal"
-        onPress={() => delivery.run("schedule")}
-        disabled={!scheduledAt || delivery.pending === "schedule" || !hasDestinations}
-        loading={delivery.pending === "schedule"}
+        onPress={() => {
+          // The footer shows progress and errors, next to the accounts that cause them.
+          markEditorDirty();
+          setScheduledAt(shown);
+          onDismiss();
+          delivery.run("schedule", { when: shown });
+        }}
+        disabled={delivery.pending !== null || !hasDestinations || isPast(shown)}
       />
     </BottomDrawer>
   );
-}
-
-function nextHour(): Date {
-  const date = new Date();
-  date.setHours(date.getHours() + 1, 0, 0, 0);
-  return date;
 }
 
 function selectedSetLabel(
@@ -912,62 +915,48 @@ const styles = StyleSheet.create({
     paddingTop: 72,
   },
   modalHeader: {
-    flexWrap: "wrap",
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingTop: 4,
-    paddingBottom: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 8,
+  },
+  headerSide: {
+    flex: 1,
+    flexDirection: "row",
+  },
+  headerEnd: {
+    alignItems: "center",
+    justifyContent: "flex-end",
+  },
+  headerCancel: {
+    paddingHorizontal: 12,
+  },
+  headerDone: {
+    paddingHorizontal: 12,
   },
   content: {
-    padding: 16,
-    gap: 12,
-    paddingBottom: 120,
-  },
-  writingField: {
-    minHeight: 168,
-    paddingHorizontal: 0,
-    paddingTop: 4,
+    paddingTop: 8,
+    paddingBottom: 24,
   },
   attachRow: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8,
   },
-  attachmentList: {
-    gap: 8,
-  },
-  attachmentRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    minHeight: 80,
-    padding: 8,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
   attachmentDetails: {
     flex: 1,
-    gap: 2,
+    minWidth: 0,
   },
   attachmentActions: {
+    alignItems: "center",
     flexDirection: "row",
-    justifyContent: "flex-end",
-    minHeight: 48,
-  },
-  altField: {
-    marginTop: 4,
-    minHeight: 48,
   },
   thumbWrap: {
-    width: 64,
-    height: 64,
+    width: 88,
+    height: 88,
   },
   thumb: {
-    width: 64,
-    height: 64,
+    width: 88,
+    height: 88,
     borderRadius: 10,
   },
   thumbPlaceholder: {
@@ -984,50 +973,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  overrideField: {
-    marginTop: 4,
-    minHeight: 112,
-    paddingTop: 12,
-  },
   customizeButton: {
     minHeight: 48,
     paddingHorizontal: 8,
   },
-  settingCard: {
-    alignItems: "center",
+  footerActions: {
     flexDirection: "row",
-    gap: 12,
-    minHeight: 68,
-  },
-  settingIcon: {
-    alignItems: "center",
-    height: 42,
-    justifyContent: "center",
-    width: 42,
-  },
-  scheduleCard: {
-    gap: 10,
-  },
-  scheduleActions: {
-    flexDirection: "row",
-    gap: 8,
     flexWrap: "wrap",
+    gap: 8,
   },
-  footer: {
-    gap: 10,
-    marginTop: 8,
-  },
-  stickyFooter: {
-    alignItems: "center",
-    borderTopWidth: StyleSheet.hairlineWidth,
-    bottom: 0,
-    flexDirection: "row",
-    gap: 10,
-    left: 0,
-    paddingBottom: 10,
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    position: "absolute",
-    right: 0,
+  footerAction: {
+    flexGrow: 1,
+    flexBasis: 140,
   },
 });

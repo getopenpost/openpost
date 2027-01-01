@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { I18nManager, View, type LayoutRectangle } from "react-native";
+import {
+  I18nManager,
+  ScrollView,
+  useWindowDimensions,
+  View,
+  type LayoutRectangle,
+} from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -15,25 +21,24 @@ import { NATIVE_CONTROL_METRICS, useNativeTheme } from "@/theme";
 
 const SLIDE_TIMING = { duration: 190, easing: Easing.out(Easing.cubic) };
 const UNDERLINE_HEIGHT = 2;
+const TRACK_INSET = 3;
+/** Above this text size the labels of a switch no longer fit side by side. */
+const WRAP_FONT_SCALE = 1.35;
 
 type SegmentsVariant = "pill" | "underline";
 
 /**
- * Secondary filters stay quiet so filled actions keep the visual weight. Use the
- * underline for a status filter that sits below a row of pills.
+ * `pill` is one switch with equal parts, for two to four views of a page. Use
+ * the underline for a filter below it: one quiet line that scrolls sideways
+ * instead of wrapping.
  */
 export function Segments<T extends string>({
   values,
   selected,
   onSelect,
   variant = "pill",
-  stacked = false,
-  accessibilityHint,
 }: {
-  values: readonly { value: T; label: string; detail?: string | null }[];
-  /** Display a value next to each label on its own row at large text sizes. */
-  stacked?: boolean;
-  accessibilityHint?: string;
+  values: readonly { value: T; label: string }[];
   selected: T;
   onSelect: (value: T) => void;
   variant?: SegmentsVariant;
@@ -41,7 +46,7 @@ export function Segments<T extends string>({
   const { colors, shape, spacing, typography } = useNativeTheme().manifest;
   const [frames, setFrames] = useState<Readonly<Record<string, LayoutRectangle>>>({});
   const pill = variant === "pill";
-  const detailed = values.some(({ detail }) => detail !== undefined);
+  const wrap = useWindowDimensions().fontScale > WRAP_FONT_SCALE;
   const selectedFrame = values.some(({ value }) => value === selected)
     ? frames[selected]
     : undefined;
@@ -52,37 +57,41 @@ export function Segments<T extends string>({
     );
   }
 
-  return (
+  const radius = pill ? Math.max(shape.medium - TRACK_INSET, 0) : shape.medium;
+  const tabs = (
     <View
       accessibilityRole="tablist"
       style={{
         flexDirection: "row",
-        flexWrap: "wrap",
-        gap: detailed ? 0 : spacing.small,
-        maxWidth: "100%",
+        flexWrap: pill && wrap ? "wrap" : "nowrap",
+        gap: pill ? 0 : spacing.small,
+        ...(pill && {
+          backgroundColor: colors.surfaceContainer,
+          borderRadius: shape.medium,
+          padding: TRACK_INSET,
+        }),
       }}
     >
       {selectedFrame ? (
         <SlidingIndicator
           color={pill ? colors.primaryContainer : colors.primary}
           frame={selectedFrame}
-          radius={pill ? shape.medium : UNDERLINE_HEIGHT / 2}
+          radius={pill ? radius : UNDERLINE_HEIGHT / 2}
           selected={selected}
           variant={variant}
         />
       ) : null}
-      {values.map(({ value, label, detail }) => {
+      {values.map(({ value, label }) => {
         const active = selected === value;
         return (
           <DitherPressable
             key={value}
-            radius={shape.medium}
+            radius={radius}
+            hitSlop={pill ? { top: TRACK_INSET, bottom: TRACK_INSET } : undefined}
             focusColor={colors.focus}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             accessibilityLabel={label}
-            accessibilityHint={accessibilityHint}
-            accessibilityValue={detail === undefined ? undefined : { text: detail ?? "No data" }}
             onLayout={(event) => measure(value, event.nativeEvent.layout)}
             onPress={() => {
               if (!active) void selectionHaptic();
@@ -90,27 +99,27 @@ export function Segments<T extends string>({
             }}
             style={({ pressed }) => ({
               alignItems: "center",
-              backgroundColor: pressed && !active ? colors.surfaceContainer : "transparent",
-              borderColor: pill && !active ? colors.outlineVariant : "transparent",
-              borderRadius: shape.medium,
-              borderWidth: pill ? 1 : 0,
-              flexGrow: pill || detailed ? 1 : 0,
-              justifyContent: stacked ? "space-between" : "center",
-              ...(detailed && {
-                flexBasis: stacked ? "100%" : 0,
-                flexDirection: stacked ? "row" : "column",
-                flexWrap: stacked ? "wrap" : "nowrap",
-                paddingVertical: spacing.small,
-                gap: spacing.extraSmall,
-              }),
+              backgroundColor:
+                pill && active && !selectedFrame
+                  ? // Until the sliding highlight knows where to sit, the first frame draws it here.
+                    colors.primaryContainer
+                  : pressed && !active
+                    ? pill
+                      ? colors.surfaceContainerHigh
+                      : colors.surfaceContainer
+                    : "transparent",
+              borderRadius: radius,
+              flexBasis: pill && !wrap ? 0 : "auto",
+              flexGrow: pill ? 1 : 0,
+              justifyContent: "center",
               maxWidth: "100%",
-              minHeight: NATIVE_CONTROL_METRICS.buttonMinHeight,
+              minHeight: NATIVE_CONTROL_METRICS.buttonMinHeight - (pill ? 2 * TRACK_INSET : 0),
               minWidth: NATIVE_CONTROL_METRICS.buttonMinHeight,
-              paddingHorizontal:
-                pill || stacked ? spacing.small : detailed ? 0 : spacing.extraSmall,
+              paddingHorizontal: pill ? spacing.small : spacing.extraSmall,
             })}
           >
             <Text
+              numberOfLines={wrap ? undefined : 1}
               style={[
                 typography.labelLarge,
                 {
@@ -126,24 +135,20 @@ export function Segments<T extends string>({
             >
               {label}
             </Text>
-            {detail !== undefined ? (
-              <Text
-                style={[
-                  stacked ? typography.titleMedium : typography.headlineLarge,
-                  {
-                    color: colors.onSurface,
-                    fontVariant: ["tabular-nums"],
-                    maxWidth: "100%",
-                  },
-                ]}
-              >
-                {detail ?? "–"}
-              </Text>
-            ) : null}
           </DitherPressable>
         );
       })}
     </View>
+  );
+  if (pill) return tabs;
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={{ flexGrow: 0, flexShrink: 1 }}
+    >
+      {tabs}
+    </ScrollView>
   );
 }
 

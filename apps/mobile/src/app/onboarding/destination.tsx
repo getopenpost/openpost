@@ -4,10 +4,10 @@ import { usePendingAction } from "@/lib/use-pending-action";
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet } from "react-native";
 
-import { Brand } from "@/components/brand";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import { BodyText, Button, ContentSection, PageTitle, Screen } from "@/components/ui";
 import { destinationState } from "@/lib/first-use";
+import { WorkspaceHeader } from "@/components/workspace-header";
 import { useAccounts, useWorkspaceId } from "@/lib/queries";
 import { getServer } from "@/lib/server";
 
@@ -16,6 +16,7 @@ export default function DestinationScreen() {
   const server = getServer();
   const { pending, run } = usePendingAction();
   const [openFailed, setOpenFailed] = useState(false);
+  const [checked, setChecked] = useState(false);
   const accounts = useAccounts(Boolean(workspaceId));
   const state = !server
     ? null
@@ -42,9 +43,8 @@ export default function DestinationScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ headerShown: false }} />
+      <WorkspaceHeader />
       <ScrollView contentContainerStyle={styles.content}>
-        <Brand compact style={styles.brand} />
-
         {showProgress ? (
           <DelayedQueryPlaceholder
             pending
@@ -86,7 +86,11 @@ export default function DestinationScreen() {
                   void run(async () => {
                     setOpenFailed(false);
                     try {
-                      await WebBrowser.openBrowserAsync(state.actions[0].url);
+                      const url = new URL(state.actions[0].url);
+                      if (workspaceId) url.searchParams.set("workspace_id", workspaceId);
+                      await WebBrowser.openBrowserAsync(url.toString());
+                      // Closing the browser is the moment the account may be there.
+                      await accounts.refetch();
                     } catch {
                       setOpenFailed(true);
                     }
@@ -102,8 +106,13 @@ export default function DestinationScreen() {
                 title={state.actions[1].label}
                 intent="ordinary"
                 loading={accounts.isFetching}
-                onPress={() => void accounts.refetch()}
+                onPress={() => void accounts.refetch().then(() => setChecked(true))}
               />
+              {checked && !accounts.isFetching && !accounts.isError ? (
+                <BodyText accessibilityLiveRegion="polite">
+                  This workspace has no connected account yet.
+                </BodyText>
+              ) : null}
             </ContentSection>
           </>
         ) : null}
@@ -130,11 +139,8 @@ export default function DestinationScreen() {
 const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 20,
-    paddingTop: 40,
+    paddingTop: 28,
     paddingBottom: 40,
-  },
-  brand: {
-    marginBottom: 28,
   },
   subtitle: {
     paddingTop: 8,

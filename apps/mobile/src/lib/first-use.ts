@@ -56,15 +56,15 @@ export function destinationState(
 
   return {
     kind: "setup",
-    title: "Connect a destination",
-    body: "Connect a social account in the web app, then return here.",
+    title: "Connect an account",
+    body: "Add a social account to this workspace in the web app, then come back.",
     actions: [
       {
         kind: "open-url",
         label: "Open account settings",
         url: new URL("/settings?tab=accounts", serverBaseUrl).toString(),
       },
-      { kind: "retry", label: "Retry" },
+      { kind: "retry", label: "Check again" },
       {
         kind: "navigate",
         label: "Back to workspaces",

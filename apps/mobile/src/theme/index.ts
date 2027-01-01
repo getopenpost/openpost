@@ -22,6 +22,5 @@ export {
   navigationPresentation,
   sidebarDecorationWidth,
   themeAssetFor,
-  themePreviewPresentation,
 } from "./presentation";
 export * from "./runtime";

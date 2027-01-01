@@ -30,14 +30,14 @@ appId: com.openpost.app
 - hideKeyboard
 - runFlow: settings-guard.yaml
 - extendedWaitUntil:
-    visible: The launch update is ready.
+    visible: "You, The launch update is ready.*Queued.*"
     timeout: 20000
-- assertVisible: ".*Queued.*"
 - waitForAnimationToEnd
 - takeScreenshot: chat-${SCHEME}
 - openLink: openpost:///inbox
 - runFlow: open-link-guard.yaml
 - tapOn: Activity
+- tapOn: "Filter.*"
 - tapOn: Comments
 - extendedWaitUntil:
     visible: ".*The new workspace looks great.*"
@@ -45,22 +45,24 @@ appId: com.openpost.app
 - waitForAnimationToEnd
 - takeScreenshot: comments-${SCHEME}
 - tapOn: ".*The new workspace looks great.*"
-- assertVisible: Original post
+- assertVisible: On your post
 - assertVisible: Reply publicly
-- assertVisible: "Public reply to Alex Morgan, as.*"
+- assertVisible: "Public reply as.*"
 - waitForAnimationToEnd
 - takeScreenshot: comment-${SCHEME}
 - openLink: openpost:///inbox
 - runFlow: open-link-guard.yaml
 - tapOn: Activity
+- tapOn: "Filter.*"
 - tapOn: Mentions
 - assertVisible: ".*Thanks for sharing the launch.*"
 - tapOn: ".*Thanks for sharing the launch.*"
-- assertVisible: Incoming mention
+- assertVisible: Mention
 - takeScreenshot: mention-${SCHEME}
 - openLink: openpost:///inbox
 - runFlow: open-link-guard.yaml
 - tapOn: Activity
+- tapOn: "Filter.*"
 - tapOn: Reviews
 - assertVisible: ".*Anonymous reviewer.*"
 - tapOn: ".*Anonymous reviewer.*"

@@ -4,10 +4,12 @@ import { PressableRow, RowGroup } from "@/components/pressable-row";
 import { Screen } from "@/components/ui";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { useWorkspaceCapabilities } from "@/lib/queries";
+import { getServer } from "@/lib/server";
 import { useNativeTheme } from "@/theme";
 
 export default function MoreScreen() {
   const canEdit = useWorkspaceCapabilities()?.can_edit;
+  const server = getServer();
   const { spacing } = useNativeTheme().manifest;
   return (
     <Screen>
@@ -37,7 +39,7 @@ export default function MoreScreen() {
           <PressableRow
             chevron
             icon="videoProjects"
-            title="Video Projects"
+            title="Video projects"
             onPress={() => router.push("/projects")}
           />
           <PressableRow chevron icon="link" title="Links" onPress={() => router.push("/links")} />
@@ -63,6 +65,14 @@ export default function MoreScreen() {
             title="Privacy"
             onPress={() => router.push("/privacy")}
           />
+          {server && !server.isHosted ? (
+            <PressableRow
+              chevron
+              icon="link"
+              title="Proxy headers"
+              onPress={() => router.push("/proxy-headers")}
+            />
+          ) : null}
         </RowGroup>
       </ScrollView>
     </Screen>

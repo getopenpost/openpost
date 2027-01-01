@@ -57,7 +57,7 @@ export function useComposerGeneration(
         },
       });
       if (error || !data)
-        throw new Error(await errorMessage(response, "Could not generate this draft", error));
+        throw new Error(errorMessage(response, "Could not generate this draft", error));
       requireCurrentQueryActor(scope);
       const key = snapshot.segments?.[0]?.id ?? "first";
       const previous = canonicalTextEdits[key] ?? {

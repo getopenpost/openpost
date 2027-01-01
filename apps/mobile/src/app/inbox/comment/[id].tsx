@@ -4,14 +4,16 @@ import { useCommentActions } from "@/lib/inbox/use-comment-actions";
 import { ReviewContext } from "@/components/inbox/review-context";
 import { InboxSessionBoundary } from "@/components/inbox/session-boundary";
 import { useRef, useState } from "react";
-import { Linking, ScrollView, View } from "react-native";
+import { Linking, ScrollView, View, type TextInput } from "react-native";
 import { Stack, useLocalSearchParams, router } from "expo-router";
 import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AccountAvatar } from "@/components/account-avatar";
-import { BodyText, Button, ContentTitle, Screen, TextField } from "@/components/ui";
+import { InboxComposer } from "@/components/inbox/composer";
+import { BodyText, Button, ContentTitle, Screen } from "@/components/ui";
 import { DelayedQueryPlaceholder, QueryNotice } from "@/components/query-state";
+import { NativeText as Text } from "@/components/native-text";
 import { MediaImage } from "@/components/media-image";
 import { orderedCommentAncestors } from "@/lib/inbox/ancestors";
 import { useWorkspaceId } from "@/lib/queries";
@@ -28,8 +30,9 @@ export default function CommentScreen() {
   );
 }
 function CommentContent({ workspaceId, id }: { workspaceId: string; id: string }) {
-  const { spacing } = useNativeTheme().manifest;
+  const { colors, spacing, typography } = useNativeTheme().manifest;
   const headerHeight = useHeaderHeight();
+  const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   const actions = useCommentActions(workspaceId, id, focused);
   const { item, comment, isReview, reply, liveError, error, moderation, notice } = actions;
@@ -38,7 +41,18 @@ function CommentContent({ workspaceId, id }: { workspaceId: string; id: string }
       <Stack.Screen
         options={{
           title: isReview ? "Business review" : comment?.kind === "mention" ? "Mention" : "Comment",
-          headerBackTitle: "Inbox",
+          headerRight:
+            comment && actions.canEdit
+              ? () => (
+                  <Button
+                    title={comment.archived_at ? "Reopen" : "Archive"}
+                    intent="quiet"
+                    disabled={actions.busy || moderation.checking}
+                    onPress={() => void actions.archive(!comment.archived_at)}
+                    style={{ paddingHorizontal: spacing.small }}
+                  />
+                )
+              : undefined,
           headerLeft: router.canGoBack()
             ? undefined
             : () => (
@@ -53,7 +67,8 @@ function CommentContent({ workspaceId, id }: { workspaceId: string; id: string }
       />
       <KeyboardAvoidingView
         behavior="padding"
-        keyboardVerticalOffset={headerHeight}
+        // The composer already clears the home indicator, which the keyboard covers.
+        keyboardVerticalOffset={headerHeight - insets.bottom + spacing.small}
         style={{ flex: 1 }}
       >
         <ScrollView
@@ -76,23 +91,28 @@ function CommentContent({ workspaceId, id }: { workspaceId: string; id: string }
               {actions.canEdit ? <ModerationControls actions={actions} comment={comment} /> : null}
             </>
           ) : null}
-          <ReplyHistory history={reply.history} />
-          {liveError ? <BodyText>Reconnecting to Inbox…</BodyText> : null}
+          {liveError ? <BodyText>Reconnecting…</BodyText> : null}
           {error ? <QueryNotice message={error} /> : null}
           {moderation.job?.status === "completed" ? (
-            <BodyText accessibilityLiveRegion="polite">Action confirmed by the network.</BodyText>
+            <BodyText accessibilityLiveRegion="polite">Done on the network.</BodyText>
           ) : moderation.job?.status === "failed" ? (
-            <QueryNotice
-              message={`Action failed: ${moderation.job.last_error || "Check the original thread."}`}
-            />
+            <View accessible accessibilityRole="alert" style={{ gap: spacing.extraSmall }}>
+              <BodyText style={{ color: colors.onSurface }}>
+                Could not confirm the {actions.moderationName}. Check the original thread.
+              </BodyText>
+              {moderation.job.last_error ? (
+                <BodyText style={typography.labelMedium}>{moderation.job.last_error}</BodyText>
+              ) : null}
+            </View>
           ) : moderation.needsCheck ? (
             <QueryNotice
-              message="Action outcome needs checking. Open the original thread before trying again."
+              message="The network has not confirmed this yet. Check the original thread before trying again."
               retry={moderation.check}
             />
           ) : notice ? (
             <BodyText accessibilityLiveRegion="polite">{notice}</BodyText>
           ) : null}
+          <ReplyHistory history={reply.history} />
         </ScrollView>
         {comment ? <PublicReplyComposer actions={actions} comment={comment} /> : null}
       </KeyboardAvoidingView>
@@ -104,45 +124,49 @@ type CommentActions = ReturnType<typeof useCommentActions>;
 type Comment = NonNullable<CommentActions["comment"]>;
 
 function PublicationContext({ comment, isReview }: { comment: Comment; isReview: boolean }) {
-  const { colors } = useNativeTheme().manifest;
+  const { colors, spacing } = useNativeTheme().manifest;
+  const [expanded, setExpanded] = useState(false);
+  const title = comment.publication_title?.trim() ?? "";
+  const excerpt = comment.publication_excerpt?.trim() ?? "";
+  // A post without its own title is titled with its first words, so show those once.
+  const repeated = excerpt.startsWith(title.replace(/(…|\.{3})$/, "").trim());
+  const text = repeated ? excerpt : [title, excerpt].filter(Boolean).join("\n");
+  const url = /^https?:\/\//.test(comment.provider_post_url ?? "")
+    ? comment.provider_post_url
+    : undefined;
   return (
     <>
-      <View
-        style={{
-          gap: 8,
-          paddingBottom: 16,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.outlineVariant,
-        }}
-      >
-        <ContentTitle>
-          {isReview
-            ? "Business review"
-            : comment.kind === "mention"
-              ? "Incoming mention"
-              : "Original post"}
-        </ContentTitle>
-        <BodyText selectable style={{ color: colors.onSurface }}>
-          {comment.publication_title ||
-            comment.publication_excerpt ||
-            (isReview
-              ? "Customer feedback on this location."
-              : comment.kind === "mention"
-                ? "This post mentions your connected account."
-                : "Post context is unavailable.")}
-        </BodyText>
-        {comment.publication_title && comment.publication_excerpt ? (
-          <BodyText selectable>{comment.publication_excerpt}</BodyText>
-        ) : null}
-        {comment.provider_post_url && /^https?:\/\//.test(comment.provider_post_url) ? (
-          <Button
-            title={isReview ? "Open review" : "Open original post"}
-            intent="link"
-            onPress={() => void Linking.openURL(comment.provider_post_url!)}
-            style={{ alignSelf: "flex-start" }}
-          />
-        ) : null}
-      </View>
+      {isReview || comment.kind === "mention" ? null : (
+        <View
+          style={{
+            borderStartColor: colors.outlineVariant,
+            borderStartWidth: 2,
+            gap: spacing.extraSmall,
+            paddingStart: spacing.medium,
+          }}
+        >
+          <BodyText>{text ? "On your post" : "The original post is unavailable."}</BodyText>
+          {text ? (
+            <BodyText
+              numberOfLines={expanded ? undefined : 3}
+              onPress={() => setExpanded((value) => !value)}
+              accessibilityState={{ expanded }}
+              style={{ color: colors.onSurface }}
+            >
+              {text}
+            </BodyText>
+          ) : null}
+        </View>
+      )}
+      {url ? (
+        <Button
+          title={`Open on ${platformLabel(comment.platform)}`}
+          accessibilityRole="link"
+          intent="link"
+          onPress={() => void Linking.openURL(url)}
+          style={{ alignSelf: "flex-start", paddingHorizontal: 0 }}
+        />
+      ) : null}
       {comment.subject?.review ? <ReviewContext review={comment.subject.review} /> : null}
     </>
   );
@@ -238,7 +262,7 @@ function CommentThread({
           {ancestors.length ? (
             <View style={{ gap: 12 }}>
               {ancestors[0].parent_remote_id ? (
-                <BodyText>Earlier replies are not available in stored history.</BodyText>
+                <BodyText>Earlier replies are not available.</BodyText>
               ) : null}
               {ancestors.map((ancestor) => (
                 <View key={ancestor.id} style={{ gap: 4 }}>
@@ -253,9 +277,9 @@ function CommentThread({
             </View>
           ) : (
             <BodyText>
-              {item.isPending
-                ? "Loading parent comment…"
-                : "The parent comment is not available in stored history."}
+              {item.isPending || item.isPlaceholderData
+                ? "Loading…"
+                : "The comment before this one is not available."}
             </BodyText>
           )}
         </View>
@@ -277,7 +301,13 @@ function CommentThread({
           <View style={{ flex: 1 }}>
             <ContentTitle>{authorName}</ContentTitle>
             <BodyText>
-              {[comment.author_handle, platformLabel(comment.platform)].filter(Boolean).join(" · ")}
+              {[
+                comment.author_handle,
+                platformLabel(comment.platform),
+                formatDateTime(comment.remote_created_at || comment.created_at),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </BodyText>
           </View>
         </View>
@@ -315,11 +345,8 @@ function ModerationControls({
   actions: Pick<
     CommentActions,
     | "error"
-    | "activityName"
     | "busy"
     | "moderation"
-    | "archive"
-    | "undoArchive"
     | "action"
     | "removal"
     | "removalUncertain"
@@ -327,18 +354,7 @@ function ModerationControls({
     | "online"
   >;
 }) {
-  const {
-    activityName,
-    busy,
-    moderation,
-    archive,
-    undoArchive,
-    action,
-    removal,
-    removalUncertain,
-    reviewActive,
-    online,
-  } = actions;
+  const { busy, moderation, action, removal, removalUncertain, reviewActive, online } = actions;
   const { spacing } = useNativeTheme().manifest;
   const [confirm, setConfirm] = useState<"reply" | "comment" | null>(null);
   const compactAction = { minHeight: 44, paddingHorizontal: spacing.medium };
@@ -363,22 +379,6 @@ function ModerationControls({
   }
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-      <Button
-        title={`${comment.archived_at ? "Reopen" : "Archive"} ${activityName}`}
-        intent="ordinary"
-        disabled={busy || moderation.checking}
-        onPress={() => void archive(!comment.archived_at)}
-        style={compactAction}
-      />
-      {undoArchive !== null ? (
-        <Button
-          title="Undo"
-          intent="ordinary"
-          disabled={busy || moderation.checking}
-          onPress={() => void archive(undoArchive, true)}
-          style={compactAction}
-        />
-      ) : null}
       {!comment.deleted_at ? (
         <>
           {comment.can_like && !comment.liked ? (
@@ -450,19 +450,18 @@ function ModerationControls({
 
 function ReplyHistory({ history }: { history: CommentActions["reply"]["history"] }) {
   const [showReceipts, setShowReceipts] = useState(false);
-  const { spacing } = useNativeTheme().manifest;
   if (!history.length) return null;
   return (
     <View style={{ gap: 8 }}>
       <Button
-        title={`Previous reply receipts (${history.length})`}
-        intent="ordinary"
+        title={`Earlier replies (${history.length})`}
+        intent="quiet"
         accessibilityState={{ expanded: showReceipts }}
         onPress={() => setShowReceipts((value) => !value)}
         style={{
           alignSelf: "flex-start",
           minHeight: 44,
-          paddingHorizontal: spacing.medium,
+          paddingHorizontal: 0,
         }}
       />
       {showReceipts
@@ -501,173 +500,147 @@ function PublicReplyComposer({
 }) {
   const { colors, spacing, typography } = useNativeTheme().manifest;
   const { account, online, replyable, reviewActive, canEdit, reply, isReview, replyForm } = actions;
-  const insets = useSafeAreaInsets();
-  const composerScroll = useRef<ScrollView>(null);
-  const composerFocused = useRef(false);
-  function revealComposer() {
-    requestAnimationFrame(() => {
-      if (composerFocused.current) composerScroll.current?.scrollToEnd({ animated: false });
-    });
-  }
+  const input = useRef<TextInput>(null);
+  const failed = reply.operation?.state === "failed";
+  const from =
+    account?.alias || comment.account_username || account?.account_username || "connected account";
+  const closed = reviewActive
+    ? "An earlier reply is still being checked."
+    : comment.deleted_at
+      ? "This comment has been deleted."
+      : comment.archived_at
+        ? "Reopen this to reply."
+        : !canEdit
+          ? "Your role in this workspace cannot reply."
+          : !replyable
+            ? "This network or account does not support replies here."
+            : null;
   return (
-    <View
-      style={{
-        flexShrink: 1,
-        maxHeight: "65%",
-        borderTopWidth: 1,
-        borderTopColor: colors.outlineVariant,
-      }}
+    <InboxComposer
+      inputRef={input}
+      accessibilityLabel="Public reply"
+      placeholder="Write a public reply"
+      editable={replyForm.editable}
+      value={reply.text}
+      onChangeText={reply.setText}
+      action={
+        !replyable && !reply.text
+          ? null
+          : failed
+            ? {
+                label: "Edit",
+                accessibilityLabel: "Edit this reply and send it again",
+                disabled: !replyable,
+                intent: "ordinary",
+                onPress: () =>
+                  void reply
+                    .startNewReply()
+                    .then(() => requestAnimationFrame(() => input.current?.focus())),
+              }
+            : {
+                label: replyForm.shortLabel,
+                accessibilityLabel: replyForm.label,
+                disabled: replyForm.disabled,
+                loading: replyForm.sending,
+                onPress: () =>
+                  void reply.submit().then((sent) => {
+                    if (sent) void selectionHaptic();
+                  }),
+              }
+      }
     >
       <ScrollView
-        ref={composerScroll}
-        style={{ flexGrow: 0 }}
         keyboardShouldPersistTaps="handled"
-        onLayout={revealComposer}
-        onContentSizeChange={revealComposer}
-        contentContainerStyle={{
-          paddingHorizontal: spacing.large,
-          paddingTop: 12,
-          gap: 8,
-        }}
+        style={{ flexGrow: 0, maxHeight: 220 }}
+        contentContainerStyle={{ gap: spacing.small }}
       >
-        <BodyText style={[typography.labelMedium]}>
-          Public reply to{" "}
-          {comment.subject?.review?.anonymous
-            ? "the anonymous reviewer"
-            : comment.author_name || comment.author_handle || "this person"}
-          , as{" "}
-          {account?.alias ||
-            comment.account_username ||
-            account?.account_username ||
-            "receiving account"}{" "}
-          · {platformLabel(comment.platform)}
-        </BodyText>
-        {!online ? (
-          <BodyText>
-            You’re offline. Your draft is saved. Reconnect, then tap Reply publicly.
-          </BodyText>
-        ) : null}
-        {!replyable || reviewActive ? (
-          <BodyText>
-            {reviewActive
-              ? "A reply operation is still being checked. Recover its existing receipt before starting another."
-              : comment.deleted_at
-                ? "This comment has been deleted."
-                : comment.archived_at
-                  ? "Reopen this comment to reply."
-                  : !canEdit
-                    ? "Your Workspace role cannot reply."
-                    : "This network or account does not support replies here."}
-          </BodyText>
-        ) : null}
         <PublicReplyFeedback
           reply={reply}
           isReview={isReview}
-          replyable={replyable}
           threadUrl={comment.provider_post_url}
         />
+        {!online ? <BodyText>You’re offline. Your draft is saved.</BodyText> : null}
+        {closed ? (
+          <BodyText>{closed}</BodyText>
+        ) : (
+          <BodyText style={typography.labelMedium}>
+            Public reply as <Text style={{ color: colors.onSurface }}>{from}</Text>
+          </BodyText>
+        )}
         {replyForm.ownerReply ? (
-          <Button title="Edit owner reply" intent="ordinary" onPress={replyForm.editOwnerReply} />
+          <Button
+            title="Edit your reply"
+            intent="ordinary"
+            onPress={replyForm.editOwnerReply}
+            style={{ alignSelf: "flex-start" }}
+          />
         ) : null}
-        {replyForm.byteLimit ? (
+        {replyForm.byteLimit && replyForm.byteCount > replyForm.byteLimit * 0.8 ? (
           <BodyText>
-            {replyForm.byteCount}/{replyForm.byteLimit} UTF-8 bytes
+            {replyForm.byteCount}/{replyForm.byteLimit} bytes
           </BodyText>
         ) : null}
-        <TextField
-          accessibilityLabel="Public reply"
-          placeholder="Write a public reply"
-          multiline
-          editable={replyForm.editable}
-          value={reply.text}
-          onChangeText={reply.setText}
-          onFocus={() => {
-            composerFocused.current = true;
-            revealComposer();
-          }}
-          onBlur={() => {
-            composerFocused.current = false;
-          }}
-          style={{ minHeight: 48, maxHeight: 144, paddingVertical: 12 }}
-        />
       </ScrollView>
-      <View
-        style={{
-          paddingHorizontal: spacing.large,
-          paddingTop: 8,
-          paddingBottom: Math.max(insets.bottom, 12),
-        }}
-      >
-        <Button
-          title={replyForm.label}
-          intent="focal"
-          loading={replyForm.sending}
-          disabled={replyForm.disabled}
-          onPress={async () => {
-            if (await reply.submit()) void selectionHaptic();
-          }}
-        />
-      </View>
-    </View>
+    </InboxComposer>
   );
 }
 
 function PublicReplyFeedback({
   reply,
   isReview,
-  replyable,
   threadUrl,
 }: {
   reply: CommentActions["reply"];
   isReview: boolean;
-  replyable: boolean;
   threadUrl?: string | null;
 }) {
+  const { colors, spacing, typography } = useNativeTheme().manifest;
+  const { operation, receipt } = reply;
+  const unsure = receipt.needsCheck || !!receipt.error;
+  const showThread =
+    operation?.state !== "confirmed" && !!operation?.jobId && /^https?:\/\//.test(threadUrl ?? "");
   return (
     <>
-      {reply.operation?.state === "confirmed" ? (
+      {operation?.state === "confirmed" ? (
         <BodyText accessibilityLiveRegion="polite">
-          {isReview
-            ? "Reply accepted by Google. Its public visibility depends on moderation."
-            : "Public reply confirmed by the network."}
+          {isReview ? "Google accepted your reply and may review it first." : "Reply published."}
         </BodyText>
-      ) : reply.operation?.state === "failed" ? (
-        <QueryNotice
-          message={`Public reply failed: ${reply.operation.error || "The network did not confirm delivery."} Your reply is retained. Check the original thread before writing another.`}
-        />
-      ) : reply.receipt.needsCheck ? (
-        <QueryNotice message="Reply delivery needs checking. Your reply and receipt are retained." />
-      ) : reply.operation?.jobId ? (
-        <BodyText accessibilityLiveRegion="polite">
-          Public reply queued. Waiting for network confirmation.
+      ) : operation?.state === "failed" ? (
+        <View accessible accessibilityRole="alert" style={{ gap: spacing.extraSmall }}>
+          <BodyText style={{ color: colors.onSurface }}>
+            Could not confirm this reply. Check the thread before you send it again.
+          </BodyText>
+          {operation.error ? (
+            <BodyText style={typography.labelMedium}>{operation.error}</BodyText>
+          ) : null}
+        </View>
+      ) : unsure ? (
+        <BodyText accessibilityRole="alert">
+          The network has not confirmed this reply. {receipt.error ?? "Your text is saved."}
         </BodyText>
-      ) : reply.operation?.state === "ambiguous" ? (
-        <BodyText>Admission is unconfirmed. Retry safely with the same reply.</BodyText>
+      ) : operation?.jobId ? (
+        <BodyText accessibilityLiveRegion="polite">Sending to the network…</BodyText>
+      ) : operation?.state === "ambiguous" && !reply.error ? (
+        <BodyText>Could not confirm this reply. Retry sends it only once.</BodyText>
       ) : null}
-      {reply.error || reply.receipt.error ? (
-        <QueryNotice message={reply.error || reply.receipt.error || "Could not check reply."} />
-      ) : null}
-      {reply.operation?.jobId && reply.operation.state !== "confirmed" ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          <Button
-            title="Check delivery status"
-            intent="ordinary"
-            disabled={reply.receipt.checking}
-            onPress={reply.receipt.check}
-          />
-          {threadUrl && /^https?:\/\//.test(threadUrl) ? (
+      {reply.error ? <BodyText accessibilityRole="alert">{reply.error}</BodyText> : null}
+      {showThread || (unsure && operation?.jobId) ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.small }}>
+          {unsure && operation?.state !== "failed" ? (
             <Button
-              title="Check original thread"
-              intent="link"
-              onPress={() => void Linking.openURL(threadUrl!)}
+              title="Check again"
+              intent="ordinary"
+              disabled={receipt.checking}
+              onPress={receipt.check}
             />
           ) : null}
-          {reply.operation.state === "failed" && replyable ? (
+          {showThread ? (
             <Button
-              title="Start a new reply"
-              intent="ordinary"
-              accessibilityHint="Check the original thread first, then edit the retained text and send another reply explicitly."
-              onPress={reply.startNewReply}
+              title="Open thread"
+              accessibilityRole="link"
+              intent="link"
+              onPress={() => void Linking.openURL(threadUrl!)}
+              style={{ paddingHorizontal: 0 }}
             />
           ) : null}
         </View>

@@ -19,20 +19,31 @@ import {
   AnalyticsPostResult,
   countLabel,
   metricNumber,
+  sentenceCase,
   type AnalyticsPost,
 } from "@/components/analytics-results";
-import { useState } from "react";
-import { Platform, RefreshControl, ScrollView, useWindowDimensions, View } from "react-native";
+import { useRef, useState } from "react";
+import {
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
 import { BottomDrawer } from "@/components/bottom-drawer";
 import { DailyBars } from "@/components/daily-bars";
 import { DitherPressable } from "@/components/dither-pressable";
+import { PressableRow, PressableSurface, RadioRow, RowGroup } from "@/components/pressable-row";
 import { Segments } from "@/components/segments";
+import { ThemeIcon } from "@/components/theme-icon";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import { BodyText, Button, ContentTitle, EmptyState, Screen } from "@/components/ui";
 import { DestinationChooser } from "@/components/destination-chooser";
 import { accountHandle, formatDateTime, platformLabel } from "@/lib/format";
 import { useWorkspaceId, useWorkspaceCapabilities } from "@/lib/queries";
+import { usePullRefresh } from "@/lib/use-pull-refresh";
 import { useNativeTheme } from "@/theme";
 
 export default function AnalyticsScreen() {
@@ -44,16 +55,16 @@ function AnalyticsDashboard() {
   const workspaceId = useWorkspaceId();
   const canRepurpose = useWorkspaceCapabilities()?.can_edit === true;
   const { colors, spacing } = useNativeTheme().manifest;
-  const { width, fontScale } = useWindowDimensions();
   const [trend, setTrend] = useState<Trend>("visibility");
   const [sort, setSort] = useState<AnalyticsSort>("visibility");
   const [coverageOpen, setCoverageOpen] = useState(false);
   const [selectedPost, setSelectedPost] = useState<AnalyticsPost | null>(null);
   const [actionError, setActionError] = useState("");
+  const scroll = useRef<ScrollView>(null);
 
   const scope = useAnalyticsScope(sort);
   const { query, overview, accountIds, range, selectedAccount } = scope;
-  const compact = width / fontScale < 310 || Boolean(range.from || selectedAccount);
+  const pullRefresh = usePullRefresh(query);
   const error = query.error instanceof Error ? query.error.message : "Try again.";
   function openPost(reference: AnalyticsPost["reference"]) {
     if (reference.publication_id)
@@ -84,62 +95,43 @@ function AnalyticsDashboard() {
       to: range.to,
     });
   return (
-    <Screen>
+    <Screen safeTop={false}>
       <View
         style={{
           paddingHorizontal: spacing.large,
           flexDirection: "row",
           flexWrap: "wrap",
-          gap: spacing.small,
-          paddingBottom: spacing.small,
+          columnGap: spacing.extraLarge,
         }}
       >
-        <Button
-          style={{
-            flex: compact ? undefined : 1,
-            width: compact ? "100%" : undefined,
-            paddingHorizontal: spacing.small,
-          }}
-          title={scope.selectedRangeLabel}
-          intent="quiet"
-          icon="calendar"
-          accessibilityHint="Choose the analytics date range"
+        <FilterButton
+          label={scope.selectedRangeLabel}
+          hint="Choose the analytics date range"
           onPress={scope.openDateRange}
         />
-        <Button
-          style={{
-            flex: compact ? undefined : 1.4,
-            width: compact ? "100%" : undefined,
-            paddingHorizontal: spacing.small,
-          }}
-          icon="account"
-          title={
+        <FilterButton
+          label={
             selectedAccount
               ? `${platformLabel(selectedAccount.platform)} · ${accountHandle(selectedAccount.username, platformLabel(selectedAccount.platform), selectedAccount.platform)}${selectedAccount.status === "inactive" ? " · Inactive" : ""}`
               : accountIds.length
                 ? countLabel(accountIds.length, "account")
                 : "All accounts"
           }
-          intent="quiet"
+          hint="Filter analytics by account"
           onPress={scope.openAccountPicker}
-          accessibilityHint="Filter analytics by account"
         />
       </View>
       <AnalyticsDateDrawer scope={scope} />
       <ScrollView
+        ref={scroll}
+        contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
           paddingHorizontal: spacing.large,
           paddingTop: spacing.small,
-          paddingBottom: spacing.large,
-          gap: spacing.large,
+          paddingBottom: spacing.extraLarge,
+          gap: spacing.extraLarge,
         }}
-        refreshControl={
-          <RefreshControl
-            refreshing={query.isRefetching}
-            onRefresh={() => void query.refetch()}
-            tintColor={colors.onSurfaceVariant}
-          />
-        }
+        refreshControl={<RefreshControl {...pullRefresh} tintColor={colors.onSurfaceVariant} />}
       >
         <DelayedQueryPlaceholder
           pending={!overview && query.isPending}
@@ -179,20 +171,31 @@ function AnalyticsDashboard() {
               onDetails={() => setCoverageOpen(true)}
               accountCount={accountIds.length || (overview.accounts?.length ?? 0)}
             />
-            <Button
-              title="Link clicks"
-              icon="link"
-              intent="ordinary"
-              accessibilityHint="See clicks on your tracked links"
-              onPress={() => router.push("/links")}
-            />
             <AnalyticsAccountPerformance
               overview={overview}
-              onSelect={(id) => scope.applyAccounts([id])}
+              metric={trend}
+              onSelect={
+                accountIds.length === 1
+                  ? undefined
+                  : (id) => {
+                      scope.applyAccounts([id]);
+                      // The answer is the headline numbers, which may be off screen.
+                      scroll.current?.scrollTo({ y: 0, animated: false });
+                    }
+              }
             />
+            <RowGroup>
+              <PressableRow
+                chevron
+                title="Link clicks"
+                accessibilityHint="See clicks on your tracked links"
+                onPress={() => router.push("/links")}
+              />
+            </RowGroup>
             <View style={{ gap: spacing.small }}>
               <ContentTitle>Top posts</ContentTitle>
               <Segments<AnalyticsSort>
+                variant="underline"
                 values={[
                   { value: "visibility", label: "Visibility" },
                   { value: "engagement", label: "Engagement" },
@@ -201,11 +204,10 @@ function AnalyticsDashboard() {
                 selected={sort}
                 onSelect={setSort}
               />
-              {(overview.highlights ?? []).map((post, index) => (
+              {(overview.highlights ?? []).map((post) => (
                 <AnalyticsPostResult
                   key={post.reference.rendition_id ?? post.reference.external_post_id}
                   post={post}
-                  rank={index + 1}
                   onInspect={setSelectedPost}
                 />
               ))}
@@ -247,36 +249,37 @@ function AnalyticsDashboard() {
       <BottomDrawer
         open={coverageOpen}
         onDismiss={() => setCoverageOpen(false)}
-        title="How metrics are measured"
+        title="How it’s measured"
+        compact
       >
-        {overview ? (
-          <View style={{ padding: spacing.large }}>
-            <AnalyticsCoverage overview={overview} />
-          </View>
-        ) : null}
+        {overview ? <AnalyticsCoverage overview={overview} /> : null}
       </BottomDrawer>
       <BottomDrawer
         open={Boolean(selectedPost)}
         onDismiss={() => setSelectedPost(null)}
         title="Post results"
+        compact
       >
         {selectedPost ? (
-          <View style={{ padding: spacing.large, gap: spacing.medium }}>
+          <View style={{ gap: spacing.medium }}>
             <ContentTitle>
               {selectedPost.title || selectedPost.excerpt || "Untitled post"}
             </ContentTitle>
             <BodyText>
               {platformLabel(selectedPost.platform)} · {selectedPost.username}
             </BodyText>
-            {Object.entries(selectedPost.metrics).map(([metric, value]) => (
-              <BodyText key={metric}>
-                {metric.replaceAll("_", " ")}: {metricNumber(value)}
-                {selectedPost.metric_metadata?.[metric]?.unit &&
-                selectedPost.metric_metadata?.[metric].unit !== "count"
-                  ? ` ${selectedPost.metric_metadata?.[metric].unit.replaceAll("_", " ")}`
-                  : ""}
-              </BodyText>
-            ))}
+            <View>
+              {Object.entries(selectedPost.metrics).map(([metric, value]) => {
+                const unit = selectedPost.metric_metadata?.[metric]?.unit;
+                return (
+                  <ResultLine
+                    key={metric}
+                    label={sentenceCase(metric)}
+                    value={`${metricNumber(value)}${unit && unit !== "count" ? ` ${unit.replaceAll("_", " ")}` : ""}`}
+                  />
+                );
+              })}
+            </View>
             {!Object.keys(selectedPost.metrics).length ? (
               <BodyText>No platform measurements for this variant.</BodyText>
             ) : null}
@@ -335,41 +338,42 @@ function AnalyticsDateDrawer({ scope }: { scope: AnalyticsScope }) {
     validRange,
   } = scope;
   return (
-    <BottomDrawer open={rangeOpen} onDismiss={scope.closeDateRange} title="Date range">
-      <View style={{ gap: spacing.medium, padding: spacing.large }}>
-        {!custom
-          ? (["month_to_date", "last_month"] as const).map((preset) => (
-              <Button
-                key={preset}
-                title={preset === "month_to_date" ? "Month to date" : "Last month"}
-                intent="ordinary"
-                onPress={() => scope.applyRange(analyticsCalendarPresetRange(preset))}
+    <BottomDrawer open={rangeOpen} onDismiss={scope.closeDateRange} title="Date range" compact>
+      <View style={{ gap: spacing.medium }}>
+        {!custom ? (
+          <RowGroup accessibilityLabel="Date range" accessibilityRole="radiogroup">
+            {RANGES.map((range) => (
+              <RadioRow
+                key={range}
+                title={rangeLabel(range)}
+                selected={!scope.range.from && scope.range.days === range}
+                onPress={() => scope.applyRange({ days: range, from: "", to: "" })}
               />
-            ))
-          : null}
-        {!custom &&
-          RANGES.map((range) => (
-            <Button
-              key={range}
-              title={rangeLabel(range)}
-              intent={!scope.range.from && scope.range.days === range ? "primary" : "ordinary"}
-              accessibilityState={{
-                selected: !scope.range.from && scope.range.days === range,
+            ))}
+            {(["month_to_date", "last_month"] as const).map((preset) => {
+              const range = analyticsCalendarPresetRange(preset);
+              return (
+                <RadioRow
+                  key={preset}
+                  title={preset === "month_to_date" ? "Month to date" : "Last month"}
+                  selected={scope.range.from === range.from && scope.range.to === range.to}
+                  onPress={() => scope.applyRange(range)}
+                />
+              );
+            })}
+            <PressableRow
+              chevron
+              title="Custom range"
+              onPress={() => {
+                setCustom(true);
+                setPicking(null);
               }}
-              onPress={() => scope.applyRange({ days: range, from: "", to: "" })}
             />
-          ))}
-        <Button
-          title={custom ? "Back to presets" : "Custom range"}
-          intent="ordinary"
-          onPress={() => {
-            setCustom(!custom);
-            setPicking(null);
-          }}
-        />
+          </RowGroup>
+        ) : null}
         {custom ? (
           <>
-            <BodyText>Choose inclusive dates in UTC.</BodyText>
+            <BodyText>Both days are included, in UTC.</BodyText>
             <Button
               title={`From: ${draftFrom}`}
               intent="ordinary"
@@ -403,6 +407,14 @@ function AnalyticsDateDrawer({ scope }: { scope: AnalyticsScope }) {
               disabled={!validRange}
               onPress={() => scope.applyRange({ days: 30, from: draftFrom, to: draftTo })}
             />
+            <Button
+              title="Back to presets"
+              intent="quiet"
+              onPress={() => {
+                setCustom(false);
+                setPicking(null);
+              }}
+            />
           </>
         ) : null}
       </View>
@@ -415,12 +427,13 @@ function AnalyticsAccountDrawer({ scope }: { scope: AnalyticsScope }) {
   if (!accountPickerOpen) return null;
   return (
     <BottomDrawer open title="Accounts" onDismiss={scope.closeAccountPicker}>
-      <Button
-        title="All accounts"
-        intent={accountIds.length ? "ordinary" : "primary"}
-        accessibilityState={{ selected: accountIds.length === 0 }}
-        onPress={() => scope.applyAccounts([])}
-      />
+      <RowGroup>
+        <RadioRow
+          title="All accounts"
+          selected={accountIds.length === 0}
+          onPress={() => scope.applyAccounts([])}
+        />
+      </RowGroup>
       <DestinationChooser
         accounts={scope.accountOptions}
         socialSets={socialSets}
@@ -451,51 +464,19 @@ function AnalyticsTrends({
   accountCount: number;
 }) {
   const { colors, spacing, typography } = useNativeTheme().manifest;
-  const { width, fontScale } = useWindowDimensions();
-  const stacked =
-    (width - spacing.large * 2) / metrics.length < typography.labelLarge.fontSize * fontScale * 7.5;
-  const delta = overview.summary.followers?.delta;
   const measured = overview.summary[trend]?.measured ?? 0;
   const coverage =
     trend === "followers"
       ? countLabel(accountCount, "account")
       : countLabel(overview.content_total, "variant");
   return (
-    <View style={{ gap: spacing.small }}>
-      <View
-        style={{
-          flexDirection: "row",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: spacing.small,
-        }}
-      >
-        <ContentTitle>Trends</ContentTitle>
-        <BodyText style={{ flexShrink: 1 }}>
-          {countLabel(overview.publication_total, "post", metricNumber)} ·{" "}
-          {countLabel(overview.summary.published, "published variant")}
-        </BodyText>
-      </View>
-      <Segments<Trend>
-        variant="underline"
-        stacked={stacked}
-        accessibilityHint="Show daily changes"
-        values={metrics.map((metric) => {
-          const summary = overview.summary[metric];
-          return {
-            value: metric,
-            label: metric[0].toUpperCase() + metric.slice(1),
-            detail: summary?.measured ? metricNumber(summary.value) : null,
-          };
-        })}
-        selected={trend}
-        onSelect={onSelect}
-      />
+    <View style={{ gap: spacing.medium }}>
+      <MetricTabs overview={overview} selected={trend} onSelect={onSelect} />
       <TrendChart
         points={overview.trends[trend] ?? []}
         metric={trend}
         measured={measured > 0}
-        delta={trend === "followers" ? delta : null}
+        delta={trend === "followers" ? overview.summary.followers?.delta : null}
       />
       <View
         style={{
@@ -510,7 +491,8 @@ function AnalyticsTrends({
           accessibilityLiveRegion="polite"
           style={[typography.labelMedium, { color: colors.onSurfaceVariant, flexShrink: 1 }]}
         >
-          {measured} of {coverage} measured
+          {countLabel(overview.publication_total, "post", metricNumber)} · {measured} of {coverage}{" "}
+          measured
         </Text>
         <DitherPressable
           radius={0}
@@ -518,11 +500,149 @@ function AnalyticsTrends({
           accessibilityRole="button"
           accessibilityLabel="Measurement details"
           onPress={onDetails}
-          style={{ minHeight: 48, justifyContent: "center" }}
+          style={{ minHeight: 44, justifyContent: "center" }}
         >
-          <Text style={[typography.labelLarge, { color: colors.primary }]}>How it’s measured</Text>
+          <Text
+            style={[
+              typography.labelMedium,
+              { color: colors.onSurfaceVariant, textDecorationLine: "underline" },
+            ]}
+          >
+            How it’s measured
+          </Text>
         </DitherPressable>
       </View>
+    </View>
+  );
+}
+
+/** The headline numbers. Each one picks the chart and the account column below. */
+function MetricTabs({
+  overview,
+  selected,
+  onSelect,
+}: {
+  overview: AnalyticsOverview;
+  selected: Trend;
+  onSelect: (trend: Trend) => void;
+}) {
+  const { colors, spacing, typography } = useNativeTheme().manifest;
+  const { width, fontScale } = useWindowDimensions();
+  const stacked =
+    (width - spacing.large * 2) / metrics.length < typography.labelLarge.fontSize * fontScale * 7.5;
+  return (
+    <View
+      accessibilityRole="tablist"
+      style={{ flexDirection: stacked ? "column" : "row", gap: stacked ? 0 : spacing.medium }}
+    >
+      {metrics.map((metric) => {
+        const summary = overview.summary[metric];
+        const active = metric === selected;
+        const value = summary?.measured ? metricNumber(summary.value) : "–";
+        return (
+          <PressableSurface
+            key={metric}
+            haptic={active ? "none" : "selection"}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            accessibilityLabel={sentenceCase(metric)}
+            accessibilityHint="Show daily changes"
+            accessibilityValue={{ text: summary?.measured ? value : "No data" }}
+            onPress={() => onSelect(metric)}
+            containerStyle={{
+              flex: stacked ? undefined : 1,
+              borderBottomWidth: 2,
+              borderBottomColor: active ? colors.primary : colors.outlineVariant,
+            }}
+            style={{
+              flexDirection: stacked ? "row" : "column",
+              justifyContent: "space-between",
+              alignItems: stacked ? "center" : "flex-start",
+              flexWrap: stacked ? "wrap" : "nowrap",
+              gap: spacing.extraSmall,
+              paddingVertical: spacing.small,
+            }}
+          >
+            <Text
+              style={[
+                typography.labelLarge,
+                { color: active ? colors.onSurface : colors.onSurfaceVariant },
+              ]}
+            >
+              {sentenceCase(metric)}
+            </Text>
+            <Text
+              style={[
+                stacked ? typography.titleMedium : typography.headlineLarge,
+                {
+                  color: active ? colors.onSurface : colors.onSurfaceVariant,
+                  fontVariant: ["tabular-nums"],
+                },
+              ]}
+            >
+              {value}
+            </Text>
+          </PressableSurface>
+        );
+      })}
+    </View>
+  );
+}
+
+function FilterButton({
+  label,
+  hint,
+  onPress,
+}: {
+  label: string;
+  hint: string;
+  onPress: () => void;
+}) {
+  const { colors, spacing, typography } = useNativeTheme().manifest;
+  return (
+    <PressableSurface
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      onPress={onPress}
+      containerStyle={{ maxWidth: "100%" }}
+      style={{ flexDirection: "row", alignItems: "center", gap: spacing.small }}
+    >
+      <Text
+        numberOfLines={1}
+        style={[typography.labelLarge, { color: colors.onSurface, flexShrink: 1 }]}
+      >
+        {label}
+      </Text>
+      <View style={{ transform: [{ rotate: "90deg" }] }}>
+        <ThemeIcon role="disclosure" size={14} tintColor={colors.onSurfaceVariant} />
+      </View>
+    </PressableSurface>
+  );
+}
+
+function ResultLine({ label, value }: { label: string; value: string }) {
+  const { colors, spacing, typography } = useNativeTheme().manifest;
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${label}, ${value}`}
+      style={{
+        flexDirection: "row",
+        flexWrap: "wrap",
+        justifyContent: "space-between",
+        gap: spacing.small,
+        paddingVertical: spacing.small,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: colors.outlineVariant,
+      }}
+    >
+      <BodyText>{label}</BodyText>
+      <Text
+        style={[typography.labelLarge, { color: colors.onSurface, fontVariant: ["tabular-nums"] }]}
+      >
+        {value}
+      </Text>
     </View>
   );
 }
@@ -550,7 +670,7 @@ function TrendChart({
       </BodyText>
     );
   return (
-    <View style={{ gap: spacing.small, paddingTop: spacing.small }}>
+    <View style={{ gap: spacing.small }}>
       <View
         style={{
           flexDirection: "row",
@@ -559,9 +679,9 @@ function TrendChart({
           flexWrap: "wrap",
         }}
       >
-        <ContentTitle>
+        <BodyText>
           {metric === "followers" ? "Daily follower change" : `Daily change in ${metric}`}
-        </ContentTitle>
+        </BodyText>
         {change ? <BodyText>{change} overall</BodyText> : null}
       </View>
       <DailyBars points={points} label={metric} />

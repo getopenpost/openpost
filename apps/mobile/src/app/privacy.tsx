@@ -34,12 +34,15 @@ export default function PrivacyScreen() {
         options={{
           title: "Privacy",
           headerShown: true,
-          headerBackTitle: "Back",
         }}
       />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ padding: spacing.large, gap: spacing.large }}
+        contentContainerStyle={{
+          paddingHorizontal: spacing.large,
+          paddingTop: spacing.small,
+          paddingBottom: spacing.extraLarge,
+        }}
       >
         <View style={{ gap: spacing.medium }}>
           <SectionHeader label="App analytics" />

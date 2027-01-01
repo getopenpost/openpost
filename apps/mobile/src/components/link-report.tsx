@@ -64,7 +64,12 @@ export function LinkReport({
   const report = query.data;
   return (
     <View style={{ gap: spacing.large }}>
-      <Segments<Period> values={PERIODS} selected={period} onSelect={setPeriod} />
+      <Segments<Period>
+        variant="underline"
+        values={PERIODS}
+        selected={period}
+        onSelect={setPeriod}
+      />
       <ReportState query={query} />
       {report ? (
         <>
@@ -149,7 +154,7 @@ function Breakdowns({ report }: { report: TrackedLinkReport }) {
               accessibilityLabel={`${label}, ${countLabel(row.clicks, "click")}`}
               style={{ gap: spacing.extraSmall }}
             >
-              <View style={{ flexDirection: "row", gap: spacing.medium }}>
+              <View style={{ flexDirection: "row", alignItems: "baseline", gap: spacing.medium }}>
                 <BodyText numberOfLines={1} style={{ flex: 1, color: colors.onSurface }}>
                   {label}
                 </BodyText>

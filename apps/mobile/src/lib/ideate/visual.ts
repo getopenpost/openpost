@@ -21,9 +21,7 @@ export async function previewMeme(
     },
   });
   if (result.error || !result.data)
-    throw new Error(
-      await errorMessage(result.response, "Could not render this meme", result.error),
-    );
+    throw new Error(errorMessage(result.response, "Could not render this meme", result.error));
   return result.data.data_base64;
 }
 
@@ -37,9 +35,7 @@ export async function previewTemplate(
     body: { workspace_id: workspaceId, document, scale: 2 },
   });
   if (result.error || !result.data)
-    throw new Error(
-      await errorMessage(result.response, "Could not render this visual", result.error),
-    );
+    throw new Error(errorMessage(result.response, "Could not render this visual", result.error));
   return {
     base64: result.data.data_base64,
     width: result.data.width,
@@ -64,7 +60,7 @@ export async function saveIdeateVisual(
   check();
   if (recipe.error || !recipe.data)
     throw new Error(
-      await errorMessage(recipe.response, "Could not save the editable visual", recipe.error),
+      errorMessage(recipe.response, "Could not save the editable visual", recipe.error),
     );
   // The server renders and saves every visual, memes included, at publishing size.
   const exported = await client.POST("/screenshot-templates/designs/{id}/exports", {
@@ -75,9 +71,7 @@ export async function saveIdeateVisual(
   });
   check();
   if (exported.error || !exported.data)
-    throw new Error(
-      await errorMessage(exported.response, "Could not save this visual", exported.error),
-    );
+    throw new Error(errorMessage(exported.response, "Could not save this visual", exported.error));
   const mediaId = exported.data.media?.id;
   if (!mediaId) throw new Error("Could not save this visual");
   return mediaId;

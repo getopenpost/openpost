@@ -1,4 +1,4 @@
-import { PressableSurface } from "@/components/pressable-row";
+import { PressableRow, PressableSurface, RowGroup } from "@/components/pressable-row";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -6,7 +6,6 @@ import { AccountAvatar } from "@/components/account-avatar";
 import { BottomDrawer } from "@/components/bottom-drawer";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import { linksUnsupported } from "@/components/link-report";
-import { NativeText as Text } from "@/components/native-text";
 import { DelayedQueryPlaceholder, QueryNotice } from "@/components/query-state";
 import { Segments } from "@/components/segments";
 import { ThemeIcon } from "@/components/theme-icon";
@@ -45,7 +44,7 @@ type Props = {
 
 /** Offers click tracking once the post contains a link. Nothing is created until asked. */
 export function ComposerLinks(props: Props) {
-  const { colors, spacing, typography } = useNativeTheme().manifest;
+  const { colors } = useNativeTheme().manifest;
   const { draft, accountIds, disabled, onChooseAccounts } = props;
   const [open, setOpen] = useState(false);
   const rows = trackableLinks(draft, accountIds);
@@ -66,32 +65,23 @@ export function ComposerLinks(props: Props) {
       : "Count clicks with short links";
   return (
     <>
-      <PressableSurface
-        accessibilityRole="button"
-        accessibilityLabel={`Link clicks. ${summary}`}
-        disabled={disabled}
-        onPress={() => (accountIds.length ? setOpen(true) : onChooseAccounts())}
-        containerStyle={{
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.outlineVariant,
+      <View
+        style={{
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: colors.outlineVariant,
         }}
-        style={[
-          styles.entry,
-          {
-            paddingVertical: spacing.medium,
-            opacity: disabled ? 0.65 : 1,
-          },
-        ]}
       >
-        <View style={styles.entryIcon}>
-          <ThemeIcon role="link" size={22} tintColor={colors.primary} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={[typography.titleMedium, { color: colors.onSurface }]}>Link clicks</Text>
-          <BodyText numberOfLines={1}>{summary}</BodyText>
-        </View>
-        <ThemeIcon role="disclosure" size={20} tintColor={colors.onSurfaceVariant} />
-      </PressableSurface>
+        <RowGroup>
+          <PressableRow
+            chevron
+            disabled={disabled}
+            icon="link"
+            title="Link clicks"
+            detail={summary}
+            onPress={() => (accountIds.length ? setOpen(true) : onChooseAccounts())}
+          />
+        </RowGroup>
+      </View>
       {open ? <TrackLinksDrawer {...props} onDismiss={() => setOpen(false)} /> : null}
     </>
   );
@@ -330,13 +320,6 @@ function TrackLinksDrawer({
 }
 
 const styles = StyleSheet.create({
-  entry: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 12,
-    minHeight: 68,
-  },
-  entryIcon: { alignItems: "center", height: 42, justifyContent: "center", width: 42 },
   account: { alignItems: "center", flexDirection: "row", minHeight: 48 },
   checkbox: {
     alignItems: "center",

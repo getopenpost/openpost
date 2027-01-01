@@ -6,13 +6,15 @@ import {
   DefaultTheme,
   Stack,
   ThemeProvider,
+  useSegments,
 } from "expo-router";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { BottomSheetProvider } from "@swmansion/react-native-bottom-sheet";
-import * as SplashScreen from "expo-splash-screen";
 import { ShareIntentProvider } from "expo-share-intent";
 import { StatusBar } from "expo-status-bar";
+import * as Application from "expo-application";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { AppState } from "react-native";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -42,8 +44,15 @@ import {
 import { readAppBootstrap } from "@/lib/app-bootstrap";
 import { registerSignedOutDeviceDataPurge } from "@/lib/auth";
 import { LaunchSessionProvider, type LaunchSessionState } from "@/lib/launch-session";
-import { loadSessionState, synchronizeSession } from "@/lib/session";
+import { currentSessionState, loadSessionState, synchronizeSession } from "@/lib/session";
+import {
+  forgetStartAnswers,
+  rememberStartAnswers,
+  restoreStartAnswers,
+  type StartIdentity,
+} from "@/lib/start-answers";
 import { purgeInboxDeviceData } from "@/lib/inbox/storage";
+import { holdSplash, useRevealApp } from "@/lib/splash";
 import { purgeVideoProjectDeviceData } from "@/lib/video-projects";
 import {
   bindNativeThemeSession,
@@ -65,13 +74,42 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
   return <ExpoErrorBoundary {...props} />;
 }
 
-SplashScreen.preventAutoHideAsync();
+holdSplash();
 const purgeDeviceData = async () => {
-  await Promise.all([purgeVideoProjectDeviceData(), purgeInboxDeviceData()]);
+  await Promise.all([purgeVideoProjectDeviceData(), purgeInboxDeviceData(), forgetStartAnswers()]);
 };
 registerSignedOutDeviceDataPurge(purgeDeviceData);
 registerUnauthorizedDeviceDataPurge(purgeDeviceData);
 configureNativeQueryLifecycle();
+
+const CONFIRM_RETRY_MS = 10_000;
+const REMEMBER_AFTER_MS = 3_000;
+
+function startIdentity(): StartIdentity {
+  return {
+    version: `${Application.nativeApplicationVersion}+${Application.nativeBuildVersion}`,
+    serverBaseUrl: getServer()?.baseUrl ?? null,
+    token: getToken(),
+    workspaceId: getWorkspaceId(),
+  };
+}
+
+function confirmSession(signal: AbortSignal) {
+  return synchronizeSession(
+    {
+      queryClient,
+      getServer,
+      getToken,
+      getWorkspaceId,
+      captureIdentity: captureApiRequestIdentity,
+      identityIsCurrent: apiRequestIdentityIsCurrent,
+      commitWorkspaceId: commitWorkspaceIdForIdentity,
+      clearToken: clearTokenForIdentity,
+      readAppBootstrap,
+    },
+    signal,
+  );
+}
 
 function useSessionReady() {
   const server = useSyncExternalStore(subscribeServer, getServer);
@@ -101,46 +139,60 @@ function useSessionReady() {
       }),
       loadThemePreference(),
     ]);
-    void hydration.current
-      .then(() => {
-        throwIfAborted(controller.signal);
-        setHydrated(true);
-        return synchronizeSession(
-          {
-            queryClient,
-            getServer,
-            getToken,
-            getWorkspaceId,
-            captureIdentity: captureApiRequestIdentity,
-            identityIsCurrent: apiRequestIdentityIsCurrent,
-            commitWorkspaceId: commitWorkspaceIdForIdentity,
-            clearToken: clearTokenForIdentity,
-            readAppBootstrap,
-          },
-          controller.signal,
-        );
-      })
-      .then((session) => {
-        if (!controller.signal.aborted) {
-          setResult({ identity, state: { status: "ready", session } });
-        }
-      })
-      .catch((cause: unknown) => {
-        if (controller.signal.aborted) return;
+    const { signal } = controller;
+    const start = async () => {
+      await hydration.current;
+      throwIfAborted(signal);
+      setHydrated(true);
+      const opened = await restoreStartAnswers(queryClient, startIdentity(), () => !signal.aborted);
+      throwIfAborted(signal);
+      // Show last time's workspace now; the server still decides whether the session holds.
+      if (opened) {
         setResult({
           identity,
           state: {
-            status: "error",
-            error: cause instanceof Error ? cause : new Error("Could not start OpenPost"),
+            status: "ready",
+            session: currentSessionState({ getServer, getToken, getWorkspaceId }),
           },
         });
+      }
+      for (;;) {
+        try {
+          const session = await confirmSession(signal);
+          if (!signal.aborted) setResult({ identity, state: { status: "ready", session } });
+          return;
+        } catch (cause) {
+          if (signal.aborted) return;
+          if (!opened) throw cause;
+          await new Promise((resolve) => setTimeout(resolve, CONFIRM_RETRY_MS));
+          if (signal.aborted) return;
+        }
+      }
+    };
+    start().catch((cause: unknown) => {
+      if (signal.aborted) return;
+      setResult({
+        identity,
+        state: {
+          status: "error",
+          error: cause instanceof Error ? cause : new Error("Could not start OpenPost"),
+        },
       });
+    });
     return () => controller.abort();
   }, [identity, reloadRevision]);
 
   useEffect(() => {
-    void SplashScreen.hideAsync();
-  }, []);
+    const remember = () => void rememberStartAnswers(queryClient, startIdentity());
+    const timer = setTimeout(remember, REMEMBER_AFTER_MS);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") remember();
+    });
+    return () => {
+      clearTimeout(timer);
+      subscription.remove();
+    };
+  }, [identity]);
 
   const reload = useCallback(() => {
     setResult({ identity, state: { status: "loading" } });
@@ -211,7 +263,7 @@ export default function RootLayout() {
               >
                 <BottomSheetProvider>
                   <ShareIntentProvider>
-                    <ThemedApplication />
+                    <ThemedApplication hydrated={launch.hydrated} />
                   </ShareIntentProvider>
                 </BottomSheetProvider>
               </KeyboardProvider>
@@ -223,7 +275,10 @@ export default function RootLayout() {
   );
 }
 
-function ThemedApplication() {
+function ThemedApplication({ hydrated }: { hydrated: boolean }) {
+  // The gate at "/" only decides where to go; it reveals itself when it has to explain a problem.
+  const atGate = useSegments()[0] === undefined;
+  useRevealApp(hydrated && !atGate);
   const reduceMotion = useReduceMotion();
   const theme = useNativeTheme();
   const server = useSyncExternalStore(subscribeServer, getServer);
@@ -244,25 +299,29 @@ function ThemedApplication() {
   return (
     <ThemeProvider value={navigationTheme}>
       <StatusBar style={theme.effectiveScheme === "dark" ? "light" : "dark"} />
-      <Stack screenOptions={reduceMotion ? { animation: "none" } : undefined}>
+      <Stack
+        screenOptions={{
+          ...(reduceMotion && { animation: "none" }),
+          // The title sits on the canvas, and the arrow needs no word beside it.
+          headerBackButtonDisplayMode: "minimal",
+          headerShadowVisible: false,
+          headerStyle: { backgroundColor: theme.manifest.colors.background },
+        }}
+      >
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="analytics" options={{ title: "Analytics", headerBackTitle: "Back" }} />
-        <Stack.Screen name="links/index" options={{ title: "Links", headerBackTitle: "Back" }} />
-        <Stack.Screen name="links/[id]" options={{ title: "Link", headerBackTitle: "Back" }} />
-        <Stack.Screen name="media" options={{ title: "Media", headerBackTitle: "Back" }} />
-        <Stack.Screen
-          name="appearance"
-          options={{ title: "Appearance", headerBackTitle: "Back" }}
-        />
-        <Stack.Screen name="scratchpad" options={{ title: "Ideas", headerBackTitle: "Back" }} />
-        <Stack.Screen name="ideate" options={{ title: "Write with AI", headerBackTitle: "Back" }} />
+        <Stack.Screen name="analytics" options={{ title: "Analytics" }} />
+        <Stack.Screen name="links/index" options={{ title: "Links" }} />
+        <Stack.Screen name="links/[id]" options={{ title: "Link" }} />
+        <Stack.Screen name="media" options={{ title: "Media" }} />
+        <Stack.Screen name="appearance" options={{ title: "Appearance" }} />
+        <Stack.Screen name="scratchpad" options={{ title: "Ideas" }} />
+        <Stack.Screen name="ideate" options={{ title: "Write with AI" }} />
         <Stack.Screen
           name="onboarding/server"
           options={{
             headerShown: !signedIn,
             title: "Server",
-            headerBackTitle: "Back",
           }}
         />
         <Stack.Screen name="onboarding/login" options={{ headerShown: false }} />

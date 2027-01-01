@@ -1,7 +1,6 @@
 import type {
   NativeActionIntent,
   NativeActionStyle,
-  NativeTextRole,
   NativeThemeAssetSlot,
   NativeThemeManifest,
   NativeThemeSnapshot,
@@ -148,49 +147,4 @@ export function themeAssetFor(
   const uri = snapshot.resources?.assets[binding.resourceId];
   if (!uri) return null;
   return { uri, ...(binding.alt ? { alt: binding.alt } : {}) };
-}
-
-export interface NativeThemePreviewPresentation {
-  readonly frameRadius: number;
-  readonly framePadding: number;
-  readonly frameGap: number;
-  readonly cardRadius: number;
-  readonly cardPadding: number;
-  readonly contentGap: number;
-  readonly actionRadius: number;
-  readonly title: NativeTextRole;
-  readonly body: NativeTextRole;
-  readonly metadata: NativeTextRole;
-  readonly focalAction: NativeActionStyle;
-  readonly ordinaryAction: NativeActionStyle;
-  readonly buttonRecipe: NativeThemeManifest["components"]["button"];
-  readonly cardRecipe: NativeThemeManifest["components"]["card"];
-  readonly canvasTreatment: NativeThemeManifest["shell"]["canvasTreatment"];
-  readonly iconPack: NativeThemeManifest["iconography"]["packId"];
-  readonly card: NativeCardPresentation;
-}
-
-export function themePreviewPresentation(
-  manifest: NativeThemeManifest,
-): NativeThemePreviewPresentation {
-  const card = cardPresentation(manifest);
-  return {
-    frameRadius: manifest.shape.large,
-    framePadding: manifest.spacing.large,
-    frameGap: manifest.spacing.medium,
-    cardRadius: card.borderRadius,
-    cardPadding: manifest.spacing.medium,
-    contentGap: manifest.spacing.small,
-    actionRadius: buttonRadius(manifest),
-    title: manifest.typography.titleLarge,
-    body: manifest.typography.bodyMedium,
-    metadata: manifest.typography.labelMedium,
-    focalAction: manifest.actions.focal,
-    ordinaryAction: manifest.actions.ordinary,
-    buttonRecipe: manifest.components.button,
-    cardRecipe: manifest.components.card,
-    canvasTreatment: manifest.shell.canvasTreatment,
-    iconPack: manifest.iconography.packId,
-    card,
-  };
 }

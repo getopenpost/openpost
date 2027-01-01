@@ -16,6 +16,7 @@ import { destinationState } from "@/lib/first-use";
 import { useLaunchSession } from "@/lib/launch-session";
 import { getQueryOnline, subscribeQueryOnline } from "@/lib/query-lifecycle";
 import { useAccounts } from "@/lib/queries";
+import { useRevealApp } from "@/lib/splash";
 
 export default function Gate() {
   const launch = useLaunchSession();
@@ -29,6 +30,9 @@ export default function Gate() {
   const pending =
     launch.state.status === "loading" ||
     (canCheckAccounts && accounts.isPending && accounts.data === undefined);
+
+  const leaving = !server || !token || !workspaceId || accounts.data !== undefined;
+  useRevealApp(!pending && (launch.state.status === "error" || !leaving));
 
   if (pending) return <LaunchPlaceholder pending offline={!online} />;
 

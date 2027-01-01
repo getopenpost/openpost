@@ -22,6 +22,7 @@ export function PostEditor({
   placeholder,
   onImages,
   disabled = false,
+  minHeight = 88,
 }: {
   workspaceId?: string;
   value: PostTextValue;
@@ -34,6 +35,7 @@ export function PostEditor({
   placeholder: string;
   onImages?: (images: PendingAttachment[], focus: () => void) => void;
   disabled?: boolean;
+  minHeight?: number;
 }) {
   const reserveInputSpace = useDrawerInputSpace();
   const theme = useNativeTheme();
@@ -73,7 +75,7 @@ export function PostEditor({
         textShortcuts={[]}
         scrollEnabled={false}
         style={{
-          minHeight: 88,
+          minHeight,
           color: colors.onSurface,
           fontSize: typography.bodyLarge.fontSize,
           fontFamily: typography.bodyLarge.fontFamily,

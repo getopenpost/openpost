@@ -27,14 +27,25 @@ linters:
     - unparam
     - whitespace
   settings:
-    # Body reads must carry a hard limit. Stream uploads or reserve memory.
+    dupl:
+      threshold: 100
+    # Each rule names the one package that may do this. The exclusions below
+    # list those packages.
     forbidigo:
       analyze-types: true
       forbid:
+        # Body reads must carry a hard limit. Stream uploads or reserve memory.
         - pattern: '^io\.ReadAll$'
           msg: "Use bounded.Prefix for documents or stream the body."
-    dupl:
-      threshold: 100
+        # Workflow data must reserve a byte budget before it grows.
+        - pattern: '^(strings|bytes)\.(Replace|ReplaceAll|Repeat|Join|ToLower|ToUpper|NewReplacer)$'
+          msg: "use internal/bytebudget to check projected size before growing workflow text"
+        - pattern: '^(\(\*)?regexp\.Regexp\)?\.ReplaceAll(String|StringFunc|Literal|LiteralString|Func)?$'
+          msg: "use internal/bytebudget.ExpandTemplate to bound workflow template expansion before allocating"
+        - pattern: '^(encoding/)?json\.(Marshal|MarshalIndent)$'
+          msg: "use internal/bytebudget.MarshalJSON to check projected JSON size before allocating"
+        - pattern: '^(\(\*)?(net/)?url\.Values\)?\.Encode$'
+          msg: "use internal/bytebudget.URLEncodeQuery to check projected query size before encoding"
     gocyclo:
       min-complexity: 15
     gocognit:
@@ -87,6 +98,13 @@ linters:
       - linters: [forbidigo]
         path: '(^internal/bounded/read\.go$|_test\.go$)'
         text: 'io\.ReadAll'
+      # The byte budget applies to workflow production code only.
+      - linters: [forbidigo]
+        path-except: ^internal/(services/workflows|workflowcode)/
+        text: "use internal/bytebudget"
+      - linters: [forbidigo]
+        path: _test\.go$
+        text: "use internal/bytebudget"
       # Tests attach hooks to the DB that services already captured, which
       # WithQueryHook's clone would bypass.
       - linters:

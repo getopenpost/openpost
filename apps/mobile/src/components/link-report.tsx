@@ -7,10 +7,11 @@ import { View } from "react-native";
 import { AccountAvatar } from "@/components/account-avatar";
 import { countLabel, metricNumber } from "@/components/analytics-results";
 import { DailyBars } from "@/components/daily-bars";
+import { Figure } from "@/components/figure";
 import { NativeText as Text } from "@/components/native-text";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import { Segments } from "@/components/segments";
-import { BodyText, ContentTitle, SectionHeader } from "@/components/ui";
+import { BodyText, Card, ContentTitle, SectionHeader } from "@/components/ui";
 import { accountHandle, formatDateTime, platformLabel } from "@/lib/format";
 import { useLinkReport, type MobileAccount } from "@/lib/queries";
 import { shortLinkLabel } from "@/lib/tracked-links";
@@ -167,7 +168,7 @@ function Breakdowns({ report }: { report: TrackedLinkReport }) {
                   {metricNumber(row.clicks)}
                 </Text>
               </View>
-              <View style={{ height: 4, backgroundColor: colors.surfaceContainerHigh }}>
+              <View style={{ height: 4, backgroundColor: colors.surfaceContainer }}>
                 <View
                   style={{
                     height: 4,
@@ -302,41 +303,49 @@ export function PostLinkClicks({
   return (
     <View style={{ gap: spacing.small }}>
       <SectionHeader label="Link clicks · past year" />
-      {attributable ? (
-        <BodyText>
-          {report.partial && report.clicks === 0
-            ? "Clicks are still being counted."
-            : `${countLabel(report.clicks, "click", metricNumber)} on this post`}
-        </BodyText>
-      ) : null}
       {query.isError ? (
         <QueryNotice
           message="Could not refresh clicks. Saved results remain visible."
           retry={() => void query.refetch()}
         />
       ) : null}
-      {report.placements.map((placement, index) => {
-        const link = report.links.find(({ id }) => id === placement.link_id);
-        return (
-          <PlacementRow
-            key={`${placement.link_id}:${placement.account_id}:${index}`}
-            placement={placement}
-            accounts={accounts}
-            detail={link ? shortLinkLabel(link.short_url) : "Tracked link"}
-            hint="Opens the click report"
-            onPress={() =>
-              router.push({ pathname: "/links/[id]", params: { id: placement.link_id } })
-            }
-          />
-        );
-      })}
-      {report.placements.some(({ shared }) => shared) ? (
-        <BodyText>
-          A shared link is used on more than one account or post, so its clicks are not credited to
-          one account. They count toward this post’s total only when no other post uses the link.
-        </BodyText>
-      ) : null}
-      {report.partial ? <BodyText>Some clicks could not be counted.</BodyText> : null}
+      <Card style={{ gap: spacing.small, paddingVertical: spacing.medium }}>
+        {attributable ? (
+          report.partial && report.clicks === 0 ? (
+            <BodyText>Clicks are still being counted.</BodyText>
+          ) : (
+            <Figure
+              accessibilityLabel={`${countLabel(report.clicks, "click", metricNumber)} on this post`}
+              size="medium"
+              unit={report.clicks === 1 ? "click" : "clicks"}
+              value={metricNumber(report.clicks)}
+            />
+          )
+        ) : null}
+        {report.placements.map((placement, index) => {
+          const link = report.links.find(({ id }) => id === placement.link_id);
+          return (
+            <PlacementRow
+              key={`${placement.link_id}:${placement.account_id}:${index}`}
+              placement={placement}
+              accounts={accounts}
+              detail={link ? shortLinkLabel(link.short_url) : "Tracked link"}
+              hint="Opens the click report"
+              onPress={() =>
+                router.push({ pathname: "/links/[id]", params: { id: placement.link_id } })
+              }
+            />
+          );
+        })}
+        {report.placements.some(({ shared }) => shared) ? (
+          <BodyText>
+            A shared link is used on more than one account or post, so its clicks are not credited
+            to one account. They count toward this post’s total only when no other post uses the
+            link.
+          </BodyText>
+        ) : null}
+        {report.partial ? <BodyText>Some clicks could not be counted.</BodyText> : null}
+      </Card>
     </View>
   );
 }

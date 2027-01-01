@@ -1,26 +1,27 @@
 import { FormScrollView } from "@/components/form-scroll-view";
 import { BottomDrawer } from "@/components/bottom-drawer";
 import { ConfirmDrawer } from "@/components/confirm-drawer";
-import { PressableRow, PressableSurface, RowGroup } from "@/components/pressable-row";
+import { PressableRow, RowGroup } from "@/components/pressable-row";
 import { PublicationReviews } from "@/components/publication-reviews";
 import { PostLinkClicks } from "@/components/link-report";
 import { NativeText as Text } from "@/components/native-text";
-import { AccountAvatar } from "@/components/account-avatar";
+import { Figure } from "@/components/figure";
+import { DestinationRow } from "@/components/posts/destination-row";
+import { PostStatus } from "@/components/posts/post-status";
 import { MediaImage } from "@/components/media-image";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Linking, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
-import { BodyText, Button, IconButton, Screen, StatusBadge, SectionHeader } from "@/components/ui";
+import { BodyText, Button, IconButton, Screen } from "@/components/ui";
 import { openAccountSettings } from "@/lib/account-settings";
 import { api, errorMessage } from "@/lib/api/client";
 import { isPast, nextHour, SchedulePicker } from "@/lib/composer/schedule-picker";
 import { usePendingAction } from "@/lib/use-pending-action";
-import { accountHandle, formatDateTime, platformLabel } from "@/lib/format";
-import { canRetryFailed, networkUrl, opensNetwork } from "@/lib/failed-destinations";
-import { refusedPartMessages } from "@/lib/refused-parts";
+import { dayTitle, formatDateTime, formatTime } from "@/lib/format";
+import { canRetryFailed } from "@/lib/failed-destinations";
 import { errorHaptic, successHaptic } from "@/lib/haptics";
 import { invalidatePublicationData } from "@/lib/query-cache";
 import {
@@ -40,9 +41,7 @@ import {
   workspaceQueryScopeIsCurrent,
   type WorkspaceQueryScope,
 } from "@/lib/query-session";
-import { useNativeTheme } from "@/theme";
-import { textCardImages } from "@/lib/delivery-media";
-import { attachmentRequirement, renditionImages } from "@/lib/publication-renditions";
+import { cardPresentation, useNativeTheme } from "@/theme";
 
 type PublicationMutationScope = WorkspaceQueryScope & {
   publicationId: string;
@@ -55,7 +54,7 @@ type RescheduleRequest = {
 
 export default function PostScreen() {
   const theme = useNativeTheme();
-  const { colors, shape, spacing, typography } = theme.manifest;
+  const { colors, spacing, typography } = theme.manifest;
   const queryClient = useQueryClient();
   const accounts = useAccounts();
   const canEdit = Boolean(useWorkspaceCapabilities()?.can_edit);
@@ -212,22 +211,83 @@ export default function PostScreen() {
   const title = pub.title?.trim().replace(/(…|\.\.\.)$/, "") ?? "";
   const showTitle = Boolean(title) && !plainText(body).startsWith(plainText(title));
 
+  const when = status === "published" ? pub.actual_run_at || pub.scheduled_at : pub.scheduled_at;
+  const revision = pub.revision ?? 0;
+  const dismissed = Boolean(pub.failure_dismissed_at);
+  const editable = canEdit && (status === "draft" || status === "ready");
+  const canReschedule = canEdit && status === "scheduled";
+  const canRetry = canEdit && status === "failed" && canRetryFailed(pub);
+  const canDismiss = canEdit && status === "failed";
+  const shownError = newDate === null && deleteRevision === null ? actionError : null;
+  const hasActions = editable || canReschedule || canRetry || Boolean(shownError);
+
+  const schedule = () =>
+    run(
+      async (scope) => {
+        const { error, response } = await api().POST("/publications/{id}/schedule", {
+          params: { path: { id: scope.publicationId } },
+          body: { expected_revision: revision },
+        });
+        if (error) throw new Error(errorMessage(response, "Could not schedule", error));
+      },
+      { activities: ["draft", "scheduled"], calendar: true },
+    );
+
+  const cancelSchedule = () =>
+    run(
+      async (scope) => {
+        const { error, response } = await api().POST("/publications/{id}/cancel", {
+          params: { path: { id: scope.publicationId } },
+          body: { expected_revision: revision },
+        });
+        if (error) throw new Error(errorMessage(response, "Could not cancel", error));
+      },
+      { activities: ["draft", "scheduled"], calendar: true },
+    );
+
+  const retry = () =>
+    run(
+      async (scope) => {
+        const { error, response } = await api().POST("/publications/{id}/retry-failed", {
+          params: { path: { id: scope.publicationId } },
+        });
+        if (error) throw new Error(errorMessage(response, "Could not retry", error));
+      },
+      { activities: ["failed", "scheduled"], calendar: true },
+    );
+
+  const toggleDismissed = () =>
+    run(
+      async (scope) => {
+        const params = { path: { id: scope.publicationId } };
+        const result = dismissed
+          ? await api().DELETE("/publications/{id}/failure-dismissal", { params })
+          : await api().POST("/publications/{id}/failure-dismissal", { params });
+        if (result.error)
+          throw new Error(
+            errorMessage(result.response, "Could not update failed post", result.error),
+          );
+      },
+      { activities: ["failed"] },
+    );
+
   return (
     <Screen safeTop={false}>
       <Stack.Screen
         options={{
           title: "",
           headerTintColor: colors.onSurface,
-          headerRight: canDelete
-            ? () => (
-                <IconButton label="More actions" role="more" onPress={() => setMenuOpen(true)} />
-              )
-            : undefined,
+          headerRight:
+            canDelete || canDismiss || canReschedule
+              ? () => (
+                  <IconButton label="More actions" role="more" onPress={() => setMenuOpen(true)} />
+                )
+              : undefined,
         }}
       />
       <FormScrollView
         contentContainerStyle={{
-          gap: spacing.large,
+          gap: 24,
           paddingHorizontal: spacing.large,
           paddingTop: spacing.small,
           paddingBottom: spacing.doubleExtraLarge + spacing.extraLarge,
@@ -244,9 +304,14 @@ export default function PostScreen() {
         ) : null}
 
         <View style={{ gap: spacing.medium }}>
-          <View style={[styles.headerRow, { gap: spacing.small }]}>
-            <StatusBadge status={status} />
-            {pub.scheduled_at ? <BodyText>{formatDateTime(pub.scheduled_at)}</BodyText> : null}
+          <View style={styles.headerRow}>
+            {when ? (
+              <View style={{ flexShrink: 1 }}>
+                <BodyText>{dayTitle(new Date(when))}</BodyText>
+                <Figure size="medium" value={formatTime(when)} />
+              </View>
+            ) : null}
+            <PostStatus status={status} />
           </View>
           {showTitle ? (
             <Text
@@ -261,176 +326,99 @@ export default function PostScreen() {
               {body}
             </Text>
           ) : null}
+          {(pub.media ?? [])
+            .filter((media) => media.mime_type?.startsWith("image/"))
+            .map((media) => (
+              <MediaImage
+                key={media.id}
+                uri={media.url}
+                size="original"
+                contentFit="cover"
+                style={{
+                  width: "100%",
+                  aspectRatio: previewRatio(media.width, media.height),
+                  borderRadius: cardPresentation(theme.manifest).borderRadius,
+                }}
+                accessibilityLabel={media.alt_text || media.original_filename || "Post image"}
+              />
+            ))}
         </View>
 
-        {(pub.media ?? [])
-          .filter((media) => media.mime_type?.startsWith("image/"))
-          .map((media) => (
-            <MediaImage
-              key={media.id}
-              uri={media.url}
-              size="original"
-              contentFit="cover"
-              style={{
-                width: "100%",
-                aspectRatio: previewRatio(media.width, media.height),
-                borderRadius: shape.medium,
-              }}
-              accessibilityLabel={media.alt_text || media.original_filename || "Post image"}
-            />
-          ))}
-        <View>
-          <SectionHeader label={`Destinations · ${pub.renditions?.length ?? 0}`} />
-          {(pub.renditions ?? []).map((rendition) => {
-            const account = accounts.data?.find(
-              (account) => account.id === rendition.social_account_id,
-            );
-            const platform = platformLabel(rendition.platform);
-            const label = accountHandle(
-              account?.account_username,
-              platform,
-              rendition.platform,
-              account?.alias,
-            );
-            const expanded = expandedDestination === rendition.id;
-            return (
-              <View
-                key={rendition.id}
-                style={{
-                  borderBottomWidth: StyleSheet.hairlineWidth,
-                  borderBottomColor: colors.outlineVariant,
+        {hasActions ? (
+          <View style={{ gap: spacing.small }}>
+            {shownError ? (
+              <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
+                {shownError}
+              </BodyText>
+            ) : null}
+            {editable ? (
+              <Button
+                title="Edit"
+                intent="focal"
+                onPress={() => {
+                  const scope = captureScope();
+                  void prefetchPublicationEditor(
+                    queryClient,
+                    scope.workspaceId,
+                    scope.publicationId,
+                  );
+                  router.push({
+                    pathname: "/publications/[id]/edit",
+                    params: { id: scope.publicationId },
+                  });
                 }}
-              >
-                <PressableSurface
-                  accessibilityRole="button"
-                  accessibilityLabel={`${platform}, ${label}, ${rendition.status}`}
-                  accessibilityState={{ expanded }}
-                  onPress={() => setExpandedDestination(expanded ? null : rendition.id)}
-                  style={[styles.renditionRow, { minHeight: 52 }]}
-                >
-                  <AccountAvatar
-                    name={label}
-                    platform={rendition.platform}
-                    avatarUrl={account?.account_avatar_url}
-                  />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text
-                      numberOfLines={2}
-                      style={[typography.labelLarge, { color: colors.onSurface }]}
-                    >
-                      {label}
-                    </Text>
-                    {label !== platform ? <BodyText>{platform}</BodyText> : null}
-                  </View>
-                  {rendition.status === status ? null : (
-                    <View>
-                      <StatusBadge status={rendition.status} />
-                    </View>
-                  )}
-                </PressableSurface>
-                {rendition.error_message ? (
-                  <BodyText
-                    selectable
-                    style={{
-                      color:
-                        rendition.status === "publishing" ? colors.onSurfaceVariant : colors.error,
-                      paddingBottom: spacing.small,
-                    }}
-                  >
-                    {rendition.error_message}
-                    {rendition.error_retry_at
-                      ? `\n${rendition.status === "publishing" ? "Next check" : "Retrying"} ${formatDateTime(rendition.error_retry_at)}`
-                      : ""}
-                  </BodyText>
-                ) : null}
-                {refusedPartMessages(rendition).map((message) => (
-                  <BodyText key={message} selectable style={{ paddingBottom: spacing.small }}>
-                    {message}
-                  </BodyText>
-                ))}
-                {canEdit &&
-                rendition.status === "failed" &&
-                rendition.error_action === "reconnect" ? (
-                  <Button
-                    title="Reconnect"
-                    intent="ordinary"
-                    accessibilityLabel={`Reconnect ${platform}: ${label}`}
-                    accessibilityHint="Opens account settings in the browser"
-                    style={{ marginBottom: spacing.small }}
-                    onPress={() => void reconnect(rendition.social_account_id)}
-                  />
-                ) : null}
-                {opensNetwork(rendition) && networkUrl(rendition) ? (
-                  <Button
-                    title={`Open ${platform}`}
-                    intent="ordinary"
-                    accessibilityLabel={`Open ${platform}: ${label}`}
-                    onPress={() => void Linking.openURL(networkUrl(rendition))}
-                  />
-                ) : null}
-                {expanded ? (
-                  <View style={{ gap: spacing.small, paddingBottom: spacing.small }}>
-                    <BodyText selectable>{rendition.body || "No text"}</BodyText>
-                    {textCardImages(rendition).map((media) => (
-                      <MediaImage
-                        key={media.id}
-                        uri={media.url}
-                        size="original"
-                        accessibilityLabel={media.alt_text || "Post image"}
-                        contentFit="contain"
-                        style={{
-                          width: "100%",
-                          aspectRatio: media.width && media.height ? media.width / media.height : 1,
-                        }}
-                      />
-                    ))}
-                    {renditionImages(rendition).map((media) => (
-                      <MediaImage
-                        key={media.id}
-                        uri={media.url}
-                        size="original"
-                        accessibilityLabel={media.alt_text || "Post image"}
-                        contentFit="contain"
-                        style={{
-                          width: "100%",
-                          aspectRatio: media.width && media.height ? media.width / media.height : 1,
-                        }}
-                      />
-                    ))}
-                    {(rendition.segments ?? []).flatMap((segment) => {
-                      const requirement = attachmentRequirement(segment.settings);
-                      return requirement &&
-                        !segment.media?.some((item) =>
-                          item.mime_type.startsWith(`${requirement.kind}/`),
-                        )
-                        ? [
-                            <BodyText key={segment.id}>
-                              {requirement.kind === "video" ? "Demo video needed" : "Image needed"}
-                              {"\n"}
-                              {requirement.brief}
-                            </BodyText>,
-                          ]
-                        : [];
-                    })}
-                    {rendition.target_key && rendition.target_key !== rendition.platform ? (
-                      <BodyText>{rendition.target_key}</BodyText>
-                    ) : null}
-                    {rendition.schedule_override ? (
-                      <BodyText>{formatDateTime(rendition.schedule_override)}</BodyText>
-                    ) : null}
-                    {rendition.external_url ? (
-                      <Button
-                        title="View published post"
-                        intent="quiet"
-                        onPress={() => void Linking.openURL(rendition.external_url!)}
-                      />
-                    ) : null}
-                  </View>
-                ) : null}
-              </View>
-            );
-          })}
-        </View>
+              />
+            ) : null}
+            {editable && pub.scheduled_at ? (
+              <Button
+                title={`Schedule for ${formatDateTime(pub.scheduled_at)}`}
+                intent="ordinary"
+                loading={acting}
+                onPress={() => void schedule()}
+              />
+            ) : null}
+            {canReschedule ? (
+              <Button
+                title="Reschedule"
+                icon="clock"
+                disabled={acting}
+                intent="ordinary"
+                onPress={() => {
+                  setActionError(null);
+                  setNewDate(pub.scheduled_at ? new Date(pub.scheduled_at) : nextHour());
+                }}
+              />
+            ) : null}
+            {canRetry ? (
+              <Button
+                title="Retry failed networks"
+                intent="focal"
+                loading={acting}
+                onPress={() => void retry()}
+              />
+            ) : null}
+          </View>
+        ) : null}
+
+        {pub.renditions?.length ? (
+          <RowGroup title="Where it goes">
+            {pub.renditions.map((rendition) => (
+              <DestinationRow
+                key={rendition.id}
+                account={accounts.data?.find(({ id }) => id === rendition.social_account_id)}
+                canEdit={canEdit}
+                expanded={expandedDestination === rendition.id}
+                onReconnect={(accountId) => void reconnect(accountId)}
+                onToggle={() =>
+                  setExpandedDestination((current) =>
+                    current === rendition.id ? null : rendition.id,
+                  )
+                }
+                rendition={rendition}
+              />
+            ))}
+          </RowGroup>
+        ) : null}
 
         {status === "published" ||
         pub.renditions?.some((rendition) => rendition.status === "published") ? (
@@ -444,154 +432,6 @@ export default function PostScreen() {
         {pub.review_state ? (
           <PublicationReviews key={`${pub.workspace_id}:${pub.id}`} publication={pub} />
         ) : null}
-
-        {canEdit ? (
-          <View style={{ gap: spacing.small }}>
-            {actionError && newDate === null && deleteRevision === null ? (
-              <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
-                {actionError}
-              </BodyText>
-            ) : null}
-            {status === "draft" || status === "ready" ? (
-              <>
-                <Button
-                  title="Edit"
-                  intent="focal"
-                  onPress={() => {
-                    const scope = captureScope();
-                    void prefetchPublicationEditor(
-                      queryClient,
-                      scope.workspaceId,
-                      scope.publicationId,
-                    );
-                    router.push({
-                      pathname: "/publications/[id]/edit",
-                      params: { id: scope.publicationId },
-                    });
-                  }}
-                />
-                {pub.scheduled_at ? (
-                  <Button
-                    title={`Schedule for ${formatDateTime(pub.scheduled_at)}`}
-                    intent="ordinary"
-                    loading={acting}
-                    onPress={() =>
-                      run(
-                        async (scope) => {
-                          const { error, response } = await api().POST(
-                            "/publications/{id}/schedule",
-                            {
-                              params: { path: { id: scope.publicationId } },
-                              body: { expected_revision: pub.revision ?? 0 },
-                            },
-                          );
-                          if (error)
-                            throw new Error(errorMessage(response, "Could not schedule", error));
-                        },
-                        {
-                          activities: ["draft", "scheduled"],
-                          calendar: true,
-                        },
-                      )
-                    }
-                  />
-                ) : null}
-              </>
-            ) : null}
-
-            {status === "scheduled" ? (
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.small }}>
-                <Button
-                  title="Reschedule"
-                  disabled={acting}
-                  style={styles.action}
-                  intent="ordinary"
-                  onPress={() => {
-                    setActionError(null);
-                    setNewDate(pub.scheduled_at ? new Date(pub.scheduled_at) : nextHour());
-                  }}
-                />
-                <Button
-                  title="Cancel schedule"
-                  intent="quiet"
-                  loading={acting}
-                  style={styles.action}
-                  onPress={() =>
-                    run(
-                      async (scope) => {
-                        const { error, response } = await api().POST("/publications/{id}/cancel", {
-                          params: { path: { id: scope.publicationId } },
-                          body: { expected_revision: pub.revision ?? 0 },
-                        });
-                        if (error)
-                          throw new Error(errorMessage(response, "Could not cancel", error));
-                      },
-                      { activities: ["draft", "scheduled"], calendar: true },
-                    )
-                  }
-                />
-              </View>
-            ) : null}
-
-            {status === "failed" ? (
-              <>
-                {canRetryFailed(pub) ? (
-                  <Button
-                    title="Retry failed destinations"
-                    intent="focal"
-                    loading={acting}
-                    onPress={() =>
-                      run(
-                        async (scope) => {
-                          const { error, response } = await api().POST(
-                            "/publications/{id}/retry-failed",
-                            {
-                              params: { path: { id: scope.publicationId } },
-                            },
-                          );
-                          if (error)
-                            throw new Error(errorMessage(response, "Could not retry", error));
-                        },
-                        { activities: ["failed", "scheduled"], calendar: true },
-                      )
-                    }
-                  />
-                ) : null}
-                <Button
-                  title={
-                    pub.failure_dismissed_at
-                      ? "Restore in failed posts"
-                      : "Dismiss from failed posts"
-                  }
-                  intent="quiet"
-                  disabled={acting}
-                  onPress={() =>
-                    run(
-                      async (scope) => {
-                        const result = pub.failure_dismissed_at
-                          ? await api().DELETE("/publications/{id}/failure-dismissal", {
-                              params: { path: { id: scope.publicationId } },
-                            })
-                          : await api().POST("/publications/{id}/failure-dismissal", {
-                              params: { path: { id: scope.publicationId } },
-                            });
-                        if (result.error)
-                          throw new Error(
-                            errorMessage(
-                              result.response,
-                              "Could not update failed post",
-                              result.error,
-                            ),
-                          );
-                      },
-                      { activities: ["failed"] },
-                    )
-                  }
-                />
-              </>
-            ) : null}
-          </View>
-        ) : null}
       </FormScrollView>
       <BottomDrawer
         compact
@@ -600,15 +440,39 @@ export default function PostScreen() {
         onDismiss={() => setMenuOpen(false)}
       >
         <RowGroup>
-          <PressableRow
-            icon="delete"
-            tone="destructive"
-            title="Delete post"
-            onPress={() => {
-              setMenuOpen(false);
-              setDeleteRevision(pub.revision ?? null);
-            }}
-          />
+          {canReschedule ? (
+            <PressableRow
+              icon="close"
+              title="Cancel schedule"
+              disabled={acting}
+              onPress={() => {
+                setMenuOpen(false);
+                void cancelSchedule();
+              }}
+            />
+          ) : null}
+          {canDismiss ? (
+            <PressableRow
+              icon={dismissed ? "undo" : "check"}
+              title={dismissed ? "Restore in failed posts" : "Dismiss from failed posts"}
+              disabled={acting}
+              onPress={() => {
+                setMenuOpen(false);
+                void toggleDismissed();
+              }}
+            />
+          ) : null}
+          {canDelete ? (
+            <PressableRow
+              icon="delete"
+              tone="destructive"
+              title="Delete post"
+              onPress={() => {
+                setMenuOpen(false);
+                setDeleteRevision(pub.revision ?? null);
+              }}
+            />
+          ) : null}
         </RowGroup>
       </BottomDrawer>
       {newDate && canEdit && status === "scheduled" ? (
@@ -694,18 +558,10 @@ const styles = StyleSheet.create({
     paddingTop: 72,
   },
   headerRow: {
-    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    flexDirection: "row",
     flexWrap: "wrap",
-  },
-  action: {
-    flexGrow: 1,
-    flexBasis: 140,
-  },
-  renditionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
+    gap: 12,
+    justifyContent: "space-between",
   },
 });

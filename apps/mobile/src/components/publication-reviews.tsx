@@ -23,7 +23,7 @@ import {
 import { formatDateTime, platformLabel } from "@/lib/format";
 import { usePendingAction } from "@/lib/use-pending-action";
 import { useNativeTheme } from "@/theme";
-import { BodyText, Button, SectionHeader, TextField } from "./ui";
+import { BodyText, Button, Card, SectionHeader, TextField } from "./ui";
 import { QueryNotice } from "./query-state";
 import { ReviewAttachment } from "./review-attachment";
 
@@ -115,7 +115,7 @@ export function PublicationReviews({ publication }: { publication: Publication }
     }
   }
   return (
-    <View style={{ gap: spacing.small }}>
+    <View style={{ gap: 10 }}>
       <SectionHeader label="Client review" />
       {reviews.isPending ? (
         <BodyText accessibilityRole="progressbar">Loading reviews…</BodyText>
@@ -133,7 +133,7 @@ export function PublicationReviews({ publication }: { publication: Publication }
       {(reviews.data ?? []).map((review, index) => {
         const visible = expanded === review.id || (index === 0 && canDecide);
         return (
-          <View key={review.id} style={{ gap: spacing.small }}>
+          <Card key={review.id} style={{ gap: spacing.small }}>
             <BodyText>
               {reviewHeadline(review)} · {formatDateTime(review.created_at)}
             </BodyText>
@@ -183,7 +183,7 @@ export function PublicationReviews({ publication }: { publication: Publication }
                 />
               </>
             ) : null}
-          </View>
+          </Card>
         );
       })}
     </View>

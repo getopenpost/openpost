@@ -5,6 +5,7 @@ import type {
   NativeThemeManifest,
   NativeThemeSnapshot,
 } from "./contract";
+import { withAlpha } from "./freeze";
 
 const NATIVE_MIN_TOUCH_TARGET = 48;
 const ACCESSIBILITY_TEXT_LAYOUT_FONT_SCALE = 1.6;
@@ -58,7 +59,9 @@ export interface NativeInputPresentation {
 export function inputPresentation(manifest: NativeThemeManifest): NativeInputPresentation {
   const recipe = manifest.components.input;
   return {
-    backgroundColor: recipe === "filled" ? manifest.colors.surfaceContainerHigh : "transparent",
+    backgroundColor:
+      // Ink rather than a surface: a raised surface is as white as the card the field sits on.
+      recipe === "filled" ? withAlpha(manifest.colors.onSurface, 0.06) : "transparent",
     borderBottomWidth: recipe === "filled" ? 0 : 1,
     borderColor: manifest.colors.outline,
     borderRadius: recipe === "underlined" ? 0 : manifest.shape.small,

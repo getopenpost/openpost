@@ -6,3 +6,11 @@
 
 - The phone app has four tabs, Today, Posts, Inbox and Analytics, and a Write button that is always in reach. Your workspace picture opens the menu with everything else.
 - On iPhone the tab bar is the system's Liquid Glass. On Android it floats above your content.
+- Posts on the phone opens on a week you can swipe, with the free times from your posting schedule. Tap one to plan a post for it. Failed posts come first in the queue with their reason.
+- Writing on the phone fills the screen, with one tab per network for its own text, characters left and what it still needs.
+- Publishing from the phone shows each network as it goes live, and what to do about one that did not.
+
+### Fixed
+
+- Photos and videos upload from the phone to servers that keep files themselves instead of in S3.
+- Text fields and loading placeholders are visible on white cards in every theme on the phone.

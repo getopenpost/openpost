@@ -21,7 +21,7 @@ type MediaImageProps = Omit<ImageProps, "source" | "cachePolicy" | "onError"> & 
 };
 
 export function MediaImage({ uri, size = "original", onError, ...props }: MediaImageProps) {
-  const placeholderColor = useNativeTheme().manifest.colors.surfaceContainerHigh;
+  const placeholderColor = useNativeTheme().manifest.colors.surfaceContainer;
   const server = useSyncExternalStore(subscribeServer, getServer);
   const token = useSyncExternalStore(subscribeToken, getToken);
   const baseUrl = server?.baseUrl ?? "";

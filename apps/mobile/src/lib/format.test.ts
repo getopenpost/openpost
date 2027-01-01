@@ -99,7 +99,7 @@ test.each([
 
 describe("calendarOccurrence", () => {
   // Same status-to-field rule as the web owner `publicationCalendarOccurrence`:
-  // drafts and queued posts use the authored schedule, published prefers the
+  // drafts, queued and failed posts use the authored schedule, published prefers the
   // recorded run, every other status has no occurrence.
   const cases: {
     status: string;
@@ -161,7 +161,7 @@ describe("calendarOccurrence", () => {
     {
       status: "failed with a schedule",
       pub: { status: "failed", scheduled_at: "2026-10-18T10:00:00Z" },
-      expected: null,
+      expected: "2026-10-18T10:00:00.000Z",
     },
   ];
 

@@ -1,28 +1,23 @@
-import { FormScrollView } from "@/components/form-scroll-view";
-import { Image } from "expo-image";
-import { router, useFocusEffect } from "expo-router";
+import { router } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { FlatList, RefreshControl, StyleSheet, TextInput, View } from "react-native";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { FlatList, RefreshControl, View } from "react-native";
 import { useShareIntentContext } from "expo-share-intent";
 
 import { usePendingAction } from "@/lib/use-pending-action";
 import { BottomDrawer } from "@/components/bottom-drawer";
 import { PressableRow, RowGroup } from "@/components/pressable-row";
-import { ConfirmDrawer } from "@/components/confirm-drawer";
-import { DitherPanel } from "@/components/dither-panel";
-import { PublicationRow } from "@/components/publication-row";
+import { POST_CARD_GAP, PostCard } from "@/components/posts/post-card";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
-import { BodyText, Button, ContentTitle, EmptyState, IconButton, TextField } from "@/components/ui";
+import { useTabBarSpace } from "@/components/tabs/tab-shell";
+import { EmptyState } from "@/components/ui";
 import { useUnsavedPosts } from "@/lib/composer/use-unsaved-posts";
 import { useCreateDraft } from "@/lib/create-draft";
-import { dayFromKey, dayKey, dayTitle, relativeTime } from "@/lib/format";
-import { nextHour } from "@/lib/composer/schedule-picker";
-import { errorHaptic, selectionHaptic, successHaptic } from "@/lib/haptics";
-import { attachmentSizeError, type PendingAttachment } from "@/lib/media";
-import { CAMERA_PERMISSION_MESSAGE, pickMedia } from "@/lib/media-picker";
+import { relativeTime } from "@/lib/format";
+import { errorHaptic, successHaptic } from "@/lib/haptics";
+import { openComposer } from "@/lib/open-composer";
 import { sendScratchpadEntry, sharedSource } from "@/lib/scratchpad";
-import { stashPendingAttachments, stashSharedFiles } from "@/lib/share";
+import { stashSharedFiles } from "@/lib/share";
 import {
   currentWorkspaceId,
   prefetchPublicationEditor,
@@ -35,38 +30,20 @@ import { captureWorkspaceQueryScope, workspaceQueryScopeIsCurrent } from "@/lib/
 import { usePullRefresh } from "@/lib/use-pull-refresh";
 import { useNativeTheme } from "@/theme";
 
-/** A post planned from the calendar starts in the morning, or within the hour when that is over. */
-function plannedTime(day: string): Date {
-  const date = dayFromKey(day);
-  if (day === dayKey(new Date()) && new Date().getHours() >= 9) return nextHour();
-  date.setHours(9, 0, 0, 0);
-  return date;
-}
-
 export default function DraftsScreen({
   canEdit,
-  compose,
-  day,
+  onOpen,
 }: {
   canEdit: boolean;
-  compose: boolean;
-  /** The calendar day this post is for, as YYYY-MM-DD. */
-  day?: string;
+  onOpen: (post: PublicationListItem) => void;
 }) {
-  const theme = useNativeTheme();
-  const { colors, shape, spacing, typography } = theme.manifest;
+  const { colors, spacing } = useNativeTheme().manifest;
+  const barSpace = useTabBarSpace();
   const queryClient = useQueryClient();
-  const [idea, setIdea] = useState("");
-  const [image, setImage] = useState<PendingAttachment | null>(null);
-  const [captureError, setCaptureError] = useState<string | null>(null);
-  const ideaInputRef = useRef<TextInput | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
   const drafts = usePublications("draft");
   const pullRefresh = usePullRefresh(drafts);
   const workspaces = useWorkspaces();
-  const [replacement, setReplacement] = useState<{
-    image: PendingAttachment;
-    focus?: () => void;
-  } | null>(null);
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntentContext();
   const handledShare = useRef(false);
   const { pending, run } = usePendingAction();
@@ -80,115 +57,12 @@ export default function DraftsScreen({
     !shareIntent.files?.length &&
     Boolean(sharedText);
 
-  useFocusEffect(
-    useCallback(() => {
-      if (!compose || !canEdit || hasShareIntent) return;
-      const frame = requestAnimationFrame(() => {
-        ideaInputRef.current?.focus();
-        router.setParams({ compose: undefined });
-      });
-      return () => cancelAnimationFrame(frame);
-    }, [compose, canEdit, hasShareIntent]),
-  );
-
   const createDraft = useCreateDraft();
-
-  async function quickCapture(buildWithAI = false) {
-    const text = idea.trim();
-    if (buildWithAI) {
-      stashPendingAttachments(image ? [image] : []);
-      router.push({
-        pathname: "/ideate",
-        params: {
-          scratchpad: sendScratchpadEntry(currentWorkspaceId(), { idea: text }),
-          attachments: image ? "1" : undefined,
-        },
-      });
-      return;
-    }
-    if (!text && !image) {
-      ideaInputRef.current?.focus();
-      return;
-    }
-    const scope = captureWorkspaceQueryScope(currentWorkspaceId());
-    setCaptureError(null);
-    try {
-      const { publication: draft } = await createDraft.mutateAsync({
-        scope,
-        text,
-        scheduledAt: day ? plannedTime(day) : undefined,
-      });
-      if (!workspaceQueryScopeIsCurrent(scope, getWorkspaceId())) return;
-      stashPendingAttachments(image ? [image] : []);
-      setIdea("");
-      setImage(null);
-      if (day) router.setParams({ day: undefined });
-      void successHaptic();
-      void prefetchPublicationEditor(queryClient, scope.workspaceId, draft.id);
-      router.push({
-        pathname: "/publications/[id]/edit",
-        params: {
-          id: draft.id,
-          celebrate: "1",
-        },
-      });
-    } catch (err) {
-      if (!workspaceQueryScopeIsCurrent(scope, getWorkspaceId())) return;
-      setCaptureError(err instanceof Error ? err.message : "Could not save draft");
-      void errorHaptic();
-    }
-  }
-
-  async function pickImage(source: "library" | "camera" = "library") {
-    try {
-      const result = await pickMedia({ source, mediaTypes: ["images"] });
-      const asset = result.canceled ? null : result.assets[0];
-      if (!asset) return;
-      const capturedAt = Date.now();
-      applyImage(
-        {
-          localId: `local-${capturedAt}`,
-          uri: asset.uri,
-          mimeType: asset.mimeType ?? "image/jpeg",
-          filename: asset.fileName ?? `photo-${capturedAt}.jpg`,
-          size: asset.fileSize ?? null,
-        },
-        () => ideaInputRef.current?.focus(),
-      );
-    } catch (err) {
-      setCaptureError(
-        err instanceof Error && err.message === CAMERA_PERMISSION_MESSAGE
-          ? err.message
-          : source === "camera"
-            ? "Could not open the camera. Try again."
-            : "Could not open your photo library. Try again.",
-      );
-      void errorHaptic();
-    }
-  }
-
-  function applyImage(nextImage: PendingAttachment, focus?: () => void) {
-    const sizeError = attachmentSizeError(nextImage);
-    if (sizeError) {
-      setCaptureError(sizeError);
-      void errorHaptic();
-      focus?.();
-      return;
-    }
-
-    if (image) {
-      setReplacement({ image: nextImage, focus });
-      return;
-    }
-    setImage(nextImage);
-    setCaptureError(null);
-    void selectionHaptic();
-    focus?.();
-  }
 
   async function makeSharedDraft() {
     const scope = captureWorkspaceQueryScope(currentWorkspaceId());
     resetShareIntent();
+    setShareError(null);
     try {
       const { publication: draft } = await createDraft.mutateAsync({
         scope,
@@ -203,7 +77,7 @@ export default function DraftsScreen({
       });
     } catch {
       if (!workspaceQueryScopeIsCurrent(scope, getWorkspaceId())) return;
-      setCaptureError("Could not create a draft from the shared content");
+      setShareError("Could not create a draft from the shared content");
       void errorHaptic();
     }
   }
@@ -231,129 +105,9 @@ export default function DraftsScreen({
   const unsaved = useUnsavedPosts(list);
   const hasDraftData = drafts.data !== undefined;
 
-  const openDraft = useCallback(
-    (draft: PublicationListItem) => {
-      void prefetchPublicationEditor(queryClient, currentWorkspaceId(), draft.id);
-      router.push({
-        pathname: canEdit ? "/publications/[id]/edit" : "/publications/[id]",
-        params: { id: draft.id },
-      });
-    },
-    [canEdit, queryClient],
-  );
-
-  const capture = (
-    <View style={{ gap: spacing.large, paddingBottom: spacing.small }}>
-      {canEdit ? (
-        <DitherPanel>
-          <TextField
-            ref={ideaInputRef}
-            value={idea}
-            editable={!busy}
-            onChangeText={setIdea}
-            accessibilityLabel="Draft idea"
-            placeholder="What are you building?"
-            multiline
-            textAlignVertical="top"
-            imageKeyboard={{
-              onImageReceived: (attachment, context) => applyImage(attachment, context.focus),
-              onError: (message, context) => {
-                setCaptureError(message);
-                void errorHaptic();
-                context.focus();
-              },
-            }}
-            style={[
-              styles.ideaField,
-              typography.bodyLarge,
-              { backgroundColor: "transparent", borderColor: "transparent" },
-            ]}
-          />
-          {image ? (
-            <View
-              style={[
-                styles.attachmentRow,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.outlineVariant,
-                  borderRadius: shape.medium,
-                  gap: spacing.medium,
-                  padding: spacing.small,
-                },
-              ]}
-            >
-              <Image
-                source={{ uri: image.uri }}
-                style={[styles.attachmentThumb, { borderRadius: shape.small }]}
-                contentFit="cover"
-              />
-              <BodyText numberOfLines={1} style={{ color: colors.onSurface, flex: 1 }}>
-                {image.filename}
-              </BodyText>
-              <IconButton
-                label={`Remove ${image.filename}`}
-                role="delete"
-                color={colors.error}
-                disabled={busy}
-                onPress={() => setImage(null)}
-              />
-            </View>
-          ) : null}
-          {day ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.small }}>
-              <BodyText style={{ color: colors.onSurface, flex: 1 }}>
-                For {dayTitle(dayFromKey(day)).replace(/^To/, "to")}
-              </BodyText>
-              <IconButton
-                label="Clear day"
-                role="close"
-                disabled={busy}
-                onPress={() => router.setParams({ day: undefined })}
-              />
-            </View>
-          ) : null}
-          {captureError ? (
-            <BodyText accessibilityRole="alert" style={{ color: colors.error, marginTop: 6 }}>
-              {captureError}
-            </BodyText>
-          ) : null}
-          <View style={[styles.captureActions, { gap: spacing.small }]}>
-            <View style={{ flexDirection: "row", gap: spacing.extraSmall }}>
-              <IconButton
-                label={image ? "Replace image" : "Add image"}
-                role="gallery"
-                disabled={busy}
-                onPress={() => void run(() => pickImage())}
-              />
-              <IconButton
-                label="Take a photo"
-                role="camera"
-                disabled={busy}
-                onPress={() => void run(() => pickImage("camera"))}
-              />
-            </View>
-            <View style={[styles.captureGroup, { gap: spacing.small }]}>
-              <Button
-                title="Write with AI"
-                intent="ordinary"
-                onPress={() => void run(() => quickCapture(true))}
-                disabled={busy}
-                style={{ paddingHorizontal: spacing.medium }}
-              />
-              <Button
-                title="Write"
-                accessibilityLabel="Write post"
-                intent="focal"
-                onPress={() => void run(() => quickCapture(false))}
-                loading={createDraft.isPending}
-                disabled={busy}
-              />
-            </View>
-          </View>
-        </DitherPanel>
-      ) : null}
-
-      {list.length > 0 ? <ContentTitle>Recent drafts</ContentTitle> : null}
+  const header = (
+    <View>
+      {shareError ? <QueryNotice message={shareError} /> : null}
       <DelayedQueryPlaceholder
         pending={!hasDraftData && drafts.isPending}
         shape="list"
@@ -385,23 +139,34 @@ export default function DraftsScreen({
         data={list}
         keyExtractor={(draft) => draft.id}
         renderItem={({ item }) => (
-          <PublicationRow
-            publication={item}
+          <PostCard
+            post={item}
+            showStatus={false}
             detail={
               unsaved.has(item.id) ? "Unsaved changes" : `Edited ${relativeTime(item.updated_at)}`
             }
-            onPress={openDraft}
+            onPress={onOpen}
           />
         )}
         initialNumToRender={8}
         contentInsetAdjustmentBehavior="automatic"
-        ListHeaderComponent={capture}
-        ListEmptyComponent={hasDraftData ? <EmptyState title="No drafts yet" /> : null}
-        renderScrollComponent={(props) => <FormScrollView {...props} />}
+        ItemSeparatorComponent={Gap}
+        ListHeaderComponent={header}
+        ListEmptyComponent={
+          hasDraftData ? (
+            <EmptyState
+              title="No drafts"
+              action={
+                canEdit
+                  ? { label: "Write", icon: "compose", onPress: () => openComposer() }
+                  : undefined
+              }
+            />
+          ) : null
+        }
         contentContainerStyle={{
+          paddingBottom: spacing.large + barSpace,
           paddingHorizontal: spacing.large,
-          paddingTop: spacing.small,
-          paddingBottom: spacing.large,
         }}
         refreshControl={<RefreshControl {...pullRefresh} tintColor={colors.onSurfaceVariant} />}
       />
@@ -430,49 +195,10 @@ export default function DraftsScreen({
           </RowGroup>
         </BottomDrawer>
       ) : null}
-      <ConfirmDrawer
-        open={replacement !== null}
-        title="Replace image?"
-        body="Your current image will be removed."
-        confirmLabel="Replace"
-        onConfirm={() => {
-          if (replacement) setImage(replacement.image);
-          setCaptureError(null);
-        }}
-        onDismiss={() => {
-          setReplacement(null);
-          replacement?.focus?.();
-        }}
-      />
     </>
   );
 }
 
-const styles = StyleSheet.create({
-  ideaField: {
-    minHeight: 72,
-    paddingHorizontal: 0,
-    paddingTop: 10,
-  },
-  attachmentRow: {
-    alignItems: "center",
-    borderWidth: StyleSheet.hairlineWidth,
-    flexDirection: "row",
-    minHeight: 80,
-  },
-  attachmentThumb: {
-    height: 64,
-    width: 64,
-  },
-  captureActions: {
-    alignItems: "center",
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-  },
-  captureGroup: {
-    alignItems: "center",
-    flexDirection: "row",
-    marginStart: "auto",
-  },
-});
+function Gap() {
+  return <View style={{ height: POST_CARD_GAP }} />;
+}

@@ -146,14 +146,12 @@ function QueryPlaceholder({ shape, offline }: { shape: QueryPlaceholderShape; of
             },
           ]}
         >
-          <View
-            style={[styles.linePlaceholder, { backgroundColor: colors.surfaceContainerHigh }]}
-          />
+          <View style={[styles.linePlaceholder, { backgroundColor: colors.surfaceContainer }]} />
           <View
             style={[
               styles.linePlaceholder,
               styles.shortLine,
-              { backgroundColor: colors.surfaceContainerHigh },
+              { backgroundColor: colors.surfaceContainer },
             ]}
           />
         </View>
@@ -191,7 +189,7 @@ function QueryPlaceholder({ shape, offline }: { shape: QueryPlaceholderShape; of
           <View
             style={[
               styles.linePlaceholder,
-              { backgroundColor: colors.surfaceContainerHigh },
+              { backgroundColor: colors.surfaceContainer },
               index === cardCount - 1 && styles.shortLine,
             ]}
           />
@@ -199,7 +197,7 @@ function QueryPlaceholder({ shape, offline }: { shape: QueryPlaceholderShape; of
             style={[
               styles.linePlaceholder,
               styles.shortLine,
-              { backgroundColor: colors.surfaceContainerHigh },
+              { backgroundColor: colors.surfaceContainer },
             ]}
           />
         </View>

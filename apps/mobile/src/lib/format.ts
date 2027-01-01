@@ -233,7 +233,8 @@ function occurrenceIso(pub: {
 }): string | null {
   // Planned views retain the authored schedule; queued dispatch may be
   // randomized, so actual_run_at is never used for scheduled/publishing.
-  if (pub.status === "draft" || pub.status === "scheduled" || pub.status === "publishing") {
+  // A failed post stays on the day it was meant for, like on the web calendar.
+  if (["draft", "scheduled", "publishing", "failed"].includes(pub.status)) {
     return pub.scheduled_at || null;
   }
   if (pub.status === "published") {

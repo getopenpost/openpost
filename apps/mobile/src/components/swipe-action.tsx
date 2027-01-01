@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import { I18nManager, useWindowDimensions, View } from "react-native";
 import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
-import { useNativeTheme } from "@/theme";
+import { cardPresentation, useNativeTheme } from "@/theme";
 import { NativeText } from "./native-text";
 import { useReduceMotion } from "./use-reduce-motion";
 
@@ -23,7 +23,8 @@ export function SwipeAction({
 }) {
   const swipe = useRef<SwipeableMethods>(null);
   const reduceMotion = useReduceMotion();
-  const { colors, shape, spacing, typography } = useNativeTheme().manifest;
+  const { manifest } = useNativeTheme();
+  const { colors, spacing, typography } = manifest;
   const { fontScale, width } = useWindowDimensions();
   const left = (edge === "start") !== I18nManager.isRTL;
   const success = tone === "success";
@@ -33,7 +34,7 @@ export function SwipeAction({
       importantForAccessibility="no-hide-descendants"
       style={{
         backgroundColor: success ? colors.success : colors.secondaryContainer,
-        borderRadius: shape.medium,
+        borderRadius: cardPresentation(manifest).borderRadius,
         justifyContent: "center",
         paddingHorizontal: spacing.medium,
         width: Math.min(width * 0.65, 112 * Math.max(1, fontScale)),
@@ -53,6 +54,8 @@ export function SwipeAction({
     <Swipeable
       ref={swipe}
       enabled={enabled}
+      // The library clips to a square, which cuts the shadow and corners of a card.
+      containerStyle={{ overflow: "visible" }}
       friction={1.6}
       overshootLeft={false}
       overshootRight={false}

@@ -1,16 +1,16 @@
-import { NativeText as Text } from "@/components/native-text";
-import { router } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { RefreshControl, SectionList, StyleSheet, View } from "react-native";
+import { RefreshControl, SectionList, View } from "react-native";
 import { useCallback, useMemo, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SwipeAction } from "@/components/swipe-action";
 
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
-import { BodyText, Button, ContentTitle, EmptyState } from "@/components/ui";
+import { useTabBarSpace } from "@/components/tabs/tab-shell";
+import { BodyText, Button, EmptyState, SectionHeader } from "@/components/ui";
+import { openAccountSettings } from "@/lib/account-settings";
 import { api, errorMessage } from "@/lib/api/client";
 import { canRetryFailed } from "@/lib/failed-destinations";
-import { dayKey, dayTitle, formatTime, platformLabel, relativeTime } from "@/lib/format";
+import { dayKey, dayTitle, formatDateTime, platformLabel } from "@/lib/format";
 import { errorHaptic, selectionHaptic, successHaptic } from "@/lib/haptics";
 import { invalidatePublicationData } from "@/lib/query-cache";
 import { initialQueryBoundaryPending } from "@/lib/query-loading";
@@ -23,9 +23,9 @@ import {
   workspaceQueryScopeIsCurrent,
   type WorkspaceQueryScope,
 } from "@/lib/query-session";
-import { PressableSurface } from "@/components/pressable-row";
 import { UndoBar } from "@/components/undo-bar";
-import { PublicationRow, publicationTitle } from "@/components/publication-row";
+import { POST_CARD_GAP, PostCard } from "@/components/posts/post-card";
+import { openComposer } from "@/lib/open-composer";
 import { usePullRefresh } from "@/lib/use-pull-refresh";
 import { useNativeTheme } from "@/theme";
 
@@ -58,13 +58,15 @@ function daySections(scheduled: readonly PublicationListItem[]): QueueSection[] 
   return sections;
 }
 
-function openPublication({ id }: PublicationListItem) {
-  router.push({ pathname: "/publications/[id]", params: { id } });
-}
-
-export default function QueueScreen({ canEdit }: { canEdit: boolean }) {
-  const theme = useNativeTheme();
-  const { colors, spacing } = theme.manifest;
+export default function QueueScreen({
+  canEdit,
+  onOpen,
+}: {
+  canEdit: boolean;
+  onOpen: (post: PublicationListItem) => void;
+}) {
+  const { colors, spacing } = useNativeTheme().manifest;
+  const barSpace = useTabBarSpace();
   const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<DismissedPublication | null>(null);
@@ -196,6 +198,19 @@ export default function QueueScreen({ canEdit }: { canEdit: boolean }) {
       : days;
   }, [failed.data, scheduled.data]);
 
+  const firstSection = sections[0]?.key;
+
+  async function reconnect(publication: PublicationListItem, accountId: string) {
+    setActionError(null);
+    try {
+      await openAccountSettings(accountId, publication.workspace_id);
+    } catch {
+      setActionError("Could not open account settings. Try again.");
+      return;
+    }
+    void failed.refetch();
+  }
+
   return (
     <>
       <SectionList
@@ -205,12 +220,16 @@ export default function QueueScreen({ canEdit }: { canEdit: boolean }) {
         initialNumToRender={10}
         contentInsetAdjustmentBehavior="automatic"
         renderSectionHeader={({ section }) => (
-          <ContentTitle style={{ paddingTop: spacing.medium }}>{section.title}</ContentTitle>
+          <View style={{ paddingTop: section.key === firstSection ? spacing.small : 24 }}>
+            <SectionHeader label={section.title} />
+          </View>
         )}
         renderItem={({ item, section }) =>
           section.key === "failed" ? (
-            <FailedRow
+            <FailedPost
               publication={item}
+              onOpen={onOpen}
+              onReconnect={(accountId) => void reconnect(item, accountId)}
               canEdit={canEdit}
               dismissing={
                 dismissFailed.isPending && dismissFailed.variables?.publicationId === item.id
@@ -222,22 +241,14 @@ export default function QueueScreen({ canEdit }: { canEdit: boolean }) {
               pending={retryFailed.isPending && retryFailed.variables?.publicationId === item.id}
             />
           ) : (
-            <PublicationRow
-              publication={item}
-              showStatus={item.status !== "scheduled"}
-              detail={formatTime(item.scheduled_at)}
-              onPress={openPublication}
-            />
+            <PostCard post={item} at={item.scheduled_at} onPress={onOpen} />
           )
         }
+        ItemSeparatorComponent={Gap}
         ListHeaderComponent={
-          <View style={{ gap: spacing.small }}>
+          <View>
             <DelayedQueryPlaceholder pending={coldPending} shape="list" offline={offline} />
-            {actionError ? (
-              <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
-                {actionError}
-              </BodyText>
-            ) : null}
+            {actionError ? <QueryNotice message={actionError} /> : null}
             {!coldPending && offline ? (
               <QueryNotice message="You are offline. The queue may be out of date." offline />
             ) : null}
@@ -253,13 +264,13 @@ export default function QueueScreen({ canEdit }: { canEdit: boolean }) {
           !coldPending && scheduled.data?.length === 0 ? (
             <EmptyState
               iconRole="queue"
-              title="Nothing scheduled yet"
+              title="Nothing scheduled"
               action={
                 canEdit
                   ? {
-                      label: "New post",
-                      icon: "add",
-                      onPress: () => router.setParams({ view: "drafts", compose: "1" }),
+                      label: "Write",
+                      icon: "compose",
+                      onPress: () => openComposer(),
                     }
                   : undefined
               }
@@ -268,14 +279,14 @@ export default function QueueScreen({ canEdit }: { canEdit: boolean }) {
         }
         contentContainerStyle={{
           paddingHorizontal: spacing.large,
-          paddingBottom: spacing.large,
+          paddingBottom: spacing.large + barSpace,
         }}
         refreshControl={<RefreshControl {...pullRefresh} tintColor={colors.onSurfaceVariant} />}
       />
       {canEdit && dismissed && scopeIsCurrent(dismissed.scope) ? (
         <View
           style={{
-            bottom: insets.bottom + spacing.small,
+            bottom: insets.bottom + barSpace + spacing.small,
             end: spacing.large,
             position: "absolute",
             start: spacing.large,
@@ -321,8 +332,10 @@ function QueryError({
   );
 }
 
-function FailedRow({
+function FailedPost({
   publication,
+  onOpen,
+  onReconnect,
   onRetry,
   canEdit,
   dismissing,
@@ -332,20 +345,15 @@ function FailedRow({
   publication: PublicationListItem;
   canEdit: boolean;
   dismissing: boolean;
+  onOpen: (post: PublicationListItem) => void;
+  onReconnect: (accountId: string) => void;
   onRetry: () => void;
   onDismiss: () => void;
   pending: boolean;
 }) {
-  const theme = useNativeTheme();
-  const { colors, spacing, typography } = theme.manifest;
-  const errors = (publication.renditions ?? [])
-    .filter((rendition) => rendition.status === "failed")
-    .map(({ platform, error_message }) => {
-      const message = error_message || "Post failed";
-      const network = platform ? platformLabel(platform) : "";
-      // Many reasons already start with the network's name.
-      return !network || message.startsWith(network) ? message : `${network}: ${message}`;
-    });
+  const { colors, spacing } = useNativeTheme().manifest;
+  const failed = (publication.renditions ?? []).filter(({ status }) => status === "failed");
+  const lostAccess = failed.find(({ error_action }) => error_action === "reconnect");
   return (
     <SwipeAction
       edge="start"
@@ -354,30 +362,32 @@ function FailedRow({
       enabled={canEdit && !pending && !dismissing}
       onAction={onDismiss}
     >
-      <View
-        style={{
-          backgroundColor: colors.background,
-          borderBottomColor: colors.outlineVariant,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          gap: spacing.small,
-          paddingVertical: spacing.medium,
-        }}
+      <PostCard
+        post={publication}
+        detail={formatDateTime(publication.scheduled_at ?? publication.updated_at)}
+        onPress={onOpen}
+        showStatus={false}
       >
-        <PressableSurface accessibilityRole="button" onPress={() => openPublication(publication)}>
-          <View style={{ gap: spacing.extraSmall }}>
-            <Text style={[typography.bodyLarge, { color: colors.onSurface }]} numberOfLines={2}>
-              {publicationTitle(publication)}
-            </Text>
-            {errors.map((error, index) => (
-              <Text key={index} style={[typography.bodyMedium, { color: colors.error }]}>
-                {error}
-              </Text>
+        {failed.length ? (
+          <View style={{ gap: spacing.small }}>
+            {failed.map(({ id, platform, error_message }) => (
+              <BodyText key={id} style={{ color: colors.error }}>
+                {failureReason(platform, error_message)}
+              </BodyText>
             ))}
-            <BodyText>{relativeTime(publication.updated_at)}</BodyText>
           </View>
-        </PressableSurface>
+        ) : null}
         {canEdit ? (
-          <View style={[styles.actions, { gap: spacing.small }]}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.small }}>
+            {lostAccess ? (
+              <Button
+                title="Reconnect"
+                accessibilityHint="Opens account settings in the browser"
+                intent="ordinary"
+                onPress={() => onReconnect(lostAccess.social_account_id)}
+                disabled={dismissing}
+              />
+            ) : null}
             {canRetryFailed(publication) ? (
               <Button
                 title="Retry"
@@ -386,11 +396,11 @@ function FailedRow({
                 disabled={pending || dismissing}
                 loading={pending}
               />
-            ) : (
+            ) : lostAccess ? null : (
               <Button
                 title="Review"
                 intent="ordinary"
-                onPress={() => openPublication(publication)}
+                onPress={() => onOpen(publication)}
                 disabled={dismissing}
               />
             )}
@@ -403,11 +413,18 @@ function FailedRow({
             />
           </View>
         ) : null}
-      </View>
+      </PostCard>
     </SwipeAction>
   );
 }
 
-const styles = StyleSheet.create({
-  actions: { flexDirection: "row", flexWrap: "wrap" },
-});
+/** Many reasons already start with the network's name. */
+function failureReason(platform: string, message?: string): string {
+  const reason = message || "Post failed";
+  const network = platform ? platformLabel(platform) : "";
+  return !network || reason.startsWith(network) ? reason : `${network}: ${reason}`;
+}
+
+function Gap() {
+  return <View style={{ height: POST_CARD_GAP }} />;
+}

@@ -16,7 +16,7 @@
 	import { formatCount } from '#lib/format-number.ts';
 	import { formatRelativeTime } from '#lib/relative-time.ts';
 	import IssuesEditor from './IssuesEditor.svelte';
-	import { priorities, sourceLabel, sources, states } from './issues.ts';
+	import { impactLabel, priorities, sourceLabel, sources, states } from './issues.ts';
 
 	let {
 		feedback,
@@ -198,9 +198,7 @@
 									>
 									{#if issue.impact}
 										<span class="tabular-nums"
-											>{issue.source === 'diagnostic'
-												? m.owner_issues_installations()
-												: m.owner_issues_impact()}
+											>{impactLabel(issue)}
 											{formatCount(issue.impact)}</span
 										>
 									{/if}

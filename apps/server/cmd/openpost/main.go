@@ -184,6 +184,8 @@ func main() {
 		Enabled:            cfg.DiagnosticsEnabled,
 		EnvDisabled:        cfg.DiagnosticsEnvSet && !cfg.DiagnosticsEnabled,
 		ReceiverURL:        cfg.DiagnosticsReceiverURL,
+		PublicURL:          cfg.PublicURL,
+		DeploymentSecret:   cfg.JWTSecret,
 		InstallationIDFile: diagnostics.DefaultInstallationIDFile(),
 		Version:            version,
 		Revision:           runningBuildRevision(),
@@ -1714,6 +1716,7 @@ func newDiagnosticsIngester(cfg *config.Config, db *bun.DB) *diagnostics.Ingeste
 		ReceiverVersion:   version,
 		DB:                db,
 		DiscordWebhookURL: cfg.DiagnosticsDiscordWebhookURL,
+		DeploymentSecret:  cfg.JWTSecret,
 	})
 }
 

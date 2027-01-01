@@ -14,7 +14,7 @@ import (
 
 type ListOwnerIssuesInput struct {
 	Feedback bool   `query:"feedback"`
-	Source   string `query:"source" enum:"github,posthog,diagnostic,manual,cloud"`
+	Source   string `query:"source" enum:"github,posthog,diagnostic,unverified,manual,cloud"`
 	State    string `query:"state" enum:"active,open,acknowledged,watching,resolved"`
 	Priority string `query:"priority" enum:"urgent,high,normal,low"`
 	UserID   string `query:"user_id" maxLength:"96"`

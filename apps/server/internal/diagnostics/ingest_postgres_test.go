@@ -14,25 +14,25 @@ import (
 func TestDurableReceiverCumulativeSamples(t *testing.T) {
 	db := testdb.New(t)
 	ctx := t.Context()
-	cfg := IngestConfig{Enabled: true, DiscordWebhookURL: "https://discord.example/hooks/1/token", DB: db, HTTPClient: &http.Client{Transport: new(alertRecorder)}}
+	cfg := IngestConfig{Enabled: true, DeploymentSecret: testDeploymentSecret, DiscordWebhookURL: "https://discord.example/hooks/1/token", DB: db, HTTPClient: &http.Client{Transport: new(alertRecorder)}}
 	r := validReport()
 	r.Operation = "db_migrate"
 	r.ErrorCode = CodeStartupFailed
 	r.OccurrenceCount = 1
-	require.NoError(t, NewIngester(cfg).Accept(t.Context(), r))
+	require.NoError(t, acceptOwn(t.Context(), NewIngester(cfg), r))
 	r.OccurrenceCount = 100
-	require.NoError(t, NewIngester(cfg).Accept(t.Context(), r))
-	require.NoError(t, NewIngester(cfg).Accept(t.Context(), r))
+	require.NoError(t, acceptOwn(t.Context(), NewIngester(cfg), r))
+	require.NoError(t, acceptOwn(t.Context(), NewIngester(cfg), r))
 	next := r
 	next.FirstSeen = r.FirstSeen.Add(12 * time.Minute)
 	next.LastSeen = next.FirstSeen
 	next.OccurrenceCount = 3
-	require.NoError(t, NewIngester(cfg).Accept(t.Context(), next))
+	require.NoError(t, acceptOwn(t.Context(), NewIngester(cfg), next))
 	r.OccurrenceCount = 105
-	require.NoError(t, NewIngester(cfg).Accept(t.Context(), r))
+	require.NoError(t, acceptOwn(t.Context(), NewIngester(cfg), r))
 	next.InstallationID = strings.Repeat("a", 32)
 	next.Version = "1.2.4"
-	require.NoError(t, NewIngester(cfg).Accept(t.Context(), next))
+	require.NoError(t, acceptOwn(t.Context(), NewIngester(cfg), next))
 	var total, impact, groups int
 	var stored string
 	require.NoError(t, db.NewRaw(`SELECT count(*),sum(occurrences),sum(impact),json_agg(i)::text FROM owner_issues i`).Scan(ctx, &groups, &total, &impact, &stored))
@@ -47,7 +47,7 @@ func TestDurableReceiverCumulativeSamples(t *testing.T) {
 
 func TestDurableReceiverConcurrentWindowsAndQuota(t *testing.T) {
 	db := testdb.New(t)
-	receiver := NewIngester(IngestConfig{Enabled: true, HTTPClient: &http.Client{Transport: new(alertRecorder)}, DiscordWebhookURL: "https://discord.example/hooks/1/token", DB: db, PerMinute: 6, Now: func() time.Time { return time.Unix(1782883000, 0) }})
+	receiver := NewIngester(IngestConfig{Enabled: true, DeploymentSecret: testDeploymentSecret, HTTPClient: &http.Client{Transport: new(alertRecorder)}, DiscordWebhookURL: "https://discord.example/hooks/1/token", DB: db, PerMinute: 6, Now: func() time.Time { return time.Unix(1782883000, 0) }})
 	r := validReport()
 	r.FirstSeen = time.Unix(1782882900, 0)
 	r.LastSeen = r.FirstSeen
@@ -58,13 +58,13 @@ func TestDurableReceiverConcurrentWindowsAndQuota(t *testing.T) {
 		sample := r
 		sample.OccurrenceCount = count
 		group.Go(func() {
-			if receiver.Accept(t.Context(), sample) != nil {
+			if acceptOwn(t.Context(), receiver, sample) != nil {
 				t.Error("valid sample rejected")
 			}
 		})
 	}
 	group.Wait()
-	require.ErrorIs(t, receiver.Accept(t.Context(), r), ErrIngestQuota)
+	require.ErrorIs(t, acceptOwn(t.Context(), receiver, r), ErrIngestQuota)
 	var impact, total int
 	var stored string
 	require.NoError(t, db.NewRaw(`SELECT impact,occurrences,row_to_json(i)::text FROM owner_issues i`).Scan(t.Context(), &impact, &total, &stored))
@@ -76,13 +76,13 @@ func TestDurableReceiverConcurrentWindowsAndQuota(t *testing.T) {
 
 func TestExpectedProviderFailuresOnlyEscalateAcrossInstallations(t *testing.T) {
 	ctx, db := t.Context(), testdb.New(t)
-	receiver := NewIngester(IngestConfig{Enabled: true, DB: db, DiscordWebhookURL: "https://discord.example/hooks/1/token", HTTPClient: &http.Client{Transport: new(alertRecorder)}})
+	receiver := NewIngester(IngestConfig{Enabled: true, DeploymentSecret: testDeploymentSecret, DB: db, DiscordWebhookURL: "https://discord.example/hooks/1/token", HTTPClient: &http.Client{Transport: new(alertRecorder)}})
 	r := validReport()
 	r.Surface, r.ErrorCode, r.Operation, r.HTTPStatus = SurfaceWorker, CodeProviderOutage, "engagement_account_sync", 0
 	r.ErrorKind = "deadline_exceeded"
 	for index, installation := range []string{"a", "a", "b", "c"} {
 		r.InstallationID = strings.Repeat(installation, 32)
-		require.NoError(t, receiver.Accept(ctx, r))
+		require.NoError(t, acceptOwn(ctx, receiver, r))
 		var state string
 		require.NoError(t, db.NewRaw("SELECT state FROM owner_issues").Scan(ctx, &state))
 		if index < 3 {
@@ -98,7 +98,7 @@ func TestExpectedProviderFailuresOnlyEscalateAcrossInstallations(t *testing.T) {
 		r.FirstSeen = time.Now().UTC()
 		r.LastSeen = r.FirstSeen
 		r.InstallationID = strings.Repeat(installation, 32)
-		require.NoError(t, receiver.Accept(ctx, r))
+		require.NoError(t, acceptOwn(ctx, receiver, r))
 		var opened bool
 		require.NoError(t, db.NewRaw("SELECT state='open' FROM owner_issues").Scan(ctx, &opened))
 		require.Equal(t, index == 2, opened)
@@ -108,12 +108,12 @@ func TestExpectedProviderFailuresOnlyEscalateAcrossInstallations(t *testing.T) {
 func TestReceiverSuppressesResolvedAlertsWithoutHidingOtherFailures(t *testing.T) {
 	ctx, db := t.Context(), testdb.New(t)
 	alerts := new(alertRecorder)
-	cfg := IngestConfig{Enabled: true, DB: db, DiscordWebhookURL: "https://discord.example/hooks/1/token", HTTPClient: &http.Client{Transport: alerts}}
+	cfg := IngestConfig{Enabled: true, DeploymentSecret: testDeploymentSecret, DB: db, DiscordWebhookURL: "https://discord.example/hooks/1/token", HTTPClient: &http.Client{Transport: alerts}}
 	r := validReport()
 	r.Operation = "/api/v1/webhooks/telegram"
 	r.HTTPMethod = "POST"
 	r.HTTPStatus = 503
-	require.NoError(t, NewIngester(cfg).Accept(ctx, r))
+	require.NoError(t, acceptOwn(ctx, NewIngester(cfg), r))
 	var detail string
 	require.NoError(t, db.NewRaw("SELECT summary FROM owner_issues").Scan(ctx, &detail))
 	require.Contains(t, detail, "503")
@@ -123,8 +123,8 @@ func TestReceiverSuppressesResolvedAlertsWithoutHidingOtherFailures(t *testing.T
 	r.InstallationID = strings.Repeat("a", 32)
 	different := r
 	different.HTTPStatus = 500
-	require.NoError(t, another.Accept(ctx, different))
-	require.NoError(t, another.Accept(ctx, r))
+	require.NoError(t, acceptOwn(ctx, another, different))
+	require.NoError(t, acceptOwn(ctx, another, r))
 	another.mu.Lock()
 	quiet := len(another.alerts) == 1
 	for key := range another.alerts {

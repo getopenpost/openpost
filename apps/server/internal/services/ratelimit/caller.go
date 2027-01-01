@@ -44,6 +44,15 @@ func Network(addr netip.Addr) Caller {
 	return newCaller("network", prefix.String())
 }
 
+// NetworkPrefix is a whole network whose size the caller of this function
+// chose, for work where one address per customer is too narrow.
+func NetworkPrefix(network netip.Prefix) Caller {
+	if !network.IsValid() {
+		return Caller{}
+	}
+	return newCaller("network-prefix", network.Masked().String())
+}
+
 // User is a signed-in person.
 func User(id string) Caller { return newCaller("user", id) }
 

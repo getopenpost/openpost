@@ -22,7 +22,7 @@
 	import { formatFullTimestamp } from '#lib/relative-time.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
-	import { priorities, sourceLabel, states } from './issues.ts';
+	import { impactLabel, priorities, sourceLabel, states } from './issues.ts';
 
 	let {
 		open = $bindable(false),
@@ -207,12 +207,7 @@
 					<dl class="grid min-w-0 gap-3 @xs:grid-cols-2">
 						{#if issue.source !== 'feedback'}
 							{@render metric(m.owner_issues_occurrences(), formatCount(issue.occurrences))}
-							{@render metric(
-								issue.source === 'diagnostic'
-									? m.owner_issues_installations()
-									: m.owner_issues_impact(),
-								issue.impact ? formatCount(issue.impact) : '-'
-							)}
+							{@render metric(impactLabel(issue), issue.impact ? formatCount(issue.impact) : '-')}
 						{/if}
 						{@render metric(m.owner_issues_first(), formatFullTimestamp(issue.first_seen))}
 						{#if issue.first_seen !== issue.last_seen}

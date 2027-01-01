@@ -48,12 +48,13 @@ type review struct {
 
 // A lease on one review survives worker restarts. Changed evidence can be
 // reconsidered, while a failing model gets at most three tries per input.
+// Unverified reports are never reviewed: strangers must not steer a priority.
 func (a *Automation) reserve(ctx context.Context) (review, error) {
 	var r review
 	err := a.db.NewRaw(`WITH candidate AS (
  SELECT i.id, `+reviewSignal+` AS signal
  FROM owner_issues i LEFT JOIN owner_ai_reviews r ON r.issue_id=i.id
- WHERE i.state<>'resolved' AND NOT i.priority_override AND
+ WHERE i.state<>'resolved' AND NOT i.priority_override AND i.source<>'unverified' AND
  (r.issue_id IS NULL OR r.signal IS NULL OR (r.requested_at < now()-interval '10 minutes' AND
   (r.signal IS DISTINCT FROM `+reviewSignal+` OR (r.priority='' AND r.attempts<3))))
  ORDER BY i.priority='urgent' DESC, i.priority='high' DESC, i.last_seen DESC, i.id

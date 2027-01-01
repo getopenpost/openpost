@@ -9326,6 +9326,8 @@
 	"owner_issues_occurrences": "Occurrences",
 	"owner_issues_impact": "People affected",
 	"owner_issues_installations": "Installations",
+	"owner_issues_networks": "Networks",
+	"owner_issues_unverified": "Unverified",
 	"owner_issues_versions": "Affected versions",
 	"owner_issues_unknown": "Unknown version",
 	"owner_issues_external": "View original",

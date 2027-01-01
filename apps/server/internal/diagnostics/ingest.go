@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/discordwebhook"
 	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/services/ownerissues"
+	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/uptrace/bun"
 )
 
@@ -38,18 +41,28 @@ type IngestConfig struct {
 	ReceiverVersion   string
 	Enabled           bool
 	DiscordWebhookURL string
-	// PerMinute caps accepted reports globally across installations.
-	// PerInstallationPerHour caps accepted reports per installation ID.
-	// Zero values select defaults.
+	// DeploymentSecret is the secret all roles of this deployment share. The
+	// receiver stays off without it: it could not tell its own reports apart.
+	DeploymentSecret string
+	// PerMinute caps accepted first-party reports across installations.
+	// PerInstallationPerHour caps them per installation ID, which the proof
+	// covers. Zero values select defaults.
 	PerMinute              int
 	PerInstallationPerHour int
 	HTTPClient             *http.Client
 	Now                    func() time.Time
 }
 
-// Ingester validates inbound cross-instance reports, applies abuse quotas,
-// and forwards accepted reports to the maintainer Discord channel without
-// blocking the request path. The zero value is disabled.
+// unverifiedBudget is everything strangers may send. One network can use only
+// a part of it, so it cannot silence the others. It is counted in this process,
+// because refusing a flood must not cost a database write per report.
+var unverifiedBudget = ratelimit.Budget{Name: "diagnostics-unverified", Total: 30, PerCaller: 6, Window: time.Minute}
+
+// Ingester receives reports in two lanes that share no quota. A report with
+// the proof of this deployment is first-party: it opens and reopens issues and
+// reaches the maintainer Discord channel. Any other report is unverified and
+// can at most become an issue of its own, labelled as such. Discord delivery
+// never blocks the request. The zero value is disabled.
 type Ingester struct {
 	mu          sync.Mutex
 	config      IngestConfig
@@ -61,6 +74,8 @@ type Ingester struct {
 	client      *http.Client
 	now         func() time.Time
 	alerts      map[alertKey]*incident
+	deployment  deployment
+	unverified  *ratelimit.Limiter
 }
 
 // NewIngester builds an ingester. A nil or disabled config yields an
@@ -82,11 +97,14 @@ func NewIngester(config IngestConfig) *Ingester {
 	if perInstall <= 0 {
 		perInstall = defaultIngestPerInstallationPerHour
 	}
+	deployment := newDeployment(config.DeploymentSecret)
 	return &Ingester{
+		deployment: deployment,
+		unverified: ratelimit.New(),
 		config: IngestConfig{
 			DB:                     config.DB,
 			ReceiverVersion:        config.ReceiverVersion,
-			Enabled:                config.Enabled && strings.TrimSpace(config.DiscordWebhookURL) != "",
+			Enabled:                config.Enabled && strings.TrimSpace(config.DiscordWebhookURL) != "" && deployment.known(),
 			DiscordWebhookURL:      strings.TrimSpace(config.DiscordWebhookURL),
 			PerMinute:              perMinute,
 			PerInstallationPerHour: perInstall,
@@ -111,12 +129,79 @@ func (in *Ingester) IngestEnabled() bool {
 
 var ErrIngestQuota = errors.New("diagnostics quota reached")
 
-// Accept applies quotas before storing an anonymized report. Discord remains
-// available for alerts if the receiver's database is temporarily unavailable.
-func (in *Ingester) Accept(ctx context.Context, report Report) error {
-	if err := ValidateReport(report); err != nil {
+// Submission is a report as it arrived.
+type Submission struct {
+	Report Report
+	// Body is the exact request body the report was read from.
+	Body []byte
+	// Proof is the value of ProofHeader, if any.
+	Proof string
+	// Client is the sender's address after trusted proxies.
+	Client netip.Addr
+}
+
+// Accept puts a report in its lane. The proof alone decides which: nothing the
+// report says about itself does.
+func (in *Ingester) Accept(ctx context.Context, submission Submission) error {
+	if !in.IngestEnabled() {
+		return ErrIngestQuota
+	}
+	if err := ValidateReport(submission.Report); err != nil {
 		return err
 	}
+	if in.deployment.proves(submission.Proof, submission.Body, in.now()) {
+		return in.acceptFirstParty(ctx, submission.Report)
+	}
+	return in.acceptUnverified(ctx, submission.Report, submission.Client)
+}
+
+// acceptUnverified counts the networks that report a failure. Only the report
+// that completes the evidence is announced, once.
+func (in *Ingester) acceptUnverified(ctx context.Context, report Report, client netip.Addr) error {
+	network := reportingNetwork(client)
+	if !in.unverified.Spend(unverifiedBudget, ratelimit.NetworkPrefix(network)) {
+		return ErrIngestQuota
+	}
+	if in.config.DB == nil {
+		return errors.New("unverified reports need a database")
+	}
+	now := in.now().UTC()
+	day := now.Format(time.DateOnly)
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	announce, err := ownerissues.RecordUnverified(ctx, in.config.DB, issueSample(report), ownerissues.Evidence{
+		Network: in.deployment.networkTag(network, day), Day: day, Received: now,
+	})
+	if err != nil {
+		log.Print("unverified diagnostic report storage failed")
+		return err
+	}
+	if announce {
+		in.announceUnverified(report)
+	}
+	return nil
+}
+
+// announceUnverified sends one message and never updates it. The daily cap on
+// new unverified issues bounds how often this runs, so it takes no delivery
+// slot from first-party reports.
+func (in *Ingester) announceUnverified(report Report) {
+	body, err := formatUnverifiedPayload(report)
+	if err != nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), forwardTimeout)
+		defer cancel()
+		if _, err := discordwebhook.WriteMessage(ctx, in.client, in.config.DiscordWebhookURL, "", body); err != nil {
+			log.Printf("diagnostics discord delivery failed: %v", err)
+		}
+	}()
+}
+
+// acceptFirstParty applies quotas before storing an anonymized report. Discord
+// remains available for alerts if the receiver's database is unavailable.
+func (in *Ingester) acceptFirstParty(ctx context.Context, report Report) error {
 	now := in.now().UTC()
 	if !in.admit(report.InstallationID, now) {
 		return ErrIngestQuota
@@ -175,6 +260,7 @@ func issueSample(r Report) ownerissues.Input {
 	return sample
 }
 
+// admit applies the first-party quotas.
 func (in *Ingester) admit(installation string, now time.Time) bool {
 	in.mu.Lock()
 	defer in.mu.Unlock()
@@ -371,7 +457,11 @@ func formatDiscordPayload(report Report, create bool) ([]byte, error) {
 		Embeds: []discordDiagnosticsEmbed{{
 			Title:       clip(title, discordTitleLimit),
 			Description: clip(description, discordDescriptionLimit),
-			Fields:      diagnosticFields(report),
+			Fields: slices.Concat(
+				[]discordDiagnosticsEmbedField{{Name: "Occurrences", Value: fmt.Sprint(max(report.OccurrenceCount, 1)), Inline: true}},
+				diagnosticFields(report),
+				[]discordDiagnosticsEmbedField{{Name: "Installation", Value: clip(report.InstallationID, discordFieldLimit), Inline: true}},
+			),
 		}},
 	}
 	if create {
@@ -380,9 +470,23 @@ func formatDiscordPayload(report Report, create bool) ([]byte, error) {
 	return json.Marshal(payload)
 }
 
+// formatUnverifiedPayload leaves out what an unknown sender claims about
+// itself: its installation, its count and its times.
+func formatUnverifiedPayload(report Report) ([]byte, error) {
+	title, advice := diagnosticAdvice(report)
+	return json.Marshal(discordDiagnosticsPayload{
+		Username: "OpenPost diagnostics",
+		Embeds: []discordDiagnosticsEmbed{{
+			Title: clip("Unverified: "+title, discordTitleLimit),
+			Description: clip(fmt.Sprintf("%d separate networks reported this failure. OpenPost can't confirm who sent the reports. ",
+				ownerissues.UnverifiedNetworks)+advice, discordDescriptionLimit),
+			Fields: diagnosticFields(report),
+		}},
+	})
+}
+
 func diagnosticFields(report Report) []discordDiagnosticsEmbedField {
 	fields := []discordDiagnosticsEmbedField{
-		{Name: "Occurrences", Value: fmt.Sprint(max(report.OccurrenceCount, 1)), Inline: true},
 		{Name: "Operation", Value: clip(report.Operation, discordFieldLimit), Inline: true},
 		{Name: "Error code", Value: report.ErrorCode, Inline: true},
 		{Name: "Surface", Value: report.Surface, Inline: true},
@@ -434,9 +538,6 @@ func diagnosticFields(report Report) []discordDiagnosticsEmbedField {
 			Name: "Frames", Value: "```\n" + clip(frames.String(), discordFieldLimit-codeFenceCharacters) + "\n```",
 		})
 	}
-	fields = append(fields, discordDiagnosticsEmbedField{
-		Name: "Installation", Value: clip(report.InstallationID, discordFieldLimit), Inline: true,
-	})
 	return fields
 }
 

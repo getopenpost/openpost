@@ -144,7 +144,7 @@ ORDER BY att.attnum`, table).Scan(t.Context(), &required))
 			add(column.Name, fmt.Sprintf("%064s", values["key"]))
 		case column.Name == "provider":
 			add(column.Name, "discord")
-		case strings.HasPrefix(column.Type, "timestamp"):
+		case column.Type == "date", strings.HasPrefix(column.Type, "timestamp"):
 			add(column.Name, time.Now().UTC())
 		case column.Type == "bytea":
 			add(column.Name, []byte("sealed"))
@@ -183,7 +183,7 @@ func TestPurgeDeletesFinishedRowsAndKeepsLiveOnes(t *testing.T) {
 		"oidc_auth_requests": time.Minute, "oidc_native_handoffs": time.Minute, "reauth_grants": time.Minute, "x_messaging_auth_requests": time.Minute,
 		"oidc_logout_events": day, "mcp_oauth_codes": day, "external_oauth_codes": day, "cli_auth_sessions": day,
 		"password_reset_tokens": day, "email_verification_challenges": day, "email_change_challenges": day,
-		"bot_connection_nonces": day, "mcp_media_upload_tickets": day, "design_return_tokens": day,
+		"bot_connection_nonces": day, "mcp_media_upload_tickets": day, "design_return_tokens": day, "unverified_reports": day,
 	}
 	var purged []string
 	for _, table := range tables {

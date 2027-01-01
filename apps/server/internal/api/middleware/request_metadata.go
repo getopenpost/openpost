@@ -62,6 +62,10 @@ func LimitNetwork(api huma.API, limiter *ratelimit.Limiter, rule ratelimit.Rule)
 	}
 }
 
+// ClientAddr is the client address after trusted proxies. It is not valid when
+// the request has none. To limit requests use NetworkCaller instead.
+func ClientAddr(ctx context.Context) netip.Addr { return metadataFrom(ctx).client }
+
 // GetClientIP is the client address after trusted proxies, or "" without one.
 func GetClientIP(ctx context.Context) string {
 	if client := metadataFrom(ctx).client; client.IsValid() {

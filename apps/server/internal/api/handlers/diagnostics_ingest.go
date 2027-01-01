@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/diagnostics"
 )
 
@@ -16,11 +17,10 @@ const maxIngestRequestBytes = 16 << 10
 
 // IngestHandler serves the official cross-instance diagnostics receiver.
 // Unlike the instance-local report endpoint, this route is unauthenticated:
-// reporting installations have no account on the receiving instance.
-// Protection comes from strict schema validation, tight quotas, and the
-// operator-owned enable switch, not from caller identity. Incoming reports
-// are untrusted; only the allowlisted envelope may reach Discord, and the
-// webhook URL itself never leaves the server environment.
+// reporting installations have no account on the receiving instance. It passes
+// on the exact body, the proof header and the client address, and the ingester
+// alone decides whether a report comes from this deployment. Only allowlisted
+// fields may reach Discord, and the webhook URL never leaves the server.
 type IngestHandler struct {
 	ingester *diagnostics.Ingester
 }
@@ -54,7 +54,11 @@ type IngestDiagnosticsInputBody struct {
 }
 
 type IngestDiagnosticsInput struct {
-	Body IngestDiagnosticsInputBody
+	// Proof has the name of diagnostics.ProofHeader. Only this deployment can
+	// make one, so the API reference does not offer it.
+	Proof   string `header:"X-OpenPost-Diagnostics-Proof" hidden:"true"`
+	RawBody []byte
+	Body    IngestDiagnosticsInputBody
 }
 
 type IngestDiagnosticsOutput struct {
@@ -69,7 +73,7 @@ func (h *IngestHandler) RegisterRoutes(api huma.API) {
 		Method:       http.MethodPost,
 		Path:         "/diagnostics/ingest",
 		Summary:      "Ingest a cross-instance diagnostic report",
-		Description:  "Public receiver for privacy-limited diagnostic reports sent by OpenPost instances. Strictly validated and quota-limited; accepted reports are forwarded to the maintainer channel.",
+		Description:  "Public receiver for privacy-limited diagnostic reports sent by OpenPost instances. Strictly validated and limited per sending network. The maintainer sees a report from an unknown sender only after several separate networks report the same failure.",
 		Tags:         []string{"Diagnostics"},
 		MaxBodyBytes: maxIngestRequestBytes,
 		Errors:       []int{400, 422, 429, 503},
@@ -119,7 +123,9 @@ func (h *IngestHandler) ingest(ctx context.Context, input *IngestDiagnosticsInpu
 	if err := diagnostics.ValidateReport(report); err != nil {
 		return nil, huma.Error400BadRequest("invalid diagnostic report")
 	}
-	if err := h.ingester.Accept(ctx, report); err != nil {
+	if err := h.ingester.Accept(ctx, diagnostics.Submission{
+		Report: report, Body: input.RawBody, Proof: input.Proof, Client: middleware.ClientAddr(ctx),
+	}); err != nil {
 		if errors.Is(err, diagnostics.ErrIngestQuota) {
 			return nil, huma.Error429TooManyRequests("diagnostics quota reached; backing off")
 		}

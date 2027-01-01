@@ -27,8 +27,9 @@ import (
 // analytics_account_daily_reports (0115), two founder chat tables (0116), and
 // nine operator tables plus inbox and organization views (0117-0120), three
 // email tables (0121), the GitHub sync checkpoint (0122), four external
-// analytics tables (0124) and Telegram reaction totals (0125).
-const v8Tables = 266
+// analytics tables (0124), Telegram reaction totals (0125) and the evidence for
+// unverified diagnostic reports (0134).
+const v8Tables = 267
 
 func appliedSchemaVersions(t *testing.T, db *bun.DB) []int64 {
 	t.Helper()

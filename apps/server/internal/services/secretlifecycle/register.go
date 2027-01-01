@@ -90,6 +90,12 @@ var tables = []Table{
 		Purge: &Purge{Since: "reserved_at", Grace: 10 * time.Minute},
 	},
 	{
+		Name: "unverified_reports", PrimaryKey: []string{"day", "dedupe_key", "network"},
+		Secrets: []Secret{{Column: "network", Kind: Hashed, Purpose: "tells apart the networks that send unverified diagnostic reports on one day"}},
+		Ends:    "Purged a day after the network last reported the failure.",
+		Purge:   &Purge{Since: "seen_at", Grace: 24 * time.Hour},
+	},
+	{
 		Name: "auth_challenges", PrimaryKey: []string{"id"}, Parents: []string{"users"},
 		Secrets: []Secret{
 			{Column: "payload", Kind: EncryptedJSON, RowType: "totp_setup", Field: "secret_encrypted", Purpose: "authenticator secret until the person confirms it"},

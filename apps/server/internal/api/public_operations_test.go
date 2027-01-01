@@ -12,6 +12,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/services/feedback"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -46,7 +47,11 @@ var publicOperationRequests = map[string]any{
 		"token": strings.Repeat("a", 64), "new_password": "a long enough password 41",
 	},
 	"confirm-email-verification": map[string]any{"challenge_id": strings.Repeat("a", 32), "code": "123456"},
-	"open-review-link":           map[string]any{"token": strings.Repeat("a", 64)},
+	"ingest-diagnostics": map[string]any{
+		"installation_id": strings.Repeat("a", 32), "version": "1.0.0", "revision": "abc123",
+		"surface": "backend", "operation": "/api/v1/example", "error_code": "api_5xx",
+	},
+	"open-review-link": map[string]any{"token": strings.Repeat("a", 64)},
 	"decide-review-link": map[string]any{
 		"token": strings.Repeat("a", 64), "name": "Client", "decision": "approved",
 		"items": []map[string]any{{"review_id": "review-1", "epoch": 1}},
@@ -109,6 +114,9 @@ func TestPublicOperationsLimitEveryCaller(t *testing.T) {
 		RegisterHumaRoutes(api, RouteDeps{
 			DB: db, PublicProfilesEnabled: true, StockMediaEnabled: true, PexelsAPIKey: "key",
 			FeedbackService: feedbackService,
+			DiagnosticsIngester: diagnostics.NewIngester(diagnostics.IngestConfig{
+				DB: db, Enabled: true, DiscordWebhookURL: "https://discord.test/api/webhooks/test", DeploymentSecret: "deployment",
+			}),
 		})
 		return e, api
 	}

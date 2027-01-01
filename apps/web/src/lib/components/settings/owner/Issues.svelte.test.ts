@@ -140,3 +140,16 @@ it('allows a previously overridden issue to resume automatic triage', async () =
 	await panel.getByRole('button', { name: 'Save', exact: true }).click();
 	await vi.waitFor(() => expect(patch.mock.calls[0]?.[1].body.priority).toBe('automatic'));
 });
+
+it('labels an unverified issue and counts the networks behind it', async () => {
+	await page.viewport(390, 844);
+	const get = mount(false);
+	get.mockImplementation(async () => ({
+		response: new Response(),
+		data: { issues: [{ ...issue, source: 'unverified', impact: 3 }], more: false }
+	}));
+	await queryClient.resetQueries();
+	const row = page.getByRole('button', { name: /A database upgrade/ });
+	await expect.element(row.getByText('Unverified')).toBeVisible();
+	await expect.element(row.getByText('Networks 3')).toBeVisible();
+});

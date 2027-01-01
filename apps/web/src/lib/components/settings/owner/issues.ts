@@ -15,7 +15,8 @@ export function states() {
 
 export function sources() {
 	return [
-		{ value: 'diagnostic', icon: 'devices', label: m.settings_instance_plan_self_hosted() },
+		{ value: 'diagnostic', icon: 'devices', label: m.founder_diagnostics() },
+		{ value: 'unverified', icon: 'help', label: m.owner_issues_unverified() },
 		{ value: 'cloud', icon: 'workspace', label: m.owner_issues_cloud() },
 		{ value: 'github', icon: 'github', label: m.owner_issues_github() },
 		{ value: 'posthog', icon: 'analytics', label: m.owner_issues_posthog() },
@@ -31,4 +32,11 @@ export function sourceLabel(issue: Issue) {
 		return m.review_feedback();
 	}
 	return sources().find((item) => item.value === issue.source)?.label ?? issue.source;
+}
+
+/** What an issue's impact counts: people, unless only machines reported it. */
+export function impactLabel(issue: Issue) {
+	if (issue.source === 'diagnostic') return m.owner_issues_installations();
+	if (issue.source === 'unverified') return m.owner_issues_networks();
+	return m.owner_issues_impact();
 }

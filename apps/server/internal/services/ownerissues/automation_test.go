@@ -147,6 +147,23 @@ func TestAutomatedTriageAppliesOnceAndProtectsPrivateText(t *testing.T) {
 	require.Len(t, inputs, 2)
 }
 
+func TestUnverifiedIssuesAreNeverReviewed(t *testing.T) {
+	ctx, db := t.Context(), testdb.New(t)
+	for source, key := range map[string]string{"unverified": "stranger", "diagnostic": "ours"} {
+		_, err := Upsert(ctx, db, Input{Source: source, DedupeKey: key, Title: "A server request failed", Category: "api_5xx"})
+		require.NoError(t, err)
+	}
+	var inputs []string
+	a := NewAutomation(db, "cloud", "operator", testDecision(func(input string) (string, error) { inputs = append(inputs, input); return "urgent", nil }), "mock")
+	require.NoError(t, a.Run(ctx, jobregistry.TypeOwnerTriage))
+	require.Len(t, inputs, 1)
+	require.Contains(t, inputs[0], "diagnostic")
+	rows, _, err := List(ctx, db, Filter{Source: "unverified"})
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, "normal", rows[0].Priority)
+}
+
 func TestTriagePreservesOperatorChangesAndDangerSignals(t *testing.T) {
 	ctx, db := t.Context(), testdb.New(t)
 	_, err := db.ExecContext(ctx, "INSERT INTO users (id,email) VALUES ('operator','owner@example.org')")

@@ -34,7 +34,7 @@ Compare the report's build with the current release and inspect changes since th
 
 Counts show reporting installations with failures, not people or total self-hosted use. Quiet installations, opted-out installations, and failed deliveries are absent; one operator may run several installations.
 
-These are privacy-limited reports, not anonymous telemetry: each installation generates a random installation ID, and the receiving infrastructure observes the connecting server's IP.
+These are privacy-limited reports, not anonymous telemetry: each installation generates a random installation ID, and the receiving infrastructure observes the connecting server's IP. See [what the receiver keeps about networks](#what-is-stored-about-networks).
 
 ## Coverage
 
@@ -70,15 +70,42 @@ Use the `_FILE` companions (`OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL_FILE`) for
 
 ## The official receiver
 
-`POST /api/v1/diagnostics/ingest` accepts reports from any OpenPost instance when `OPENPOST_DIAGNOSTICS_INGEST_ENABLED=true`. It is unauthenticated by design (reporting instances hold no account here); protection comes from strict schema validation, a 16 KB body cap, per-installation hourly quotas, a global per-minute cap, and bounded Discord delivery. The first actionable report opens a Discord message. Matching reports from the same installation update its count and observation times in place at most once every ten minutes. A different build, operation, error, provider, driver or top stack frame gets its own message. After an hour without a matching report, the next occurrence opens a new message.
+`POST /api/v1/diagnostics/ingest` accepts reports from any OpenPost instance when `OPENPOST_DIAGNOSTICS_INGEST_ENABLED=true`. It needs no account, because reporting instances hold none here. Strict schema validation and a 16 KB body cap apply to every report. What happens next depends on whether the report proves where it comes from.
 
-The [Hosted owner console](../../development/owner-console.md) groups reports in PostgreSQL by operation, surface, HTTP method and status, error category, error kind and provider. It stores a hash of the installation ID to count affected installations separately from occurrences. Repeated snapshots of a reporting window count only increases. If storage fails, the receiver responds with HTTP 503. Discord delivery remains best effort.
+|        | First-party                                                   | Unverified                                                    |
+| ------ | ------------------------------------------------------------- | ------------------------------------------------------------- |
+| Sender | The deployment that runs the receiver                         | Everyone else, including all self-hosted instances            |
+| Proof  | A signature that only this deployment can make                | None                                                          |
+| Limits | 30 reports a minute, 60 an hour per installation              | 30 reports a minute together, 6 a minute per network          |
+| Effect | Opens, updates and reopens issues, and sends Discord messages | At most one labeled issue and one Discord message per failure |
 
-Resolving a diagnostic silences matching reports from the same and older stable releases, including reports from other installations. Their counts still update. A newer release can reopen the issue without restarting alerts for old versions. A custom build newer than the receiver can only silence its exact version. Development builds with a known Git revision use its short hash.
+Each web process counts these limits itself. The two kinds share none of them, so a flood of unverified reports cannot hold back first-party ones.
+
+### First-party reports
+
+When `OPENPOST_DIAGNOSTICS_RECEIVER_URL` has the same origin as `OPENPOST_PUBLIC_URL`, OpenPost signs the exact body and the current time with a key derived from `OPENPOST_JWT_SECRET`. No setting is needed. It never sends the signature to another origin or through a redirect. The receiver accepts a signature for five minutes. A report with a wrong, missing or expired signature counts as unverified.
+
+The first actionable report opens a Discord message. Matching reports from the same installation update its count and observation times in place at most once every ten minutes. A different build, operation, error, provider, driver or top stack frame gets its own message. After an hour without a matching report, the next occurrence opens a new message.
+
+### Unverified reports
+
+Anyone can send a report to a public address, so the installation ID, build and counts in it are claims. The receiver does not use them for limits or trust. A failure becomes an issue only when three separate networks report it on the same UTC day. Expired credentials, provider rate limits, temporary provider outages and incompatible database versions need three networks within an hour. At most five new unverified issues open each day.
+
+The issue has the source **Unverified**, never a priority above normal, and one Discord message that says the sender is unknown. Later reports only raise its counts. Once you resolve it, it stays resolved until you reopen it. Unverified reports never create, change, reopen or resolve an issue from another source, and automatic priority never reviews them.
+
+### What is stored about networks
+
+A network is the sender's IP address after trusted proxies, shortened to a `/24` for IPv4 or a `/48` for IPv6. For unverified reports the receiver stores a keyed hash of the network beside the failure it reported and the time. The key changes every UTC day, so hashes of two days cannot be matched. An hourly cleanup deletes each row a day after its last report, and instance backups leave the table out. The shortened address itself stays in memory for rate limits. Access logs of the receiving infrastructure are separate.
+
+### How issues are grouped
+
+The [Hosted owner console](../../development/owner-console.md) groups first-party reports in PostgreSQL by operation, surface, HTTP method and status, error category, error kind and provider. It stores a hash of the installation ID to count affected installations separately from occurrences. Repeated snapshots of a reporting window count only increases. If storage fails, the receiver responds with HTTP 503. Discord delivery remains best effort.
+
+Resolving a first-party diagnostic silences matching reports from the same and older stable releases, including reports from other installations. Their counts still update. A newer release can reopen the issue without restarting alerts for old versions. A custom build newer than the receiver can only silence its exact version. Development builds with a known Git revision use its short hash.
 
 Expired credentials, provider rate limits, temporary provider outages and incompatible database versions start as resolved. Three different installations reporting the same condition within an hour trigger an alert. After resolution, only observations since that decision count toward the threshold. A failed schema migration still alerts immediately. Its operation can include the migration number and an allowlisted failure category. SQL, paths and database messages stay in local logs.
 
-The receiver keeps Discord message grouping in memory per web process. Restarting a reporting installation keeps the group if its installation ID persists. Restarting the receiver clears its groups. Delivery is best effort. A failed write is retried at the next update interval while the group is active. Every incoming report still counts against the quotas.
+The receiver keeps Discord message grouping in memory per web process. Restarting a reporting installation keeps the group if its installation ID persists. Restarting the receiver clears its groups. Delivery is best effort. A failed write is retried at the next update interval while the group is active. Every incoming report still counts against the limits of its kind.
 
 ## User feedback
 

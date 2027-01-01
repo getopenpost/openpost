@@ -44,6 +44,11 @@ type Config struct {
 	// official OpenPost receiver; empty means disabled: reports are
 	// validated and dropped, never sent.
 	ReceiverURL string
+	// PublicURL is this deployment's own address. When the receiver is at the
+	// same origin, reports carry a proof made with DeploymentSecret. No other
+	// receiver gets one.
+	PublicURL        string
+	DeploymentSecret string
 	// InstallationIDFile persists the random installation ID without the
 	// application database. Empty means the reporting decision is unknown
 	// and nothing is sent.
@@ -85,6 +90,8 @@ type Reporter struct {
 	stopped        chan struct{}
 	client         *http.Client
 	now            func() time.Time
+	// deployment is known only when this deployment runs the receiver.
+	deployment deployment
 }
 
 // NewReporter resolves the reporting decision from env-level configuration
@@ -113,6 +120,9 @@ func NewReporter(config Config) *Reporter {
 		stopped:     make(chan struct{}),
 		client:      client,
 		now:         now,
+	}
+	if sameOrigin(config.ReceiverURL, config.PublicURL) {
+		reporter.deployment = newDeployment(config.DeploymentSecret)
 	}
 	reporter.decide()
 	go reporter.run()
@@ -242,7 +252,7 @@ func (r *Reporter) ReportStartupFailureSync(operation, errorCode string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), defaultStartupSendTimeout)
 	defer cancel()
-	_ = postReport(ctx, r.client, strings.TrimRight(config.ReceiverURL, "/"), report)
+	_ = r.postReport(ctx, strings.TrimRight(config.ReceiverURL, "/"), report)
 }
 
 // Flush delivers pending reports synchronously with the normal per-report
@@ -316,7 +326,7 @@ func (r *Reporter) sendPending(deadline time.Time, backoff bool) {
 			return
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), defaultSendTimeout)
-		err := postReport(ctx, r.client, receiver, next)
+		err := r.postReport(ctx, receiver, next)
 		cancel()
 		if err == nil {
 			continue
@@ -367,13 +377,9 @@ func (r *Reporter) waitForRetryBackoff() bool {
 // receiver. Only the diagnostic envelope crosses the boundary: never the
 // browser's cookies, authorization headers, referrer, or client IP.
 //
-// Receiver contract (for the standalone ingestion service): accept
-// POST {receiver}/v1/reports with a JSON diagnostics.Report body, validate
-// every field against the same allowlist, enforce payload limits and global
-// quotas, and forward accepted events to the dedicated PostHog diagnostics
-// project. Treat all incoming reports as untrusted; the installation ID is
-// a counting aid, not authentication.
-func postReport(ctx context.Context, client *http.Client, receiver string, report Report) error {
+// A receiver treats every report as untrusted unless it carries the proof of
+// its own deployment; the installation ID is a counting aid, never identity.
+func (r *Reporter) postReport(ctx context.Context, receiver string, report Report) error {
 	body, err := json.Marshal(report)
 	if err != nil {
 		return fmt.Errorf("encode diagnostics report: %w", err)
@@ -386,6 +392,14 @@ func postReport(ctx context.Context, client *http.Client, receiver string, repor
 		return fmt.Errorf("build diagnostics request: %w", netguard.SanitizeError(err))
 	}
 	request.Header.Set("Content-Type", "application/json")
+	client := r.client
+	if r.deployment.known() {
+		request.Header.Set(ProofHeader, r.deployment.prove(body, r.now()))
+		// The proof is for our own origin, so never follow a redirect with it.
+		direct := *client
+		direct.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		client = &direct
+	}
 	response, err := client.Do(request)
 	if err != nil {
 		return fmt.Errorf("deliver diagnostics report: %w", netguard.SanitizeError(err))

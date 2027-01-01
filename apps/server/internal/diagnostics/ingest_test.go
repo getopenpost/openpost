@@ -1,6 +1,7 @@
 package diagnostics
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -46,8 +47,16 @@ func (rec *alertRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(`{"id":"123456789012345678"}`))}, nil
 }
 
+const testDeploymentSecret = "one-secret-every-role-of-a-deployment-has"
+
+// acceptOwn delivers a report the way another role of this deployment does.
+func acceptOwn(ctx context.Context, in *Ingester, report Report) error {
+	body := []byte("{}")
+	return in.Accept(ctx, Submission{Report: report, Body: body, Proof: newDeployment(testDeploymentSecret).prove(body, in.now())})
+}
+
 func (rec *alertRecorder) receiver() *Ingester {
-	return NewIngester(IngestConfig{Enabled: true, DiscordWebhookURL: "https://discord.example/hooks/1/token", HTTPClient: &http.Client{Transport: rec}})
+	return NewIngester(IngestConfig{Enabled: true, DeploymentSecret: testDeploymentSecret, DiscordWebhookURL: "https://discord.example/hooks/1/token", HTTPClient: &http.Client{Transport: rec}})
 }
 
 func (rec *alertRecorder) requests() []string {
@@ -65,7 +74,7 @@ func TestReceiverGroupsStartupLoop(t *testing.T) {
 		started := time.Now()
 		for range 5 {
 			r.FirstSeen, r.LastSeen = time.Now(), time.Now()
-			require.NoError(t, in.Accept(t.Context(), r))
+			require.NoError(t, acceptOwn(t.Context(), in, r))
 			time.Sleep(61 * time.Second)
 		}
 		synctest.Wait()
@@ -96,14 +105,14 @@ func TestReceiverGroupsConcurrentArrivalsWithoutBypassingQuotas(t *testing.T) {
 		for range 2 {
 			for range 30 {
 				go func() {
-					_ = in.Accept(t.Context(), r)
+					_ = acceptOwn(t.Context(), in, r)
 				}()
 			}
 			synctest.Wait()
-			require.ErrorIs(t, in.Accept(t.Context(), r), ErrIngestQuota)
+			require.ErrorIs(t, acceptOwn(t.Context(), in, r), ErrIngestQuota)
 			time.Sleep(time.Minute)
 		}
-		require.ErrorIs(t, in.Accept(t.Context(), r), ErrIngestQuota, "repeats still consume the hourly installation quota")
+		require.ErrorIs(t, acceptOwn(t.Context(), in, r), ErrIngestQuota, "repeats still consume the hourly installation quota")
 		time.Sleep(9 * time.Minute)
 		synctest.Wait()
 		require.Equal(t, []string{"POST /hooks/1/token?wait=true 1", "PATCH /hooks/1/token/messages/123456789012345678 60"}, rec.requests())

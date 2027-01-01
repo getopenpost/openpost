@@ -29,7 +29,13 @@ const read = (...args: Parameters<typeof presentNotification>) => {
 const reply = (person: string, fields: Partial<Notification> = {}) =>
 	notification(
 		'new_engagement',
-		{ kind: 'comment', post_id: 'post', post_text: 'Kiln opening day', person, excerpt: 'Lovely' },
+		{
+			kind: 'comment',
+			post_id: 'post',
+			post_text: 'Kiln opening day',
+			person,
+			excerpt: 'Lovely'
+		},
 		fields
 	);
 
@@ -72,6 +78,30 @@ describe('presentNotification', () => {
 	it('keeps the stored text when there is nothing to name', () => {
 		expect(read(notification('publish_failed'))).toEqual(['Stored title', 'Stored body']);
 		expect(read(notification('new_message', {}))).toEqual(['Stored title', 'Stored body']);
+	});
+
+	it('never calls a reply failed when the network did not confirm it', () => {
+		const sent = (kind: string, state: string) =>
+			read(
+				notification(
+					'reply_failed',
+					{ kind, person: 'Ana', excerpt: 'Thanks' },
+					{ payload_json: JSON.stringify({ state }) }
+				)
+			);
+		const check = 'The network did not confirm it. Check there before you send it again.';
+		expect(sent('comment', 'unconfirmed')).toEqual([
+			'Your response to Ana may have gone through',
+			check
+		]);
+		expect(sent('message', 'unconfirmed')).toEqual([
+			'Your message to Ana may have been sent',
+			check
+		]);
+		expect(sent('comment', 'failed')).toEqual([
+			'Your response to Ana did not go through',
+			'Thanks'
+		]);
 	});
 
 	it('shortens a long post so what happened stays in view', () => {

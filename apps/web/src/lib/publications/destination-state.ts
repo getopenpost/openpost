@@ -7,7 +7,9 @@ export type Destination = NonNullable<
 /** Where one destination stands, in the words a person would use. */
 export type SendState = 'draft' | 'queued' | 'sending' | 'live' | 'failed';
 
-export function destinationUrl(destination: Destination): string {
+export function destinationUrl(
+	destination: Partial<Pick<Destination, 'remote_unavailable_at' | 'delivery' | 'external_url'>>
+): string {
 	if (destination.remote_unavailable_at) return '';
 	return destination.delivery?.external_url || destination.external_url || '';
 }

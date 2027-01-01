@@ -398,17 +398,6 @@
 		await goto(resolve('/'));
 	}
 
-	async function reviewDestination(renditionID: string) {
-		const accountID = publication?.renditions?.find(
-			(rendition) => rendition.id === renditionID
-		)?.social_account_id;
-		await goto(
-			resolve(
-				accountID ? `/settings?tab=accounts&account_id=${accountID}` : '/settings?tab=accounts'
-			)
-		);
-	}
-
 	async function toggleFailureDismissal() {
 		const currentPublication = publication;
 		if (!currentPublication || currentPublication.status !== 'failed' || !canEdit || dismissing)
@@ -765,9 +754,6 @@
 					workspaceId={publication.workspace_id}
 					headingLevel={3}
 					showHeading={false}
-					onManualResolution={workspaceCtx.currentWorkspace?.can_edit
-						? reviewDestination
-						: undefined}
 				/>
 			</div>
 		</Sheet.Content>

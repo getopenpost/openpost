@@ -34,14 +34,12 @@
 		publicationId,
 		workspaceId,
 		headingLevel = 2,
-		showHeading = true,
-		onManualResolution
+		showHeading = true
 	}: {
 		publicationId: string;
 		workspaceId: string;
 		headingLevel?: 2 | 3;
 		showHeading?: boolean;
-		onManualResolution?: (renditionID: string) => void | Promise<void>;
 	} = $props();
 
 	const historyInfinite = createInfiniteQuery(() =>
@@ -132,7 +130,7 @@
 		return event.summary;
 	}
 
-	function errorActionLabel(action?: string) {
+	function errorActionLabel(action: string | undefined, platform: string) {
 		switch (action) {
 			case 'retry':
 				return m.activity_retry_destination();
@@ -141,7 +139,7 @@
 			case 'billing':
 				return m.common_open_billing();
 			case 'open_provider':
-				return m.activity_review_account();
+				return platform ? m.publication_delivery_open_network({ platform }) : '';
 			default:
 				return '';
 		}
@@ -232,7 +230,10 @@
 				</p>
 			</Disclosure>
 		{/if}
-		{@const action = errorActionLabel(event.error.action)}
+		{@const action = errorActionLabel(
+			event.error.action,
+			getPlatformName(event.destination?.platform || event.platform || '')
+		)}
 		{#if action}
 			<p class="mt-1 font-medium text-destructive">
 				{action}
@@ -359,12 +360,12 @@
 											platform: event.destination.platform,
 											target_key: event.destination.target_key,
 											status: event.destination.status,
-											delivery: event.delivery
+											delivery: event.delivery,
+											error_action: event.error?.action
 										}}
 										destinationLabel={event.destination.label}
 										accountAvatarUrl={event.destination.avatar_url ?? ''}
 										variant="compact"
-										{onManualResolution}
 									/>
 								</div>
 							{:else}

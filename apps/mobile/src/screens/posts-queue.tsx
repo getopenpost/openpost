@@ -8,6 +8,7 @@ import { SwipeAction } from "@/components/swipe-action";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import { BodyText, Button, ContentSection, EmptyState, StatusBadge } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api/client";
+import { canRetryFailed } from "@/lib/failed-destinations";
 import { formatDateTime, platformLabel, relativeTime } from "@/lib/format";
 import { errorHaptic, selectionHaptic, successHaptic } from "@/lib/haptics";
 import { invalidatePublicationData } from "@/lib/query-cache";
@@ -421,14 +422,16 @@ function FailedCard({
         </PressableSurface>
         {canEdit ? (
           <View style={[stack && styles.inlineActions, { gap: spacing.extraSmall }]}>
-            <Button
-              title="Retry"
-              intent="ordinary"
-              onPress={onRetry}
-              disabled={pending || dismissing}
-              loading={pending}
-              style={styles.retryButton}
-            />
+            {canRetryFailed(publication) ? (
+              <Button
+                title="Retry"
+                intent="ordinary"
+                onPress={onRetry}
+                disabled={pending || dismissing}
+                loading={pending}
+                style={styles.retryButton}
+              />
+            ) : null}
             <Button
               title="Dismiss"
               intent="quiet"

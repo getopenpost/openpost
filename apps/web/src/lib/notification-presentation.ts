@@ -45,7 +45,12 @@ export function presentNotification(
 	);
 	if (notification.type !== 'ownership_transfer') {
 		const described = notification.subject && describe(notification, notification.subject, stack);
-		return { title: notification.title, body: notification.body, ...described, actions };
+		return {
+			title: notification.title,
+			body: notification.body,
+			...described,
+			actions
+		};
 	}
 	const payload = parseSemanticPayload(notification.payload_json);
 	if (payload.kind !== ownershipKind || !payload.organization_name) {
@@ -53,7 +58,9 @@ export function presentNotification(
 	}
 	return {
 		title: m.notifications_ownership_transfer_title(),
-		body: m.notifications_ownership_transfer_body({ organization: payload.organization_name }),
+		body: m.notifications_ownership_transfer_body({
+			organization: payload.organization_name
+		}),
 		actions: actions.map((action) =>
 			action.label === ownershipReviewAction
 				? { ...action, label: m.notifications_ownership_transfer_review() }
@@ -97,7 +104,10 @@ function describe(
 				: undefined;
 		case 'new_engagement':
 			return subject.kind
-				? { title: engagementTitle(subject, post, stack), body: subject.excerpt ?? '' }
+				? {
+						title: engagementTitle(subject, post, stack),
+						body: subject.excerpt ?? ''
+					}
 				: undefined;
 		case 'new_message':
 			return subject.kind
@@ -112,16 +122,25 @@ function describe(
 						body: subject.excerpt ?? ''
 					}
 				: undefined;
-		case 'reply_failed':
-			return subject.kind
-				? {
-						title:
-							subject.kind === 'message'
-								? m.notifications_message_failed({ person: personName(subject) })
-								: m.notifications_response_failed({ person: personName(subject) }),
-						body: subject.excerpt ?? ''
-					}
-				: undefined;
+		case 'reply_failed': {
+			if (!subject.kind) return undefined;
+			const person = personName(subject);
+			const message = subject.kind === 'message';
+			if (parseSemanticPayload(notification.payload_json).state === 'unconfirmed') {
+				return {
+					title: message
+						? m.notifications_message_unconfirmed({ person })
+						: m.notifications_response_unconfirmed({ person }),
+					body: m.notifications_check_before_resending()
+				};
+			}
+			return {
+				title: message
+					? m.notifications_message_failed({ person })
+					: m.notifications_response_failed({ person }),
+				body: subject.excerpt ?? ''
+			};
+		}
 	}
 }
 
@@ -129,12 +148,18 @@ function describeFailure(subject: NotificationSubject, post: string): Descriptio
 	const failed = (subject.destinations ?? []).filter(({ status }) => status === 'failed');
 	if (failed.length === 0) {
 		return subject.post_status === 'published'
-			? { title: m.notifications_post_live({ post }), body: m.notifications_post_recovered() }
+			? {
+					title: m.notifications_post_live({ post }),
+					body: m.notifications_post_recovered()
+				}
 			: { title: m.notifications_post_failed_somewhere({ post }), body: '' };
 	}
 	const reasons = new Set(failed.map(({ reason }) => reason ?? ''));
 	return {
-		title: m.notifications_post_failed({ networks: networkList(subject, 'failed'), post }),
+		title: m.notifications_post_failed({
+			networks: networkList(subject, 'failed'),
+			post
+		}),
 		body:
 			reasons.size === 1
 				? (failed[0].reason ?? '')

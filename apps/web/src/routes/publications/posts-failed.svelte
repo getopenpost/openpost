@@ -3,6 +3,7 @@
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
+	import OpenNetworkButton from '#lib/components/open-network-button.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatClockTime } from '#lib/relative-time.ts';
 	import { getPlatformName } from '#lib/utils.ts';
@@ -50,12 +51,12 @@
 	name: string
 )}
 	{@const busy = items.some(({ post }) => commands.retrying.has(post.id))}
-	{@const account = items[0]?.destinations[0]?.social_account_id ?? ''}
-	{#if fix === 'reconnect' || fix === 'review'}
-		{@const label =
-			fix === 'reconnect'
-				? m.common_reconnect_account()
-				: m.publication_delivery_review_destination()}
+	{@const first = items[0]?.destinations[0]}
+	{@const account = first?.social_account_id ?? ''}
+	{#if fix === 'review'}
+		{#if first}<OpenNetworkButton destination={first} {name} />{/if}
+	{:else if fix === 'reconnect'}
+		{@const label = m.common_reconnect_account()}
 		<Button
 			variant="outline"
 			size="sm"

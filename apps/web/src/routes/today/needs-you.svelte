@@ -17,6 +17,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { shortDraftTitle } from '#lib/calendar/draft-plan.ts';
 	import ObjectActionsMenu from '#lib/components/object-actions-menu.svelte';
+	import OpenNetworkButton from '#lib/components/open-network-button.svelte';
 	import PostPicture from '#lib/components/post-picture.svelte';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import { createComposerPublicationClient } from '#lib/composer/publication-client.ts';
@@ -310,11 +311,11 @@
 		momentLabel(post.publication.scheduled_at || post.publication.updated_at, today.timezone, now)
 	)}
 	<PostNetworks networks={postNetworks(refused, accounts)} />
-	{#if fix?.fix === 'reconnect' || fix?.fix === 'review'}
+	{#if fix?.fix === 'review'}
+		<OpenNetworkButton destination={fix.destinations[0]} />
+	{:else if fix?.fix === 'reconnect'}
 		<Button variant="outline" size="sm" href={accountHref(account)}>
-			{fix.fix === 'reconnect'
-				? m.common_reconnect_account()
-				: m.publication_delivery_review_destination()}
+			{m.common_reconnect_account()}
 		</Button>
 	{:else if fix?.fix === 'retry'}
 		<Button

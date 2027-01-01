@@ -1,4 +1,5 @@
 <script lang="ts">
+	import OpenNetworkButton from '#lib/components/open-network-button.svelte';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import type { components } from '#lib/api/types.js';
 	import { Badge } from '@openpost/ui/components/badge';
@@ -24,8 +25,7 @@
 		retrying = false,
 		errorMessage = '',
 		onRetry,
-		onEdit,
-		onManualResolution
+		onEdit
 	}: {
 		rendition: Rendition;
 		destinationLabel?: string;
@@ -37,7 +37,6 @@
 		onRetry?: (renditionID: string) => void | Promise<void>;
 		/** Opens the post for editing. Offered instead of Retry when retrying cannot succeed. */
 		onEdit?: (renditionID: string) => void | Promise<void>;
-		onManualResolution?: (renditionID: string) => void | Promise<void>;
 	} = $props();
 
 	const delivery = $derived(rendition.delivery);
@@ -59,6 +58,11 @@
 	);
 	const projectedAvatarUrl = $derived(rendition.account?.avatar_url || accountAvatarUrl || '');
 	const failed = $derived(['failed', 'rejected', 'manual_resolution'].includes(presentedState));
+	const opensNetwork = $derived(
+		recoveryAction === 'manual_resolution' ||
+			presentedState === 'ambiguous' ||
+			(failed && rendition.error_action === 'open_provider')
+	);
 	// The human reason leads; engine codes stay in the diagnostic report.
 	const reason = $derived(
 		failed
@@ -130,16 +134,9 @@
 			<p class="mt-2 text-sm text-muted-foreground">
 				{m.publication_delivery_manual_resolution_help()}
 			</p>
-			{#if onManualResolution}
-				<Button
-					class="mt-3"
-					variant="outline"
-					size="sm"
-					onclick={() => onManualResolution(rendition.id)}
-				>
-					{m.publication_delivery_review_destination()}
-				</Button>
-			{/if}
+		{/if}
+		{#if opensNetwork && !externalURL}
+			<OpenNetworkButton destination={rendition} class="mt-3" />
 		{/if}
 	</div>
 	{#if !unavailable && externalURL}

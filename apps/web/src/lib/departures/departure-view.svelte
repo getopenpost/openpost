@@ -17,6 +17,7 @@
 	import { mediaThumbSizeForCSS } from '#lib/media-thumbnail.ts';
 	import PublicationReviewPreview from '#lib/components/publication-review-preview.svelte';
 	import PostPicture from '#lib/components/post-picture.svelte';
+	import OpenNetworkButton from '#lib/components/open-network-button.svelte';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import { deliveryRecoveryAction } from '#lib/delivery-presentation.ts';
 	import { launchPlane } from '#lib/launch-plane.ts';
@@ -29,7 +30,13 @@
 		firstCommentProblem,
 		type Destination
 	} from '#lib/publications/destination-state.ts';
-	import { failureFix, failureRetryAt } from '#lib/publications/failure-fix.ts';
+	import {
+		awaitsConfirmation,
+		failureFix,
+		failureRetryAt,
+		opensNetwork
+	} from '#lib/publications/failure-fix.ts';
+	import { refusedPartMessages } from '#lib/publications/refused-parts.ts';
 	import { duplicatePublicationAsDraft } from '#lib/publications/post-actions.ts';
 	import { retryDestinations } from '#lib/publications/post-retry.ts';
 	import { momentLabel, timeUntil } from '#lib/moment-label.ts';
@@ -250,11 +257,7 @@
 
 {#snippet fix(destination: Destination, name: string)}
 	{@const kind = failureFix(destination, now)}
-	{#if kind === 'reconnect' || kind === 'review'}
-		{@const text =
-			kind === 'reconnect'
-				? m.common_reconnect_account()
-				: m.publication_delivery_review_destination()}
+	{#if kind === 'reconnect'}
 		<Button
 			variant="outline"
 			size="sm"
@@ -262,9 +265,9 @@
 			href={resolveAppPath(
 				`/settings?tab=accounts&account_id=${encodeURIComponent(destination.social_account_id)}`
 			)}
-			aria-label={`${text}: ${name}`}
+			aria-label={`${m.common_reconnect_account()}: ${name}`}
 		>
-			{text}
+			{m.common_reconnect_account()}
 		</Button>
 	{:else if kind === 'edit'}
 		<!-- The corrected copy takes every refused network, so it waits for the others. -->
@@ -375,6 +378,9 @@
 								{m.publishing_setting_first_comment()}: {commentProblem}
 							</p>
 						{/if}
+						{#each refusedPartMessages(destination) as message (message)}
+							<p class="mt-1 text-sm [overflow-wrap:anywhere]">{message}</p>
+						{/each}
 						{#if stage === 'failed' || stage === 'retrying'}
 							{@const recovery = deliveryRecoveryAction(destination.delivery, destination.status)}
 							<div class="mt-1.5 space-y-2.5" in:fly={arrive()}>
@@ -389,7 +395,7 @@
 												when: timeUntil(retryAt, now)
 											})}
 										</span>
-									{:else if recovery === 'manual_resolution'}
+									{:else if recovery === 'manual_resolution' && !destination.error_message}
 										<span class="text-muted-foreground">
 											{m.publication_delivery_manual_resolution_help()}
 										</span>
@@ -397,7 +403,21 @@
 										<span class="text-muted-foreground">{m.publication_delivery_reconcile()}</span>
 									{/if}
 								</p>
-								{#if canEdit && stage === 'failed'}{@render fix(destination, name)}{/if}
+								{#if stage === 'failed'}
+									<div class="flex flex-wrap gap-2 empty:hidden">
+										{#if canEdit}{@render fix(destination, name)}{/if}
+										{#if opensNetwork(destination, now)}
+											<OpenNetworkButton {destination} {name} class="pointer-coarse:h-11" />
+										{/if}
+									</div>
+								{/if}
+							</div>
+						{:else if awaitsConfirmation(destination)}
+							<div class="mt-1.5 space-y-2.5" in:fly={arrive()}>
+								{#if destination.error_message}
+									<p class="text-sm [overflow-wrap:anywhere]">{destination.error_message}</p>
+								{/if}
+								<OpenNetworkButton {destination} {name} class="pointer-coarse:h-11" />
 							</div>
 						{/if}
 					</div>

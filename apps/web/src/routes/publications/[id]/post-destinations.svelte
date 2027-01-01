@@ -7,11 +7,14 @@
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { comparedWithUsual } from '#lib/analytics-comparison.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
+	import OpenNetworkButton from '#lib/components/open-network-button.svelte';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import { deliveryRecoveryAction, deliveryStateLabel } from '#lib/delivery-presentation.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatClicks } from '#lib/tracked-links/format.ts';
 	import { firstCommentProblem } from '#lib/publications/destination-state.ts';
+	import { awaitsConfirmation, opensNetwork } from '#lib/publications/failure-fix.ts';
+	import { refusedPartMessages } from '#lib/publications/refused-parts.ts';
 	import { getPlatformName } from '#lib/utils.ts';
 	import {
 		destinationState,
@@ -94,20 +97,16 @@
 {#snippet fixButton(destination: Destination, name: string)}
 	{@const fix = failureFix(destination, now)}
 	{@const variant = destination.id === leading ? 'default' : 'outline'}
-	{#if fix === 'reconnect' || fix === 'review'}
-		{@const text =
-			fix === 'reconnect'
-				? m.common_reconnect_account()
-				: m.publication_delivery_review_destination()}
+	{#if fix === 'reconnect'}
 		<Button
 			{variant}
 			size="sm"
 			href={resolveAppPath(
 				`/settings?tab=accounts&account_id=${encodeURIComponent(destination.social_account_id)}`
 			)}
-			aria-label={`${text}: ${name}`}
+			aria-label={`${m.common_reconnect_account()}: ${name}`}
 		>
-			{text}
+			{m.common_reconnect_account()}
 		</Button>
 	{:else if fix === 'edit'}
 		<Button
@@ -209,6 +208,9 @@
 							{m.publishing_setting_first_comment()}: {commentProblem}
 						</p>
 					{/if}
+					{#each refusedPartMessages(destination) as message (message)}
+						<p class="basis-full text-sm [overflow-wrap:anywhere]">{message}</p>
+					{/each}
 				{:else if state === 'failed'}
 					<div class="min-w-0 basis-full space-y-3">
 						<p class="text-sm [overflow-wrap:anywhere]">
@@ -222,7 +224,7 @@
 										when: timeUntil(retryAt, now)
 									})}
 								</span>
-							{:else if recovery === 'manual_resolution'}
+							{:else if recovery === 'manual_resolution' && !destination.error_message}
 								<span class="text-muted-foreground">
 									{m.publication_delivery_manual_resolution_help()}
 								</span>
@@ -230,7 +232,17 @@
 								<span class="text-muted-foreground">{m.publication_delivery_reconcile()}</span>
 							{/if}
 						</p>
-						{#if canEdit && !retryAt}{@render fixButton(destination, name)}{/if}
+						<div class="flex flex-wrap gap-2 empty:hidden">
+							{#if canEdit && !retryAt}{@render fixButton(destination, name)}{/if}
+							{#if opensNetwork(destination, now)}<OpenNetworkButton {destination} {name} />{/if}
+						</div>
+					</div>
+				{:else if awaitsConfirmation(destination)}
+					<div class="min-w-0 basis-full space-y-3">
+						{#if destination.error_message}
+							<p class="text-sm [overflow-wrap:anywhere]">{destination.error_message}</p>
+						{/if}
+						<OpenNetworkButton {destination} {name} />
 					</div>
 				{/if}
 			</div>

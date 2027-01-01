@@ -23,6 +23,8 @@ import {
 } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api/client";
 import { applyPickerValue, firstPickerStep, type PickerStep } from "@/lib/date-time-picker";
+import { canRetryFailed, networkUrl, opensNetwork } from "@/lib/failed-destinations";
+import { refusedPartMessages } from "@/lib/refused-parts";
 import { accountHandle, formatDateTime, platformLabel } from "@/lib/format";
 import { errorHaptic, successHaptic } from "@/lib/haptics";
 import { invalidatePublicationData } from "@/lib/query-cache";
@@ -308,13 +310,30 @@ export default function PostScreen() {
                 {rendition.error_message ? (
                   <BodyText
                     selectable
-                    style={{ color: colors.error, paddingBottom: spacing.small }}
+                    style={{
+                      color:
+                        rendition.status === "publishing" ? colors.onSurfaceVariant : colors.error,
+                      paddingBottom: spacing.small,
+                    }}
                   >
                     {rendition.error_message}
                     {rendition.error_retry_at
-                      ? `\nRetrying ${formatDateTime(rendition.error_retry_at)}`
+                      ? `\n${rendition.status === "publishing" ? "Next check" : "Retrying"} ${formatDateTime(rendition.error_retry_at)}`
                       : ""}
                   </BodyText>
+                ) : null}
+                {refusedPartMessages(rendition).map((message) => (
+                  <BodyText key={message} selectable style={{ paddingBottom: spacing.small }}>
+                    {message}
+                  </BodyText>
+                ))}
+                {opensNetwork(rendition) && networkUrl(rendition) ? (
+                  <Button
+                    title={`Open ${platform}`}
+                    intent="ordinary"
+                    accessibilityLabel={`Open ${platform}: ${label}`}
+                    onPress={() => void Linking.openURL(networkUrl(rendition))}
+                  />
                 ) : null}
                 {expanded ? (
                   <View style={{ gap: spacing.small, paddingBottom: spacing.small }}>
@@ -481,25 +500,27 @@ export default function PostScreen() {
 
               {status === "failed" ? (
                 <>
-                  <Button
-                    title="Retry failed destinations"
-                    intent="primary"
-                    onPress={() =>
-                      run(
-                        async (scope) => {
-                          const { error, response } = await api().POST(
-                            "/publications/{id}/retry-failed",
-                            {
-                              params: { path: { id: scope.publicationId } },
-                            },
-                          );
-                          if (error)
-                            throw new Error(await errorMessage(response, "Could not retry"));
-                        },
-                        { activities: ["failed", "scheduled"], calendar: true },
-                      )
-                    }
-                  />
+                  {canRetryFailed(pub) ? (
+                    <Button
+                      title="Retry failed destinations"
+                      intent="primary"
+                      onPress={() =>
+                        run(
+                          async (scope) => {
+                            const { error, response } = await api().POST(
+                              "/publications/{id}/retry-failed",
+                              {
+                                params: { path: { id: scope.publicationId } },
+                              },
+                            );
+                            if (error)
+                              throw new Error(await errorMessage(response, "Could not retry"));
+                          },
+                          { activities: ["failed", "scheduled"], calendar: true },
+                        )
+                      }
+                    />
+                  ) : null}
                   <Button
                     title={
                       pub.failure_dismissed_at

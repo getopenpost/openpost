@@ -10,6 +10,7 @@ export type FailureFix = 'wait' | 'retry' | 'edit' | 'reconnect' | 'review';
 /** The post may be there already, so nothing may send it again. */
 const MAY_BE_LIVE = [
 	'ambiguous',
+	'manual_resolution',
 	'submitted',
 	'processing',
 	'awaiting_user',
@@ -35,6 +36,25 @@ export function failureFix(destination: Destination, now: number): FailureFix {
 		return 'edit';
 	}
 	return recovery === 'retry' ? 'retry' : 'edit';
+}
+
+/**
+ * The network has the post but did not answer clearly, or waits for the person there.
+ * OpenPost keeps looking and never sends it again. Ordinary processing has no error.
+ */
+export function awaitsConfirmation(destination: Destination): boolean {
+	const { delivery } = destination;
+	return (
+		destination.status !== 'failed' &&
+		(delivery?.state === 'awaiting_user' ||
+			(delivery?.state === 'processing' && Boolean(delivery.error_kind)))
+	);
+}
+
+/** Whether a failed destination needs a look, or a fix, on the network itself. */
+export function opensNetwork(destination: Destination, now: number): boolean {
+	const fix = failureFix(destination, now);
+	return fix === 'review' || (fix !== 'wait' && destination.error_action === 'open_provider');
 }
 
 /** When OpenPost tries again on its own, or '' when it will not. */

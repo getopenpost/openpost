@@ -1,11 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { client, type Workspace } from '#lib/api/client.ts';
+import { client } from '#lib/api/client.ts';
 import { queryClient } from '#lib/query/client.ts';
-import {
-	cloudCreationBlock,
-	CloudCreationDenied,
-	CloudVideoProjectRepository
-} from './project-repository';
+import { CloudVideoProjectRepository } from './project-repository';
 
 describe('CloudVideoProjectRepository media reload', () => {
 	afterEach(() => {
@@ -123,24 +119,7 @@ describe('CloudVideoProjectRepository media reload', () => {
 		});
 	});
 
-	it('classifies cloud creation blocks and throws CloudCreationDenied on 402/403', async () => {
-		// SAFETY: cloudCreationBlock only inspects id, can_edit, and plan_required on Workspace.
-		const baseWorkspace = {
-			id: 'ws-1',
-			name: 'Studio',
-			can_edit: true,
-			plan_required: false
-		} as Workspace;
-
-		expect(cloudCreationBlock(null)).toBeUndefined();
-		expect(cloudCreationBlock(baseWorkspace)).toBeUndefined();
-		expect(cloudCreationBlock({ ...baseWorkspace, plan_required: true })).toBe('plan');
-		expect(cloudCreationBlock({ ...baseWorkspace, can_edit: false })).toBe('access');
-		expect(cloudCreationBlock(baseWorkspace, new CloudCreationDenied('ws-1', 'plan'))).toBe('plan');
-		expect(
-			cloudCreationBlock(baseWorkspace, new CloudCreationDenied('ws-other', 'plan'))
-		).toBeUndefined();
-
+	it('throws CloudCreationDenied on 402/403', async () => {
 		const post = vi.spyOn(client, 'POST');
 		// SAFETY: The mocked POST response only needs the generated client's error/status shape.
 		post.mockResolvedValueOnce({

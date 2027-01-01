@@ -11,7 +11,9 @@
 	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import SectionHeader from '#lib/components/section-header.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
+	import { cloudCreationBlock, refreshAfterDenial } from '#lib/cloud-creation.ts';
 	import { instantiateImageEditorTemplate } from '#lib/image-editor/api.ts';
+	import { createDesignOrLocal } from '#lib/image-editor/create-design.ts';
 	import { imageEditorTemplateName } from '#lib/image-editor/template-name.ts';
 	import type { ImageEditorTemplate } from '#lib/image-editor/types.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -31,7 +33,9 @@
 	});
 
 	const workspaceID = $derived(workspaceCtx.currentWorkspace?.id ?? '');
-	const canEdit = $derived(Boolean(workspaceCtx.currentWorkspace?.can_edit));
+	const canEdit = $derived(
+		Boolean(workspaceID) && !cloudCreationBlock(workspaceCtx.currentWorkspace)
+	);
 	let files = $state<FileDrop>();
 
 	const starters = createQuery(() =>
@@ -54,13 +58,20 @@
 		const workspace = workspaceID;
 		starting = template.id;
 		try {
-			const design = await instantiateImageEditorTemplate(
-				template.id,
+			const name = imageEditorTemplateName(template);
+			const design = await createDesignOrLocal(
 				workspace,
-				imageEditorTemplateName(template)
+				() => instantiateImageEditorTemplate(template.id, workspace, name),
+				async () => {
+					const { createGuestImageEditorDesignFromTemplate } =
+						await import('#lib/image-editor/local-persistence.ts');
+					return createGuestImageEditorDesignFromTemplate(template, name);
+				}
 			);
-			if (!disposed && workspace === workspaceID)
+			if (!disposed && workspace === workspaceID) {
 				await goto(resolveAppPath(`/image-editor/${design.id}`));
+				refreshAfterDenial(design.denied);
+			}
 		} catch (cause) {
 			if (!disposed && workspace === workspaceID)
 				showToast(toUserMessage(cause, m.image_editor_template_use_failed()), 'error');

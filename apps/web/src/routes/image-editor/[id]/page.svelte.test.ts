@@ -52,8 +52,8 @@ it('stops after a failed automatic import until the user retries', async ({ onTe
 		email_verified: true,
 		created_at: '2026-09-01T10:00:00Z'
 	});
-	// SAFETY: migration reads only the initialized workspace id.
-	workspaceCtx.currentWorkspace = { id: 'ws' } as Workspace;
+	// SAFETY: migration reads only the initialized workspace id and its edit access.
+	workspaceCtx.currentWorkspace = { id: 'ws', can_edit: true } as Workspace;
 	vi.spyOn(workspaceCtx, 'initialize').mockResolvedValue();
 	vi.spyOn(imageEditorQueryAPI, 'getConfig').mockResolvedValue({
 		enabled: true,

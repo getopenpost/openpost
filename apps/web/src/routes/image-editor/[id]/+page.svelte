@@ -15,6 +15,8 @@
 	import { queryClient } from '#lib/query/client.ts';
 	import { imageEditorQueryKeys, type ImageEditorConfig } from '@openpost/query-catalog';
 	import { loadImageEditorBrandFonts } from '#lib/image-editor/fonts.ts';
+	import { cloudCreationBlock, CloudCreationDenied } from '#lib/cloud-creation.ts';
+	import LocalDesignsNotice from '#lib/image-editor/components/local-designs-notice.svelte';
 	import { migrateGuestImageEditorDesign } from '#lib/image-editor/guest-migration.ts';
 	import {
 		isLocalImageEditorDesignID,
@@ -50,6 +52,8 @@
 	let guestMode = $state(false);
 	let migrationBusy = $state(false);
 	let importFailed = $state(false);
+	/** Set when the workspace cannot take this design yet, so it stays on this device. */
+	let importDenied = $state.raw<CloudCreationDenied>();
 	let attemptedImport = '';
 	let loadRequest = 0;
 	let returnToken = $derived(page.url.searchParams.get('return_token') || '');
@@ -58,6 +62,9 @@
 	);
 	let initialAction = $derived(page.url.searchParams.get('action') || '');
 	let authState = $derived($auth);
+	const importBlock = $derived(
+		importDenied && cloudCreationBlock(workspaceCtx.currentWorkspace, importDenied)
+	);
 
 	$effect(() => {
 		const designID = page.params.id ?? '';
@@ -65,6 +72,7 @@
 		if (!local) void workspaceCtx.currentWorkspace?.id;
 		attemptedImport = '';
 		importFailed = false;
+		importDenied = undefined;
 		migrationBusy = false;
 		if (local) retainLocalImageEditorMediaForDesign(designID);
 		const request = ++loadRequest;
@@ -213,6 +221,7 @@
 		const localID = design.id;
 		migrationBusy = true;
 		importFailed = false;
+		importDenied = undefined;
 		error = '';
 		backgroundError = '';
 		try {
@@ -234,6 +243,10 @@
 			await goto(resolveAppPath(`/image-editor/${migrated.id}`));
 		} catch (cause) {
 			if (request !== loadRequest) return;
+			if (cause instanceof CloudCreationDenied) {
+				importDenied = cause;
+				return;
+			}
 			importFailed = true;
 			backgroundError = toUserMessage(cause, m.image_editor_public_import_failed());
 		} finally {
@@ -299,6 +312,14 @@
 					</Button>
 				{/snippet}
 			</InlineNotice>
+		{/if}
+		{#if importBlock}
+			<LocalDesignsNotice
+				block={importBlock}
+				redirect={`${page.url.pathname}?import=1`}
+				class="fixed top-14 left-1/2 z-[100] w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2 shadow-md sm:top-3"
+				onDismiss={() => (importDenied = undefined)}
+			/>
 		{/if}
 		{#key design.id}
 			<ImageEditorShell

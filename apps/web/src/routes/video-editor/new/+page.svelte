@@ -2,11 +2,8 @@
 	import { toUserMessage } from '#lib/errors.ts';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import {
-		CloudCreationDenied,
-		CloudVideoProjectRepository,
-		cloudCreationBlock
-	} from '#lib/video-editor/cloud/project-repository.ts';
+	import { cloudCreationBlock, CloudCreationDenied } from '#lib/cloud-creation.ts';
+	import { CloudVideoProjectRepository } from '#lib/video-editor/cloud/project-repository.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -197,21 +194,21 @@
 		{:else if !storageReady}
 			<div class="flex w-full max-w-md flex-col items-center gap-4">
 				{#if cloudBlock}
-					<InlineNotice size="compact" class="w-full">
-						{cloudBlock === 'plan'
+					{@const canChoosePlan =
+						cloudBlock === 'plan' && workspaceCtx.currentWorkspace?.organization_role !== 'member'}
+					{#snippet choosePlan()}
+						<Button size="sm" class="pointer-coarse:min-h-11" variant="outline" href={checkoutHref}
+							>{m.settings_choose_plan()}</Button
+						>
+					{/snippet}
+					<InlineNotice
+						size="compact"
+						class="w-full"
+						message={cloudBlock === 'plan'
 							? m.video_editor_cloud_plan_required()
 							: m.video_editor_cloud_edit_required()}
-						{#snippet actions()}
-							{#if cloudBlock === 'plan' && workspaceCtx.currentWorkspace?.organization_role !== 'member'}
-								<Button
-									size="sm"
-									class="pointer-coarse:min-h-11"
-									variant="outline"
-									href={checkoutHref}>{m.settings_choose_plan()}</Button
-								>
-							{/if}
-						{/snippet}
-					</InlineNotice>
+						actions={canChoosePlan ? choosePlan : undefined}
+					/>
 				{/if}
 				<WorkspaceGatePanel {gate} />
 			</div>

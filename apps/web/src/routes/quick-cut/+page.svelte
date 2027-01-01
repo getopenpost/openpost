@@ -13,6 +13,11 @@
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
+	import {
+		cloudCreationBlock,
+		CloudCreationDenied,
+		refreshAfterDenial
+	} from '#lib/cloud-creation.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import WorkspaceGatePanel from '#lib/video-editor/components/workspace-gate-panel.svelte';
@@ -36,8 +41,10 @@
 	const workspaceId = $derived(storage === 'cloud' ? workspaceCtx.currentWorkspace?.id : undefined);
 	const ready = $derived(storage === 'cloud' ? Boolean(workspaceId) : gate.state === 'ready');
 
-	let phase = $state<'working' | 'permission' | 'missing' | 'error'>('working');
+	let phase = $state<'working' | 'permission' | 'missing' | 'blocked' | 'error'>('working');
 	let error = $state('');
+	let cloudDenied = $state.raw<CloudCreationDenied>();
+	const cloudBlock = $derived(cloudCreationBlock(workspaceCtx.currentWorkspace, cloudDenied));
 	let notFound = $state(false);
 	let missing = $state<string[]>([]);
 	let loaded = $state.raw<LoadedQuickCut | null>(null);
@@ -133,6 +140,12 @@
 	}
 
 	function fail(cause: unknown): void {
+		if (cause instanceof CloudCreationDenied) {
+			cloudDenied = cause;
+			refreshAfterDenial(cause);
+			phase = 'blocked';
+			return;
+		}
 		phase = 'error';
 		notFound = cause instanceof QuickCutConversionError && cause.code === 'not-found';
 		error =
@@ -202,6 +215,26 @@
 						{#if canConvert}
 							<Button multiline class="max-w-full" onclick={() => void convert(routeSignal, true)}>
 								{m.video_editor_convert_anyway()}
+							</Button>
+						{/if}
+					</div>
+				{:else if phase === 'blocked'}
+					<InlineNotice
+						message={cloudBlock === 'access'
+							? m.video_editor_cloud_edit_required()
+							: m.video_editor_cloud_plan_required()}
+					/>
+					<div class="flex flex-wrap justify-center gap-2">
+						<Button variant="outline" href={resolveAppPath('/video-editor')}>
+							{m.video_editor_go_back()}
+						</Button>
+						{#if cloudBlock === 'plan' && workspaceCtx.currentWorkspace?.organization_role !== 'member'}
+							<Button
+								href={resolveAppPath(
+									`/checkout?redirect=${encodeURIComponent(`${page.url.pathname}${page.url.search}`)}`
+								)}
+							>
+								{m.settings_choose_plan()}
 							</Button>
 						{/if}
 					</div>

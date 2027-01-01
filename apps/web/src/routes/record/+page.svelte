@@ -14,6 +14,11 @@
 	import StudioToolHeader from '#lib/components/studio-tool-header.svelte';
 	import { Disclosure } from '#lib/components/editor-density/index.ts';
 	import { toUserMessage } from '#lib/errors.ts';
+	import {
+		cloudCreationBlock,
+		CloudCreationDenied,
+		refreshAfterDenial
+	} from '#lib/cloud-creation.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import {
@@ -90,8 +95,10 @@
 	let stage = $state<HTMLElement | null>(null);
 
 	const cloudWorkspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
+	let cloudDenied = $state.raw<CloudCreationDenied>();
+	const cloudBlock = $derived(cloudCreationBlock(workspaceCtx.currentWorkspace, cloudDenied));
 	const cloudRepository = $derived(
-		cloudWorkspaceId ? recorderCloudRepository(cloudWorkspaceId) : null
+		cloudWorkspaceId && !cloudBlock ? recorderCloudRepository(cloudWorkspaceId) : null
 	);
 	const storage = $derived(cloudRepository ? (storageChoice ?? 'cloud') : 'local');
 
@@ -374,8 +381,15 @@
 			if (artifacts.length === 0) return;
 			savingBytes = artifacts.reduce((total, artifact) => total + artifact.sizeBytes, 0);
 			if (place === 'cloud') {
-				await saveToCloud(artifacts, picture);
-				return;
+				try {
+					await saveToCloud(artifacts, picture);
+					return;
+				} catch (cause) {
+					// The recording is downloaded instead, as it is for anyone without a workspace.
+					if (!(cause instanceof CloudCreationDenied)) throw cause;
+					cloudDenied = cause;
+					refreshAfterDenial(cause);
+				}
 			}
 			const files = artifacts.map(recordedFile);
 			download(files);
@@ -402,6 +416,11 @@
 			unsaved = [];
 			release(files);
 		} catch (cause) {
+			if (cause instanceof CloudCreationDenied) {
+				cloudDenied = cause;
+				refreshAfterDenial(cause);
+				return;
+			}
 			failure = toUserMessage(cause, m.video_editor_recording_failed());
 		} finally {
 			savingBytes = null;
@@ -551,6 +570,27 @@
 			</InlineNotice>
 		{/if}
 		{#if failure}<InlineNotice tone="error" message={failure} />{/if}
+		{#if cloudBlock && (settingUp || finished)}
+			{@const canChoosePlan =
+				cloudBlock === 'plan' && workspaceCtx.currentWorkspace?.organization_role !== 'member'}
+			{#snippet choosePlan()}
+				<Button
+					size="sm"
+					class="pointer-coarse:min-h-11"
+					variant="outline"
+					href={resolveAppPath('/checkout?redirect=%2Frecord')}
+				>
+					{m.settings_choose_plan()}
+				</Button>
+			{/snippet}
+			<InlineNotice
+				size="compact"
+				message={cloudBlock === 'plan'
+					? m.video_editor_cloud_plan_required()
+					: m.video_editor_cloud_edit_required()}
+				actions={canChoosePlan ? choosePlan : undefined}
+			/>
+		{/if}
 
 		{#if finished && hidingRecording && finished.place === 'local' && finished.files[0]?.artifact.kind !== 'microphone'}
 			{@const primaryFile = finished.files[0]!}

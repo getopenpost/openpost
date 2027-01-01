@@ -7852,6 +7852,8 @@
 	"accounts_callback_choose_many_heading": "Choose {platform} accounts",
 	"account_setup_reconnect_for_permissions": "Reconnect this account and approve every permission it asks for.",
 	"common_template": "Template",
+	"image_editor_cloud_plan_required": "New designs save on this device until this workspace has a plan.",
+	"image_editor_cloud_edit_required": "New designs save on this device until you have edit access to this workspace.",
 	"image_editor_cloud_designs_load_failed": "Couldn’t load cloud designs.",
 	"image_editor_trash_load_failed": "Couldn’t load designs in Trash.",
 	"image_editor_export_transparency_warning": "Transparent areas will use this background color.",

@@ -210,29 +210,40 @@ func (x *XAdapter) appendMediaChunks(ctx context.Context, accessToken string, re
 	remaining := state.TotalBytes - state.UploadedBytes
 	for remaining > 0 {
 		chunkBytes := min(remaining, int64(xMediaUploadChunkSize))
-
-		state.OpaqueState = "append_started"
-		state.RetryClassification = MediaRetryReconcile
-		if err := checkpoint(state); err != nil {
+		if err := x.appendChunk(ctx, accessToken, reader, &state, segmentIndex, chunkBytes, checkpoint); err != nil {
 			return state, err
-		}
-		if err := x.appendMediaSegment(ctx, accessToken, state.ProviderMediaID, segmentIndex, io.LimitReader(reader, chunkBytes), chunkBytes); err != nil {
-			return state, fmt.Errorf("x APPEND segment %d: %w", segmentIndex, err)
 		}
 		segmentIndex++
 		remaining -= chunkBytes
-		state.UploadedBytes += chunkBytes
-		state.OpaqueState = "appending"
-		state.RetryClassification = MediaRetrySafeResume
-		if err := checkpoint(state); err != nil {
-			return state, err
-		}
 	}
 
 	return state, nil
 }
 
-func (x *XAdapter) appendMediaSegment(ctx context.Context, accessToken, mediaID string, segmentIndex int, segment io.Reader, size int64) error {
+func (x *XAdapter) appendChunk(ctx context.Context, accessToken string, reader io.Reader, state *ResumableMediaUploadState, segmentIndex int, chunkBytes int64, checkpoint MediaUploadCheckpoint) error {
+	// Read and spool the chunk before recording append_started so a storage
+	// read failure leaves the upload safely resumable instead of stranded.
+	spool, err := spoolMedia(io.LimitReader(reader, chunkBytes), chunkBytes, xMediaUploadChunkSize)
+	if err != nil {
+		return fmt.Errorf("x APPEND segment %d: reading X media segment: %w", segmentIndex, err)
+	}
+	defer spool.close()
+
+	state.OpaqueState = "append_started"
+	state.RetryClassification = MediaRetryReconcile
+	if err := checkpoint(*state); err != nil {
+		return err
+	}
+	if err := x.sendAppendedMediaSegment(ctx, accessToken, state.ProviderMediaID, segmentIndex, spool); err != nil {
+		return fmt.Errorf("x APPEND segment %d: %w", segmentIndex, err)
+	}
+	state.UploadedBytes += chunkBytes
+	state.OpaqueState = "appending"
+	state.RetryClassification = MediaRetrySafeResume
+	return checkpoint(*state)
+}
+
+func (x *XAdapter) sendAppendedMediaSegment(ctx context.Context, accessToken, mediaID string, segmentIndex int, spool *mediaSpool) error {
 	fields := map[string]string{"segment_index": strconv.Itoa(segmentIndex)}
 	endpoint := x.uploadURL("/1.1/media/upload.json")
 	if isXBearerToken(accessToken) {
@@ -241,11 +252,6 @@ func (x *XAdapter) appendMediaSegment(ctx context.Context, accessToken, mediaID 
 		fields["command"] = "APPEND"
 		fields["media_id"] = mediaID
 	}
-	spool, err := spoolMedia(segment, size, xMediaUploadChunkSize)
-	if err != nil {
-		return fmt.Errorf("reading X media segment: %w", err)
-	}
-	defer spool.close()
 	body, contentType, err := spool.multipart("media", "chunk.bin", fields)
 	if err != nil {
 		return fmt.Errorf("building X media segment: %w", err)

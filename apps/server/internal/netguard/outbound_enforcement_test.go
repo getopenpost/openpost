@@ -92,7 +92,7 @@ func TestNoBareOutboundHTTPClientsOutsideNetguard(t *testing.T) {
 					}
 				}
 			case *ast.SelectorExpr:
-				if sym, ok := isHTTPSelector(node, "DefaultClient"); ok {
+				if sym, ok := isHTTPSelector(node, "DefaultClient", "DefaultTransport"); ok {
 					pos := fset.Position(node.Pos())
 					violations = append(violations, pos.String()+": use of "+sym)
 				}

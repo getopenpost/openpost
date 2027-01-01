@@ -127,7 +127,7 @@ func TestSanitizeErrorStripsURLAndPreservesClassifications(t *testing.T) {
 		require.Equal(t, "outbound request failed", sanitized.Error())
 	})
 
-	t.Run("nested url.Error and wrapped non-url errors with URL text are redacted", func(t *testing.T) {
+	t.Run("nested url.Error is redacted while non-url errors stay intact", func(t *testing.T) {
 		t.Parallel()
 		nested := fmt.Errorf("outer: %w", &url.Error{
 			Op:  "Get",
@@ -141,11 +141,11 @@ func TestSanitizeErrorStripsURLAndPreservesClassifications(t *testing.T) {
 		var uerr *url.Error
 		require.False(t, errors.As(sanitized, &uerr))
 
-		plain := errors.New("POST https://hooks.example.test/secret?token=xyz failed")
-		plainSanitized := SanitizeError(plain)
-		require.NotContains(t, plainSanitized.Error(), "secret")
-		require.NotContains(t, plainSanitized.Error(), "xyz")
-		require.Equal(t, "outbound request failed", plainSanitized.Error())
+		oidcMismatch := errors.New(`oidc: issuer did not match the issuer provided by provider, expected "https://idp.example" got "https://other.example"`)
+		require.Equal(t, oidcMismatch, SanitizeError(oidcMismatch))
+
+		question := errors.New("is the token valid? check provider settings")
+		require.Equal(t, question, SanitizeError(question))
 
 		safe := errors.New("plain error without address")
 		require.Equal(t, safe, SanitizeError(safe))

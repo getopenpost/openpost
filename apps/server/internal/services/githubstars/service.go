@@ -46,14 +46,15 @@ func NewService(options Options) *Service {
 		now = time.Now
 	}
 
-	client := options.HTTPClient
-	if client == nil {
-		client = netguard.NewFixedHostClient(requestTimeout, netguard.WithMaxRedirects(maxRedirects))
+	client := netguard.NewFixedHostClient(requestTimeout, netguard.WithMaxRedirects(maxRedirects))
+	if options.HTTPClient != nil {
+		boundedClient := *options.HTTPClient
+		boundedClient.CheckRedirect = client.CheckRedirect
+		client = &boundedClient
 	}
-	boundedClient := *client
-	boundedClient.CheckRedirect = sameHostRedirectPolicy
+	client.CheckRedirect = wrapRedirectPolicy(client.CheckRedirect)
 
-	return &Service{client: &boundedClient, now: now}
+	return &Service{client: client, now: now}
 }
 
 func (s *Service) Count(ctx context.Context) (int, bool) {
@@ -110,12 +111,14 @@ func (s *Service) fetch(ctx context.Context) (int, bool) {
 	return repository.StargazersCount, true
 }
 
-func sameHostRedirectPolicy(req *http.Request, via []*http.Request) error {
-	if err := netguard.SameHostHTTPSRedirectPolicy(req, via, maxRedirects, true); err != nil {
-		if errors.Is(err, netguard.ErrTooManyRedirects) {
-			return errors.New("GitHub star lookup stopped after three redirects")
+func wrapRedirectPolicy(policy func(*http.Request, []*http.Request) error) func(*http.Request, []*http.Request) error {
+	return func(req *http.Request, via []*http.Request) error {
+		if err := policy(req, via); err != nil {
+			if errors.Is(err, netguard.ErrTooManyRedirects) {
+				return errors.New("GitHub star lookup stopped after three redirects")
+			}
+			return errors.New("GitHub star lookup refused a cross-host redirect")
 		}
-		return errors.New("GitHub star lookup refused a cross-host redirect")
+		return nil
 	}
-	return nil
 }

@@ -82,12 +82,13 @@ func NewService(options Options) *Service {
 		now = time.Now
 	}
 
-	client := options.HTTPClient
-	if client == nil {
-		client = netguard.NewFixedHostClient(checkTimeout, netguard.WithMaxRedirects(maxRedirects))
+	client := netguard.NewFixedHostClient(checkTimeout, netguard.WithMaxRedirects(maxRedirects))
+	if options.HTTPClient != nil {
+		boundedClient := *options.HTTPClient
+		boundedClient.CheckRedirect = client.CheckRedirect
+		client = &boundedClient
 	}
-	boundedClient := *client
-	boundedClient.CheckRedirect = sameHostRedirectPolicy
+	client.CheckRedirect = wrapRedirectPolicy(client.CheckRedirect)
 
 	runningVersion := strings.TrimSpace(options.RunningVersion)
 	if runningVersion == "" {
@@ -103,7 +104,7 @@ func NewService(options Options) *Service {
 		disabledReason: strings.TrimSpace(options.DisabledReason),
 		runningVersion: runningVersion,
 		runningBuild:   runningBuild,
-		client:         &boundedClient,
+		client:         client,
 		now:            now,
 	}
 }
@@ -231,14 +232,16 @@ func (s *Service) fetchLatest(ctx context.Context) (githubRelease, string, bool,
 	return release, strings.TrimSpace(resp.Header.Get("ETag")), false, nil
 }
 
-func sameHostRedirectPolicy(req *http.Request, via []*http.Request) error {
-	if err := netguard.SameHostHTTPSRedirectPolicy(req, via, maxRedirects, true); err != nil {
-		if errors.Is(err, netguard.ErrTooManyRedirects) {
-			return errors.New("release lookup stopped after three redirects")
+func wrapRedirectPolicy(policy func(*http.Request, []*http.Request) error) func(*http.Request, []*http.Request) error {
+	return func(req *http.Request, via []*http.Request) error {
+		if err := policy(req, via); err != nil {
+			if errors.Is(err, netguard.ErrTooManyRedirects) {
+				return errors.New("release lookup stopped after three redirects")
+			}
+			return errors.New("release lookup refused a cross-host redirect")
 		}
-		return errors.New("release lookup refused a cross-host redirect")
+		return nil
 	}
-	return nil
 }
 
 func validReleaseURL(raw, tagName string) bool {

@@ -56,6 +56,8 @@ linters:
         # Outbound clients need timeouts, redirect rules and private-address checks.
         - pattern: '^http\.DefaultClient$'
           msg: "Use netguard.NewHTTPClient or netguard.NewFixedHostClient instead of http.DefaultClient."
+        - pattern: '^http\.DefaultTransport$'
+          msg: "Use netguard.DefaultRoundTripper or netguard.CloneDefaultTransport instead of http.DefaultTransport."
         - pattern: '^http\.(Get|Post|PostForm|Head)$'
           msg: "Use netguard.NewHTTPClient or netguard.NewFixedHostClient instead of package-level net/http request helpers."
         - pattern: '^http\.Client$'
@@ -150,7 +152,7 @@ linters:
       - linters:
           - forbidigo
         text: 'use of `http\.(Client|Transport)` forbidden'
-        source: '\*http\.(Client|Transport)\b'
+        source: '^[^&]*\*http\.(Client|Transport)\b[^&]*$'
       # Retain the attributed upstream ICO/BMP parser algorithms. Complexity
       # exclusions apply only to these three functions; all other checks remain.
       - linters:

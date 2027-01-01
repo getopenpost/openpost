@@ -605,7 +605,7 @@ func blueskyLookup(ctx context.Context, base *http.Client, policy netguard.URLPo
 func blueskyGuardedRequest(ctx context.Context, client *http.Client, policy netguard.URLPolicy, method, rawURL string, body io.Reader, headers map[string]string) ([]byte, error) {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
-		return nil, fmt.Errorf("parsing bluesky pds url: %w", err)
+		return nil, fmt.Errorf("parsing bluesky pds url: %w", netguard.SanitizeError(err))
 	}
 	if err := netguard.ValidateURL(ctx, parsed, policy); err != nil {
 		return nil, err

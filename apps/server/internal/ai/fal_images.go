@@ -30,7 +30,7 @@ type FalImages struct {
 func NewFalImages(key string) *FalImages {
 	client := netguard.NewFixedHostClient(45*time.Second, netguard.WithNoRedirects())
 	sdkClient := *client
-	sdkClient.Transport = falMetadataTransport{client.Transport}
+	sdkClient.Transport = falMetadataTransport{netguard.DefaultRoundTripper()}
 	return &FalImages{key: key, http: client, sdk: fal.New(fal.WithKey(key), fal.WithHTTPClient(&sdkClient))}
 }
 

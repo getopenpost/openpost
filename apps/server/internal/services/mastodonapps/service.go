@@ -279,6 +279,9 @@ func (s *Service) registerApp(ctx context.Context, instanceURL string) (appRegis
 		return appRegistrationResponse{}, fmt.Errorf("failed to register mastodon app: %w", netguard.SanitizeError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		return appRegistrationResponse{}, fmt.Errorf("mastodon instance address redirects (HTTP %d); use the final address", resp.StatusCode)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return appRegistrationResponse{}, fmt.Errorf("mastodon app registration returned HTTP %d", resp.StatusCode)
 	}

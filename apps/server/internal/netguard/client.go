@@ -19,6 +19,9 @@ const (
 )
 
 var (
+	// ErrTooManyRedirects reports a redirect chain longer than the caller's bound.
+	ErrTooManyRedirects = errors.New("too many redirects")
+
 	// ErrRedirectDisallowedMethod reports a redirect on a request whose method
 	// is neither GET nor HEAD.
 	ErrRedirectDisallowedMethod = errors.New("redirect is only allowed for GET and HEAD requests")
@@ -31,12 +34,20 @@ var (
 	ErrRedirectCredentials = errors.New("redirect URL must not include credentials")
 )
 
+type redirectOriginMode int
+
+const (
+	redirectOriginDefault redirectOriginMode = iota
+	redirectOriginSameOnly
+	redirectOriginAllowPublicGET
+)
+
 type clientConfig struct {
-	maxRedirects      int
-	noRedirects       bool
-	noTimeout         bool
-	transport         http.RoundTripper
-	redirectValidator func(context.Context, *url.URL) error
+	maxRedirects int
+	noRedirects  bool
+	noTimeout    bool
+	originMode   redirectOriginMode
+	transport    http.RoundTripper
 }
 
 // ClientOption configures safe outbound HTTP clients constructed by netguard.
@@ -77,75 +88,93 @@ func WithTransport(transport http.RoundTripper) ClientOption {
 	}
 }
 
-// WithRedirectValidator replaces the per-hop URL validator run after the
-// redirect count, method, and origin checks pass.
-func WithRedirectValidator(validator func(context.Context, *url.URL) error) ClientOption {
+// WithClientTransport reuses the transport already configured on base while
+// retaining netguard's timeout and redirect policy.
+func WithClientTransport(base *http.Client) ClientOption {
 	return func(cfg *clientConfig) {
-		cfg.redirectValidator = validator
+		if base != nil {
+			cfg.transport = base.Transport
+		}
+	}
+}
+
+// WithSameOriginRedirects restricts every redirect to the original scheme,
+// host, and effective port even for requests without recognized credential headers.
+func WithSameOriginRedirects() ClientOption {
+	return func(cfg *clientConfig) {
+		cfg.originMode = redirectOriginSameOnly
+	}
+}
+
+// WithCrossOriginGETRedirects permits plain uncredentialed GET and HEAD
+// requests on a fixed-host client to follow redirects across origins while
+// still blocking cross-origin redirects for requests carrying credentials or a
+// body and blocking all non-GET/HEAD redirects.
+func WithCrossOriginGETRedirects() ClientOption {
+	return func(cfg *clientConfig) {
+		cfg.originMode = redirectOriginAllowPublicGET
 	}
 }
 
 // CloneDefaultTransport returns a fresh clone of http.DefaultTransport for
 // callers that need custom transport tuning without constructing a bare literal.
 func CloneDefaultTransport() *http.Transport {
-	if transport, ok := http.DefaultTransport.(*http.Transport); ok && transport != nil {
-		return transport.Clone()
-	}
-	return &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		ForceAttemptHTTP2:     true,
-		MaxIdleConns:          100,
-		IdleConnTimeout:       90 * time.Second,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ExpectContinueTimeout: 1 * time.Second,
-	}
+	return http.DefaultTransport.(*http.Transport).Clone()
 }
 
-func defaultFixedHostTransport() http.RoundTripper {
-	if transport, ok := http.DefaultTransport.(*http.Transport); ok && transport != nil {
-		return transport.Clone()
+type defaultRoundTripper struct{}
+
+func (defaultRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	rt := http.DefaultTransport
+	if rt == nil {
+		return nil, errors.New("default HTTP transport is not configured")
 	}
-	return http.DefaultTransport
+	return rt.RoundTrip(req)
+}
+
+// DefaultRoundTripper returns a reusable RoundTripper that looks up
+// http.DefaultTransport per request so connection pools stay shared and tests
+// replacing http.DefaultTransport intercept calls without per-request cloning.
+func DefaultRoundTripper() http.RoundTripper {
+	return defaultRoundTripper{}
 }
 
 // NewHTTPClient builds an outbound HTTP client for addresses chosen outside
 // OpenPost. By default it enforces the SSRF URLPolicy at dial and redirect time,
 // bounds overall request time, caps redirects at DefaultMaxRedirects (5),
-// follows redirects only for GET and HEAD, and refuses cross-origin redirects
-// when the original request carried credentials, a signature, or a body.
+// follows redirects only for GET and HEAD, strips Referer on every redirect,
+// and refuses cross-origin redirects when the original request carried
+// credentials, a signature, or a body.
 func NewHTTPClient(timeout time.Duration, policy URLPolicy, opts ...ClientOption) *http.Client {
 	cfg := defaultClientConfig(opts)
 	transport := cfg.transport
 	if transport == nil {
 		transport = NewTransport(policy)
 	}
-	validator := cfg.redirectValidator
-	if validator == nil {
-		validator = func(ctx context.Context, target *url.URL) error {
-			return ValidateURL(ctx, target, policy)
-		}
+	pinOrigin := cfg.originMode == redirectOriginSameOnly
+	validator := func(ctx context.Context, target *url.URL) error {
+		return ValidateURL(ctx, target, policy)
 	}
 	return &http.Client{
 		Timeout:       resolveTimeout(timeout, cfg.noTimeout),
 		Transport:     transport,
-		CheckRedirect: buildRedirectPolicy(cfg, false, validator),
+		CheckRedirect: buildRedirectPolicy(cfg, pinOrigin, validator),
 	}
 }
 
 // NewFixedHostClient builds an outbound HTTP client for fixed hosts chosen by
 // OpenPost (such as GitHub, X, Discord, Telegram, or AI providers). By default
-// it enforces an overall timeout, caps redirects at DefaultMaxRedirects (5),
-// allows redirects only for GET and HEAD, and refuses all cross-origin redirects.
+// it leaves Transport nil so http.DefaultTransport is looked up per request,
+// enforces an overall timeout, caps redirects at DefaultMaxRedirects (5),
+// allows redirects only for GET and HEAD, strips Referer on every redirect,
+// and refuses all cross-origin redirects.
 func NewFixedHostClient(timeout time.Duration, opts ...ClientOption) *http.Client {
 	cfg := defaultClientConfig(opts)
-	transport := cfg.transport
-	if transport == nil {
-		transport = defaultFixedHostTransport()
-	}
+	pinOrigin := cfg.originMode != redirectOriginAllowPublicGET
 	return &http.Client{
 		Timeout:       resolveTimeout(timeout, cfg.noTimeout),
-		Transport:     transport,
-		CheckRedirect: buildRedirectPolicy(cfg, true, cfg.redirectValidator),
+		Transport:     cfg.transport,
+		CheckRedirect: buildRedirectPolicy(cfg, pinOrigin, nil),
 	}
 }
 
@@ -176,6 +205,11 @@ func buildRedirectPolicy(cfg clientConfig, pinOrigin bool, validator func(contex
 		}
 	}
 	return func(req *http.Request, via []*http.Request) error {
+		if req != nil {
+			// Go sets Referer to the previous URL before calling CheckRedirect,
+			// which can leak query tokens or signed URLs to redirect targets.
+			req.Header.Del("Referer")
+		}
 		if len(via) > cfg.maxRedirects {
 			return ErrTooManyRedirects
 		}
@@ -228,10 +262,8 @@ func requestHasSensitiveData(req *http.Request) bool {
 	if req == nil {
 		return false
 	}
-	if req.URL != nil {
-		if req.URL.User != nil || hasSensitiveQuery(req.URL) {
-			return true
-		}
+	if req.URL != nil && req.URL.User != nil {
+		return true
 	}
 	if req.Body != nil && req.Body != http.NoBody {
 		return true
@@ -268,20 +300,6 @@ func isSensitiveHeaderName(name string) bool {
 		"hmac",
 	} {
 		if strings.Contains(normalized, token) {
-			return true
-		}
-	}
-	return false
-}
-
-func hasSensitiveQuery(u *url.URL) bool {
-	if u == nil || u.RawQuery == "" {
-		return false
-	}
-	for key := range u.Query() {
-		normalized := strings.ToLower(sensitiveHeaderReplacer.Replace(key))
-		switch normalized {
-		case "accesstoken", "token", "apikey", "key", "secret", "clientsecret", "signature", "sig", "password":
 			return true
 		}
 	}

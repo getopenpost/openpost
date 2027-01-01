@@ -85,5 +85,7 @@ func TestRegisterAppRefusesRedirect(t *testing.T) {
 
 	_, err := service.registerApp(t.Context(), "https://8.8.8.8")
 	require.Error(t, err)
+	require.ErrorContains(t, err, "redirects")
+	require.ErrorContains(t, err, "use the final address")
 	require.False(t, followed, "registerApp must not follow POST redirects")
 }

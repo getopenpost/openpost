@@ -276,14 +276,23 @@ func (s *Service) HandleJob(ctx context.Context, payload string) error {
 	}
 	defer response.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 64*1024))
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		err = fmt.Errorf("webhook returned HTTP %d", response.StatusCode)
-		s.recordFailure(ctx, delivery.ID, response.StatusCode, err.Error())
-		return err
+	if statusErr := webhookStatusError(response.StatusCode); statusErr != nil {
+		s.recordFailure(ctx, delivery.ID, response.StatusCode, statusErr.Error())
+		return statusErr
 	}
 	now := s.now()
 	_, err = s.db.NewUpdate().Model((*models.ExternalWebhookDelivery)(nil)).Set("status = ?", StatusDelivered).Set("attempt_count = attempt_count + 1").Set("response_status = ?", response.StatusCode).Set("last_error = ''").Set("delivered_at = ?", now).Set("updated_at = ?", now).Where("id = ?", delivery.ID).Exec(ctx)
 	return err
+}
+
+func webhookStatusError(statusCode int) error {
+	if statusCode >= 300 && statusCode < 400 {
+		return fmt.Errorf("webhook address redirects (HTTP %d); use the final address", statusCode)
+	}
+	if statusCode < 200 || statusCode >= 300 {
+		return fmt.Errorf("webhook returned HTTP %d", statusCode)
+	}
+	return nil
 }
 
 func (s *Service) cancelDelivery(ctx context.Context, deliveryID string) error {

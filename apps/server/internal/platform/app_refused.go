@@ -31,7 +31,7 @@ type statusRecorder struct {
 func (r *statusRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	base := r.base
 	if base == nil {
-		base = netguard.CloneDefaultTransport()
+		base = netguard.DefaultRoundTripper()
 	}
 	// oauth1 creates background requests and reads the entire response.
 	resp, err := base.RoundTrip(req.WithContext(r.ctx))

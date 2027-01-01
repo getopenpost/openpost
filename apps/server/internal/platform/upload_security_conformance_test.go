@@ -1,15 +1,21 @@
 package platform_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"runtime"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/telegram"
 	"github.com/openpost/backend/internal/testdb"
@@ -69,12 +75,13 @@ func TestForeignUploadAddressNeverReceivesToken(t *testing.T) {
 	)
 
 	cases := []struct {
-		name    string
-		badURLs []string
-		goodURL string
-		respond func(targetURL string, r *http.Request) (*http.Response, error)
-		run     func(context.Context, string) error
-		resumed bool
+		name        string
+		allowScheme string
+		badURLs     []string
+		goodURL     string
+		respond     func(targetURL string, r *http.Request) (*http.Response, error)
+		run         func(context.Context, string) error
+		resumed     bool
 	}{
 		{
 			name:    "linkedin/image",
@@ -136,7 +143,7 @@ func TestForeignUploadAddressNeverReceivesToken(t *testing.T) {
 		{
 			name:    "peertube/resumable",
 			badURLs: []string{foreignURL, "http://tube.example/api/v1/videos/upload-resumable?upload_id=1", "//" + foreignHost + "/upload", "https://tube.example:9443/upload"},
-			goodURL: "https://tube.example/api/v1/videos/upload-resumable?upload_id=1",
+			goodURL: "//tube.example/api/v1/videos/upload-resumable?upload_id=1",
 			respond: func(targetURL string, r *http.Request) (*http.Response, error) {
 				switch {
 				case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/video-channels/"):
@@ -149,6 +156,28 @@ func TestForeignUploadAddressNeverReceivesToken(t *testing.T) {
 			},
 			run: func(ctx context.Context, _ string) error {
 				_, err := platform.NewPeerTubeAdapter("https://tube.example").UploadMediaResumable(ctx, secretToken, "demos", platform.UploadMediaRequest{
+					MimeType: "video/mp4", Size: 4, Title: "Demo video", OpenReaderAt: generatedRanged(4),
+				}, platform.ResumableMediaUploadState{}, func(platform.ResumableMediaUploadState) error { return nil })
+				return err
+			},
+		},
+		{
+			name:        "peertube/http_private_network",
+			allowScheme: "http",
+			badURLs:     []string{"http://" + foreignHost + "/upload", "https://tube.local:8080/api/v1/videos/upload-resumable?upload_id=1", "//" + foreignHost + "/upload"},
+			goodURL:     "//tube.local:8080/api/v1/videos/upload-resumable?upload_id=1",
+			respond: func(targetURL string, r *http.Request) (*http.Response, error) {
+				switch {
+				case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/video-channels/"):
+					return streamJSONResponse(r, http.StatusOK, `{"id":7,"name":"demos"}`, nil), nil
+				case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/upload-resumable"):
+					return streamJSONResponse(r, http.StatusCreated, `{}`, http.Header{"Location": {targetURL}}), nil
+				default:
+					return streamJSONResponse(r, http.StatusOK, `{"video":{"uuid":"v1"}}`, nil), nil
+				}
+			},
+			run: func(ctx context.Context, _ string) error {
+				_, err := platform.NewPeerTubeAdapter("http://tube.local:8080").UploadMediaResumable(ctx, secretToken, "demos", platform.UploadMediaRequest{
 					MimeType: "video/mp4", Size: 4, Title: "Demo video", OpenReaderAt: generatedRanged(4),
 				}, platform.ResumableMediaUploadState{}, func(platform.ResumableMediaUploadState) error { return nil })
 				return err
@@ -280,13 +309,17 @@ func TestForeignUploadAddressNeverReceivesToken(t *testing.T) {
 	}
 
 	for _, tc := range cases {
+		wantScheme := tc.allowScheme
+		if wantScheme == "" {
+			wantScheme = "https"
+		}
 		for _, badURL := range tc.badURLs {
 			t.Run(tc.name+"/reject/"+badURL, func(t *testing.T) {
 				var foreignHits int
 				var leakedToken bool
 				platform.ReplaceHTTPClientForTest(t, &http.Client{Transport: streamRoundTripFunc(func(r *http.Request) (*http.Response, error) {
-					if r.URL.Host == foreignHost || r.URL.Scheme != "https" || r.URL.String() == badURL {
-						if r.Method == http.MethodPut || r.URL.Host == foreignHost || r.URL.Scheme != "https" {
+					if r.URL.Host == foreignHost || r.URL.Scheme != wantScheme || r.URL.String() == badURL {
+						if r.Method == http.MethodPut || r.URL.Host == foreignHost || r.URL.Scheme != wantScheme {
 							foreignHits++
 							if strings.Contains(r.Header.Get("Authorization"), secretToken) {
 								leakedToken = true
@@ -734,4 +767,144 @@ func TestPublishersStreamLargeMediaWithinAllocationLimit(t *testing.T) {
 	for _, registration := range platform.PublisherRegistrationsForTest() {
 		require.True(t, covered[registration], "%s must have a streaming-upload allocation scenario in TestPublishersStreamLargeMediaWithinAllocationLimit", registration)
 	}
+}
+
+func TestPeerTubeCrossOriginUploadErrorIsActionable(t *testing.T) {
+	client := &http.Client{Transport: streamRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/video-channels/") {
+			return streamJSONResponse(r, http.StatusOK, `{"id":7,"name":"demos"}`, nil), nil
+		}
+		return streamJSONResponse(r, http.StatusCreated, `{}`, http.Header{
+			"Location": {"https://cdn.other.example/api/v1/videos/upload-resumable?upload_id=1"},
+		}), nil
+	})}
+	platform.ReplaceHTTPClientForTest(t, client)
+
+	_, err := platform.NewPeerTubeAdapter("https://tube.example").UploadMediaResumable(t.Context(), "tok", "demos", platform.UploadMediaRequest{
+		MimeType: "video/mp4", Size: 4, Title: "Demo video", OpenReaderAt: generatedRanged(4),
+	}, platform.ResumableMediaUploadState{}, func(platform.ResumableMediaUploadState) error { return nil })
+	require.ErrorContains(t, err, "sends uploads to another address")
+	require.ErrorContains(t, err, "connect the account with that address")
+}
+
+func TestTikTokInboxUploadWorksWithS3StorageReturning416AtEOF(t *testing.T) {
+	var mu sync.Mutex
+	objects := map[string][]byte{}
+	var got416 bool
+
+	s3Server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := strings.TrimPrefix(r.URL.Path, "/media/")
+		switch r.Method {
+		case http.MethodPut:
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			mu.Lock()
+			objects[key] = body
+			mu.Unlock()
+			w.Header().Set("ETag", `"etag-1"`)
+			w.WriteHeader(http.StatusOK)
+		case http.MethodDelete:
+			mu.Lock()
+			delete(objects, key)
+			mu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
+		case http.MethodGet:
+			mu.Lock()
+			data, ok := objects[key]
+			mu.Unlock()
+			if !ok {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			byteRange := r.Header.Get("Range")
+			if byteRange != "" {
+				rawStart := strings.TrimSuffix(strings.TrimPrefix(byteRange, "bytes="), "-")
+				start, err := strconv.Atoi(rawStart)
+				if err != nil || start < 0 || start >= len(data) {
+					mu.Lock()
+					got416 = true
+					mu.Unlock()
+					w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", len(data)))
+					w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+					return
+				}
+				w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, len(data)-1, len(data)))
+				w.Header().Set("Content-Length", strconv.Itoa(len(data)-start))
+				w.WriteHeader(http.StatusPartialContent)
+				_, _ = w.Write(data[start:])
+				return
+			}
+			w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(data)
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	}))
+	defer s3Server.Close()
+
+	storage, err := mediastore.NewS3Storage(t.Context(), mediastore.S3Config{
+		Endpoint:        s3Server.URL,
+		Region:          "us-east-1",
+		Bucket:          "media",
+		AccessKeyID:     "test",
+		SecretAccessKey: "test",
+		ForcePathStyle:  true,
+	})
+	require.NoError(t, err)
+
+	// 11 MiB exercises multi-chunk TikTok uploads (> 10 MiB threshold) as well as
+	// the final chunk check against S3.
+	payload := bytes.Repeat([]byte("t"), 11*1024*1024)
+	savedKey := "tiktok-video.mp4"
+	mu.Lock()
+	objects[savedKey] = payload
+	mu.Unlock()
+
+	var uploaded bytes.Buffer
+	client := &http.Client{Transport: streamRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+		switch {
+		case r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/video/init/"):
+			return streamJSONResponse(r, http.StatusOK, `{"data":{"publish_id":"pub-s3-1","upload_url":"https://open-upload.tiktokapis.com/video/?upload_id=s3"}}`, nil), nil
+		case r.Method == http.MethodPut:
+			chunk, readErr := io.ReadAll(r.Body)
+			if readErr != nil {
+				return nil, readErr
+			}
+			uploaded.Write(chunk)
+			return streamJSONResponse(r, http.StatusCreated, `{}`, nil), nil
+		default:
+			return streamJSONResponse(r, http.StatusOK, `{"data":{"status":"SEND_TO_USER_INBOX"}}`, nil), nil
+		}
+	})}
+	platform.ReplaceHTTPClientForTest(t, client)
+
+	publishID, err := platform.NewTikTokAdapter("key", "secret", "").UploadMediaWithMetadata(t.Context(), "access", "account", platform.UploadMediaRequest{
+		Size:     int64(len(payload)),
+		MimeType: "video/mp4",
+		Settings: map[string]any{"content_posting_method": "UPLOAD"},
+		OpenReaderAt: func(offset int64) (io.ReadCloser, error) {
+			return storage.OpenRange(t.Context(), savedKey, offset)
+		},
+	})
+	require.NoError(t, err)
+	require.Equal(t, "pub-s3-1", publishID)
+	require.Equal(t, len(payload), uploaded.Len())
+	require.False(t, got416, "TikTok upload must never open S3 at offset == size and trigger 416")
+
+	// Declaring a smaller size than the stored S3 object must fail before finishing.
+	uploaded.Reset()
+	_, err = platform.NewTikTokAdapter("key", "secret", "").UploadMediaWithMetadata(t.Context(), "access", "account", platform.UploadMediaRequest{
+		Size:     int64(len(payload) - 1024),
+		MimeType: "video/mp4",
+		Settings: map[string]any{"content_posting_method": "UPLOAD"},
+		OpenReaderAt: func(offset int64) (io.ReadCloser, error) {
+			return storage.OpenRange(t.Context(), savedKey, offset)
+		},
+	})
+	require.ErrorContains(t, err, "exceeds declared size")
+	require.False(t, got416)
 }

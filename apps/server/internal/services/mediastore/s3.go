@@ -180,7 +180,34 @@ func s3HTTPClient() *http.Client {
 	transport.TLSHandshakeTimeout = 10 * time.Second
 	transport.ResponseHeaderTimeout = 30 * time.Second
 	transport.ExpectContinueTimeout = time.Second
-	return netguard.NewFixedHostClient(0, netguard.WithNoTimeout(), netguard.WithTransport(transport))
+	client := netguard.NewFixedHostClient(0, netguard.WithNoTimeout(), netguard.WithTransport(transport))
+	// Match the AWS SDK's built-in redirect rule so newly created buckets
+	// answering 307/308 to their regional endpoint keep working while 301/302
+	// are returned directly to the SDK.
+	client.CheckRedirect = s3RedirectPolicy
+	return client
+}
+
+func s3RedirectPolicy(req *http.Request, via []*http.Request) error {
+	if req != nil {
+		req.Header.Del("Referer")
+	}
+	if req == nil || req.Response == nil {
+		return http.ErrUseLastResponse
+	}
+	if req.Response.StatusCode != http.StatusTemporaryRedirect && req.Response.StatusCode != http.StatusPermanentRedirect {
+		return http.ErrUseLastResponse
+	}
+	if len(via) > netguard.DefaultMaxRedirects {
+		return netguard.ErrTooManyRedirects
+	}
+	if req.URL == nil || req.URL.User != nil {
+		return netguard.ErrRedirectCredentials
+	}
+	if len(via) > 0 && via[len(via)-1].URL.Host != req.URL.Host {
+		req.Header.Del("X-Amz-Security-Token")
+	}
+	return nil
 }
 
 func (s *S3Storage) Driver() string {
@@ -323,7 +350,7 @@ func (s *S3Storage) save(ctx context.Context, id string, reader io.Reader, conte
 		}
 		defer cancel()
 		if _, err := s.client.PutObject(putCtx, input); err != nil {
-			return "", err
+			return "", netguard.SanitizeError(err)
 		}
 		return key, nil
 	}
@@ -346,7 +373,7 @@ func (s *S3Storage) saveMultipart(ctx context.Context, key, contentType string, 
 	created, err := s.multipartClient.CreateMultipartUpload(createCtx, createInput)
 	cancelCreate()
 	if err != nil {
-		return err
+		return netguard.SanitizeError(err)
 	}
 	uploadID := aws.ToString(created.UploadId)
 	if uploadID == "" {
@@ -381,7 +408,7 @@ func (s *S3Storage) saveMultipart(ctx context.Context, key, contentType string, 
 		})
 		cancelUpload()
 		if uploadErr != nil {
-			return uploadErr
+			return netguard.SanitizeError(uploadErr)
 		}
 		parts = append(parts, s3types.CompletedPart{
 			ETag:       uploaded.ETag,
@@ -416,7 +443,7 @@ func (s *S3Storage) saveMultipart(ctx context.Context, key, contentType string, 
 	})
 	cancelComplete()
 	if err != nil {
-		return err
+		return netguard.SanitizeError(err)
 	}
 	completed = true
 	return nil
@@ -429,7 +456,7 @@ func (s *S3Storage) Delete(ctx context.Context, id string) error {
 		Bucket: aws.String(s.bucket),
 		Key:    aws.String(cleanObjectKey(id)),
 	})
-	return err
+	return netguard.SanitizeError(err)
 }
 
 func (s *S3Storage) callContext(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -475,7 +502,7 @@ func (s *S3Storage) OpenSeeker(ctx context.Context, id string) (io.ReadSeekClose
 		if errors.As(err, &notFound) {
 			return nil, fmt.Errorf("media object %q: %w", id, fs.ErrNotExist)
 		}
-		return nil, err
+		return nil, netguard.SanitizeError(err)
 	}
 	return &s3Seeker{ctx: ctx, storage: s, id: id, size: aws.ToInt64(head.ContentLength)}, nil
 }
@@ -558,7 +585,7 @@ func (s *S3Storage) open(ctx context.Context, id, byteRange string) (io.ReadClos
 		if errors.As(err, &missing) {
 			return nil, fmt.Errorf("media object %q: %w", id, fs.ErrNotExist)
 		}
-		return nil, err
+		return nil, netguard.SanitizeError(err)
 	}
 	return &cancelReadCloser{ReadCloser: out.Body, cancel: cancel}, nil
 }
@@ -605,7 +632,7 @@ func (s *S3Storage) CreateDirectUploadSession(ctx context.Context, input DirectU
 		options.Expires = expiresIn
 	})
 	if err != nil {
-		return nil, err
+		return nil, netguard.SanitizeError(err)
 	}
 	return &DirectUploadSession{
 		Method:    presigned.Method,

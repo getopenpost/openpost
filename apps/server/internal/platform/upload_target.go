@@ -68,27 +68,30 @@ func parseYouTubeUploadTarget(raw string) (uploadTarget, error) {
 }
 
 // parsePeerTubeUploadTarget resolves a PeerTube resumable upload Location
-// header against the connected instance URL and requires it to stay on the
-// exact HTTPS origin of that instance.
+// header against the connected instance URL and requires it to match the
+// connected instance's scheme, host, and port.
 func parsePeerTubeUploadTarget(instanceURL, location string) (uploadTarget, error) {
-	instance, err := parseHTTPSOrigin(instanceURL)
+	instance, err := parsePeerTubeOrigin(instanceURL)
 	if err != nil {
-		return uploadTarget{}, fmt.Errorf("peertube instance URL must be a valid HTTPS origin")
+		return uploadTarget{}, fmt.Errorf("peertube instance URL must be a valid HTTP or HTTPS origin")
 	}
 	parsed, err := resolvePeerTubeUploadURL(instance, location)
 	if err != nil {
 		return uploadTarget{}, err
 	}
-	if !sameHTTPSOrigin(instance, parsed) {
-		return uploadTarget{}, fmt.Errorf("peertube upload URL must match the connected instance origin")
+	if !sameUploadOrigin(instance, parsed) {
+		return uploadTarget{}, fmt.Errorf("peertube server sends uploads to another address; connect the account with that address")
 	}
 	return uploadTarget{raw: parsed.String()}, nil
 }
 
-func parseHTTPSOrigin(raw string) (*url.URL, error) {
+func parsePeerTubeOrigin(raw string) (*url.URL, error) {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || parsed == nil || parsed.Scheme != "https" || parsed.User != nil || parsed.Hostname() == "" {
-		return nil, fmt.Errorf("invalid HTTPS origin")
+	if err != nil || parsed == nil || parsed.User != nil || parsed.Hostname() == "" {
+		return nil, fmt.Errorf("invalid origin")
+	}
+	if !strings.EqualFold(parsed.Scheme, "https") && !strings.EqualFold(parsed.Scheme, "http") {
+		return nil, fmt.Errorf("invalid origin")
 	}
 	return parsed, nil
 }
@@ -102,23 +105,25 @@ func resolvePeerTubeUploadURL(instance *url.URL, location string) (*url.URL, err
 	if err != nil || parsed == nil {
 		return nil, fmt.Errorf("peertube returned an invalid upload URL")
 	}
-	if parsed.Scheme == "" && parsed.Host == "" {
-		if !strings.HasPrefix(trimmed, "/") {
-			parsed, err = url.Parse("/" + trimmed)
-			if err != nil {
-				return nil, fmt.Errorf("peertube returned an invalid upload URL")
-			}
+	if parsed.Scheme == "" && parsed.Host == "" && !strings.HasPrefix(trimmed, "/") {
+		parsed, err = url.Parse("/" + trimmed)
+		if err != nil {
+			return nil, fmt.Errorf("peertube returned an invalid upload URL")
 		}
-		parsed = instance.ResolveReference(parsed)
 	}
-	if parsed.Scheme != "https" || parsed.User != nil || parsed.Hostname() == "" {
+	parsed = instance.ResolveReference(parsed)
+	if parsed.User != nil || parsed.Hostname() == "" {
+		return nil, fmt.Errorf("peertube returned an invalid upload URL")
+	}
+	if !strings.EqualFold(parsed.Scheme, "https") && !strings.EqualFold(parsed.Scheme, "http") {
 		return nil, fmt.Errorf("peertube returned an invalid upload URL")
 	}
 	return parsed, nil
 }
 
-func sameHTTPSOrigin(a, b *url.URL) bool {
-	return strings.EqualFold(a.Hostname(), b.Hostname()) &&
+func sameUploadOrigin(a, b *url.URL) bool {
+	return strings.EqualFold(a.Scheme, b.Scheme) &&
+		strings.EqualFold(a.Hostname(), b.Hostname()) &&
 		uploadTargetEffectivePort(a) == uploadTargetEffectivePort(b)
 }
 
@@ -162,8 +167,12 @@ func uploadTargetEffectivePort(u *url.URL) string {
 	if port := u.Port(); port != "" {
 		return port
 	}
-	if strings.EqualFold(u.Scheme, "https") {
+	switch strings.ToLower(u.Scheme) {
+	case "https":
 		return "443"
+	case "http":
+		return "80"
+	default:
+		return ""
 	}
-	return ""
 }

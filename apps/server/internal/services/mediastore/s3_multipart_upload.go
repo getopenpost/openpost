@@ -11,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
+	"github.com/openpost/backend/internal/netguard"
 )
 
 const listPartsPageSize = 1000
@@ -33,7 +34,7 @@ func (s *S3Storage) CreateMultipartUpload(ctx context.Context, key SealedKey, co
 	defer cancel()
 	created, err := s.directMultipart.CreateMultipartUpload(callCtx, input)
 	if err != nil {
-		return "", err
+		return "", netguard.SanitizeError(err)
 	}
 	uploadID := aws.ToString(created.UploadId)
 	if uploadID == "" {
@@ -66,7 +67,7 @@ func (s *S3Storage) PresignUploadPart(ctx context.Context, input PresignUploadPa
 		options.Expires = expiresIn
 	})
 	if err != nil {
-		return nil, err
+		return nil, netguard.SanitizeError(err)
 	}
 	return &DirectUploadSession{
 		Method:    presigned.Method,
@@ -169,7 +170,7 @@ func multipartUploadError(err error) error {
 	var noSuchUpload *s3types.NoSuchUpload
 	var apiErr smithy.APIError
 	if errors.As(err, &noSuchUpload) || (errors.As(err, &apiErr) && apiErr.ErrorCode() == "NoSuchUpload") {
-		return fmt.Errorf("%w: %w", ErrMultipartUploadNotFound, err)
+		return fmt.Errorf("%w: %w", ErrMultipartUploadNotFound, netguard.SanitizeError(err))
 	}
-	return err
+	return netguard.SanitizeError(err)
 }

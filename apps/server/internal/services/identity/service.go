@@ -1212,7 +1212,7 @@ func (s *Service) runtime(ctx context.Context, provider models.IdentityProvider)
 
 	if client == nil {
 		if provider.Source == "environment" || provider.Source == "first_party" {
-			client = netguard.NewFixedHostClient(10 * time.Second)
+			client = netguard.NewFixedHostClient(10*time.Second, netguard.WithCrossOriginGETRedirects())
 		} else {
 			issuerURL, err := url.Parse(provider.Issuer)
 			if err != nil {

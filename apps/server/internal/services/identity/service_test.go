@@ -528,3 +528,104 @@ func TestWaitlistBlocksOIDCProvisioningButPreservesExistingLogin(t *testing.T) {
 func testEncryptor() *servicecrypto.TokenEncryptor {
 	return servicecrypto.NewTokenEncryptor("identity-test-key")
 }
+
+func TestEnvironmentOIDCProviderAllowsCrossOriginDiscoveryRedirectAndKeepsIssuerMismatch(t *testing.T) {
+	t.Parallel()
+
+	t.Run("cross-origin GET discovery redirect works while POST token exchange refuses redirect", func(t *testing.T) {
+		t.Parallel()
+		var foreignTokenHit bool
+		foreignToken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			foreignTokenHit = true
+			w.WriteHeader(http.StatusOK)
+		}))
+		t.Cleanup(foreignToken.Close)
+
+		var discoveryIssuer string
+		var tokenEndpoint string
+		target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/.well-known/openid-configuration":
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"issuer":                                discoveryIssuer,
+					"authorization_endpoint":                discoveryIssuer + "/authorize",
+					"token_endpoint":                        tokenEndpoint,
+					"jwks_uri":                              discoveryIssuer + "/jwks",
+					"response_types_supported":              []string{"code"},
+					"subject_types_supported":               []string{"public"},
+					"id_token_signing_alg_values_supported": []string{"RS256"},
+				})
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		t.Cleanup(target.Close)
+
+		origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/.well-known/openid-configuration":
+				http.Redirect(w, r, target.URL+"/.well-known/openid-configuration", http.StatusFound)
+			case "/token":
+				http.Redirect(w, r, foreignToken.URL+"/token", http.StatusTemporaryRedirect)
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		t.Cleanup(origin.Close)
+		discoveryIssuer = origin.URL
+		tokenEndpoint = origin.URL + "/token"
+
+		db := testdb.New(t)
+		svc := NewService(db, servicecrypto.NewTokenEncryptor("test-key"), Config{
+			PublicURL: "https://app.example.test",
+			Environment: EnvironmentProviderConfig{
+				Issuer:       origin.URL,
+				ClientID:     "openpost-client",
+				ClientSecret: "openpost-secret",
+				Name:         "Corporate SSO",
+			},
+		})
+		require.NoError(t, svc.SyncEnvironmentProvider(t.Context()))
+
+		begin, err := svc.Begin(t.Context(), BeginInput{ProviderID: EnvironmentProviderID, Intent: models.OIDCIntentLogin})
+		require.NoError(t, err, "environment OIDC discovery GET may redirect to another host")
+		parsedAuth, err := url.Parse(begin.AuthorizationURL)
+		require.NoError(t, err)
+
+		_, err = svc.Complete(t.Context(), EnvironmentProviderID, parsedAuth.Query().Get("state"), "authorization-code", begin.BrowserBinding)
+		require.Error(t, err, "token exchange POST must refuse redirects")
+		require.False(t, foreignTokenHit, "token exchange credentials must never be forwarded across a redirect")
+	})
+
+	t.Run("issuer mismatch message is preserved for administrators", func(t *testing.T) {
+		t.Parallel()
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"issuer":                 "https://wrong-issuer.example.test",
+				"authorization_endpoint": "https://wrong-issuer.example.test/authorize",
+				"token_endpoint":         "https://wrong-issuer.example.test/token",
+				"jwks_uri":               "https://wrong-issuer.example.test/jwks",
+			})
+		}))
+		t.Cleanup(server.Close)
+
+		db := testdb.New(t)
+		svc := NewService(db, servicecrypto.NewTokenEncryptor("test-key"), Config{
+			PublicURL: "https://app.example.test",
+			Environment: EnvironmentProviderConfig{
+				Issuer:       server.URL,
+				ClientID:     "openpost-client",
+				ClientSecret: "openpost-secret",
+				Name:         "Corporate SSO",
+			},
+		})
+		require.NoError(t, svc.SyncEnvironmentProvider(t.Context()))
+
+		_, err := svc.Begin(t.Context(), BeginInput{ProviderID: EnvironmentProviderID, Intent: models.OIDCIntentLogin})
+		require.Error(t, err)
+		require.ErrorContains(t, err, "did not match the issuer URL")
+		require.ErrorContains(t, err, "https://wrong-issuer.example.test")
+	})
+}

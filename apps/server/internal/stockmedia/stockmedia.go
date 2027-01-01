@@ -138,13 +138,20 @@ var stockURLPolicy = netguard.URLPolicy{Label: "stock provider", AllowedSchemes:
 var stockTransport = netguard.NewTransport(stockURLPolicy)
 
 func Client(base *http.Client) *http.Client {
-	client := *netguard.NewHTTPClient(12*time.Second, stockURLPolicy, netguard.WithTransport(stockTransport), netguard.WithMaxRedirects(9))
-	if base != nil {
-		client = *base
+	if base == nil {
+		return netguard.NewHTTPClient(
+			12*time.Second,
+			stockURLPolicy,
+			netguard.WithTransport(stockTransport),
+			netguard.WithMaxRedirects(9),
+			netguard.WithSameOriginRedirects(),
+		)
 	}
+	guard := netguard.NewFixedHostClient(12*time.Second, netguard.WithMaxRedirects(9))
+	client := *base
 	previous := client.CheckRedirect
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if err := netguard.SameHostHTTPSRedirectPolicy(req, via, 9, true); err != nil {
+		if err := guard.CheckRedirect(req, via); err != nil {
 			return err
 		}
 		if previous != nil {

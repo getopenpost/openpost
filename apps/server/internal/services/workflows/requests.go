@@ -110,16 +110,14 @@ func (s *Service) request(ctx context.Context, workspaceID, key string, inputs m
 	if err != nil {
 		return nil, err
 	}
-	client := *s.client
-	client.CheckRedirect = func(next *http.Request, via []*http.Request) error {
-		if err := netguard.SameHostHTTPSRedirectPolicy(next, via, maxWorkflowRedirects, secret != ""); err != nil {
-			if errors.Is(err, netguard.ErrTooManyRedirects) {
-				return errors.New("too many redirects")
-			}
-			return errors.New("credentialed redirects must stay on the same HTTPS host")
-		}
-		return netguard.ValidateURL(next.Context(), next.URL, s.urlPolicy)
+	opts := []netguard.ClientOption{
+		netguard.WithClientTransport(s.client),
+		netguard.WithMaxRedirects(maxWorkflowRedirects),
 	}
+	if secret != "" {
+		opts = append(opts, netguard.WithSameOriginRedirects())
+	}
+	client := netguard.NewHTTPClient(timeout, s.urlPolicy, opts...)
 	response, err := client.Do(request)
 	if err != nil {
 		return nil, errors.New("request did not complete; inspect the remote service before starting another run")

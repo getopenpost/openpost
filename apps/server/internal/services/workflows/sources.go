@@ -108,16 +108,14 @@ func (s *Service) readURL(ctx context.Context, address, token string) ([]byte, e
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	// A token is sent only to api.github.com. Never forward it to a redirect.
-	client := *s.client
-	client.CheckRedirect = func(next *http.Request, via []*http.Request) error {
-		if err := netguard.SameHostHTTPSRedirectPolicy(next, via, maxWorkflowRedirects, token != ""); err != nil {
-			if errors.Is(err, netguard.ErrTooManyRedirects) {
-				return errors.New("source redirected too many times")
-			}
-			return errors.New("authenticated source redirected to another host")
-		}
-		return netguard.ValidateURL(next.Context(), next.URL, s.urlPolicy)
+	opts := []netguard.ClientOption{
+		netguard.WithClientTransport(s.client),
+		netguard.WithMaxRedirects(maxWorkflowRedirects),
 	}
+	if token != "" {
+		opts = append(opts, netguard.WithSameOriginRedirects())
+	}
+	client := netguard.NewHTTPClient(s.client.Timeout, s.urlPolicy, opts...)
 	response, err := client.Do(req)
 	if err != nil {
 		return nil, errors.New("source could not be reached; check its address and try again")

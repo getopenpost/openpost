@@ -253,3 +253,86 @@ func TestXHideReplyRequiresProviderConfirmation(t *testing.T) {
 		t.Fatal("accepted unconfirmed hide")
 	}
 }
+
+type failingOnceReader struct {
+	err error
+}
+
+func (f failingOnceReader) Read([]byte) (int, error) { return 0, f.err }
+
+func TestXResumableUploadRecoversAfterChunkReadFailure(t *testing.T) {
+	var initCalls, appendCalls, finalizeCalls int
+	var uploaded []byte
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+			appendCalls++
+			file, _, err := r.FormFile("media")
+			if err != nil {
+				t.Error(err)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			defer file.Close()
+			data, err := io.ReadAll(file)
+			if err != nil {
+				t.Error(err)
+			}
+			uploaded = append(uploaded, data...)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		_ = r.ParseForm()
+		switch r.FormValue("command") {
+		case "INIT":
+			initCalls++
+			_, _ = io.WriteString(w, `{"media_id_string":"media-resume-1","expires_after_secs":3600}`)
+		case "FINALIZE":
+			finalizeCalls++
+			_, _ = io.WriteString(w, `{"media_id_string":"media-resume-1"}`)
+		default:
+			t.Errorf("unexpected X upload command %q", r.FormValue("command"))
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+
+	adapter := NewXAdapter("", "", "")
+	adapter.uploadBaseURL = server.URL
+	media := "resumable-chunk-payload"
+	readAttempts := 0
+	var saved ResumableMediaUploadState
+	checkpoint := func(next ResumableMediaUploadState) error {
+		saved = next
+		return nil
+	}
+	req := UploadMediaRequest{
+		MimeType: "video/mp4",
+		Size:     int64(len(media)),
+		OpenReaderAt: func(offset int64) (io.ReadCloser, error) {
+			readAttempts++
+			if readAttempts == 1 {
+				return io.NopCloser(failingOnceReader{err: errors.New("temporary storage read error")}), nil
+			}
+			return io.NopCloser(strings.NewReader(media[offset:])), nil
+		},
+	}
+
+	_, err := adapter.UploadMediaResumable(t.Context(), "access|secret", "account", req, ResumableMediaUploadState{}, checkpoint)
+	if err == nil {
+		t.Fatal("expected initial upload to fail on storage read hiccup")
+	}
+	if appendCalls != 0 {
+		t.Fatalf("expected no APPEND request after local read error, got %d", appendCalls)
+	}
+	if saved.OpaqueState != "appending" || saved.RetryClassification != MediaRetrySafeResume {
+		t.Fatalf("checkpoint must remain safely resumable after read failure, got %+v", saved)
+	}
+
+	id, err := adapter.UploadMediaResumable(t.Context(), "access|secret", "account", req, saved, checkpoint)
+	if err != nil {
+		t.Fatalf("resume after storage read failure must succeed: %v", err)
+	}
+	if id != "media-resume-1" || initCalls != 1 || appendCalls != 1 || finalizeCalls != 1 || string(uploaded) != media {
+		t.Fatalf("unexpected resumed upload result: id=%s init=%d append=%d finalize=%d uploaded=%q", id, initCalls, appendCalls, finalizeCalls, uploaded)
+	}
+}

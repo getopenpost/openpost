@@ -511,7 +511,7 @@ func (t *TikTokAdapter) uploadVideoFileToInbox(ctx context.Context, accessToken 
 			end = videoSize
 		}
 		chunkLen := end - start
-		openChunk, err := prepareTikTokChunkOpener(req, chunkFile, copyBuf, start, chunkLen, end == videoSize, videoSize)
+		openChunk, err := prepareTikTokChunkOpener(req, chunkFile, copyBuf, start, chunkLen, end == videoSize)
 		if err != nil {
 			return "", err
 		}
@@ -558,24 +558,23 @@ func isTikTokPublishFailure(err error) bool {
 	return errors.As(err, &providerErr) && strings.HasPrefix(providerErr.Code, "tiktok_publish_failed:")
 }
 
+var errTikTokVideoExceedsDeclaredSize = errors.New("tiktok video exceeds declared size")
+
 func prepareTikTokChunkOpener(
 	req UploadMediaRequest,
 	chunkFile *os.File,
 	copyBuf []byte,
 	start, chunkLen int64,
 	last bool,
-	videoSize int64,
 ) (func() (io.ReadCloser, error), error) {
 	if req.OpenReaderAt != nil {
-		if last {
-			if err := verifyTikTokRangedEnd(req.OpenReaderAt, videoSize); err != nil {
-				return nil, err
-			}
-		}
 		return func() (io.ReadCloser, error) {
 			r, err := req.OpenReaderAt(start)
 			if err != nil {
 				return nil, err
+			}
+			if last {
+				return &exactTailReader{r: r, remaining: chunkLen}, nil
 			}
 			return struct {
 				io.Reader
@@ -591,21 +590,48 @@ func prepareTikTokChunkOpener(
 	}, nil
 }
 
-func verifyTikTokRangedEnd(openAt func(int64) (io.ReadCloser, error), videoSize int64) error {
-	tail, err := openAt(videoSize)
+// exactTailReader streams exactly remaining bytes from r and checks for EOF
+// after the last byte without opening a second range at offset == size (which
+// S3 rejects with 416 Range Not Satisfiable).
+type exactTailReader struct {
+	r         io.ReadCloser
+	remaining int64
+}
+
+func (e *exactTailReader) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if e.remaining <= 0 {
+		return 0, io.EOF
+	}
+	if int64(len(p)) > e.remaining {
+		p = p[:e.remaining]
+	}
+	n, err := e.r.Read(p)
+	e.remaining -= int64(n)
 	if err != nil {
-		return fmt.Errorf("checking tiktok upload length: %w", err)
+		if errors.Is(err, io.EOF) && e.remaining > 0 {
+			return n, io.ErrUnexpectedEOF
+		}
+		return n, err
 	}
-	defer tail.Close()
-	var extra [1]byte
-	n, readErr := tail.Read(extra[:])
-	if n > 0 {
-		return fmt.Errorf("tiktok video exceeds declared size")
+	if e.remaining == 0 {
+		var extra [1]byte
+		extraN, extraErr := e.r.Read(extra[:])
+		if extraN > 0 {
+			return 0, errTikTokVideoExceedsDeclaredSize
+		}
+		if extraErr != nil && !errors.Is(extraErr, io.EOF) {
+			return 0, extraErr
+		}
+		return n, io.EOF
 	}
-	if readErr != nil && !errors.Is(readErr, io.EOF) {
-		return fmt.Errorf("checking tiktok upload length: %w", readErr)
-	}
-	return nil
+	return n, nil
+}
+
+func (e *exactTailReader) Close() error {
+	return e.r.Close()
 }
 
 // spoolTikTokChunk copies one range to a reusable temporary file for retries
@@ -677,7 +703,10 @@ func uploadTikTokChunk(ctx context.Context, target uploadTarget, openChunk func(
 		if err == nil {
 			return false, nil
 		}
-		if ctx.Err() != nil {
+		if errors.Is(err, errTikTokVideoExceedsDeclaredSize) {
+			return false, errTikTokVideoExceedsDeclaredSize
+		}
+		if ctx.Err() != nil || errors.Is(err, io.ErrUnexpectedEOF) {
 			return false, err
 		}
 		answerLost = answerLost || !ErrorProvesRefusal(err)

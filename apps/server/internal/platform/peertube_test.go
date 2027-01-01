@@ -26,6 +26,10 @@ type fakePeerTube struct {
 }
 
 func newFakePeerTube(t *testing.T) (*httptest.Server, *fakePeerTube) {
+	return newFakePeerTubeWithTLS(t, false)
+}
+
+func newFakePeerTubeWithTLS(t *testing.T, useTLS bool) (*httptest.Server, *fakePeerTube) {
 	fake := &fakePeerTube{t: t, videoState: 2}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/oauth-clients/local", func(w http.ResponseWriter, _ *http.Request) {
@@ -127,7 +131,10 @@ func newFakePeerTube(t *testing.T) (*httptest.Server, *fakePeerTube) {
 		}
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	})
-	return newProviderTLSTestServer(t, mux), fake
+	if useTLS {
+		return newProviderTLSTestServer(t, mux), fake
+	}
+	return newProviderTestServer(t, mux), fake
 }
 
 func TestPeerTubeLoginAndChannelSelection(t *testing.T) {
@@ -153,54 +160,64 @@ func TestPeerTubeLoginAndChannelSelection(t *testing.T) {
 }
 
 func TestPeerTubeResumableUploadAndPublish(t *testing.T) {
-	server, fake := newFakePeerTube(t)
-	defer server.Close()
+	for _, tc := range []struct {
+		name   string
+		useTLS bool
+	}{
+		{name: "http", useTLS: false},
+		{name: "https", useTLS: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server, fake := newFakePeerTubeWithTLS(t, tc.useTLS)
+			defer server.Close()
 
-	adapter := NewPeerTubeAdapter(server.URL)
-	media := bytes.Repeat([]byte("v"), 9*1024*1024)
-	uuid, err := adapter.UploadMediaWithMetadata(t.Context(), "atok", "demos", UploadMediaRequest{
-		MimeType: "video/mp4",
-		Filename: "demo.mp4",
-		Size:     int64(len(media)),
-		Title:    "Launch demo",
-		Settings: map[string]interface{}{
-			"privacy":  "public",
-			"language": "en",
-			"tags":     "demo, launch",
-		},
-		Reader:            bytes.NewReader(media),
-		ThumbnailReader:   bytes.NewReader([]byte("jpeg-bytes")),
-		CaptionReader:     bytes.NewReader([]byte("WEBVTT")),
-		ThumbnailFilename: "thumb.jpg",
-		CaptionFilename:   "captions.vtt",
-		ThumbnailMimeType: "image/jpeg",
-		CaptionMimeType:   "text/vtt",
-	})
-	require.NoError(t, err)
-	require.Equal(t, "video-uuid-1", uuid)
-	require.Len(t, fake.uploaded, len(media), "all bytes must reach the server")
-	require.GreaterOrEqual(t, fake.chunks, 2, "large files must upload in chunks")
-	require.True(t, fake.thumbnail, "thumbnail must be applied after upload")
-	require.Equal(t, "en", fake.captionLang)
+			adapter := NewPeerTubeAdapter(server.URL)
+			media := bytes.Repeat([]byte("v"), 9*1024*1024)
+			uuid, err := adapter.UploadMediaWithMetadata(t.Context(), "atok", "demos", UploadMediaRequest{
+				MimeType: "video/mp4",
+				Filename: "demo.mp4",
+				Size:     int64(len(media)),
+				Title:    "Launch demo",
+				Settings: map[string]interface{}{
+					"privacy":  "public",
+					"language": "en",
+					"tags":     "demo, launch",
+				},
+				Reader:            bytes.NewReader(media),
+				ThumbnailReader:   bytes.NewReader([]byte("jpeg-bytes")),
+				CaptionReader:     bytes.NewReader([]byte("WEBVTT")),
+				ThumbnailFilename: "thumb.jpg",
+				CaptionFilename:   "captions.vtt",
+				ThumbnailMimeType: "image/jpeg",
+				CaptionMimeType:   "text/vtt",
+			})
+			require.NoError(t, err)
+			require.Equal(t, "video-uuid-1", uuid)
+			require.Len(t, fake.uploaded, len(media), "all bytes must reach the server")
+			require.GreaterOrEqual(t, fake.chunks, 2, "large files must upload in chunks")
+			require.True(t, fake.thumbnail, "thumbnail must be applied after upload")
+			require.Equal(t, "en", fake.captionLang)
 
-	// Still transcoding: pending with reconcile-only safety, never a re-upload.
-	// The durable write fence turns the pending result into a scheduled
-	// reconcile; Publish itself reports no terminal error.
-	result, err := adapter.Publish(t.Context(), "atok", "demos", &PublishRequest{
-		PlatformMediaIDs: []string{uuid},
-		Settings:         map[string]interface{}{"channel": "demos"},
-	})
-	require.NoError(t, err)
-	require.Equal(t, PublishSubmissionPending, result.SubmissionState)
-	require.Equal(t, PublishRetryReconcileOnly, result.RetrySafety)
-	require.Equal(t, uuid, result.ProviderReference)
+			// Still transcoding: pending with reconcile-only safety, never a re-upload.
+			// The durable write fence turns the pending result into a scheduled
+			// reconcile; Publish itself reports no terminal error.
+			result, err := adapter.Publish(t.Context(), "atok", "demos", &PublishRequest{
+				PlatformMediaIDs: []string{uuid},
+				Settings:         map[string]interface{}{"channel": "demos"},
+			})
+			require.NoError(t, err)
+			require.Equal(t, PublishSubmissionPending, result.SubmissionState)
+			require.Equal(t, PublishRetryReconcileOnly, result.RetrySafety)
+			require.Equal(t, uuid, result.ProviderReference)
 
-	fake.videoState = 1
-	reconciled, err := adapter.ReconcilePublish(t.Context(), "atok", "demos", uuid)
-	require.NoError(t, err)
-	require.Equal(t, PublishSubmissionAccepted, reconciled.SubmissionState)
-	require.Equal(t, "video-uuid-1", reconciled.ExternalID)
-	require.Equal(t, server.URL+"/w/short1", reconciled.ExternalURL)
+			fake.videoState = 1
+			reconciled, err := adapter.ReconcilePublish(t.Context(), "atok", "demos", uuid)
+			require.NoError(t, err)
+			require.Equal(t, PublishSubmissionAccepted, reconciled.SubmissionState)
+			require.Equal(t, "video-uuid-1", reconciled.ExternalID)
+			require.Equal(t, server.URL+"/w/short1", reconciled.ExternalURL)
+		})
+	}
 }
 
 func TestPeerTubeComments(t *testing.T) {

@@ -170,3 +170,117 @@ func TestS3SeekerTellsAMissingObjectFromAFailingStore(t *testing.T) {
 	require.Error(t, err)
 	require.NotErrorIs(t, err, fs.ErrNotExist)
 }
+
+func TestS3ClientFollows307And308RedirectsAndSanitizesErrors(t *testing.T) {
+	t.Run("follows 307 and 308 bucket region redirects and strips Referer", func(t *testing.T) {
+		var regionalReferer string
+		var deletedMethod string
+		stored := []byte("regional-bytes")
+		regional := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			regionalReferer = r.Header.Get("Referer")
+			switch r.Method {
+			case http.MethodGet:
+				w.Header().Set("Content-Length", strconv.Itoa(len(stored)))
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write(stored)
+			case http.MethodDelete:
+				deletedMethod = r.Method
+				w.WriteHeader(http.StatusNoContent)
+			case http.MethodPut:
+				body, err := io.ReadAll(r.Body)
+				require.NoError(t, err)
+				stored = body
+				w.WriteHeader(http.StatusOK)
+			}
+		}))
+		defer regional.Close()
+
+		global := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Location", regional.URL+r.URL.RequestURI())
+			if r.Method == http.MethodDelete {
+				w.WriteHeader(http.StatusPermanentRedirect)
+				return
+			}
+			w.WriteHeader(http.StatusTemporaryRedirect)
+		}))
+		defer global.Close()
+
+		client := s3.NewFromConfig(aws.Config{
+			Region:           "us-east-1",
+			Credentials:      credentials.NewStaticCredentialsProvider("test", "test", ""),
+			HTTPClient:       s3HTTPClient(),
+			RetryMaxAttempts: 1,
+		}, func(options *s3.Options) {
+			options.BaseEndpoint = aws.String(global.URL)
+			options.UsePathStyle = true
+		})
+		storage := newS3StorageWithClients(client, nil, S3Config{Bucket: "new-bucket"})
+
+		reader, err := storage.Open(t.Context(), "clip.mp4")
+		require.NoError(t, err)
+		defer reader.Close()
+		got, err := io.ReadAll(reader)
+		require.NoError(t, err)
+		require.Equal(t, "regional-bytes", string(got))
+		require.Empty(t, regionalReferer, "S3 307 redirect must strip Referer")
+
+		require.NoError(t, storage.Delete(t.Context(), "clip.mp4"))
+		require.Equal(t, http.MethodDelete, deletedMethod, "S3 308 redirect must preserve DELETE method")
+		require.Empty(t, regionalReferer, "S3 308 redirect must strip Referer")
+
+		putReq, err := http.NewRequestWithContext(t.Context(), http.MethodPut, global.URL+"/new-bucket/clip.mp4", strings.NewReader("updated-bytes"))
+		require.NoError(t, err)
+		putResp, err := s3HTTPClient().Do(putReq)
+		require.NoError(t, err)
+		require.NoError(t, putResp.Body.Close())
+		require.Equal(t, http.StatusOK, putResp.StatusCode)
+		require.Equal(t, "updated-bytes", string(stored))
+		require.Empty(t, regionalReferer)
+	})
+
+	t.Run("does not follow 301 redirects", func(t *testing.T) {
+		var followed bool
+		other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			followed = true
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer other.Close()
+
+		source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Location", other.URL+r.URL.RequestURI())
+			w.WriteHeader(http.StatusMovedPermanently)
+		}))
+		defer source.Close()
+
+		httpClient := s3HTTPClient()
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, source.URL+"/bucket/object", nil)
+		require.NoError(t, err)
+		resp, err := httpClient.Do(req)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+		require.Equal(t, http.StatusMovedPermanently, resp.StatusCode)
+		require.False(t, followed)
+	})
+
+	t.Run("sanitizes transport errors carrying signed S3 URLs", func(t *testing.T) {
+		closed := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+		endpoint := closed.URL
+		closed.Close()
+
+		client := s3.NewFromConfig(aws.Config{
+			Region:           "us-east-1",
+			Credentials:      credentials.NewStaticCredentialsProvider("test-key", "test-secret", ""),
+			HTTPClient:       s3HTTPClient(),
+			RetryMaxAttempts: 1,
+		}, func(options *s3.Options) {
+			options.BaseEndpoint = aws.String(endpoint)
+			options.UsePathStyle = true
+		})
+		storage := newS3StorageWithClients(client, nil, S3Config{Bucket: "private-bucket"})
+
+		_, err := storage.Open(t.Context(), "secret/path/video.mp4")
+		require.Error(t, err)
+		require.NotContains(t, err.Error(), "secret/path/video.mp4")
+		require.NotContains(t, err.Error(), endpoint)
+	})
+}

@@ -56,5 +56,7 @@ func TestWebhookDeliveryDoesNotFollowRedirects(t *testing.T) {
 
 	err = service.HandleJob(ctx, job.Payload)
 	require.Error(t, err, "redirected webhook delivery must fail instead of following 307")
+	require.ErrorContains(t, err, "redirects")
+	require.ErrorContains(t, err, "use the final address")
 	require.False(t, forwardedToForeign, "signed webhook body must never be forwarded across a redirect")
 }

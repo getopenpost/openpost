@@ -262,6 +262,137 @@ func TestNewFixedHostClientDefaultsAndCrossOriginRefusal(t *testing.T) {
 	require.ErrorIs(t, err, ErrCrossOriginRedirect)
 }
 
+func TestRedirectsAlwaysStripRefererHeader(t *testing.T) {
+	t.Parallel()
+
+	policy := URLPolicy{Label: "remote URL", AllowedSchemes: []string{"https"}, Resolver: publicTestResolver()}
+
+	t.Run("cross-origin redirect drops signed Referer", func(t *testing.T) {
+		t.Parallel()
+		client := NewHTTPClient(5*time.Second, policy)
+		var secondReferer string
+		client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.URL.Host == "short.test" {
+				return &http.Response{
+					StatusCode: http.StatusFound,
+					Header:     http.Header{"Location": {"https://target.test/article"}},
+					Body:       http.NoBody,
+					Request:    req,
+				}, nil
+			}
+			secondReferer = req.Header.Get("Referer")
+			return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: req}, nil
+		})
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://short.test/doc?sig=secret-signature", nil)
+		require.NoError(t, err)
+		resp, err := client.Do(req)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+		require.Empty(t, secondReferer, "Referer must be deleted on redirects")
+	})
+
+	t.Run("same-origin redirect drops Referer", func(t *testing.T) {
+		t.Parallel()
+		client := NewFixedHostClient(5 * time.Second)
+		var secondReferer string
+		client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.URL.Path == "/start" {
+				return &http.Response{
+					StatusCode: http.StatusFound,
+					Header:     http.Header{"Location": {"https://api.example.test/next"}},
+					Body:       http.NoBody,
+					Request:    req,
+				}, nil
+			}
+			secondReferer = req.Header.Get("Referer")
+			return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: req}, nil
+		})
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://api.example.test/start?sig=secret", nil)
+		require.NoError(t, err)
+		resp, err := client.Do(req)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+		require.Empty(t, secondReferer, "Referer must be deleted on same-origin redirects")
+	})
+}
+
+func TestWithCrossOriginGETRedirectsAllowsDiscoveryButBlocksCredentialsAndPOST(t *testing.T) {
+	t.Parallel()
+
+	client := NewFixedHostClient(5*time.Second, WithCrossOriginGETRedirects())
+	var secondReferer string
+	client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host == "login.example.test" {
+			status := http.StatusFound
+			if req.Method == http.MethodPost {
+				status = http.StatusTemporaryRedirect
+			}
+			return &http.Response{
+				StatusCode: status,
+				Header:     http.Header{"Location": {"https://idp.example.net" + req.URL.Path}},
+				Body:       http.NoBody,
+				Request:    req,
+			}, nil
+		}
+		secondReferer = req.Header.Get("Referer")
+		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: req}, nil
+	})
+
+	discoveryReq, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://login.example.test/.well-known/openid-configuration", nil)
+	require.NoError(t, err)
+	resp, err := client.Do(discoveryReq)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+	require.Equal(t, "idp.example.net", resp.Request.URL.Host)
+	require.Empty(t, secondReferer)
+
+	credReq, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://login.example.test/userinfo", nil)
+	require.NoError(t, err)
+	credReq.Header.Set("Authorization", "Bearer secret")
+	credResp, err := client.Do(credReq)
+	if credResp != nil {
+		_ = credResp.Body.Close()
+	}
+	require.ErrorIs(t, err, ErrCrossOriginRedirect)
+
+	postReq, err := http.NewRequestWithContext(context.Background(), http.MethodPost, "https://login.example.test/token", strings.NewReader("code=abc"))
+	require.NoError(t, err)
+	postResp, err := client.Do(postReq)
+	if postResp != nil {
+		_ = postResp.Body.Close()
+	}
+	require.ErrorIs(t, err, ErrCrossOriginRedirect)
+}
+
+func TestNewFixedHostClientUsesDefaultTransportPerRequest(t *testing.T) {
+	client := NewFixedHostClient(5 * time.Second)
+	require.Nil(t, client.Transport)
+
+	original := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = original })
+
+	var intercepted bool
+	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		intercepted = true
+		return &http.Response{StatusCode: http.StatusNoContent, Body: http.NoBody, Request: req}, nil
+	})
+
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://service.example.test/ping", nil)
+	require.NoError(t, err)
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+	require.True(t, intercepted, "NewFixedHostClient must observe replacements of http.DefaultTransport")
+
+	intercepted = false
+	req2, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://service.example.test/ping", nil)
+	require.NoError(t, err)
+	resp2, err := DefaultRoundTripper().RoundTrip(req2)
+	require.NoError(t, err)
+	require.NoError(t, resp2.Body.Close())
+	require.True(t, intercepted, "DefaultRoundTripper must observe replacements of http.DefaultTransport")
+}
+
 func TestReadBoundedAndDecodeJSON(t *testing.T) {
 	t.Parallel()
 

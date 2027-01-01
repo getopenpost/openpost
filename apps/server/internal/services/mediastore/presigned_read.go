@@ -11,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/openpost/backend/internal/netguard"
 )
 
 const (
@@ -94,7 +95,7 @@ func (s *S3Storage) PresignRead(ctx context.Context, input PresignedReadInput) (
 		options.Expires = PresignedReadLifetime
 	})
 	if err != nil {
-		return "", err
+		return "", netguard.SanitizeError(err)
 	}
 	return presigned.URL, nil
 }

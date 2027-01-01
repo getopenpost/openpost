@@ -19,6 +19,8 @@ type Result struct {
 	CheckedAt  time.Time
 }
 
+var defaultHTTPClient = netguard.NewFixedHostClient(5 * time.Second)
+
 type HTTPVerifier struct {
 	Client *http.Client
 }
@@ -31,7 +33,7 @@ func (v HTTPVerifier) Verify(ctx context.Context, rawURL string) Result {
 	}
 	client := v.Client
 	if client == nil {
-		client = netguard.NewFixedHostClient(5 * time.Second)
+		client = defaultHTTPClient
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, rawURL, nil)
 	if err != nil {

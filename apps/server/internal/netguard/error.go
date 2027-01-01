@@ -34,10 +34,7 @@ func SanitizeError(err error) error {
 	}
 	strippedURLs, sawURLError, timeout, cause := unwrapURLErrors(err)
 	if !sawURLError {
-		if !messageMayContainURL(err.Error(), nil) {
-			return err
-		}
-		return wrapSanitized(cause, fallbackErrorMessage(cause, timeout), timeout)
+		return err
 	}
 	msg := sanitizeCauseMessage(cause, strippedURLs, timeout)
 	return wrapSanitized(cause, msg, timeout)
@@ -114,7 +111,7 @@ func fallbackErrorMessage(cause error, timeout bool) string {
 }
 
 func messageMayContainURL(msg string, strippedURLs []string) bool {
-	if strings.Contains(msg, "://") || strings.Contains(msg, "Location header") || strings.Contains(msg, "?") {
+	if strings.Contains(msg, "://") || strings.Contains(msg, "Location header") {
 		return true
 	}
 	for _, raw := range strippedURLs {

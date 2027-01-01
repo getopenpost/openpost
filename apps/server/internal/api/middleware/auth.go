@@ -43,12 +43,26 @@ const (
 	bearerPrefix      = "Bearer"
 	sessionCookieName = "openpost_session"
 
+	// BearerSecurityScheme and SessionCookieSecurityScheme are the OpenAPI
+	// security scheme names declared on the contract and enforced here.
+	BearerSecurityScheme        = "bearerAuth"
+	SessionCookieSecurityScheme = "sessionCookie"
+
 	// invalidTokenChallenge marks a 401 as a rejected session or token. Action
 	// checks such as recent reauthentication also answer 401, so browser clients
 	// clear local session state only for responses that carry this challenge.
 	// RFC 9110 requires a challenge on every 401 response.
 	invalidTokenChallenge = `Bearer error="invalid_token"`
 )
+
+// SessionOnlySecurity declares that an operation accepts only a signed-in user
+// session (browser cookie, mobile bearer session JWT, or trusted proxy session)
+// and refuses API tokens of every scope.
+var SessionOnlySecurity = []map[string][]string{{SessionCookieSecurityScheme: {}}}
+
+// OptionalSessionOnlySecurity declares that an operation accepts either no
+// credential or a signed-in user session, ignoring API tokens.
+var OptionalSessionOnlySecurity = []map[string][]string{{}, {SessionCookieSecurityScheme: {}}}
 
 var errAuthenticationUnavailable = errors.New("authentication unavailable")
 
@@ -71,7 +85,87 @@ type Authenticator interface {
 	AuthenticateBearer(ctx context.Context, token string) (*Principal, error)
 }
 
+// IsSession reports whether the principal represents a signed-in user session
+// (web cookie, mobile bearer session JWT, or trusted proxy JWT) rather than an
+// API token, delegated application, or workspace-bound credential.
+func (p *Principal) IsSession() bool {
+	if p == nil || strings.TrimSpace(p.UserID) == "" {
+		return false
+	}
+	return strings.TrimSpace(p.Scope) == "" &&
+		strings.TrimSpace(p.TokenID) == "" &&
+		strings.TrimSpace(p.ClientID) == "" &&
+		strings.TrimSpace(p.TokenPrefix) == "" &&
+		strings.TrimSpace(p.InstallationID) == "" &&
+		strings.TrimSpace(p.Audience) == "" &&
+		strings.TrimSpace(p.DelegatedScopes) == "" &&
+		strings.TrimSpace(p.WorkspaceID) == ""
+}
+
+// IsSessionContext reports whether the authenticated context came from a
+// signed-in user session rather than an API token or workspace-bound credential.
+func IsSessionContext(ctx context.Context) bool {
+	actor := Actor(ctx)
+	return actor.UserID != "" &&
+		actor.Scope == "" &&
+		actor.TokenID == "" &&
+		actor.ClientID == "" &&
+		actor.ExternalInstallationID == "" &&
+		actor.Audience == "" &&
+		actor.DelegatedScopes == "" &&
+		actor.CredentialWorkspaceID == ""
+}
+
+// OperationRequiresSession reports whether an operation's declared OpenAPI
+// security accepts only a signed-in session (not bearerAuth API tokens).
+func OperationRequiresSession(operation *huma.Operation) bool {
+	if operation == nil || len(operation.Security) == 0 {
+		return false
+	}
+	hasSession := false
+	for _, requirement := range operation.Security {
+		if len(requirement) == 0 {
+			return false
+		}
+		if _, allowsBearer := requirement[BearerSecurityScheme]; allowsBearer {
+			return false
+		}
+		if _, allowsSession := requirement[SessionCookieSecurityScheme]; allowsSession {
+			hasSession = true
+		}
+	}
+	return hasSession
+}
+
+func operationRejectsAPITokens(operation *huma.Operation) bool {
+	if operation == nil || len(operation.Security) == 0 {
+		return false
+	}
+	hasSession := false
+	for _, requirement := range operation.Security {
+		if _, allowsBearer := requirement[BearerSecurityScheme]; allowsBearer {
+			return false
+		}
+		if _, allowsSession := requirement[SessionCookieSecurityScheme]; allowsSession {
+			hasSession = true
+		}
+	}
+	return hasSession
+}
+
+func sessionRequiredMessage(method string) string {
+	if method == http.MethodGet || method == http.MethodHead {
+		return "Sign in to OpenPost to open this. API tokens cannot."
+	}
+	return "Sign in to OpenPost to change this. API tokens cannot."
+}
+
 const RESTOperationUploadMediaSessionContent = "upload-media-session-content"
+
+// tokenSelfOperations are the two identity operations any user API token may
+// call: reading who the token belongs to and revoking itself (enforced to the
+// caller's own token ID by the handler).
+var tokenSelfOperations = operationSet("get-me", "revoke-api-token")
 
 // PrincipalCanAccessREST applies the same scope and audience contract used by
 // Huma and legacy Echo authentication. A legacy route with no operation ID is
@@ -90,10 +184,12 @@ func PrincipalCanAccessREST(principal *Principal, operationID ...string) bool {
 	case "", apitokens.ScopeCLI:
 		return true
 	case apitokens.ScopeAPIRead:
-		return catalogOperationAllowed(operationID, automationcatalog.AccessRead) ||
+		return operationAllowed(operationID, tokenSelfOperations) ||
+			catalogOperationAllowed(operationID, automationcatalog.AccessRead) ||
 			operationAllowed(operationID, legacyRESTReadOperations)
 	case apitokens.ScopeAPIWrite:
-		return catalogOperationAllowed(operationID, automationcatalog.AccessRead, automationcatalog.AccessWrite) ||
+		return operationAllowed(operationID, tokenSelfOperations) ||
+			catalogOperationAllowed(operationID, automationcatalog.AccessRead, automationcatalog.AccessWrite) ||
 			operationAllowed(operationID, legacyRESTReadOperations) ||
 			operationAllowed(operationID, legacyRESTWriteOperations)
 	default:
@@ -344,6 +440,10 @@ func AuthMiddleware(api huma.API, authenticator Authenticator) func(ctx huma.Con
 			_ = huma.WriteErr(api, ctx, http.StatusForbidden, "cross-site session request rejected")
 			return
 		}
+		if OperationRequiresSession(ctx.Operation()) && !principal.IsSession() {
+			_ = huma.WriteErr(api, ctx, http.StatusForbidden, sessionRequiredMessage(ctx.Method()))
+			return
+		}
 		if !PrincipalCanAccessREST(principal, contextOperationID(ctx)) {
 			_ = huma.WriteErr(api, ctx, http.StatusForbidden, "token is not authorized for this API resource")
 			return
@@ -381,6 +481,10 @@ func OptionalAuthMiddleware(api huma.API, authenticator Authenticator) func(ctx 
 			return
 		}
 		if SessionOriginRejected(principal, ctx.Header("Origin"), ctx.Host(), requestScheme(ctx)) {
+			next(ctx)
+			return
+		}
+		if operationRejectsAPITokens(ctx.Operation()) && !principal.IsSession() {
 			next(ctx)
 			return
 		}
@@ -541,6 +645,17 @@ func JWTMiddleware(authService *auth.Service) echo.MiddlewareFunc {
 // Echo context. Use it on legacy Echo routes (e.g. /api/v1/media/upload)
 // that need to support CLI tokens but cannot be expressed as Huma ops.
 func BearerMiddleware(authenticator Authenticator, operationID ...string) echo.MiddlewareFunc {
+	return echoAuthMiddleware(authenticator, false, operationID...)
+}
+
+// SessionBearerMiddleware is the Echo counterpart of a session-only Huma
+// operation. It accepts a browser cookie session or a mobile bearer session JWT
+// and refuses API tokens of every scope before the handler runs.
+func SessionBearerMiddleware(authenticator Authenticator) echo.MiddlewareFunc {
+	return echoAuthMiddleware(authenticator, true)
+}
+
+func echoAuthMiddleware(authenticator Authenticator, sessionOnly bool, operationID ...string) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			authHeader := c.Request().Header.Get("Authorization")
@@ -564,6 +679,9 @@ func BearerMiddleware(authenticator Authenticator, operationID ...string) echo.M
 			}
 			if SessionOriginRejected(principal, c.Request().Header.Get("Origin"), c.Request().Host, c.Scheme()) {
 				return c.JSON(http.StatusForbidden, map[string]string{string(errorKey): "cross-site session request rejected"})
+			}
+			if sessionOnly && !principal.IsSession() {
+				return c.JSON(http.StatusForbidden, map[string]string{string(errorKey): sessionRequiredMessage(c.Request().Method)})
 			}
 			if !PrincipalCanAccessREST(principal, operationID...) {
 				return c.JSON(http.StatusForbidden, map[string]string{string(errorKey): "token is not authorized for this API resource"})

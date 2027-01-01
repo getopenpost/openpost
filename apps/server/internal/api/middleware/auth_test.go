@@ -247,3 +247,126 @@ func TestTrustedProxyNetworkAssertions(t *testing.T) {
 		}
 	}
 }
+
+func TestAuthMiddlewareEnforcesDeclaredSessionOnlySecurity(t *testing.T) {
+	t.Parallel()
+
+	newSessionOnlyServer := func(authenticator Authenticator, method string, called *bool) *echo.Echo {
+		e := echo.New()
+		api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
+		huma.Register(api, huma.Operation{
+			OperationID: "session-only-test",
+			Method:      method,
+			Path:        "/session-only",
+			Security:    SessionOnlySecurity,
+			Middlewares: huma.Middlewares{AuthMiddleware(api, authenticator)},
+		}, func(context.Context, *humaAuthTestInput) (*humaAuthTestOutput, error) {
+			*called = true
+			output := &humaAuthTestOutput{}
+			output.Body.OK = true
+			return output, nil
+		})
+		return e
+	}
+
+	refused := []struct {
+		name      string
+		method    string
+		principal *Principal
+	}{
+		{"unbound cli token read", http.MethodGet, &Principal{UserID: "user-1", Scope: apitokens.ScopeCLI, TokenID: "tok-1"}},
+		{"workspace cli token write", http.MethodPatch, &Principal{UserID: "user-1", Scope: apitokens.ScopeCLI, TokenID: "tok-2", WorkspaceID: "ws-1"}},
+		{"api:read token", http.MethodGet, &Principal{UserID: "user-1", Scope: apitokens.ScopeAPIRead, TokenID: "tok-3"}},
+		{"api:write token", http.MethodPost, &Principal{UserID: "user-1", Scope: apitokens.ScopeAPIWrite, TokenID: "tok-4"}},
+		{"workspace scoped session", http.MethodGet, &Principal{UserID: "user-1", SessionID: "sess-1", WorkspaceID: "ws-1"}},
+		{"external app token", http.MethodGet, &Principal{UserID: "user-1", Scope: apitokens.ScopeExternalApp, InstallationID: "inst-1", Audience: "https://app.openpost.test/api/v1"}},
+	}
+	for _, tc := range refused {
+		t.Run("refused/"+tc.name, func(t *testing.T) {
+			called := false
+			e := newSessionOnlyServer(&fakeAuthenticator{principal: tc.principal}, tc.method, &called)
+			req := httptest.NewRequestWithContext(t.Context(), tc.method, "/api/v1/session-only", nil)
+			req.Header.Set("Authorization", "Bearer op_cli_12345678_secret")
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+			require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+			require.Empty(t, rec.Header().Get("WWW-Authenticate"))
+			require.Contains(t, rec.Body.String(), "Sign in to OpenPost")
+			require.False(t, called, "handler must not run when session-only security refuses a token")
+		})
+	}
+
+	t.Run("mobile bearer session allowed", func(t *testing.T) {
+		called := false
+		e := newSessionOnlyServer(&fakeAuthenticator{principal: &Principal{UserID: "user-1", SessionID: "mobile-session"}}, http.MethodPatch, &called)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPatch, "/api/v1/session-only", nil)
+		req.Header.Set("Authorization", "Bearer mobile-jwt")
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.True(t, called)
+	})
+
+	t.Run("web cookie session allowed", func(t *testing.T) {
+		called := false
+		e := newSessionOnlyServer(&fakeAuthenticator{principal: &Principal{UserID: "user-1", SessionID: "web-session"}}, http.MethodGet, &called)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/session-only", nil)
+		req.AddCookie(&http.Cookie{Name: "openpost_session", Value: "web-jwt"})
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.True(t, called)
+	})
+}
+
+func TestOptionalAuthIgnoresAPITokensOnOptionalSessionOnlyOperation(t *testing.T) {
+	t.Parallel()
+
+	newServer := func(authenticator Authenticator) *echo.Echo {
+		e := echo.New()
+		api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
+		huma.Register(api, huma.Operation{
+			OperationID: "optional-session-only-test",
+			Method:      http.MethodGet,
+			Path:        "/optional-session",
+			Security:    OptionalSessionOnlySecurity,
+			Middlewares: huma.Middlewares{OptionalAuthMiddleware(api, authenticator)},
+		}, func(ctx context.Context, _ *humaAuthTestInput) (*humaAuthTestOutput, error) {
+			output := &humaAuthTestOutput{}
+			output.Body.OK = GetUserID(ctx) != ""
+			return output, nil
+		})
+		return e
+	}
+
+	eToken := newServer(&fakeAuthenticator{principal: &Principal{UserID: "user-1", Scope: apitokens.ScopeCLI, TokenID: "tok-1"}})
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/optional-session", nil)
+	req.Header.Set("Authorization", "Bearer op_cli_token")
+	rec := httptest.NewRecorder()
+	eToken.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Contains(t, rec.Body.String(), `"ok":false`)
+
+	eSession := newServer(&fakeAuthenticator{principal: &Principal{UserID: "user-1", SessionID: "mobile-session"}})
+	req2 := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/optional-session", nil)
+	req2.Header.Set("Authorization", "Bearer mobile-jwt")
+	rec2 := httptest.NewRecorder()
+	eSession.ServeHTTP(rec2, req2)
+	require.Equal(t, http.StatusOK, rec2.Code)
+	require.Contains(t, rec2.Body.String(), `"ok":true`)
+}
+
+func TestTokenSelfOperationsAllowedForRESTTokenScopes(t *testing.T) {
+	t.Parallel()
+
+	for _, scope := range []string{apitokens.ScopeCLI, apitokens.ScopeAPIRead, apitokens.ScopeAPIWrite} {
+		principal := &Principal{UserID: "user-1", Scope: scope, TokenID: "tok-1", WorkspaceID: "ws-1"}
+		require.True(t, PrincipalCanAccessREST(principal, "get-me"), scope)
+		require.True(t, PrincipalCanAccessREST(principal, "revoke-api-token"), scope)
+	}
+	require.False(t, PrincipalCanAccessREST(&Principal{UserID: "user-1", Scope: apitokens.ScopeMCP, TokenID: "tok-mcp"}, "get-me"))
+	require.False(t, PrincipalCanAccessREST(&Principal{
+		UserID: "user-1", Scope: apitokens.ScopeExternalApp, InstallationID: "inst-1",
+		Audience: "https://app.openpost.test/api/v1", DelegatedScopes: "workspace:read",
+	}, "get-me"))
+}

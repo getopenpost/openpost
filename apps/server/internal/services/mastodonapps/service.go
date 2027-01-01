@@ -67,7 +67,7 @@ func NewService(db *bun.DB, encryptor *crypto.TokenEncryptor, opts Options) *Ser
 // AdapterForInstance returns the OAuth adapter for one Fediverse instance,
 // dynamically registering the instance app when needed. Provider selects
 // the adapter identity ("mastodon" or "pixelfed"); both speak the same
-// registration endpoint, and the row records which software was detected.
+// registration endpoint. Accounts choose their own adapter independently.
 func (s *Service) AdapterForInstance(ctx context.Context, provider, rawInstanceURL string) (platform.Adapter, string, error) {
 	provider = normalizeInstanceProvider(provider)
 	instanceURL, host, err := s.normalizeInstanceURL(ctx, rawInstanceURL)
@@ -88,9 +88,9 @@ func (s *Service) AdapterForInstance(ctx context.Context, provider, rawInstanceU
 	}
 
 	if provider == "pixelfed" {
-		return platform.NewPixelfedAdapter(instance.ClientID, secret, instance.RedirectURI, instance.InstanceURL), instance.InstanceURL, nil
+		return platform.NewPixelfedAdapter(instance.ClientID, secret, instance.RedirectURI, instanceURL), instanceURL, nil
 	}
-	return platform.NewMastodonAdapter(instance.ClientID, secret, instance.RedirectURI, instance.InstanceURL), instance.InstanceURL, nil
+	return platform.NewMastodonAdapter(instance.ClientID, secret, instance.RedirectURI, instanceURL), instanceURL, nil
 }
 
 // normalizeInstanceProvider keeps the dynamic registry honest: only software
@@ -135,20 +135,25 @@ func (s *Service) ListActiveAppConfigs(ctx context.Context) ([]platform.AppConfi
 	return configs, nil
 }
 
-func (s *Service) loadOrRegister(ctx context.Context, provider, instanceURL, host string) (models.MastodonInstance, error) {
+// load also finds registrations written before default ports were stripped.
+// If both spellings exist, a block on either takes precedence.
+func (s *Service) load(ctx context.Context, instanceURL string) (models.MastodonInstance, error) {
 	var instance models.MastodonInstance
-	err := s.db.NewSelect().
-		Model(&instance).
-		Where("instance_url = ?", instanceURL).
-		Scan(ctx)
+	err := s.db.NewSelect().Model(&instance).
+		Where("instance_url IN (?, ?)", instanceURL, instanceURL+":443").
+		OrderExpr("blocked_at IS NOT NULL DESC, instance_url = ? DESC", instanceURL).
+		Limit(1).Scan(ctx)
+	if err == nil && !instance.BlockedAt.IsZero() {
+		return instance, fmt.Errorf("instance is blocked: %s", instance.BlockReason)
+	}
+	return instance, err
+}
+
+func (s *Service) loadOrRegister(ctx context.Context, provider, instanceURL, host string) (models.MastodonInstance, error) {
+	instance, err := s.load(ctx, instanceURL)
 	if err == nil {
 		if instance.RedirectURI != s.redirectURI {
-			instance.Provider = provider
 			return s.reregisterApp(ctx, instance)
-		}
-		if instance.Provider != provider {
-			instance.Provider = provider
-			return s.updateInstanceProvider(ctx, instance)
 		}
 		return instance, nil
 	}
@@ -181,30 +186,11 @@ func (s *Service) loadOrRegister(ctx context.Context, provider, instanceURL, hos
 		UpdatedAt:          now,
 	}
 	if _, err := s.db.NewInsert().Model(&instance).Exec(ctx); err != nil {
-		var existing models.MastodonInstance
-		if selectErr := s.db.NewSelect().
-			Model(&existing).
-			Where("instance_url = ?", instanceURL).
-			Scan(ctx); selectErr == nil {
+		if existing, selectErr := s.load(ctx, instanceURL); selectErr == nil {
 			return existing, nil
 		}
 		return instance, fmt.Errorf("failed to save mastodon instance app: %w", err)
 	}
-	return instance, nil
-}
-
-func (s *Service) updateInstanceProvider(ctx context.Context, instance models.MastodonInstance) (models.MastodonInstance, error) {
-	now := time.Now().UTC()
-	_, err := s.db.NewUpdate().
-		Model((*models.MastodonInstance)(nil)).
-		Set("provider = ?", instance.Provider).
-		Set("updated_at = ?", now).
-		Where("id = ?", instance.ID).
-		Exec(ctx)
-	if err != nil {
-		return instance, fmt.Errorf("failed to save fediverse instance provider: %w", err)
-	}
-	instance.UpdatedAt = now
 	return instance, nil
 }
 
@@ -224,7 +210,6 @@ func (s *Service) reregisterApp(ctx context.Context, instance models.MastodonIns
 		Set("client_id = ?", app.ClientID).
 		Set("client_secret_encrypted = ?", secretEnc).
 		Set("redirect_uri = ?", s.redirectURI).
-		Set("provider = ?", instance.Provider).
 		Set("registration_status = ?", registrationStatusActive).
 		Set("last_verified_at = ?", now).
 		Set("updated_at = ?", now).
@@ -310,13 +295,12 @@ func (s *Service) normalizeInstanceURL(ctx context.Context, raw string) (string,
 	parsed.Scheme = strings.ToLower(parsed.Scheme)
 	parsed.Host = strings.ToLower(parsed.Host)
 	parsed.User = nil
-	parsed.Path = ""
-	parsed.RawQuery = ""
-	parsed.Fragment = ""
+	parsed.Path, parsed.RawPath, parsed.RawQuery, parsed.Fragment, parsed.RawFragment = "", "", "", "", ""
+	parsed.ForceQuery = false
 	if err := s.validateURL(ctx, parsed); err != nil {
 		return "", "", err
 	}
-	return strings.TrimRight(parsed.String(), "/"), parsed.Hostname(), nil
+	return platform.CanonicalServerURL(parsed.String()), parsed.Hostname(), nil
 }
 
 func (s *Service) validateURL(ctx context.Context, instanceURL *url.URL) error {

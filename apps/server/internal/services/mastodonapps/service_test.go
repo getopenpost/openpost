@@ -8,7 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -88,4 +91,45 @@ func TestRegisterAppRefusesRedirect(t *testing.T) {
 	require.ErrorContains(t, err, "redirects")
 	require.ErrorContains(t, err, "use the final address")
 	require.False(t, followed, "registerApp must not follow POST redirects")
+}
+
+func TestSharedRegistrationKeepsItsProviderAndBlockAcrossSpellings(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.New(t)
+	registrations := 0
+	service := NewService(db, crypto.NewTokenEncryptor("test-key"), Options{
+		HTTPClient: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			registrations++
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"client_id":"shared","client_secret":"secret"}`))}, nil
+		})},
+		Validator: func(context.Context, *url.URL) error { return nil },
+	})
+	const origin = "https://social.example"
+	_, canonical, err := service.AdapterForInstance(ctx, "mastodon", origin+":443/")
+	require.NoError(t, err)
+	require.Equal(t, origin, canonical)
+	// Older installations stored the explicit default port.
+	_, err = db.NewUpdate().Model((*models.MastodonInstance)(nil)).Set("instance_url = ?", origin+":443").Where("instance_url = ?", origin).Exec(ctx)
+	require.NoError(t, err)
+	adapter, canonical, err := service.AdapterForInstance(ctx, "pixelfed", origin)
+	require.NoError(t, err)
+	require.IsType(t, &platform.PixelfedAdapter{}, adapter)
+	require.Equal(t, origin, canonical)
+	require.Equal(t, 1, registrations)
+	var row models.MastodonInstance
+	require.NoError(t, db.NewSelect().Model(&row).Where("instance_url = ?", origin+":443").Scan(ctx))
+	require.Equal(t, "mastodon", row.Provider)
+
+	service.redirectURI = "https://app.example/callback"
+	_, _, err = service.AdapterForInstance(ctx, "pixelfed", origin)
+	require.NoError(t, err)
+	require.Equal(t, 2, registrations)
+	require.NoError(t, db.NewSelect().Model(&row).WherePK().Scan(ctx))
+	require.Equal(t, "mastodon", row.Provider)
+	_, err = db.NewUpdate().Model(&row).Set("blocked_at = now()").WherePK().Exec(ctx)
+	require.NoError(t, err)
+	service.redirectURI = "https://other.example/callback"
+	_, _, err = service.AdapterForInstance(ctx, "mastodon", origin)
+	require.ErrorContains(t, err, "blocked")
+	require.Equal(t, 2, registrations)
 }

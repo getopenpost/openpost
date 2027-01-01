@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image"
 	"io"
 	"log"
 	"net/http"
@@ -21,9 +20,6 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/disintegration/imaging"
-	"github.com/gen2brain/avif"
-	"github.com/openpost/backend/internal/mediacodec/ico"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediaanalysis"
 	"github.com/openpost/backend/internal/services/medialifecycle"
@@ -206,47 +202,6 @@ func declaredM4AMediaMimeType(content []byte, sniffed, declared string) string {
 	return ""
 }
 
-// decodeMediaImageConfig reads image dimensions with the decoder admission
-// uses for the declared type. ICO keeps its dedicated seekable driver.
-func decodeMediaImageConfig(mimeType string, content []byte) (image.Config, error) {
-	switch mimeType {
-	case "image/x-icon", "image/vnd.microsoft.icon":
-		return ico.DecodeConfig(content)
-	case "image/avif":
-		return avif.DecodeConfig(bytes.NewReader(content))
-	default:
-		config, _, err := image.DecodeConfig(bytes.NewReader(content))
-		return config, err
-	}
-}
-
-func validateMediaImageContent(mimeType string, content []byte) error {
-	if !strings.HasPrefix(mimeType, "image/") {
-		return nil
-	}
-	config, err := decodeMediaImageConfig(mimeType, content)
-	if err != nil {
-		return errors.New("image file could not be decoded")
-	}
-	if config.Width <= 0 || config.Height <= 0 || int64(config.Width) > mediaUploadMaxImagePixels/int64(config.Height) {
-		return fmt.Errorf("image cannot exceed %d pixels", mediaUploadMaxImagePixels)
-	}
-	// Keep the seekable reader for ICO; its directory offsets must not cause
-	// allocation from untrusted entry-size fields before pixel validation.
-	switch mimeType {
-	case "image/x-icon", "image/vnd.microsoft.icon":
-		_, err = ico.Decode(content)
-	case "image/avif":
-		_, err = avif.Decode(bytes.NewReader(content))
-	default:
-		_, err = imaging.Decode(bytes.NewReader(content))
-	}
-	if err != nil {
-		return errors.New("image file could not be decoded")
-	}
-	return nil
-}
-
 func validateMediaAssetContent(assetKind, filename, declaredMimeType string, content []byte) error {
 	if isSVGMediaUpload(filename, declaredMimeType, content) {
 		return errors.New("SVG upload could not be processed")
@@ -264,20 +219,6 @@ func validateMediaAssetContent(assetKind, filename, declaredMimeType string, con
 		return validateBrandFontAsset(filename, declaredMimeType, content)
 	}
 	return checkDeclaredMimeMatchesSniffed(declaredMimeType, content)
-}
-
-// decodedAsImage reports whether an upload declared as this type is decoded as
-// an image. The sniffer cannot name TIFF, so the declaration decides.
-func decodedAsImage(declaredMimeType string) bool {
-	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(declaredMimeType)), "image/")
-}
-
-// hasTIFFSignature matches TIFF content, which the image decoders would accept
-// under any declared image type. The TIFF path runs through an unmaintained
-// library with a known crash on crafted files (GHSA-q7pp-wcgr-pffx), and no
-// destination accepts TIFF.
-func hasTIFFSignature(content []byte) bool {
-	return bytes.HasPrefix(content, []byte("II*\x00")) || bytes.HasPrefix(content, []byte("MM\x00*"))
 }
 
 func validateBrandFontAsset(filename, declaredMimeType string, content []byte) error {

@@ -143,19 +143,36 @@ func TestDiscordBotExchangesAuthorizationCodeWithoutBotToken(t *testing.T) {
 		if err != nil || values.Get("code") != "provider-code" || values.Get("grant_type") != "authorization_code" {
 			t.Fatalf("unexpected exchange body %q", body)
 		}
-		return jsonResponse(req, `{"access_token":"user-oauth-token","refresh_token":"user-refresh","expires_in":3600,"token_type":"Bearer","scope":"identify guilds"}`), nil
+		return jsonResponse(req, `{"access_token":"user-oauth-token","refresh_token":"user-refresh","expires_in":3600,"token_type":"Bearer","scope":"identify guilds bot","guild":{"id":"100","name":"Owned"}}`), nil
 	})}
 
 	result, err := NewDiscordBotAdapter("app-123", "client-secret", "global-bot-token", "https://openpost.test/callback").ExchangeCode(t.Context(), "provider-code", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.AccessToken != "user-oauth-token" || result.Extra["connection_type"] != "bot" {
+	if result.AccessToken != "user-oauth-token" || result.Extra["connection_type"] != "bot" || result.Extra["authorized_guild_id"] != "100" {
 		t.Fatalf("unexpected token result %#v", result)
 	}
 	encoded, _ := json.Marshal(result)
 	if strings.Contains(string(encoded), "global-bot-token") {
 		t.Fatalf("global bot token leaked into OAuth result: %s", encoded)
+	}
+}
+
+func TestDiscordBotRejectsTokenResponseWithoutAuthorizedGuildOrBotScope(t *testing.T) {
+	for name, body := range map[string]string{
+		"missing_guild": `{"access_token":"user-oauth-token","expires_in":3600,"token_type":"Bearer","scope":"identify guilds bot"}`,
+		"missing_bot":   `{"access_token":"user-oauth-token","expires_in":3600,"token_type":"Bearer","scope":"identify guilds","guild":{"id":"100"}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			originalClient := httpClient
+			defer func() { httpClient = originalClient }()
+			httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				return jsonResponse(req, body), nil
+			})}
+			_, err := NewDiscordBotAdapter("app-123", "client-secret", "global-bot-token", "https://openpost.test/callback").ExchangeCode(t.Context(), "provider-code", nil)
+			require.Error(t, err)
+		})
 	}
 }
 
@@ -188,20 +205,82 @@ func TestDiscordBotGuildSelectionRechecksManageabilityAndInstallation(t *testing
 	})}
 
 	adapter := NewDiscordBotAdapter("app", "secret", "global-bot-token", "https://openpost.test/callback")
-	options, err := adapter.ListAccountSelections(t.Context(), &TokenResult{AccessToken: "user-token"})
-	if err != nil {
-		t.Fatal(err)
+
+	// Missing authorized_guild_id is refused.
+	_, err := adapter.ListAccountSelections(t.Context(), &TokenResult{AccessToken: "user-token"})
+	require.Error(t, err)
+	_, err = adapter.SelectAccount(t.Context(), &TokenResult{AccessToken: "user-token"}, "100")
+	require.Error(t, err)
+
+	// Unmanageable or uninstalled guilds are refused even if authorized_guild_id matches.
+	unmanageable, err := adapter.ListAccountSelections(t.Context(), &TokenResult{AccessToken: "user-token", Extra: map[string]string{"authorized_guild_id": "200"}})
+	require.NoError(t, err)
+	require.Empty(t, unmanageable)
+	_, err = adapter.SelectAccount(t.Context(), &TokenResult{AccessToken: "user-token", Extra: map[string]string{"authorized_guild_id": "200"}}, "200")
+	require.Error(t, err)
+
+	uninstalled, err := adapter.ListAccountSelections(t.Context(), &TokenResult{AccessToken: "user-token", Extra: map[string]string{"authorized_guild_id": "300"}})
+	require.NoError(t, err)
+	require.Empty(t, uninstalled)
+
+	// Owned or managed installed guild matching authorized_guild_id succeeds.
+	ownedToken := &TokenResult{AccessToken: "user-token", Extra: map[string]string{"authorized_guild_id": "100"}}
+	options, err := adapter.ListAccountSelections(t.Context(), ownedToken)
+	require.NoError(t, err)
+	if len(options) != 1 || options[0].ID != "100" || options[0].Extra["members"] != "12" {
+		t.Fatalf("unexpected owned guild options %#v", options)
 	}
-	if len(options) != 2 || options[0].ID != "400" || options[1].ID != "100" || options[1].Extra["members"] != "12" {
-		t.Fatalf("unexpected owned or managed guild options %#v", options)
-	}
-	selected, err := adapter.SelectAccount(t.Context(), &TokenResult{AccessToken: "user-token"}, "100")
-	if err != nil {
-		t.Fatal(err)
-	}
+	selected, err := adapter.SelectAccount(t.Context(), ownedToken, "100")
+	require.NoError(t, err)
 	if selected.AccountID != "100" || selected.Token.AccessToken != "discord-guild:100" || selected.CapabilityState["connection_type"] != "bot" {
 		t.Fatalf("unexpected selected guild %#v", selected)
 	}
+
+	managedToken := &TokenResult{AccessToken: "user-token", Extra: map[string]string{"authorized_guild_id": "400"}}
+	managedOptions, err := adapter.ListAccountSelections(t.Context(), managedToken)
+	require.NoError(t, err)
+	require.Len(t, managedOptions, 1)
+	require.Equal(t, "400", managedOptions[0].ID)
+}
+
+func TestDiscordBotPinsSelectionToGuildAuthorizedInOAuthTokenResponse(t *testing.T) {
+	originalClient := httpClient
+	defer func() { httpClient = originalClient }()
+
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.URL.Path {
+		case "/api/v10/oauth2/token":
+			return jsonResponse(req, `{"access_token":"user-token","refresh_token":"user-refresh","expires_in":3600,"token_type":"Bearer","scope":"identify guilds bot","guild":{"id":"100","name":"Owned"}}`), nil
+		case "/api/v10/users/@me/guilds":
+			return jsonResponse(req, `[
+				{"id":"100","name":"Owned","owner":true,"permissions":"0","approximate_member_count":12},
+				{"id":"400","name":"Other Managed","owner":false,"permissions":"32"}
+			]`), nil
+		case "/api/v10/guilds/100":
+			return jsonResponse(req, `{"id":"100","name":"Owned"}`), nil
+		case "/api/v10/guilds/400":
+			return jsonResponse(req, `{"id":"400","name":"Other Managed"}`), nil
+		default:
+			t.Fatalf("unexpected request %s %s", req.Method, req.URL.String())
+			return nil, errors.New("unexpected request")
+		}
+	})}
+
+	adapter := NewDiscordBotAdapter("app", "secret", "global-bot-token", "https://openpost.test/callback")
+	token, err := adapter.ExchangeCode(t.Context(), "provider-code", nil)
+	require.NoError(t, err)
+
+	options, err := adapter.ListAccountSelections(t.Context(), token)
+	require.NoError(t, err)
+	require.Len(t, options, 1, "only the guild returned in Discord's OAuth token response may be offered")
+	require.Equal(t, "100", options[0].ID)
+
+	_, err = adapter.SelectAccount(t.Context(), token, "400")
+	require.Error(t, err, "selecting another guild not authorized in the OAuth token response must be refused")
+
+	selected, err := adapter.SelectAccount(t.Context(), token, "100")
+	require.NoError(t, err)
+	require.Equal(t, "100", selected.AccountID)
 }
 
 func TestDiscordBotListsOnlyPermittedTextAndAnnouncementChannels(t *testing.T) {

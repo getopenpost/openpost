@@ -5165,7 +5165,15 @@
 						"format": "date-time",
 						"type": "string"
 					},
+					"last_message_direction": {
+						"description": "Who sent the newest stored message: inbound or outbound. Only in lists.",
+						"type": "string"
+					},
 					"last_message_preview": {
+						"type": "string"
+					},
+					"last_message_status": {
+						"description": "Send status of the newest stored message, such as sent or failed. Only in lists.",
 						"type": "string"
 					},
 					"last_remote_message_id": {

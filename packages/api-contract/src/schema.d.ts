@@ -10627,7 +10627,11 @@ export interface components {
             id: string;
             /** Format: date-time */
             last_message_at?: string;
+            /** @description Who sent the newest stored message: inbound or outbound. Only in lists. */
+            last_message_direction?: string;
             last_message_preview: string;
+            /** @description Send status of the newest stored message, such as sent or failed. Only in lists. */
+            last_message_status?: string;
             last_remote_message_id: string;
             /** Format: date-time */
             messaging_window_expires_at?: string;

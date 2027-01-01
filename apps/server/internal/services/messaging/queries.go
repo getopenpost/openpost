@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -101,7 +102,48 @@ func (s *Service) ListConversations(ctx context.Context, actor Actor, input Conv
 		last := page.Items[len(page.Items)-1]
 		page.NextCursor = &ConversationCursor{OccurredAt: firstNonZero(last.LastMessageAt, last.CreatedAt), ID: last.ID}
 	}
+	if err := s.describeLastMessages(ctx, page.Items); err != nil {
+		return ConversationPage{}, err
+	}
 	return page, nil
+}
+
+// describeLastMessages says who spoke last in each conversation and whether it
+// was sent, so a list can show a failed reply without opening it.
+func (s *Service) describeLastMessages(ctx context.Context, conversations []models.Conversation) error {
+	if len(conversations) == 0 {
+		return nil
+	}
+	ids := make([]string, len(conversations))
+	for index, conversation := range conversations {
+		ids[index] = conversation.ID
+	}
+	latest := s.db.NewSelect().TableExpr("direct_messages AS message").
+		ColumnExpr("message.direction, message.send_status").
+		Where("message.conversation_id = listed.id AND message.deleted_at IS NULL").
+		OrderExpr("COALESCE(message.remote_created_at, message.created_at) DESC, message.created_at DESC, message.id DESC").
+		Limit(1)
+	var rows []struct {
+		ID         string `bun:"id"`
+		Direction  string `bun:"direction"`
+		SendStatus string `bun:"send_status"`
+	}
+	if err := s.db.NewSelect().TableExpr("conversations AS listed").
+		Join("CROSS JOIN LATERAL (?) AS last", latest).
+		ColumnExpr("listed.id, last.direction, last.send_status").
+		Where("listed.id IN (?)", bun.List(ids)).
+		Scan(ctx, &rows); err != nil {
+		return fmt.Errorf("read the last message of each conversation: %w", err)
+	}
+	byID := make(map[string]int, len(conversations))
+	for index, conversation := range conversations {
+		byID[conversation.ID] = index
+	}
+	for _, row := range rows {
+		conversation := &conversations[byID[row.ID]]
+		conversation.LastMessageDirection, conversation.LastMessageStatus = row.Direction, row.SendStatus
+	}
+	return nil
 }
 
 type MessageCursor struct {

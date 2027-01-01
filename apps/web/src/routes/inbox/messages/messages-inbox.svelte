@@ -1054,7 +1054,9 @@
 								unread={conversation.unread_count > 0}
 								mixed={!filters.unreadOnly}
 								followUp={hasTimestamp(conversation.follow_up_at)}
-								notSent={sendErrors.has(conversation.id)}
+								notSent={sendErrors.has(conversation.id) ||
+									conversation.last_message_status === 'failed' ||
+									conversation.last_message_status === 'ambiguous'}
 								selected={selection.wide && selectedId === conversation.id}
 								onopen={(keyboard) => openConversation(conversation.id, keyboard)}
 								ondone={canEdit && conversation.unread_count > 0

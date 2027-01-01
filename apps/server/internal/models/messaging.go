@@ -112,6 +112,10 @@ type Conversation struct {
 	MessagingWindowExpiresAt time.Time `bun:"messaging_window_expires_at,nullzero" json:"messaging_window_expires_at,omitempty,omitzero"`
 	CreatedAt                time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
 	UpdatedAt                time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
+
+	// Read from the newest stored message when conversations are listed.
+	LastMessageDirection string `bun:"-" json:"last_message_direction,omitempty" doc:"Who sent the newest stored message: inbound or outbound. Only in lists."`
+	LastMessageStatus    string `bun:"-" json:"last_message_status,omitempty" doc:"Send status of the newest stored message, such as sent or failed. Only in lists."`
 }
 
 // DirectMessage is a normalized inbound or outbound message in a Conversation.

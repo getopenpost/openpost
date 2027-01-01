@@ -158,6 +158,32 @@ func TestUnreadAndArchiveSurviveIncomingCollection(t *testing.T) {
 	require.Empty(t, page.Items)
 }
 
+func TestListedConversationsSayWhoSpokeLast(t *testing.T) {
+	t.Parallel()
+	s, db, account, actor := messagingFixture(t)
+	listed := func() models.Conversation {
+		page, err := s.ListConversations(t.Context(), actor, ConversationQuery{WorkspaceID: "workspace"})
+		require.NoError(t, err)
+		for _, conversation := range page.Items {
+			if conversation.RemoteConversationID == "remote-thread" {
+				return conversation
+			}
+		}
+		t.Fatal("the conversation is not listed")
+		return models.Conversation{}
+	}
+	require.NoError(t, s.ApplyProviderEvents(t.Context(), account.ID, platform.FetchMessageEventsResult{Conversations: []platform.ProviderConversation{{ID: "remote-thread", LastMessageAt: s.now(), LastMessagePreview: "Is it dishwasher safe?", Messages: []platform.ProviderMessage{{ID: "question", Direction: "inbound", Body: "Is it dishwasher safe?", RemoteCreatedAt: s.now()}}}}}))
+	conversation := listed()
+	require.Equal(t, "inbound", conversation.LastMessageDirection)
+
+	later := s.now().Add(time.Minute)
+	_, err := db.NewInsert().Model(&models.DirectMessage{ID: "answer", WorkspaceID: "workspace", ConversationID: conversation.ID, Direction: "outbound", Body: "Yes, top rack is fine.", AttachmentsJSON: "[]", SendStatus: "failed", CreatedAt: later, UpdatedAt: later}).Exec(t.Context())
+	require.NoError(t, err)
+	conversation = listed()
+	require.Equal(t, "outbound", conversation.LastMessageDirection)
+	require.Equal(t, "failed", conversation.LastMessageStatus)
+}
+
 func TestInboxEventsReplayDeleteAndAuthorization(t *testing.T) {
 	t.Parallel()
 	s, db, account, actor := messagingFixture(t)

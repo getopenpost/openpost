@@ -108,14 +108,14 @@ func (d *DiscordBotAdapter) ExchangeCode(ctx context.Context, code string, _ map
 		return nil, fmt.Errorf("discord authorization did not return an access token")
 	}
 	// Discord's bot OAuth2 code exchange returns the guild object that the
-	// user explicitly authorized for bot installation. Pin selection to that
-	// guild so a modified authorize URL cannot omit the bot scope or switch
-	// servers after consent.
+	// user explicitly authorized for bot installation. Discord omits "bot"
+	// from the returned scope string, so guild presence is the authoritative
+	// proof that the user consented to a specific server.
 	authorizedGuildID := ""
 	if response.Guild != nil {
 		authorizedGuildID = strings.TrimSpace(response.Guild.ID)
 	}
-	if authorizedGuildID == "" || !discordScopeIncludes(response.Scope, "bot") {
+	if authorizedGuildID == "" {
 		return nil, fmt.Errorf("discord authorization did not identify an authorized server")
 	}
 	return &TokenResult{
@@ -198,10 +198,8 @@ func (d *DiscordBotAdapter) ListAccountSelections(ctx context.Context, token *To
 			ID: guild.ID, Username: guild.Name, DisplayName: guild.Name,
 			AvatarURL: discordGuildIconURL(guild.ID, guild.Icon), Kind: "guild", Extra: extra,
 		})
+		break
 	}
-	sort.Slice(options, func(i, j int) bool {
-		return strings.ToLower(options[i].DisplayName) < strings.ToLower(options[j].DisplayName)
-	})
 	return options, nil
 }
 
@@ -818,15 +816,6 @@ func discordAuthorizedGuildID(token *TokenResult) string {
 		return ""
 	}
 	return strings.TrimSpace(token.Extra["authorized_guild_id"])
-}
-
-func discordScopeIncludes(scope, required string) bool {
-	for _, field := range strings.Fields(scope) {
-		if field == required {
-			return true
-		}
-	}
-	return false
 }
 
 func discordGuildSelectable(guild discordGuildSummary) bool {

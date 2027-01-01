@@ -40,7 +40,7 @@ See Discord's [incoming webhook guide](https://docs.discord.com/developers/platf
 
 <Steps>
   <Step title="Create the application and bot.">
-    In the [Discord Developer Portal](https://discord.com/developers/applications), create an application. Copy its Application ID and Client Secret, then open **Bot** and create or reset the bot token. Keep the secret and token private.
+    In the [Discord Developer Portal](https://discord.com/developers/applications), create an application. Copy its Application ID and Client Secret, then open **Bot**, create or reset the bot token, and turn on **Requires OAuth2 Code Grant** so Discord returns the authorized server through the code exchange. Keep the secret and token private.
   </Step>
   <Step title="Register the redirect.">
     In **OAuth2**, [register this redirect](/self-hosting/integrations#register-the-right-callback) with your `OPENPOST_APP_URL` origin.

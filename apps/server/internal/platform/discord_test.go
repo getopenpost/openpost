@@ -143,7 +143,7 @@ func TestDiscordBotExchangesAuthorizationCodeWithoutBotToken(t *testing.T) {
 		if err != nil || values.Get("code") != "provider-code" || values.Get("grant_type") != "authorization_code" {
 			t.Fatalf("unexpected exchange body %q", body)
 		}
-		return jsonResponse(req, `{"access_token":"user-oauth-token","refresh_token":"user-refresh","expires_in":3600,"token_type":"Bearer","scope":"identify guilds bot","guild":{"id":"100","name":"Owned"}}`), nil
+		return jsonResponse(req, `{"access_token":"user-oauth-token","refresh_token":"user-refresh","expires_in":604800,"token_type":"Bearer","scope":"identify guilds","guild":{"id":"100","name":"Owned"}}`), nil
 	})}
 
 	result, err := NewDiscordBotAdapter("app-123", "client-secret", "global-bot-token", "https://openpost.test/callback").ExchangeCode(t.Context(), "provider-code", nil)
@@ -159,21 +159,27 @@ func TestDiscordBotExchangesAuthorizationCodeWithoutBotToken(t *testing.T) {
 	}
 }
 
-func TestDiscordBotRejectsTokenResponseWithoutAuthorizedGuildOrBotScope(t *testing.T) {
-	for name, body := range map[string]string{
-		"missing_guild": `{"access_token":"user-oauth-token","expires_in":3600,"token_type":"Bearer","scope":"identify guilds bot"}`,
-		"missing_bot":   `{"access_token":"user-oauth-token","expires_in":3600,"token_type":"Bearer","scope":"identify guilds","guild":{"id":"100"}}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			originalClient := httpClient
-			defer func() { httpClient = originalClient }()
-			httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-				return jsonResponse(req, body), nil
-			})}
-			_, err := NewDiscordBotAdapter("app-123", "client-secret", "global-bot-token", "https://openpost.test/callback").ExchangeCode(t.Context(), "provider-code", nil)
-			require.Error(t, err)
-		})
-	}
+func TestDiscordBotRejectsTokenResponseWithoutAuthorizedGuild(t *testing.T) {
+	originalClient := httpClient
+	defer func() { httpClient = originalClient }()
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return jsonResponse(req, `{"access_token":"user-oauth-token","expires_in":604800,"token_type":"Bearer","scope":"identify guilds"}`), nil
+	})}
+	_, err := NewDiscordBotAdapter("app-123", "client-secret", "global-bot-token", "https://openpost.test/callback").ExchangeCode(t.Context(), "provider-code", nil)
+	require.Error(t, err)
+}
+
+func TestDiscordBotAcceptsRealOAuthResponseWithoutBotInScope(t *testing.T) {
+	originalClient := httpClient
+	defer func() { httpClient = originalClient }()
+
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return jsonResponse(req, `{"access_token":"user-oauth-token","refresh_token":"user-refresh","expires_in":604800,"token_type":"Bearer","scope":"identify guilds","guild":{"id":"100","name":"Owned"}}`), nil
+	})}
+
+	result, err := NewDiscordBotAdapter("app-123", "client-secret", "global-bot-token", "https://openpost.test/callback").ExchangeCode(t.Context(), "provider-code", nil)
+	require.NoError(t, err, "Discord omits 'bot' from the token response scope string")
+	require.Equal(t, "100", result.Extra["authorized_guild_id"])
 }
 
 func TestDiscordBotGuildSelectionRechecksManageabilityAndInstallation(t *testing.T) {
@@ -250,7 +256,7 @@ func TestDiscordBotPinsSelectionToGuildAuthorizedInOAuthTokenResponse(t *testing
 	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch req.URL.Path {
 		case "/api/v10/oauth2/token":
-			return jsonResponse(req, `{"access_token":"user-token","refresh_token":"user-refresh","expires_in":3600,"token_type":"Bearer","scope":"identify guilds bot","guild":{"id":"100","name":"Owned"}}`), nil
+			return jsonResponse(req, `{"access_token":"user-token","refresh_token":"user-refresh","expires_in":604800,"token_type":"Bearer","scope":"identify guilds","guild":{"id":"100","name":"Owned"}}`), nil
 		case "/api/v10/users/@me/guilds":
 			return jsonResponse(req, `[
 				{"id":"100","name":"Owned","owner":true,"permissions":"0","approximate_member_count":12},

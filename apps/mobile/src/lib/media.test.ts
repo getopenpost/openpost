@@ -256,3 +256,50 @@ for (const target of ["https://proxy.example/upload", "https://storage.example/u
     }
   });
 }
+
+test("an upload the server keeps itself goes to that server, signed in", async () => {
+  const { setServer, clearServer } = await import("./server");
+  const { captureApiRequestIdentity, commitTokenForIdentity } = await import("./api/client");
+  await setServer("https://own.example");
+  await commitTokenForIdentity("session-token", captureApiRequestIdentity());
+  const client = createClient<paths>({
+    baseUrl: "https://own.example/api/v1",
+    fetch: async (request) =>
+      new URL(request.url).pathname.endsWith("/complete")
+        ? Response.json({})
+        : Response.json({
+            media_id: "photo",
+            deduped: false,
+            upload: {
+              url: "/api/v1/media/upload-session/photo/content",
+              method: "PUT",
+              headers: { "Content-Length": "64", "Content-Type": "image/webp" },
+            },
+          }),
+  });
+  try {
+    await uploadAttachment(
+      {
+        localId: "picker",
+        uri: "file:///compressed.webp",
+        mimeType: "image/webp",
+        filename: "photo.webp",
+        size: 64,
+      },
+      { client, workspaceId: "workspace" },
+    );
+    expect(uploadRequests).toEqual([
+      {
+        url: "https://own.example/api/v1/media/upload-session/photo/content",
+        headers: {
+          "Content-Length": "64",
+          "Content-Type": "image/webp",
+          Authorization: "Bearer session-token",
+        },
+        followRedirects: false,
+      },
+    ]);
+  } finally {
+    await clearServer();
+  }
+});

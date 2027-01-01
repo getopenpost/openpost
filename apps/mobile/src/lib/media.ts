@@ -1,4 +1,5 @@
 import type { components } from "@openpost/api-contract";
+import { getToken } from "./api/token-store";
 import { getServer } from "./server";
 import { serverHeadersForUrl } from "./server-headers";
 import { nativeTelemetry } from "./telemetry";
@@ -220,16 +221,20 @@ export async function uploadSessionFile(
     });
   }
   const server = getServer();
-  const proxyHeaders = serverHeadersForUrl(
-    upload.url,
-    server?.baseUrl ?? "",
-    server?.headers ?? [],
-  );
-  const { status } = await FileSystem.uploadAsync(upload.url, fileUri, {
+  // Without object storage the server takes the file itself and gives a path that needs the
+  // session. A storage link is absolute, carries its own signature and never gets the token.
+  const ownPath = upload.url.startsWith("/");
+  const token = ownPath ? getToken() : null;
+  const url = ownPath && server ? new URL(upload.url, server.baseUrl).toString() : upload.url;
+  const serverHeaders = {
+    ...serverHeadersForUrl(url, server?.baseUrl ?? "", server?.headers ?? []),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+  const { status } = await FileSystem.uploadAsync(url, fileUri, {
     httpMethod: upload.method.toUpperCase() as "PUT" | "POST",
     uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
-    followRedirects: Object.keys(proxyHeaders).length === 0,
-    headers: { ...upload.headers, ...proxyHeaders },
+    followRedirects: Object.keys(serverHeaders).length === 0,
+    headers: { ...upload.headers, ...serverHeaders },
   });
   if (status < 200 || status >= 300) throw new Error(`${failureMessage} (${status})`);
 }

@@ -108,7 +108,7 @@ func (l *LinkedInAdapter) LookupMentions(ctx context.Context, token, query strin
 		return []MentionCandidate{}, nil
 	}
 	endpoint := "https://api.linkedin.com/rest/organizations?" + url.Values{"q": {"vanityName"}, "vanityName": {query}}.Encode()
-	data, err := DoRequest(ctx, http.MethodGet, endpoint, nil, linkedinHeaders(token, linkedInAPIVersion()))
+	data, err := linkedInGet(ctx, endpoint, token)
 	if err != nil {
 		return nil, err
 	}

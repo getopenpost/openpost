@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strings"
 )
@@ -89,13 +88,7 @@ func (l *LinkedInAdapter) FetchAccountAnalytics(ctx context.Context, accessToken
 }
 
 func fetchLinkedInMemberFollowers(ctx context.Context, accessToken string) (AnalyticsValues, error) {
-	body, err := DoRequest(
-		ctx,
-		http.MethodGet,
-		"https://api.linkedin.com/rest/memberFollowersCount?q=me",
-		nil,
-		linkedinHeaders(accessToken, linkedInAPIVersion()),
-	)
+	body, err := linkedInGet(ctx, "https://api.linkedin.com/rest/memberFollowersCount?q=me", accessToken)
 	if err != nil {
 		return nil, fmt.Errorf("linkedin member followers: %w", err)
 	}
@@ -119,7 +112,7 @@ func fetchLinkedInOrganizationFollowers(ctx context.Context, accessToken, organi
 	}
 	endpoint := "https://api.linkedin.com/rest/networkSizes/" + url.QueryEscape(organizationURN) +
 		"?edgeType=COMPANY_FOLLOWED_BY_MEMBER"
-	body, err := DoRequest(ctx, http.MethodGet, endpoint, nil, linkedinHeaders(accessToken, linkedInAPIVersion()))
+	body, err := linkedInGet(ctx, endpoint, accessToken)
 	if err != nil {
 		return nil, fmt.Errorf("linkedin organization followers: %w", err)
 	}
@@ -171,13 +164,11 @@ func fetchLinkedInMemberContentAnalytics(ctx context.Context, accessToken string
 				"queryType":   {metric.Query},
 				"aggregation": {"TOTAL"},
 			}
-			body, err := DoRequest(
+			body, err := linkedInGet(
 				ctx,
-				http.MethodGet,
 				// The entity union keeps literal Rest.li punctuation around the encoded URN.
 				"https://api.linkedin.com/rest/memberCreatorPostAnalytics?"+query.Encode()+"&entity="+entity,
-				nil,
-				linkedinHeaders(accessToken, linkedInAPIVersion()),
+				accessToken,
 			)
 			if err != nil {
 				return nil, fmt.Errorf("linkedin member post analytics: %w", err)
@@ -246,13 +237,7 @@ func fetchLinkedInOrganizationContentAnalytics(ctx context.Context, accessToken,
 	if len(ugcPosts) > 0 {
 		encodedQuery += "&ugcPosts=List(" + strings.Join(ugcPosts, ",") + ")"
 	}
-	body, err := DoRequest(
-		ctx,
-		http.MethodGet,
-		"https://api.linkedin.com/rest/organizationalEntityShareStatistics?"+encodedQuery,
-		nil,
-		linkedinHeaders(accessToken, linkedInAPIVersion()),
-	)
+	body, err := linkedInGet(ctx, "https://api.linkedin.com/rest/organizationalEntityShareStatistics?"+encodedQuery, accessToken)
 	if err != nil {
 		return nil, fmt.Errorf("linkedin organization post analytics: %w", err)
 	}

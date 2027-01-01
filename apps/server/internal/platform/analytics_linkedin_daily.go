@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -47,14 +46,13 @@ func (l *LinkedInAdapter) FetchAccountDailyAnalytics(ctx context.Context, token 
 }
 
 func fetchLinkedInDailyMetric(ctx context.Context, token, endpoint, key string, start, end time.Time, byDay map[string]AnalyticsMeasurements) error {
-	headers := linkedinHeaders(token, linkedInAPIVersion())
 	cursor := ""
 	for range 8 {
 		offset, err := nativePostOffset(cursor)
 		if err != nil {
 			return err
 		}
-		body, err := DoRequest(ctx, http.MethodGet, fmt.Sprintf("%s&start=%d", endpoint, offset), nil, headers)
+		body, err := linkedInGet(ctx, fmt.Sprintf("%s&start=%d", endpoint, offset), token)
 		if err != nil {
 			return err
 		}

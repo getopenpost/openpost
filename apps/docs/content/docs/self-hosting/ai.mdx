@@ -114,6 +114,20 @@ OpenPost stores requests and receipts so worker restarts don't regenerate accept
 
 </details>
 
+## Video, image and audio generation
+
+Workspace admins can add their own [Studio Router key](/guides/media-library#generate-videos-images-and-audio) to generate videos, images and audio. It needs no server setting. The server and workers need outbound HTTPS access.
+
+To pay for every workspace yourself, set one key on the server and each worker.
+
+```dotenv
+OPENPOST_STUDIOROUTER_API_KEY=your-studio-router-key
+```
+
+For a mounted secret, use `OPENPOST_STUDIOROUTER_API_KEY_FILE`. You can also save **Studio Router API key** in **Settings → Instance → Configuration → Features**. Restart the server and workers.
+
+Everyone who can edit a workspace can spend this key's credit, and OpenPost sets no limit. **AI spend** shows the costs Studio Router reported and counts requests without one as unpriced. A workspace with its own key uses that one. The fal key stays separate and only runs the built-in AI images.
+
 <WhatsNext>
   <Card href="/image-editor/ai-images" title="Generate and edit images" icon="Sparkles" />
 </WhatsNext>

@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/services/mediageneration"
 	"github.com/uptrace/bun"
 )
 
@@ -40,6 +41,8 @@ type EditorAgentAssistantHandler struct {
 	model       string
 	edition     string
 	parts       editorAssistantParts
+	// mediaGeneration is nil where media cannot be generated.
+	mediaGeneration *mediageneration.Service
 }
 
 // NewEditorAgentAssistantHandler needs a generator that can call tools. Any
@@ -49,6 +52,27 @@ func NewEditorAgentAssistantHandler(db *bun.DB, auth middleware.Authenticator, e
 	return &EditorAgentAssistantHandler{
 		db: db, auth: auth, entitlement: entitlement, chatter: chatter, model: model, edition: edition,
 		parts: editorAssistantParts{Facts: true, Commands: true, Instructions: true},
+	}
+}
+
+func (h *EditorAgentAssistantHandler) SetMediaGeneration(service *mediageneration.Service) {
+	h.mediaGeneration = service
+}
+
+func (h *EditorAgentAssistantHandler) generation(ctx context.Context, workspaceID string) editorAssistantGeneration {
+	if h.mediaGeneration == nil {
+		return editorAssistantGenerationOff
+	}
+	connected, err := h.mediaGeneration.Connected(ctx, workspaceID)
+	switch {
+	case err != nil:
+		// Editing works without it, so the request goes on.
+		log.Printf("editor assistant could not check the generation key (%T)", err)
+		return editorAssistantGenerationOff
+	case connected:
+		return editorAssistantGenerationOn
+	default:
+		return editorAssistantGenerationNeedsKey
 	}
 }
 
@@ -188,7 +212,7 @@ func (input *editorAssistantInput) step() int {
 	return step
 }
 
-func (h *EditorAgentAssistantHandler) chatRequest(ctx context.Context, input *editorAssistantInput, userID string) (ai.ChatRequest, error) {
+func (h *EditorAgentAssistantHandler) chatRequest(ctx context.Context, input *editorAssistantInput, userID string, generation editorAssistantGeneration) (ai.ChatRequest, error) {
 	text := len(input.Body.Context) + len(input.Body.Commands)
 	for _, message := range input.Body.Messages {
 		text += len(message.Content) + len(message.Reasoning)
@@ -210,7 +234,7 @@ func (h *EditorAgentAssistantHandler) chatRequest(ctx context.Context, input *ed
 	if err != nil {
 		return ai.ChatRequest{}, huma.Error503ServiceUnavailable("Could not load editing preferences")
 	}
-	system, err := editorAssistantSystem(input.Body.EditorKind, input.Body.Commands, h.parts)
+	system, err := editorAssistantSystem(input.Body.EditorKind, input.Body.Commands, h.parts, generation)
 	if err != nil {
 		return ai.ChatRequest{}, err
 	}
@@ -225,7 +249,7 @@ func (h *EditorAgentAssistantHandler) chatRequest(ctx context.Context, input *ed
 	if step == editorAssistantMaxSteps-1 {
 		request.Messages = append(request.Messages, ai.ChatMessage{Role: ai.ChatRoleUser, Text: "No steps are left. Say in one or two sentences what is done and what is not."})
 	} else {
-		request.Tools = editorAssistantTools(input.Body.EditorKind)
+		request.Tools = editorAssistantTools(input.Body.EditorKind, generation)
 	}
 	return request, nil
 }
@@ -242,7 +266,8 @@ func (h *EditorAgentAssistantHandler) run(ctx context.Context, input *editorAssi
 	if !available {
 		return nil, huma.Error403Forbidden("Hosted editor assistant unavailable: " + reason)
 	}
-	request, err := h.chatRequest(ctx, input, userID)
+	generation := h.generation(ctx, input.Body.WorkspaceID)
+	request, err := h.chatRequest(ctx, input, userID, generation)
 	if err != nil {
 		return nil, err
 	}
@@ -254,14 +279,14 @@ func (h *EditorAgentAssistantHandler) run(ctx context.Context, input *editorAssi
 		streamEvents(hctx, editorAssistantHeartbeatInterval,
 			editorAssistantEvent{Type: "started"}, editorAssistantEvent{Type: "heartbeat"},
 			func(ctx context.Context, emit func(editorAssistantEvent)) *editorAssistantEvent {
-				return h.answer(ctx, input, request, userID, emit)
+				return h.answer(ctx, input, request, userID, generation, emit)
 			})
 	}}, nil
 }
 
 // answer runs one model turn, answers the calls that need no editor and hands
 // the rest to the browser.
-func (h *EditorAgentAssistantHandler) answer(ctx context.Context, input *editorAssistantInput, request ai.ChatRequest, userID string, emit func(editorAssistantEvent)) *editorAssistantEvent {
+func (h *EditorAgentAssistantHandler) answer(ctx context.Context, input *editorAssistantInput, request ai.ChatRequest, userID string, generation editorAssistantGeneration, emit func(editorAssistantEvent)) *editorAssistantEvent {
 	usage := aiusage.NewService(h.db)
 	step := input.step()
 	identity := aiusage.EditorIdentity{Operation: input.Body.EditorKind + "_assistant", WorkspaceID: input.Body.WorkspaceID, UserID: userID, ProjectID: input.Body.ProjectID, RunID: input.Body.TurnID, Step: step}
@@ -282,7 +307,7 @@ func (h *EditorAgentAssistantHandler) answer(ctx context.Context, input *editorA
 	var browser, server []editorAssistantCall
 	var refused []editorAssistantEvent
 	for _, call := range result.ToolCalls {
-		read, err := readEditorAssistantCall(input.Body.EditorKind, call)
+		read, err := readEditorAssistantCall(input.Body.EditorKind, call, generation)
 		switch {
 		case err != nil:
 			refused = append(refused, editorAssistantEvent{Type: "result", CallID: call.ID, Operation: read.Operation, Result: err.Error(), Failed: true})

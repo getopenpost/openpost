@@ -50,6 +50,12 @@ func validateRequestContext(r ImageGenerationRequest) error {
 }
 
 func validateImageOptions(r ImageGenerationRequest) error {
+	if r.Provider != "" {
+		return validateAccountModel(r)
+	}
+	if r.Mode != "" || len(r.Options) > 0 {
+		return ErrInvalid
+	}
 	if !slices.Contains([]string{"generate", "edit", "fill"}, r.Operation) || ai.ImageEndpoint(r.Model, r.Operation != "generate") == "" {
 		return ErrInvalid
 	}
@@ -60,11 +66,15 @@ func validateImageOptions(r ImageGenerationRequest) error {
 }
 
 func decodeBoundedImage(data []byte) (image.Image, error) {
-	if len(data) == 0 || len(data) > 32*1024*1024 {
+	return decodeImage(data, 32*1024*1024, 16_000_000)
+}
+
+func decodeImage(data []byte, maxBytes int, maxPixels int64) (image.Image, error) {
+	if len(data) == 0 || len(data) > maxBytes {
 		return nil, ErrInvalid
 	}
 	config, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || !slices.Contains([]string{"png", "jpeg", "webp"}, format) || config.Width < 1 || config.Height < 1 || int64(config.Width)*int64(config.Height) > 16_000_000 {
+	if err != nil || !slices.Contains([]string{"png", "jpeg", "webp"}, format) || config.Width < 1 || config.Height < 1 || int64(config.Width)*int64(config.Height) > maxPixels {
 		return nil, ErrInvalid
 	}
 	decoded, _, err := image.Decode(bytes.NewReader(data))
@@ -103,13 +113,18 @@ func decodeMask(encoded string) (image.Image, error) {
 }
 
 func pngBytes(img image.Image) ([]byte, error) {
+	switch img.(type) {
+	case *image.YCbCr, *image.NYCbCrA:
+		// The encoder writes JPEG and WebP pixels with 16 bits, twice the size for the same picture.
+		img = imaging.Clone(img)
+	}
 	var output bytes.Buffer
 	err := png.Encode(&output, img)
 	return output.Bytes(), err
 }
 
 func (s *Service) providerInput(ctx context.Context, request ImageGenerationRequest) (ai.ImageRequest, error) {
-	input := ai.ImageRequest{Endpoint: ai.ImageEndpoint(request.Model, request.Operation != "generate"), Prompt: request.Prompt, Quality: request.Quality, Size: request.Size, Background: request.Background}
+	input := ai.ImageRequest{Model: request.Model, Mode: request.Mode, Options: request.Options, Endpoint: ai.ImageEndpoint(request.Model, request.Operation != "generate"), Prompt: request.Prompt, Quality: request.Quality, Size: request.Size, Background: request.Background}
 	if request.Operation == "generate" {
 		return input, nil
 	}
@@ -125,11 +140,12 @@ func (s *Service) providerInput(ctx context.Context, request ImageGenerationRequ
 		return input, err
 	}
 	defer reader.Close()
-	data, err := io.ReadAll(io.LimitReader(reader, 32*1024*1024+1))
+	maxBytes, maxPixels := imageLimits(request)
+	data, err := io.ReadAll(io.LimitReader(reader, int64(maxBytes)+1))
 	if err != nil {
 		return input, err
 	}
-	source, err := decodeBoundedImage(data)
+	source, err := decodeImage(data, maxBytes, maxPixels)
 	if err != nil {
 		return input, err
 	}
@@ -150,15 +166,33 @@ func (s *Service) providerInput(ctx context.Context, request ImageGenerationRequ
 	return input, nil
 }
 
+// maxMediaBytes is the largest picture Media takes.
+const maxMediaBytes = 50 << 20
+
+// imageLimits bounds sources and results alike, so a result can be edited again.
+func imageLimits(request ImageGenerationRequest) (maxBytes int, maxPixels int64) {
+	if request.Provider != "" {
+		// Workspace models also make 4K images, which pass 16 million pixels.
+		return maxMediaBytes, 40_000_000
+	}
+	return 32 * 1024 * 1024, 16_000_000
+}
+
 // The provider mask guides inference. Clipping the output separately is what
 // guarantees that a fill never changes pixels outside the author's selection.
 func outputPNG(data []byte, request ImageGenerationRequest) ([]byte, error) {
-	output, err := decodeBoundedImage(data)
+	maxBytes, maxPixels := imageLimits(request)
+	output, err := decodeImage(data, maxBytes, maxPixels)
 	if err != nil {
 		return nil, err
 	}
 	if request.Operation != "fill" {
-		return pngBytes(output)
+		content, err := pngBytes(output)
+		if err == nil && len(content) > maxMediaBytes {
+			// Media takes the picture as the provider sent it.
+			return data, nil
+		}
+		return content, err
 	}
 	mask, err := decodeMask(request.MaskPNG)
 	if err != nil {

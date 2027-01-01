@@ -720,6 +720,7 @@
 		maxSelection={1}
 		multiple={false}
 		purpose="media_library"
+		loadGeneratePanel={() => import('#lib/components/media-generation/generate-panel.svelte')}
 		showCreate={false}
 		presentation="dialog"
 		desktopSize="default"

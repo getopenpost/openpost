@@ -16,9 +16,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/editoragent"
 	"github.com/openpost/backend/internal/services/editorpreferences"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/services/mediageneration"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -428,14 +430,92 @@ func TestEditorAssistantPartsCanBeLeftOut(t *testing.T) {
 func TestEditorAssistantInstructionsStayShort(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"video", "image"} {
-		system, err := editorAssistantSystem(kind, "", editorAssistantParts{Instructions: true})
+		system, err := editorAssistantSystem(kind, "", editorAssistantParts{Instructions: true}, editorAssistantGenerationNeedsKey)
 		if err != nil {
 			t.Fatal(err)
 		}
-		tools, _ := json.Marshal(editorAssistantTools(kind))
+		tools, _ := json.Marshal(editorAssistantTools(kind, editorAssistantGenerationNeedsKey))
 		t.Logf("%s: instructions %d characters, tools %d characters", kind, len(system), len(tools))
 		if len(system) > 900*4 {
 			t.Fatalf("%s instructions have %d characters", kind, len(system))
+		}
+	}
+}
+
+func TestEditorAssistantGeneratesOnlyWithAKeyAndThePersonsYes(t *testing.T) {
+	t.Parallel()
+	calls := []ai.ChatToolCall{
+		{ID: "models", Name: "list_generation_models", Arguments: `{"model":"sample-video"}`},
+		{ID: "make", Name: "generate_media", Arguments: `{"summary":"Rain","model":"sample-video","mode":"write","prompt":"Rain","inputs":{"image":["frame:12"]},"place":{"after_item":"clip"}}`},
+		{ID: "wrong", Name: "generate_media", Arguments: `{"summary":"Rain","prompt":"Rain"}`},
+		{ID: "status", Name: "run_operation", Arguments: `{"operation":"get_generation","arguments":{"generation_id":"run"}}`},
+	}
+	chat := &recordedChat{answers: []ai.ChatResult{{Text: "Hello."}, {ToolCalls: calls}, {ToolCalls: calls}}}
+	f := newEditorAssistantFixture(t, chat)
+	ask := func() ([]editorAssistantCall, map[string]editorAssistantEvent) {
+		_, events, raw := f.send(t, f.body([]map[string]any{{"role": "user", "content": "Add some rain"}}))
+		answered := map[string]editorAssistantEvent{}
+		for _, event := range editorAssistantEventsOf(events, "result") {
+			answered[event.CallID] = event
+		}
+		messages := editorAssistantEventsOf(events, "message")
+		require.Len(t, messages, 1, raw)
+		return messages[0].Calls, answered
+	}
+	offered := func(request ai.ChatRequest) []string {
+		names := make([]string, 0, len(request.Tools))
+		for _, tool := range request.Tools {
+			names = append(names, tool.Name)
+		}
+		return names
+	}
+
+	ask()
+	require.NotContains(t, offered(chat.seen[0]), "generate_media")
+	require.NotContains(t, chat.seen[0].System, "generation key", "an instance without the feature says nothing about it")
+
+	provider := &generationProvider{}
+	service := mediageneration.New(f.db, []mediageneration.Provider{{MediaProvider: provider, ID: "sample"}}, crypto.NewTokenEncryptor("test-encryption-key-of-32-bytes!!"), nil, nil)
+	f.handler.SetMediaGeneration(service)
+	forBrowser, answered := ask()
+	require.NotContains(t, offered(chat.seen[1]), "generate_media")
+	require.Contains(t, chat.seen[1].System, "generation key")
+	require.Empty(t, forBrowser)
+	for _, call := range calls {
+		require.True(t, answered[call.ID].Failed, call.ID)
+	}
+
+	_, err := f.db.NewRaw("INSERT INTO media_generation_connections (workspace_id, provider, credential_encrypted, updated_at) VALUES ('ws', ?, ?, now())", "sample", []byte("sealed")).Exec(t.Context())
+	require.NoError(t, err)
+	forBrowser, answered = ask()
+	require.Subset(t, offered(chat.seen[2]), []string{"list_generation_models", "estimate_generation", "generate_media"})
+	require.Contains(t, chat.seen[2].System, "The person sees the price and decides")
+	require.Contains(t, answered["models"].Result, `"length"`)
+	require.NotContains(t, answered["models"].Result, "sample-image")
+	require.True(t, answered["wrong"].Failed)
+	require.True(t, answered["status"].Failed)
+	// The paid call reaches the editor, which asks. The server never starts it.
+	require.Len(t, forBrowser, 1)
+	require.Equal(t, "generate_media", forBrowser[0].Operation)
+	require.Contains(t, string(forBrowser[0].Arguments), `"after_item":"clip"`)
+	require.Empty(t, provider.sent.Model)
+}
+
+func TestEditorAssistantImageGenerationFitsTheDesign(t *testing.T) {
+	t.Parallel()
+	place := map[string]string{"video": "after_item", "image": "layer_id"}
+	for _, kind := range []string{"video", "image"} {
+		system, err := editorAssistantSystem(kind, "", editorAssistantParts{Instructions: true}, editorAssistantGenerationOn)
+		require.NoError(t, err)
+		require.Less(t, len(system), 1300*4)
+		for _, tool := range editorAssistantTools(kind, editorAssistantGenerationOn) {
+			schema, _ := json.Marshal(tool.Parameters)
+			require.NotContains(t, string(schema), "idempotency_key")
+			require.NotContains(t, string(schema), "workspace_id")
+			if tool.Name == "generate_media" {
+				require.Contains(t, string(schema), place[kind])
+				require.Contains(t, string(schema), "summary")
+			}
 		}
 	}
 }

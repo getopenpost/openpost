@@ -51,6 +51,7 @@ const (
 	TypePlanningRun             = "planning_run"
 	TypeMediaUploadVerify       = "media_upload_verify"
 	TypeImageGeneration         = "image_generation"
+	TypeMediaGeneration         = "media_generation"
 	TypeBotIngress              = "bot_ingress"
 	TypeScheduledAccountCheck   = "scheduled_account_preflight"
 	TypeExternalWebhookDelivery = "external_webhook_delivery"
@@ -94,6 +95,7 @@ const (
 	ExecutePlanningRun           ExecutionKind = "planning_run"
 	ExecuteMediaUploadVerify     ExecutionKind = "media_upload_verify"
 	ExecuteImageGeneration       ExecutionKind = "image_generation"
+	ExecuteMediaGeneration       ExecutionKind = "media_generation"
 	ExecuteBotIngress            ExecutionKind = "bot_ingress"
 	ExecuteScheduledAccountCheck ExecutionKind = "scheduled_account_preflight"
 	ExecuteExternalWebhook       ExecutionKind = "external_webhook"
@@ -143,6 +145,9 @@ const (
 	LaneWorkflows Lane = "workflows"
 	// LaneBuild runs the AI builds and generated images people come back to.
 	LaneBuild Lane = "build"
+	// LaneGeneration starts and follows videos, images and audio made with a
+	// Workspace key, and saves the finished files.
+	LaneGeneration Lane = "generation"
 	// LaneUpkeep probes stored media and deletes what is no longer used.
 	LaneUpkeep Lane = "upkeep"
 	// LanePlanning runs the AI planning requests a person waits on, so they
@@ -176,6 +181,8 @@ func Lanes() []LaneWorkers {
 		{LaneWorkflows, 1},
 		{LanePlanning, 1},
 		{LaneBuild, 1},
+		// Saving a long video can take a minute, so one never holds up the rest.
+		{LaneGeneration, 4},
 		{LaneMediaVerify, 1},
 		{LaneUpkeep, 1},
 		{LaneCommentTriage, 1},
@@ -301,6 +308,7 @@ var definitions = withRuntimePolicy(map[string]Definition{
 	TypeGrowthFollow: providerWriteDefinition(TypeGrowthFollow, ExecuteGrowth,
 		"The provider follow failed. OpenPost did not retry because the provider result may be ambiguous."),
 	TypeImageGeneration: definition(TypeImageGeneration, 10, ExecuteImageGeneration, FailureDefault, RecoveryRequeue),
+	TypeMediaGeneration: definition(TypeMediaGeneration, 10, ExecuteMediaGeneration, FailureDefault, RecoveryRequeue),
 	TypeRepurposeSuggestions: {
 		Type: TypeRepurposeSuggestions, DefaultMaxAttempts: 3, Execution: ExecuteRepurposeSuggestions, Failure: FailureDefault, Recovery: RecoveryRequeue, identity: repurposeIdentity,
 	},
@@ -342,6 +350,7 @@ var (
 		TypePublishPublication:      30 * time.Minute, // large video uploads and provider processing polls
 		TypePublicationBuild:        10 * time.Minute,
 		TypeImageGeneration:         5 * time.Minute,
+		TypeMediaGeneration:         10 * time.Minute, // sends input files and saves long videos
 		TypeRepurposeSuggestions:    5 * time.Minute,
 		TypePlanningRun:             10 * time.Minute, // source loading plus an 8-minute direction budget
 		TypeMediaAnalyze:            10 * time.Minute,
@@ -384,6 +393,7 @@ var (
 		TypePublicationBuild:        LaneBuild,
 		TypeRepurposeSuggestions:    LaneBuild,
 		TypeImageGeneration:         LaneBuild,
+		TypeMediaGeneration:         LaneGeneration,
 		TypeMediaAnalyze:            LaneUpkeep,
 		TypeMediaCleanup:            LaneUpkeep,
 		TypeStorageDelete:           LaneUpkeep,

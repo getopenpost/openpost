@@ -300,6 +300,8 @@ func (h *MCPHandler) callMCPOperation(ctx context.Context, userID, operation str
 		return h.callTrackedLinkTool(ctx, userID, operation, args)
 	case mcpToolExternalStatus, mcpToolExternalTrack, mcpToolExternalConfigure:
 		return h.callExternalAnalyticsTool(ctx, userID, operation, args)
+	case mcpToolGenerationModels, mcpToolGenerationEstimate, mcpToolGenerationStart, mcpToolGenerationStatus:
+		return h.callGenerationTool(ctx, userID, operation, args)
 	case mcpToolWorkspaces, mcpToolProviders, mcpToolSearchDocs:
 		return h.callReadOnlyGlobalTool(ctx, userID, operation, args)
 	case mcpToolResolveCapabilities, mcpToolSearchOptions, mcpToolListJobs, mcpToolLookupMentions, mcpToolAccounts, mcpToolListMedia, mcpToolReadiness, mcpToolPostMetrics, mcpToolDashboardLink:

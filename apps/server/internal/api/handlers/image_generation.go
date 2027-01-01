@@ -108,7 +108,14 @@ func imageGenerationError(err error) error {
 // deduplication path. Durable retries reuse the bytes and never buy another image.
 func (h *MediaHandler) ImportGeneratedImage(ctx context.Context, input imagegeneration.MediaImport) (models.MediaAttachment, error) {
 	mediaID := uuid.NewSHA1(uuid.NameSpaceURL, []byte("openpost:image-generation:"+input.WorkspaceID+":"+input.RunID)).String()
-	result, err := h.processUploadBytes(ctx, mediaUploadBytesInput{StableID: mediaID, WorkspaceID: input.WorkspaceID, Filename: "ai-image-" + input.RunID + ".png", DeclaredMimeType: "image/png", Content: input.Content, Source: "image_generation", AssetKind: "library", RetentionClass: "library", ParentMediaID: input.ParentMediaID})
+	mimeType, extension := "image/png", ".png"
+	switch detected := http.DetectContentType(input.Content); detected {
+	case "image/jpeg":
+		mimeType, extension = detected, ".jpg"
+	case "image/webp":
+		mimeType, extension = detected, ".webp"
+	}
+	result, err := h.processUploadBytes(ctx, mediaUploadBytesInput{StableID: mediaID, WorkspaceID: input.WorkspaceID, Filename: "ai-image-" + input.RunID + extension, DeclaredMimeType: mimeType, Content: input.Content, Source: "image_generation", AssetKind: "library", RetentionClass: "library", ParentMediaID: input.ParentMediaID})
 	if err != nil {
 		return models.MediaAttachment{}, err
 	}

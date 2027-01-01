@@ -27,10 +27,11 @@ const (
 	AIWorkSeries AIWorkKind = "series"
 	AIWorkIdeas  AIWorkKind = "ideas"
 	AIWorkImage  AIWorkKind = "image"
+	AIWorkMedia  AIWorkKind = "media"
 )
 
 // AIWorkFacts describe one piece of AI work that ended. WorkID is the
-// publication build, the planning run or the image run. SeriesID is the build
+// publication build, the planning run or the generation run. SeriesID is the build
 // that planned the series a post belongs to. DesignID is where an image was
 // asked for.
 type AIWorkFacts struct {
@@ -49,6 +50,7 @@ var aiWorkCopies = map[AIWorkKind]aiWorkCopy{
 	AIWorkSeries: {"Your series is planned", "Open it and choose which posts to write.", "Your series could not be planned", "See series"},
 	AIWorkIdeas:  {"Your ideas are ready", "Open them and pick one to write about.", "We could not find ideas this time", "See ideas"},
 	AIWorkImage:  {"Your image is ready", "Open your design to use it.", "Your image could not be made", "See image"},
+	AIWorkMedia:  {"Your file is ready", "It is saved in Media.", "Your file could not be made", "Open Media"},
 }
 
 func NewAIWorkOutcome(facts AIWorkFacts) (Outcome, error) {
@@ -75,6 +77,8 @@ func materializeAIWork(value semanticOutcome) (createInput, error) {
 	switch kind {
 	case AIWorkImage:
 		input.Href = "/image-editor/" + url.PathEscape(payloadString(value.payload["design_id"]))
+	case AIWorkMedia:
+		input.Href = "/media"
 	case AIWorkIdeas:
 		input.Href = "/ideas?ideas=" + url.QueryEscape(payloadString(value.payload["work_id"]))
 	default:

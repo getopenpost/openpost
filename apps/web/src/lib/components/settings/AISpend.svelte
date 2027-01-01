@@ -85,6 +85,8 @@
 				return m.media_alt_text();
 			case 'website_start':
 				return m.ai_spend_website();
+			case 'media_generation':
+				return m.generation_settings_title();
 			case 'image_generate':
 				return m.image_ai_generate();
 			case 'image_edit':

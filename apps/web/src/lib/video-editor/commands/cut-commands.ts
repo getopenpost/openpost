@@ -432,7 +432,7 @@ const exportCutListCommand = defineEditorCommand({
 	}
 });
 
-function captureFrameNumber(): number {
+export function captureFrameNumber(): number {
 	return resolvePreviewCaptureFrame({
 		currentFrame: timelineStore.currentFrame,
 		previewFrame: get(timelinePreviewScrub).frame,

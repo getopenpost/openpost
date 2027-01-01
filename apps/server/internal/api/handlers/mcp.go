@@ -22,6 +22,7 @@ import (
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/services/mediageneration"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicurl"
@@ -211,6 +212,7 @@ type MCPHandler struct {
 	featureGate        engagementservice.FeatureGate
 	engagement         *engagementservice.Service
 	trackedLinks       *trackedLinkHandler
+	mediaGeneration    *mediageneration.Service
 	analytics          *analytics.Service
 	toolMode           mcpToolMode
 
@@ -887,6 +889,7 @@ func mcpOperationCatalog() []mcpOperationDefinition {
 	tools = append(tools, mcpContentWeekTool(), mcpSearchWorkspaceTool())
 	tools = append(tools, mcpTrackedLinkTools()...)
 	tools = append(tools, mcpExternalAnalyticsTools()...)
+	tools = append(tools, mcpGenerationTools()...)
 	tools = append(tools, []mcpOperationDefinition{
 		mcpListWorkspacesTool(),
 		mcpListProviderCatalogTool(),

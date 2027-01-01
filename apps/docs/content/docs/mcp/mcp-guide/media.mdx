@@ -42,6 +42,30 @@ Pass `workspace_id` from `list_workspaces`, `filename` and `content_base64` as s
 
 After upload, confirm the media ID, type, dimensions or duration and analysis state. If processing continues, check the same ID with `get_media`. Add image alt text where supported.
 
+## Generate media
+
+With a [Studio Router key](/guides/media-library#generate-videos-images-and-audio) in the workspace, an assistant can make videos, images and audio. Generating needs `mcp:full` and spends that key's credit.
+
+<Steps>
+  <Step title="Choose a model.">
+    `list_generation_models` returns models and modes. Pass `model` to read its inputs and options.
+  </Step>
+  <Step title="Check the price.">
+    `estimate_generation` returns `cost_usd` without starting anything.
+  </Step>
+  <Step title="Generate and wait.">
+    `generate_media` returns a generation. Check it with `get_generation`. Images take seconds and
+    videos take minutes. Pass the same `idempotency_key` when you retry a request, so it starts only
+    one generation.
+  </Step>
+  <Step title="Use the file.">
+    Attach `result_media_ids` to a post, or bring them into an open video project with
+    `media.importWorkspace`.
+  </Step>
+</Steps>
+
+Pass Media IDs as `inputs` to start from a picture or edit a video.
+
 ## Fit an image to a destination
 
 <Steps>

@@ -360,6 +360,17 @@ func (h *MediaHandler) prepareReaderUpload(ctx context.Context, input *mediaUplo
 	return limit, nil
 }
 
+var errDurableImportConflict = errors.New("durable media import conflicts with stored media")
+
+// validateDurableImport keeps stable IDs to the generation workers.
+func validateDurableImport(input mediaUploadBytesInput) error {
+	generated := input.Source == "image_generation" || input.Source == generatedMediaSource
+	if _, err := uuid.Parse(input.StableID); err != nil || !generated || input.TagID != "" || input.StockProvenance != nil {
+		return errors.New("invalid durable media import")
+	}
+	return nil
+}
+
 func (h *MediaHandler) processUpload(ctx context.Context, workspaceID string, fileHeader *multipart.FileHeader, metadata mediaUploadBytesInput) (map[string]interface{}, error) {
 	file, err := fileHeader.Open()
 	if err != nil {
@@ -454,7 +465,12 @@ func (h *MediaHandler) processStreamUpload(
 	}
 	mimeType := detectedMediaMimeType(prefix, input.DeclaredMimeType, input.Filename)
 
-	mediaID := uuid.New().String()
+	mediaID := input.StableID
+	if mediaID == "" {
+		mediaID = uuid.New().String()
+	} else if err := validateDurableImport(input); err != nil {
+		return nil, err
+	}
 	objectKey := mediaID + filepath.Ext(input.Filename)
 	counter := &countingReader{reader: io.MultiReader(bytes.NewReader(prefix), reader)}
 	hasher := sha256.New()
@@ -547,13 +563,13 @@ func (h *MediaHandler) processUploadBytes(ctx context.Context, input mediaUpload
 
 	var existing models.MediaAttachment
 	if input.StableID != "" {
-		if _, err := uuid.Parse(input.StableID); err != nil || input.Source != "image_generation" || input.TagID != "" || input.StockProvenance != nil {
-			return nil, errors.New("invalid durable image import")
+		if err := validateDurableImport(input); err != nil {
+			return nil, err
 		}
 		err := h.db.NewSelect().Model(&existing).Where("id = ?", input.StableID).Scan(ctx)
 		if err == nil {
 			if existing.WorkspaceID != input.WorkspaceID || existing.Source != input.Source || existing.FileHash != fileHash || !existing.TrashedAt.IsZero() {
-				return nil, errors.New("durable image import conflicts with stored media")
+				return nil, errDurableImportConflict
 			}
 			return mediaUploadMap(existing, true), nil
 		}

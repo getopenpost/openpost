@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import { generationKey } from "../../scripts/e2e-media-generation";
 import { authenticatePage, createWorkspace, registerUser } from "./helpers";
 
 interface Call {
@@ -58,8 +59,15 @@ async function playAnswers(page: Page) {
 
 async function signIn(page: Page, request: Parameters<typeof registerUser>[0]) {
   const auth = await registerUser(request, `editor-chat-${randomUUID()}@example.com`);
-  await createWorkspace(request, auth.token, "Editor chat");
+  const workspace = await createWorkspace(request, auth.token, "Editor chat");
   await authenticatePage(page, auth.token);
+  return { workspace, headers: { Authorization: `Bearer ${auth.token}` } };
+}
+
+/** What the generation stand-in was asked to make. */
+async function made(request: Parameters<typeof registerUser>[0]): Promise<{ prompt?: string }[]> {
+  const boundary = Number(process.env.OPENPOST_APP_E2E_PORT ?? 18180) + 12;
+  return (await request.get(`http://127.0.0.1:${boundary}/studiorouter/requests`)).json();
 }
 
 test("a design starts from words, changes by talking, and can be undone", async ({
@@ -289,4 +297,166 @@ test("the Assistant says why it cannot answer and what helps", async ({ page, re
     "href",
     /tab=developer#mcp-connect/,
   );
+});
+
+test("the Assistant makes a clip after a yes and places it while editing goes on", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(150_000);
+  const { workspace, headers } = await signIn(page, request);
+  const connected = await request.put("/api/v1/media-generation/connection", {
+    headers,
+    data: { workspace_id: workspace.id, api_key: generationKey },
+  });
+  expect(connected.status(), await connected.text()).toBe(204);
+  const { answers, sent } = await playAnswers(page);
+  answers.push(
+    {
+      calls: [
+        {
+          operation: "video_edit",
+          arguments: {
+            summary: "Added the title",
+            actions: [{ kind: "text.add", value: { text: "Harbour", frame: 0 } }],
+          },
+        },
+      ],
+    },
+    { text: "The title is there." },
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/video-editor");
+  const describe = page.getByLabel("Describe what you want to make");
+  await describe.fill("A reel about the harbour");
+  await describe.press("Enter");
+  const chat = page.getByTestId("editor-chat");
+  const box = chat.getByRole("textbox");
+  await expect(chat.getByText("The title is there.")).toBeVisible({ timeout: 60_000 });
+  const clips = page.locator("[data-timeline-item-id]");
+  await expect(clips).toHaveCount(1);
+  const title = await clips.first().getAttribute("data-timeline-item-id");
+
+  const prompt = `Boats leave the harbour ${randomUUID()}`;
+  const generate = (changes: Record<string, unknown> = {}): Answer => ({
+    calls: [
+      {
+        operation: "generate_media",
+        arguments: {
+          summary: "Boats leaving the harbour",
+          model: "sample-motion",
+          mode: "animate",
+          prompt,
+          inputs: { picture: ["frame:10"] },
+          options: { duration: 5 },
+          place: { after_item: title },
+          ...changes,
+        },
+      },
+    ],
+  });
+  answers.push(generate(), { text: "Then I leave it as it is." });
+  await box.fill("Continue from this frame after the title");
+  await box.press("Enter");
+  await expect(chat.getByText("Generate with Sample Motion for about $0.15?")).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(chat.getByText("Seconds: 5")).toBeVisible();
+  await chat.getByRole("button", { name: "Don't generate" }).click();
+  await expect(chat.getByText("Then I leave it as it is.")).toBeVisible();
+  expect((await made(request)).filter((entry) => entry.prompt === prompt)).toHaveLength(0);
+
+  answers.push(generate(), { text: "It is being made." });
+  await box.fill("Do it after all");
+  await box.press("Enter");
+  await chat.getByRole("button", { name: "Generate", exact: true }).click();
+  await expect(chat.getByText("It is being made.")).toBeVisible();
+  await expect(chat.getByText("Generating. You can keep editing.")).toBeVisible();
+  expect(sent.at(-1)!.messages.at(-1)!.content).toContain("being_made");
+  // A reload in between loses nothing.
+  await page.reload();
+  await page.getByRole("button", { name: "Assistant" }).click({ timeout: 30_000 });
+  await expect(clips).toHaveCount(2, { timeout: 60_000 });
+  const added = chat.getByRole("button", { name: "Boats leaving the harbour" });
+  await expect(added).toBeEnabled({ timeout: 30_000 });
+  await expect(chat.getByText("Generating. You can keep editing.")).toHaveCount(0);
+  expect((await made(request)).filter((entry) => entry.prompt === prompt)).toHaveLength(1);
+  await chat.getByRole("button", { name: "Undo", exact: true }).last().click();
+  await expect(clips).toHaveCount(1);
+
+  answers.push(generate({ prompt: "Something impossible" }), { text: "It is being made." });
+  await box.fill("Now something impossible");
+  await box.press("Enter");
+  await chat.getByRole("button", { name: "Generate", exact: true }).click();
+  await expect(chat.getByText("The sample model could not make this.")).toBeVisible({
+    timeout: 60_000,
+  });
+});
+
+test("the Assistant draws from the page and replaces a picture", async ({ page, request }) => {
+  test.setTimeout(150_000);
+  const { workspace, headers } = await signIn(page, request);
+  await request.put("/api/v1/media-generation/connection", {
+    headers,
+    data: { workspace_id: workspace.id, api_key: generationKey },
+  });
+  const { answers, sent } = await playAnswers(page);
+  const generate = (changes: Record<string, unknown>): Answer => ({
+    calls: [
+      {
+        operation: "generate_media",
+        arguments: { summary: "A tiled wall", model: "sample-picture", ...changes },
+      },
+    ],
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/image-editor/new?workspace=${workspace.id}`);
+  await page.getByRole("button", { name: "New design", exact: true }).click();
+  await page.getByRole("button", { name: "Assistant" }).click({ timeout: 30_000 });
+  const chat = page.getByTestId("editor-chat");
+  const box = chat.getByRole("textbox");
+  answers.push(generate({ mode: "draw", prompt: "Tiles", place: { background: true } }), {
+    text: "The wall goes behind the title.",
+  });
+  await box.fill("Put a tiled wall in the background");
+  await box.press("Enter");
+  await chat.getByRole("button", { name: "Generate", exact: true }).click({ timeout: 30_000 });
+  await expect(chat.getByRole("button", { name: "A tiled wall" })).toBeEnabled({
+    timeout: 60_000,
+  });
+  const layers = page.getByRole("tree", { name: "Layers", exact: true }).getByRole("treeitem");
+  // A background is part of the page, so it can never cover what is on it.
+  await expect(layers).toHaveCount(0);
+
+  answers.push(generate({ mode: "change", prompt: "Warmer", inputs: { picture: ["page"] } }), {
+    text: "A second one is being made.",
+  });
+  await box.fill("Make a warmer version of this page");
+  await box.press("Enter");
+  await chat.getByRole("button", { name: "Generate", exact: true }).click({ timeout: 30_000 });
+  await expect(layers).toHaveCount(1, { timeout: 60_000 });
+  expect(sent.at(-1)!.context).toContain("background picture");
+  await expect(chat.getByRole("button", { name: "A tiled wall" })).toHaveCount(2);
+
+  answers.push({ text: "I see one picture." });
+  await box.fill("What is on the page?");
+  await box.press("Enter");
+  await expect(chat.getByText("I see one picture.")).toBeVisible();
+  const picture = /back to front:\n(\S+) /.exec(sent.at(-1)!.context)![1]!;
+  answers.push(
+    generate({
+      mode: "change",
+      prompt: "Cooler",
+      inputs: { picture: [picture] },
+      place: { layer_id: picture },
+    }),
+    { text: "The new version takes its place." },
+  );
+  await box.fill("Make this picture cooler");
+  await box.press("Enter");
+  await chat.getByRole("button", { name: "Generate", exact: true }).click({ timeout: 30_000 });
+  await expect(chat.getByRole("button", { name: "Undo", exact: true })).toHaveCount(3, {
+    timeout: 60_000,
+  });
+  await expect(layers).toHaveCount(1);
 });

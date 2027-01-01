@@ -25,6 +25,7 @@ import (
 	"github.com/openpost/backend/internal/services/externalapps"
 	growthservice "github.com/openpost/backend/internal/services/growth"
 	"github.com/openpost/backend/internal/services/mcpoauth"
+	"github.com/openpost/backend/internal/services/mediageneration"
 	messagingservice "github.com/openpost/backend/internal/services/messaging"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/reviewlinks"
@@ -268,6 +269,7 @@ func runReviewOnlySweep(t *testing.T) map[string]sweepResult {
 		MessagingService:      messagingservice.NewService(db, nil, notificationService),
 		EngagementService:     engagementservice.NewService(db, nil, notificationService),
 		GrowthService:         growthservice.NewService(db, nil, nil),
+		MediaGeneration:       mediageneration.New(db, nil, nil, nil, nil),
 	})
 
 	raw, err := json.Marshal(humaAPI.OpenAPI())
@@ -507,7 +509,7 @@ commit-publication-build commit-publication-option complete-account-selection co
 confirm-email-change confirm-email-verification confirm-first-workspace-purchase confirm-totp-setup
 consume-billing-checkout-return consume-user-impersonation-link create-billing-checkout
 create-billing-portal-session create-image-editor-template create-image-generation
-create-mcp-oauth-authorization create-notification-mute create-organization-billing-checkout
+create-mcp-oauth-authorization create-media-generation create-notification-mute create-organization-billing-checkout
 create-organization-billing-portal-session create-publication-build create-purchase-choice
 create-repurpose-suggestions delete-account delete-comment delete-image-editor-effect-preset
 delete-notifications disable-totp discover-publication-opportunities

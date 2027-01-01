@@ -19,7 +19,7 @@ Assistants discover the exact input schema from the server, so this page is for 
 | [Ideas](#ideas)                             | `ideas`       | 9     |
 | [Inbox](#inbox)                             | `inbox`       | 10    |
 | [Links](#links)                             | `links`       | 6     |
-| [Media](#media)                             | `media`       | 7     |
+| [Media](#media)                             | `media`       | 11    |
 | [Video](#video)                             | `video`       | 35    |
 | [Image](#image)                             | `image`       | 2     |
 | [Styles](#styles)                           | `styles`      | 6     |
@@ -841,17 +841,75 @@ Access: Read.
 
 ## Media
 
-Workspace media library, uploads, image fitting, and cleanup.
+Workspace media library, uploads, generated videos, images and audio, image fitting, and cleanup.
 
-| Tool                                              | Default   | Access                  | What it does                                                                                                      |
-| ------------------------------------------------- | --------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| [`list_media`](#list_media)                       | Core      | Read                    | Find existing Workspace assets for posts before uploading or attaching media.                                     |
-| [`upload_media_from_url`](#upload_media_from_url) | On demand | Full, reaches a network | Import an externally hosted asset when it is not already in the workspace media library.                          |
-| [`upload_media_base64`](#upload_media_base64)     | On demand | Full                    | Upload a local file when the client cannot show a file picker and no public URL is available.                     |
-| [`prepare_media_image`](#prepare_media_image)     | On demand | Full                    | Create a separate ready image derivative fitted to a connected account and destination format.                    |
-| [`get_media`](#get_media)                         | On demand | Read                    | Read one workspace media asset when its file details, processing state, usage, or deletion eligibility is needed. |
-| [`update_media`](#update_media)                   | On demand | Full                    | Update a workspace media asset's favorite flag or alt text.                                                       |
-| [`delete_media`](#delete_media)                   | On demand | Full                    | Move a workspace media asset to Trash when list_media reports can_delete.                                         |
+| Tool                                                | Default   | Access                  | What it does                                                                                                      |
+| --------------------------------------------------- | --------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| [`list_generation_models`](#list_generation_models) | On demand | Read, reaches a network | Find a model that makes videos, images or audio with the generation key of the workspace or the server.           |
+| [`estimate_generation`](#estimate_generation)       | On demand | Full, reaches a network | Price a generation before starting it.                                                                            |
+| [`generate_media`](#generate_media)                 | On demand | Full, reaches a network | Make, edit or extend a video, image or audio file.                                                                |
+| [`get_generation`](#get_generation)                 | On demand | Read, reaches a network | Check a generation started with generate_media.                                                                   |
+| [`list_media`](#list_media)                         | Core      | Read                    | Find existing Workspace assets for posts before uploading or attaching media.                                     |
+| [`upload_media_from_url`](#upload_media_from_url)   | On demand | Full, reaches a network | Import an externally hosted asset when it is not already in the workspace media library.                          |
+| [`upload_media_base64`](#upload_media_base64)       | On demand | Full                    | Upload a local file when the client cannot show a file picker and no public URL is available.                     |
+| [`prepare_media_image`](#prepare_media_image)       | On demand | Full                    | Create a separate ready image derivative fitted to a connected account and destination format.                    |
+| [`get_media`](#get_media)                           | On demand | Read                    | Read one workspace media asset when its file details, processing state, usage, or deletion eligibility is needed. |
+| [`update_media`](#update_media)                     | On demand | Full                    | Update a workspace media asset's favorite flag or alt text.                                                       |
+| [`delete_media`](#delete_media)                     | On demand | Full                    | Move a workspace media asset to Trash when list_media reports can_delete.                                         |
+
+### list_generation_models
+
+**List generation models.** Find a model that makes videos, images or audio with the generation key of the workspace or the server. Returns the models and their modes. Pass model to read its inputs and options before generating.
+
+Access: Read, reaches a network.
+
+| Argument                  | Type   | Description                                                            |
+| ------------------------- | ------ | ---------------------------------------------------------------------- |
+| `workspace_id` (required) | string |                                                                        |
+| `model`                   | string | Model ID. Returns that model with the inputs and options of each mode. |
+| `type`                    | string | Only models of this type. One of `video`, `image`, `audio`.            |
+
+### estimate_generation
+
+**Estimate a generation.** Price a generation before starting it. Returns cost_usd and starts nothing. Input files are sent to the provider to measure them.
+
+Access: Full, reaches a network.
+
+| Argument                  | Type   | Description                                                     |
+| ------------------------- | ------ | --------------------------------------------------------------- |
+| `mode` (required)         | string | One of the model's modes.                                       |
+| `model` (required)        | string | Model ID from list_generation_models.                           |
+| `workspace_id` (required) | string |                                                                 |
+| `inputs`                  | object | Media IDs by input name, for example \{"image": ["media-id"]\}. |
+| `options`                 | object | Option values by name. Leave one out to use its default.        |
+| `prompt`                  | string | What to make, or what to change.                                |
+
+### generate_media
+
+**Generate media.** Make, edit or extend a video, image or audio file. This spends the credit of the generation key, so tell the user the estimate first. Returns a generation to follow with get_generation. Finished files are saved in Media.
+
+Access: Full, reaches a network.
+
+| Argument                  | Type   | Description                                                     |
+| ------------------------- | ------ | --------------------------------------------------------------- |
+| `mode` (required)         | string | One of the model's modes.                                       |
+| `model` (required)        | string | Model ID from list_generation_models.                           |
+| `workspace_id` (required) | string |                                                                 |
+| `idempotency_key`         | string | Optional replay key for safe retries.                           |
+| `inputs`                  | object | Media IDs by input name, for example \{"image": ["media-id"]\}. |
+| `options`                 | object | Option values by name. Leave one out to use its default.        |
+| `prompt`                  | string | What to make, or what to change.                                |
+
+### get_generation
+
+**Get a generation.** Check a generation started with generate_media. Returns its state and, once completed, result_media_ids to attach to a post or import into a video project. Images take seconds and videos take minutes.
+
+Access: Read, reaches a network.
+
+| Argument                   | Type   | Description                    |
+| -------------------------- | ------ | ------------------------------ |
+| `generation_id` (required) | string | ID returned by generate_media. |
+| `workspace_id` (required)  | string |                                |
 
 ### list_media
 

@@ -27,6 +27,7 @@ import (
 	"github.com/openpost/backend/internal/services/feedback"
 	growthservice "github.com/openpost/backend/internal/services/growth"
 	"github.com/openpost/backend/internal/services/imagegeneration"
+	"github.com/openpost/backend/internal/services/mediageneration"
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/mediauploadverify"
@@ -147,6 +148,7 @@ type Services struct {
 	RepurposeSuggestions  *repurpose.Service
 	PlanningRuns          *planningruns.Service
 	ImageGeneration       *imagegeneration.Service
+	MediaGeneration       *mediageneration.Service
 	PostImports           *postimportservice.Service
 	AccountPreflight      *accountpreflightservice.Service
 	ExternalWebhooks      *externalwebhooks.Service
@@ -232,6 +234,7 @@ func (w *BackgroundWorker) registerExecutors() {
 	add(jobregistry.ExecuteVideo, s.Video != nil, byType(s.Video))
 	add(jobregistry.ExecuteGrowth, s.Growth != nil, byType(s.Growth))
 	add(jobregistry.ExecuteImageGeneration, s.ImageGeneration != nil, byPayload(s.ImageGeneration))
+	add(jobregistry.ExecuteMediaGeneration, s.MediaGeneration != nil, byPayload(s.MediaGeneration))
 	add(jobregistry.ExecutePlanningRun, s.PlanningRuns != nil, byPayload(s.PlanningRuns))
 	add(jobregistry.ExecutePostImport, s.PostImports != nil, byType(s.PostImports))
 	add(jobregistry.ExecuteScheduledAccountCheck, s.AccountPreflight != nil, func(ctx context.Context, job *models.Job) error {
@@ -996,6 +999,10 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
 			return w.services.ImageGeneration.MarkTerminalJobFailure(txCtx, tx, job.Payload)
 		}
+	case job.Status == jobStatusFailed && job.Type == jobregistry.TypeMediaGeneration && w.services.MediaGeneration != nil:
+		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
+			return w.services.MediaGeneration.MarkTerminalJobFailure(txCtx, tx, job.Payload)
+		}
 	case job.Status == jobStatusFailed && job.Type == jobregistry.TypeFacebookThumbnail && w.services.Publisher != nil:
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
 			return w.services.Publisher.MarkFacebookThumbnailFailure(txCtx, tx, job.Payload)
@@ -1258,6 +1265,9 @@ func classifyJobContinuation(processErr error) (classifiedJobFailure, bool) {
 	}
 	if errors.Is(processErr, imagegeneration.ErrPending) {
 		return classifiedJobFailure{retryable: true, retryAfter: 15 * time.Second, message: "Image generation is waiting for the provider.", preserveAttempts: true}, true
+	}
+	if retryAfter, waiting := mediageneration.IsPending(processErr); waiting {
+		return classifiedJobFailure{retryable: true, retryAfter: retryAfter, message: "Media generation is waiting for the provider.", preserveAttempts: true}, true
 	}
 	var directed *publisher.RetryableError
 	if errors.As(processErr, &directed) && directed.Failure.AwaitsProvider() {

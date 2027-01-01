@@ -86,6 +86,8 @@ type Config struct {
 	AIAPIKey                                 string
 	AIBaseURL                                string
 	FalAPIKey                                string
+	StudioRouterAPIKey                       string `json:"-"`
+	StudioRouterBaseURL                      string
 	ContentAIProvider                        string
 	ContentAIRequireZDR                      bool
 	DecisionAIEnabled                        bool
@@ -319,6 +321,8 @@ func Load() *Config {
 		AIAPIKey:                strings.TrimSpace(getEnvWithFallbacks("OPENPOST_AI_API_KEY", "", "OPENROUTER_API_KEY")),
 		AIBaseURL:               strings.TrimSpace(getEnvDefault("OPENPOST_AI_BASE_URL", "")),
 		FalAPIKey:               strings.TrimSpace(getEnvDefault("FAL_KEY", "")),
+		StudioRouterAPIKey:      strings.TrimSpace(getEnvDefault("OPENPOST_STUDIOROUTER_API_KEY", "")),
+		StudioRouterBaseURL:     strings.TrimSpace(getEnvDefault("OPENPOST_STUDIOROUTER_BASE_URL", "")),
 		ContentAIProvider:       strings.TrimSpace(getEnvWithFallbacks("OPENPOST_CONTENT_AI_PROVIDER", "", "OPENPOST_IMAGE_CAPTION_PROVIDER")),
 		ContentAIRequireZDR:     getEnvBoolWithAliases(false, "OPENPOST_CONTENT_AI_REQUIRE_ZDR", "OPENPOST_IMAGE_CAPTION_REQUIRE_ZDR"),
 		DecisionAIEnabled:       getEnvBoolWithAliases(true, "OPENPOST_DECISION_AI_ENABLED"),

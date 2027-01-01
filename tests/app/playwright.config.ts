@@ -133,6 +133,9 @@ export default defineConfig({
           'X_CLIENT_SECRET="e2e-x-secret"',
           'THREADS_CLIENT_ID="e2e-threads-client"',
           'THREADS_CLIENT_SECRET="e2e-threads-secret"',
+          `OPENPOST_STUDIOROUTER_BASE_URL="${boundaryURL}/studiorouter"`,
+          // The stand-in serves finished files from loopback too.
+          "OPENPOST_ALLOWED_PRIVATE_CIDRS=127.0.0.1/32",
           "OPENPOST_LINK_SHARED_HOST=go.example.net",
           "OPENPOST_LINK_CNAME=links.example.net",
           "OPENPOST_DISABLE_REGISTRATIONS=false",

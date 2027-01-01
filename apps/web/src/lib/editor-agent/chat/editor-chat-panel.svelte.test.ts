@@ -27,6 +27,9 @@ function openPanel(ask: ConversationOptions['ask']) {
 		undo: vi.fn(),
 		standing: vi.fn(),
 		attach: vi.fn(),
+		source: vi.fn(),
+		destination: vi.fn(),
+		add: vi.fn(),
 		selection: () => null,
 		commands: async () => '',
 		facts: async () => ''

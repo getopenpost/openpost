@@ -2,6 +2,7 @@ package imagegeneration
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -29,6 +30,7 @@ type imageProvider struct {
 	charge      *int64
 	content     []byte
 	failed      bool
+	state       string // completed when empty
 }
 
 func (p *imageProvider) SubmitImage(context.Context, ai.ImageRequest) (string, error) {
@@ -36,7 +38,7 @@ func (p *imageProvider) SubmitImage(context.Context, ai.ImageRequest) (string, e
 	return "fal-receipt", p.submitError
 }
 func (p *imageProvider) ImageStatus(context.Context, string, string) (ai.ImageStatus, error) {
-	return ai.ImageStatus{State: "completed", Failed: p.failed}, nil
+	return ai.ImageStatus{State: cmp.Or(p.state, "completed"), Failed: p.failed}, nil
 }
 func (p *imageProvider) ImageResult(context.Context, string, string) ([]byte, error) {
 	return p.content, nil

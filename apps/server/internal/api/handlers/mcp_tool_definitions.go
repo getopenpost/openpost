@@ -905,13 +905,19 @@ var mcpToolStatuses = map[string]mcpToolStatus{
 	mcpToolDeleteComment:  {Invoking: "Queueing comment deletion", Invoked: "Comment deletion queued"},
 	mcpToolSuggestSlot:    {Invoking: "Finding next slot", Invoked: "Next slot found"},
 	mcpToolUploadURL:      {Invoking: "Uploading media", Invoked: "Media uploaded"},
-	mcpToolUploadBase64:   {Invoking: "Uploading media", Invoked: "Media uploaded"},
-	mcpToolPostMetrics:    {Invoking: "Loading post metrics", Invoked: "Post metrics loaded"},
-	mcpToolDashboardLink:  {Invoking: "Building dashboard link", Invoked: "Dashboard link ready"},
-	mcpToolSearchDocs:     {Invoking: "Searching docs", Invoked: "Docs found"},
-	mcpToolRenderWidget:   {Invoking: "Rendering view", Invoked: "View rendered"},
-	mcpToolRenderUpload:   {Invoking: "Opening local upload", Invoked: "Local upload ready"},
-	mcpToolCreateTicket:   {Invoking: "Preparing upload", Invoked: "Upload ready"},
+
+	mcpToolGenerationModels:   {Invoking: "Loading models", Invoked: "Models loaded"},
+	mcpToolGenerationEstimate: {Invoking: "Checking the price", Invoked: "Price ready"},
+	mcpToolGenerationStart:    {Invoking: "Starting generation", Invoked: "Generation started"},
+	mcpToolGenerationStatus:   {Invoking: "Checking generation", Invoked: "Generation loaded"},
+
+	mcpToolUploadBase64:  {Invoking: "Uploading media", Invoked: "Media uploaded"},
+	mcpToolPostMetrics:   {Invoking: "Loading post metrics", Invoked: "Post metrics loaded"},
+	mcpToolDashboardLink: {Invoking: "Building dashboard link", Invoked: "Dashboard link ready"},
+	mcpToolSearchDocs:    {Invoking: "Searching docs", Invoked: "Docs found"},
+	mcpToolRenderWidget:  {Invoking: "Rendering view", Invoked: "View rendered"},
+	mcpToolRenderUpload:  {Invoking: "Opening local upload", Invoked: "Local upload ready"},
+	mcpToolCreateTicket:  {Invoking: "Preparing upload", Invoked: "Upload ready"},
 }
 
 func mcpToolInvocationStatus(toolName string) mcpToolStatus {
@@ -978,6 +984,12 @@ func mcpToolOutputSchema(toolName string) map[string]any {
 			"post_id": map[string]any{"type": "string"},
 			"job_id":  map[string]any{"type": "string"},
 		}, "message", "post_id")
+	case mcpToolGenerationModels:
+		return mcpStructuredOutputSchema(map[string]any{"models": mcpArraySchema(mcpOpenObjectSchema())}, "models")
+	case mcpToolGenerationEstimate:
+		return mcpStructuredOutputSchema(map[string]any{"cost_usd": map[string]any{"type": "number"}}, "cost_usd")
+	case mcpToolGenerationStart, mcpToolGenerationStatus:
+		return mcpStructuredOutputSchema(map[string]any{"generation": mcpOpenObjectSchema()}, "generation")
 	case mcpToolGetMedia, mcpToolUpdateMedia:
 		return mcpStructuredOutputSchema(map[string]any{
 			"media": mcpOpenObjectSchema(),

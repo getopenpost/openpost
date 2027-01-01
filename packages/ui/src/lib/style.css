@@ -884,7 +884,11 @@ svg[data-mirror-rtl]:dir(rtl) {
 
   @media (forced-colors: none) {
     @scope ([data-theme-id="dither-orange"]) to ([data-theme-id]) {
-      :is([data-slot="dialog-content"], [data-slot="sheet-content"]).bg-background {
+      :is(
+        [data-slot="dialog-content"],
+        [data-slot="sheet-content"],
+        [data-slot="dialog-actions"]
+      ).bg-background {
         background-color: var(--card);
       }
 

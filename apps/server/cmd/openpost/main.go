@@ -77,6 +77,7 @@ import (
 	"github.com/openpost/backend/internal/services/mastodonapps"
 	"github.com/openpost/backend/internal/services/mcpoauth"
 	"github.com/openpost/backend/internal/services/mediaanalysis"
+	"github.com/openpost/backend/internal/services/mediageneration"
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/mediasigner"
 	"github.com/openpost/backend/internal/services/mediastore"
@@ -876,6 +877,9 @@ func main() {
 		imageGeneration.SetOpenAI(ai.NewOpenAIImages(cfg.OpenAIAPIKey))
 	}
 	imageGeneration.SetNotifier(notificationService)
+	mediaGeneration := mediageneration.New(db, generationProviders(cfg), tokenEncryptor, storage, mediaHandler)
+	mediaGeneration.SetNotifier(notificationService)
+	imageGeneration.SetAccounts(mediaGeneration)
 	var publicSourceLoader sourcecontext.Loader
 	var publicationBuilderApplication *publicationbuilder.Application
 	var publicationBuilderService *publicationbuilder.Service
@@ -1017,7 +1021,7 @@ func main() {
 			Notifications: notificationService, OrganizationOwnership: organizationOwnershipService,
 			Reposts: repostService, Video: videoProcessingService, Growth: growthService,
 			PublicationBuilder: publicationBuilderApplication, RepurposeSuggestions: repurposeSuggestions,
-			PlanningRuns: planningRuns, ImageGeneration: imageGeneration, PostImports: postImportService,
+			PlanningRuns: planningRuns, ImageGeneration: imageGeneration, MediaGeneration: mediaGeneration, PostImports: postImportService,
 			AccountPreflight: accountPreflightService, ExternalWebhooks: externalWebhookService,
 			Telemetry: telemetryRecorder, Diagnostics: diagnosticsReporter,
 		}
@@ -1195,6 +1199,7 @@ func main() {
 			PublicationBuilder:        publicationBuilderApplication,
 			RepurposeSuggestions:      repurposeSuggestions,
 			ImageGeneration:           imageGeneration,
+			MediaGeneration:           mediaGeneration,
 			PlanningRuns:              planningRuns,
 			PublicationDiscovery:      publicationDiscoveryService,
 			Entitlement:               entitlementService,

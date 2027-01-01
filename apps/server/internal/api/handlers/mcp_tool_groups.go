@@ -41,7 +41,7 @@ var mcpToolGroups = []mcpToolGroupInfo{
 	{Name: mcpGroupIdeas, Label: "Ideas", Description: "Scratchpad notes, inspiration, weekly plans, and writing context."},
 	{Name: mcpGroupInbox, Label: "Inbox", Description: "Comments, mentions, reviews, and moderation."},
 	{Name: mcpGroupLinks, Label: "Links", Description: "Tracked short links, branded domains, QR codes, and click reports."},
-	{Name: mcpGroupMedia, Label: "Media", Description: "Workspace media library, uploads, image fitting, and cleanup."},
+	{Name: mcpGroupMedia, Label: "Media", Description: "Workspace media library, uploads, generated videos, images and audio, image fitting, and cleanup."},
 	{Name: mcpGroupVideo, Label: "Video", Description: "Connected Video Editor projects, timelines, footage analysis, editing, and export.", RequiresOpenEditor: true},
 	{Name: mcpGroupImage, Label: "Image", Description: "Connected Image Editor designs, inspection, editing, and export.", RequiresOpenEditor: true},
 	{Name: mcpGroupStyles, Label: "Styles", Description: "Editor libraries, saved styles, and editing preferences."},
@@ -152,6 +152,11 @@ var mcpOperationGroupMap = map[string]mcpToolGroup{
 	mcpToolPrepareImage: mcpGroupMedia,
 	mcpToolUpdateMedia:  mcpGroupMedia,
 	mcpToolDeleteMedia:  mcpGroupMedia,
+
+	mcpToolGenerationModels:   mcpGroupMedia,
+	mcpToolGenerationEstimate: mcpGroupMedia,
+	mcpToolGenerationStart:    mcpGroupMedia,
+	mcpToolGenerationStatus:   mcpGroupMedia,
 
 	// Video (and shared connected editor sessions/exports/history)
 	"editor_sessions":        mcpGroupVideo,

@@ -8,6 +8,7 @@
 		imageGenerationConfigQuery,
 		type ImageGenerationRequest
 	} from '#lib/query/image-generation.ts';
+	import { mediaGenerationConnectionQuery } from '#lib/query/media-generation.ts';
 	import { useImageEditor } from '../editor.svelte';
 	import { onFirstOpen } from '../on-first-open.svelte';
 	import IconTooltip from './icon-tooltip.svelte';
@@ -31,7 +32,19 @@
 		...imageGenerationConfigQuery(actorId),
 		enabled: !guestMode && Boolean(actorId)
 	}));
-	const unavailable = $derived(!guestMode && Boolean(config.data) && !config.data?.available);
+	const connection = createQuery(() => ({
+		...mediaGenerationConnectionQuery(editor.workspaceID),
+		enabled: !guestMode && Boolean(editor.workspaceID)
+	}));
+	const unavailable = $derived(
+		!guestMode &&
+			Boolean(config.data) &&
+			!config.data?.available &&
+			// The panel can try again when the connection could not be read.
+			!connection.isError &&
+			!connection.data?.configured &&
+			!connection.data?.can_manage
+	);
 	const studio = onFirstOpen(
 		() => import('./image-ai-studio.svelte'),
 		() => open,
@@ -43,7 +56,8 @@
 		open = true;
 	}
 	export function openStudio() {
-		openFor(hasSelection ? 'fill' : canEditImage ? 'edit' : 'generate');
+		const canFill = hasSelection && config.data?.available !== false;
+		openFor(canFill ? 'fill' : canEditImage ? 'edit' : 'generate');
 	}
 </script>
 

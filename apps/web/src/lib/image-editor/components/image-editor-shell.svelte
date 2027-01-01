@@ -229,6 +229,16 @@
 					retentionClass: 'library'
 				});
 				return { id: media.id, name: media.original_filename };
+			},
+			savePage: async (page) => {
+				const { imagePageFile } = await import('#lib/image-editor/ai-images.ts');
+				const media = await uploadMediaFile({
+					workspaceId: editor.workspaceID,
+					file: await imagePageFile(editor.document!, page),
+					source: 'image_editor_edit',
+					retentionClass: 'temporary'
+				});
+				return media.id;
 			}
 		});
 	}

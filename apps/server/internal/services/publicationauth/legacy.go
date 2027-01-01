@@ -9,6 +9,7 @@ import (
 
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -19,7 +20,7 @@ import (
 type LegacyJobsInput struct {
 	JobID         string
 	PublicationID string
-	Actor         Actor
+	Actor         workspaceaccess.ActorFacts
 	ConfirmedAt   time.Time
 	Force         bool
 }
@@ -34,7 +35,7 @@ func AuthorizeLegacyJobs(ctx context.Context, db bun.IDB, input LegacyJobsInput)
 	if input.JobID == "" && input.PublicationID == "" {
 		return fmt.Errorf("legacy publication authorization requires a job or publication scope")
 	}
-	input.Actor = input.Actor.normalized()
+	input.Actor = input.Actor.Normalized()
 	if input.ConfirmedAt.IsZero() {
 		input.ConfirmedAt = time.Now().UTC()
 	} else {
@@ -112,14 +113,15 @@ func legacyJobAuthorizationActor(
 	publicationID,
 	action string,
 	payload map[string]any,
-	actor Actor,
-) (Actor, bool, error) {
+	actor workspaceaccess.ActorFacts,
+) (workspaceaccess.ActorFacts, bool, error) {
 	var publication models.Publication
 	if err := db.NewSelect().Model(&publication).Where("id = ?", publicationID).Scan(ctx); err != nil {
-		return Actor{}, false, fmt.Errorf("load legacy authorization publication %s: %w", publicationID, err)
+		return actor, false, fmt.Errorf("load legacy authorization publication %s: %w", publicationID, err)
 	}
-	if !actor.valid() {
-		actor = Actor{Origin: OriginLegacy, UserID: publication.CreatedByID}
+	if !validActor(actor) {
+		actor = workspaceaccess.LegacyActor(publication.CreatedByID)
+		actor.Origin = OriginLegacy
 	}
 	eligible, err := legacyJobHasDestination(ctx, db, jobID, publicationID, action, payload)
 	return actor, eligible, err
@@ -170,7 +172,7 @@ func createLegacyJobReceipt(
 	db bun.IDB,
 	job *models.Job,
 	publicationID, action string,
-	actor Actor,
+	actor workspaceaccess.ActorFacts,
 	input LegacyJobsInput,
 	payload map[string]any,
 ) (string, error) {

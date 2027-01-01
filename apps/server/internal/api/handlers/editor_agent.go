@@ -141,7 +141,7 @@ func (h *EditorAgentHandler) register(ctx context.Context, input *editorAgentReg
 	if err := requireWorkspaceLevel(ctx, h.db, input.Body.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return nil, err
 	}
-	session, err := h.relay.Register(ctx, input.Body.WorkspaceID, userID, editoragent.RegisterInput{
+	session, err := h.relay.Register(ctx, input.Body.WorkspaceID, middleware.Actor(ctx), editoragent.RegisterInput{
 		ProjectID: input.Body.ProjectID, EditorKind: input.Body.EditorKind,
 		ProjectName: input.Body.ProjectName, Storage: input.Body.Storage,
 		Revision: input.Body.Revision, TabID: input.Body.TabID,

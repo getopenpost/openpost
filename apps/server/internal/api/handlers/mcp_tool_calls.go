@@ -23,6 +23,8 @@ type mcpToolCallParams struct {
 }
 
 func (h *MCPHandler) callTool(ctx context.Context, principal *middleware.Principal, raw json.RawMessage) (any, *mcpError) {
+	ctx = middleware.WithPrincipal(ctx, principal)
+	ctx = contextWithMCPWorkspaceScope(ctx, principal.WorkspaceID)
 	params, rpcErr := parseMCPToolCallParams(raw)
 	if rpcErr != nil {
 		return nil, rpcErr
@@ -43,11 +45,9 @@ func (h *MCPHandler) callTool(ctx context.Context, principal *middleware.Princip
 		h.recordToolCall(ctx, principal, auditToolName, workspaceIDFromMCPArguments(auditArgs), time.Since(start), rpcErr)
 		return nil, rpcErr
 	}
-	ctx = publicationauth.WithActor(ctx, publicationauth.Actor{
-		Origin: publicationauth.OriginMCP, UserID: principal.UserID,
-		SessionID: principal.SessionID, TokenID: principal.TokenID,
-		ClientID: principal.ClientID, ClientName: principal.ClientName,
-	})
+	actor := middleware.Actor(ctx)
+	actor.Origin = publicationauth.OriginMCP
+	ctx = publicationauth.WithActor(ctx, actor)
 	result, auditToolName, auditArgs, toolErr := h.executeMCPTool(ctx, principal.UserID, principal.Scope, canonicalName, params.Arguments)
 	if toolErr != nil {
 		// The tool ran and failed; tell the model through the result.
@@ -555,14 +555,20 @@ func workspaceIDFromMCPArguments(args map[string]any) string {
 // ensureWorkspaceLevel applies the token's workspace scope, then the shared
 // REST workspace access check, keeping its stable codes and messages.
 func (h *MCPHandler) ensureWorkspaceLevel(ctx context.Context, userID, workspaceID string, level workspaceaccess.Level) *mcpError {
+	_, rpcErr := h.workspaceLevelDecision(ctx, userID, workspaceID, level)
+	return rpcErr
+}
+
+func (h *MCPHandler) workspaceLevelDecision(ctx context.Context, userID, workspaceID string, level workspaceaccess.Level) (workspaceaccess.Decision, *mcpError) {
 	workspaceID = strings.TrimSpace(workspaceID)
 	if scopedWorkspaceID := mcpWorkspaceScopeFromContext(ctx); workspaceID != "" && scopedWorkspaceID != "" && scopedWorkspaceID != workspaceID {
-		return &mcpError{Code: mcpCodeInvalidParams, Kind: problemWorkspaceOutsideScope, Message: "workspace outside token scope"}
+		return workspaceaccess.Decision{}, &mcpError{Code: mcpCodeInvalidParams, Kind: problemWorkspaceOutsideScope, Message: "workspace outside token scope"}
 	}
-	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, level); err != nil {
-		return mcpErrorFromProblem(err)
+	decision, err := requireWorkspaceDecision(ctx, h.db, workspaceID, userID, level)
+	if err != nil {
+		return decision, mcpErrorFromProblem(err)
 	}
-	return nil
+	return decision, nil
 }
 
 func (h *MCPHandler) ensureWorkspaceAccess(ctx context.Context, userID, workspaceID string) *mcpError {

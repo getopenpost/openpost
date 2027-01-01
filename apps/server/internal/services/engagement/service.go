@@ -14,22 +14,22 @@ import (
 	"sync"
 	"time"
 
-	"github.com/openpost/backend/internal/database"
-	"github.com/openpost/backend/internal/textutil"
-
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/inboxactivity"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/platform/zernio"
 	"github.com/openpost/backend/internal/services/dataretention"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/textsearch"
+	"github.com/openpost/backend/internal/textutil"
 	"github.com/uptrace/bun"
 )
 
@@ -178,19 +178,31 @@ type subjectJob struct {
 }
 
 type engagementActionJob struct {
-	AutomationID      string `json:"automation_id,omitempty"`
-	ReviewJobID       string `json:"review_job_id,omitempty"`
-	ClientOperationID string `json:"client_operation_id,omitempty"`
-	ItemID            string `json:"item_id,omitempty"`
-	JobID             string `json:"job_id,omitempty"`
-	WorkspaceID       string `json:"workspace_id,omitempty"`
-	PublicationID     string `json:"publication_id,omitempty"`
-	RenditionID       string `json:"rendition_id,omitempty"`
-	SocialAccountID   string `json:"social_account_id,omitempty"`
-	ProviderCommentID string `json:"provider_comment_id,omitempty"`
-	Action            string `json:"action"`
-	Message           string `json:"message,omitempty"`
-	UserID            string `json:"user_id"`
+	Authority         workspaceaccess.StoredAuthority `json:"authority"`
+	AutomationID      string                          `json:"automation_id,omitempty"`
+	ReviewJobID       string                          `json:"review_job_id,omitempty"`
+	ClientOperationID string                          `json:"client_operation_id,omitempty"`
+	ItemID            string                          `json:"item_id,omitempty"`
+	JobID             string                          `json:"job_id,omitempty"`
+	WorkspaceID       string                          `json:"workspace_id,omitempty"`
+	PublicationID     string                          `json:"publication_id,omitempty"`
+	RenditionID       string                          `json:"rendition_id,omitempty"`
+	SocialAccountID   string                          `json:"social_account_id,omitempty"`
+	ProviderCommentID string                          `json:"provider_comment_id,omitempty"`
+	Action            string                          `json:"action"`
+	Message           string                          `json:"message,omitempty"`
+	UserID            string                          `json:"user_id"`
+}
+
+func (input engagementActionJob) authorize(ctx context.Context, db bun.IDB, workspaceID, accountID string, level workspaceaccess.Level) error {
+	allowed, err := externalapps.AuthorizeAccountJob(ctx, db, input.Authority, input.UserID, workspaceID, accountID, level)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return ErrAccessDenied
+	}
+	return nil
 }
 
 type ProviderCommentActionInput struct {
@@ -1157,15 +1169,6 @@ func QueueProviderCommentAction(ctx context.Context, db *bun.DB, gate FeatureGat
 		return "", fmt.Errorf("unsupported provider comment action %q", input.Action)
 	}
 	jobID := uuid.NewString()
-	payload, err := json.Marshal(engagementActionJob{
-		JobID: jobID, WorkspaceID: input.WorkspaceID, PublicationID: input.PublicationID,
-		RenditionID: input.RenditionID, SocialAccountID: input.SocialAccountID,
-		ProviderCommentID: input.ProviderCommentID, Action: input.Action,
-		Message: input.Message, UserID: input.Actor.UserID,
-	})
-	if err != nil {
-		return "", fmt.Errorf("encode provider comment action: %w", err)
-	}
 	if err := db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		if err := organizationguard.LockWorkspace(txCtx, tx, input.WorkspaceID); err != nil {
 			return err
@@ -1191,6 +1194,15 @@ func QueueProviderCommentAction(ctx context.Context, db *bun.DB, gate FeatureGat
 		}
 		if ownerCount != 1 {
 			return fmt.Errorf("provider comment action target does not belong to the publication workspace")
+		}
+		payload, err := json.Marshal(engagementActionJob{
+			JobID: jobID, WorkspaceID: input.WorkspaceID, PublicationID: input.PublicationID,
+			RenditionID: input.RenditionID, SocialAccountID: input.SocialAccountID,
+			ProviderCommentID: input.ProviderCommentID, Action: input.Action,
+			Message: input.Message, UserID: input.Actor.UserID, Authority: input.Actor.Snapshot(input.WorkspaceID, decision, time.Now().UTC()),
+		})
+		if err != nil {
+			return fmt.Errorf("encode provider comment action: %w", err)
 		}
 		return enqueueProviderCommentJob(txCtx, tx, jobID, string(payload))
 	}); err != nil {
@@ -1298,7 +1310,7 @@ func (s *Service) executeEngagementAction(
 		Provider: account.Platform, Operation: "engagement_" + input.Action,
 		PayloadFingerprint: fingerprint,
 	}, func(sendCtx context.Context, control *providerwrite.Control) (platform.PublishResult, error) {
-		if err := s.authorize(sendCtx, item.WorkspaceID, Actor{UserID: input.UserID}, workspaceaccess.LevelEdit); err != nil {
+		if err := input.authorize(sendCtx, s.db, item.WorkspaceID, account.ID, workspaceaccess.LevelEdit); err != nil {
 			return platform.PublishResult{}, err
 		}
 		if authority != nil {
@@ -1517,6 +1529,9 @@ func (s *Service) executeProviderCommentWrite(
 		TargetKey: engagementProviderKey(account), Provider: account.Platform,
 		Operation: "comment_" + input.Action, PayloadFingerprint: fingerprint,
 	}, func(sendCtx context.Context, control *providerwrite.Control) (platform.PublishResult, error) {
+		if err := input.authorize(sendCtx, s.db, input.WorkspaceID, account.ID, workspaceaccess.LevelEdit); err != nil {
+			return platform.PublishResult{}, err
+		}
 		if beginErr := control.Begin(platform.PublishResult{
 			ProviderState: "comment_" + input.Action, RetrySafety: platform.PublishRetryNever,
 		}); beginErr != nil {

@@ -11,12 +11,13 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/editoragent"
 	"github.com/openpost/backend/internal/services/editorpreferences"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
 func openEditor(t *testing.T, relay *editoragent.Relay, userID, projectID, kind string) *editoragent.Session {
 	t.Helper()
-	session, err := relay.Register(t.Context(), "ws", userID, editoragent.RegisterInput{
+	session, err := relay.Register(t.Context(), "ws", workspaceaccess.ActorFacts{UserID: userID}, editoragent.RegisterInput{
 		ProjectID: projectID, ProjectName: "Name of " + projectID, EditorKind: kind, TabID: "tab-" + projectID,
 	})
 	if err != nil {
@@ -106,7 +107,7 @@ func TestEditorToolsFollowAReloadedTab(t *testing.T) {
 	db := workflowHandlerDB(t)
 	relay := editoragent.NewRelay(db)
 	register := func(tab string) *editoragent.Session {
-		session, err := relay.Register(t.Context(), "ws", "user", editoragent.RegisterInput{ProjectID: "film", EditorKind: "video", TabID: tab})
+		session, err := relay.Register(t.Context(), "ws", workspaceaccess.ActorFacts{UserID: "user"}, editoragent.RegisterInput{ProjectID: "film", EditorKind: "video", TabID: tab})
 		if err != nil {
 			t.Fatal(err)
 		}

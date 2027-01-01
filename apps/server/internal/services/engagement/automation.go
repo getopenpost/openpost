@@ -229,12 +229,15 @@ func (s *Service) advanceAutomationDelivery(ctx context.Context, tx bun.Tx, item
 	}
 	return nil
 }
-func (s *Service) queueAutomationJob(ctx context.Context, tx bun.Tx, item models.EngagementItem, reply AutomationReply) (string, error) {
+func (s *Service) queueAutomationJob(ctx context.Context, tx bun.Tx, item models.EngagementItem, reply AutomationReply, authority workspaceaccess.StoredAuthority) (string, error) {
+	if reply.UserID != authority.UserID {
+		return "", ErrAccessDenied
+	}
 	action := "reply"
 	if reply.Channel == "private" {
 		action = "private_reply"
 	}
-	job, err := s.enqueueEngagementActionJob(ctx, tx, Actor{UserID: reply.UserID}, item, action, reply.Body, "automation:"+reply.ID, reply.ID)
+	job, err := s.enqueueEngagementActionJob(ctx, tx, authority, item, action, reply.Body, "automation:"+reply.ID, reply.ID)
 	if err != nil {
 		return "", err
 	}
@@ -273,12 +276,8 @@ func (s *Service) checkAutomationWrite(ctx context.Context, db bun.IDB, item mod
 	if input.AutomationID == "" {
 		return nil
 	}
-	decision, err := workspaceaccess.NewAuthorizer(db).Authorize(ctx, item.WorkspaceID, Actor{UserID: input.UserID}, workspaceaccess.LevelAdminister)
-	if err != nil {
+	if err := input.authorize(ctx, db, item.WorkspaceID, item.SocialAccountID, workspaceaccess.LevelAdminister); err != nil {
 		return err
-	}
-	if !decision.Allowed {
-		return ErrAccessDenied
 	}
 	var reply AutomationReply
 	if err := db.NewSelect().Model(&reply).Where("id = ? AND item_id = ?", input.AutomationID, item.ID).Scan(ctx); err != nil {
@@ -421,7 +420,7 @@ func (s *Service) advanceClaimedAutomationReply(ctx context.Context, tx bun.Tx, 
 		reply.State = "ready"
 	}
 	if reply.State == "ready" && !in.Approve {
-		id, err := s.queueAutomationJob(ctx, tx, item, *reply)
+		id, err := s.queueAutomationJob(ctx, tx, item, *reply, in.Authority)
 		if err != nil {
 			return err
 		}

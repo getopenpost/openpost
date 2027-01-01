@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -15,7 +16,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/models"
-	"github.com/openpost/backend/internal/services/sessions"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -37,21 +38,28 @@ func (h *MCPHandler) renderLocalMediaUpload(ctx context.Context, userID string, 
 	}, nil
 }
 
-//nolint:gocyclo // Ticket validation, minting, and replay must keep their failure modes distinct.
+type uploadTicketInput struct {
+	WorkspaceID    string `json:"workspace_id"`
+	Filename       string `json:"filename"`
+	MimeType       string `json:"mime_type"`
+	Size           int64  `json:"size"`
+	AltText        string `json:"alt_text"`
+	IdempotencyKey string `json:"idempotency_key"`
+}
+
 func (h *MCPHandler) createLocalMediaUploadTicket(ctx context.Context, userID string, args map[string]any) (any, *mcpError) {
-	var input struct {
-		WorkspaceID    string `json:"workspace_id"`
-		Filename       string `json:"filename"`
-		MimeType       string `json:"mime_type"`
-		Size           int64  `json:"size"`
-		AltText        string `json:"alt_text"`
-		IdempotencyKey string `json:"idempotency_key"`
-	}
+	var input uploadTicketInput
 	if err := decodeMCPArguments(args, &input); err != nil {
 		return nil, &mcpError{Code: -32602, Message: "invalid create_local_media_upload_ticket arguments"}
 	}
-	if rpcErr := h.ensureWorkspaceEditAccess(ctx, userID, input.WorkspaceID); rpcErr != nil {
+	input.WorkspaceID = strings.TrimSpace(input.WorkspaceID)
+	decision, rpcErr := h.workspaceLevelDecision(ctx, userID, input.WorkspaceID, workspaceaccess.LevelEdit)
+	if rpcErr != nil {
 		return nil, rpcErr
+	}
+	actor := workspaceActor(ctx, userID)
+	if actor.SessionID == "" && actor.TokenID == "" {
+		return nil, &mcpError{Code: -32602, Message: "an active upload credential is required"}
 	}
 	filename := cleanUploadFilename(input.Filename)
 	if filename == "" {
@@ -64,74 +72,80 @@ func (h *MCPHandler) createLocalMediaUploadTicket(ctx context.Context, userID st
 	if input.Size > sizeLimit {
 		return nil, &mcpError{Code: -32602, Message: mediaUploadSizeError(sizeLimit)}
 	}
+	request, keyed, rpcErr := mcpBuildIdempotencyRequest(ctx, input.WorkspaceID, "create-local-media-upload-ticket", args)
+	if rpcErr != nil {
+		return nil, rpcErr
+	}
+	if keyed && h.tokenEncryptor == nil {
+		return nil, &mcpError{Code: -32603, Message: "media upload is not configured"}
+	}
+	now := time.Now().UTC()
+	request.ExpiresAt = now.Add(mcpMediaUploadTTL)
+	input.Filename = filename
+	input.MimeType = strings.TrimSpace(input.MimeType)
+	input.AltText = strings.TrimSpace(input.AltText)
+	input.IdempotencyKey = ""
+	return h.issueUploadTicket(ctx, request, keyed, input, actor.Snapshot(input.WorkspaceID, decision, now))
+}
+
+func (h *MCPHandler) issueUploadTicket(ctx context.Context, request idempotency.Request, keyed bool, input uploadTicketInput, authority workspaceaccess.StoredAuthority) (any, *mcpError) {
+	actor := authority.Credential
+	// Keep the existing audit columns. Only the complete snapshot authorizes a PUT.
 	token := uuid.NewString()
-	expiresAt := time.Now().UTC().Add(mcpMediaUploadTTL)
-	mint := func() (map[string]any, *mcpError) {
-		ticket := &models.MCPMediaUploadTicket{
-			ID: uuid.NewString(), TicketHash: hashMCPMediaUploadTicket(token),
-			WorkspaceID: input.WorkspaceID, UserID: userID,
-			SessionID: middleware.GetSessionID(ctx), TokenID: middleware.GetTokenID(ctx), ClientID: middleware.GetClientID(ctx),
-			Filename: filename, MimeType: strings.TrimSpace(input.MimeType), Size: input.Size,
-			AltText: strings.TrimSpace(input.AltText), ExpiresAt: expiresAt,
+	ticket := models.MCPMediaUploadTicket{
+		ID: uuid.NewString(), WorkspaceID: input.WorkspaceID, UserID: actor.UserID,
+		SessionID: actor.SessionID, TokenID: actor.TokenID, ClientID: actor.ClientID,
+		Filename: input.Filename, MimeType: input.MimeType, Size: input.Size, AltText: input.AltText, ExpiresAt: request.ExpiresAt,
+	}
+	if keyed {
+		token = h.tokenEncryptor.UploadTicket(ticket.ID)
+	}
+	ticket.TicketHash = hashMCPMediaUploadTicket(token)
+
+	id, err := idempotency.Create(ctx, h.db, request, input, func(ctx context.Context, tx bun.Tx) (string, error) {
+		if _, err := tx.NewInsert().Model(&ticket).Exec(ctx); err != nil {
+			return "", err
 		}
-		if _, err := h.db.NewInsert().Model(ticket).Exec(ctx); err != nil {
+		data, err := json.Marshal(authority)
+		if err != nil {
+			return "", err
+		}
+		_, err = tx.ExecContext(ctx, "INSERT INTO mcp_media_upload_authorities (ticket_id, authority) VALUES (?, ?)", ticket.ID, string(data))
+		return ticket.ID, err
+	})
+	if err != nil {
+		return nil, mcpIdempotencyError(err, "failed to prepare media upload")
+	}
+	if id != ticket.ID {
+		token = h.tokenEncryptor.UploadTicket(id)
+		err = h.db.NewSelect().Model(&ticket).Column("expires_at").
+			Where("id = ? AND workspace_id = ? AND user_id = ? AND ticket_hash = ?", id, input.WorkspaceID, actor.UserID, hashMCPMediaUploadTicket(token)).
+			Where("consumed_at IS NULL AND expires_at > clock_timestamp()").Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, &mcpError{Code: -32602, Message: "upload ticket is no longer available"}
+		}
+		if err != nil {
 			return nil, &mcpError{Code: -32603, Message: "failed to prepare media upload"}
 		}
-		uploadURL := h.uploadBaseURL() + "/mcp/media-upload"
-		return map[string]any{
-			"content":           []mcpContent{{Type: "text", Text: "Secure local media upload prepared."}},
-			"structuredContent": map[string]any{"ready": true, "expires_at": expiresAt.Format(time.RFC3339)},
-			"_meta": map[string]any{"upload": map[string]any{
-				"url": uploadURL, "method": http.MethodPut,
-				"headers":    map[string]string{"Authorization": "Upload " + token, "Content-Type": ticket.MimeType},
-				"expires_at": expiresAt.Format(time.RFC3339),
-			}},
-		}, nil
 	}
-	if strings.TrimSpace(input.IdempotencyKey) != "" {
-		request, ok, rpcErr := mcpBuildIdempotencyRequest(ctx, strings.TrimSpace(input.WorkspaceID), "create-local-media-upload-ticket", args)
-		if rpcErr != nil {
-			return nil, rpcErr
-		}
-		if ok {
-			request.RequestHash, _ = idempotency.Hash(struct {
-				WorkspaceID string `json:"workspace_id"`
-				Filename    string `json:"filename"`
-				MimeType    string `json:"mime_type"`
-				Size        int64  `json:"size"`
-				AltText     string `json:"alt_text"`
-			}{strings.TrimSpace(input.WorkspaceID), filename, strings.TrimSpace(input.MimeType), input.Size, strings.TrimSpace(input.AltText)})
-			if replay, found, err := idempotency.Replay[map[string]any](ctx, h.db, request); found || err != nil {
-				if err != nil {
-					return nil, mcpIdempotencyError(err, "failed to prepare media upload")
-				}
-				return replay.Value, nil
-			}
-			result, rpcErr := mint()
-			if rpcErr != nil {
-				return nil, rpcErr
-			}
-			if stored, err := idempotency.Execute(ctx, h.db, request, func(txCtx context.Context, tx bun.Tx) (map[string]any, error) {
-				_ = txCtx
-				_ = tx
-				return result, nil
-			}); err != nil {
-				if errors.Is(err, idempotency.ErrConflict) {
-					return nil, mcpIdempotencyError(err, "failed to prepare media upload")
-				}
-				// The ticket is minted; only the replay record failed.
-				return nil, &mcpError{Code: -32603, Message: "upload prepared but the replay record failed"}
-			} else if stored.Replayed {
-				return stored.Value, nil
-			}
-			return result, nil
-		}
+	return h.uploadTicketResult(token, ticket), nil
+}
+
+func (h *MCPHandler) uploadTicketResult(token string, ticket models.MCPMediaUploadTicket) map[string]any {
+	expiry := ticket.ExpiresAt.UTC().Format(time.RFC3339)
+	return map[string]any{
+		"content":           []mcpContent{{Type: "text", Text: "Secure local media upload prepared."}},
+		"structuredContent": map[string]any{"ready": true, "expires_at": expiry},
+		"_meta": map[string]any{"upload": map[string]any{
+			"url": h.uploadBaseURL() + "/mcp/media-upload", "method": http.MethodPut,
+			"headers":    map[string]string{"Authorization": "Upload " + token, "Content-Type": ticket.MimeType},
+			"expires_at": expiry,
+		}},
 	}
-	return mint()
 }
 
 func hashMCPMediaUploadTicket(token string) string {
-	hash := sha256.Sum256([]byte(token))
+	hash := sha256.Sum256([]byte("openpost/mcp/media-upload/v2\x00" + token))
 	return hex.EncodeToString(hash[:])
 }
 
@@ -143,34 +157,39 @@ func (h *MCPHandler) handleLocalMediaUpload(c echo.Context) error {
 	if !ok || strings.TrimSpace(rawToken) == "" {
 		return c.JSON(http.StatusUnauthorized, map[string]string{fieldError: "missing upload ticket"})
 	}
-	now := time.Now().UTC()
+	ctx := c.Request().Context()
+	hash := hashMCPMediaUploadTicket(strings.TrimSpace(rawToken))
 	var ticket models.MCPMediaUploadTicket
-	err := h.db.NewUpdate().Model(&ticket).
-		Set("consumed_at = ?", now).
-		Where("ticket_hash = ?", hashMCPMediaUploadTicket(strings.TrimSpace(rawToken))).
-		Where("consumed_at IS NULL").
-		Where("expires_at > ?", now).
-		Returning("*").
-		Scan(c.Request().Context())
+	err := h.db.NewSelect().Model(&ticket).ColumnExpr("mcp_media_upload_ticket.id, mcp_media_upload_ticket.user_id, mcp_media_upload_ticket.workspace_id, filename, mime_type, size, alt_text, a.authority AS authority").
+		Join("JOIN mcp_media_upload_authorities AS a ON a.ticket_id = mcp_media_upload_ticket.id").
+		Where("ticket_hash = ? AND consumed_at IS NULL AND expires_at > clock_timestamp()", hash).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
-		return c.JSON(http.StatusUnauthorized, map[string]string{fieldError: "upload ticket is invalid, expired, or already used"})
+		return invalidUploadTicket(c)
 	}
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "failed to validate upload ticket"})
 	}
-	principal, err := h.localUploadTicketPrincipal(c.Request().Context(), ticket, now)
+	actor, allowed, err := h.authorizeUploadTicket(ctx, ticket)
 	if err != nil {
-		return c.JSON(http.StatusUnauthorized, map[string]string{fieldError: err.Error()})
+		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "failed to validate upload ticket"})
 	}
-
-	uploadCtx := contextWithMCPPrincipal(c.Request().Context(), principal)
-	if err := h.ensureWorkspaceEditAccess(uploadCtx, ticket.UserID, ticket.WorkspaceID); err != nil {
-		return c.JSON(http.StatusForbidden, map[string]string{fieldError: "upload workspace is no longer accessible"})
+	if !allowed {
+		return invalidUploadTicket(c)
 	}
-
 	if c.Request().ContentLength >= 0 && c.Request().ContentLength != ticket.Size {
 		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "uploaded media size does not match declared size"})
 	}
+	var claimed string
+	err = h.db.NewUpdate().Model(&ticket).Set("consumed_at = clock_timestamp()").
+		WherePK().Where("ticket_hash = ? AND consumed_at IS NULL AND expires_at > clock_timestamp()", hash).
+		Returning("id").Scan(ctx, &claimed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return invalidUploadTicket(c)
+	}
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "failed to consume upload ticket"})
+	}
+	uploadCtx := middleware.WithActor(ctx, actor)
 	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, ticket.Size+1)
 	result, uploadErr := h.mediaHandler.processUploadStream(
 		uploadCtx, ticket.WorkspaceID, ticket.Filename, ticket.MimeType, ticket.Size, c.Request().Body,
@@ -182,22 +201,17 @@ func (h *MCPHandler) handleLocalMediaUpload(c echo.Context) error {
 	return c.JSON(http.StatusCreated, result)
 }
 
-func (h *MCPHandler) localUploadTicketPrincipal(ctx context.Context, ticket models.MCPMediaUploadTicket, now time.Time) (*middleware.Principal, error) {
-	principal := &middleware.Principal{UserID: ticket.UserID, SessionID: ticket.SessionID, TokenID: ticket.TokenID, ClientID: ticket.ClientID, WorkspaceID: ticket.WorkspaceID}
-	switch {
-	case ticket.SessionID != "":
-		if _, err := sessions.NewService(h.db).ValidateSession(ctx, ticket.UserID, ticket.SessionID); err != nil {
-			return nil, errors.New("upload session is no longer active")
-		}
-	case ticket.TokenID != "":
-		var token models.APIToken
-		err := h.db.NewSelect().Model(&token).Where("id = ? AND user_id = ? AND revoked_at IS NULL", ticket.TokenID, ticket.UserID).Where("expires_at IS NULL OR expires_at > ?", now).Scan(ctx)
-		if err != nil || !mcpScopeAllowed(token.Scope) || mcpScopeIsReadOnly(token.Scope) || (token.WorkspaceID != "" && token.WorkspaceID != ticket.WorkspaceID) {
-			return nil, errors.New("upload credential is no longer active")
-		}
-		principal.Scope = token.Scope
-	default:
-		return nil, errors.New("upload credential is unavailable")
+func invalidUploadTicket(c echo.Context) error {
+	return c.JSON(http.StatusUnauthorized, map[string]string{fieldError: "upload ticket is invalid, expired, or already used"})
+}
+
+// A migrated ticket without a live, matching credential cannot be used.
+func (h *MCPHandler) authorizeUploadTicket(ctx context.Context, ticket models.MCPMediaUploadTicket) (workspaceaccess.ActorFacts, bool, error) {
+	var authority workspaceaccess.StoredAuthority
+	if json.Unmarshal(ticket.Authority, &authority) != nil || authority.UserID != ticket.UserID || authority.WorkspaceID != ticket.WorkspaceID {
+		var empty workspaceaccess.ActorFacts
+		return empty, false, nil
 	}
-	return principal, nil
+	actor, decision, err := workspaceaccess.NewAuthorizer(h.db).Restore(ctx, authority, workspaceaccess.LevelEdit)
+	return actor, decision.Allowed && mcpScopeAllowed(actor.Scope) && !mcpScopeIsReadOnly(actor.Scope), err
 }

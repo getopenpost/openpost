@@ -8,11 +8,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/openpost/backend/internal/textutil"
-
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/identity"
+	"github.com/openpost/backend/internal/textutil"
 	"github.com/uptrace/bun"
 )
 
@@ -47,32 +46,37 @@ type ActorFacts struct {
 	ClientID               string
 	CredentialWorkspaceID  string
 	ExternalInstallationID string
+	DelegatedScopes        string
+	Scope                  string
+	Audience               string
+	ClientName             string
+	Origin                 string
 }
 
 // CreationPrincipal keeps browser retries valid across session renewal while
 // isolating API credentials even when they belong to the same user.
-func (a ActorFacts) CreationPrincipal() string {
-	if a.TokenID != "" {
-		return "token:" + a.TokenID
+func (actor ActorFacts) CreationPrincipal() string {
+	if actor.TokenID != "" {
+		return "token:" + actor.TokenID
 	}
-	if a.ExternalInstallationID != "" {
-		return "installation:" + a.ExternalInstallationID + ":" + a.UserID
+	if actor.ExternalInstallationID != "" {
+		return "installation:" + actor.ExternalInstallationID + ":" + actor.UserID
 	}
-	if a.UserID == "" {
+	if actor.UserID == "" {
 		return ""
 	}
-	return "user:" + a.UserID
+	return "user:" + actor.UserID
 }
 
-// StoredAuthority is exact authorization evidence persisted by a workflow
-// while an authenticated actor is present. Recovery and token-consumption
-// paths use it instead of fabricating a current actor.
+// StoredAuthority binds an authenticated actor to a workspace for later use.
+// Older membership-only evidence has no Credential.
 type StoredAuthority struct {
 	UserID             string
 	WorkspaceID        string
 	OrganizationID     string
 	IdentityProviderID string
 	AssuredAt          time.Time
+	Credential         *ActorFacts `json:",omitempty"`
 }
 
 // Decision separates a safe authorization denial from an operational failure.
@@ -149,7 +153,7 @@ func levelNeedsPlan(level Level) bool {
 // optional Workspace boundary. It is used before membership exists, such as
 // invitation acceptance; ordinary application actions use Authorize.
 func CredentialAllowsWorkspace(actor ActorFacts, workspaceID string) bool {
-	actor = normalizeActor(actor)
+	actor = actor.Normalized()
 	workspaceID = strings.TrimSpace(workspaceID)
 	return workspaceID != "" && (actor.CredentialWorkspaceID == "" || actor.CredentialWorkspaceID == workspaceID)
 }
@@ -159,7 +163,7 @@ func CredentialAllowsWorkspace(actor ActorFacts, workspaceID string) bool {
 // is the only ordinary caller; content actions must use Authorize.
 func (a Authorizer) AuthorizePreMembership(ctx context.Context, workspaceID string, actor ActorFacts) (Decision, error) {
 	workspaceID = strings.TrimSpace(workspaceID)
-	actor = normalizeActor(actor)
+	actor = actor.Normalized()
 	decision := Decision{Level: LevelRead}
 	if actor.UserID == "" || !CredentialAllowsWorkspace(actor, workspaceID) {
 		decision.Reason = "credential is bound to another workspace"
@@ -178,13 +182,12 @@ func (a Authorizer) AuthorizePreMembership(ctx context.Context, workspaceID stri
 	return decision, nil
 }
 
-func (a Authorizer) externalInstallationGranted(ctx context.Context, workspaceID string, actor ActorFacts) (bool, error) {
-	count, err := a.db.NewSelect().TableExpr("external_app_workspace_grants AS workspace_grant").
+func (a Authorizer) installationGrants(actor ActorFacts) *bun.SelectQuery {
+	return a.db.NewSelect().TableExpr("external_app_workspace_grants AS workspace_grant").
 		Join("JOIN external_app_installations AS installation ON installation.id = workspace_grant.installation_id").
-		Where("workspace_grant.installation_id = ? AND workspace_grant.workspace_id = ?", actor.ExternalInstallationID, workspaceID).
-		Where("installation.sponsor_user_id = ?", actor.UserID).
-		Where("installation.revoked_at IS NULL AND workspace_grant.revoked_at IS NULL").Count(ctx)
-	return count == 1, err
+		Where("workspace_grant.installation_id = ? AND installation.sponsor_user_id = ?", actor.ExternalInstallationID, actor.UserID).
+		Where("installation.revoked_at IS NULL AND workspace_grant.revoked_at IS NULL").
+		Where("workspace_grant.credential_expires_at IS NULL OR workspace_grant.credential_expires_at > clock_timestamp()")
 }
 
 func (a Authorizer) requirePlan(ctx context.Context, workspaceID string, decision Decision) (Decision, error) {
@@ -201,20 +204,19 @@ func (a Authorizer) requirePlan(ctx context.Context, workspaceID string, decisio
 
 func (a Authorizer) Authorize(ctx context.Context, workspaceID string, actor ActorFacts, level Level) (Decision, error) {
 	workspaceID = strings.TrimSpace(workspaceID)
-	actor = normalizeActor(actor)
-	level = normalizeLevel(level)
+	actor = actor.Normalized()
 	decision := Decision{Level: level}
-	if workspaceID == "" || actor.UserID == "" {
+	if workspaceID == "" || actor.UserID == "" || !knownLevel(level) {
 		decision.Reason = "workspace access denied"
 		return decision, nil
 	}
-	if actor.CredentialWorkspaceID != "" && actor.CredentialWorkspaceID != workspaceID {
+	if !CredentialAllowsWorkspace(actor, workspaceID) {
 		decision.Reason = "credential is bound to another workspace"
 		return decision, nil
 	}
 	needsPlan := levelNeedsPlan(level)
 	if actor.ExternalInstallationID != "" {
-		granted, err := a.externalInstallationGranted(ctx, workspaceID, actor)
+		granted, err := a.installationGrants(actor).Where("workspace_grant.workspace_id = ?", workspaceID).Exists(ctx)
 		if err != nil {
 			return Decision{}, err
 		}
@@ -261,8 +263,7 @@ func (a Authorizer) Authorize(ctx context.Context, workspaceID string, actor Act
 // bounded number of queries, returning identical Decisions to calling Authorize
 // per workspace.
 func (a Authorizer) AuthorizeMany(ctx context.Context, workspaceIDs []string, actor ActorFacts, level Level) (map[string]Decision, error) {
-	actor = normalizeActor(actor)
-	level = normalizeLevel(level)
+	actor = actor.Normalized()
 
 	uniqueIDs := uniqueTrimmedWorkspaceIDs(workspaceIDs)
 	decisions := make(map[string]Decision, len(uniqueIDs))
@@ -277,7 +278,7 @@ func (a Authorizer) AuthorizeMany(ctx context.Context, workspaceIDs []string, ac
 		decisions[uniqueIDs[0]] = decision
 		return decisions, nil
 	}
-	if actor.UserID == "" {
+	if actor.UserID == "" || !knownLevel(level) {
 		for _, id := range uniqueIDs {
 			decisions[id] = Decision{Level: level, Reason: "workspace access denied"}
 		}
@@ -347,13 +348,9 @@ func (a Authorizer) filterExternalInstallationGrants(
 	decisions map[string]Decision,
 ) ([]string, error) {
 	var grantedIDs []string
-	err := a.db.NewSelect().
-		TableExpr("external_app_workspace_grants AS workspace_grant").
+	err := a.installationGrants(actor).
 		ColumnExpr("DISTINCT workspace_grant.workspace_id").
-		Join("JOIN external_app_installations AS installation ON installation.id = workspace_grant.installation_id").
-		Where("workspace_grant.installation_id = ? AND workspace_grant.workspace_id IN (?)", actor.ExternalInstallationID, bun.List(eligible)).
-		Where("installation.sponsor_user_id = ?", actor.UserID).
-		Where("installation.revoked_at IS NULL AND workspace_grant.revoked_at IS NULL").
+		Where("workspace_grant.workspace_id IN (?)", bun.List(eligible)).
 		Scan(ctx, &grantedIDs)
 	if err != nil {
 		return nil, err
@@ -440,15 +437,18 @@ func (a Authorizer) applyPlanDecisions(ctx context.Context, planCheckIDs []strin
 	return nil
 }
 
-// AuthorizeStored verifies the exact persisted Workspace scope and current
-// membership level. Identity assurance is the immutable evidence accepted by
-// the initiating flow; this path never represents it as a live session/token.
+// AuthorizeStored also accepts membership-only evidence, such as a
+// subscription or a workflow saved before credentials were recorded.
 func (a Authorizer) AuthorizeStored(ctx context.Context, authority StoredAuthority, level Level) (Decision, error) {
+	if authority.Credential != nil {
+		_, decision, err := a.Restore(ctx, authority, level)
+		return decision, err
+	}
 	authority.UserID = strings.TrimSpace(authority.UserID)
 	authority.WorkspaceID = strings.TrimSpace(authority.WorkspaceID)
 	authority.OrganizationID = strings.TrimSpace(authority.OrganizationID)
-	decision := Decision{Level: normalizeLevel(level)}
-	if authority.UserID == "" || authority.WorkspaceID == "" {
+	decision := Decision{Level: level}
+	if authority.UserID == "" || authority.WorkspaceID == "" || !knownLevel(level) {
 		decision.Reason = "stored workspace authority is incomplete"
 		return decision, nil
 	}
@@ -526,7 +526,7 @@ func memberHoldsLevel(role string, level Level, reviewOnly bool) bool {
 // an allowlist on purpose: a level added to this package later is denied to
 // review-only approvers until someone decides otherwise here.
 func reviewOnlyKeepsLevel(level Level) bool {
-	switch normalizeLevel(level) {
+	switch level {
 	case LevelReview, LevelApprove:
 		return true
 	default:
@@ -541,7 +541,12 @@ func applyIdentityDecision(decision *Decision, identityDecision identity.Workspa
 	decision.ProviderName = identityDecision.ProviderName
 }
 
-func normalizeActor(actor ActorFacts) ActorFacts {
+func (actor ActorFacts) Normalized() ActorFacts {
+	actor.Origin = strings.ToLower(strings.TrimSpace(actor.Origin))
+	actor.ClientName = strings.TrimSpace(actor.ClientName)
+	actor.Scope = strings.TrimSpace(actor.Scope)
+	actor.DelegatedScopes = strings.TrimSpace(actor.DelegatedScopes)
+	actor.Audience = strings.TrimSpace(actor.Audience)
 	actor.UserID = strings.TrimSpace(actor.UserID)
 	actor.SessionID = strings.TrimSpace(actor.SessionID)
 	actor.TokenID = strings.TrimSpace(actor.TokenID)
@@ -551,23 +556,20 @@ func normalizeActor(actor ActorFacts) ActorFacts {
 	return actor
 }
 
-// normalizeLevel canonicalizes a requested level. An unrecognized level falls
-// back to LevelRead, so every level this package can be asked for must be
-// listed here; an omission would silently downgrade the requirement rather
-// than deny it.
-func normalizeLevel(level Level) Level {
+// Check before an external installation raises the requirement to admin.
+func knownLevel(level Level) bool {
 	switch level {
-	case LevelEdit, LevelAdminister, LevelConnect, LevelApprove, LevelReview:
-		return level
+	case LevelRead, LevelEdit, LevelAdminister, LevelConnect, LevelApprove, LevelReview:
+		return true
 	default:
-		return LevelRead
+		return false
 	}
 }
 
 // roleMeetsLevel is the single place a role is turned into a capability. Every
 // role is listed explicitly in each branch so adding one is a deliberate act.
 func roleMeetsLevel(role string, level Level) bool {
-	switch normalizeLevel(level) {
+	switch level {
 	case LevelRead, LevelReview:
 		return role == models.WorkspaceRoleAdmin ||
 			role == models.WorkspaceRoleEditor ||

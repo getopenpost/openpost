@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/services/mediastore"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -20,7 +21,7 @@ import (
 
 func TestWorkspaceAssignmentLockAndDeleteGuards(t *testing.T) {
 	service, _ := newThemeTestService(t)
-	actor := Actor{UserID: "admin-1"}
+	actor := workspaceaccess.ActorFacts{UserID: "admin-1"}
 	theme, err := service.Create(t.Context(), actor, CreateInput{OrganizationID: "org-1", Name: "Custom", DuplicateBuiltInID: "flat-blue"})
 	require.NoError(t, err)
 	_, err = service.Publish(t.Context(), actor, theme.Summary.Reference.ID, PublishInput{OrganizationID: "org-1", ExpectedDraftRevision: 1, ExpectedPublishedRevision: 0})
@@ -58,7 +59,7 @@ func TestWorkspaceBoundTokenCannotReadOrganizationThemeLibrary(t *testing.T) {
 	_, err := db.ExecContext(t.Context(), `INSERT INTO api_tokens (id, user_id, workspace_id, name, token_hash, token_prefix) VALUES ('workspace-token', 'admin-1', 'workspace-1', 'Workspace', 'hash', 'op_')`)
 	require.NoError(t, err)
 
-	_, err = service.List(t.Context(), Actor{UserID: "admin-1", TokenID: "workspace-token"}, "org-1", PageOptions{})
+	_, err = service.List(t.Context(), workspaceaccess.ActorFacts{UserID: "admin-1", TokenID: "workspace-token"}, "org-1", PageOptions{})
 	require.ErrorIs(t, err, ErrInaccessible)
 }
 
@@ -71,10 +72,10 @@ func TestThemeSettingsExposeServerAuthorizedCapabilities(t *testing.T) {
 
 	denied := []struct {
 		name  string
-		actor Actor
+		actor workspaceaccess.ActorFacts
 	}{
-		{"viewer", Actor{UserID: "member-1"}},
-		{"editor", Actor{UserID: "editor-1"}},
+		{"viewer", workspaceaccess.ActorFacts{UserID: "member-1"}},
+		{"editor", workspaceaccess.ActorFacts{UserID: "editor-1"}},
 	}
 	for _, test := range denied {
 		t.Run(test.name, func(t *testing.T) {
@@ -85,13 +86,13 @@ func TestThemeSettingsExposeServerAuthorizedCapabilities(t *testing.T) {
 
 	allowed := []struct {
 		name                  string
-		actor                 Actor
+		actor                 workspaceaccess.ActorFacts
 		canManageWorkspace    bool
 		canManageOrganization bool
 	}{
-		{"workspace admin", Actor{UserID: "workspace-admin"}, true, false},
-		{"organization admin", Actor{UserID: "admin-1"}, true, true},
-		{"workspace scoped organization admin", Actor{UserID: "admin-1", CredentialWorkspaceID: "workspace-1"}, true, false},
+		{"workspace admin", workspaceaccess.ActorFacts{UserID: "workspace-admin"}, true, false},
+		{"organization admin", workspaceaccess.ActorFacts{UserID: "admin-1"}, true, true},
+		{"workspace scoped organization admin", workspaceaccess.ActorFacts{UserID: "admin-1", CredentialWorkspaceID: "workspace-1"}, true, false},
 	}
 	for _, test := range allowed {
 		t.Run(test.name, func(t *testing.T) {
@@ -102,17 +103,17 @@ func TestThemeSettingsExposeServerAuthorizedCapabilities(t *testing.T) {
 		})
 	}
 
-	_, err = service.Settings(t.Context(), Actor{UserID: "admin-1", CredentialWorkspaceID: "other-workspace"}, "workspace-1")
+	_, err = service.Settings(t.Context(), workspaceaccess.ActorFacts{UserID: "admin-1", CredentialWorkspaceID: "other-workspace"}, "workspace-1")
 	require.ErrorIs(t, err, ErrInaccessible)
-	_, err = service.Settings(t.Context(), Actor{UserID: "member-1"}, "missing-workspace")
+	_, err = service.Settings(t.Context(), workspaceaccess.ActorFacts{UserID: "member-1"}, "missing-workspace")
 	require.ErrorIs(t, err, ErrInaccessible, "denials must not reveal whether a Workspace exists")
-	_, err = service.Settings(t.Context(), Actor{UserID: "admin-1"}, "missing-workspace")
+	_, err = service.Settings(t.Context(), workspaceaccess.ActorFacts{UserID: "admin-1"}, "missing-workspace")
 	require.ErrorIs(t, err, ErrInaccessible, "management credentials must not enumerate Workspace IDs")
 }
 
 func TestWorkspaceAdministratorCanListOnlyPublishedAvailableThemes(t *testing.T) {
 	service, db := newThemeTestService(t)
-	admin := Actor{UserID: "admin-1"}
+	admin := workspaceaccess.ActorFacts{UserID: "admin-1"}
 	_, err := db.ExecContext(t.Context(), `INSERT INTO workspace_members (workspace_id, user_id, role, status) VALUES ('workspace-1', 'workspace-admin', 'admin', 'active')`)
 	require.NoError(t, err)
 	publishedTheme, err := service.Create(t.Context(), admin, CreateInput{OrganizationID: "org-1", Name: "Published", DuplicateBuiltInID: "flat-blue"})
@@ -122,7 +123,7 @@ func TestWorkspaceAdministratorCanListOnlyPublishedAvailableThemes(t *testing.T)
 	_, err = service.Create(t.Context(), admin, CreateInput{OrganizationID: "org-1", Name: "Draft only", DuplicateBuiltInID: "soft-green"})
 	require.NoError(t, err)
 
-	workspaceAdmin := Actor{UserID: "workspace-admin"}
+	workspaceAdmin := workspaceaccess.ActorFacts{UserID: "workspace-admin"}
 	available, err := service.Available(t.Context(), workspaceAdmin, "workspace-1", PageOptions{Limit: MaxThemePageLimit})
 	require.NoError(t, err)
 	require.Len(t, available.Items, len(builtInCatalog().order)+1)
@@ -149,14 +150,14 @@ func TestWorkspaceAdministratorCanListOnlyPublishedAvailableThemes(t *testing.T)
 	_, err = service.List(t.Context(), workspaceAdmin, "org-1", PageOptions{})
 	require.ErrorIs(t, err, ErrInaccessible)
 
-	_, err = service.Available(t.Context(), Actor{UserID: "member-1"}, "workspace-1", PageOptions{})
+	_, err = service.Available(t.Context(), workspaceaccess.ActorFacts{UserID: "member-1"}, "workspace-1", PageOptions{})
 	require.ErrorIs(t, err, ErrInaccessible)
 }
 
 func TestWorkspaceAdministratorCanPreviewPublishedCatalogResources(t *testing.T) {
 	service, db := newThemeTestService(t)
 	service.storage = mediastore.NewLocalStorage(t.TempDir(), "/theme-assets")
-	admin := Actor{UserID: "admin-1"}
+	admin := workspaceaccess.ActorFacts{UserID: "admin-1"}
 	_, err := db.ExecContext(t.Context(), `INSERT INTO workspace_members (workspace_id, user_id, role, status) VALUES ('workspace-1', 'workspace-admin', 'admin', 'active')`)
 	require.NoError(t, err)
 	asset, err := service.UploadAsset(t.Context(), admin, UploadAssetInput{
@@ -170,7 +171,7 @@ func TestWorkspaceAdministratorCanPreviewPublishedCatalogResources(t *testing.T)
 	_, err = service.Publish(t.Context(), admin, theme.Summary.Reference.ID, PublishInput{OrganizationID: "org-1", ExpectedDraftRevision: 1, ExpectedPublishedRevision: 0})
 	require.NoError(t, err)
 
-	workspaceAdmin := Actor{UserID: "workspace-admin"}
+	workspaceAdmin := workspaceaccess.ActorFacts{UserID: "workspace-admin"}
 	available, err := service.Available(t.Context(), workspaceAdmin, "workspace-1", PageOptions{Limit: MaxThemePageLimit})
 	require.NoError(t, err)
 	require.Equal(t, theme.Summary.Reference.ID, available.Items[len(available.Items)-1].Reference.ID)
@@ -185,7 +186,7 @@ func TestWorkspaceAdministratorCanPreviewPublishedCatalogResources(t *testing.T)
 	content, err := service.OpenAsset(t.Context(), workspaceAdmin, asset.ID, AssetAccessScope{WorkspaceID: "workspace-1", ThemeID: theme.Summary.Reference.ID, Revision: 1})
 	require.NoError(t, err)
 	require.NoError(t, content.Reader.Close())
-	_, err = service.OpenAsset(t.Context(), Actor{UserID: "member-1"}, asset.ID, AssetAccessScope{WorkspaceID: "workspace-1", ThemeID: theme.Summary.Reference.ID, Revision: 1})
+	_, err = service.OpenAsset(t.Context(), workspaceaccess.ActorFacts{UserID: "member-1"}, asset.ID, AssetAccessScope{WorkspaceID: "workspace-1", ThemeID: theme.Summary.Reference.ID, Revision: 1})
 	require.ErrorIs(t, err, ErrNotFound, "published previews require Workspace administration")
 	_, err = service.OpenAsset(t.Context(), workspaceAdmin, asset.ID, AssetAccessScope{WorkspaceID: "workspace-1", ThemeID: theme.Summary.Reference.ID})
 	require.ErrorIs(t, err, ErrInvalidInput)
@@ -193,12 +194,12 @@ func TestWorkspaceAdministratorCanPreviewPublishedCatalogResources(t *testing.T)
 
 func TestListFailsClosedWhenDraftStorageIsMissing(t *testing.T) {
 	service, db := newThemeTestService(t)
-	_, err := service.Create(t.Context(), Actor{UserID: "admin-1"}, CreateInput{OrganizationID: "org-1", Name: "Stored", DuplicateBuiltInID: "flat-blue"})
+	_, err := service.Create(t.Context(), workspaceaccess.ActorFacts{UserID: "admin-1"}, CreateInput{OrganizationID: "org-1", Name: "Stored", DuplicateBuiltInID: "flat-blue"})
 	require.NoError(t, err)
 	_, err = db.ExecContext(t.Context(), `ALTER TABLE organization_theme_drafts RENAME TO organization_theme_drafts_unavailable`)
 	require.NoError(t, err)
 
-	_, err = service.List(t.Context(), Actor{UserID: "admin-1"}, "org-1", PageOptions{})
+	_, err = service.List(t.Context(), workspaceaccess.ActorFacts{UserID: "admin-1"}, "org-1", PageOptions{})
 	require.ErrorIs(t, err, ErrUnavailable)
 }
 
@@ -208,7 +209,7 @@ func TestThemeUploadQueuesCleanupWhenCompensatingBlobDeleteFails(t *testing.T) {
 	_, err := db.ExecContext(t.Context(), `ALTER TABLE organization_theme_assets RENAME TO organization_theme_assets_unavailable`)
 	require.NoError(t, err)
 
-	_, err = service.UploadAsset(t.Context(), Actor{UserID: "admin-1"}, UploadAssetInput{
+	_, err = service.UploadAsset(t.Context(), workspaceaccess.ActorFacts{UserID: "admin-1"}, UploadAssetInput{
 		OrganizationID: "org-1", Kind: AssetIllustration, Name: "Uncommitted", MediaType: "image/png", Content: bytes.NewReader(pngImage(t, 16, 16)),
 	})
 	require.ErrorIs(t, err, ErrUnavailable)

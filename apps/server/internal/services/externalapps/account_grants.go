@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -57,4 +58,28 @@ func RequireAccounts(ctx context.Context, db bun.IDB, installationID, workspaceI
 		}
 	}
 	return nil
+}
+
+// AuthorizeAccountJob rechecks the submitting credential and the specific
+// account immediately before an asynchronous action starts.
+func AuthorizeAccountJob(ctx context.Context, db bun.IDB, authority workspaceaccess.StoredAuthority, userID, workspaceID, accountID string, level workspaceaccess.Level) (bool, error) {
+	auth := workspaceaccess.NewAuthorizer(db)
+	if authority != (workspaceaccess.StoredAuthority{}) && (userID != authority.UserID || workspaceID != authority.WorkspaceID) {
+		return false, nil
+	}
+	if authority.Credential == nil {
+		// Older jobs and internal commands still require the current role,
+		// plan and organization policy even when no session was recorded.
+		decision, err := auth.Authorize(ctx, workspaceID, workspaceaccess.LegacyActor(userID), level)
+		return decision.Allowed, err
+	}
+	actor, decision, err := auth.Restore(ctx, authority, level)
+	if err != nil || !decision.Allowed || actor.ExternalInstallationID == "" {
+		return decision.Allowed, err
+	}
+	err = RequireAccounts(ctx, db, actor.ExternalInstallationID, workspaceID, []string{accountID})
+	if errors.Is(err, ErrAccountNotGranted) {
+		return false, nil
+	}
+	return err == nil, err
 }

@@ -27,9 +27,10 @@ import (
 // analytics_account_daily_reports (0115), two founder chat tables (0116), and
 // nine operator tables plus inbox and organization views (0117-0120), three
 // email tables (0121), the GitHub sync checkpoint (0122), four external
-// analytics tables (0124), Telegram reaction totals (0125) and the evidence for
-// unverified diagnostic reports (0134).
-const v8Tables = 267
+// analytics tables (0124), Telegram reaction totals (0125), two tables for
+// upload and editor request authority (0133) and the evidence for unverified
+// diagnostic reports (0134).
+const v8Tables = 269
 
 func appliedSchemaVersions(t *testing.T, db *bun.DB) []int64 {
 	t.Helper()
@@ -271,4 +272,30 @@ func TestConcurrentMigrationsSerializeOnTheAdvisoryLock(t *testing.T) {
 
 func formatName(version int64, name string) string {
 	return fmt.Sprintf("%04d_%s.sql", version, name)
+}
+
+func TestMigrationExpiresUnboundUploadTickets(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := newV7Database(t, database.FinalV7Migration)
+	for _, statement := range []string{
+		`INSERT INTO users (id, email, created_at) VALUES ('user-1', 'user@example.test', now())`,
+		`INSERT INTO organizations (id, name, created_by) VALUES ('org-1', 'Org', 'user-1')`,
+		`INSERT INTO workspaces (id, organization_id, name) VALUES ('ws-1', 'org-1', 'Studio')`,
+		`INSERT INTO mcp_media_upload_tickets (id, ticket_hash, workspace_id, user_id, filename, size, expires_at)
+         VALUES ('outstanding','hash','ws-1','user-1','photo.png',256,now()+interval '10 minutes')`,
+		`INSERT INTO idempotency_records (id,principal_id,workspace_id,operation_id,idempotency_key,request_hash,state,response_json,expires_at)
+         VALUES ('upload','user-1','ws-1','create-local-media-upload-ticket','key','hash','completed','{}',now()+interval '1 hour'),
+                ('other','user-1','ws-1','create-post','key','hash','completed','{}',now()+interval '1 hour')`,
+	} {
+		_, err := db.ExecContext(ctx, statement)
+		require.NoError(t, err)
+	}
+	require.NoError(t, database.Migrate(ctx, db))
+	count, err := db.NewSelect().Table("mcp_media_upload_tickets").Count(ctx)
+	require.NoError(t, err)
+	require.Zero(t, count)
+	var receipts []string
+	require.NoError(t, db.NewSelect().Table("idempotency_records").Column("id").Scan(ctx, &receipts))
+	require.Equal(t, []string{"other"}, receipts)
 }

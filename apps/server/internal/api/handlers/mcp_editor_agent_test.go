@@ -10,6 +10,7 @@ import (
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/services/editoragent"
 	"github.com/openpost/backend/internal/services/editorpreferences"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
 func TestEditorPreferencesKeepScopeExplicitRulesAndPinnedStyles(t *testing.T) {
@@ -89,7 +90,7 @@ func callEditorToolAsBrowser(t *testing.T, name string, args map[string]any, res
 	t.Helper()
 	db := workflowHandlerDB(t)
 	relay := editoragent.NewRelay(db)
-	session, err := relay.Register(t.Context(), "ws", "user", editoragent.RegisterInput{ProjectID: "project", EditorKind: "video"})
+	session, err := relay.Register(t.Context(), "ws", workspaceaccess.ActorFacts{UserID: "user"}, editoragent.RegisterInput{ProjectID: "project", EditorKind: "video"})
 	if err != nil {
 		t.Fatal(err)
 	}

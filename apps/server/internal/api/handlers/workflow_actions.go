@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/idempotency"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
 	"github.com/openpost/backend/internal/services/engagement"
@@ -29,15 +30,17 @@ type workflowActions struct {
 
 func (a workflowActions) Execute(ctx context.Context, input workflows.EffectRequest) (workflows.EffectResult, error) {
 	ctx = workspaceaccess.WithStoredAuthority(ctx, input.Authority)
-	ctx = publicationauth.WithActor(ctx, publicationauth.Actor{Origin: publicationauth.OriginWorker, UserID: input.Authority.UserID})
+
 	level := workspaceaccess.LevelAdminister
 	if input.Kind == workflows.KindApproval {
 		level = workspaceaccess.LevelApprove
 	}
-	decision, err := workspaceaccess.NewAuthorizer(a.publications.db).AuthorizeStored(ctx, input.Authority, level)
+	actor, decision, err := workspaceaccess.NewAuthorizer(a.publications.db).RestoreWorkflow(ctx, input.Authority, level)
 	if err != nil || !decision.Allowed {
 		return workflows.EffectResult{}, workflows.ErrAccess
 	}
+	actor.Origin = publicationauth.OriginWorker
+	ctx = publicationauth.WithActor(middleware.WithActor(ctx, actor), actor)
 	if input.Test && input.Kind != workflows.KindBuild {
 		return workflows.EffectResult{}, errors.New("use a workflow run to test publication actions")
 	}

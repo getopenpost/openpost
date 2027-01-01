@@ -435,7 +435,7 @@ func (h *EngagementMessagingHandler) listEngagement(ctx context.Context, input *
 	if err != nil || (cursor != nil && input.Offset != 0) {
 		return nil, huma.Error400BadRequest("invalid engagement cursor")
 	}
-	page, err := h.engagement.ListEngagement(ctx, engagementActor(ctx), engagement.Query{
+	page, err := h.engagement.ListEngagement(ctx, middleware.Actor(ctx), engagement.Query{
 		WorkspaceID: input.WorkspaceID, Platform: input.Platform, AccountID: input.AccountID,
 		PublicationID: input.PublicationID, Kind: input.Kind, Search: input.Search, UnreadOnly: input.UnreadOnly,
 		TriageFilter: input.TriageFilter, FollowUpOnly: input.FollowUpOnly, Archived: input.Archived, Limit: input.Limit, Offset: input.Offset, Cursor: cursor,
@@ -443,7 +443,7 @@ func (h *EngagementMessagingHandler) listEngagement(ctx context.Context, input *
 	if err != nil {
 		return nil, engagementHTTPError(err, "failed to load engagement")
 	}
-	states, err := h.engagement.ListEngagementSyncStates(ctx, engagementActor(ctx), input.WorkspaceID)
+	states, err := h.engagement.ListEngagementSyncStates(ctx, middleware.Actor(ctx), input.WorkspaceID)
 	if err != nil {
 		return nil, engagementHTTPError(err, "failed to load engagement sync state")
 	}
@@ -471,7 +471,7 @@ func (h *EngagementMessagingHandler) setEngagementState(ctx context.Context, inp
 		return nil, huma.Error400BadRequest("read, archived or follow_up is required")
 	}
 	change := engagement.StateChange{Read: input.Body.Read, Archived: input.Body.Archived, FollowUp: input.Body.FollowUp}
-	if err := h.engagement.SetEngagementState(ctx, engagementActor(ctx), input.Body.WorkspaceID, input.Body.IDs, change); err != nil {
+	if err := h.engagement.SetEngagementState(ctx, middleware.Actor(ctx), input.Body.WorkspaceID, input.Body.IDs, change); err != nil {
 		return nil, engagementHTTPError(err, "failed to update engagement")
 	}
 	return nil, nil
@@ -490,7 +490,7 @@ func (h *EngagementMessagingHandler) queueEngagementAction(ctx context.Context, 
 	if input.Body.Action == "reply" && strings.TrimSpace(input.Body.Message) == "" {
 		return nil, huma.Error400BadRequest("message is required for a reply")
 	}
-	actor := engagementActor(ctx)
+	actor := middleware.Actor(ctx)
 	if actor.CredentialWorkspaceID != "" && actor.CredentialWorkspaceID != input.Body.WorkspaceID {
 		return nil, huma.Error403Forbidden("workspace access denied")
 	}
@@ -518,14 +518,14 @@ func (h *EngagementMessagingHandler) listConversations(ctx context.Context, inpu
 	if err != nil || (cursor != nil && input.Offset != 0) {
 		return nil, huma.Error400BadRequest("invalid conversation cursor")
 	}
-	page, err := h.messaging.ListConversations(ctx, messagingActor(ctx), messaging.ConversationQuery{
+	page, err := h.messaging.ListConversations(ctx, middleware.Actor(ctx), messaging.ConversationQuery{
 		WorkspaceID: input.WorkspaceID, Platform: input.Platform, AccountID: input.AccountID,
 		Archived: input.Archived, Search: input.Search, UnreadOnly: input.UnreadOnly, FollowUpOnly: input.FollowUpOnly, Limit: input.Limit, Offset: input.Offset, Cursor: cursor,
 	})
 	if err != nil {
 		return nil, messagingHTTPError(err, "failed to load messages")
 	}
-	states, err := h.messaging.ListSyncStates(ctx, messagingActor(ctx), input.WorkspaceID)
+	states, err := h.messaging.ListSyncStates(ctx, middleware.Actor(ctx), input.WorkspaceID)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to load message sync state")
 	}
@@ -551,7 +551,7 @@ func (h *EngagementMessagingHandler) listConversationMessages(ctx context.Contex
 	if err != nil || (cursor != nil && input.Offset != 0) {
 		return nil, huma.Error400BadRequest("invalid message cursor")
 	}
-	page, err := h.messaging.ListMessages(ctx, messagingActor(ctx), messaging.MessageQuery{
+	page, err := h.messaging.ListMessages(ctx, middleware.Actor(ctx), messaging.MessageQuery{
 		WorkspaceID: input.WorkspaceID, ConversationID: input.ConversationID,
 		Limit: input.Limit, Offset: input.Offset, Cursor: cursor,
 	})
@@ -576,7 +576,7 @@ func (h *EngagementMessagingHandler) sendConversationMessage(ctx context.Context
 	if h.messaging == nil {
 		return nil, huma.Error503ServiceUnavailable("messaging service is unavailable")
 	}
-	actor := messagingActor(ctx)
+	actor := middleware.Actor(ctx)
 	if actor.CredentialWorkspaceID != "" && actor.CredentialWorkspaceID != input.Body.WorkspaceID {
 		return nil, huma.Error403Forbidden("workspace access denied")
 	}
@@ -601,7 +601,7 @@ func (h *EngagementMessagingHandler) setConversationState(ctx context.Context, i
 	if input.Body.Read == nil && input.Body.Archived == nil && input.Body.FollowUp == nil {
 		return nil, huma.Error400BadRequest("read, archived or follow_up is required")
 	}
-	if err := h.messaging.SetConversationState(ctx, messagingActor(ctx), input.Body.WorkspaceID, input.ConversationID, messaging.ConversationState{Read: input.Body.Read, Archived: input.Body.Archived, FollowUp: input.Body.FollowUp}); err != nil {
+	if err := h.messaging.SetConversationState(ctx, middleware.Actor(ctx), input.Body.WorkspaceID, input.ConversationID, messaging.ConversationState{Read: input.Body.Read, Archived: input.Body.Archived, FollowUp: input.Body.FollowUp}); err != nil {
 		return nil, messagingHTTPError(err, "failed to update conversation")
 	}
 	return nil, nil
@@ -611,25 +611,25 @@ func (h *EngagementMessagingHandler) refreshEngagementAndMessaging(ctx context.C
 	var engagementRefresh, messagingRefresh refreshCapability
 	if h.engagement != nil {
 		engagementRefresh = func(callCtx context.Context) (int, error) {
-			return h.engagement.RefreshWorkspace(callCtx, engagementActor(ctx), input.Body.WorkspaceID, true)
+			return h.engagement.RefreshWorkspace(callCtx, middleware.Actor(ctx), input.Body.WorkspaceID, true)
 		}
 	}
 	if h.messaging != nil {
 		messagingRefresh = func(callCtx context.Context) (int, error) {
-			return h.messaging.RefreshWorkspace(callCtx, messagingActor(ctx), input.Body.WorkspaceID, true)
+			return h.messaging.RefreshWorkspace(callCtx, middleware.Actor(ctx), input.Body.WorkspaceID, true)
 		}
 	}
 	outcome := coordinateCapabilityRefresh(ctx, engagementRefresh, messagingRefresh)
 	if h.engagement != nil && outcome.Engagement.Status == "queued" {
 		var err error
-		outcome.Engagement.JobIDs, err = h.engagement.ActiveRefreshJobIDs(ctx, engagementActor(ctx), input.Body.WorkspaceID)
+		outcome.Engagement.JobIDs, err = h.engagement.ActiveRefreshJobIDs(ctx, middleware.Actor(ctx), input.Body.WorkspaceID)
 		if err != nil {
 			return nil, engagementHTTPError(err, "failed to inspect comment collection jobs")
 		}
 	}
 	if h.messaging != nil && outcome.Messaging.Status == "queued" {
 		var err error
-		outcome.Messaging.JobIDs, err = h.messaging.ActiveRefreshJobIDs(ctx, messagingActor(ctx), input.Body.WorkspaceID)
+		outcome.Messaging.JobIDs, err = h.messaging.ActiveRefreshJobIDs(ctx, middleware.Actor(ctx), input.Body.WorkspaceID)
 		if err != nil {
 			return nil, messagingHTTPError(err, "failed to inspect message collection jobs")
 		}
@@ -642,11 +642,11 @@ func (h *EngagementMessagingHandler) refreshEngagement(ctx context.Context, inpu
 		return &RefreshCapabilityOutput{Body: runCapabilityRefresh(ctx, nil)}, nil
 	}
 	outcome := runCapabilityRefresh(ctx, func(callCtx context.Context) (int, error) {
-		return h.engagement.RefreshWorkspace(callCtx, engagementActor(ctx), input.Body.WorkspaceID, true)
+		return h.engagement.RefreshWorkspace(callCtx, middleware.Actor(ctx), input.Body.WorkspaceID, true)
 	})
 	if outcome.Status == "queued" {
 		var err error
-		outcome.JobIDs, err = h.engagement.ActiveRefreshJobIDs(ctx, engagementActor(ctx), input.Body.WorkspaceID)
+		outcome.JobIDs, err = h.engagement.ActiveRefreshJobIDs(ctx, middleware.Actor(ctx), input.Body.WorkspaceID)
 		if err != nil {
 			return nil, engagementHTTPError(err, "failed to inspect collection jobs")
 		}
@@ -659,29 +659,16 @@ func (h *EngagementMessagingHandler) refreshMessaging(ctx context.Context, input
 		return &RefreshCapabilityOutput{Body: runCapabilityRefresh(ctx, nil)}, nil
 	}
 	outcome := runCapabilityRefresh(ctx, func(callCtx context.Context) (int, error) {
-		return h.messaging.RefreshWorkspace(callCtx, messagingActor(ctx), input.Body.WorkspaceID, true)
+		return h.messaging.RefreshWorkspace(callCtx, middleware.Actor(ctx), input.Body.WorkspaceID, true)
 	})
 	if outcome.Status == "queued" {
 		var err error
-		outcome.JobIDs, err = h.messaging.ActiveRefreshJobIDs(ctx, messagingActor(ctx), input.Body.WorkspaceID)
+		outcome.JobIDs, err = h.messaging.ActiveRefreshJobIDs(ctx, middleware.Actor(ctx), input.Body.WorkspaceID)
 		if err != nil {
 			return nil, messagingHTTPError(err, "failed to inspect collection jobs")
 		}
 	}
 	return &RefreshCapabilityOutput{Body: outcome}, nil
-}
-func engagementActor(ctx context.Context) engagement.Actor {
-	return engagement.Actor{
-		UserID: middleware.GetUserID(ctx), SessionID: middleware.GetSessionID(ctx), TokenID: middleware.GetTokenID(ctx),
-		CredentialWorkspaceID: middleware.GetWorkspaceID(ctx),
-	}
-}
-
-func messagingActor(ctx context.Context) messaging.Actor {
-	return messaging.Actor{
-		UserID: middleware.GetUserID(ctx), SessionID: middleware.GetSessionID(ctx), TokenID: middleware.GetTokenID(ctx),
-		CredentialWorkspaceID: middleware.GetWorkspaceID(ctx),
-	}
 }
 
 func messagingHTTPError(err error, fallback string) error {

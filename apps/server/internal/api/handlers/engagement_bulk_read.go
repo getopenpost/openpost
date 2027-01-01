@@ -42,7 +42,7 @@ func (h *EngagementMessagingHandler) markEngagementRead(ctx context.Context, inp
 	if h.engagement == nil {
 		return nil, huma.Error503ServiceUnavailable("engagement service is unavailable")
 	}
-	count, err := h.engagement.MarkAllRead(ctx, engagementActor(ctx), engagement.Query{
+	count, err := h.engagement.MarkAllRead(ctx, middleware.Actor(ctx), engagement.Query{
 		WorkspaceID: input.Body.WorkspaceID, Platform: input.Body.Platform, AccountID: input.Body.AccountID,
 		PublicationID: input.Body.PublicationID, Kind: input.Body.Kind, Search: input.Body.Search, TriageFilter: input.Body.TriageFilter, FollowUpOnly: input.Body.FollowUpOnly, Archived: input.Body.Archived,
 	})

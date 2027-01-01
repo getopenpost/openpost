@@ -778,41 +778,6 @@ func fromOpenPostCLI(ctx context.Context) bool {
 	return fromCLI
 }
 
-func contextWithMCPPrincipal(ctx context.Context, principal *middleware.Principal) context.Context {
-	if principal == nil {
-		return ctx
-	}
-	ctx = context.WithValue(ctx, middleware.UserIDKey, principal.UserID)
-	ctx = context.WithValue(ctx, middleware.EmailKey, principal.Email)
-	if principal.WorkspaceID != "" {
-		ctx = context.WithValue(ctx, middleware.WorkspaceIDKey, principal.WorkspaceID)
-	}
-	if principal.SessionID != "" {
-		ctx = context.WithValue(ctx, middleware.SessionIDKey, principal.SessionID)
-	}
-	if principal.TokenID != "" {
-		ctx = context.WithValue(ctx, middleware.TokenIDKey, principal.TokenID)
-	}
-	if principal.ClientID != "" {
-		ctx = context.WithValue(ctx, middleware.ClientIDKey, principal.ClientID)
-	}
-	if principal.ClientName != "" {
-		ctx = context.WithValue(ctx, middleware.ClientNameKey, principal.ClientName)
-	}
-	if principal.Scope != "" {
-		ctx = context.WithValue(ctx, middleware.ScopeKey, principal.Scope)
-	}
-	// OAuth-registered MCP clients keep the workspace and account boundaries
-	// the user approved.
-	if principal.InstallationID != "" {
-		ctx = context.WithValue(ctx, middleware.InstallationIDKey, principal.InstallationID)
-	}
-	if principal.DelegatedScopes != "" {
-		ctx = context.WithValue(ctx, middleware.DelegatedScopesKey, principal.DelegatedScopes)
-	}
-	return ctx
-}
-
 func contextWithMCPWorkspaceScope(ctx context.Context, workspaceID string) context.Context {
 	workspaceID = strings.TrimSpace(workspaceID)
 	if workspaceID == "" {
@@ -848,8 +813,6 @@ func (h *MCPHandler) acceptNotification(req mcpRequest) *mcpError {
 }
 
 func (h *MCPHandler) dispatch(ctx context.Context, principal *middleware.Principal, req mcpRequest, protocolVersion string, mode mcpToolMode, selection mcpToolsSelection) (any, *mcpError) {
-	ctx = contextWithMCPPrincipal(ctx, principal)
-	ctx = contextWithMCPWorkspaceScope(ctx, principal.WorkspaceID)
 	switch req.Method {
 	case "initialize":
 		return map[string]any{

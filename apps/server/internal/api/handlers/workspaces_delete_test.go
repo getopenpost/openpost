@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/services/workspacedeletion"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -90,7 +91,7 @@ func TestConcurrentWorkspaceDeletionKeepsFinalWorkspace(t *testing.T) {
 	server := newDeleteWorkspaceTestServer(t)
 	insertDeleteFixture(t, server.db)
 	service := workspacedeletion.NewService(server.db, auth.NewService("workspace-delete-test"), nil)
-	actor := workspacedeletion.Actor{UserID: "user-1"}
+	actor := workspaceaccess.ActorFacts{UserID: "user-1"}
 	start := make(chan struct{})
 	errorsByWorkspace := make(chan error, 2)
 	var workers sync.WaitGroup

@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/contentfreshness"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -82,12 +83,12 @@ func TestSettingsPreservesDisconnectedSourceRestriction(t *testing.T) {
 		Name: "Only launch posts", Enabled: true, Rule: DefaultRule(),
 		SourceAccountIDs: []string{"source"}, TargetAccountIDs: []string{"target"},
 	}
-	_, err := service.ReplacePolicies(ctx, "workspace-1", "user-1", []PolicyInput{input}, RequestCredential{}, "")
+	_, err := service.ReplacePolicies(ctx, "workspace-1", workspaceaccess.ActorFacts{UserID: "user-1"}, []PolicyInput{input}, "")
 	require.NoError(t, err)
 	_, err = db.ExecContext(ctx, "UPDATE social_accounts SET is_active = false WHERE id = 'source'")
 	require.NoError(t, err)
 
-	settings, err := service.Settings(ctx, "workspace-1", "user-1", RequestCredential{})
+	settings, err := service.Settings(ctx, "workspace-1", workspaceaccess.ActorFacts{UserID: "user-1"})
 	require.NoError(t, err)
 	require.Len(t, settings.Policies, 1)
 	require.Equal(t, []string{"source"}, settings.Policies[0].SourceAccountIDs,
@@ -100,24 +101,24 @@ func TestSettingsPreservesDisconnectedSourceRestriction(t *testing.T) {
 	}
 	paused := settings.Policies[0].PolicyInput
 	paused.Enabled = false
-	saved, err := service.ReplacePolicies(ctx, "workspace-1", "user-1",
-		[]PolicyInput{paused}, RequestCredential{}, settings.Revision)
+	saved, err := service.ReplacePolicies(ctx, "workspace-1", workspaceaccess.ActorFacts{UserID: "user-1"},
+		[]PolicyInput{paused}, settings.Revision)
 	require.NoError(t, err)
 	require.Equal(t, []string{"source"}, saved.Policies[0].SourceAccountIDs)
 	require.False(t, saved.Policies[0].Enabled)
-	_, err = service.ReplacePolicies(ctx, "workspace-1", "user-1",
-		[]PolicyInput{paused, input}, RequestCredential{}, saved.Revision)
+	_, err = service.ReplacePolicies(ctx, "workspace-1", workspaceaccess.ActorFacts{UserID: "user-1"},
+		[]PolicyInput{paused, input}, saved.Revision)
 	require.ErrorIs(t, err, ErrInvalidInput)
 	paused.TargetAccountIDs = []string{"source"}
-	_, err = service.ReplacePolicies(ctx, "workspace-1", "user-1", []PolicyInput{paused}, RequestCredential{}, saved.Revision)
+	_, err = service.ReplacePolicies(ctx, "workspace-1", workspaceaccess.ActorFacts{UserID: "user-1"}, []PolicyInput{paused}, saved.Revision)
 	require.ErrorIs(t, err, ErrInvalidInput)
 	_, err = db.ExecContext(ctx, "UPDATE social_accounts SET is_active = false WHERE id = 'target'")
 	require.NoError(t, err)
-	settings, err = service.Settings(ctx, "workspace-1", "user-1", RequestCredential{})
+	settings, err = service.Settings(ctx, "workspace-1", workspaceaccess.ActorFacts{UserID: "user-1"})
 	require.NoError(t, err)
 	require.Equal(t, []string{"target"}, settings.Policies[0].TargetAccountIDs)
-	_, err = service.ReplacePolicies(ctx, "workspace-1", "user-1",
-		[]PolicyInput{settings.Policies[0].PolicyInput}, RequestCredential{}, settings.Revision)
+	_, err = service.ReplacePolicies(ctx, "workspace-1", workspaceaccess.ActorFacts{UserID: "user-1"},
+		[]PolicyInput{settings.Policies[0].PolicyInput}, settings.Revision)
 	require.NoError(t, err)
 }
 
@@ -167,7 +168,7 @@ func TestSweepRespectsOverridesAndKeepsAdmittedStagesOnPause(t *testing.T) {
 	}
 	save := func() {
 		t.Helper()
-		settings, err := service.ReplacePolicies(ctx, "workspace-1", "user-1", []PolicyInput{input}, RequestCredential{}, "")
+		settings, err := service.ReplacePolicies(ctx, "workspace-1", workspaceaccess.ActorFacts{UserID: "user-1"}, []PolicyInput{input}, "")
 		require.NoError(t, err)
 		input.ID = settings.Policies[0].ID
 	}
@@ -222,7 +223,7 @@ func TestRepostRequiresNativeSourceAtSaveAndDelivery(t *testing.T) {
 		Name: "Different networks", Enabled: true, Rule: DefaultRule(),
 		SourceAccountIDs: []string{"other"}, TargetAccountIDs: []string{"target"},
 	}
-	_, err := service.ReplacePolicies(ctx, "workspace-1", "user-1", []PolicyInput{crossNetwork}, RequestCredential{}, "")
+	_, err := service.ReplacePolicies(ctx, "workspace-1", workspaceaccess.ActorFacts{UserID: "user-1"}, []PolicyInput{crossNetwork}, "")
 	require.ErrorIs(t, err, ErrInvalidInput)
 	require.NoError(t, service.evaluate(ctx, execution.ID))
 	// The only local X source now publishes through an external connection.
@@ -236,7 +237,7 @@ func TestRepostRequiresNativeSourceAtSaveAndDelivery(t *testing.T) {
 		&models.RepostAccountGrant{ID: "grant", SourceWorkspaceID: "workspace-1", TargetWorkspaceID: "workspace-2", TargetAccountID: "target", CreatedByID: "user-1"}))
 	t.Run("all compatible sources excludes external connections", func(t *testing.T) {
 		input := PolicyInput{Name: "Wildcard", Enabled: true, Rule: DefaultRule(), TargetAccountIDs: []string{"target"}}
-		_, err := service.ReplacePolicies(ctx, "workspace-1", "user-1", []PolicyInput{input}, RequestCredential{}, "")
+		_, err := service.ReplacePolicies(ctx, "workspace-1", workspaceaccess.ActorFacts{UserID: "user-1"}, []PolicyInput{input}, "")
 		require.ErrorIs(t, err, ErrInvalidInput)
 	})
 	t.Run("accepted execution rechecks the source", func(t *testing.T) {

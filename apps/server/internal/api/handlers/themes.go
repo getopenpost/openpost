@@ -260,7 +260,7 @@ func (h *ThemeHandler) listBuiltIns(context.Context, *struct{}) (*BuiltInThemeLi
 }
 
 func (h *ThemeHandler) list(ctx context.Context, input *ThemeOrganizationListInput) (*ThemeListOutput, error) {
-	items, err := h.themes.List(ctx, themeActor(ctx), input.OrganizationID, themes.PageOptions{Limit: input.Limit, Cursor: input.Cursor})
+	items, err := h.themes.List(ctx, middleware.Actor(ctx), input.OrganizationID, themes.PageOptions{Limit: input.Limit, Cursor: input.Cursor})
 	if err != nil {
 		return nil, themeError(err)
 	}
@@ -268,7 +268,7 @@ func (h *ThemeHandler) list(ctx context.Context, input *ThemeOrganizationListInp
 }
 
 func (h *ThemeHandler) available(ctx context.Context, input *AvailableThemesInput) (*AvailableThemeListOutput, error) {
-	items, err := h.themes.Available(ctx, themeActor(ctx), input.WorkspaceID, themes.PageOptions{Limit: input.Limit, Cursor: input.Cursor})
+	items, err := h.themes.Available(ctx, middleware.Actor(ctx), input.WorkspaceID, themes.PageOptions{Limit: input.Limit, Cursor: input.Cursor})
 	if err != nil {
 		return nil, themeError(err)
 	}
@@ -276,7 +276,7 @@ func (h *ThemeHandler) available(ctx context.Context, input *AvailableThemesInpu
 }
 
 func (h *ThemeHandler) availableDetail(ctx context.Context, input *AvailableThemeDetailInput) (*AvailableThemeDetailOutput, error) {
-	item, err := h.themes.AvailableDetail(ctx, themeActor(ctx), input.WorkspaceID, input.PathID, input.Revision)
+	item, err := h.themes.AvailableDetail(ctx, middleware.Actor(ctx), input.WorkspaceID, input.PathID, input.Revision)
 	if err != nil {
 		return nil, themeError(err)
 	}
@@ -288,7 +288,7 @@ func (h *ThemeHandler) create(ctx context.Context, input *CreateThemeInput) (*Th
 	if input.Body.Manifest != nil {
 		manifest = *input.Body.Manifest
 	}
-	item, err := h.themes.Create(ctx, themeActor(ctx), themes.CreateInput{OrganizationID: input.Body.OrganizationID, Name: input.Body.Name, Manifest: manifest, DuplicateBuiltInID: input.Body.DuplicateBuiltInID})
+	item, err := h.themes.Create(ctx, middleware.Actor(ctx), themes.CreateInput{OrganizationID: input.Body.OrganizationID, Name: input.Body.Name, Manifest: manifest, DuplicateBuiltInID: input.Body.DuplicateBuiltInID})
 	if err != nil {
 		return nil, themeError(err)
 	}
@@ -296,7 +296,7 @@ func (h *ThemeHandler) create(ctx context.Context, input *CreateThemeInput) (*Th
 }
 
 func (h *ThemeHandler) get(ctx context.Context, input *ThemePathInput) (*ThemeOutput, error) {
-	item, err := h.themes.Get(ctx, themeActor(ctx), input.OrganizationID, input.PathID)
+	item, err := h.themes.Get(ctx, middleware.Actor(ctx), input.OrganizationID, input.PathID)
 	if err != nil {
 		return nil, themeError(err)
 	}
@@ -304,7 +304,7 @@ func (h *ThemeHandler) get(ctx context.Context, input *ThemePathInput) (*ThemeOu
 }
 
 func (h *ThemeHandler) listRevisions(ctx context.Context, input *ThemeRevisionListInput) (*ThemeRevisionListOutput, error) {
-	page, err := h.themes.ListRevisions(ctx, themeActor(ctx), input.OrganizationID, input.PathID, themes.PageOptions{Limit: input.Limit, Cursor: input.Cursor})
+	page, err := h.themes.ListRevisions(ctx, middleware.Actor(ctx), input.OrganizationID, input.PathID, themes.PageOptions{Limit: input.Limit, Cursor: input.Cursor})
 	if err != nil {
 		return nil, themeError(err)
 	}
@@ -312,7 +312,7 @@ func (h *ThemeHandler) listRevisions(ctx context.Context, input *ThemeRevisionLi
 }
 
 func (h *ThemeHandler) getRevision(ctx context.Context, input *GetThemeRevisionInput) (*ThemeRevisionOutput, error) {
-	item, err := h.themes.GetRevision(ctx, themeActor(ctx), input.OrganizationID, input.PathID, input.PathRevision)
+	item, err := h.themes.GetRevision(ctx, middleware.Actor(ctx), input.OrganizationID, input.PathID, input.PathRevision)
 	if err != nil {
 		return nil, themeError(err)
 	}
@@ -320,7 +320,7 @@ func (h *ThemeHandler) getRevision(ctx context.Context, input *GetThemeRevisionI
 }
 
 func (h *ThemeHandler) updateDraft(ctx context.Context, input *UpdateThemeDraftInput) (*ThemeOutput, error) {
-	item, err := h.themes.UpdateDraft(ctx, themeActor(ctx), input.PathID, themes.UpdateDraftInput{OrganizationID: input.Body.OrganizationID, ExpectedRevision: input.Body.ExpectedRevision, Name: input.Body.Name, Manifest: input.Body.Manifest})
+	item, err := h.themes.UpdateDraft(ctx, middleware.Actor(ctx), input.PathID, themes.UpdateDraftInput{OrganizationID: input.Body.OrganizationID, ExpectedRevision: input.Body.ExpectedRevision, Name: input.Body.Name, Manifest: input.Body.Manifest})
 	if err != nil {
 		return nil, themeError(err)
 	}
@@ -328,7 +328,7 @@ func (h *ThemeHandler) updateDraft(ctx context.Context, input *UpdateThemeDraftI
 }
 
 func (h *ThemeHandler) publish(ctx context.Context, input *PublishThemeInput) (*ThemeRevisionOutput, error) {
-	item, err := h.themes.Publish(ctx, themeActor(ctx), input.PathID, themes.PublishInput{
+	item, err := h.themes.Publish(ctx, middleware.Actor(ctx), input.PathID, themes.PublishInput{
 		OrganizationID:            input.Body.OrganizationID,
 		ExpectedDraftRevision:     input.Body.ExpectedDraftRevision,
 		ExpectedPublishedRevision: input.Body.ExpectedPublishedRevision,
@@ -340,7 +340,7 @@ func (h *ThemeHandler) publish(ctx context.Context, input *PublishThemeInput) (*
 }
 
 func (h *ThemeHandler) rollback(ctx context.Context, input *RollbackThemeInput) (*ThemeRevisionOutput, error) {
-	item, err := h.themes.Rollback(ctx, themeActor(ctx), input.PathID, themes.RollbackInput{
+	item, err := h.themes.Rollback(ctx, middleware.Actor(ctx), input.PathID, themes.RollbackInput{
 		OrganizationID:            input.Body.OrganizationID,
 		SourceRevision:            input.Body.SourceRevision,
 		ExpectedDraftRevision:     input.Body.ExpectedDraftRevision,
@@ -356,7 +356,7 @@ func (h *ThemeHandler) delete(ctx context.Context, input *DeleteThemeInput) (*De
 	if !input.Confirm {
 		return nil, huma.Error400BadRequest("confirm=true is required to delete an Organization theme")
 	}
-	if err := h.themes.Delete(ctx, themeActor(ctx), input.PathID, themes.DeleteInput{OrganizationID: input.OrganizationID}); err != nil {
+	if err := h.themes.Delete(ctx, middleware.Actor(ctx), input.PathID, themes.DeleteInput{OrganizationID: input.OrganizationID}); err != nil {
 		return nil, themeError(err)
 	}
 	output := &DeleteThemeOutput{}
@@ -365,7 +365,7 @@ func (h *ThemeHandler) delete(ctx context.Context, input *DeleteThemeInput) (*De
 }
 
 func (h *ThemeHandler) resolve(ctx context.Context, input *ResolveThemeInput) (*ResolvedThemeOutput, error) {
-	item, err := h.themes.Resolve(ctx, themeActor(ctx), themes.ResolveInput{WorkspaceID: input.WorkspaceID, Scheme: input.Scheme})
+	item, err := h.themes.Resolve(ctx, middleware.Actor(ctx), themes.ResolveInput{WorkspaceID: input.WorkspaceID, Scheme: input.Scheme})
 	if err != nil {
 		return nil, themeError(err)
 	}
@@ -377,7 +377,7 @@ func (h *ThemeHandler) resolve(ctx context.Context, input *ResolveThemeInput) (*
 }
 
 func (h *ThemeHandler) settings(ctx context.Context, input *ThemeSettingsInput) (*ThemeSettingsOutput, error) {
-	item, err := h.themes.Settings(ctx, themeActor(ctx), input.WorkspaceID)
+	item, err := h.themes.Settings(ctx, middleware.Actor(ctx), input.WorkspaceID)
 	if err != nil {
 		return nil, themeError(err)
 	}
@@ -385,7 +385,7 @@ func (h *ThemeHandler) settings(ctx context.Context, input *ThemeSettingsInput) 
 }
 
 func (h *ThemeHandler) updateOrganizationSettings(ctx context.Context, input *UpdateOrganizationThemeSettingsInput) (*OrganizationThemeSettingsOutput, error) {
-	item, err := h.themes.SetOrganizationSettings(ctx, themeActor(ctx), themes.OrganizationSettingsInput{OrganizationID: input.Body.OrganizationID, DefaultReference: input.Body.DefaultReference, AssignmentsLocked: input.Body.AssignmentsLocked})
+	item, err := h.themes.SetOrganizationSettings(ctx, middleware.Actor(ctx), themes.OrganizationSettingsInput{OrganizationID: input.Body.OrganizationID, DefaultReference: input.Body.DefaultReference, AssignmentsLocked: input.Body.AssignmentsLocked})
 	if err != nil {
 		return nil, themeError(err)
 	}
@@ -393,7 +393,7 @@ func (h *ThemeHandler) updateOrganizationSettings(ctx context.Context, input *Up
 }
 
 func (h *ThemeHandler) updateWorkspaceAssignment(ctx context.Context, input *UpdateWorkspaceThemeAssignmentInput) (*ThemeSettingsOutput, error) {
-	item, err := h.themes.AssignWorkspace(ctx, themeActor(ctx), themes.WorkspaceAssignmentInput{WorkspaceID: input.PathWorkspaceID, Reference: input.Body.Reference})
+	item, err := h.themes.AssignWorkspace(ctx, middleware.Actor(ctx), themes.WorkspaceAssignmentInput{WorkspaceID: input.PathWorkspaceID, Reference: input.Body.Reference})
 	if err != nil {
 		return nil, themeError(err)
 	}
@@ -401,7 +401,7 @@ func (h *ThemeHandler) updateWorkspaceAssignment(ctx context.Context, input *Upd
 }
 
 func (h *ThemeHandler) listAssets(ctx context.Context, input *ThemeAssetListInput) (*ThemeAssetListOutput, error) {
-	page, err := h.themes.ListAssets(ctx, themeActor(ctx), input.OrganizationID, themes.PageOptions{Limit: input.Limit, Cursor: input.Cursor})
+	page, err := h.themes.ListAssets(ctx, middleware.Actor(ctx), input.OrganizationID, themes.PageOptions{Limit: input.Limit, Cursor: input.Cursor})
 	if err != nil {
 		return nil, themeError(err)
 	}
@@ -413,7 +413,7 @@ func (h *ThemeHandler) uploadAsset(ctx context.Context, input *UploadThemeAssetI
 		return nil, huma.Error400BadRequest("content_base64 exceeds the theme asset limit")
 	}
 	content := base64.NewDecoder(base64.StdEncoding, strings.NewReader(strings.TrimSpace(input.Body.ContentBase64)))
-	item, err := h.themes.UploadAsset(ctx, themeActor(ctx), themes.UploadAssetInput{OrganizationID: input.Body.OrganizationID, Kind: input.Body.Kind, Name: input.Body.Name, MediaType: input.Body.MediaType, FontFamily: input.Body.FontFamily, FontStyle: input.Body.FontStyle, FontWeight: input.Body.FontWeight, LicenseAcknowledged: input.Body.LicenseAcknowledged, Content: content})
+	item, err := h.themes.UploadAsset(ctx, middleware.Actor(ctx), themes.UploadAssetInput{OrganizationID: input.Body.OrganizationID, Kind: input.Body.Kind, Name: input.Body.Name, MediaType: input.Body.MediaType, FontFamily: input.Body.FontFamily, FontStyle: input.Body.FontStyle, FontWeight: input.Body.FontWeight, LicenseAcknowledged: input.Body.LicenseAcknowledged, Content: content})
 	if err != nil {
 		return nil, themeError(err)
 	}
@@ -424,7 +424,7 @@ func (h *ThemeHandler) deleteAsset(ctx context.Context, input *DeleteThemeAssetI
 	if !input.Confirm {
 		return nil, huma.Error400BadRequest("confirm=true is required to delete a theme asset")
 	}
-	if err := h.themes.DeleteAsset(ctx, themeActor(ctx), input.OrganizationID, input.PathID); err != nil {
+	if err := h.themes.DeleteAsset(ctx, middleware.Actor(ctx), input.OrganizationID, input.PathID); err != nil {
 		return nil, themeError(err)
 	}
 	output := &DeleteThemeAssetOutput{}
@@ -433,7 +433,7 @@ func (h *ThemeHandler) deleteAsset(ctx context.Context, input *DeleteThemeAssetI
 }
 
 func (h *ThemeHandler) getAssetContent(ctx context.Context, input *GetThemeAssetContentInput) (*GetThemeAssetContentOutput, error) {
-	content, err := h.themes.OpenAsset(ctx, themeActor(ctx), input.PathID, themes.AssetAccessScope{
+	content, err := h.themes.OpenAsset(ctx, middleware.Actor(ctx), input.PathID, themes.AssetAccessScope{
 		OrganizationID: input.OrganizationID, WorkspaceID: input.WorkspaceID,
 		ThemeID: input.ThemeID, Revision: input.Revision, Format: input.Format,
 	})
@@ -453,10 +453,6 @@ func (h *ThemeHandler) getAssetContent(ctx context.Context, input *GetThemeAsset
 		return nil, huma.Error503ServiceUnavailable("theme asset content unavailable")
 	}
 	return &GetThemeAssetContentOutput{Status: http.StatusOK, CacheControl: "private, no-cache", ContentType: content.MediaType, ContentLength: fmt.Sprintf("%d", content.SizeBytes), ETag: content.ETag, Vary: "Authorization, Cookie", XContentTypeOptions: "nosniff", Body: data}, nil
-}
-
-func themeActor(ctx context.Context) themes.Actor {
-	return themes.Actor{UserID: middleware.GetUserID(ctx), SessionID: middleware.GetSessionID(ctx), TokenID: middleware.GetTokenID(ctx), ClientID: middleware.GetClientID(ctx), CredentialWorkspaceID: middleware.GetWorkspaceID(ctx)}
 }
 
 func themeError(err error) error {

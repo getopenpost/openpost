@@ -181,7 +181,7 @@ func TestMCPRemoteImportBoundsAndCancellation(t *testing.T) {
 		id := fmt.Sprintf("user-%d", i)
 		for range requests {
 			go func() {
-				_, rpcErr := srv.handler.fetchAndStoreRemoteMedia(contextWithMCPPrincipal(ctx, &middleware.Principal{UserID: id}), id, "ws-1", "https://1.1.1.1/test.png", "", "")
+				_, rpcErr := srv.handler.fetchAndStoreRemoteMedia(middleware.WithPrincipal(ctx, &middleware.Principal{UserID: id}), id, "ws-1", "https://1.1.1.1/test.png", "", "")
 				if rpcErr != nil && rpcErr.Code == -32000 {
 					events <- ""
 				}
@@ -230,7 +230,7 @@ func (s observingMediaStore) Save(ctx context.Context, key string, reader io.Rea
 
 func TestMCPRemoteImportStreamsUnderReservation(t *testing.T) {
 	srv := newMCPTestServer(t)
-	ctx, cancel := context.WithCancel(contextWithMCPPrincipal(t.Context(), &middleware.Principal{UserID: "user-1"}))
+	ctx, cancel := context.WithCancel(middleware.WithPrincipal(t.Context(), &middleware.Principal{UserID: "user-1"}))
 	defer cancel()
 	dir := t.TempDir()
 	data := bytes.Repeat(importPNG(t), 32)

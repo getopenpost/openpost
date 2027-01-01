@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -132,19 +133,35 @@ func (s *Service) HandleJob(ctx context.Context, jobType, payload string) error 
 		}
 		if jobType == JobTypeMessagesSync {
 			if input.ConversationID != "" {
-				return s.syncHistory(ctx, input.ID, input.ConversationID)
+				return s.syncHistory(ctx, input)
 			}
 			return s.syncMessages(ctx, input.ID)
 		}
-		return s.sendMessage(ctx, input.ID)
+		return s.sendMessage(ctx, input)
 	default:
 		return fmt.Errorf("unsupported messaging job type %q", jobType)
 	}
 }
 
 type subjectJob struct {
-	ID             string `json:"id"`
-	ConversationID string `json:"conversation_id,omitempty"`
+	Authority      *workspaceaccess.StoredAuthority `json:"authority,omitempty"`
+	ID             string                           `json:"id"`
+	ConversationID string                           `json:"conversation_id,omitempty"`
+}
+
+func (job subjectJob) authorize(ctx context.Context, db bun.IDB, account models.SocialAccount, level workspaceaccess.Level) error {
+	// Pre-upgrade jobs and scheduled collection have only an account receipt.
+	if job.Authority == nil {
+		return nil
+	}
+	allowed, err := externalapps.AuthorizeAccountJob(ctx, db, *job.Authority, job.Authority.UserID, account.WorkspaceID, account.ID, level)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return ErrAccessDenied
+	}
+	return nil
 }
 
 func (s *Service) handleSweep(ctx context.Context) error {

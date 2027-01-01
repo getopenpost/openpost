@@ -826,7 +826,7 @@ func (h *PublicationHandler) validateRepostOverride(ctx context.Context, workspa
 	if h.reposts == nil {
 		return repostservice.NormalizeOverride(input)
 	}
-	return h.reposts.ValidateOverride(ctx, workspaceID, userID, repostRequestCredential(ctx), input)
+	return h.reposts.ValidateOverride(ctx, workspaceID, workspaceActor(ctx, userID), input)
 }
 
 // All enqueue callers retain the same actionable validation details, including

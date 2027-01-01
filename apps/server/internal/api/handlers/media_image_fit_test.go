@@ -100,7 +100,7 @@ func TestPrepareImageUsesDestinationAndPreservesOriginalAcrossRESTAndMCP(t *test
 	require.NoError(t, file.Close())
 	require.Equal(t, content.Bytes(), saved)
 	mcp := &MCPHandler{db: srv.db, mediaHandler: srv.handler}
-	ctx := contextWithMCPPrincipal(t.Context(), &middleware.Principal{UserID: "user-1"})
+	ctx := middleware.WithPrincipal(t.Context(), &middleware.Principal{UserID: "user-1"})
 	result, rpcErr := mcp.callMCPOperation(ctx, "user-1", mcpToolPrepareImage, map[string]any{"media_id": original.ID, "account_id": "destination", "output_profile": "bluesky.post"})
 	require.Nil(t, rpcErr)
 	require.NotNil(t, result)

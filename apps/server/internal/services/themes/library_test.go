@@ -5,14 +5,15 @@ import (
 	"testing"
 
 	"github.com/openpost/backend/internal/services/mediastore"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/stretchr/testify/require"
 )
 
 func TestAvailablePageSkipsUnsafeRowsWithoutAnEmptyContinuation(t *testing.T) {
 	service, db := newThemeTestService(t)
 	service.storage = mediastore.NewLocalStorage(t.TempDir(), "/theme-assets")
-	actor := Actor{UserID: "admin-1"}
-	workspaceAdmin := Actor{UserID: "workspace-admin"}
+	actor := workspaceaccess.ActorFacts{UserID: "admin-1"}
+	workspaceAdmin := workspaceaccess.ActorFacts{UserID: "workspace-admin"}
 	_, err := db.ExecContext(t.Context(), `INSERT INTO workspace_members (workspace_id, user_id, role, status) VALUES ('workspace-1', 'workspace-admin', 'admin', 'active')`)
 	require.NoError(t, err)
 	asset, err := service.UploadAsset(t.Context(), actor, UploadAssetInput{

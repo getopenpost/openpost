@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
-
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/services/engagement"
 )
 
@@ -113,7 +113,7 @@ func (h *MCPHandler) executeInboxTool(ctx context.Context, name string, input mc
 		}
 		return out.Body, nil
 	case mcpToolInboxGet:
-		out, err := h.engagement.GetEngagement(ctx, engagementActor(ctx), input.WorkspaceID, input.ItemID)
+		out, err := h.engagement.GetEngagement(ctx, middleware.Actor(ctx), input.WorkspaceID, input.ItemID)
 		if err != nil {
 			return nil, engagementHTTPError(err, "could not read Inbox item")
 		}

@@ -34,18 +34,23 @@ func (s *Service) QueueHistory(ctx context.Context, actor Actor, workspaceID, co
 	if !s.isMessagingEnabled(ctx, account.ID) {
 		return ErrMessagingOff
 	}
-	payload, _ := json.Marshal(subjectJob{ID: account.ID, ConversationID: c.ID})
+	authority := actor.Snapshot(workspaceID, workspaceaccess.Decision{}, s.now())
+	payload, _ := json.Marshal(subjectJob{ID: account.ID, ConversationID: c.ID, Authority: &authority})
 	_, err := s.enqueue(ctx, workspaceID, JobTypeMessagesSync, string(payload), s.now())
 	return err
 }
 
-func (s *Service) syncHistory(ctx context.Context, accountID, conversationID string) error {
+func (s *Service) syncHistory(ctx context.Context, job subjectJob) error {
+	accountID, conversationID := job.ID, job.ConversationID
 	var account models.SocialAccount
 	if err := s.db.NewSelect().Model(&account).Where("id=? AND is_active=?", accountID, true).Scan(ctx); err != nil {
 		return err
 	}
 	if !s.isMessagingEnabled(ctx, account.ID) {
 		return ErrMessagingOff
+	}
+	if err := job.authorize(ctx, s.db, account, workspaceaccess.LevelRead); err != nil {
+		return err
 	}
 	provider, ok := s.provider(account).(platform.MessageHistoryAdapter)
 	if !ok {

@@ -35,7 +35,7 @@ func (s Service) reviewLink(ctx context.Context, browser, state string) (reviewe
 	if err := s.spendLink(l, p.Network); err != nil {
 		return reviewedLink{}, err
 	}
-	c, key, err := s.loginKey(ctx, l.issuer(), l.WorkspaceID, p.Network, false)
+	c, key, err := s.loginKey(ctx, l.issuer, l.WorkspaceID, p.Network, false)
 	if err != nil {
 		return reviewedLink{}, err
 	}
@@ -106,7 +106,7 @@ func (s Service) ConfirmLink(ctx context.Context, browser, state, confirmation s
 				return ErrConflict
 			}
 		}
-		if err = s.Saver.SavePublishingAccounts(ctx, tx, l.issuer(), l.WorkspaceID, accounts); err != nil {
+		if err = s.Saver.SavePublishingAccounts(ctx, tx, l.issuer, l.WorkspaceID, accounts); err != nil {
 			return err
 		}
 		return l.complete(ctx, tx, accounts)

@@ -452,6 +452,7 @@ type MCPOAuthCode struct {
 type MCPMediaUploadTicket struct {
 	bun.BaseModel `bun:"table:mcp_media_upload_tickets"`
 
+	Authority   []byte    `bun:"authority,scanonly" json:"-"`
 	ID          string    `bun:",pk" json:"id"`
 	TicketHash  string    `bun:"ticket_hash,unique,notnull" json:"-"`
 	WorkspaceID string    `bun:"workspace_id,notnull" json:"workspace_id"`

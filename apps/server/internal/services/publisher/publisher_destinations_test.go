@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/publicationauth"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -139,7 +140,7 @@ func (s *publisherLifecycleTestServer) queue(t *testing.T, renditionIDs ...strin
 		targets = append(targets, publicationauth.JobTarget{JobID: job.ID, RenditionID: renditionID, RunAt: runAt})
 	}
 	_, _, err := publicationauth.CreateBatch(ctx, s.db, publicationauth.BatchInput{
-		BatchID: batchID, PublicationID: "publication-1", Actor: publicationauth.Actor{Origin: publicationauth.OriginLegacy, UserID: "user-1"},
+		BatchID: batchID, PublicationID: "publication-1", Actor: workspaceaccess.ActorFacts{Origin: publicationauth.OriginLegacy, UserID: "user-1"},
 		Action: publicationauth.ActionPublish, PolicyMode: publicationauth.PolicyScheduled, ConfirmedAt: runAt, Targets: targets,
 	})
 	require.NoError(t, err)

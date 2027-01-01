@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/pgnotify/pgnotifytest"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -24,6 +25,7 @@ func seedRelayFixtures(t *testing.T, db *bun.DB) {
 	for _, statement := range []string{
 		"INSERT INTO users (id, email) VALUES ('editor', 'editor@example.test'), ('caller', 'caller@example.test')",
 		"INSERT INTO workspaces (id, name) VALUES ('workspace', 'Workspace')",
+		"INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ('workspace','caller','editor'),('workspace','editor','editor')",
 	} {
 		if _, err := db.Exec(statement); err != nil {
 			t.Fatal(err)
@@ -34,20 +36,20 @@ func seedRelayFixtures(t *testing.T, db *bun.DB) {
 func TestRelayDeliversOneIdempotentRequestToAuthorizedBrowser(t *testing.T) {
 	ctx := context.Background()
 	relay := NewRelay(relayTestDB(t))
-	session, err := relay.Register(ctx, "workspace", "editor", RegisterInput{ProjectID: "project", EditorKind: "video"})
+	session, err := relay.Register(ctx, "workspace", workspaceaccess.ActorFacts{UserID: "editor"}, RegisterInput{ProjectID: "project", EditorKind: "video"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	arguments := json.RawMessage(`{"target":"clip-a","frame":12}`)
-	request, err := relay.Enqueue(ctx, session, "caller", "stable-key", "video_edit", arguments)
+	request, err := relay.Enqueue(ctx, session, workspaceaccess.ActorFacts{UserID: "caller"}, workspaceaccess.LevelEdit, "stable-key", "video_edit", arguments)
 	if err != nil {
 		t.Fatal(err)
 	}
-	retry, err := relay.Enqueue(ctx, session, "caller", "stable-key", "video_edit", json.RawMessage(`{"frame":12,"target":"clip-a"}`))
+	retry, err := relay.Enqueue(ctx, session, workspaceaccess.ActorFacts{UserID: "caller"}, workspaceaccess.LevelEdit, "stable-key", "video_edit", json.RawMessage(`{"frame":12,"target":"clip-a"}`))
 	if err != nil || retry.ID != request.ID {
 		t.Fatalf("retry must reuse receipt: %v, %#v", err, retry)
 	}
-	if _, err := relay.Enqueue(ctx, session, "caller", "stable-key", "video_edit", json.RawMessage(`{"frame":13}`)); !errors.Is(err, ErrRequestConflict) {
+	if _, err := relay.Enqueue(ctx, session, workspaceaccess.ActorFacts{UserID: "caller"}, workspaceaccess.LevelEdit, "stable-key", "video_edit", json.RawMessage(`{"frame":13}`)); !errors.Is(err, ErrRequestConflict) {
 		t.Fatalf("changed retry must conflict, got %v", err)
 	}
 	if _, err := relay.LeaseNext(ctx, session.ID, "caller", session.Epoch, 0); !errors.Is(err, ErrSessionUnavailable) {
@@ -77,11 +79,11 @@ func TestRelayExpiresPendingRequestWhenBrowserStopsPolling(t *testing.T) {
 	relay := NewRelay(relayTestDB(t))
 	start := time.Now().UTC()
 	relay.now = func() time.Time { return start }
-	session, err := relay.Register(ctx, "workspace", "editor", RegisterInput{ProjectID: "project", EditorKind: "video"})
+	session, err := relay.Register(ctx, "workspace", workspaceaccess.ActorFacts{UserID: "editor"}, RegisterInput{ProjectID: "project", EditorKind: "video"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	request, err := relay.Enqueue(ctx, session, "caller", "key", "video_edit", json.RawMessage(`{}`))
+	request, err := relay.Enqueue(ctx, session, workspaceaccess.ActorFacts{UserID: "caller"}, workspaceaccess.LevelEdit, "key", "video_edit", json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,11 +97,11 @@ func TestRelayExpiresPendingRequestWhenBrowserStopsPolling(t *testing.T) {
 func TestRelayMarksLeasedDisconnectAsIndeterminate(t *testing.T) {
 	ctx := context.Background()
 	relay := NewRelay(relayTestDB(t))
-	session, err := relay.Register(ctx, "workspace", "editor", RegisterInput{ProjectID: "project", EditorKind: "video"})
+	session, err := relay.Register(ctx, "workspace", workspaceaccess.ActorFacts{UserID: "editor"}, RegisterInput{ProjectID: "project", EditorKind: "video"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	request, err := relay.Enqueue(ctx, session, "caller", "key", "video_edit", json.RawMessage(`{}`))
+	request, err := relay.Enqueue(ctx, session, workspaceaccess.ActorFacts{UserID: "caller"}, workspaceaccess.LevelEdit, "key", "video_edit", json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,11 +125,11 @@ func TestRelayBrowserHeartbeatRenewsActiveRequestLease(t *testing.T) {
 	relay := NewRelay(relayTestDB(t))
 	start := time.Now().UTC()
 	relay.now = func() time.Time { return start }
-	session, err := relay.Register(ctx, "workspace", "editor", RegisterInput{ProjectID: "project", EditorKind: "video"})
+	session, err := relay.Register(ctx, "workspace", workspaceaccess.ActorFacts{UserID: "editor"}, RegisterInput{ProjectID: "project", EditorKind: "video"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	request, err := relay.Enqueue(ctx, session, "caller", "long-edit", "video_edit", json.RawMessage(`{}`))
+	request, err := relay.Enqueue(ctx, session, workspaceaccess.ActorFacts{UserID: "caller"}, workspaceaccess.LevelEdit, "long-edit", "video_edit", json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,17 +150,17 @@ func TestRelayBrowserHeartbeatRenewsActiveRequestLease(t *testing.T) {
 func TestRelayAcceptsLargeArgumentsUpToLimit(t *testing.T) {
 	ctx := context.Background()
 	relay := NewRelay(relayTestDB(t))
-	session, err := relay.Register(ctx, "workspace", "editor", RegisterInput{ProjectID: "project", EditorKind: "video"})
+	session, err := relay.Register(ctx, "workspace", workspaceaccess.ActorFacts{UserID: "editor"}, RegisterInput{ProjectID: "project", EditorKind: "video"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A full two-hour cut list (~350 KB) must fit in one request.
 	large := json.RawMessage(`{"payload":"` + strings.Repeat("x", 350*1024) + `"}`)
-	if _, err := relay.Enqueue(ctx, session, "caller", "large-cut-list", "video_edit", large); err != nil {
+	if _, err := relay.Enqueue(ctx, session, workspaceaccess.ActorFacts{UserID: "caller"}, workspaceaccess.LevelEdit, "large-cut-list", "video_edit", large); err != nil {
 		t.Fatalf("expected 350 KB arguments to be accepted, got %v", err)
 	}
 	tooLarge := json.RawMessage(`{"payload":"` + strings.Repeat("x", maxArgumentsBytes+10) + `"}`)
-	if _, err := relay.Enqueue(ctx, session, "caller", "oversize-cut-list", "video_edit", tooLarge); err == nil {
+	if _, err := relay.Enqueue(ctx, session, workspaceaccess.ActorFacts{UserID: "caller"}, workspaceaccess.LevelEdit, "oversize-cut-list", "video_edit", tooLarge); err == nil {
 		t.Fatal("expected arguments over maxArgumentsBytes to be rejected")
 	}
 }

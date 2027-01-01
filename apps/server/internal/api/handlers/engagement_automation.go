@@ -23,7 +23,7 @@ func (h *EngagementMessagingHandler) registerAutomation(api huma.API) {
 		if h.engagement == nil {
 			return nil, huma.Error503ServiceUnavailable("Inbox is unavailable")
 		}
-		rows, err := h.engagement.AutomationReplies(ctx, engagementActor(ctx), in.WorkspaceID, in.ID)
+		rows, err := h.engagement.AutomationReplies(ctx, middleware.Actor(ctx), in.WorkspaceID, in.ID)
 		if err != nil {
 			return nil, engagementHTTPError(err, "could not load automatic replies")
 		}
@@ -33,10 +33,10 @@ func (h *EngagementMessagingHandler) registerAutomation(api huma.API) {
 		if h.engagement == nil {
 			return nil, huma.Error503ServiceUnavailable("Inbox is unavailable")
 		}
-		if err := h.engagement.StopAutomation(ctx, engagementActor(ctx), in.WorkspaceID, in.ID); err != nil {
+		if err := h.engagement.StopAutomation(ctx, middleware.Actor(ctx), in.WorkspaceID, in.ID); err != nil {
 			return nil, engagementHTTPError(err, "could not stop automatic replies")
 		}
-		rows, err := h.engagement.AutomationReplies(ctx, engagementActor(ctx), in.WorkspaceID, in.ID)
+		rows, err := h.engagement.AutomationReplies(ctx, middleware.Actor(ctx), in.WorkspaceID, in.ID)
 		if err != nil {
 			return nil, engagementHTTPError(err, "could not load automatic replies")
 		}

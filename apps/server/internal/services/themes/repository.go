@@ -182,12 +182,12 @@ func (r assignmentRow) Reference() ThemeReference {
 	return ThemeReference{Kind: ReferenceKind(r.ReferenceKind), ID: r.ReferenceID, Version: r.ReferenceVersion}
 }
 
-func authorizeOrganization(ctx context.Context, db bun.IDB, actor Actor, organizationID string) error {
+func authorizeOrganization(ctx context.Context, db bun.IDB, actor workspaceaccess.ActorFacts, organizationID string) error {
 	actor.UserID = strings.TrimSpace(actor.UserID)
 	if actor.UserID == "" {
 		return ErrInaccessible
 	}
-	if strings.TrimSpace(actor.CredentialWorkspaceID) != "" {
+	if strings.TrimSpace(actor.CredentialWorkspaceID) != "" || actor.ExternalInstallationID != "" {
 		return ErrInaccessible
 	}
 	var member models.OrganizationMember
@@ -209,10 +209,6 @@ func authorizeOrganization(ctx context.Context, db bun.IDB, actor Actor, organiz
 		return ErrInaccessible
 	}
 	return nil
-}
-
-func workspaceActor(actor Actor) workspaceaccess.ActorFacts {
-	return workspaceaccess.ActorFacts{UserID: actor.UserID, SessionID: actor.SessionID, TokenID: actor.TokenID, ClientID: actor.ClientID, CredentialWorkspaceID: actor.CredentialWorkspaceID}
 }
 
 func exactlyOne(result sql.Result) (bool, error) {

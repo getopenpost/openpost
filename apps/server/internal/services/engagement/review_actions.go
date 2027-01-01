@@ -120,7 +120,7 @@ func (s *Service) performReviewAction(ctx context.Context, item models.Engagemen
 }
 
 func (s *Service) sendReviewAction(ctx context.Context, control *providerwrite.Control, reviews platform.ReviewAdapter, token string, item models.EngagementItem, input engagementActionJob, authority activityAuthority, result *reviewActionResult) (platform.PublishResult, error) {
-	if err := s.authorize(ctx, item.WorkspaceID, Actor{UserID: input.UserID}, workspaceaccess.LevelEdit); err != nil {
+	if err := input.authorize(ctx, s.db, item.WorkspaceID, item.SocialAccountID, workspaceaccess.LevelEdit); err != nil {
 		return platform.PublishResult{}, err
 	}
 	if _, err := validateReviewAction(item, input.Action, input.Message); err != nil {

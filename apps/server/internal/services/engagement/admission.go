@@ -71,7 +71,7 @@ func (s *Service) queueEngagementActionWithDB(ctx context.Context, tx bun.Tx, ac
 	if err := s.prepareManualAction(ctx, tx, item, action, message); err != nil {
 		return "", err
 	}
-	job, err := s.enqueueEngagementActionJob(ctx, tx, actor, item, action, message, operationID, "")
+	job, err := s.enqueueEngagementActionJob(ctx, tx, actor.Snapshot(item.WorkspaceID, decision, s.now()), item, action, message, operationID, "")
 	if err != nil {
 		return "", err
 	}
@@ -128,9 +128,9 @@ func firstActionID(operationID string) string {
 
 // enqueueEngagementActionJob records the provider action job in the caller's
 // transaction. automationID links a reply an automation drafted.
-func (s *Service) enqueueEngagementActionJob(ctx context.Context, db bun.IDB, actor Actor, item models.EngagementItem, action, message, operationID, automationID string) (*models.Job, error) {
+func (s *Service) enqueueEngagementActionJob(ctx context.Context, db bun.IDB, authority workspaceaccess.StoredAuthority, item models.EngagementItem, action, message, operationID, automationID string) (*models.Job, error) {
 	id := uuid.NewString()
-	input := engagementActionJob{ItemID: item.ID, Action: action, Message: message, UserID: actor.UserID, ClientOperationID: firstActionID(operationID), AutomationID: automationID}
+	input := engagementActionJob{ItemID: item.ID, Action: action, Message: message, UserID: authority.UserID, Authority: authority, ClientOperationID: firstActionID(operationID), AutomationID: automationID}
 	if item.Kind == "review" {
 		input.ReviewJobID = id
 	}

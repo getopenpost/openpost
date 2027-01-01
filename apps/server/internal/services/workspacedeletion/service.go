@@ -22,6 +22,7 @@ import (
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/organizationguard"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
 )
@@ -44,13 +45,6 @@ type UseCaseError struct {
 }
 
 func (e *UseCaseError) Error() string { return e.Message }
-
-type Actor struct {
-	UserID             string
-	SessionID          string
-	TokenID            string
-	WorkspaceBindingID string
-}
 
 type Confirmation struct {
 	CanonicalName   string
@@ -91,7 +85,7 @@ func NewService(db *bun.DB, authService *auth.Service, identityService *identity
 	return service
 }
 
-func (s *Service) Preview(ctx context.Context, workspaceID string, actor Actor) (Preview, error) {
+func (s *Service) Preview(ctx context.Context, workspaceID string, actor workspaceaccess.ActorFacts) (Preview, error) {
 	workspace, err := s.authorizeOwner(ctx, workspaceID, actor)
 	if err != nil {
 		return Preview{}, err
@@ -108,7 +102,7 @@ func (s *Service) Preview(ctx context.Context, workspaceID string, actor Actor) 
 	}, nil
 }
 
-func (s *Service) Delete(ctx context.Context, workspaceID string, actor Actor, confirmation Confirmation) error {
+func (s *Service) Delete(ctx context.Context, workspaceID string, actor workspaceaccess.ActorFacts, confirmation Confirmation) error {
 	workspace, objectKeys, err := s.prepareDeletion(ctx, workspaceID, actor, confirmation)
 	if err != nil {
 		return err
@@ -118,7 +112,7 @@ func (s *Service) Delete(ctx context.Context, workspaceID string, actor Actor, c
 	})
 }
 
-func (s *Service) prepareDeletion(ctx context.Context, workspaceID string, actor Actor, confirmation Confirmation) (*models.Workspace, []string, error) {
+func (s *Service) prepareDeletion(ctx context.Context, workspaceID string, actor workspaceaccess.ActorFacts, confirmation Confirmation) (*models.Workspace, []string, error) {
 	workspace, err := s.authorizeOwner(ctx, workspaceID, actor)
 	if err != nil {
 		return nil, nil, err
@@ -143,7 +137,7 @@ func (s *Service) prepareDeletion(ctx context.Context, workspaceID string, actor
 	return workspace, objectKeys, nil
 }
 
-func (s *Service) deleteInTransaction(ctx context.Context, tx bun.Tx, workspace *models.Workspace, actor Actor, confirmation Confirmation, objectKeys []string) error {
+func (s *Service) deleteInTransaction(ctx context.Context, tx bun.Tx, workspace *models.Workspace, actor workspaceaccess.ActorFacts, confirmation Confirmation, objectKeys []string) error {
 	// Every Workspace deletion in the Organization shares this lock, so two
 	// concurrent requests cannot both observe a non-final Workspace.
 	if err := organizationguard.LockOrganization(ctx, tx, workspace.OrganizationID); err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -185,8 +179,8 @@ func (s *Service) deleteInTransaction(ctx context.Context, tx bun.Tx, workspace 
 	return DeleteWorkspaceData(ctx, tx, []string{workspace.ID}, s.decryptor)
 }
 
-func (s *Service) authorizeOwner(ctx context.Context, workspaceID string, actor Actor) (*models.Workspace, error) {
-	if strings.TrimSpace(actor.WorkspaceBindingID) != "" {
+func (s *Service) authorizeOwner(ctx context.Context, workspaceID string, actor workspaceaccess.ActorFacts) (*models.Workspace, error) {
+	if strings.TrimSpace(actor.CredentialWorkspaceID) != "" || actor.ExternalInstallationID != "" {
 		return nil, &UseCaseError{Kind: ErrorForbidden, Message: "workspace-bound tokens cannot access organization-level resources"}
 	}
 	var workspace models.Workspace
@@ -216,7 +210,7 @@ func (s *Service) authorizeOwner(ctx context.Context, workspaceID string, actor 
 	return &workspace, nil
 }
 
-func (s *Service) reauthenticate(ctx context.Context, actor Actor, confirmation Confirmation) error {
+func (s *Service) reauthenticate(ctx context.Context, actor workspaceaccess.ActorFacts, confirmation Confirmation) error {
 	var user models.User
 	if err := s.db.NewSelect().Model(&user).Where("id = ?", actor.UserID).Scan(ctx); err != nil {
 		return &UseCaseError{Kind: ErrorAuth, Message: "account not found"}

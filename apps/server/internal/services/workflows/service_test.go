@@ -777,3 +777,19 @@ func TestDeleteConnectionChecksLaterRunPages(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, s.DeleteConnection(ctx, actor, "ws", connection.ID))
 }
+
+func TestRunRequiresLiveActivatingSession(t *testing.T) {
+	t.Parallel()
+	called := false
+	s, actor := workflowTestService(t, actionFunc(func(context.Context, EffectRequest) (EffectResult, error) { called = true; return EffectResult{}, nil }))
+	workflow := saveTestWorkflow(t, s, actor, []Step{{ID: "draft", Kind: KindDraft, Inputs: map[string]Value{"text": literal("Update")}}})
+	run, err := s.Start(t.Context(), actor, "ws", workflow.ID, ModeLive, map[string]any{}, workflow.Revision)
+	require.NoError(t, err)
+	_, err = s.db.ExecContext(t.Context(), "UPDATE user_sessions SET revoked_at=now() WHERE id=?", actor.SessionID)
+	require.NoError(t, err)
+	runJob(t, s, run.ID)
+	require.False(t, called, "an expired activation must not dispatch the next action")
+	final, err := s.GetRun(t.Context(), actor, "ws", run.ID)
+	require.NoError(t, err)
+	require.Equal(t, StateFailed, final.State)
+}

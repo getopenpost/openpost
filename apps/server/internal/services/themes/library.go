@@ -39,7 +39,7 @@ type availableSummaryBatch struct {
 	HasMore bool
 }
 
-func (s *Service) List(ctx context.Context, actor Actor, organizationID string, options PageOptions) (ThemeSummaryPage, error) {
+func (s *Service) List(ctx context.Context, actor workspaceaccess.ActorFacts, organizationID string, options PageOptions) (ThemeSummaryPage, error) {
 	organizationID = strings.TrimSpace(organizationID)
 	if organizationID == "" {
 		return ThemeSummaryPage{}, fmt.Errorf("%w: organization_id is required", ErrInvalidInput)
@@ -78,7 +78,7 @@ func (s *Service) List(ctx context.Context, actor Actor, organizationID string, 
 	return page, nil
 }
 
-func (s *Service) Available(ctx context.Context, actor Actor, workspaceID string, options PageOptions) (ThemeSummaryPage, error) {
+func (s *Service) Available(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID string, options PageOptions) (ThemeSummaryPage, error) {
 	workspaceID = strings.TrimSpace(workspaceID)
 	if workspaceID == "" {
 		return ThemeSummaryPage{}, fmt.Errorf("%w: workspace_id is required", ErrInvalidInput)
@@ -86,7 +86,7 @@ func (s *Service) Available(ctx context.Context, actor Actor, workspaceID string
 	if s == nil || s.db == nil {
 		return ThemeSummaryPage{}, ErrUnavailable
 	}
-	decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, workspaceID, workspaceActor(actor), workspaceaccess.LevelAdminister)
+	decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, workspaceID, actor, workspaceaccess.LevelAdminister)
 	if err != nil {
 		return ThemeSummaryPage{}, fmt.Errorf("%w: authorize Workspace theme catalogue", ErrUnavailable)
 	}
@@ -190,7 +190,7 @@ func (s *Service) scanAvailableSummaryBatch(ctx context.Context, organizationID,
 	return batch, nil
 }
 
-func (s *Service) AvailableDetail(ctx context.Context, actor Actor, workspaceID, themeID string, revision int) (PublishedThemeCatalogItem, error) {
+func (s *Service) AvailableDetail(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, themeID string, revision int) (PublishedThemeCatalogItem, error) {
 	workspaceID = strings.TrimSpace(workspaceID)
 	themeID = strings.TrimSpace(themeID)
 	if workspaceID == "" || themeID == "" || revision < 1 {
@@ -199,7 +199,7 @@ func (s *Service) AvailableDetail(ctx context.Context, actor Actor, workspaceID,
 	if s == nil || s.db == nil {
 		return PublishedThemeCatalogItem{}, ErrUnavailable
 	}
-	decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, workspaceID, workspaceActor(actor), workspaceaccess.LevelAdminister)
+	decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, workspaceID, actor, workspaceaccess.LevelAdminister)
 	if err != nil {
 		return PublishedThemeCatalogItem{}, fmt.Errorf("%w: authorize Workspace theme catalogue", ErrUnavailable)
 	}
@@ -346,7 +346,7 @@ func runtimeManifest(manifest ThemeManifest) ThemeRuntimeManifest {
 	}
 }
 
-func (s *Service) Get(ctx context.Context, actor Actor, organizationID, themeID string) (Theme, error) {
+func (s *Service) Get(ctx context.Context, actor workspaceaccess.ActorFacts, organizationID, themeID string) (Theme, error) {
 	if s == nil || s.db == nil {
 		return Theme{}, ErrUnavailable
 	}
@@ -356,7 +356,7 @@ func (s *Service) Get(ctx context.Context, actor Actor, organizationID, themeID 
 	return s.get(ctx, s.db, organizationID, themeID)
 }
 
-func (s *Service) Create(ctx context.Context, actor Actor, input CreateInput) (Theme, error) {
+func (s *Service) Create(ctx context.Context, actor workspaceaccess.ActorFacts, input CreateInput) (Theme, error) {
 	if strings.TrimSpace(input.Name) == "" {
 		input.Name = input.Manifest.Name
 	}
@@ -404,7 +404,7 @@ func (s *Service) Create(ctx context.Context, actor Actor, input CreateInput) (T
 	return Theme{Summary: summaryFromRows(row, draft, manifest), Draft: &ThemeDraft{ThemeID: row.ID, Revision: 1, Manifest: manifest, UpdatedBy: actor.UserID, UpdatedAt: now}}, nil
 }
 
-func (s *Service) UpdateDraft(ctx context.Context, actor Actor, themeID string, input UpdateDraftInput) (Theme, error) {
+func (s *Service) UpdateDraft(ctx context.Context, actor workspaceaccess.ActorFacts, themeID string, input UpdateDraftInput) (Theme, error) {
 	if strings.TrimSpace(input.Name) == "" {
 		input.Name = input.Manifest.Name
 	}

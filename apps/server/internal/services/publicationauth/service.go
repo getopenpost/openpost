@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/publicationtracking"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -49,7 +50,7 @@ type JobTarget struct {
 type BatchInput struct {
 	BatchID         string
 	PublicationID   string
-	Actor           Actor
+	Actor           workspaceaccess.ActorFacts
 	Action          string
 	PolicyMode      string
 	ExecutionIntent string
@@ -128,8 +129,8 @@ func CreateBatch(ctx context.Context, db bun.IDB, input BatchInput) (string, []m
 }
 
 func normalizeBatchInput(input BatchInput) (BatchInput, error) {
-	input.Actor = input.Actor.normalized()
-	if !input.Actor.valid() {
+	input.Actor = input.Actor.Normalized()
+	if !validActor(input.Actor) {
 		return BatchInput{}, ErrActorRequired
 	}
 	input.PublicationID = strings.TrimSpace(input.PublicationID)
@@ -177,8 +178,8 @@ func CreateExplicit(ctx context.Context, db bun.IDB, input ExplicitInput) (strin
 }
 
 func normalizeExplicitInput(input ExplicitInput) (ExplicitInput, error) {
-	input.Actor = input.Actor.normalized()
-	if !input.Actor.valid() {
+	input.Actor = input.Actor.Normalized()
+	if !validActor(input.Actor) {
 		return ExplicitInput{}, ErrActorRequired
 	}
 	input.PublicationID = strings.TrimSpace(input.PublicationID)

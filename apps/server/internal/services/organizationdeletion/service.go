@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/organizationguard"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/services/workspacedeletion"
 	"github.com/uptrace/bun"
 )
@@ -37,7 +38,6 @@ type UseCaseError struct {
 
 func (e *UseCaseError) Error() string { return e.Message }
 
-type Actor struct{ UserID, SessionID, TokenID, WorkspaceBindingID string }
 type Confirmation struct{ CanonicalName, CurrentPassword, ReauthGrant string }
 type Blocker struct {
 	Code    string `json:"code"`
@@ -76,7 +76,7 @@ func NewService(db *bun.DB, authService *auth.Service, identityService *identity
 	return service
 }
 
-func (s *Service) Preview(ctx context.Context, organizationID string, actor Actor) (Preview, error) {
+func (s *Service) Preview(ctx context.Context, organizationID string, actor workspaceaccess.ActorFacts) (Preview, error) {
 	organization, err := s.authorizeOwner(ctx, s.db, organizationID, actor)
 	if err != nil {
 		return Preview{}, err
@@ -84,7 +84,7 @@ func (s *Service) Preview(ctx context.Context, organizationID string, actor Acto
 	return s.preview(ctx, s.db, organization)
 }
 
-func (s *Service) CancelPendingCheckouts(ctx context.Context, organizationID string, actor Actor) (int64, error) {
+func (s *Service) CancelPendingCheckouts(ctx context.Context, organizationID string, actor workspaceaccess.ActorFacts) (int64, error) {
 	if _, err := s.authorizeOwner(ctx, s.db, organizationID, actor); err != nil {
 		return 0, err
 	}
@@ -124,7 +124,7 @@ func (s *Service) CancelPendingCheckouts(ctx context.Context, organizationID str
 	return canceled, err
 }
 
-func (s *Service) Delete(ctx context.Context, organizationID string, actor Actor, confirmation Confirmation) error {
+func (s *Service) Delete(ctx context.Context, organizationID string, actor workspaceaccess.ActorFacts, confirmation Confirmation) error {
 	organization, err := s.authorizeOwner(ctx, s.db, organizationID, actor)
 	if err != nil {
 		return err
@@ -409,8 +409,8 @@ func deletionBlockers(billingState string, pendingCheckout, pendingTransfer bool
 	return blockers
 }
 
-func (s *Service) authorizeOwner(ctx context.Context, db organizationDB, organizationID string, actor Actor) (*models.Organization, error) {
-	if strings.TrimSpace(actor.WorkspaceBindingID) != "" {
+func (s *Service) authorizeOwner(ctx context.Context, db organizationDB, organizationID string, actor workspaceaccess.ActorFacts) (*models.Organization, error) {
+	if strings.TrimSpace(actor.CredentialWorkspaceID) != "" || actor.ExternalInstallationID != "" {
 		return nil, &UseCaseError{Kind: ErrorForbidden, Message: "workspace-bound tokens cannot access organization-level resources"}
 	}
 	var organization models.Organization
@@ -455,7 +455,7 @@ func loadCurrentOwner(ctx context.Context, db organizationDB, organizationID, us
 	return &organization, nil
 }
 
-func (s *Service) reauthenticate(ctx context.Context, actor Actor, confirmation Confirmation) error {
+func (s *Service) reauthenticate(ctx context.Context, actor workspaceaccess.ActorFacts, confirmation Confirmation) error {
 	var user models.User
 	if err := s.db.NewSelect().Model(&user).Where("id = ?", actor.UserID).Scan(ctx); err != nil {
 		return &UseCaseError{Kind: ErrorAuth, Message: "account not found"}

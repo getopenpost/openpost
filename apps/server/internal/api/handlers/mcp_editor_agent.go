@@ -577,12 +577,12 @@ func mcpEditorHistoryRedoTool() mcpOperationDefinition {
 	return mcpEditorHistoryMutationTool("editor_history_redo", "Redo latest agent edit", "Redo the change you undid, as long as nothing changed since.")
 }
 
-func (h *MCPHandler) checkEditorAgentAccess(ctx context.Context, userID, workspaceID, operation string) *mcpError {
+func editorAgentLevel(operation string) workspaceaccess.Level {
 	level := workspaceaccess.LevelRead
 	if editorAgentEditOperation(operation) || operation == "preview_render" || operation == "preview_storyboard" || operation == "preview_audio" {
 		level = workspaceaccess.LevelEdit
 	}
-	return h.ensureWorkspaceLevel(ctx, userID, workspaceID, level)
+	return level
 }
 
 func (h *MCPHandler) callEditorAgentTool(ctx context.Context, userID, operation string, args map[string]any) (any, *mcpError) {
@@ -596,7 +596,7 @@ func (h *MCPHandler) callEditorAgentTool(ctx context.Context, userID, operation 
 		return nil, rpcErr
 	}
 	workspaceID, _ := args["workspace_id"].(string)
-	if rpcErr := h.checkEditorAgentAccess(ctx, userID, workspaceID, operation); rpcErr != nil {
+	if rpcErr := h.ensureWorkspaceLevel(ctx, userID, workspaceID, editorAgentLevel(operation)); rpcErr != nil {
 		return nil, rpcErr
 	}
 	if editorPersonalizationOperation(operation) {
@@ -928,7 +928,7 @@ func callConnectedEditorTool(ctx context.Context, relay *editoragent.Relay, work
 	if err != nil {
 		return nil, &mcpError{Code: -32602, Message: "invalid editor arguments"}
 	}
-	request, err := relay.Enqueue(ctx, session, userID, requestKey, operation, arguments)
+	request, err := relay.Enqueue(ctx, session, workspaceActor(ctx, userID), editorAgentLevel(operation), requestKey, operation, arguments)
 	if err != nil {
 		return nil, editorAgentMCPError(err)
 	}

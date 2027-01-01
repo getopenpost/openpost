@@ -8,7 +8,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	growthservice "github.com/openpost/backend/internal/services/growth"
-	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
 const tagGrowth = "Growth"
@@ -90,7 +89,7 @@ func (h *GrowthHandler) list(ctx context.Context, input *ListGrowthInput) (*List
 	if h.service == nil {
 		return nil, huma.Error500InternalServerError("growth service is unavailable")
 	}
-	actor := actorFromContext(ctx)
+	actor := middleware.Actor(ctx)
 	result, err := h.service.List(ctx, actor, input.WorkspaceID, input.SocialAccountID)
 	if err != nil {
 		return nil, mapGrowthError(err)
@@ -117,7 +116,7 @@ func (h *GrowthHandler) refresh(ctx context.Context, input *RefreshGrowthInput) 
 	if h.service == nil {
 		return nil, huma.Error500InternalServerError("growth service is unavailable")
 	}
-	actor := actorFromContext(ctx)
+	actor := middleware.Actor(ctx)
 	jobID, err := h.service.QueueRefresh(ctx, actor, input.Body.WorkspaceID, input.Body.SocialAccountID)
 	if err != nil {
 		return nil, mapGrowthError(err)
@@ -146,7 +145,7 @@ func (h *GrowthHandler) dismiss(ctx context.Context, input *DismissGrowthInput) 
 	if h.service == nil {
 		return nil, huma.Error500InternalServerError("growth service is unavailable")
 	}
-	actor := actorFromContext(ctx)
+	actor := middleware.Actor(ctx)
 	if err := h.service.Dismiss(ctx, actor, input.Body.WorkspaceID, input.RecommendationID); err != nil {
 		return nil, mapGrowthError(err)
 	}
@@ -174,7 +173,7 @@ func (h *GrowthHandler) follow(ctx context.Context, input *FollowGrowthInput) (*
 	if h.service == nil {
 		return nil, huma.Error500InternalServerError("growth service is unavailable")
 	}
-	actor := actorFromContext(ctx)
+	actor := middleware.Actor(ctx)
 	jobID, err := h.service.QueueFollow(ctx, actor, input.Body.WorkspaceID, input.RecommendationID)
 	if err != nil {
 		return nil, mapGrowthError(err)
@@ -184,16 +183,6 @@ func (h *GrowthHandler) follow(ctx context.Context, input *FollowGrowthInput) (*
 	out.Body.Status = "pending"
 	out.Body.Message = "Follow queued."
 	return out, nil
-}
-
-func actorFromContext(ctx context.Context) workspaceaccess.ActorFacts {
-	return workspaceaccess.ActorFacts{
-		UserID:                middleware.GetUserID(ctx),
-		SessionID:             middleware.GetSessionID(ctx),
-		TokenID:               middleware.GetTokenID(ctx),
-		ClientID:              middleware.GetClientID(ctx),
-		CredentialWorkspaceID: middleware.GetWorkspaceID(ctx),
-	}
 }
 
 func mapGrowthError(err error) error {

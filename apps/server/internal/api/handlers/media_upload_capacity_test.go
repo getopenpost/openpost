@@ -111,7 +111,7 @@ func TestImagePreparationSharesCallerBudget(t *testing.T) {
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	var media MediaUploadResult
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &media))
-	ctx := contextWithMCPPrincipal(t.Context(), &middleware.Principal{UserID: "user-1"})
+	ctx := middleware.WithPrincipal(t.Context(), &middleware.Principal{UserID: "user-1"})
 	mcp := &MCPHandler{db: srv.db, mediaHandler: srv.handler}
 	fit := func() *mcpError {
 		_, rpcErr := mcp.callMCPOperation(ctx, "user-1", mcpToolPrepareImage, map[string]any{"media_id": media.ID, "account_id": "destination", "output_profile": "bluesky.post"})

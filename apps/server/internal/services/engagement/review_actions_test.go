@@ -311,3 +311,16 @@ func TestReviewRecheckIsolatesPerReviewFailureAndKeepsAccountErrors(t *testing.T
 		})
 	}
 }
+
+func TestReviewRequiresSessionAtDispatch(t *testing.T) {
+	s, provider := reviewTestService(t)
+	actor := Actor{UserID: "u", SessionID: "browser"}
+	_, err := s.db.NewInsert().Model(&models.UserSession{ID: actor.SessionID, UserID: actor.UserID, ExpiresAt: time.Now().Add(time.Hour)}).Exec(t.Context())
+	require.NoError(t, err)
+	job, err := s.QueueEngagementActionReceipt(t.Context(), actor, "review", "reply", "Thanks", "session")
+	require.NoError(t, err)
+	_, err = s.db.ExecContext(t.Context(), "UPDATE user_sessions SET revoked_at=now() WHERE id=?", actor.SessionID)
+	require.NoError(t, err)
+	require.ErrorIs(t, runReviewAction(t, s, job), ErrAccessDenied)
+	require.Zero(t, provider.writes)
+}

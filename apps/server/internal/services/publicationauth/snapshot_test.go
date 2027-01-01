@@ -10,6 +10,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/publicationauth"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -134,7 +135,7 @@ func TestBatchedSnapshotsKeepRecordedHashesWithBoundedQueries(t *testing.T) {
 	counter.count.Store(0)
 	_, receipts, err := publicationauth.CreateBatch(ctx, db, publicationauth.BatchInput{
 		BatchID: "batch-1", PublicationID: "publication-1",
-		Actor:  publicationauth.Actor{Origin: publicationauth.OriginAPI, UserID: "user-1", TokenID: "token-1"},
+		Actor:  workspaceaccess.ActorFacts{Origin: publicationauth.OriginAPI, UserID: "user-1", TokenID: "token-1"},
 		Action: publicationauth.ActionPublish, PolicyMode: publicationauth.PolicyScheduled,
 		ConfirmedAt: time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC),
 		Targets:     []publicationauth.JobTarget{{JobID: "job-1", RunAt: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)}},

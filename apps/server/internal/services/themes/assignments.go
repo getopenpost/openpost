@@ -13,7 +13,7 @@ import (
 	"github.com/uptrace/bun"
 )
 
-func (s *Service) SetOrganizationSettings(ctx context.Context, actor Actor, input OrganizationSettingsInput) (OrganizationThemeSettings, error) {
+func (s *Service) SetOrganizationSettings(ctx context.Context, actor workspaceaccess.ActorFacts, input OrganizationSettingsInput) (OrganizationThemeSettings, error) {
 	organizationID := strings.TrimSpace(input.OrganizationID)
 	if organizationID == "" {
 		return OrganizationThemeSettings{}, fmt.Errorf("%w: organization_id is required", ErrInvalidInput)
@@ -49,7 +49,7 @@ func (s *Service) SetOrganizationSettings(ctx context.Context, actor Actor, inpu
 	return OrganizationThemeSettings{OrganizationID: organizationID, DefaultReference: input.DefaultReference, AssignmentsLocked: input.AssignmentsLocked}, nil
 }
 
-func (s *Service) AssignWorkspace(ctx context.Context, actor Actor, input WorkspaceAssignmentInput) (ThemeSettings, error) {
+func (s *Service) AssignWorkspace(ctx context.Context, actor workspaceaccess.ActorFacts, input WorkspaceAssignmentInput) (ThemeSettings, error) {
 	workspaceID := strings.TrimSpace(input.WorkspaceID)
 	if workspaceID == "" {
 		return ThemeSettings{}, fmt.Errorf("%w: workspace_id is required", ErrInvalidInput)
@@ -57,7 +57,7 @@ func (s *Service) AssignWorkspace(ctx context.Context, actor Actor, input Worksp
 	if s == nil || s.db == nil {
 		return ThemeSettings{}, ErrUnavailable
 	}
-	preflight, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, workspaceID, workspaceActor(actor), workspaceaccess.LevelAdminister)
+	preflight, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, workspaceID, actor, workspaceaccess.LevelAdminister)
 	if err != nil {
 		return ThemeSettings{}, fmt.Errorf("%w: authorize Workspace theme assignment", ErrUnavailable)
 	}
@@ -65,7 +65,7 @@ func (s *Service) AssignWorkspace(ctx context.Context, actor Actor, input Worksp
 		return ThemeSettings{}, ErrInaccessible
 	}
 	err = organizationguard.WithWorkspace(ctx, s.db, workspaceID, func(txCtx context.Context, db bun.IDB) error {
-		decision, accessErr := workspaceaccess.NewAuthorizer(db).Authorize(txCtx, workspaceID, workspaceActor(actor), workspaceaccess.LevelAdminister)
+		decision, accessErr := workspaceaccess.NewAuthorizer(db).Authorize(txCtx, workspaceID, actor, workspaceaccess.LevelAdminister)
 		if accessErr != nil {
 			return accessErr
 		}
@@ -101,7 +101,7 @@ func (s *Service) AssignWorkspace(ctx context.Context, actor Actor, input Worksp
 	return s.Settings(ctx, actor, workspaceID)
 }
 
-func (s *Service) Settings(ctx context.Context, actor Actor, workspaceID string) (ThemeSettings, error) {
+func (s *Service) Settings(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID string) (ThemeSettings, error) {
 	workspaceID = strings.TrimSpace(workspaceID)
 	if workspaceID == "" {
 		return ThemeSettings{}, fmt.Errorf("%w: workspace_id is required", ErrInvalidInput)
@@ -110,14 +110,14 @@ func (s *Service) Settings(ctx context.Context, actor Actor, workspaceID string)
 		return ThemeSettings{}, ErrUnavailable
 	}
 	authorizer := workspaceaccess.NewAuthorizer(s.db)
-	decision, err := authorizer.Authorize(ctx, workspaceID, workspaceActor(actor), workspaceaccess.LevelRead)
+	decision, err := authorizer.Authorize(ctx, workspaceID, actor, workspaceaccess.LevelRead)
 	if err != nil {
 		return ThemeSettings{}, fmt.Errorf("%w: authorize Workspace", ErrUnavailable)
 	}
 	if !decision.Allowed {
 		return ThemeSettings{}, ErrInaccessible
 	}
-	manageWorkspace, err := authorizer.Authorize(ctx, workspaceID, workspaceActor(actor), workspaceaccess.LevelAdminister)
+	manageWorkspace, err := authorizer.Authorize(ctx, workspaceID, actor, workspaceaccess.LevelAdminister)
 	if err != nil {
 		return ThemeSettings{}, fmt.Errorf("%w: authorize Workspace management", ErrUnavailable)
 	}
@@ -155,12 +155,12 @@ func (s *Service) Settings(ctx context.Context, actor Actor, workspaceID string)
 	}, nil
 }
 
-func (s *Service) Resolve(ctx context.Context, actor Actor, input ResolveInput) (ResolvedTheme, error) {
+func (s *Service) Resolve(ctx context.Context, actor workspaceaccess.ActorFacts, input ResolveInput) (ResolvedTheme, error) {
 	if s == nil || s.db == nil {
 		return ResolvedTheme{}, ErrUnavailable
 	}
 	// A review-only approver still works inside the workspace, so it keeps its look.
-	decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, input.WorkspaceID, workspaceActor(actor), workspaceaccess.LevelReview)
+	decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, input.WorkspaceID, actor, workspaceaccess.LevelReview)
 	if err != nil {
 		return ResolvedTheme{}, fmt.Errorf("%w: authorize Workspace", ErrUnavailable)
 	}

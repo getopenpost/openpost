@@ -10,13 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openpost/backend/internal/textutil"
-
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/textutil"
 	"github.com/uptrace/bun"
 )
 
@@ -27,25 +26,18 @@ var (
 	ErrGrantNotFound   = errors.New("repost account grant not found")
 )
 
-type RequestCredential struct {
-	SessionID   string
-	TokenID     string
-	WorkspaceID string
-}
-
 type credentialWorkspaceFilter struct {
-	service    *Service
-	userID     string
-	credential RequestCredential
-	decisions  map[string]bool
+	service   *Service
+	actor     workspaceaccess.ActorFacts
+	decisions map[string]bool
 }
 
-func (s *Service) Settings(ctx context.Context, workspaceID, userID string, credential RequestCredential) (SettingsResponse, error) {
-	role, err := s.workspaceRole(ctx, workspaceID, userID, credential, workspaceaccess.LevelRead)
+func (s *Service) Settings(ctx context.Context, workspaceID string, actor workspaceaccess.ActorFacts) (SettingsResponse, error) {
+	role, err := s.workspaceRole(ctx, workspaceID, actor, workspaceaccess.LevelRead)
 	if err != nil {
 		return SettingsResponse{}, err
 	}
-	access := s.newCredentialWorkspaceFilter(userID, credential)
+	access := s.newCredentialWorkspaceFilter(actor)
 	allowed, err := access.Allows(ctx, workspaceID)
 	if err != nil {
 		return SettingsResponse{}, err
@@ -53,7 +45,7 @@ func (s *Service) Settings(ctx context.Context, workspaceID, userID string, cred
 	if !allowed {
 		return SettingsResponse{}, ErrWorkspaceAccess
 	}
-	accounts, err := s.listAvailableAccounts(ctx, workspaceID, userID, role == models.WorkspaceRoleAdmin, access)
+	accounts, err := s.listAvailableAccounts(ctx, workspaceID, actor.UserID, role == models.WorkspaceRoleAdmin, access)
 	if err != nil {
 		return SettingsResponse{}, err
 	}
@@ -95,16 +87,15 @@ func (s *Service) Settings(ctx context.Context, workspaceID, userID string, cred
 //nolint:gocyclo
 func (s *Service) ReplacePolicies(
 	ctx context.Context,
-	workspaceID,
-	userID string,
+	workspaceID string,
+	actor workspaceaccess.ActorFacts,
 	inputs []PolicyInput,
-	credential RequestCredential,
 	expectedRevision string,
 ) (SettingsResponse, error) {
-	if err := s.requireWorkspaceAdmin(ctx, workspaceID, userID, credential); err != nil {
+	if err := s.requireWorkspaceAdmin(ctx, workspaceID, actor); err != nil {
 		return SettingsResponse{}, err
 	}
-	access := s.newCredentialWorkspaceFilter(userID, credential)
+	access := s.newCredentialWorkspaceFilter(actor)
 	allowed, err := access.Allows(ctx, workspaceID)
 	if err != nil {
 		return SettingsResponse{}, err
@@ -167,7 +158,7 @@ func (s *Service) ReplacePolicies(
 		}
 	}
 	for _, input := range normalized {
-		if err := s.validatePolicyAccounts(ctx, workspaceID, userID, input, accounts, disconnected, access); err != nil {
+		if err := s.validatePolicyAccounts(ctx, workspaceID, input, accounts, disconnected, access); err != nil {
 			return SettingsResponse{}, err
 		}
 	}
@@ -200,12 +191,12 @@ func (s *Service) ReplacePolicies(
 		for _, input := range normalized {
 			for _, targetID := range input.TargetAccountIDs {
 				if account, active := accounts[targetID]; active && account.WorkspaceID != workspaceID {
-					if err := ensureGrantTx(txCtx, tx, workspaceID, account, userID, now); err != nil {
+					if err := ensureGrantTx(txCtx, tx, workspaceID, account, actor.UserID, now); err != nil {
 						return err
 					}
 				}
 			}
-			policy, err := policyModel(input, workspaceID, userID, now)
+			policy, err := policyModel(input, workspaceID, actor.UserID, now)
 			if err != nil {
 				return err
 			}
@@ -246,11 +237,11 @@ func (s *Service) ReplacePolicies(
 	if err != nil {
 		return SettingsResponse{}, err
 	}
-	return s.Settings(ctx, workspaceID, userID, credential)
+	return s.Settings(ctx, workspaceID, actor)
 }
 
-func (s *Service) ValidateOverride(ctx context.Context, workspaceID, userID string, credential RequestCredential, input Override) (Override, error) {
-	role, err := s.workspaceRole(ctx, workspaceID, userID, credential, workspaceaccess.LevelEdit)
+func (s *Service) ValidateOverride(ctx context.Context, workspaceID string, actor workspaceaccess.ActorFacts, input Override) (Override, error) {
+	role, err := s.workspaceRole(ctx, workspaceID, actor, workspaceaccess.LevelEdit)
 	if err != nil {
 		return Override{}, err
 	}
@@ -307,7 +298,7 @@ func DecodeOverride(raw string) Override {
 	return normalized
 }
 
-func (s *Service) RevokeGrant(ctx context.Context, grantID, workspaceID, userID string, credential RequestCredential) error {
+func (s *Service) RevokeGrant(ctx context.Context, grantID, workspaceID string, actor workspaceaccess.ActorFacts) error {
 	var grant models.RepostAccountGrant
 	if err := s.db.NewSelect().Model(&grant).Where("id = ? AND revoked_at IS NULL", grantID).Scan(ctx); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -318,23 +309,21 @@ func (s *Service) RevokeGrant(ctx context.Context, grantID, workspaceID, userID 
 	if workspaceID != grant.SourceWorkspaceID && workspaceID != grant.TargetWorkspaceID {
 		return ErrGrantNotFound
 	}
-	if err := s.requireWorkspaceAdmin(ctx, workspaceID, userID, credential); err != nil {
+	if err := s.requireWorkspaceAdmin(ctx, workspaceID, actor); err != nil {
 		return err
 	}
 	now := time.Now().UTC()
 	_, err := s.db.NewUpdate().Model(&grant).
 		Set("revoked_at = ?", now).
-		Set("revoked_by = ?", userID).
+		Set("revoked_by = ?", actor.UserID).
 		Set("updated_at = ?", now).
 		Where("id = ? AND revoked_at IS NULL", grant.ID).
 		Exec(ctx)
 	return err
 }
 
-func (s *Service) workspaceRole(ctx context.Context, workspaceID, userID string, credential RequestCredential, level workspaceaccess.Level) (string, error) {
-	decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, workspaceID, workspaceaccess.ActorFacts{
-		UserID: userID, SessionID: credential.SessionID, TokenID: credential.TokenID, CredentialWorkspaceID: credential.WorkspaceID,
-	}, level)
+func (s *Service) workspaceRole(ctx context.Context, workspaceID string, actor workspaceaccess.ActorFacts, level workspaceaccess.Level) (string, error) {
+	decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, workspaceID, actor, level)
 	if err != nil {
 		return "", err
 	}
@@ -344,8 +333,8 @@ func (s *Service) workspaceRole(ctx context.Context, workspaceID, userID string,
 	return decision.Role, nil
 }
 
-func (s *Service) requireWorkspaceAdmin(ctx context.Context, workspaceID, userID string, credential RequestCredential) error {
-	_, err := s.workspaceRole(ctx, workspaceID, userID, credential, workspaceaccess.LevelAdminister)
+func (s *Service) requireWorkspaceAdmin(ctx context.Context, workspaceID string, actor workspaceaccess.ActorFacts) error {
+	_, err := s.workspaceRole(ctx, workspaceID, actor, workspaceaccess.LevelAdminister)
 	if err != nil {
 		if errors.Is(err, ErrWorkspaceAccess) {
 			return ErrWorkspaceAdmin
@@ -617,8 +606,7 @@ func (s *Service) disconnectedBindings(ctx context.Context, workspaceID string) 
 //nolint:gocyclo
 func (s *Service) validatePolicyAccounts(
 	ctx context.Context,
-	workspaceID,
-	userID string,
+	workspaceID string,
 	input PolicyInput,
 	accounts map[string]models.SocialAccount,
 	disconnected map[models.RepostPolicyAccount]string,
@@ -675,7 +663,7 @@ func (s *Service) validatePolicyAccounts(
 				if !allowed {
 					return ErrWorkspaceAccess
 				}
-				if err := s.requireWorkspaceAdmin(ctx, account.WorkspaceID, userID, access.credential); err != nil {
+				if err := s.requireWorkspaceAdmin(ctx, account.WorkspaceID, access.actor); err != nil {
 					return invalidInputf("target @%s requires admin access to its workspace", textutil.FirstNonEmpty(account.AccountUsername, account.Slug))
 				}
 			}
@@ -684,12 +672,11 @@ func (s *Service) validatePolicyAccounts(
 	return nil
 }
 
-func (s *Service) newCredentialWorkspaceFilter(userID string, credential RequestCredential) *credentialWorkspaceFilter {
+func (s *Service) newCredentialWorkspaceFilter(actor workspaceaccess.ActorFacts) *credentialWorkspaceFilter {
 	return &credentialWorkspaceFilter{
-		service:    s,
-		userID:     strings.TrimSpace(userID),
-		credential: credential,
-		decisions:  make(map[string]bool),
+		service:   s,
+		actor:     actor,
+		decisions: make(map[string]bool),
 	}
 }
 
@@ -701,10 +688,7 @@ func (f *credentialWorkspaceFilter) Allows(ctx context.Context, workspaceID stri
 	if allowed, ok := f.decisions[workspaceID]; ok {
 		return allowed, nil
 	}
-	decision, err := workspaceaccess.NewAuthorizer(f.service.db).Authorize(ctx, workspaceID, workspaceaccess.ActorFacts{
-		UserID: f.userID, SessionID: f.credential.SessionID, TokenID: f.credential.TokenID,
-		CredentialWorkspaceID: f.credential.WorkspaceID,
-	}, workspaceaccess.LevelRead)
+	decision, err := workspaceaccess.NewAuthorizer(f.service.db).Authorize(ctx, workspaceID, f.actor, workspaceaccess.LevelRead)
 	if err != nil {
 		return false, err
 	}

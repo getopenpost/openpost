@@ -9,14 +9,6 @@ import (
 	"github.com/uptrace/bun"
 )
 
-type Actor struct {
-	UserID                string
-	SessionID             string
-	TokenID               string
-	ClientID              string
-	CredentialWorkspaceID string
-}
-
 var errStoredManifest = errors.New("stored theme manifest is invalid")
 
 type themeRow struct {

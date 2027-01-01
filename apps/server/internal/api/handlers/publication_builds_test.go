@@ -233,15 +233,17 @@ func newPublicationBuildTestServer(t *testing.T) *publicationBuildTestServer {
 	}
 	_, err = db.NewInsert().Model(policy).Exec(t.Context())
 	require.NoError(t, err)
+	// Authentication follows the live database clock even with a fixed build clock.
+	login := time.Now().UTC()
 	sessions := []models.UserSession{
-		{ID: "session-1", UserID: "user-1", ExpiresAt: now.Add(24 * time.Hour)},
-		{ID: "session-2", UserID: "user-2", ExpiresAt: now.Add(24 * time.Hour)},
+		{ID: "session-1", UserID: "user-1", ExpiresAt: login.Add(24 * time.Hour)},
+		{ID: "session-2", UserID: "user-2", ExpiresAt: login.Add(24 * time.Hour)},
 	}
 	_, err = db.NewInsert().Model(&sessions).Exec(t.Context())
 	require.NoError(t, err)
 	assurances := []models.SessionIdentityAssurance{
-		{SessionID: "session-1", ProviderID: "provider-1", UserID: "user-1", AuthTime: now, ExpiresAt: now.Add(24 * time.Hour)},
-		{SessionID: "session-2", ProviderID: "provider-1", UserID: "user-2", AuthTime: now, ExpiresAt: now.Add(24 * time.Hour)},
+		{SessionID: "session-1", ProviderID: "provider-1", UserID: "user-1", AuthTime: login, ExpiresAt: login.Add(24 * time.Hour)},
+		{SessionID: "session-2", ProviderID: "provider-1", UserID: "user-2", AuthTime: login, ExpiresAt: login.Add(24 * time.Hour)},
 	}
 	_, err = db.NewInsert().Model(&assurances).Exec(t.Context())
 	require.NoError(t, err)

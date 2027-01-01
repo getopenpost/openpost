@@ -25,6 +25,7 @@ type clientLink struct {
 	WorkspaceID   string
 	IssuerID      string
 	IssuerSession string
+	issuer        workspaceaccess.ActorFacts `bun:"-"`
 	MembershipAt  time.Time
 	TokenHash     string
 	Platforms     []string `bun:",type:jsonb"`
@@ -68,28 +69,32 @@ func authorizeLinkManager(ctx context.Context, db bun.IDB, actor workspaceaccess
 	return authorizeBrowser(ctx, db, actor, workspace, workspaceaccess.LevelEdit)
 }
 
-func (l clientLink) issuer() workspaceaccess.ActorFacts {
-	return workspaceaccess.ActorFacts{UserID: l.IssuerID, SessionID: l.IssuerSession}
-}
-
 // A link delegates only the issuing browser's live connection authority.
 // A new membership, even for the same user, cannot reactivate it.
-func (l clientLink) authority(ctx context.Context, db bun.IDB) (string, error) {
+func (l *clientLink) authority(ctx context.Context, db bun.IDB) (string, error) {
 	var name string
 	err := db.NewSelect().TableExpr("workspaces AS w").ColumnExpr("w.name").
 		Join("JOIN workspace_members AS m ON m.workspace_id=w.id AND m.user_id=?", l.IssuerID).
-		Join("JOIN user_sessions AS s ON s.user_id=m.user_id AND s.id=?", l.IssuerSession).
-		Where("w.id=? AND m.updated_at=? AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp()", l.WorkspaceID, l.MembershipAt).Scan(ctx, &name)
+		Where("w.id=? AND m.updated_at=?", l.WorkspaceID, l.MembershipAt).Scan(ctx, &name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrState
 	}
 	if err != nil {
 		return "", err
 	}
-	if err = authorizeLinkManager(ctx, db, l.issuer(), l.WorkspaceID); errors.Is(err, ErrLogin) {
+	authority := workspaceaccess.BrowserAuthority(l.IssuerID, l.IssuerSession, l.WorkspaceID)
+	actor, decision, err := workspaceaccess.NewAuthorizer(db).Restore(ctx, authority, workspaceaccess.LevelEdit)
+	if err != nil {
+		return "", err
+	}
+	if decision.PlanMissing {
+		return "", ErrPlan
+	}
+	if !decision.Allowed {
 		return "", ErrState
 	}
-	return name, err
+	l.issuer = actor
+	return name, nil
 }
 
 func (s Service) CreateLink(ctx context.Context, actor workspaceaccess.ActorFacts, workspace string, platforms []string, days int) (id, token string, err error) {
@@ -220,7 +225,7 @@ func (s Service) StartLink(ctx context.Context, token, network, browser, base st
 	if err = s.spendLink(l, network); err != nil {
 		return "", err
 	}
-	c, key, err := s.loginKey(ctx, l.issuer(), l.WorkspaceID, network, true)
+	c, key, err := s.loginKey(ctx, l.issuer, l.WorkspaceID, network, true)
 	if err != nil {
 		return "", err
 	}

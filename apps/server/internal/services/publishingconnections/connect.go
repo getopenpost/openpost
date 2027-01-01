@@ -39,7 +39,7 @@ func authorizeConnect(ctx context.Context, db bun.IDB, actor workspaceaccess.Act
 }
 
 func authorizeBrowser(ctx context.Context, db bun.IDB, actor workspaceaccess.ActorFacts, workspace string, level workspaceaccess.Level) error {
-	if actor.SessionID == "" || actor.TokenID != "" || actor.CredentialWorkspaceID != "" || actor.ExternalInstallationID != "" {
+	if !actor.IsBrowserSession() {
 		return ErrLogin
 	}
 	decision, err := workspaceaccess.NewAuthorizer(db).Authorize(ctx, workspace, actor, level)

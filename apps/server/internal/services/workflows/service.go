@@ -10,16 +10,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openpost/backend/internal/ai"
-	"github.com/openpost/backend/internal/telemetry"
-
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/netguard"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/telemetry"
 	"github.com/uptrace/bun"
 )
 
@@ -62,7 +61,7 @@ func (s *Service) authorize(ctx context.Context, actor workspaceaccess.ActorFact
 	if !decision.Allowed {
 		return workspaceaccess.StoredAuthority{}, ErrAccess
 	}
-	return workspaceaccess.StoredAuthority{UserID: actor.UserID, WorkspaceID: workspaceID, OrganizationID: decision.OrganizationID, IdentityProviderID: decision.ProviderID, AssuredAt: time.Now().UTC()}, nil
+	return actor.Snapshot(workspaceID, decision, time.Now().UTC()), nil
 }
 
 func (s *Service) List(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID string) ([]Workflow, error) {

@@ -84,6 +84,8 @@ func testImageService(t *testing.T) (*Service, *imageProvider, *imageImporter, w
 		_, err = db.NewInsert().Model(model).Exec(t.Context())
 		require.NoError(t, err)
 	}
+	_, err = db.NewInsert().Model(&models.UserSession{ID: "session", UserID: "user", ExpiresAt: time.Now().Add(time.Hour)}).Exec(t.Context())
+	require.NoError(t, err)
 	content := image.NewNRGBA(image.Rect(0, 0, 2, 2))
 	content.Set(0, 0, color.NRGBA{255, 0, 0, 255})
 	data, err := pngBytes(content)

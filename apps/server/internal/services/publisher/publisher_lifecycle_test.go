@@ -19,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/tokenmanager"
 	"github.com/openpost/backend/internal/services/transactionalmail"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -259,7 +260,7 @@ func (s *publisherLifecycleTestServer) authorizedPublicationJob(t *testing.T) (c
 	if count == 0 {
 		_, _, err = publicationauth.CreateBatch(ctx, s.db, publicationauth.BatchInput{
 			BatchID: s.batchID, PublicationID: "publication-1",
-			Actor:  publicationauth.Actor{Origin: publicationauth.OriginLegacy, UserID: "user-1"},
+			Actor:  workspaceaccess.ActorFacts{Origin: publicationauth.OriginLegacy, UserID: "user-1"},
 			Action: publicationauth.ActionPublish, PolicyMode: publicationauth.PolicyScheduled,
 			ExecutionIntent: string(providerreadiness.ExecutionIntentProduction),
 			Targets:         []publicationauth.JobTarget{{JobID: s.jobID, RenditionID: "rendition-1", RunAt: s.runAt}},

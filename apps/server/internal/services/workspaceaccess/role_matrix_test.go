@@ -27,6 +27,7 @@ func TestRoleLevelMatrix(t *testing.T) {
 		{models.WorkspaceRoleAdmin, LevelApprove, true},
 		{models.WorkspaceRoleAdmin, LevelEdit, true},
 		{models.WorkspaceRoleAdmin, LevelAdminister, true},
+		{models.WorkspaceRoleAdmin, "unknown", false},
 
 		// Editor authors content but does not administer the workspace.
 		{models.WorkspaceRoleEditor, LevelRead, true},
@@ -94,29 +95,13 @@ func TestRolesMeetingLevelIsTheInverseOfTheMatrix(t *testing.T) {
 	require.Len(t, knownRoles, 4)
 }
 
-// TestUnknownLevelDegradesToRead documents the fallback in normalizeLevel
-// rather than celebrating it. An unrecognized level degrades to LevelRead,
-// which is the most permissive level, so a typo in a level name silently
-// weakens a requirement instead of denying it. The guarantee this test pins is
-// only that such a level never grants a write capability: it must not reach
-// edit, administer, connect, or approve. Any new level added to this package
-// has to be registered in normalizeLevel to escape this fallback.
-func TestUnknownLevelDegradesToRead(t *testing.T) {
-	unknown := Level("publish")
-
-	// It degrades to read, so a reader still reads...
-	require.True(t, RoleMeetsLevel(models.WorkspaceRoleViewer, unknown))
-	require.True(t, RoleMeetsLevel(models.WorkspaceRoleApprover, unknown))
-
-	// ...but it grants nothing beyond read, which is the part that matters.
-	require.False(t, RoleMeetsLevel(models.WorkspaceRoleViewer, LevelEdit))
-	require.False(t, RoleMeetsLevel(models.WorkspaceRoleViewer, LevelAdminister))
-	require.False(t, RoleMeetsLevel(models.WorkspaceRoleViewer, LevelConnect))
-	require.False(t, RoleMeetsLevel(models.WorkspaceRoleViewer, LevelApprove))
-
-	// A role that does not exist reads nothing.
-	require.False(t, RoleMeetsLevel("", unknown))
-	require.False(t, RoleMeetsLevel("owner", unknown))
+func TestUnknownLevelIsDenied(t *testing.T) {
+	for _, level := range []Level{"", "publish"} {
+		for _, role := range knownRoles {
+			require.False(t, RoleMeetsLevel(role, level))
+		}
+		require.Empty(t, RolesMeetingLevel(level))
+	}
 }
 
 // TestAuthorizeHonorsApproverRole drives the same matrix through the real
@@ -148,4 +133,34 @@ func TestAuthorizeHonorsApproverRole(t *testing.T) {
 		require.NoError(t, err)
 		require.False(t, decision.Allowed, "approver must not be allowed at %s", level)
 	}
+}
+
+func TestUnknownLevelCannotBecomeInstallationAdminAccess(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), testdb.New(t)
+	for _, row := range []any{
+		&models.User{ID: "owner", Email: "owner@example.test"},
+		&models.Workspace{ID: "ws", Name: "Studio"},
+		&models.WorkspaceMember{WorkspaceID: "ws", UserID: "owner", Role: models.WorkspaceRoleAdmin, Status: models.WorkspaceMemberStatusActive},
+		&models.ExternalApplication{ID: "app", ClientID: "app-client", Name: "Studio", ClientType: "public", AllowedScopes: "mcp:full"},
+		&models.ExternalAppInstallation{ID: "install", ApplicationID: "app", SponsorUserID: "owner", Scopes: "mcp:full", TokenFamilyID: "family"},
+		&models.ExternalAppWorkspaceGrant{InstallationID: "install", WorkspaceID: "ws"},
+	} {
+		_, err := db.NewInsert().Model(row).Exec(ctx)
+		require.NoError(t, err)
+	}
+	auth := NewAuthorizer(db)
+	actor := ActorFacts{UserID: "owner", ExternalInstallationID: "install"}
+	allowed, err := auth.Authorize(ctx, "ws", actor, LevelEdit)
+	require.NoError(t, err)
+	require.True(t, allowed.Allowed)
+	denied, err := auth.Authorize(ctx, "ws", actor, "publish")
+	require.NoError(t, err)
+	require.False(t, denied.Allowed)
+	many, err := auth.AuthorizeMany(ctx, []string{"ws", "other"}, actor, "publish")
+	require.NoError(t, err)
+	require.False(t, many["ws"].Allowed)
+	stored, err := auth.AuthorizeStored(ctx, StoredAuthority{UserID: "owner", WorkspaceID: "ws"}, "publish")
+	require.NoError(t, err)
+	require.False(t, stored.Allowed)
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/services/publicationauth"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
 const (
@@ -42,45 +43,25 @@ func publicationCreationSource(ctx context.Context, fallbackUserID string) strin
 	}
 }
 
-func publicationAuthorizationActor(ctx context.Context, fallbackUserID string) publicationauth.Actor {
+func publicationAuthorizationActor(ctx context.Context, fallbackUserID string) workspaceaccess.ActorFacts {
 	if actor, ok := publicationauth.ActorFromContext(ctx); ok {
 		return actor
 	}
 
-	userID := strings.TrimSpace(middleware.GetUserID(ctx))
-	if userID == "" {
-		userID = strings.TrimSpace(fallbackUserID)
-	}
-	sessionID := strings.TrimSpace(middleware.GetSessionID(ctx))
-	tokenID := strings.TrimSpace(middleware.GetTokenID(ctx))
-	clientID := strings.TrimSpace(middleware.GetClientID(ctx))
-	clientName := strings.TrimSpace(middleware.GetClientName(ctx))
-
+	actor := workspaceActor(ctx, fallbackUserID)
 	switch {
-	case sessionID != "":
-		return publicationauth.Actor{
-			Origin:    publicationauth.OriginBrowser,
-			UserID:    userID,
-			SessionID: sessionID,
-		}
-	case tokenID != "":
-		origin := publicationauth.OriginAPI
+	case actor.SessionID != "":
+		actor.Origin = publicationauth.OriginBrowser
+	case actor.TokenID != "":
+		actor.Origin = publicationauth.OriginAPI
 		userAgent := strings.ToLower(strings.TrimSpace(middleware.GetUserAgent(ctx)))
 		if strings.HasPrefix(userAgent, openPostSDKUserAgent) {
-			origin = publicationauth.OriginSDK
-		} else if clientID == openPostCLIClientID || strings.HasPrefix(userAgent, openPostCLIClientID+"/") {
-			origin = publicationauth.OriginCLI
-		}
-		return publicationauth.Actor{
-			Origin:     origin,
-			UserID:     userID,
-			TokenID:    tokenID,
-			ClientID:   clientID,
-			ClientName: clientName,
+			actor.Origin = publicationauth.OriginSDK
+		} else if actor.ClientID == openPostCLIClientID || strings.HasPrefix(userAgent, openPostCLIClientID+"/") {
+			actor.Origin = publicationauth.OriginCLI
 		}
 	default:
-		// Old internal callers and pre-session JWTs cannot supply a stronger
-		// identity. Label them explicitly instead of inventing a session or token.
-		return publicationauth.Actor{Origin: publicationauth.OriginLegacy, UserID: userID}
+		actor.Origin = publicationauth.OriginLegacy
 	}
+	return actor
 }

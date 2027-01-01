@@ -288,7 +288,7 @@ func weekChange(count analyticsservice.DayCount, number func(int64) string, vers
 // brand dresses the card in the Workspace theme, with the brand kit's own
 // colors first where they can be seen on the paper.
 func (h *WeekHandler) brand(ctx context.Context, options WeekCardOptions, card *screenshottemplates.WeekCard) error {
-	theme, err := h.themes.Resolve(ctx, themeActor(ctx), themes.ResolveInput{WorkspaceID: options.WorkspaceID, Scheme: themes.ColorScheme(options.Appearance)})
+	theme, err := h.themes.Resolve(ctx, middleware.Actor(ctx), themes.ResolveInput{WorkspaceID: options.WorkspaceID, Scheme: themes.ColorScheme(options.Appearance)})
 	if err != nil {
 		return themeError(err)
 	}

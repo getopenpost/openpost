@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/publisher"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -37,7 +38,7 @@ func seedCrashedPublishingJob(t *testing.T, db *bun.DB, attempts int) string {
 	}).Exec(ctx)
 	require.NoError(t, err)
 	batchID, receipts, err := publicationauth.CreateBatch(ctx, db, publicationauth.BatchInput{
-		PublicationID: "publication-crash", Actor: publicationauth.Actor{Origin: publicationauth.OriginLegacy, UserID: "user-1"},
+		PublicationID: "publication-crash", Actor: workspaceaccess.ActorFacts{Origin: publicationauth.OriginLegacy, UserID: "user-1"},
 		Action: publicationauth.ActionPublish, PolicyMode: publicationauth.PolicyImmediate, ConfirmedAt: now,
 		Targets: []publicationauth.JobTarget{{JobID: "job-crash", RunAt: now}},
 	})
@@ -160,7 +161,7 @@ func TestRecoveryLeavesDestinationsOfOtherJobsAlone(t *testing.T) {
 			authorize := func(jobID string, at time.Time) string {
 				t.Helper()
 				batchID, _, err := publicationauth.CreateBatch(ctx, db, publicationauth.BatchInput{
-					PublicationID: "publication-crash", Actor: publicationauth.Actor{Origin: publicationauth.OriginLegacy, UserID: "user-1"},
+					PublicationID: "publication-crash", Actor: workspaceaccess.ActorFacts{Origin: publicationauth.OriginLegacy, UserID: "user-1"},
 					Action: publicationauth.ActionPublish, PolicyMode: publicationauth.PolicyImmediate, ConfirmedAt: at,
 					Targets: []publicationauth.JobTarget{{JobID: jobID, RenditionID: "rendition-crash", RunAt: now}},
 				})

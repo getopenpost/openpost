@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/pgnotify/pgnotifytest"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/testdb"
 )
 
@@ -22,7 +23,7 @@ func registerVideo(t *testing.T, relay *Relay, in RegisterInput) *Session {
 		in.ProjectID = "project"
 	}
 	in.EditorKind = "video"
-	session, err := relay.Register(context.Background(), "workspace", "editor", in)
+	session, err := relay.Register(context.Background(), "workspace", workspaceaccess.ActorFacts{UserID: "editor"}, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +59,7 @@ func TestRelayLongPollWakesWhenAnotherProcessEnqueues(t *testing.T) {
 	case got := <-done:
 		t.Fatalf("long poll returned before anything was queued: %v, %#v", got.err, got.request)
 	}
-	request, err := agentRelay.Enqueue(ctx, session, "caller", "key", "video_edit", json.RawMessage(`{}`))
+	request, err := agentRelay.Enqueue(ctx, session, workspaceaccess.ActorFacts{UserID: "caller"}, workspaceaccess.LevelEdit, "key", "video_edit", json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +95,7 @@ func TestRelayWaitWakesWhenRequestIsAnswered(t *testing.T) {
 	ctx := context.Background()
 	relay := NewRelay(relayTestDB(t))
 	session := registerVideo(t, relay, RegisterInput{})
-	request, err := relay.Enqueue(ctx, session, "caller", "key", "video_edit", json.RawMessage(`{}`))
+	request, err := relay.Enqueue(ctx, session, workspaceaccess.ActorFacts{UserID: "caller"}, workspaceaccess.LevelEdit, "key", "video_edit", json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,11 +145,11 @@ func TestRelayTabReuseKeepsSessionRotatesEpochAndKeepsQueue(t *testing.T) {
 	if other.ID == first.ID {
 		t.Fatal("different tabs must get different sessions")
 	}
-	queued, err := relay.Enqueue(ctx, first, "caller", "queued", "video_edit", json.RawMessage(`{}`))
+	queued, err := relay.Enqueue(ctx, first, workspaceaccess.ActorFacts{UserID: "caller"}, workspaceaccess.LevelEdit, "queued", "video_edit", json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	waiting, err := relay.Enqueue(ctx, first, "caller", "waiting", "video_edit", json.RawMessage(`{"a":1}`))
+	waiting, err := relay.Enqueue(ctx, first, workspaceaccess.ActorFacts{UserID: "caller"}, workspaceaccess.LevelEdit, "waiting", "video_edit", json.RawMessage(`{"a":1}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +231,7 @@ func TestRelayRespondStateUpdatesSessionMetadata(t *testing.T) {
 	ctx := context.Background()
 	relay := NewRelay(relayTestDB(t))
 	session := registerVideo(t, relay, RegisterInput{ProjectName: "Before", Revision: "r1", TabID: "private-tab"})
-	request, err := relay.Enqueue(ctx, session, "caller", "key", "video_edit", json.RawMessage(`{}`))
+	request, err := relay.Enqueue(ctx, session, workspaceaccess.ActorFacts{UserID: "caller"}, workspaceaccess.LevelEdit, "key", "video_edit", json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}

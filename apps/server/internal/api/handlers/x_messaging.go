@@ -76,11 +76,9 @@ func (h *XMessagingHandler) RegisterRoutes(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "subscribe-x-messaging", Method: http.MethodPost, Path: "/accounts/{account_id}/messaging/x/subscriptions", Tags: []string{"Messaging"}, Summary: "Explicitly activate an expiring X legacy DM subscription", MaxBodyBytes: 4096, Middlewares: auth}, h.Subscribe)
 	huma.Register(api, huma.Operation{OperationID: "stop-x-messaging-subscription", Method: http.MethodDelete, Path: "/accounts/x/messaging/subscriptions/{subscription_id}", Tags: []string{"Messaging"}, Summary: "Stop a known X messaging subscription", MaxBodyBytes: 4096, Middlewares: auth}, h.Stop)
 }
-func xMessagingActor(ctx context.Context) workspaceaccess.ActorFacts {
-	return workspaceaccess.ActorFacts{UserID: middleware.GetUserID(ctx), SessionID: middleware.GetSessionID(ctx), TokenID: middleware.GetTokenID(ctx), ClientID: middleware.GetClientID(ctx), CredentialWorkspaceID: middleware.GetWorkspaceID(ctx), ExternalInstallationID: middleware.GetInstallationID(ctx)}
-}
+
 func (h *XMessagingHandler) Readiness(ctx context.Context, input *XMessagingAccountInput) (*XMessagingReadinessOutput, error) {
-	if err := h.service.Authorize(ctx, xMessagingActor(ctx), input.WorkspaceID, workspaceaccess.LevelRead); err != nil {
+	if err := h.service.Authorize(ctx, middleware.Actor(ctx), input.WorkspaceID, workspaceaccess.LevelRead); err != nil {
 		return nil, xMessagingError(err)
 	}
 	ready, err := h.service.Readiness(ctx, input.WorkspaceID, input.AccountID)
@@ -90,10 +88,10 @@ func (h *XMessagingHandler) Readiness(ctx context.Context, input *XMessagingAcco
 	return &XMessagingReadinessOutput{Body: ready}, nil
 }
 func (h *XMessagingHandler) Authorize(ctx context.Context, input *XMessagingAuthorizeInput) (*XMessagingAuthorizeOutput, error) {
-	if err := h.service.Authorize(ctx, xMessagingActor(ctx), input.Body.WorkspaceID, workspaceaccess.LevelConnect); err != nil {
+	if err := h.service.Authorize(ctx, middleware.Actor(ctx), input.Body.WorkspaceID, workspaceaccess.LevelConnect); err != nil {
 		return nil, xMessagingError(err)
 	}
-	url, err := h.service.Begin(ctx, xMessagingActor(ctx), input.Body.WorkspaceID, input.AccountID)
+	url, err := h.service.Begin(ctx, middleware.Actor(ctx), input.Body.WorkspaceID, input.AccountID)
 	if err != nil {
 		return nil, xMessagingError(err)
 	}
@@ -102,7 +100,7 @@ func (h *XMessagingHandler) Authorize(ctx context.Context, input *XMessagingAuth
 	return out, nil
 }
 func (h *XMessagingHandler) Complete(ctx context.Context, input *XMessagingCompleteInput) (*XMessagingCompleteOutput, error) {
-	workspace, err := h.service.Complete(ctx, xMessagingActor(ctx), input.Body.State, input.Body.Code)
+	workspace, err := h.service.Complete(ctx, middleware.Actor(ctx), input.Body.State, input.Body.Code)
 	if err != nil {
 		return nil, xMessagingError(err)
 	}
@@ -111,7 +109,7 @@ func (h *XMessagingHandler) Complete(ctx context.Context, input *XMessagingCompl
 	return out, nil
 }
 func (h *XMessagingHandler) Subscribe(ctx context.Context, input *XMessagingSubscribeInput) (*XMessagingSubscribeOutput, error) {
-	if err := h.service.Authorize(ctx, xMessagingActor(ctx), input.Body.WorkspaceID, workspaceaccess.LevelAdminister); err != nil {
+	if err := h.service.Authorize(ctx, middleware.Actor(ctx), input.Body.WorkspaceID, workspaceaccess.LevelAdminister); err != nil {
 		return nil, xMessagingError(err)
 	}
 	result, err := h.service.StartSubscription(ctx, input.Body.WorkspaceID, input.AccountID, input.Body.EventType, input.Body.EventLimit)
@@ -121,7 +119,7 @@ func (h *XMessagingHandler) Subscribe(ctx context.Context, input *XMessagingSubs
 	return &XMessagingSubscribeOutput{Body: result}, nil
 }
 func (h *XMessagingHandler) Stop(ctx context.Context, input *XMessagingStopInput) (*struct{}, error) {
-	if err := h.service.Authorize(ctx, xMessagingActor(ctx), input.Body.WorkspaceID, workspaceaccess.LevelAdminister); err != nil {
+	if err := h.service.Authorize(ctx, middleware.Actor(ctx), input.Body.WorkspaceID, workspaceaccess.LevelAdminister); err != nil {
 		return nil, xMessagingError(err)
 	}
 	if err := h.service.StopSubscription(ctx, input.Body.WorkspaceID, input.SubscriptionID); err != nil {

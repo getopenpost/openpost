@@ -2,7 +2,8 @@ package publicationauth
 
 import (
 	"context"
-	"strings"
+
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
 type actorContextKey struct{}
@@ -17,29 +18,7 @@ const (
 	OriginLegacy  = "legacy"
 )
 
-// Actor identifies the principal that confirmed an outward-facing write. IDs
-// are internal references only; bearer values and credential material never
-// enter this structure.
-type Actor struct {
-	Origin     string
-	UserID     string
-	SessionID  string
-	TokenID    string
-	ClientID   string
-	ClientName string
-}
-
-func (actor Actor) normalized() Actor {
-	actor.Origin = strings.ToLower(strings.TrimSpace(actor.Origin))
-	actor.UserID = strings.TrimSpace(actor.UserID)
-	actor.SessionID = strings.TrimSpace(actor.SessionID)
-	actor.TokenID = strings.TrimSpace(actor.TokenID)
-	actor.ClientID = strings.TrimSpace(actor.ClientID)
-	actor.ClientName = strings.TrimSpace(actor.ClientName)
-	return actor
-}
-
-func (actor Actor) valid() bool {
+func validActor(actor workspaceaccess.ActorFacts) bool {
 	switch actor.Origin {
 	case OriginBrowser:
 		return actor.UserID != "" && actor.SessionID != ""
@@ -54,12 +33,12 @@ func (actor Actor) valid() bool {
 	}
 }
 
-func WithActor(ctx context.Context, actor Actor) context.Context {
-	return context.WithValue(ctx, actorContextKey{}, actor.normalized())
+func WithActor(ctx context.Context, actor workspaceaccess.ActorFacts) context.Context {
+	return context.WithValue(ctx, actorContextKey{}, actor.Normalized())
 }
 
-func ActorFromContext(ctx context.Context) (Actor, bool) {
-	actor, ok := ctx.Value(actorContextKey{}).(Actor)
-	actor = actor.normalized()
-	return actor, ok && actor.valid()
+func ActorFromContext(ctx context.Context) (workspaceaccess.ActorFacts, bool) {
+	actor, ok := ctx.Value(actorContextKey{}).(workspaceaccess.ActorFacts)
+	actor = actor.Normalized()
+	return actor, ok && validActor(actor)
 }

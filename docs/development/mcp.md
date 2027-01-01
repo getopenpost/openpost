@@ -212,6 +212,9 @@ WebP into Workspace Media. It returns an `export_id` immediately. Poll
 abort a running job. The result records the revision rendered, even if the
 user continues editing. These interactive jobs require the browser to remain
 open; their progress records are held in that browser session.
+Before the relay delivers a request, it rechecks the caller's access to the
+operation and the browser session's edit access. A new login opens a new
+session. Reconnect open editors after an upgrade to register their sessions.
 The browser owns original local files. Source frames, rendered previews, and
 short audio previews can cross the relay as bounded media results; transcript words and scene captions
 can cross as bounded text results. The paid Hosted assistant may send these
@@ -402,9 +405,13 @@ boundary.
 
 - `render_local_media_upload`: opens the MCP Apps local file picker. The widget
   receives a one-use, ten-minute ticket bound to the workspace and authenticated
-  actor. OpenPost consumes the ticket before reading the body, sanitizes the
-  filename, and streams the file through the normal validation, quota, storage,
-  deduplication, analysis, and usage pipeline.
+  actor. Before accepting the upload, OpenPost rechecks the session or token,
+  app installation, scopes, workspace grant and current membership. Refusal
+  leaves the ticket unused. Only one request can claim the ticket and stream
+  the file through normal validation, quota, storage and deduplication.
+  Idempotent retries use a stored ticket ID to recover the same credential
+  while the ticket is still valid. After upgrading, request a fresh ticket
+  for any upload that was still pending.
 
 Operations whose schemas include `idempotency_key` route it into
 the existing REST idempotency path (`mutationIdempotencyRequest` plus

@@ -88,12 +88,21 @@ type InboxChangePage struct {
 }
 
 func (s *Service) Changes(ctx context.Context, actor Actor, workspaceID, cursor string, wait time.Duration) (InboxChangePage, error) {
-	page, err := inboxchanges.Wait(ctx, s.db, workspaceID, cursor, wait, func(checkCtx context.Context) error {
-		if err := s.credentialAlive(checkCtx, actor); err != nil {
+	authority := actor.Snapshot(workspaceID, workspaceaccess.Decision{}, s.now())
+	recheck := func(ctx context.Context) error {
+		if authority.Credential == nil {
+			return s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelRead)
+		}
+		decision, err := workspaceaccess.NewAuthorizer(s.db).AuthorizeStored(ctx, authority, workspaceaccess.LevelRead)
+		if err != nil {
 			return err
 		}
-		return s.authorize(checkCtx, workspaceID, actor, workspaceaccess.LevelRead)
-	})
+		if !decision.Allowed {
+			return ErrAccessDenied
+		}
+		return nil
+	}
+	page, err := inboxchanges.Wait(ctx, s.db, workspaceID, cursor, wait, recheck)
 	result := InboxChangePage{Page: page, Messages: []models.DirectMessage{}, Conversations: []models.Conversation{}}
 	if err != nil {
 		return result, err
@@ -117,31 +126,10 @@ func (s *Service) Changes(ctx context.Context, actor Actor, workspaceID, cursor 
 			return result, err
 		}
 	}
-	if err = s.credentialAlive(ctx, actor); err != nil {
-		return result, err
+	if err = recheck(ctx); err != nil {
+		return InboxChangePage{}, err
 	}
-	return result, s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelRead)
-}
-
-func (s *Service) credentialAlive(ctx context.Context, actor Actor) error {
-	var valid bool
-	var err error
-	switch {
-	case actor.SessionID != "":
-		valid, err = s.db.NewSelect().Model((*models.UserSession)(nil)).Where("id=? AND user_id=? AND revoked_at IS NULL AND expires_at>?", actor.SessionID, actor.UserID, s.now()).Exists(ctx)
-	case actor.TokenID != "":
-		valid, err = s.db.NewSelect().Model((*models.APIToken)(nil)).Where("id=? AND user_id=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)", actor.TokenID, actor.UserID, s.now()).Exists(ctx)
-	default:
-		// Trusted internal service actors, HTTP always has a credential.
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if !valid {
-		return ErrAccessDenied
-	}
-	return nil
+	return result, nil
 }
 
 type InboxSummary struct {

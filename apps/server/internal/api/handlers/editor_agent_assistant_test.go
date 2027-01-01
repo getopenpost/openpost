@@ -19,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/services/editoragent"
 	"github.com/openpost/backend/internal/services/editorpreferences"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -64,7 +65,7 @@ type editorAssistantFixture struct {
 func newEditorAssistantFixture(t *testing.T, chat *recordedChat) editorAssistantFixture {
 	t.Helper()
 	db := workflowHandlerDB(t)
-	session, err := editoragent.NewRelay(db).Register(t.Context(), "ws", "user", editoragent.RegisterInput{ProjectID: "project", EditorKind: "video"})
+	session, err := editoragent.NewRelay(db).Register(t.Context(), "ws", workspaceaccess.ActorFacts{UserID: "user"}, editoragent.RegisterInput{ProjectID: "project", EditorKind: "video"})
 	if err != nil {
 		t.Fatal(err)
 	}

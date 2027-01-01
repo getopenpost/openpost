@@ -12,7 +12,9 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/providerwrite"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/uptrace/bun"
 )
@@ -20,15 +22,17 @@ import (
 const discoveryTarget = 40
 
 type growthDiscoveryPayload struct {
-	WorkspaceID     string `json:"workspace_id"`
-	SocialAccountID string `json:"social_account_id"`
-	ActorUserID     string `json:"actor_user_id"`
+	Authority       workspaceaccess.StoredAuthority `json:"authority"`
+	WorkspaceID     string                          `json:"workspace_id"`
+	SocialAccountID string                          `json:"social_account_id"`
+	ActorUserID     string                          `json:"actor_user_id"`
 }
 
 type growthFollowPayload struct {
-	WorkspaceID      string `json:"workspace_id"`
-	RecommendationID string `json:"recommendation_id"`
-	ActorUserID      string `json:"actor_user_id"`
+	Authority        workspaceaccess.StoredAuthority `json:"authority"`
+	WorkspaceID      string                          `json:"workspace_id"`
+	RecommendationID string                          `json:"recommendation_id"`
+	ActorUserID      string                          `json:"actor_user_id"`
 }
 
 func decodeDiscoveryPayload(payload string) (growthDiscoveryPayload, error) {
@@ -57,6 +61,17 @@ func decodeFollowPayload(payload string) (growthFollowPayload, error) {
 		return p, errors.New("workspace_id and recommendation_id are required for growth follow")
 	}
 	return p, nil
+}
+
+func (s *Service) authorizeJob(ctx context.Context, authority workspaceaccess.StoredAuthority, userID string, account models.SocialAccount) error {
+	allowed, err := externalapps.AuthorizeAccountJob(ctx, s.db, authority, userID, account.WorkspaceID, account.ID, workspaceaccess.LevelEdit)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return ErrAccessDenied
+	}
+	return nil
 }
 
 // HandleJob routes durable jobs.
@@ -131,6 +146,13 @@ func (s *Service) handleDiscovery(ctx context.Context, p growthDiscoveryPayload)
 		status, code, msg := classifyGrowthError(err)
 		s.recordDiscoveryFailure(ctx, state, status, code, msg)
 		return err
+	}
+	// Scheduled account refreshes have no submitting person.
+	if p.ActorUserID != "" || p.Authority != (workspaceaccess.StoredAuthority{}) {
+		if err := s.authorizeJob(ctx, p.Authority, p.ActorUserID, account); err != nil {
+			s.recordDiscoveryFailure(ctx, state, "failed", "access_denied", "Cannot access this account.")
+			return err
+		}
 	}
 	if !s.isGrowEnabled(ctx, account.ID) {
 		s.recordDiscoveryFailure(ctx, state, "feature_disabled", "feature_disabled", "Grow is disabled for this account.")
@@ -338,7 +360,7 @@ func (s *Service) handleFollow(ctx context.Context, p growthFollowPayload) error
 	if err != nil {
 		return s.persistFollowFailure(ctx, &rec, "failed", "fingerprint_error", "could not fingerprint")
 	}
-	result, err := s.executeFollowWrite(ctx, input, adapter, token, account, rec)
+	result, err := s.executeFollowWrite(ctx, input, adapter, token, account, rec, p)
 	if err != nil {
 		status, code, msg := classifyGrowthError(err)
 		return s.persistFollowFailure(ctx, &rec, status, code, msg)
@@ -394,8 +416,11 @@ func (s *Service) buildFollowInput(rec models.GrowthRecommendation, account mode
 	}, nil
 }
 
-func (s *Service) executeFollowWrite(ctx context.Context, input providerwrite.Input, adapter platform.GrowthFollower, token string, account models.SocialAccount, rec models.GrowthRecommendation) (platform.PublishResult, error) {
+func (s *Service) executeFollowWrite(ctx context.Context, input providerwrite.Input, adapter platform.GrowthFollower, token string, account models.SocialAccount, rec models.GrowthRecommendation, p growthFollowPayload) (platform.PublishResult, error) {
 	return providerwrite.New(s.db).Execute(ctx, input, func(sendCtx context.Context, control *providerwrite.Control) (platform.PublishResult, error) {
+		if err := s.authorizeJob(sendCtx, p.Authority, p.ActorUserID, account); err != nil {
+			return platform.PublishResult{}, err
+		}
 		if err := control.Begin(platform.PublishResult{
 			ProviderState: "growth_follow",
 			RetrySafety:   platform.PublishRetryNever,

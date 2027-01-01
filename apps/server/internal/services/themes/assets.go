@@ -111,7 +111,7 @@ func NewWithStorage(db *bun.DB, storage mediastore.BlobStorage) *Service {
 	return service
 }
 
-func (s *Service) ListAssets(ctx context.Context, actor Actor, organizationID string, options PageOptions) (ThemeAssetPage, error) {
+func (s *Service) ListAssets(ctx context.Context, actor workspaceaccess.ActorFacts, organizationID string, options PageOptions) (ThemeAssetPage, error) {
 	organizationID = strings.TrimSpace(organizationID)
 	if organizationID == "" {
 		return ThemeAssetPage{}, fmt.Errorf("%w: organization_id is required", ErrInvalidInput)
@@ -152,7 +152,7 @@ func (s *Service) ListAssets(ctx context.Context, actor Actor, organizationID st
 }
 
 //nolint:gocyclo // Upload is one trust boundary for authorization, bounded decoding, metadata validation, and atomic persistence.
-func (s *Service) UploadAsset(ctx context.Context, actor Actor, input UploadAssetInput) (ThemeAssetRecord, error) {
+func (s *Service) UploadAsset(ctx context.Context, actor workspaceaccess.ActorFacts, input UploadAssetInput) (ThemeAssetRecord, error) {
 	organizationID := strings.TrimSpace(input.OrganizationID)
 	name := strings.TrimSpace(input.Name)
 	if organizationID == "" || name == "" || len([]rune(name)) > 120 || input.Content == nil {
@@ -251,7 +251,7 @@ func (s *Service) cleanupUncommittedAssetBlobs(ctx context.Context, objectKeys .
 }
 
 //nolint:gocyclo // Deletion keeps authorization, draft/revision reachability guards, and blob cleanup in one boundary.
-func (s *Service) DeleteAsset(ctx context.Context, actor Actor, organizationID, assetID string) error {
+func (s *Service) DeleteAsset(ctx context.Context, actor workspaceaccess.ActorFacts, organizationID, assetID string) error {
 	organizationID = strings.TrimSpace(organizationID)
 	assetID = strings.TrimSpace(assetID)
 	if organizationID == "" || assetID == "" {
@@ -308,7 +308,7 @@ func (s *Service) DeleteAsset(ctx context.Context, actor Actor, organizationID, 
 }
 
 //nolint:gocyclo // The finite access scopes deliberately keep every non-enumerating authorization and reachability check together.
-func (s *Service) OpenAsset(ctx context.Context, actor Actor, assetID string, scope AssetAccessScope) (AssetContent, error) {
+func (s *Service) OpenAsset(ctx context.Context, actor workspaceaccess.ActorFacts, assetID string, scope AssetAccessScope) (AssetContent, error) {
 	assetID = strings.TrimSpace(assetID)
 	scope.OrganizationID = strings.TrimSpace(scope.OrganizationID)
 	scope.WorkspaceID = strings.TrimSpace(scope.WorkspaceID)
@@ -342,7 +342,7 @@ func (s *Service) OpenAsset(ctx context.Context, actor Actor, assetID string, sc
 		if resolvedScope {
 			level = workspaceaccess.LevelReview
 		}
-		decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, scope.WorkspaceID, workspaceActor(actor), level)
+		decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, scope.WorkspaceID, actor, level)
 		if err != nil {
 			return AssetContent{}, fmt.Errorf("%w: authorize theme asset", ErrUnavailable)
 		}

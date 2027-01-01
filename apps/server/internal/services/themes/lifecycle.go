@@ -8,11 +8,12 @@ import (
 	"strings"
 
 	"github.com/openpost/backend/internal/services/organizationguard"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
 //nolint:gocyclo // Publishing validates the draft and resources, appends one revision, and advances all references atomically.
-func (s *Service) Publish(ctx context.Context, actor Actor, themeID string, input PublishInput) (PublishedRevision, error) {
+func (s *Service) Publish(ctx context.Context, actor workspaceaccess.ActorFacts, themeID string, input PublishInput) (PublishedRevision, error) {
 	organizationID := strings.TrimSpace(input.OrganizationID)
 	if organizationID == "" || input.ExpectedDraftRevision < 1 || input.ExpectedPublishedRevision < 0 {
 		return PublishedRevision{}, fmt.Errorf("%w: organization_id and expected draft and published revisions are required", ErrInvalidInput)
@@ -82,7 +83,7 @@ func (s *Service) Publish(ctx context.Context, actor Actor, themeID string, inpu
 }
 
 //nolint:gocyclo // Rollback atomically creates a new head, resets the draft, relinks assets, and advances references.
-func (s *Service) Rollback(ctx context.Context, actor Actor, themeID string, input RollbackInput) (PublishedRevision, error) {
+func (s *Service) Rollback(ctx context.Context, actor workspaceaccess.ActorFacts, themeID string, input RollbackInput) (PublishedRevision, error) {
 	organizationID := strings.TrimSpace(input.OrganizationID)
 	if organizationID == "" || input.SourceRevision < 1 || input.ExpectedDraftRevision < 1 ||
 		input.ExpectedPublishedRevision < 1 || input.SourceRevision >= input.ExpectedPublishedRevision {
@@ -184,7 +185,7 @@ func (s *Service) Rollback(ctx context.Context, actor Actor, themeID string, inp
 }
 
 //nolint:gocyclo // Theme deletion keeps all default, assignment, and asset-link guards inside one authorized transaction.
-func (s *Service) Delete(ctx context.Context, actor Actor, themeID string, input DeleteInput) error {
+func (s *Service) Delete(ctx context.Context, actor workspaceaccess.ActorFacts, themeID string, input DeleteInput) error {
 	organizationID := strings.TrimSpace(input.OrganizationID)
 	if organizationID == "" || strings.TrimSpace(themeID) == "" {
 		return fmt.Errorf("%w: organization_id and theme_id are required", ErrInvalidInput)
@@ -247,7 +248,7 @@ func (s *Service) published(ctx context.Context, organizationID, themeID string,
 	return &PublishedRevision{ThemeID: themeID, Revision: row.Revision, SourceRevision: row.SourceRevision, Manifest: manifest, PublishedBy: row.PublishedBy, PublishedAt: row.PublishedAt}, nil
 }
 
-func (s *Service) ListRevisions(ctx context.Context, actor Actor, organizationID, themeID string, options PageOptions) (PublishedRevisionPage, error) {
+func (s *Service) ListRevisions(ctx context.Context, actor workspaceaccess.ActorFacts, organizationID, themeID string, options PageOptions) (PublishedRevisionPage, error) {
 	organizationID = strings.TrimSpace(organizationID)
 	themeID = strings.TrimSpace(themeID)
 	if organizationID == "" || themeID == "" {
@@ -294,7 +295,7 @@ func (s *Service) ListRevisions(ctx context.Context, actor Actor, organizationID
 	return page, nil
 }
 
-func (s *Service) GetRevision(ctx context.Context, actor Actor, organizationID, themeID string, revision int) (PublishedRevision, error) {
+func (s *Service) GetRevision(ctx context.Context, actor workspaceaccess.ActorFacts, organizationID, themeID string, revision int) (PublishedRevision, error) {
 	organizationID = strings.TrimSpace(organizationID)
 	themeID = strings.TrimSpace(themeID)
 	if organizationID == "" || themeID == "" || revision < 1 {

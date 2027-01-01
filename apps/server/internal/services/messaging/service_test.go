@@ -288,7 +288,7 @@ func TestReplyWindowRequiresInboundEvidence(t *testing.T) {
 	queued, err := s.QueueMessage(t.Context(), actor, "conversation", "Hello", "")
 	require.NoError(t, err)
 	s.now = func() time.Time { return now.Add(2 * time.Hour) }
-	require.ErrorContains(t, s.sendMessage(t.Context(), queued.ID), "reply window")
+	require.ErrorContains(t, s.sendMessage(t.Context(), subjectJob{ID: queued.ID}), "reply window")
 }
 
 func TestSnapshotDeletesOldMessageAndKeepsRetainedNeighbor(t *testing.T) {
@@ -447,4 +447,35 @@ func TestSweepContinuesAfterFailuresAndSchedulesNextSweep(t *testing.T) {
 	}
 	require.ElementsMatch(t, []string{"account-good", "account-b"}, syncedIDs,
 		"healthy accounts in the same and later workspaces must still enqueue after %s fails", account.ID)
+}
+
+func TestQueuedMessageRequiresSubmittingSession(t *testing.T) {
+	t.Parallel()
+	for _, state := range []string{"active", "revoked"} {
+		t.Run(state, func(t *testing.T) {
+			ctx := t.Context()
+			s, db, _, actor := messagingFixture(t)
+			actor.SessionID = "browser"
+			_, err := db.NewInsert().Model(&models.UserSession{ID: actor.SessionID, UserID: actor.UserID, ExpiresAt: time.Now().Add(time.Hour)}).Exec(ctx)
+			require.NoError(t, err)
+			sent := 0
+			s.SetProvider("bluesky", testProvider{send: func(context.Context) (platform.SendMessageResult, error) {
+				sent++
+				return platform.SendMessageResult{RemoteMessageID: "message"}, nil
+			}})
+			_, err = s.QueueMessage(ctx, actor, "conversation", "Hello")
+			require.NoError(t, err)
+			var payload string
+			require.NoError(t, db.NewSelect().Model((*models.Job)(nil)).Column("payload").Where("type = ?", JobTypeMessageSend).Scan(ctx, &payload))
+			if state == "active" {
+				require.NoError(t, s.HandleJob(ctx, JobTypeMessageSend, payload))
+				require.Equal(t, 1, sent)
+				return
+			}
+			_, err = db.ExecContext(ctx, "UPDATE user_sessions SET revoked_at=now() WHERE id=?", actor.SessionID)
+			require.NoError(t, err)
+			require.ErrorIs(t, s.HandleJob(ctx, JobTypeMessageSend, payload), ErrAccessDenied)
+			require.Zero(t, sent)
+		})
+	}
 }

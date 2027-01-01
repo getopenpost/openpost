@@ -44,7 +44,7 @@ func (h *EngagementMessagingHandler) inboxChanges(ctx context.Context, input *In
 	if h.messaging == nil {
 		return nil, huma.Error503ServiceUnavailable("messaging service is unavailable")
 	}
-	page, err := h.messaging.Changes(ctx, messagingActor(ctx), input.WorkspaceID, input.Cursor, time.Duration(input.WaitSeconds)*time.Second)
+	page, err := h.messaging.Changes(ctx, middleware.Actor(ctx), input.WorkspaceID, input.Cursor, time.Duration(input.WaitSeconds)*time.Second)
 	if errors.Is(err, inboxchanges.ErrInvalidCursor) {
 		return nil, huma.Error400BadRequest("invalid inbox cursor")
 	}
@@ -60,7 +60,7 @@ func (h *EngagementMessagingHandler) inboxActivity(ctx context.Context, input *I
 	if h.messaging == nil {
 		return nil, huma.Error503ServiceUnavailable("messaging service is unavailable")
 	}
-	err := h.messaging.Heartbeat(ctx, messagingActor(ctx), messaging.Activity{WorkspaceID: input.Body.WorkspaceID, ClientID: input.Body.ClientID, View: input.Body.View, ConversationID: input.Body.ConversationID})
+	err := h.messaging.Heartbeat(ctx, middleware.Actor(ctx), messaging.Activity{WorkspaceID: input.Body.WorkspaceID, ClientID: input.Body.ClientID, View: input.Body.View, ConversationID: input.Body.ConversationID})
 	if err != nil {
 		return nil, messagingHTTPError(err, "could not update inbox activity")
 	}
@@ -85,7 +85,7 @@ func (h *EngagementMessagingHandler) retryMessage(ctx context.Context, input *Re
 	if h.messaging == nil {
 		return nil, huma.Error503ServiceUnavailable("messaging service is unavailable")
 	}
-	message, err := h.messaging.RetryMessage(ctx, messagingActor(ctx), input.Body.WorkspaceID, input.ConversationID, input.Body.MessageID)
+	message, err := h.messaging.RetryMessage(ctx, middleware.Actor(ctx), input.Body.WorkspaceID, input.ConversationID, input.Body.MessageID)
 	if errors.Is(err, messaging.ErrRetryUnsafe) {
 		return nil, huma.Error409Conflict(err.Error())
 	}
@@ -98,7 +98,7 @@ func (h *EngagementMessagingHandler) messageHistory(ctx context.Context, input *
 	if h.messaging == nil {
 		return nil, huma.Error503ServiceUnavailable("messaging service is unavailable")
 	}
-	if err := h.messaging.QueueHistory(ctx, messagingActor(ctx), input.Body.WorkspaceID, input.ConversationID); err != nil {
+	if err := h.messaging.QueueHistory(ctx, middleware.Actor(ctx), input.Body.WorkspaceID, input.ConversationID); err != nil {
 		return nil, messagingHTTPError(err, "could not collect older messages")
 	}
 	return nil, nil
@@ -113,7 +113,7 @@ func (h *EngagementMessagingHandler) inboxSummary(ctx context.Context, input *In
 	if h.messaging == nil {
 		return nil, huma.Error503ServiceUnavailable("messaging service is unavailable")
 	}
-	summary, err := h.messaging.Summary(ctx, messagingActor(ctx), input.WorkspaceID)
+	summary, err := h.messaging.Summary(ctx, middleware.Actor(ctx), input.WorkspaceID)
 	if err != nil {
 		return nil, messagingHTTPError(err, "could not load unread totals")
 	}
@@ -130,7 +130,7 @@ func (h *EngagementMessagingHandler) engagementDetail(ctx context.Context, input
 	if h.engagement == nil {
 		return nil, huma.Error503ServiceUnavailable("engagement service is unavailable")
 	}
-	detail, err := h.engagement.GetEngagement(ctx, engagementActor(ctx), input.WorkspaceID, input.ItemID)
+	detail, err := h.engagement.GetEngagement(ctx, middleware.Actor(ctx), input.WorkspaceID, input.ItemID)
 	if err != nil {
 		return nil, engagementHTTPError(err, "could not load comment")
 	}

@@ -17,14 +17,14 @@ import (
 )
 
 func workspaceActor(ctx context.Context, userID string) workspaceaccess.ActorFacts {
-	return workspaceaccess.ActorFacts{
-		UserID:                 userID,
-		SessionID:              middleware.GetSessionID(ctx),
-		TokenID:                middleware.GetTokenID(ctx),
-		ClientID:               middleware.GetClientID(ctx),
-		CredentialWorkspaceID:  middleware.GetWorkspaceID(ctx),
-		ExternalInstallationID: middleware.GetInstallationID(ctx),
+	actor := middleware.Actor(ctx)
+	userID = strings.TrimSpace(userID)
+	if actor.UserID == "" {
+		actor.UserID = userID
+	} else if userID != "" && actor.UserID != userID {
+		actor.UserID = ""
 	}
+	return actor
 }
 
 func workspaceDecision(ctx context.Context, db bun.IDB, workspaceID, userID string, level workspaceaccess.Level) (workspaceaccess.Decision, error) {

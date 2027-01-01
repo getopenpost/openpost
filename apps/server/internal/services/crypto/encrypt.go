@@ -37,9 +37,19 @@ type TokenEncryptor struct {
 // CredentialFingerprint binds a retry to the supplied secret without storing
 // a plain digest of a potentially low-entropy credential in the receipt.
 func (te *TokenEncryptor) CredentialFingerprint(secret string) string {
+	return te.keyedDigest("openpost/workflow-credential/retry/v1", secret)
+}
+
+// UploadTicket derives the same one-use credential on a retry. The receipt
+// only needs the public ticket ID, never the upload credential itself.
+func (te *TokenEncryptor) UploadTicket(id string) string {
+	return te.keyedDigest("openpost/mcp/media-upload/v1", id)
+}
+
+func (te *TokenEncryptor) keyedDigest(domain, value string) string {
 	mac := hmac.New(sha256.New, te.key)
-	mac.Write([]byte("openpost/workflow-credential/retry/v1\x00"))
-	mac.Write([]byte(secret))
+	mac.Write([]byte(domain + "\x00"))
+	mac.Write([]byte(value))
 	return fmt.Sprintf("%x", mac.Sum(nil))
 }
 

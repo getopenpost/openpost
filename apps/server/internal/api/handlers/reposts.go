@@ -63,7 +63,7 @@ func (h *RepostHandler) RegisterRoutes(api huma.API) {
 		if err := requireWorkspaceLevel(ctx, h.db, input.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 			return nil, err
 		}
-		settings, err := h.service.Settings(ctx, input.WorkspaceID, userID, repostRequestCredential(ctx))
+		settings, err := h.service.Settings(ctx, input.WorkspaceID, middleware.Actor(ctx))
 		if err != nil {
 			return nil, repostHTTPError(err)
 		}
@@ -86,9 +86,8 @@ func (h *RepostHandler) RegisterRoutes(api huma.API) {
 		settings, err := h.service.ReplacePolicies(
 			ctx,
 			input.Body.WorkspaceID,
-			userID,
+			middleware.Actor(ctx),
 			input.Body.Policies,
-			repostRequestCredential(ctx),
 			input.Body.ExpectedRevision,
 		)
 		if err != nil {
@@ -110,21 +109,13 @@ func (h *RepostHandler) RegisterRoutes(api huma.API) {
 		if err := requireWorkspaceLevel(ctx, h.db, input.WorkspaceID, userID, workspaceaccess.LevelAdminister); err != nil {
 			return nil, err
 		}
-		if err := h.service.RevokeGrant(ctx, input.GrantID, input.WorkspaceID, userID, repostRequestCredential(ctx)); err != nil {
+		if err := h.service.RevokeGrant(ctx, input.GrantID, input.WorkspaceID, middleware.Actor(ctx)); err != nil {
 			return nil, repostHTTPError(err)
 		}
 		output := &RepostGrantOutput{}
 		output.Body.Message = "Repost account grant revoked"
 		return output, nil
 	})
-}
-
-func repostRequestCredential(ctx context.Context) repostservice.RequestCredential {
-	return repostservice.RequestCredential{
-		SessionID:   middleware.GetSessionID(ctx),
-		TokenID:     middleware.GetTokenID(ctx),
-		WorkspaceID: middleware.GetWorkspaceID(ctx),
-	}
 }
 
 func repostHTTPError(err error) error {

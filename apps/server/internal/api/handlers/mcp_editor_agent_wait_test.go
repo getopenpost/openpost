@@ -9,6 +9,7 @@ import (
 
 	"github.com/openpost/backend/internal/pgnotify/pgnotifytest"
 	"github.com/openpost/backend/internal/services/editoragent"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
 func TestWaitForEditorJobForwardsWaitMSAndAvoidsMultiSecondPauseAfterLongPoll(t *testing.T) {
@@ -16,13 +17,14 @@ func TestWaitForEditorJobForwardsWaitMSAndAvoidsMultiSecondPauseAfterLongPoll(t 
 	for _, statement := range []string{
 		"INSERT INTO users (id, email) VALUES ('user', 'user@example.test')",
 		"INSERT INTO workspaces (id, name) VALUES ('ws', 'Workspace')",
+		"INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ('ws','user','editor')",
 	} {
 		if _, err := db.Exec(statement); err != nil {
 			t.Fatal(err)
 		}
 	}
 	relay := editoragent.NewRelay(db)
-	session, err := relay.Register(t.Context(), "ws", "user", editoragent.RegisterInput{
+	session, err := relay.Register(t.Context(), "ws", workspaceaccess.ActorFacts{UserID: "user"}, editoragent.RegisterInput{
 		ProjectID:  "project",
 		EditorKind: "video",
 	})

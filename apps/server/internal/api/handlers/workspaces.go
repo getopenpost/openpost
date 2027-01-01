@@ -1346,7 +1346,7 @@ func (h *WorkspaceHandler) GetWorkspaceDeletionPreview(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{403, 404, 500},
 	}, func(ctx context.Context, input *GetWorkspaceDeletionPreviewInput) (*GetWorkspaceDeletionPreviewOutput, error) {
-		preview, err := h.deletion.Preview(ctx, input.PathID, workspaceDeletionActor(ctx))
+		preview, err := h.deletion.Preview(ctx, input.PathID, middleware.Actor(ctx))
 		if err != nil {
 			return nil, workspaceDeletionHTTPError(err)
 		}
@@ -1372,7 +1372,7 @@ func (h *WorkspaceHandler) DeleteWorkspace(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 401, 403, 404, 409, 500},
 	}, func(ctx context.Context, input *DeleteWorkspaceInput) (*DeleteWorkspaceOutput, error) {
-		err := h.deletion.Delete(ctx, input.PathID, workspaceDeletionActor(ctx), workspacedeletion.Confirmation{
+		err := h.deletion.Delete(ctx, input.PathID, middleware.Actor(ctx), workspacedeletion.Confirmation{
 			CanonicalName: input.Body.ConfirmName, CurrentPassword: input.Body.CurrentPassword, ReauthGrant: input.Body.ReauthGrant,
 		})
 		if err != nil {
@@ -1398,7 +1398,7 @@ func (h *WorkspaceHandler) GetOrganizationDeletionPreview(api huma.API) {
 		if h.organizationDeletion == nil {
 			return nil, huma.Error500InternalServerError("Organization deletion is not configured")
 		}
-		preview, err := h.organizationDeletion.Preview(ctx, input.PathID, organizationDeletionActor(ctx))
+		preview, err := h.organizationDeletion.Preview(ctx, input.PathID, middleware.Actor(ctx))
 		if err != nil {
 			return nil, organizationDeletionError(err)
 		}
@@ -1429,7 +1429,7 @@ func (h *WorkspaceHandler) DeleteOrganization(api huma.API) {
 		if h.organizationDeletion == nil {
 			return nil, huma.Error500InternalServerError("Organization deletion is not configured")
 		}
-		err := h.organizationDeletion.Delete(ctx, input.PathID, organizationDeletionActor(ctx), organizationdeletion.Confirmation{CanonicalName: input.Body.ConfirmName, CurrentPassword: input.Body.CurrentPassword, ReauthGrant: input.Body.ReauthGrant})
+		err := h.organizationDeletion.Delete(ctx, input.PathID, middleware.Actor(ctx), organizationdeletion.Confirmation{CanonicalName: input.Body.ConfirmName, CurrentPassword: input.Body.CurrentPassword, ReauthGrant: input.Body.ReauthGrant})
 		if err != nil {
 			return nil, organizationDeletionError(err)
 		}
@@ -1453,7 +1453,7 @@ func (h *WorkspaceHandler) CancelOrganizationCheckoutAttempts(api huma.API) {
 		if h.organizationDeletion == nil {
 			return nil, huma.Error500InternalServerError("Organization deletion is not configured")
 		}
-		canceled, err := h.organizationDeletion.CancelPendingCheckouts(ctx, input.PathID, organizationDeletionActor(ctx))
+		canceled, err := h.organizationDeletion.CancelPendingCheckouts(ctx, input.PathID, middleware.Actor(ctx))
 		if err != nil {
 			return nil, organizationDeletionError(err)
 		}
@@ -1461,10 +1461,6 @@ func (h *WorkspaceHandler) CancelOrganizationCheckoutAttempts(api huma.API) {
 		output.Body.Canceled = canceled
 		return output, nil
 	})
-}
-
-func organizationDeletionActor(ctx context.Context) organizationdeletion.Actor {
-	return organizationdeletion.Actor{UserID: middleware.GetUserID(ctx), SessionID: middleware.GetSessionID(ctx), TokenID: middleware.GetTokenID(ctx), WorkspaceBindingID: middleware.GetWorkspaceID(ctx)}
 }
 
 func organizationDeletionError(err error) error {
@@ -1486,10 +1482,6 @@ func organizationDeletionError(err error) error {
 	default:
 		return huma.Error500InternalServerError("failed to process Organization deletion")
 	}
-}
-
-func workspaceDeletionActor(ctx context.Context) workspacedeletion.Actor {
-	return workspacedeletion.Actor{UserID: middleware.GetUserID(ctx), SessionID: middleware.GetSessionID(ctx), TokenID: middleware.GetTokenID(ctx), WorkspaceBindingID: middleware.GetWorkspaceID(ctx)}
 }
 
 func workspaceDeletionHTTPError(err error) error {

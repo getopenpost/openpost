@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/jobregistry"
@@ -25,6 +26,7 @@ func testService(t *testing.T, generator ai.Generator) (*Service, workspaceacces
 	for _, model := range []any{
 		&models.User{ID: "user", Email: "one@example.com"},
 		&models.User{ID: "other", Email: "other@example.com"},
+		&models.UserSession{ID: "session", UserID: "user", ExpiresAt: time.Now().Add(time.Hour)},
 		&models.Workspace{ID: "workspace", OrganizationID: "org", Name: "Main"},
 		&models.Workspace{ID: "foreign", OrganizationID: "other-org", Name: "Foreign"},
 		&models.WorkspaceMember{WorkspaceID: "workspace", UserID: "user", Role: models.WorkspaceRoleAdmin, Status: models.WorkspaceMemberStatusActive},

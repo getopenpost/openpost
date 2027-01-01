@@ -43,7 +43,7 @@ func (h *EngagementMessagingHandler) registerCommentTriage(api huma.API) {
 		if h.engagement == nil {
 			return nil, huma.Error503ServiceUnavailable("engagement service is unavailable")
 		}
-		enabled, err := h.engagement.TriageEnabled(ctx, engagementActor(ctx), input.WorkspaceID)
+		enabled, err := h.engagement.TriageEnabled(ctx, middleware.Actor(ctx), input.WorkspaceID)
 		if err != nil {
 			return nil, engagementHTTPError(err, "failed to load comment triage")
 		}
@@ -59,13 +59,13 @@ func (h *EngagementMessagingHandler) registerCommentTriage(api huma.API) {
 		if h.engagement == nil {
 			return nil, huma.Error503ServiceUnavailable("comment triage is unavailable")
 		}
-		if err := h.engagement.AuthorizeTriageAdmin(ctx, engagementActor(ctx), input.Body.WorkspaceID); err != nil {
+		if err := h.engagement.AuthorizeTriageAdmin(ctx, middleware.Actor(ctx), input.Body.WorkspaceID); err != nil {
 			return nil, engagementHTTPError(err, "failed to change comment triage")
 		}
 		if input.Body.Enabled && !h.engagement.TriageAvailable() {
 			return nil, huma.Error503ServiceUnavailable("comment triage is unavailable")
 		}
-		if err := h.engagement.SetTriageEnabled(ctx, engagementActor(ctx), input.Body.WorkspaceID, input.Body.Enabled); err != nil {
+		if err := h.engagement.SetTriageEnabled(ctx, middleware.Actor(ctx), input.Body.WorkspaceID, input.Body.Enabled); err != nil {
 			return nil, engagementHTTPError(err, "failed to change comment triage")
 		}
 		return nil, nil
@@ -78,7 +78,7 @@ func (h *EngagementMessagingHandler) registerCommentTriage(api huma.API) {
 		if h.engagement == nil {
 			return nil, huma.Error503ServiceUnavailable("engagement service is unavailable")
 		}
-		if err := h.engagement.DismissTriage(ctx, engagementActor(ctx), input.Body.WorkspaceID, input.ItemID, input.Body.Field, input.Body.Dismissed); err != nil {
+		if err := h.engagement.DismissTriage(ctx, middleware.Actor(ctx), input.Body.WorkspaceID, input.ItemID, input.Body.Field, input.Body.Dismissed); err != nil {
 			return nil, engagementHTTPError(err, "failed to update comment labels")
 		}
 		return nil, nil

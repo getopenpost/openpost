@@ -429,10 +429,7 @@ func (h *PublicationBuildHandler) preparePublicationBuildRequest(
 	}
 	return publicationbuilder.CreateBuildRequest{
 		WorkspaceID: workspaceID, CreatedByID: userID, IdempotencyKey: idempotencyKey,
-		Authority: workspaceaccess.StoredAuthority{
-			UserID: userID, WorkspaceID: workspaceID, OrganizationID: decision.OrganizationID,
-			IdentityProviderID: decision.ProviderID, AssuredAt: h.now().UTC(),
-		},
+		Authority: workspaceActor(ctx, userID).Snapshot(workspaceID, decision, h.now().UTC()),
 		Input: publicationbuilder.BuildInput{
 			OptionCount: input.Body.OptionCount, SeriesCount: input.Body.SeriesCount,
 			Idea: source.idea, Sources: source.sources, Destinations: destinations,

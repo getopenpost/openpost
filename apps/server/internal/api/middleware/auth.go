@@ -9,8 +9,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/openpost/backend/internal/textutil"
-
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/automationcatalog"
@@ -18,6 +16,8 @@ import (
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/sessions"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/textutil"
 )
 
 type contextKey string
@@ -31,6 +31,7 @@ const (
 	ClientIDKey        contextKey = "client_id"
 	ClientNameKey      contextKey = "client_name"
 	ScopeKey           contextKey = "scope"
+	audienceKey        contextKey = "audience"
 	InstallationIDKey  contextKey = "external_app_installation_id"
 	DelegatedScopesKey contextKey = "external_app_delegated_scopes"
 	errorKey           contextKey = "error"
@@ -392,28 +393,54 @@ func OptionalAuthMiddleware(api huma.API, authenticator Authenticator) func(ctx 
 	}
 }
 
-func withHumaPrincipal(ctx huma.Context, principal *Principal) huma.Context {
-	ctx = huma.WithValue(ctx, UserIDKey, principal.UserID)
-	ctx = huma.WithValue(ctx, EmailKey, principal.Email)
-	values := []struct {
-		key   contextKey
-		value string
-	}{
-		{WorkspaceIDKey, principal.WorkspaceID},
-		{SessionIDKey, principal.SessionID},
-		{TokenIDKey, principal.TokenID},
-		{ClientIDKey, principal.ClientID},
-		{ClientNameKey, principal.ClientName},
-		{ScopeKey, principal.Scope},
-		{InstallationIDKey, principal.InstallationID},
-		{DelegatedScopesKey, principal.DelegatedScopes},
+type principalValue struct {
+	key   contextKey
+	value string
+}
+
+// Actor reads the same authenticated identity for Huma, Echo and MCP.
+func Actor(ctx context.Context) workspaceaccess.ActorFacts {
+	scope, _ := ctx.Value(ScopeKey).(string)
+	audience, _ := ctx.Value(audienceKey).(string)
+	return workspaceaccess.ActorFacts{
+		UserID: GetUserID(ctx), SessionID: GetSessionID(ctx), TokenID: GetTokenID(ctx),
+		ClientID: GetClientID(ctx), ClientName: GetClientName(ctx), CredentialWorkspaceID: GetWorkspaceID(ctx),
+		ExternalInstallationID: GetInstallationID(ctx), DelegatedScopes: GetDelegatedScopes(ctx),
+		Scope: scope, Audience: audience,
+	}.Normalized()
+}
+
+func (p *Principal) values() []principalValue {
+	return []principalValue{
+		{UserIDKey, p.UserID}, {EmailKey, p.Email}, {WorkspaceIDKey, p.WorkspaceID},
+		{SessionIDKey, p.SessionID}, {TokenIDKey, p.TokenID}, {ClientIDKey, p.ClientID},
+		{ClientNameKey, p.ClientName}, {ScopeKey, p.Scope}, {audienceKey, p.Audience},
+		{InstallationIDKey, p.InstallationID}, {DelegatedScopesKey, p.DelegatedScopes},
 	}
-	for _, value := range values {
-		if value.value != "" {
-			ctx = huma.WithValue(ctx, value.key, value.value)
+}
+
+func withHumaPrincipal(ctx huma.Context, principal *Principal) huma.Context {
+	for _, field := range principal.values() {
+		ctx = huma.WithValue(ctx, field.key, field.value)
+	}
+	return ctx
+}
+
+func WithPrincipal(ctx context.Context, principal *Principal) context.Context {
+	if principal != nil {
+		for _, field := range principal.values() {
+			ctx = context.WithValue(ctx, field.key, field.value)
 		}
 	}
 	return ctx
+}
+
+// WithActor carries an already reauthorized continuation into request handlers.
+func WithActor(ctx context.Context, actor workspaceaccess.ActorFacts) context.Context {
+	return WithPrincipal(ctx, &Principal{UserID: actor.UserID, SessionID: actor.SessionID, TokenID: actor.TokenID,
+		ClientID: actor.ClientID, ClientName: actor.ClientName, WorkspaceID: actor.CredentialWorkspaceID,
+		InstallationID: actor.ExternalInstallationID, DelegatedScopes: actor.DelegatedScopes,
+		Scope: actor.Scope, Audience: actor.Audience})
 }
 
 func contextOperationID(ctx huma.Context) string {
@@ -555,31 +582,10 @@ func AttachPrincipal(c echo.Context, principal *Principal) {
 	if c == nil || principal == nil {
 		return
 	}
-	c.Set(string(UserIDKey), principal.UserID)
-	c.Set(string(EmailKey), principal.Email)
-	requestCtx := context.WithValue(c.Request().Context(), UserIDKey, principal.UserID)
-	requestCtx = context.WithValue(requestCtx, EmailKey, principal.Email)
-	if principal.WorkspaceID != "" {
-		c.Set(string(WorkspaceIDKey), principal.WorkspaceID)
-		requestCtx = context.WithValue(requestCtx, WorkspaceIDKey, principal.WorkspaceID)
+	for _, field := range principal.values() {
+		c.Set(string(field.key), field.value)
 	}
-	if principal.SessionID != "" {
-		c.Set(string(SessionIDKey), principal.SessionID)
-		requestCtx = context.WithValue(requestCtx, SessionIDKey, principal.SessionID)
-	}
-	if principal.TokenID != "" {
-		c.Set(string(TokenIDKey), principal.TokenID)
-		requestCtx = context.WithValue(requestCtx, TokenIDKey, principal.TokenID)
-	}
-	if principal.InstallationID != "" {
-		c.Set(string(InstallationIDKey), principal.InstallationID)
-		requestCtx = context.WithValue(requestCtx, InstallationIDKey, principal.InstallationID)
-	}
-	if principal.DelegatedScopes != "" {
-		c.Set(string(DelegatedScopesKey), principal.DelegatedScopes)
-		requestCtx = context.WithValue(requestCtx, DelegatedScopesKey, principal.DelegatedScopes)
-	}
-	c.SetRequest(c.Request().WithContext(requestCtx))
+	c.SetRequest(c.Request().WithContext(WithPrincipal(c.Request().Context(), principal)))
 }
 
 func isAuthenticationUnavailable(err error) bool {

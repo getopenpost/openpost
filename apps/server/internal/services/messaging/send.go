@@ -12,8 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openpost/backend/internal/textutil"
-
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
@@ -23,6 +21,7 @@ import (
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/textutil"
 	"github.com/uptrace/bun"
 )
 
@@ -90,7 +89,7 @@ func (s *Service) queueMessageReceipt(ctx context.Context, tx bun.Tx, actor Acto
 			return nil, err
 		}
 	}
-	message, err = s.queueMessageWithDB(ctx, tx, conversation.ID, body)
+	message, err = s.queueMessageWithDB(ctx, tx, conversation.ID, body, actor.Snapshot(conversation.WorkspaceID, decision, s.now()))
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +112,7 @@ func replyWindowClosed(support platform.MessagingSupport, expiresAt, now time.Ti
 	return (support.ReplyWindow > 0 || !expiresAt.IsZero()) && !expiresAt.After(now)
 }
 
-func (s *Service) queueMessageWithDB(ctx context.Context, db bun.IDB, conversationID, body string) (*models.DirectMessage, error) {
+func (s *Service) queueMessageWithDB(ctx context.Context, db bun.IDB, conversationID, body string, authority workspaceaccess.StoredAuthority) (*models.DirectMessage, error) {
 	var conversation models.Conversation
 	if err := db.NewSelect().Model(&conversation).Where("id = ?", conversationID).Scan(ctx); errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -146,7 +145,7 @@ func (s *Service) queueMessageWithDB(ctx context.Context, db bun.IDB, conversati
 		// Snapshot the fenced reply anchor before new activity or retries.
 		ReplyToRemoteID: messageReplyTarget(account.Platform, conversation.LastRemoteMessageID),
 	}
-	payload, _ := json.Marshal(subjectJob{ID: message.ID})
+	payload, _ := json.Marshal(subjectJob{ID: message.ID, Authority: &authority})
 	if _, err := db.NewInsert().Model(message).Exec(ctx); err != nil {
 		return nil, err
 	}
@@ -175,7 +174,8 @@ func messageReplyTarget(provider, lastRemoteMessageID string) string {
 	return ""
 }
 
-func (s *Service) sendMessage(ctx context.Context, messageID string) error {
+func (s *Service) sendMessage(ctx context.Context, job subjectJob) error {
+	messageID := job.ID
 	var message models.DirectMessage
 	if err := s.db.NewSelect().Model(&message).Where("id = ?", messageID).Scan(ctx); err != nil {
 		return err
@@ -214,7 +214,7 @@ func (s *Service) sendMessage(ctx context.Context, messageID string) error {
 		s.recordSendFailure(ctx, message, conversation, account, sendErr)
 		return sendErr
 	}
-	writeResult, err := s.sendMessageThroughFence(ctx, message, conversation, account, provider, token)
+	writeResult, err := s.sendMessageThroughFence(ctx, job, message, conversation, account, provider, token)
 	if err != nil {
 		s.recordSendFailure(ctx, message, conversation, account, err)
 		return err
@@ -323,6 +323,7 @@ func (s *Service) applySentMessageDeletion(ctx context.Context, tx bun.Tx, conve
 
 func (s *Service) sendMessageThroughFence(
 	ctx context.Context,
+	job subjectJob,
 	message models.DirectMessage,
 	conversation models.Conversation,
 	account models.SocialAccount,
@@ -345,6 +346,9 @@ func (s *Service) sendMessageThroughFence(
 		SocialAccountID: account.ID, TargetKey: providerKey(account), Provider: account.Platform,
 		Operation: "message_send", PayloadFingerprint: fingerprint,
 	}, func(sendCtx context.Context, control *providerwrite.Control) (platform.PublishResult, error) {
+		if err := job.authorize(sendCtx, s.db, account, workspaceaccess.LevelEdit); err != nil {
+			return platform.PublishResult{}, err
+		}
 		if err := control.Begin(platform.PublishResult{ProviderState: "send_message", RetrySafety: platform.PublishRetryNever}); err != nil {
 			return platform.PublishResult{}, err
 		}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/pgnotify"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -41,19 +42,20 @@ var (
 
 type Session struct {
 	bun.BaseModel `bun:"table:editor_agent_sessions"`
-	ID            string    `bun:"id,pk" json:"id"`
-	WorkspaceID   string    `bun:"workspace_id,notnull" json:"workspace_id"`
-	UserID        string    `bun:"user_id,notnull" json:"-"`
-	ProjectID     string    `bun:"project_id,notnull" json:"project_id"`
-	EditorKind    string    `bun:"editor_kind,notnull" json:"editor_kind"`
-	Epoch         string    `bun:"epoch,notnull" json:"-"`
-	ProjectName   string    `bun:"project_name,notnull" json:"project_name"`
-	Storage       string    `bun:"storage,notnull" json:"storage"`
-	Revision      string    `bun:"revision,notnull" json:"revision"`
-	TabID         string    `bun:"tab_id,notnull" json:"-"`
-	CreatedAt     time.Time `bun:"created_at,notnull" json:"created_at"`
-	LastSeenAt    time.Time `bun:"last_seen_at,notnull" json:"last_seen_at"`
-	ExpiresAt     time.Time `bun:"expires_at,notnull" json:"expires_at"`
+	ID            string                          `bun:"id,pk" json:"id"`
+	WorkspaceID   string                          `bun:"workspace_id,notnull" json:"workspace_id"`
+	UserID        string                          `bun:"user_id,notnull" json:"-"`
+	Authority     workspaceaccess.StoredAuthority `bun:"authority,type:jsonb" json:"-"`
+	ProjectID     string                          `bun:"project_id,notnull" json:"project_id"`
+	EditorKind    string                          `bun:"editor_kind,notnull" json:"editor_kind"`
+	Epoch         string                          `bun:"epoch,notnull" json:"-"`
+	ProjectName   string                          `bun:"project_name,notnull" json:"project_name"`
+	Storage       string                          `bun:"storage,notnull" json:"storage"`
+	Revision      string                          `bun:"revision,notnull" json:"revision"`
+	TabID         string                          `bun:"tab_id,notnull" json:"-"`
+	CreatedAt     time.Time                       `bun:"created_at,notnull" json:"created_at"`
+	LastSeenAt    time.Time                       `bun:"last_seen_at,notnull" json:"last_seen_at"`
+	ExpiresAt     time.Time                       `bun:"expires_at,notnull" json:"expires_at"`
 	// LastActivityAt is when the browser last reported editor state with a response.
 	LastActivityAt *time.Time `bun:"last_activity_at" json:"last_activity_at"`
 }
@@ -128,7 +130,8 @@ func (r *Relay) pruneExpired(ctx context.Context, now time.Time) error {
 	return err
 }
 
-func (r *Relay) Register(ctx context.Context, workspaceID, userID string, in RegisterInput) (*Session, error) {
+func (r *Relay) Register(ctx context.Context, workspaceID string, actor workspaceaccess.ActorFacts, in RegisterInput) (*Session, error) {
+	userID := actor.UserID
 	if r.db == nil || !validRegistration(workspaceID, userID, in) {
 		return nil, errors.New("invalid editor session")
 	}
@@ -137,13 +140,14 @@ func (r *Relay) Register(ctx context.Context, workspaceID, userID string, in Reg
 		return nil, err
 	}
 	if in.TabID != "" {
-		session, err := r.reuseTabSession(ctx, workspaceID, userID, in, now)
+		session, err := r.reuseTabSession(ctx, workspaceID, actor, in, now)
 		if err != nil || session != nil {
 			return session, err
 		}
 	}
 	session := &Session{
 		ID: uuid.NewString(), WorkspaceID: workspaceID, UserID: userID,
+		Authority: actor.Snapshot(workspaceID, workspaceaccess.Decision{}, now),
 		ProjectID: in.ProjectID, EditorKind: in.EditorKind, Epoch: uuid.NewString(),
 		ProjectName: in.ProjectName, Storage: in.Storage, Revision: in.Revision, TabID: in.TabID,
 		CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(sessionLifetime),
@@ -158,16 +162,20 @@ func (r *Relay) Register(ctx context.Context, workspaceID, userID string, in Reg
 // new epoch. Queued requests stay queued for the new epoch. Requests the old
 // editor had already leased may have been applied, so they become indeterminate
 // instead of being re-leased to a different project.
-func (r *Relay) reuseTabSession(ctx context.Context, workspaceID, userID string, in RegisterInput, now time.Time) (*Session, error) {
+func (r *Relay) reuseTabSession(ctx context.Context, workspaceID string, actor workspaceaccess.ActorFacts, in RegisterInput, now time.Time) (*Session, error) {
 	session := new(Session)
 	err := r.db.NewSelect().Model(session).
-		Where("workspace_id = ? AND user_id = ? AND tab_id = ?", workspaceID, userID, in.TabID).
+		Where("workspace_id = ? AND user_id = ? AND tab_id = ?", workspaceID, actor.UserID, in.TabID).
 		Order("last_seen_at DESC").Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
+	}
+	// Do not transfer a previous login's queued work to a new login.
+	if session.Authority.UserID == "" || !sameCredential(session.Authority.Credential, actor.Snapshot(workspaceID, workspaceaccess.Decision{}, now).Credential) {
+		return nil, nil
 	}
 	var interrupted []string
 	err = r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
@@ -197,6 +205,13 @@ func (r *Relay) reuseTabSession(ctx context.Context, workspaceID, userID string,
 	// Wake a poll still waiting under the previous epoch so it fails fast.
 	r.signal(ctx, "s:"+session.ID)
 	return session, nil
+}
+
+func sameCredential(a, b *workspaceaccess.ActorFacts) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 func (r *Relay) List(ctx context.Context, workspaceID string) ([]Session, error) {
@@ -233,7 +248,7 @@ func (r *Relay) Touch(ctx context.Context, sessionID, userID, epoch string) erro
 	now := r.now().UTC()
 	result, err := r.db.NewUpdate().Model((*Session)(nil)).
 		Set("last_seen_at = ?", now).Set("expires_at = ?", now.Add(sessionLifetime)).
-		Where("id = ? AND user_id = ? AND epoch = ? AND expires_at > ?", sessionID, userID, epoch, now).Exec(ctx)
+		Where("id = ? AND user_id = ? AND epoch = ? AND expires_at > ? AND authority IS NOT NULL", sessionID, userID, epoch, now).Exec(ctx)
 	if err != nil {
 		return err
 	}
@@ -291,25 +306,74 @@ func (r *Relay) BrowserRequest(ctx context.Context, sessionID, userID, epoch, re
 	if err := r.Touch(ctx, sessionID, userID, epoch); err != nil {
 		return nil, err
 	}
-	now := r.now().UTC()
-	if _, err := r.db.NewUpdate().Model((*Request)(nil)).
-		Set("lease_until = ?", now.Add(leaseLifetime)).
-		Where("id = ? AND session_id = ? AND status = 'leased'", requestID, sessionID).Exec(ctx); err != nil {
-		return nil, err
-	}
 	request := new(Request)
 	err := r.db.NewSelect().Model(request).Where("id = ? AND session_id = ?", requestID, sessionID).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrRequestUnavailable
 	}
-	return request, err
+	if err != nil {
+		return nil, err
+	}
+	if err := authorizeDelivery(ctx, r.db, request, userID, epoch); err != nil {
+		return nil, err
+	}
+	if _, err := r.db.NewUpdate().Model((*Request)(nil)).
+		Set("lease_until = ?", r.now().UTC().Add(leaseLifetime)).
+		Where("id = ? AND session_id = ? AND status = 'leased'", requestID, sessionID).Exec(ctx); err != nil {
+		return nil, err
+	}
+	return request, nil
+}
+
+type requestAuthority struct {
+	bun.BaseModel `bun:"table:editor_agent_request_authorities"`
+	RequestID     string                          `bun:"request_id,pk"`
+	Authority     workspaceaccess.StoredAuthority `bun:"authority,type:jsonb"`
+	RequiredLevel workspaceaccess.Level           `bun:"required_level"`
+	Browser       workspaceaccess.StoredAuthority `bun:"browser,scanonly,type:jsonb"`
+}
+
+// The caller delegates an operation to a particular browser. Both logins
+// must still be authorized whenever that browser receives the arguments.
+func authorizeDelivery(ctx context.Context, db bun.IDB, request *Request, userID, epoch string) error {
+	var evidence requestAuthority
+	err := db.NewSelect().Model(&evidence).Column("request_id", "authority", "required_level").ColumnExpr("browser.authority AS browser").
+		Join("JOIN editor_agent_sessions AS browser ON browser.id = ? AND browser.user_id = ? AND browser.epoch = ?", request.SessionID, userID, epoch).
+		Where("request_id = ?", request.ID).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrRequestUnavailable
+	}
+	if err != nil {
+		return err
+	}
+	if evidence.Browser.UserID != userID || evidence.Authority.UserID != request.CallerUserID ||
+		evidence.Browser.WorkspaceID != request.WorkspaceID || evidence.Authority.WorkspaceID != request.WorkspaceID {
+		return ErrRequestUnavailable
+	}
+	auth := workspaceaccess.NewAuthorizer(db)
+	browser, err := auth.AuthorizeStored(ctx, evidence.Browser, workspaceaccess.LevelEdit)
+	if err != nil {
+		return err
+	}
+	if !browser.Allowed {
+		return ErrSessionUnavailable
+	}
+	caller, err := auth.AuthorizeStored(ctx, evidence.Authority, evidence.RequiredLevel)
+	if err != nil {
+		return err
+	}
+	if !caller.Allowed {
+		return ErrRequestUnavailable
+	}
+	return nil
 }
 
 func (r *Request) matchesPayload(sessionID, operation string, arguments json.RawMessage) bool {
 	return r.SessionID == sessionID && r.Operation == operation && string(r.Arguments) == string(arguments)
 }
 
-func (r *Relay) Enqueue(ctx context.Context, session *Session, callerID, requestKey, operation string, arguments json.RawMessage) (*Request, error) {
+func (r *Relay) Enqueue(ctx context.Context, session *Session, caller workspaceaccess.ActorFacts, level workspaceaccess.Level, requestKey, operation string, arguments json.RawMessage) (*Request, error) {
+	callerID := caller.UserID
 	if session == nil || callerID == "" || requestKey == "" || operation == "" || !json.Valid(arguments) || len(arguments) > maxArgumentsBytes {
 		return nil, errors.New("invalid editor request")
 	}
@@ -337,7 +401,16 @@ func (r *Relay) Enqueue(ctx context.Context, session *Session, callerID, request
 		Status: "queued", Result: json.RawMessage(`{}`), Error: json.RawMessage(`{}`),
 		CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(requestLifetime),
 	}
-	if _, err := r.db.NewInsert().Model(request).Exec(ctx); err != nil {
+	err = r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.NewInsert().Model(request).Exec(ctx); err != nil {
+			return err
+		}
+		_, err := tx.NewInsert().Model(&requestAuthority{
+			RequestID: request.ID, Authority: caller.Snapshot(session.WorkspaceID, workspaceaccess.Decision{}, now), RequiredLevel: level,
+		}).Exec(ctx)
+		return err
+	})
+	if err != nil {
 		// Return the winner of a concurrent retry when its payload matches.
 		var winner Request
 		if lookupErr := r.db.NewSelect().Model(&winner).
@@ -391,19 +464,43 @@ func (r *Relay) leaseOnce(ctx context.Context, sessionID, userID, epoch string) 
 		return nil, err
 	}
 	now := r.now().UTC()
-	eligible := "session_id = ? AND expires_at > ? AND (status = 'queued' OR (status = 'leased' AND lease_until < ?))"
-	next := r.db.NewSelect().Model((*Request)(nil)).Column("id").
-		Where(eligible, sessionID, now, now).
-		Order("created_at ASC").Limit(1).For("UPDATE SKIP LOCKED")
 	request := new(Request)
-	err := r.db.NewUpdate().Model(request).
-		Set("status = 'leased'").Set("lease_until = ?", now.Add(leaseLifetime)).Set("updated_at = ?", now).
-		Where("id = (?)", next).Returning("*").Scan(ctx)
+	var denied error
+	err := r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := tx.NewSelect().Model(request).
+			Where("session_id = ? AND expires_at > ? AND (status = 'queued' OR (status = 'leased' AND lease_until < ?))", sessionID, now, now).
+			Order("created_at ASC").Limit(1).For("UPDATE SKIP LOCKED").Scan(ctx); err != nil {
+			return err
+		}
+		lease := now.Add(leaseLifetime)
+		if err := authorizeDelivery(ctx, tx, request, userID, epoch); err != nil {
+			if !errors.Is(err, ErrRequestUnavailable) && !errors.Is(err, ErrSessionUnavailable) {
+				return err
+			}
+			denied = err
+			// Only a previously leased request could have been applied.
+			if request.Status == "leased" {
+				request.Status, request.Error = "indeterminate", json.RawMessage(`{"code":"commit_unknown"}`)
+			} else {
+				request.Status, request.Error = "failed", json.RawMessage(`{"code":"access_denied"}`)
+			}
+			request.LeaseUntil = nil
+		} else {
+			request.Status, request.LeaseUntil = "leased", &lease
+		}
+		request.UpdatedAt = now
+		_, err := tx.NewUpdate().Model(request).Column("status", "lease_until", "updated_at", "error_json").WherePK().Exec(ctx)
+		return err
+	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
+	}
+	if denied != nil {
+		r.signal(ctx, "r:"+request.ID)
+		return nil, denied
 	}
 	return request, nil
 }

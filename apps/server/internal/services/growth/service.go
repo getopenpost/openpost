@@ -167,7 +167,7 @@ func (s *Service) QueueRefresh(ctx context.Context, actor workspaceaccess.ActorF
 		return "", err
 	}
 	now := s.now()
-	payload := s.buildDiscoveryPayload(workspaceID, socialAccountID, actor.UserID)
+	payload := s.buildDiscoveryPayload(workspaceID, socialAccountID, actor)
 	identity := jobregistry.Identity{ScopeID: workspaceID, DedupeKey: "growth:" + acct.ID}
 	jobID, isNewJob, err := s.executeRefreshTx(ctx, acct, payload, identity, now)
 	if err != nil {
@@ -201,8 +201,8 @@ func (s *Service) prepareRefreshAccount(ctx context.Context, actor workspaceacce
 	return acct, nil
 }
 
-func (s *Service) buildDiscoveryPayload(workspaceID, socialAccountID, actorUserID string) string {
-	payloadMap := growthDiscoveryPayload{WorkspaceID: workspaceID, SocialAccountID: socialAccountID, ActorUserID: strings.TrimSpace(actorUserID)}
+func (s *Service) buildDiscoveryPayload(workspaceID, socialAccountID string, actor workspaceaccess.ActorFacts) string {
+	payloadMap := growthDiscoveryPayload{WorkspaceID: workspaceID, SocialAccountID: socialAccountID, ActorUserID: strings.TrimSpace(actor.UserID), Authority: actor.Snapshot(workspaceID, workspaceaccess.Decision{}, s.now())}
 	payloadBytes, _ := json.Marshal(payloadMap)
 	return string(payloadBytes)
 }
@@ -577,7 +577,7 @@ func (s *Service) QueueFollow(ctx context.Context, actor workspaceaccess.ActorFa
 			return ErrConflict
 		}
 		jobID = uuid.NewString()
-		payload := growthFollowPayload{WorkspaceID: workspaceID, RecommendationID: rec.ID, ActorUserID: strings.TrimSpace(actor.UserID)}
+		payload := growthFollowPayload{WorkspaceID: workspaceID, RecommendationID: rec.ID, ActorUserID: strings.TrimSpace(actor.UserID), Authority: actor.Snapshot(workspaceID, workspaceaccess.Decision{}, now)}
 		payloadBytes, _ := json.Marshal(payload)
 		_, _, err = jobregistry.Enqueue(txCtx, tx, jobregistry.Spec{Type: jobregistry.TypeGrowthFollow, Payload: string(payloadBytes), RunAt: now, ID: jobID})
 		return err

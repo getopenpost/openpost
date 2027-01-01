@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/posttext"
 	"github.com/openpost/backend/internal/providerlimits"
@@ -586,7 +587,7 @@ func blueskyLookup(ctx context.Context, base *http.Client, policy netguard.URLPo
 		return nil, sanitizeTransportError(err)
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, int64(maxBytes)+1))
+	body, err := bounded.Prefix(resp.Body, int64(maxBytes)+1)
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, NewHTTPError(resp.StatusCode, resp.Header, body)
 	}

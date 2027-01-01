@@ -5,7 +5,8 @@ import {
 	fileHref,
 	navigateTo,
 	openExternal,
-	openExternalWhenReady
+	openExternalWhenReady,
+	ownPath
 } from './leave-app';
 import { UserFacingError } from './errors';
 
@@ -33,6 +34,11 @@ const hostile = [
 	'https://openpost.test@evil.example/',
 	'https://user:password@example.com/',
 	'https://',
+	'https:example.com',
+	'https:/example.com',
+	'https:///',
+	'//:',
+	'/\\:',
 	'example.com/post',
 	''
 ];
@@ -74,9 +80,25 @@ describe('leaving the app', () => {
 		expect(open).toHaveBeenCalledWith(address, '_blank', 'noopener,noreferrer');
 	});
 
+	it('drops the spaces around an address', () => {
+		expect(externalHref(' \n https://example.com/post\t')).toBe('https://example.com/post');
+	});
+
 	it('follows its own paths', () => {
 		navigateTo('/login?next=%2Fcalendar', { replace: true });
 		expect(replace).toHaveBeenCalledWith('/login?next=%2Fcalendar');
+	});
+
+	it('hands the router only addresses of this server', () => {
+		expect(ownPath('/calendar?view=week')).toBe('/calendar?view=week');
+		expect(ownPath(new URL('https://openpost.test//x'))).toBe('https://openpost.test//x');
+		for (const other of [
+			...hostile,
+			new URL('https://evil.example/calendar'),
+			new URL('blob:https://openpost.test/id'),
+			new URL('javascript:alert(1)')
+		])
+			expect(() => ownPath(other), String(other)).toThrow(UserFacingError);
 	});
 
 	it('closes the waiting tab when the address is unsafe', async () => {

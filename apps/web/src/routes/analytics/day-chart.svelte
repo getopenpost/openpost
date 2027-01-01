@@ -361,6 +361,7 @@
 			{:else}
 				<ul class="mt-1 grid gap-x-8 sm:grid-cols-2">
 					{#each movers.slice(0, 2) as mover (mover.key)}
+						{@const externalUrl = externalHref(mover.externalUrl)}
 						<li class="min-w-0">
 							{#if mover.publicationId}
 								<a
@@ -369,9 +370,9 @@
 								>
 									{@render moverBody(mover)}
 								</a>
-							{:else if mover.externalUrl}
+							{:else if externalUrl}
 								<a
-									href={externalHref(mover.externalUrl)}
+									href={externalUrl}
 									target="_blank"
 									rel="noopener noreferrer"
 									class="mover hover:bg-muted/60"

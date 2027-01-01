@@ -42,10 +42,9 @@
 	} = $props();
 	const reference = $derived(isInspiration(item));
 	const linked = $derived(item.publication_id);
+	const sourceHref = $derived(externalHref(item.source_url));
 	const host = $derived(
-		item.source_url && URL.canParse(item.source_url)
-			? new URL(item.source_url).hostname.replace(/^www\./, '')
-			: item.source_url
+		sourceHref ? new URL(sourceHref).hostname.replace(/^www\./, '') : item.source_url
 	);
 	const metadata = createQuery(() =>
 		mediaMetadataQueryOptions(mediaQueryAPI, item.workspace_id, item.media_ids ?? [])
@@ -143,15 +142,15 @@
 								>
 									{sourceText}
 								</p>{/if}
-							{#if host}<a
+							{#if sourceHref}<a
 									class="relative z-1 flex max-w-full items-center gap-1.5 justify-self-start text-xs text-muted-foreground underline-offset-2 hover:underline"
-									href={externalHref(item.source_url)}
+									href={sourceHref}
 									target="_blank"
 									rel="noreferrer noopener"
 									><ThemeIcon role="link" class="size-3.5 shrink-0" /><span class="truncate"
 										>{host}</span
 									></a
-								>{/if}
+								>{:else if host}<p class="truncate text-xs text-muted-foreground">{host}</p>{/if}
 						</div>
 					{:else if !words && !pictures.length}
 						<p class="text-sm text-muted-foreground">{m.scratchpad_untitled()}</p>

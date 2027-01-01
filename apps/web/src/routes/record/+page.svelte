@@ -14,6 +14,7 @@
 	import StudioToolHeader from '#lib/components/studio-tool-header.svelte';
 	import { Disclosure } from '#lib/components/editor-density/index.ts';
 	import { toUserMessage } from '#lib/errors.ts';
+	import { ownPath } from '#lib/leave-app.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import {
@@ -442,7 +443,7 @@
 		await recorder.cancel();
 		const target = leaveFor;
 		leaveFor = null;
-		if (target) await goto(target);
+		if (target) await goto(ownPath(target));
 		else void openAllowed();
 		return { ok: true };
 	}

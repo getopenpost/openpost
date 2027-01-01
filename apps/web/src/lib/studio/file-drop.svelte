@@ -8,6 +8,7 @@
 	import { onDestroy } from 'svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
+	import { ownPath } from '#lib/leave-app.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { showToast } from '#lib/toast.ts';
 	import { Input } from '@openpost/ui/components/input';
@@ -111,7 +112,7 @@
 				kind === 'image' ? 'image' : (chosen ?? 'trim'),
 				workspace
 			);
-			if (workspace === workspaceId && !disposed) await goto(href);
+			if (workspace === workspaceId && !disposed) await goto(ownPath(href));
 		} catch (cause) {
 			if (disposed || workspace !== workspaceId) return;
 			showToast(

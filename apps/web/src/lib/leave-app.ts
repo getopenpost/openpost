@@ -9,10 +9,11 @@ import { m } from '#lib/paraglide/messages.js';
 
 /** The address when a browser may open it: a whole http or https one without credentials. */
 export function externalHref(address: string | null | undefined): string | undefined {
-	if (!address || !URL.canParse(address)) return undefined;
-	const { protocol, username, password } = new URL(address);
-	if ((protocol !== 'https:' && protocol !== 'http:') || username || password) return undefined;
-	return address;
+	const whole = address?.trim();
+	// Without the slashes a browser reads the rest as a path on this server.
+	if (!whole || !/^https?:\/\//i.test(whole) || !URL.canParse(whole)) return undefined;
+	const { hostname, username, password } = new URL(whole);
+	return hostname && !username && !password ? whole : undefined;
 }
 
 /** The address of a file made in this browser, for a download link. */
@@ -20,18 +21,23 @@ export function fileHref(address: string): string | undefined {
 	return address.startsWith('blob:') ? address : undefined;
 }
 
-/** A path on this server. `//host` and `/\host` name another one, whatever the browser strips first. */
-function ownPath(address: string): string | undefined {
-	if (!address.startsWith('/')) return undefined;
-	return new URL(address, window.location.origin).origin === window.location.origin
-		? address
-		: undefined;
+/**
+ * An address of this server for `goto`, which leaves the app for any other one.
+ * `//host` and `/\host` name another server, whatever the browser strips first.
+ * Throws a message people can read.
+ */
+export function ownPath(address: string | URL): string {
+	const { origin } = window.location;
+	const text = String(address);
+	const whole = externalHref(text) ?? (text.startsWith('/') ? text : '');
+	if (!whole || !URL.canParse(whole, origin) || new URL(whole, origin).origin !== origin)
+		throw new UserFacingError(m.common_address_not_opened());
+	return whole;
 }
 
 /** Sends this tab to a web address or one of our own paths. Throws a message people can read. */
 export function navigateTo(address: string, { replace = false } = {}): void {
 	const target = externalHref(address) ?? ownPath(address);
-	if (!target) throw new UserFacingError(m.common_address_not_opened());
 	if (replace) window.location.replace(target);
 	else window.location.assign(target);
 }

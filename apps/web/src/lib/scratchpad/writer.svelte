@@ -13,6 +13,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toUserMessage } from '#lib/errors.ts';
+	import { ownPath } from '#lib/leave-app.ts';
 	import { saveNote } from './client.ts';
 	import { isInspiration } from './plan.ts';
 	import { workingCopy } from './working-copy.svelte.ts';
@@ -97,7 +98,7 @@
 		navigation.cancel();
 		requestedNavigation = () => {
 			if (delta) history.go(delta);
-			else void goto(target);
+			else void goto(ownPath(target));
 		};
 		if (!working) void copy.flush().then((saved) => settleNavigation(Boolean(saved)));
 	});

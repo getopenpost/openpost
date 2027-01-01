@@ -135,6 +135,21 @@ it('checks a link before sending it and keeps it when the server refuses', async
 	);
 });
 
+it('shows a link it will not open as text', async () => {
+	show({
+		...found,
+		links: [
+			{ url: '', status: 'not_found' },
+			{ url: '', status: 'pending' },
+			{ url: 'ftp://files.example/post', status: 'not_found' }
+		]
+	});
+	const list = page.getByTestId('external-post-links');
+	await expect.element(list.getByText('ftp://files.example/post')).toBeVisible();
+	expect(list.getByRole('listitem').elements()).toHaveLength(3);
+	expect(list.element().querySelector('a')).toBeNull();
+});
+
 it('says why an account cannot be tracked, and still lets it be turned off', async () => {
 	await page.viewport(1024, 800);
 	const configure = vi.spyOn(externalAnalyticsAPI, 'configure').mockResolvedValue(off);

@@ -26,6 +26,7 @@ import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import type { EditorDialogs } from './editor-dialogs.svelte';
 import { m } from '#lib/paraglide/messages.js';
 import { isAbortError, toUserMessage, UserFacingError } from '#lib/errors.ts';
+import { ownPath } from '#lib/leave-app.ts';
 import { showToast } from '#lib/toast.ts';
 import { captionFileFormat } from '../transcript/srt';
 import {
@@ -343,7 +344,7 @@ export class MediaImportController {
 			if (!isCurrent()) return;
 			const url = new URL(this.env.url.href);
 			url.searchParams.delete('source');
-			await goto(`${url.pathname}${url.search}`, {
+			await goto(ownPath(`${url.pathname}${url.search}`), {
 				replace: true,
 				reset: false
 			});

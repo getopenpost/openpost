@@ -44,6 +44,7 @@
 		loadInvitationPreview,
 		type InvitationPreview
 	} from '#lib/invitations.ts';
+	import { externalHref } from '#lib/leave-app.ts';
 
 	let email = $state('');
 	let invitation = $state.raw<InvitationPreview | null>(null);
@@ -232,10 +233,6 @@
 	function loginTarget() {
 		const redirect = safeSameOriginRedirect(page.url, '');
 		return redirect ? `/login?redirect=${encodeURIComponent(redirect)}` : '/login';
-	}
-
-	function externalHref(href: string | undefined, fallback: string) {
-		return { href: href || fallback } as const;
 	}
 
 	async function handleSubmit(e: SubmitEvent & { currentTarget: HTMLFormElement }) {
@@ -438,7 +435,7 @@
 					<Label for="legal-acceptance" class="block min-w-0 flex-1 text-sm leading-5 font-normal">
 						{m.auth_register_legal_prefix()}
 						<a
-							{...externalHref(authConfiguration.terms_url, 'https://openpo.st/terms')}
+							href={externalHref(authConfiguration.terms_url) ?? 'https://openpo.st/terms'}
 							target="_blank"
 							rel="noreferrer"
 							class="font-medium text-primary underline-offset-4 hover:underline"
@@ -446,7 +443,7 @@
 						>
 						{m.auth_register_legal_join()}
 						<a
-							{...externalHref(authConfiguration.privacy_url, 'https://openpo.st/privacy')}
+							href={externalHref(authConfiguration.privacy_url) ?? 'https://openpo.st/privacy'}
 							target="_blank"
 							rel="noreferrer"
 							class="font-medium text-primary underline-offset-4 hover:underline"

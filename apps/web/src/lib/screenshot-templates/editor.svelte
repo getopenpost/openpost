@@ -20,6 +20,7 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { editorHandoffReturnURL } from '#lib/editor-handoff.ts';
 	import { completeImageEditorReturnToken } from '#lib/image-editor/api.ts';
+	import { ownPath } from '#lib/leave-app.ts';
 	import { LivePreview } from '#lib/live-preview.svelte.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import {
@@ -217,7 +218,7 @@
 		const target = navigation.to.url;
 		void save()
 			.then(() => {
-				if (mounted && !dirty) void goto(target);
+				if (mounted && !dirty) void goto(ownPath(target));
 			})
 			.catch(() => {});
 	});

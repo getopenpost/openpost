@@ -65,10 +65,11 @@
 	{/if}
 	{#each attachments as attachment, index (`${link(attachment)}:${index}`)}
 		{@const source = picture(attachment)}
+		{@const href = externalHref(link(attachment))}
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- a file on the social network -->
-		{#if source}
+		{#if source && href}
 			<a
-				href={externalHref(link(attachment))}
+				{href}
 				target="_blank"
 				rel="noreferrer"
 				class="block max-w-[min(18rem,85%)] overflow-hidden rounded-xl border focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -83,9 +84,15 @@
 					onerror={() => (broken = [...broken, source])}
 				/>
 			</a>
+		{:else if !href}
+			<bdi
+				class="flex min-h-11 max-w-[85%] min-w-0 items-center rounded-xl border px-3 py-2 text-sm text-muted-foreground"
+			>
+				<span class="truncate">{attachment.name || m.people_attachment()}</span>
+			</bdi>
 		{:else}
 			<a
-				href={externalHref(link(attachment))}
+				{href}
 				target="_blank"
 				rel="noreferrer"
 				class="flex min-h-11 max-w-[85%] items-center gap-2 rounded-xl border px-3 py-2 text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"

@@ -408,17 +408,22 @@
 							aria-label={m.external_posts_links()}
 							data-testid="external-post-links"
 						>
-							{#each tracking.links as link (link.url)}
+							{#each tracking.links as link, index (link.url || index)}
+								{@const href = externalHref(link.url)}
 								<li class="grid gap-0.5 py-2.5 text-sm">
-									<a
-										href={externalHref(link.url)}
-										target="_blank"
-										rel="noopener noreferrer"
-										dir="ltr"
-										class="min-w-0 truncate rounded-sm text-ui-start hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-									>
-										{link.url.replace(/^https:\/\/(www\.)?/, '')}
-									</a>
+									{#if href}
+										<a
+											{href}
+											target="_blank"
+											rel="noopener noreferrer"
+											dir="ltr"
+											class="min-w-0 truncate rounded-sm text-ui-start hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+										>
+											{link.url.replace(/^https:\/\/(www\.)?/, '')}
+										</a>
+									{:else if link.url}
+										<span dir="ltr" class="min-w-0 truncate text-ui-start">{link.url}</span>
+									{/if}
 									<span class="text-xs text-muted-foreground">{linkStatus(link.status)}</span>
 								</li>
 							{/each}

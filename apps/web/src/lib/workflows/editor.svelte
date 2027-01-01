@@ -66,6 +66,7 @@
 	import { connectionWouldLoop, neighbours, type Port } from './graph';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
+	import { ownPath } from '#lib/leave-app.ts';
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import * as Dialog from '@openpost/ui/components/dialog';
@@ -742,7 +743,7 @@
 			const target = navigation.to.url;
 			void save()
 				.then(() => {
-					if (!dirty) void goto(target);
+					if (!dirty) void goto(ownPath(target));
 				})
 				.catch(() => {});
 		}

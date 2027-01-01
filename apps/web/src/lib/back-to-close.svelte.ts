@@ -1,5 +1,6 @@
 import { onMount, tick, untrack } from 'svelte';
 import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+import { ownPath } from '#lib/leave-app.ts';
 import { navigating as routing, page } from '$app/state';
 import { dismissTopLayer, provideBackToClose } from '@openpost/ui/back-to-close.svelte';
 import { PHONE_LAYOUT } from '@openpost/ui/hooks/is-mobile.svelte';
@@ -48,12 +49,12 @@ let keepForLanding = standsStill;
 /** Gives the page on screen another address without loading it again. */
 export async function replaceAddress(url: string): Promise<void> {
 	if (keepForLanding(new URL(url, location.href).href)) return;
-	await goto(url, { ...inPlace(), shallow: true });
+	await goto(ownPath(url), { ...inPlace(), shallow: true });
 }
 
 /** Loads another page in place of the one on screen. */
-export function replacePage(url: string): Promise<void> {
-	return goto(url, inPlace());
+export async function replacePage(url: string): Promise<void> {
+	await goto(ownPath(url), inPlace());
 }
 
 /** An entry and what is on it. `layers` of the entries under it were added by the same visit. */
@@ -266,7 +267,7 @@ export function closeLayersOnBack(): void {
 			if (target) await corrected;
 		}
 		if (target) {
-			await goto(target).catch(() => {});
+			await goto(ownPath(target)).catch(() => {});
 			if (navigating === target) navigating = undefined;
 		} else if (landed && !landed.own) {
 			// Layers close from the top, and each needs the one above it gone.

@@ -4,6 +4,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import X from '@lucide/svelte/icons/x';
 	import { ditherSurface } from '@openpost/dither';
+	import { externalHref } from '#lib/leave-app.ts';
 	import {
 		appUrl,
 		discordCommunityUrl,
@@ -397,7 +398,7 @@
 			<p>Run it on your own server with no software fee.</p>
 			<a
 				class="focus-ring marketing-link"
-				href={selfHostedDeploymentSummary.docsUrl}
+				href={externalHref(selfHostedDeploymentSummary.docsUrl)}
 				data-sveltekit-reload>Self-hosting guide <ArrowUpRight size={16} /></a
 			>
 		</li>

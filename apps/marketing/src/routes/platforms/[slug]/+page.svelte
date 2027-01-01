@@ -4,6 +4,7 @@
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
+	import { externalHref } from '#lib/leave-app.ts';
 	import HeroAccent from '../../_components/HeroAccent.svelte';
 	import HeroCoast from '../../_components/HeroCoast.svelte';
 	import ProductScreenshot from '../../_components/ProductScreenshot.svelte';
@@ -112,7 +113,7 @@
 		<section class="channel-faq" aria-labelledby="channel-questions">
 			<div>
 				<h2 id="channel-questions">Before you connect<br />{platform.name}</h2>
-				<a href={platform.docsUrl} class="focus-ring text-link" data-sveltekit-reload>
+				<a href={externalHref(platform.docsUrl)} class="focus-ring text-link" data-sveltekit-reload>
 					How to connect your account <ArrowRight size={16} />
 				</a>
 			</div>
@@ -156,7 +157,7 @@
 			</h1>
 			<p class="marketing-copy">{platform.connectionGuide}</p>
 			<p class="marketing-copy">{platform.publishingGuide}</p>
-			<a class="focus-ring text-link" href={platform.docsUrl} data-sveltekit-reload>
+			<a class="focus-ring text-link" href={externalHref(platform.docsUrl)} data-sveltekit-reload>
 				Setup guide <ArrowRight size={16} />
 			</a>
 		</section>

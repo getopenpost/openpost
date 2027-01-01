@@ -16,6 +16,7 @@
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { showCustomToast, showToast } from '#lib/toast.ts';
 	import { toUserMessage } from '#lib/errors.ts';
+	import { ownPath } from '#lib/leave-app.ts';
 	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
 	import { LazyDialog } from '#lib/video-editor/shell/lazy-dialog.svelte.ts';
 	import { renderQueueRunner } from '../../export/render-queue-runner';
@@ -87,7 +88,7 @@
 	});
 
 	function openComposer(mediaId: string): void {
-		if (workspaceId) void goto(shell.composerMediaHref(workspaceId, mediaId));
+		if (workspaceId) void goto(ownPath(shell.composerMediaHref(workspaceId, mediaId)));
 	}
 
 	// The person asked for a post: the way there stays until they take it or dismiss it.

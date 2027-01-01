@@ -2,6 +2,7 @@ import { goto } from '$app/navigation';
 import { publicationDetailQueryOptions } from '@openpost/query-catalog';
 import { resolveAppPath } from '#lib/app-path.ts';
 import { toUserMessage } from '#lib/errors.ts';
+import { ownPath } from '#lib/leave-app.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { ideate } from '#lib/post-builder/ideate.svelte.ts';
 import { publicationPreviewText } from '#lib/publication-preview.ts';
@@ -36,7 +37,7 @@ export interface PostAgainDependencies {
 const defaultPostAgainDeps: PostAgainDependencies = {
 	readPost,
 	duplicatePublicationAsDraft,
-	goto: (url) => goto(url),
+	goto: (url) => goto(ownPath(url)),
 	showToast: (message, type) => showToast(message, type),
 	captureSession: () => {
 		const session = captureQueryMutationSession();

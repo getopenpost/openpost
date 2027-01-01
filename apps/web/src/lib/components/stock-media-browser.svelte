@@ -688,16 +688,20 @@
 								{asset.width} × {asset.height}
 							</p>
 							<p class="truncate text-xs text-muted-foreground">
-								<Button
-									href={externalHref(asset.creator_url)}
-									target="_blank"
-									rel="noreferrer"
-									variant="link"
-									size="xs"
-									class="h-auto p-0 text-xs text-muted-foreground"
-								>
+								{#if externalHref(asset.creator_url)}
+									<Button
+										href={externalHref(asset.creator_url)}
+										target="_blank"
+										rel="noreferrer"
+										variant="link"
+										size="xs"
+										class="h-auto p-0 text-xs text-muted-foreground"
+									>
+										{m.stock_media_by({ creator: asset.creator_name })}
+									</Button>
+								{:else}
 									{m.stock_media_by({ creator: asset.creator_name })}
-								</Button>
+								{/if}
 							</p>
 							{#if asset.kind === 'video'}
 								<div class="flex flex-wrap gap-2">

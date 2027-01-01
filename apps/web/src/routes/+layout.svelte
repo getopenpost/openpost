@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { navigateTo } from '#lib/leave-app.ts';
+	import { navigateTo, ownPath } from '#lib/leave-app.ts';
 	import { isHostedEdition } from '#lib/edition.ts';
 	import AppBrandingRuntime from '#lib/components/app-branding-runtime.svelte';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
@@ -140,12 +140,14 @@
 		if (!unsavedChanges.hasChanges || navigation.type === 'leave' || !navigation.to) return;
 		const target = navigation.to.url;
 		const delta = navigation.type === 'popstate' ? navigation.delta : undefined;
+		const { willUnload } = navigation;
 		navigation.cancel();
 		void unsavedChanges.confirmDiscard().then((discard) => {
 			if (!discard) return;
 			navigationConfirmed = true;
 			if (delta) history.go(delta);
-			else void goto(target);
+			else if (willUnload) navigateTo(target.href);
+			else void goto(ownPath(target));
 		});
 	});
 

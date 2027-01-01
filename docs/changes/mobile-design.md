@@ -24,3 +24,4 @@
 - On Android, back closes an open sheet on the phone instead of the page under it.
 - Fast typing on the phone no longer loses letters while a post is being written.
 - A link that starts the phone app in the composer opens it instead of an error page.
+- Button labels on Android no longer lose their last word at some sizes.

@@ -553,8 +553,8 @@ const styles = StyleSheet.create({
   card: {
     shadowOffset: { height: 4, width: 0 },
   },
+  // No `maxWidth: "100%"`: Android then rounds some labels a pixel short and drops their last word.
   button: {
-    maxWidth: "100%",
     alignItems: "center",
     justifyContent: "center",
     minHeight: NATIVE_CONTROL_METRICS.buttonMinHeight,
@@ -616,7 +616,6 @@ const styles = StyleSheet.create({
   },
   stateAction: {
     marginTop: 8,
-    maxWidth: "100%",
   },
   emptyStateFallback: {
     alignItems: "center",

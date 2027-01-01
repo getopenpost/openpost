@@ -33,7 +33,7 @@ func NewBlueskySignIn(transport http.RoundTripper, resolver netguard.Resolver) *
 	}
 	client := blueskyPDSHTTPClient(policy)
 	if transport != nil {
-		client = &http.Client{Transport: transport, Timeout: blueskyResolveTimeout}
+		client = netguard.NewHTTPClient(blueskyResolveTimeout, policy, netguard.WithTransport(transport))
 	}
 	return &BlueskySignIn{client: client, policy: policy}
 }

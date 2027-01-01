@@ -9517,5 +9517,12 @@
 	"video_editor_review_changes": "Ask for changes",
 	"video_editor_review_optional": "What should change? (optional)",
 	"video_editor_review_open": "Open notes",
-	"video_editor_review_replied": "Your agent replied to a note"
+	"video_editor_review_replied": "Your agent replied to a note",
+	"billing_checkout_trial_declined": "The {amount} check for your trial was declined.",
+	"billing_checkout_payment_declined": "Your payment was declined.",
+	"billing_checkout_bank_reason": "Some banks refuse prepaid or domestic-only cards.",
+	"billing_checkout_payment_failed": "Paddle couldn’t process your payment.",
+	"billing_checkout_other_methods": "Try another card, or PayPal, Apple Pay or Google Pay if the form offers them.",
+	"billing_checkout_help": "Card trouble or a question?",
+	"billing_checkout_email": "Email {address}"
 }

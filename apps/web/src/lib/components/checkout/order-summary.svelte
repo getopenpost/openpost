@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { BillingPeriod } from '#lib/billing.ts';
+	import { planCatalog, type BillingPeriod } from '#lib/billing.ts';
 	import { recurringPrice, type CheckoutQuote } from '#lib/checkout-quote.ts';
 	import { formatMoney } from '#lib/format-number.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -39,6 +39,9 @@
 	</dl>
 	{#if firstPayment && quote.dueToday === 0}
 		<p class="mt-3 text-sm text-pretty text-muted-foreground">
+			<span class="font-medium text-foreground"
+				>{m.purchase_choice_trial({ days: planCatalog.purchase_terms.trial_days })}</span
+			>
 			{m.checkout_cancel_before({ date: firstPayment })}
 		</p>
 	{/if}

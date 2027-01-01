@@ -12,6 +12,11 @@ export function isSupportOwner() {
 	return isHostedEdition() && !!session.current.user?.is_cloud_owner;
 }
 
+/** Whether this person can message Rodrigo from the page. */
+export function founderChatAvailable() {
+	return isHostedEdition() && !isSupportOwner() && !!session.current.user;
+}
+
 export function openFeedback() {
 	if (isSupportOwner()) {
 		void goto(resolveAppPath('/settings?tab=owner-inbox'));

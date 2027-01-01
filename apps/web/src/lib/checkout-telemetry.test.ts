@@ -52,4 +52,28 @@ describe('checkout telemetry', () => {
 			['billing checkout payment submitted', founder]
 		]);
 	});
+
+	it('tells a declined payment, a payment error and a broken form apart', () => {
+		const kinds: unknown[] = [];
+		const checkout = trackCheckout(
+			() => ({ plan_id: 'founder', billing_period: 'monthly' }),
+			(...event: unknown[]) => {
+				if (event[0] === 'billing checkout failed') kinds.push(event[1]);
+			}
+		);
+		for (const name of [
+			'checkout.payment.failed',
+			'checkout.payment.error',
+			'checkout.error',
+			'checkout.payment.selected'
+		]) {
+			checkout.paddleEvent(name);
+		}
+		const founder = { plan_id: 'founder', billing_period: 'monthly' };
+		expect(kinds).toEqual([
+			{ ...founder, error_kind: 'payment_declined' },
+			{ ...founder, error_kind: 'payment_error' },
+			{ ...founder, error_kind: 'form_error' }
+		]);
+	});
 });

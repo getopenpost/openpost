@@ -36,13 +36,10 @@ func (h *FeedbackHandler) registerConversation(api huma.API) {
 	operation := func(id, method, suffix, summary string) huma.Operation {
 		return huma.Operation{
 			OperationID: id, Method: method, Path: path + suffix, Summary: summary, Tags: []string{"Feedback"},
+			Security: middleware.SessionOnlySecurity,
 			Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth), func(ctx huma.Context, next func(huma.Context)) {
 				if !h.service.ChatHosted() {
 					_ = huma.WriteErr(api, ctx, 404, "conversation unavailable")
-					return
-				}
-				if middleware.GetTokenID(ctx.Context()) != "" || middleware.GetClientID(ctx.Context()) != "" {
-					_ = huma.WriteErr(api, ctx, 403, "sign in to OpenPost to use founder chat")
 					return
 				}
 				ctx.SetHeader("Cache-Control", "private, no-store")

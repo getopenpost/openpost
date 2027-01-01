@@ -283,7 +283,7 @@ func TestProviderAppAdminAuthorization(t *testing.T) {
 		for _, route := range routes {
 			resp := srv.requestJSONWithToken(t, route.method, route.path, route.body, "scoped-token")
 			require.Equal(t, http.StatusForbidden, resp.Code, route.name+": "+resp.Body.String())
-			require.Contains(t, resp.Body.String(), "unscoped credentials")
+			require.Contains(t, resp.Body.String(), "API tokens cannot.")
 		}
 	})
 
@@ -294,7 +294,7 @@ func TestProviderAppAdminAuthorization(t *testing.T) {
 		for _, route := range routes {
 			resp := srv.requestJSON(t, route.method, route.path, route.body)
 			require.Equal(t, http.StatusForbidden, resp.Code, route.name+": "+resp.Body.String())
-			require.Contains(t, resp.Body.String(), "browser session")
+			require.Contains(t, resp.Body.String(), "API tokens cannot.")
 		}
 	})
 }

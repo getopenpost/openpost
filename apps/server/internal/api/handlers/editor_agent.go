@@ -101,33 +101,33 @@ func (h *EditorAgentHandler) RegisterRoutes(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "register-editor-agent-session", Method: http.MethodPost, Path: editorAgentSessionsPath,
 		Summary: "Connect an open browser editor to agent tools", Tags: []string{"Editor Agent"},
-		Middlewares: auth, MaxBodyBytes: 4096, Errors: []int{400, 401, 403},
+		Security: middleware.SessionOnlySecurity, Middlewares: auth, MaxBodyBytes: 4096, Errors: []int{400, 401, 403},
 	}, h.register)
 	huma.Register(api, huma.Operation{
 		OperationID: "poll-editor-agent-session", Method: http.MethodGet, Path: editorAgentSessionsPath + "/{session_id}/next",
 		Summary: "Poll the next operation for the open editor", Tags: []string{"Editor Agent"},
-		Middlewares: auth, Errors: []int{401, 403, 404},
+		Security: middleware.SessionOnlySecurity, Middlewares: auth, Errors: []int{401, 403, 404},
 	}, h.next)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-editor-agent-browser-request", Method: http.MethodGet, Path: editorAgentSessionsPath + "/{session_id}/requests/{request_id}",
 		Summary: "Check cancellation before applying an editor operation", Tags: []string{"Editor Agent"},
-		Middlewares: auth, Errors: []int{401, 403, 404},
+		Security: middleware.SessionOnlySecurity, Middlewares: auth, Errors: []int{401, 403, 404},
 	}, h.request)
 	huma.Register(api, huma.Operation{
 		OperationID: "respond-editor-agent-request", Method: http.MethodPost, Path: editorAgentSessionsPath + "/{session_id}/requests/{request_id}/response",
 		Summary: "Return the result of a live editor operation", Tags: []string{"Editor Agent"},
-		Middlewares: auth, MaxBodyBytes: 2 * 1024 * 1024, Errors: []int{400, 401, 403, 404},
+		Security: middleware.SessionOnlySecurity, Middlewares: auth, MaxBodyBytes: 2 * 1024 * 1024, Errors: []int{400, 401, 403, 404},
 	}, h.respond)
 	huma.Register(api, huma.Operation{
 		OperationID: "close-editor-agent-session", Method: http.MethodDelete, Path: editorAgentSessionsPath + "/{session_id}",
 		Summary: "Disconnect an editor from agent tools", Tags: []string{"Editor Agent"},
-		Middlewares: auth, Errors: []int{401, 403, 404},
+		Security: middleware.SessionOnlySecurity, Middlewares: auth, Errors: []int{401, 403, 404},
 	}, h.close)
 }
 
 func (h *EditorAgentHandler) browserUser(ctx context.Context) (string, error) {
 	userID := middleware.GetUserID(ctx)
-	if userID == "" || middleware.GetSessionID(ctx) == "" || middleware.GetTokenID(ctx) != "" {
+	if userID == "" || middleware.GetSessionID(ctx) == "" {
 		return "", huma.Error401Unauthorized("An active browser session is required")
 	}
 	return userID, nil

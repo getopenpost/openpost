@@ -88,7 +88,9 @@ func (h *APITokenHandler) registerListRoute(api huma.API) {
 		Path:        "/api-tokens",
 		Summary:     "List API tokens",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
+		Errors:      []int{403},
 	}, func(ctx context.Context, _ *struct{}) (*ListAPITokensOutput, error) {
 		tokens, err := h.tokens.ListTokens(ctx, middleware.GetUserID(ctx))
 		if err != nil {
@@ -105,6 +107,7 @@ func (h *APITokenHandler) registerCreateRoute(api huma.API) {
 		Path:          "/api-tokens",
 		Summary:       "Create an API token",
 		Tags:          []string{tagAuth},
+		Security:      middleware.SessionOnlySecurity,
 		DefaultStatus: http.StatusCreated,
 		Middlewares:   huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:        []int{400, 403},
@@ -225,10 +228,17 @@ func (h *APITokenHandler) registerRevokeRoute(api huma.API) {
 		Method:      http.MethodDelete,
 		Path:        "/api-tokens/{id}",
 		Summary:     "Revoke an API token",
+		Description: "Revokes an API token. A signed-in session may revoke any of its own tokens; an API token may revoke only itself.",
 		Tags:        []string{tagAuth},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{404},
+		Errors:      []int{403, 404},
 	}, func(ctx context.Context, input *RevokeAPITokenInput) (*RevokeAPITokenOutput, error) {
+		if !middleware.IsSessionContext(ctx) {
+			tokenID := strings.TrimSpace(middleware.GetTokenID(ctx))
+			if tokenID == "" || tokenID != strings.TrimSpace(input.ID) {
+				return nil, huma.Error403Forbidden("Sign in to OpenPost to revoke other API tokens. An API token can only revoke itself.")
+			}
+		}
 		err := h.tokens.RevokeToken(ctx, middleware.GetUserID(ctx), input.ID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, huma.Error404NotFound("api token not found")

@@ -982,12 +982,10 @@ func (h *WorkspaceHandler) AcceptWorkspaceInvitation(api huma.API) {
 		Summary:     "Preview the current user's workspace invitation",
 		Description: "Names the workspace, the inviter, and the role for an invitation only when it belongs to the signed-in user's verified email address. With an unverified address, use the token from the invitation link instead.",
 		Tags:        []string{tagWorkspaces},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{403, 404, 409},
 	}, func(ctx context.Context, input *WorkspaceInvitationPreviewByIDInput) (*WorkspaceInvitationPreviewOutput, error) {
-		if middleware.GetWorkspaceID(ctx) != "" {
-			return nil, huma.Error403Forbidden(errWorkspaceAccessDenied)
-		}
 		invitation, err := h.team.FindInvitationForUser(ctx, input.PathID, middleware.GetUserID(ctx))
 		if errors.Is(err, workspaceteam.ErrInvitationLinkRequired) {
 			return nil, invitationAcceptanceHTTPError(err)
@@ -1015,6 +1013,7 @@ func (h *WorkspaceHandler) AcceptWorkspaceInvitation(api huma.API) {
 		Path:          "/workspace-invitations/accept",
 		Summary:       "Accept a workspace invitation",
 		Tags:          []string{tagWorkspaces},
+		Security:      middleware.SessionOnlySecurity,
 		DefaultStatus: http.StatusOK,
 		Middlewares:   huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:        []int{400, 403, 404, 409},
@@ -1033,6 +1032,7 @@ func (h *WorkspaceHandler) AcceptWorkspaceInvitation(api huma.API) {
 		Summary:       "Accept the current user's workspace invitation",
 		Description:   "Accepts a pending invitation only when its email matches the signed-in user. This supports safe in-app invitation notifications without storing the invitation token.",
 		Tags:          []string{tagWorkspaces},
+		Security:      middleware.SessionOnlySecurity,
 		DefaultStatus: http.StatusOK,
 		Middlewares:   huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:        []int{400, 403, 404, 409},
@@ -1343,6 +1343,7 @@ func (h *WorkspaceHandler) GetWorkspaceDeletionPreview(api huma.API) {
 		Summary:     "Preview permanent Workspace deletion",
 		Description: "Explains permanent data loss, retained records, recovery, and current lifecycle blockers. Only the Organization Owner can inspect this preview.",
 		Tags:        []string{tagWorkspaces},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{403, 404, 500},
 	}, func(ctx context.Context, input *GetWorkspaceDeletionPreviewInput) (*GetWorkspaceDeletionPreviewOutput, error) {
@@ -1369,6 +1370,7 @@ func (h *WorkspaceHandler) DeleteWorkspace(api huma.API) {
 		Summary:     "Permanently delete a Workspace and its content",
 		Description: "Permanently deletes the Workspace and its content only after Organization Owner authorization, exact canonical-name confirmation, recent authentication, and lifecycle-blocker checks. Billing and required audit records remain.",
 		Tags:        []string{tagWorkspaces},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 401, 403, 404, 409, 500},
 	}, func(ctx context.Context, input *DeleteWorkspaceInput) (*DeleteWorkspaceOutput, error) {
@@ -1392,6 +1394,7 @@ func (h *WorkspaceHandler) GetOrganizationDeletionPreview(api huma.API) {
 		Summary:     "Preview permanent Organization deletion",
 		Description: "Lists every owned Workspace, the local Paddle state, pending external work, access effects, retained evidence, irreversible loss, and every current blocker. Only the current Organization Owner can inspect it.",
 		Tags:        []string{"Organizations"},
+		Security:    middleware.SessionOnlySecurity,
 		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusInternalServerError},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, func(ctx context.Context, input *OrganizationDeletionPreviewInput) (*OrganizationDeletionPreviewOutput, error) {
@@ -1423,6 +1426,7 @@ func (h *WorkspaceHandler) DeleteOrganization(api huma.API) {
 		Summary:     "Permanently delete an Organization and all of its Workspaces",
 		Description: "Atomically deletes the complete Organization boundary after current-Owner authorization, exact canonical-name confirmation, recent authentication, and a final blocker check. Required content-free billing and audit evidence remains.",
 		Tags:        []string{"Organizations"},
+		Security:    middleware.SessionOnlySecurity,
 		Errors:      []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusInternalServerError},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, func(ctx context.Context, input *OrganizationDeletionInput) (*OrganizationDeletionOutput, error) {
@@ -1447,6 +1451,7 @@ func (h *WorkspaceHandler) CancelOrganizationCheckoutAttempts(api huma.API) {
 		Summary:     "Cancel pending local Paddle checkout attempts",
 		Description: "Cancels checkout attempts that have not produced a Paddle subscription so an Organization Owner can resolve a deletion blocker without waiting.",
 		Tags:        []string{"Organizations"},
+		Security:    middleware.SessionOnlySecurity,
 		Errors:      []int{http.StatusForbidden, http.StatusNotFound, http.StatusInternalServerError},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, func(ctx context.Context, input *CancelOrganizationCheckoutAttemptsInput) (*CancelOrganizationCheckoutAttemptsOutput, error) {

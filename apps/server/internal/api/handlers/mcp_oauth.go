@@ -90,12 +90,10 @@ func (h *MCPOAuthHandler) RegisterAPIRoutes(api huma.API) {
 		Path:        "/mcp/oauth/authorize",
 		Summary:     "Create or deny an MCP OAuth authorization response",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
 		Errors:      []int{400, 401, 403},
 	}, func(ctx context.Context, input *CreateMCPOAuthAuthorizationInput) (*CreateMCPOAuthAuthorizationOutput, error) {
-		if strings.TrimSpace(middleware.GetSessionID(ctx)) == "" {
-			return nil, huma.Error403Forbidden("a signed-in browser session is required to review MCP access")
-		}
 		request := mcpoauth.AuthorizationRequest{
 			Actor:               workspaceActor(ctx, middleware.GetUserID(ctx)),
 			UserID:              middleware.GetUserID(ctx),

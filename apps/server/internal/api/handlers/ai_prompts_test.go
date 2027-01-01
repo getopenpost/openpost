@@ -55,7 +55,7 @@ func TestInstanceAIPromptsRequireAdministratorBrowserSession(t *testing.T) {
 		message       string
 	}{
 		{name: "ordinary user", isAdmin: false, authenticator: browserSessionTestAuthenticator(), message: "instance admin role required"},
-		{name: "API token", isAdmin: true, authenticator: unboundCLIFullTestAuthenticator(), message: "browser session"},
+		{name: "API token", isAdmin: true, authenticator: unboundCLIFullTestAuthenticator(), message: "API tokens cannot."},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

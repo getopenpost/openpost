@@ -52,7 +52,7 @@ func TestInstanceSettingsAdminAuthorization(t *testing.T) {
 		e := newInstanceSettingsTestServerWithAuthenticator(t, true, unboundCLIFullTestAuthenticator())
 		response := requestInstanceSettings(t, e, http.MethodGet, nil)
 		require.Equal(t, http.StatusForbidden, response.Code, response.Body.String())
-		require.Contains(t, response.Body.String(), "browser session")
+		require.Contains(t, response.Body.String(), "API tokens cannot.")
 	})
 
 	t.Run("non-admin browser session", func(t *testing.T) {

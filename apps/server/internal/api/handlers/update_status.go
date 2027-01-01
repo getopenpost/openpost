@@ -56,6 +56,7 @@ func (h *UpdateStatusHandler) RegisterRoutes(api huma.API) {
 		Summary:     "Get instance update status",
 		Description: "Returns a cached, read-only stable release comparison. This endpoint never installs updates.",
 		Tags:        []string{"Admin"},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{401, 403, 503},
 	}, h.getStatus)

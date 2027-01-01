@@ -197,6 +197,7 @@ func (h *InstanceAdminHandler) RegisterRoutes(api huma.API) {
 		Summary:     "Get instance administration overview",
 		Description: "Returns instance-wide account, workspace, and publication activity totals for an instance administrator.",
 		Tags:        []string{"Admin"},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
 		Errors:      []int{401, 403},
 	}, h.getOverview)
@@ -208,6 +209,7 @@ func (h *InstanceAdminHandler) RegisterRoutes(api huma.API) {
 		Summary:     "Get instance AI spending",
 		Description: "Returns estimated spending and unpriced calls by feature, user, model or UTC day. Requires an instance administrator browser session.",
 		Tags:        []string{"Admin"},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
 		Errors:      []int{401, 403},
 	}, h.getAISpend)
@@ -219,6 +221,7 @@ func (h *InstanceAdminHandler) RegisterRoutes(api huma.API) {
 		Summary:     "List instance users",
 		Description: "Returns a newest-first, paginated directory of users visible only to an instance administrator.",
 		Tags:        []string{"Admin"},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
 		Errors:      []int{401, 403},
 	}, h.listUsers)
@@ -230,6 +233,7 @@ func (h *InstanceAdminHandler) RegisterRoutes(api huma.API) {
 		Summary:     "Create a user account",
 		Description: "Creates a verified, ready-to-use account without registration policy such as the waitlist. With a plan_id it also creates the personal organization and workspace with an administrator-managed plan. The person accepts the Terms on first sign-in.",
 		Tags:        []string{"Admin"},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
 		Errors:      []int{400, 401, 403, 409},
 	}, h.createUser)
@@ -241,6 +245,7 @@ func (h *InstanceAdminHandler) RegisterRoutes(api huma.API) {
 		Summary:     "Set a user plan override",
 		Description: "Assigns or removes an administrator plan override for a user. The override creates an admin-managed subscription on the user's personal organization, bypassing Paddle checkout. Pass an empty plan_id to remove the override.",
 		Tags:        []string{"Admin"},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
 		Errors:      []int{400, 401, 403, 404},
 	}, h.setUserPlan)
@@ -252,6 +257,7 @@ func (h *InstanceAdminHandler) RegisterRoutes(api huma.API) {
 		Summary:     "Create a user impersonation link",
 		Description: "Creates a five-minute, one-use sign-in link for a non-admin user. The caller must use an unscoped instance-admin browser session.",
 		Tags:        []string{"Admin"},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
 		Errors:      []int{401, 403, 404, 409},
 	}, h.createImpersonationLink)

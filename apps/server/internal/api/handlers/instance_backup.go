@@ -71,7 +71,7 @@ func NewInstanceBackupHandler(db *bun.DB, authenticator middleware.Authenticator
 }
 
 func (h *InstanceBackupHandler) RegisterRoutes(e *echo.Echo) {
-	auth := middleware.BearerMiddleware(h.authn)
+	auth := middleware.SessionBearerMiddleware(h.authn)
 	e.GET("/api/v1/admin/backup", h.status, auth)
 	e.GET("/api/v1/admin/backup/export", h.export, auth)
 	e.POST("/api/v1/admin/backup/restore/upload", h.upload, echoMiddleware.BodyLimit("64G"), auth)

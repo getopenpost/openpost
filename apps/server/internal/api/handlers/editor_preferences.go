@@ -106,7 +106,7 @@ func (h *EditorPreferencesHandler) RegisterRoutes(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "save-editor-style", Method: http.MethodPost, Path: "/editor-agent/styles", Tags: []string{"Editor Agent"}, Middlewares: auth, MaxBodyBytes: 32 * 1024, Errors: []int{400, 401, 403, 409}}, h.saveStyle)
 	huma.Register(api, huma.Operation{OperationID: "get-editor-style", Method: http.MethodGet, Path: "/editor-agent/styles/{id}", Tags: []string{"Editor Agent"}, Middlewares: auth, Errors: []int{401, 403, 404}}, h.style)
 	huma.Register(api, huma.Operation{OperationID: "set-editor-learning", Method: http.MethodPost, Path: "/editor-agent/learning", Tags: []string{"Editor Agent"}, Middlewares: auth, MaxBodyBytes: 4096, Errors: []int{401, 403}}, h.learning)
-	huma.Register(api, huma.Operation{OperationID: "record-editor-library-choice", Method: http.MethodPost, Path: "/editor-agent/choices", Tags: []string{"Editor Agent"}, Middlewares: auth, MaxBodyBytes: 4096, Errors: []int{400, 401, 403}}, h.choice)
+	huma.Register(api, huma.Operation{OperationID: "record-editor-library-choice", Method: http.MethodPost, Path: "/editor-agent/choices", Tags: []string{"Editor Agent"}, Security: middleware.SessionOnlySecurity, Middlewares: auth, MaxBodyBytes: 4096, Errors: []int{400, 401, 403}}, h.choice)
 	huma.Register(api, huma.Operation{OperationID: "set-editor-library-favorite", Method: http.MethodPost, Path: "/editor-agent/favorites", Tags: []string{"Editor Agent"}, Middlewares: auth, MaxBodyBytes: 4096, Errors: []int{400, 401, 403}}, h.favorite)
 	huma.Register(api, huma.Operation{OperationID: "list-editor-ai-usage", Method: http.MethodGet, Path: "/editor-agent/usage", Tags: []string{"Editor Agent"}, Middlewares: auth, Errors: []int{401, 403}}, h.usage)
 }
@@ -196,7 +196,7 @@ func (h *EditorPreferencesHandler) learning(ctx context.Context, input *editorLe
 	return editorPreferenceOK(), nil
 }
 func (h *EditorPreferencesHandler) choice(ctx context.Context, input *editorChoiceInput) (*editorAgentEmptyOutput, error) {
-	if middleware.GetSessionID(ctx) == "" || middleware.GetTokenID(ctx) != "" {
+	if middleware.GetSessionID(ctx) == "" {
 		return nil, huma.Error401Unauthorized("Manual choices require a browser session")
 	}
 	userID, err := h.access(ctx, input.Body.WorkspaceID, true)

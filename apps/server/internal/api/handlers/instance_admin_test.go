@@ -276,7 +276,7 @@ func TestInstanceAdminAuthorization(t *testing.T) {
 		for _, path := range []string{"/api/v1/admin/overview", "/api/v1/admin/users"} {
 			response := srv.get(t, path, "web-token")
 			require.Equal(t, http.StatusForbidden, response.Code, path+": "+response.Body.String())
-			require.Contains(t, response.Body.String(), "browser session")
+			require.Contains(t, response.Body.String(), "API tokens cannot.")
 		}
 	})
 
@@ -299,7 +299,7 @@ func TestInstanceAdminAuthorization(t *testing.T) {
 		})
 		resp := scoped.get(t, "/api/v1/admin/overview", "scoped-token")
 		require.Equal(t, http.StatusForbidden, resp.Code, resp.Body.String())
-		require.Contains(t, resp.Body.String(), "unscoped credentials")
+		require.Contains(t, resp.Body.String(), "API tokens cannot.")
 	})
 }
 
@@ -319,7 +319,7 @@ func TestInstanceAdminImpersonationGuards(t *testing.T) {
 		})
 		noSession := srv.post(t, "/api/v1/admin/users/user-2/impersonation-links", map[string]string{}, "api-token")
 		require.Equal(t, http.StatusForbidden, noSession.Code, noSession.Body.String())
-		require.Contains(t, noSession.Body.String(), "browser session")
+		require.Contains(t, noSession.Body.String(), "API tokens cannot.")
 
 		adminTarget := srv.post(t, "/api/v1/admin/users/user-1/impersonation-links", map[string]string{}, "admin-session-token")
 		require.Equal(t, http.StatusConflict, adminTarget.Code, adminTarget.Body.String())

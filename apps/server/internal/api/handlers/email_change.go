@@ -105,7 +105,9 @@ func (h *EmailChangeHandler) RegisterRoutes(api huma.API) {
 		Path:        "/auth/email-change",
 		Summary:     "Get the pending sign-in email change",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
+		Errors:      []int{403},
 	}, h.current)
 
 	huma.Register(api, huma.Operation{
@@ -114,9 +116,10 @@ func (h *EmailChangeHandler) RegisterRoutes(api huma.API) {
 		Path:          "/auth/email-change",
 		Summary:       "Send a verification code to a new sign-in email",
 		Tags:          []string{tagAuth},
+		Security:      middleware.SessionOnlySecurity,
 		DefaultStatus: http.StatusCreated,
 		Middlewares:   huma.Middlewares{authMiddleware},
-		Errors:        []int{400, 401, 409, 429, 503},
+		Errors:        []int{400, 401, 403, 409, 429, 503},
 	}, h.begin)
 
 	huma.Register(api, huma.Operation{
@@ -125,8 +128,9 @@ func (h *EmailChangeHandler) RegisterRoutes(api huma.API) {
 		Path:        "/auth/email-change/{id}/resend",
 		Summary:     "Send a new email-change verification code",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
-		Errors:      []int{400, 404, 429, 503},
+		Errors:      []int{400, 403, 404, 429, 503},
 	}, h.resend)
 
 	huma.Register(api, huma.Operation{
@@ -135,8 +139,9 @@ func (h *EmailChangeHandler) RegisterRoutes(api huma.API) {
 		Path:        "/auth/email-change/{id}/confirm",
 		Summary:     "Confirm and apply a sign-in email change",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
-		Errors:      []int{400, 404, 409, 429, 503},
+		Errors:      []int{400, 403, 404, 409, 429, 503},
 	}, h.confirm)
 
 	huma.Register(api, huma.Operation{
@@ -145,8 +150,9 @@ func (h *EmailChangeHandler) RegisterRoutes(api huma.API) {
 		Path:        "/auth/email-change/{id}",
 		Summary:     "Cancel a pending sign-in email change",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
-		Errors:      []int{404},
+		Errors:      []int{403, 404},
 	}, h.cancel)
 }
 

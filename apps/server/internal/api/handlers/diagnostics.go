@@ -108,6 +108,7 @@ func (h *DiagnosticsHandler) RegisterRoutes(api huma.API) {
 		Description: "Deprecated: read GET /diagnostics/public-config, which returns the same switch without authentication. Whether this instance sends privacy-limited diagnostic reports to OpenPost. No receiver URL, token, or installation identifier is exposed.",
 		Deprecated:  true,
 		Tags:        []string{"Diagnostics"},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, func(_ context.Context, _ *struct{}) (*DiagnosticsConfigOutput, error) {
 		return &DiagnosticsConfigOutput{Body: h.reporter.PublicConfig()}, nil
@@ -120,6 +121,7 @@ func (h *DiagnosticsHandler) RegisterRoutes(api huma.API) {
 		Summary:      "Submit a sanitized diagnostic report to this instance",
 		Description:  "Only the allowlisted diagnostic envelope is accepted. User content, credentials, and request bodies are rejected during validation.",
 		Tags:         []string{"Diagnostics"},
+		Security:     middleware.SessionOnlySecurity,
 		MaxBodyBytes: maxDiagnosticsRequestBytes,
 		Middlewares:  huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:       []int{400, 413, 429},

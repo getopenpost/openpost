@@ -244,10 +244,10 @@ func TestAPITokenHandlerScopedCallerCannotMintUnscopedToken(t *testing.T) {
 		"scope": "mcp:full",
 	})
 	require.Equal(t, http.StatusForbidden, resp.Code, resp.Body.String())
-	require.Contains(t, resp.Body.String(), "not authorized for this API resource")
+	require.Contains(t, resp.Body.String(), "API tokens cannot.")
 }
 
-func TestWorkspaceBoundCLITokenRetainsAccountLevelTokenManagement(t *testing.T) {
+func TestAPITokenCanOnlyRevokeItselfNotManageOtherTokens(t *testing.T) {
 	t.Parallel()
 
 	db := testdb.New(t)
@@ -255,11 +255,23 @@ func TestWorkspaceBoundCLITokenRetainsAccountLevelTokenManagement(t *testing.T) 
 		ID: "user-1", Email: "user@example.com", PasswordHash: "hash", CreatedAt: time.Now().UTC(),
 	}).Exec(t.Context())
 	require.NoError(t, err)
-	_, err = db.NewInsert().Model(&models.APIToken{
-		ID: "target-token", UserID: "user-1", Name: "Target", TokenHash: "target-hash",
-		TokenPrefix: "target", Scope: apitokens.ScopeAPIRead, ExpiresAt: time.Now().UTC().Add(time.Hour),
-	}).Exec(t.Context())
+	_, err = db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Launch"}).Exec(t.Context())
 	require.NoError(t, err)
+	for _, row := range []*models.APIToken{
+		{
+			ID: "caller-token", UserID: "user-1", Name: "Caller", TokenHash: "caller-hash",
+			TokenPrefix: "caller", Scope: apitokens.ScopeCLI, WorkspaceID: "ws-1",
+			ExpiresAt: time.Now().UTC().Add(time.Hour),
+		},
+		{
+			ID: "target-token", UserID: "user-1", Name: "Target", TokenHash: "target-hash",
+			TokenPrefix: "target", Scope: apitokens.ScopeAPIRead,
+			ExpiresAt: time.Now().UTC().Add(time.Hour),
+		},
+	} {
+		_, err = db.NewInsert().Model(row).Exec(t.Context())
+		require.NoError(t, err)
+	}
 
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
@@ -270,31 +282,28 @@ func TestWorkspaceBoundCLITokenRetainsAccountLevelTokenManagement(t *testing.T) 
 		},
 	}, db).RegisterRoutes(api)
 
-	_, err = db.NewUpdate().Model((*models.APIToken)(nil)).
-		Set("expires_at = ?", time.Now().UTC().Add(-time.Minute)).Where("id = ?", "target-token").Exec(t.Context())
-	require.NoError(t, err)
 	list := apiTokenMethodRequest(t, e, http.MethodGet, "/api/v1/api-tokens", "bound-cli-token")
-	require.Equal(t, http.StatusOK, list.Code, list.Body.String())
-	var listed []APITokenResponse
-	require.NoError(t, json.Unmarshal(list.Body.Bytes(), &listed))
-	require.Len(t, listed, 1)
-	require.Equal(t, "target-token", listed[0].ID)
-	require.Equal(t, "expired", listed[0].Status)
+	require.Equal(t, http.StatusForbidden, list.Code, list.Body.String())
+	require.Contains(t, list.Body.String(), "API tokens cannot.")
 
-	revoke := apiTokenMethodRequest(
+	revokeOther := apiTokenMethodRequest(
 		t, e, http.MethodDelete, "/api/v1/api-tokens/target-token", "bound-cli-token",
 	)
-	require.Equal(t, http.StatusOK, revoke.Code, revoke.Body.String())
+	require.Equal(t, http.StatusForbidden, revokeOther.Code, revokeOther.Body.String())
+	require.Contains(t, revokeOther.Body.String(), "revoke itself")
 
-	var stored models.APIToken
-	require.NoError(t, db.NewSelect().Model(&stored).Where("id = ?", "target-token").Scan(t.Context()))
-	require.False(t, stored.RevokedAt.IsZero())
-	list = apiTokenMethodRequest(t, e, http.MethodGet, "/api/v1/api-tokens", "bound-cli-token")
-	require.Equal(t, http.StatusOK, list.Code, list.Body.String())
-	require.NoError(t, json.Unmarshal(list.Body.Bytes(), &listed))
-	require.Len(t, listed, 1)
-	require.Equal(t, "target-token", listed[0].ID)
-	require.Equal(t, "revoked", listed[0].Status)
+	var target models.APIToken
+	require.NoError(t, db.NewSelect().Model(&target).Where("id = ?", "target-token").Scan(t.Context()))
+	require.True(t, target.RevokedAt.IsZero(), "other token must remain active")
+
+	revokeSelf := apiTokenMethodRequest(
+		t, e, http.MethodDelete, "/api/v1/api-tokens/caller-token", "bound-cli-token",
+	)
+	require.Equal(t, http.StatusOK, revokeSelf.Code, revokeSelf.Body.String())
+
+	var caller models.APIToken
+	require.NoError(t, db.NewSelect().Model(&caller).Where("id = ?", "caller-token").Scan(t.Context()))
+	require.False(t, caller.RevokedAt.IsZero(), "token must be able to revoke itself")
 }
 
 func apiTokenRequest(t *testing.T, e *echo.Echo, body map[string]any) *httptest.ResponseRecorder {

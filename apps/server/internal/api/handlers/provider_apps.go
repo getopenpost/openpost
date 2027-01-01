@@ -146,6 +146,7 @@ func (h *ProviderAppHandler) RegisterRoutes(api huma.API) {
 		Path:        "/admin/provider-apps",
 		Summary:     "List configured provider apps",
 		Tags:        []string{"Admin"},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
 	}, h.listProviderApps)
 
@@ -155,6 +156,7 @@ func (h *ProviderAppHandler) RegisterRoutes(api huma.API) {
 		Path:        "/admin/provider-apps",
 		Summary:     "Create or update a provider app",
 		Tags:        []string{"Admin"},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
 	}, h.saveProviderApp)
 
@@ -164,6 +166,7 @@ func (h *ProviderAppHandler) RegisterRoutes(api huma.API) {
 		Path:        "/admin/provider-apps/{id}",
 		Summary:     "Delete a provider app",
 		Tags:        []string{"Admin"},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
 	}, h.deleteProviderApp)
 }

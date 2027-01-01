@@ -35,7 +35,7 @@ func NewProfileHandler(db *bun.DB, authenticator middleware.Authenticator, stora
 }
 
 func (h *ProfileHandler) RegisterLegacyRoutes(e *echo.Echo) {
-	auth := middleware.BearerMiddleware(h.auth)
+	auth := middleware.SessionBearerMiddleware(h.auth)
 	e.POST("/api/v1/auth/profile/avatar", h.uploadAvatar, auth)
 	e.GET("/avatars/:id", h.serveAvatar)
 	e.HEAD("/avatars/:id", h.serveAvatar)
@@ -54,8 +54,9 @@ func (h *ProfileHandler) RegisterRoutes(api huma.API) {
 		Path:        "/auth/profile/avatar",
 		Summary:     "Remove current user profile avatar",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{401, 404, 500},
+		Errors:      []int{401, 403, 404, 500},
 	}, func(ctx context.Context, _ *struct{}) (*RemoveAvatarOutput, error) {
 		if err := h.deleteAvatarForUser(ctx, middleware.GetUserID(ctx)); err != nil {
 			return nil, err

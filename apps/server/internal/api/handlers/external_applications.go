@@ -118,15 +118,15 @@ type RotateExternalApplicationSecretOutput struct {
 
 func (h *ExternalApplicationHandler) RegisterRoutes(api huma.API) {
 	auth := huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}
-	huma.Register(api, huma.Operation{OperationID: "list-external-applications", Method: http.MethodGet, Path: "/admin/external-applications", Summary: "List registered external applications", Tags: []string{"Admin"}, Middlewares: auth}, h.listApplications)
-	huma.Register(api, huma.Operation{OperationID: "create-external-application", Method: http.MethodPost, Path: "/admin/external-applications", Summary: "Register an external application", Tags: []string{"Admin"}, Middlewares: auth, DefaultStatus: http.StatusCreated, Errors: []int{400, 403}}, h.createApplication)
-	huma.Register(api, huma.Operation{OperationID: "revoke-external-application", Method: http.MethodDelete, Path: "/admin/external-applications/{id}", Summary: "Revoke an external application", Tags: []string{"Admin"}, Middlewares: auth, Errors: []int{403, 404}}, h.revokeApplication)
-	huma.Register(api, huma.Operation{OperationID: "rotate-external-application-secret", Method: http.MethodPost, Path: "/admin/external-applications/{id}/rotate-secret", Summary: "Rotate a confidential application secret", Tags: []string{"Admin"}, Middlewares: auth, Errors: []int{400, 403, 404}}, h.rotateApplicationSecret)
-	huma.Register(api, huma.Operation{OperationID: "get-external-authorization-request", Method: http.MethodGet, Path: "/external-applications/oauth/request", Summary: "Inspect an external application authorization request", Tags: []string{tagAuth}, Middlewares: auth, Errors: []int{400}}, h.authorizationRequest)
-	huma.Register(api, huma.Operation{OperationID: "authorize-external-application", Method: http.MethodPost, Path: "/external-applications/oauth/authorize", Summary: "Approve an external application connection", Tags: []string{tagAuth}, Middlewares: auth, Errors: []int{400, 403}}, h.authorize)
-	huma.Register(api, huma.Operation{OperationID: "list-external-app-installations", Method: http.MethodGet, Path: "/external-applications/installations", Summary: "List connected external applications", Tags: []string{tagAuth}, Middlewares: auth}, h.listInstallations)
-	huma.Register(api, huma.Operation{OperationID: "revoke-external-app-installation", Method: http.MethodDelete, Path: "/external-applications/installations/{id}", Summary: "Disconnect an external application", Tags: []string{tagAuth}, Middlewares: auth, Errors: []int{404}}, h.revokeInstallation)
-	huma.Register(api, huma.Operation{OperationID: "revoke-external-app-workspace-grant", Method: http.MethodDelete, Path: "/external-applications/installations/{id}/workspaces/{workspace_id}", Summary: "Remove one workspace from an external application", Tags: []string{tagAuth}, Middlewares: auth, Errors: []int{404}}, h.revokeWorkspaceGrant)
+	huma.Register(api, huma.Operation{OperationID: "list-external-applications", Method: http.MethodGet, Path: "/admin/external-applications", Summary: "List registered external applications", Tags: []string{"Admin"}, Security: middleware.SessionOnlySecurity, Middlewares: auth}, h.listApplications)
+	huma.Register(api, huma.Operation{OperationID: "create-external-application", Method: http.MethodPost, Path: "/admin/external-applications", Summary: "Register an external application", Tags: []string{"Admin"}, Security: middleware.SessionOnlySecurity, Middlewares: auth, DefaultStatus: http.StatusCreated, Errors: []int{400, 403}}, h.createApplication)
+	huma.Register(api, huma.Operation{OperationID: "revoke-external-application", Method: http.MethodDelete, Path: "/admin/external-applications/{id}", Summary: "Revoke an external application", Tags: []string{"Admin"}, Security: middleware.SessionOnlySecurity, Middlewares: auth, Errors: []int{403, 404}}, h.revokeApplication)
+	huma.Register(api, huma.Operation{OperationID: "rotate-external-application-secret", Method: http.MethodPost, Path: "/admin/external-applications/{id}/rotate-secret", Summary: "Rotate a confidential application secret", Tags: []string{"Admin"}, Security: middleware.SessionOnlySecurity, Middlewares: auth, Errors: []int{400, 403, 404}}, h.rotateApplicationSecret)
+	huma.Register(api, huma.Operation{OperationID: "get-external-authorization-request", Method: http.MethodGet, Path: "/external-applications/oauth/request", Summary: "Inspect an external application authorization request", Tags: []string{tagAuth}, Security: middleware.SessionOnlySecurity, Middlewares: auth, Errors: []int{400, 403}}, h.authorizationRequest)
+	huma.Register(api, huma.Operation{OperationID: "authorize-external-application", Method: http.MethodPost, Path: "/external-applications/oauth/authorize", Summary: "Approve an external application connection", Tags: []string{tagAuth}, Security: middleware.SessionOnlySecurity, Middlewares: auth, Errors: []int{400, 403}}, h.authorize)
+	huma.Register(api, huma.Operation{OperationID: "list-external-app-installations", Method: http.MethodGet, Path: "/external-applications/installations", Summary: "List connected external applications", Tags: []string{tagAuth}, Security: middleware.SessionOnlySecurity, Middlewares: auth, Errors: []int{403}}, h.listInstallations)
+	huma.Register(api, huma.Operation{OperationID: "revoke-external-app-installation", Method: http.MethodDelete, Path: "/external-applications/installations/{id}", Summary: "Disconnect an external application", Tags: []string{tagAuth}, Security: middleware.SessionOnlySecurity, Middlewares: auth, Errors: []int{403, 404}}, h.revokeInstallation)
+	huma.Register(api, huma.Operation{OperationID: "revoke-external-app-workspace-grant", Method: http.MethodDelete, Path: "/external-applications/installations/{id}/workspaces/{workspace_id}", Summary: "Remove one workspace from an external application", Tags: []string{tagAuth}, Security: middleware.SessionOnlySecurity, Middlewares: auth, Errors: []int{403, 404}}, h.revokeWorkspaceGrant)
 }
 
 func (h *ExternalApplicationHandler) revokeApplication(ctx context.Context, input *ExternalInstallationPathInput) (*ExternalRevocationOutput, error) {
@@ -162,9 +162,6 @@ func (h *ExternalApplicationHandler) rotateApplicationSecret(ctx context.Context
 }
 
 func (h *ExternalApplicationHandler) authorizationRequest(ctx context.Context, input *ExternalAuthorizationRequestInput) (*ExternalAuthorizationRequestOutput, error) {
-	if middleware.GetSessionID(ctx) == "" {
-		return nil, huma.Error403Forbidden("a signed-in browser session is required to review an external application")
-	}
 	app, err := h.service.ApplicationForAuthorization(ctx, input.ClientID, input.RedirectURI)
 	if err != nil {
 		return nil, externalApplicationError(err)

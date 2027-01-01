@@ -35,7 +35,7 @@ func RegisterOwner(api huma.API, db *bun.DB, auth middleware.Authenticator, edit
 }
 
 func isOwnerSession(ctx context.Context, id string) bool {
-	return id != "" && middleware.GetUserID(ctx) == id && middleware.GetTokenID(ctx) == "" && middleware.GetClientID(ctx) == "" && middleware.GetSessionID(ctx) != "" && middleware.GetWorkspaceID(ctx) == ""
+	return id != "" && middleware.GetUserID(ctx) == id && middleware.IsSessionContext(ctx) && middleware.GetSessionID(ctx) != ""
 }
 
 func (h *OwnerHandler) authorize(ctx context.Context) error {
@@ -48,7 +48,8 @@ func (h *OwnerHandler) authorize(ctx context.Context) error {
 func (h *OwnerHandler) operation(api huma.API, id, method, suffix, summary string) huma.Operation {
 	return huma.Operation{
 		OperationID: id, Method: method, Path: "/admin/owner" + suffix, Summary: summary, Tags: []string{"Admin"},
-		Errors: []int{http.StatusUnauthorized, http.StatusForbidden},
+		Security: middleware.SessionOnlySecurity,
+		Errors:   []int{http.StatusUnauthorized, http.StatusForbidden},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth), func(c huma.Context, next func(huma.Context)) {
 			c.SetHeader("Cache-Control", "private, no-store")
 			if err := h.authorize(c.Context()); err != nil {

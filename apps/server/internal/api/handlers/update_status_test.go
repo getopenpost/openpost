@@ -45,14 +45,14 @@ func TestUpdateStatusAuthorization(t *testing.T) {
 				}
 			},
 			token: "scoped-token",
-			want:  "unscoped credentials",
+			want:  "API tokens cannot.",
 		},
 		{
 			name:          "unscoped CLI bearer token",
 			isAdmin:       true,
 			authenticator: unboundCLIFullTestAuthenticator,
 			token:         "web-token",
-			want:          "browser session",
+			want:          "API tokens cannot.",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

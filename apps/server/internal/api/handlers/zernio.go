@@ -90,7 +90,7 @@ func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections
 	h.registerConnectionLinks(api, service)
 	operation := func(id, method, path, summary, description string) huma.Operation {
 		op := huma.Operation{OperationID: id, Method: method, Path: "/accounts/zernio" + path, Summary: summary, Tags: []string{tagAccounts}, Description: description,
-			Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}, MaxBodyBytes: 16384, Errors: []int{400, 403, 409, 502}}
+			Security: middleware.SessionOnlySecurity, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}, MaxBodyBytes: 16384, Errors: []int{400, 403, 409, 502}}
 		if method == http.MethodPost || method == http.MethodPut {
 			op.Errors = append(op.Errors, http.StatusTooManyRequests)
 		}

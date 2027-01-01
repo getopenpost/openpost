@@ -143,6 +143,10 @@ type OIDCAuditOutput struct {
 func (h *OIDCHandler) registerAdministrationRoutes(api huma.API) {
 	authMiddleware := middleware.AuthMiddleware(api, h.authenticator)
 	adminMiddleware := func(ctx huma.Context, next func(huma.Context)) {
+		if strings.TrimSpace(middleware.GetWorkspaceID(ctx.Context())) != "" {
+			_ = huma.WriteErr(api, ctx, http.StatusForbidden, "workspace-bound tokens cannot access organization-level resources")
+			return
+		}
 		organizationID := ctx.Param("organization_id")
 		decision, err := identity.EvaluateOrganizationAccess(
 			ctx.Context(),

@@ -194,7 +194,7 @@ func (h *WorkspaceHandler) ListInstanceAudit(api huma.API) {
 		OperationID: "list-instance-audit-events", Method: http.MethodGet,
 		Path: "/admin/audit-events", Summary: "List permission-safe instance audit evidence",
 		Description: "Projects consequential evidence across the instance without exposing Workspace content, emails, secrets, credentials, invitation links, or provider payloads. Requires an unscoped instance-administrator browser session.",
-		Tags:        []string{tagWorkspaces}, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
+		Tags:        []string{tagWorkspaces}, Security: middleware.SessionOnlySecurity, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors: []int{400, 403, 500},
 	}, func(ctx context.Context, input *InstanceAuditInput) (*AuditOutput, error) {
 		query, err := h.authorizedInstanceAuditQuery(ctx, input)
@@ -213,7 +213,7 @@ func (h *WorkspaceHandler) ExportInstanceAudit(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "export-instance-audit-events-json", Method: http.MethodGet,
 		Path: "/admin/audit-events/export.json", Summary: "Export permission-safe instance audit evidence as JSON",
-		Tags: []string{tagWorkspaces}, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}, Errors: []int{400, 403, 500},
+		Tags: []string{tagWorkspaces}, Security: middleware.SessionOnlySecurity, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}, Errors: []int{400, 403, 500},
 	}, func(ctx context.Context, input *InstanceAuditInput) (*InstanceAuditJSONExportOutput, error) {
 		query, err := h.authorizedInstanceAuditQuery(ctx, input)
 		if err != nil {
@@ -232,7 +232,7 @@ func (h *WorkspaceHandler) ExportInstanceAudit(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "export-instance-audit-events-csv", Method: http.MethodGet,
 		Path: "/admin/audit-events/export.csv", Summary: "Export permission-safe instance audit evidence as CSV",
-		Tags: []string{tagWorkspaces}, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}, Errors: []int{400, 403, 500},
+		Tags: []string{tagWorkspaces}, Security: middleware.SessionOnlySecurity, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}, Errors: []int{400, 403, 500},
 		Responses: map[string]*huma.Response{"200": {Description: "CSV audit export", Content: map[string]*huma.MediaType{"text/csv": {Schema: &huma.Schema{Type: "string", Format: "binary"}}}}},
 	}, func(ctx context.Context, input *InstanceAuditInput) (*OrganizationAuditCSVExportOutput, error) {
 		query, err := h.authorizedInstanceAuditQuery(ctx, input)

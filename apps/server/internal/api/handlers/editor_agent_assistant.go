@@ -114,7 +114,7 @@ func (h *EditorAgentAssistantHandler) RegisterRoutes(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "editor-agent-assistant-status", Method: http.MethodGet, Path: "/editor-agent/assistant/status",
 		Summary: "Check editor assistant availability", Tags: []string{"Editor Agent"},
-		Middlewares: auth, Errors: []int{401, 403},
+		Security: middleware.SessionOnlySecurity, Middlewares: auth, Errors: []int{401, 403},
 	}, h.status)
 	eventSchema := huma.SchemaFromType(api.OpenAPI().Components.Schemas, reflect.TypeFor[editorAssistantEvent]())
 	huma.Register(api, huma.Operation{
@@ -125,6 +125,7 @@ func (h *EditorAgentAssistantHandler) RegisterRoutes(api huma.API) {
 			"200": {Description: "NDJSON stream of assistant events, one JSON object per line", Content: map[string]*huma.MediaType{"application/x-ndjson": {Schema: eventSchema}}},
 		},
 		Tags:        []string{"Editor Agent"},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: auth, MaxBodyBytes: 6 * 1024 * 1024, Errors: []int{400, 401, 403, 429, 502, 503},
 	}, h.run)
 }
@@ -161,7 +162,7 @@ func (h *EditorAgentAssistantHandler) available(ctx context.Context, workspaceID
 
 func (h *EditorAgentAssistantHandler) status(ctx context.Context, input *editorAssistantStatusInput) (*editorAssistantStatusOutput, error) {
 	userID := middleware.GetUserID(ctx)
-	if middleware.GetSessionID(ctx) == "" || middleware.GetTokenID(ctx) != "" {
+	if middleware.GetSessionID(ctx) == "" {
 		return nil, huma.Error401Unauthorized("Browser session required")
 	}
 	available, reason, err := h.available(ctx, input.WorkspaceID, userID)
@@ -231,7 +232,7 @@ func (h *EditorAgentAssistantHandler) chatRequest(ctx context.Context, input *ed
 }
 
 func (h *EditorAgentAssistantHandler) run(ctx context.Context, input *editorAssistantInput) (*huma.StreamResponse, error) {
-	if middleware.GetSessionID(ctx) == "" || middleware.GetTokenID(ctx) != "" {
+	if middleware.GetSessionID(ctx) == "" {
 		return nil, huma.Error401Unauthorized("Browser session required")
 	}
 	userID := middleware.GetUserID(ctx)

@@ -211,7 +211,7 @@ func TestInstanceAuditRejectsNonAdminsOwnersAndScopedCredentials(t *testing.T) {
 		"workspace-role-session": "instance admin role required",
 		"owner-session":          "instance admin role required",
 		"admin-token":            "browser session",
-		"scoped-admin":           "browser session",
+		"scoped-admin":           "API tokens cannot.",
 	} {
 		for _, path := range []string{"/api/v1/admin/audit-events", "/api/v1/admin/audit-events/export.json"} {
 			response := srv.getJSON(t, path, token)

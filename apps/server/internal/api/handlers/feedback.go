@@ -63,6 +63,7 @@ func (h *FeedbackHandler) RegisterRoutes(api huma.API) {
 		Path:        "/feedback/config",
 		Summary:     "Get feedback privacy and destination settings",
 		Tags:        []string{"Feedback"},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, func(_ context.Context, _ *struct{}) (*FeedbackConfigOutput, error) {
 		config := h.service.PublicConfig()
@@ -76,6 +77,7 @@ func (h *FeedbackHandler) RegisterRoutes(api huma.API) {
 		Summary:      "Queue a user-approved feedback report",
 		Description:  "Queues the message and the optional screenshot and diagnostics the user selected. When includes_sender is true in the feedback settings, the recipient also sees the sender's name, email and workspace.",
 		Tags:         []string{"Feedback"},
+		Security:     middleware.SessionOnlySecurity,
 		MaxBodyBytes: maxFeedbackRequestBytes,
 		Middlewares:  huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:       []int{400, 409, 413, 429, 503},

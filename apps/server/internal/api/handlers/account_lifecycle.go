@@ -261,8 +261,9 @@ func (h *AccountLifecycleHandler) RegisterRoutes(api huma.API) {
 		Path:        "/auth/account/export",
 		Summary:     "Export the current user's account data",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
-		Errors:      []int{401},
+		Errors:      []int{401, 403},
 	}, h.exportAccount)
 
 	huma.Register(api, huma.Operation{
@@ -271,8 +272,9 @@ func (h *AccountLifecycleHandler) RegisterRoutes(api huma.API) {
 		Path:        "/auth/account/deletion-impact",
 		Summary:     "Preview the impact and blockers for account deletion",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
-		Errors:      []int{401},
+		Errors:      []int{401, 403},
 	}, h.deletionImpact)
 
 	huma.Register(api, huma.Operation{
@@ -281,8 +283,9 @@ func (h *AccountLifecycleHandler) RegisterRoutes(api huma.API) {
 		Path:        "/auth/account",
 		Summary:     "Permanently delete the current account",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
-		Errors:      []int{400, 401, 409},
+		Errors:      []int{400, 401, 403, 409},
 	}, h.deleteAccount)
 }
 

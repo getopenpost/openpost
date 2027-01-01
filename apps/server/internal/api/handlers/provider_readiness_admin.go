@@ -84,6 +84,7 @@ func (h *ProviderReadinessAdminHandler) RegisterRoutes(api huma.API) {
 		Path:        "/admin/provider-readiness/approval-reviews",
 		Summary:     "Append a provider approval review",
 		Tags:        []string{tagProviderReadiness},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 401, 403, 409, 500},
 	}, h.appendApprovalReview)
@@ -94,6 +95,7 @@ func (h *ProviderReadinessAdminHandler) RegisterRoutes(api huma.API) {
 		Path:        "/admin/provider-readiness/runtime-controls",
 		Summary:     "Append a provider runtime control",
 		Tags:        []string{tagProviderReadiness},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 401, 403, 409, 500},
 	}, h.appendRuntimeControl)
@@ -104,6 +106,7 @@ func (h *ProviderReadinessAdminHandler) RegisterRoutes(api huma.API) {
 		Path:        "/admin/provider-readiness/certifications",
 		Summary:     "Append normalized provider certification evidence",
 		Tags:        []string{tagProviderReadiness},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 401, 403, 409, 500},
 	}, h.appendCertification)

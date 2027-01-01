@@ -241,7 +241,7 @@ func TestProviderReadinessAdminAuthorization(t *testing.T) {
 			"starts_at": scoped.now,
 		}, "scoped-token")
 		require.Equal(t, http.StatusForbidden, response.Code, response.Body.String())
-		require.Contains(t, response.Body.String(), "unscoped credentials")
+		require.Contains(t, response.Body.String(), "API tokens cannot.")
 	})
 
 	t.Run("unscoped CLI bearer token", func(t *testing.T) {
@@ -269,7 +269,7 @@ func TestProviderReadinessAdminAuthorization(t *testing.T) {
 		for _, request := range requests {
 			response := srv.postJSON(t, request.path, request.body, "web-token")
 			require.Equal(t, http.StatusForbidden, response.Code, response.Body.String())
-			require.Contains(t, response.Body.String(), "browser session")
+			require.Contains(t, response.Body.String(), "API tokens cannot.")
 		}
 	})
 }

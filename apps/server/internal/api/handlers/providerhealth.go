@@ -29,6 +29,7 @@ func RegisterProviderHealth(api huma.API, db *bun.DB, auth middleware.Authentica
 		Summary:     "Get Hosted publishing health",
 		Description: "Returns instance-wide publishing events, current delivery and queue health, and estimated X usage for an unscoped Hosted operator browser session.",
 		Tags:        []string{"Admin"},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, auth)},
 		Errors:      []int{401, 403},
 	}, func(ctx context.Context, input *ProviderHealthInput) (*ProviderHealthOutput, error) {

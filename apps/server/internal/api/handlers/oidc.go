@@ -360,7 +360,9 @@ func (h *OIDCHandler) registerIdentityLinkRoutes(api huma.API) {
 		Path:        "/auth/oidc/link-providers",
 		Summary:     "List identity providers the current account may explicitly link",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
+		Errors:      []int{403},
 	}, func(ctx context.Context, _ *struct{}) (*OIDCProvidersOutput, error) {
 		providers, err := h.identity.ListLinkableProviders(ctx, middleware.GetUserID(ctx))
 		if err != nil {
@@ -379,8 +381,9 @@ func (h *OIDCHandler) registerIdentityLinkRoutes(api huma.API) {
 		Path:        "/auth/oidc/{provider_id}/link",
 		Summary:     "Start an explicit OIDC identity link",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
-		Errors:      []int{400, 401},
+		Errors:      []int{400, 401, 403},
 	}, func(ctx context.Context, input *OIDCAuthenticatedStartInput) (*OIDCAuthenticatedStartOutput, error) {
 		if err := h.identity.ConsumeReauthGrant(
 			ctx,
@@ -417,8 +420,9 @@ func (h *OIDCHandler) registerReauthenticationRoutes(api huma.API) {
 		Path:        "/auth/oidc/{provider_id}/reauth",
 		Summary:     "Start action-bound OIDC reauthentication",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
-		Errors:      []int{400, 401},
+		Errors:      []int{400, 401, 403},
 	}, func(ctx context.Context, input *OIDCAuthenticatedStartInput) (*OIDCAuthenticatedStartOutput, error) {
 		if strings.TrimSpace(input.Body.Action) == "" {
 			return nil, huma.Error400BadRequest("reauthentication action is required")
@@ -447,8 +451,9 @@ func (h *OIDCHandler) registerReauthenticationRoutes(api huma.API) {
 		Path:        "/auth/reauth/password",
 		Summary:     "Create an action-bound reauthentication grant with a password",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
-		Errors:      []int{400, 401, 500},
+		Errors:      []int{400, 401, 403, 500},
 	}, func(ctx context.Context, input *PasswordReauthInput) (*ReauthGrantOutput, error) {
 		if middleware.GetSessionID(ctx) == "" {
 			return nil, huma.Error401Unauthorized("a web session is required")
@@ -490,7 +495,9 @@ func (h *OIDCHandler) registerIdentityManagementRoutes(api huma.API) {
 		Path:        "/auth/oidc/identities",
 		Summary:     "List OIDC identities linked to the current account",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
+		Errors:      []int{403},
 	}, func(ctx context.Context, _ *struct{}) (*OIDCIdentitiesOutput, error) {
 		var rows []struct {
 			ID           string    `bun:"id"`
@@ -529,8 +536,9 @@ func (h *OIDCHandler) registerIdentityManagementRoutes(api huma.API) {
 		Path:        "/auth/oidc/identities/{identity_id}",
 		Summary:     "Unlink an OIDC identity from the current account",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
-		Errors:      []int{400, 401, 404},
+		Errors:      []int{400, 401, 403, 404},
 	}, func(ctx context.Context, input *OIDCUnlinkIdentityInput) (*MessageOutput, error) {
 		userID := middleware.GetUserID(ctx)
 		if err := h.identity.ConsumeReauthGrant(
@@ -563,7 +571,9 @@ func (h *OIDCHandler) registerOIDCLogoutRoute(api huma.API) {
 		Path:        "/auth/oidc/{provider_id}/logout",
 		Summary:     "Revoke the OpenPost session and prepare optional provider logout",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
+		Errors:      []int{403},
 	}, func(ctx context.Context, input *OIDCLogoutInput) (*OIDCLogoutOutput, error) {
 		sessionID := middleware.GetSessionID(ctx)
 		if h.auth.sessions != nil && sessionID != "" {

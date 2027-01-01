@@ -162,8 +162,9 @@ func (h *AuthHandler) AcceptAccountPolicy(api huma.API) {
 		Path:        "/auth/legal-acceptance",
 		Summary:     "Accept the current account policy",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
-		Errors:      []int{400, 401},
+		Errors:      []int{400, 401, 403},
 	}, func(ctx context.Context, input *AcceptAccountPolicyInput) (*MeOutput, error) {
 		if !h.accountPolicy.Required {
 			return nil, huma.Error400BadRequest("account policy acceptance is not required for this instance")
@@ -373,8 +374,9 @@ func (h *AuthHandler) ChangePassword(api huma.API) {
 		Path:        "/auth/password",
 		Summary:     "Change the current account password",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
-		Errors:      []int{400, 401, 429},
+		Errors:      []int{400, 401, 403, 429},
 	}, func(ctx context.Context, input *ChangePasswordInput) (*ChangePasswordOutput, error) {
 		userID := middleware.GetUserID(ctx)
 		if !h.allowAuthAttempt(ratelimit.User(userID), "password-change", 5, time.Hour) {

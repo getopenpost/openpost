@@ -83,6 +83,7 @@ func (h *OAuthHandler) registerConnectionLinks(api huma.API, s publishingconnect
 		o := huma.Operation{OperationID: id, Method: method, Path: "/connection-links" + path, Summary: summary, Tags: []string{tagAccounts}, MaxBodyBytes: 4096, Errors: []int{400, 403, 409, 502}}
 		if management {
 			o.Description = "Requires a workspace editor or administrator signed in through a browser."
+			o.Security = middleware.SessionOnlySecurity
 			o.Middlewares = huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}
 		} else {
 			o.Description = "Requires an unexpired connection link or its recipient browser challenge. Grants no workspace access."

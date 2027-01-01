@@ -763,8 +763,9 @@ func (h *AuthHandler) Logout(api huma.API) {
 		Path:        "/auth/logout",
 		Summary:     "Log out the current web session",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
-		Errors:      []int{401},
+		Errors:      []int{401, 403},
 	}, func(ctx context.Context, _ *struct{}) (*LogoutOutput, error) {
 		if h.sessions != nil {
 			if sessionID := middleware.GetSessionID(ctx); sessionID != "" {
@@ -1051,8 +1052,9 @@ func (h *AuthHandler) BeginPasskeyReauthentication(api huma.API) {
 		Path:        "/auth/reauth/passkey/options",
 		Summary:     "Begin action-bound reauthentication with a passkey",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
-		Errors:      []int{400, 401},
+		Errors:      []int{400, 401, 403},
 	}, func(ctx context.Context, input *BeginPasskeyReauthInput) (*PasskeyCeremonyOutput, error) {
 		if h.identity == nil || middleware.GetSessionID(ctx) == "" {
 			return nil, huma.Error401Unauthorized("a web session is required")
@@ -1102,8 +1104,9 @@ func (h *AuthHandler) FinishPasskeyReauthentication(api huma.API) {
 		Path:        "/auth/reauth/passkey/verify",
 		Summary:     "Complete action-bound reauthentication with a passkey",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
-		Errors:      []int{400, 401},
+		Errors:      []int{400, 401, 403},
 	}, h.finishPasskeyReauthentication)
 }
 
@@ -1198,6 +1201,7 @@ func (h *AuthHandler) SessionState(api huma.API) {
 		Summary:     "Get optional web session state",
 		Description: "Returns an anonymous state instead of an authorization error when no valid session is present.",
 		Tags:        []string{tagAuth},
+		Security:    middleware.OptionalSessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.OptionalAuthMiddleware(api, h.authenticator)},
 		Errors:      []int{503},
 	}, func(ctx context.Context, _ *struct{}) (*AuthSessionStateOutput, error) {
@@ -1228,8 +1232,9 @@ func (h *AuthHandler) UpdateProfile(api huma.API) {
 		Path:        "/auth/profile",
 		Summary:     "Update current user profile",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
-		Errors:      []int{400, 401},
+		Errors:      []int{400, 401, 403},
 	}, func(ctx context.Context, input *UpdateProfileInput) (*MeOutput, error) {
 		userID := middleware.GetUserID(ctx)
 		if err := h.updateUserProfile(ctx, userID, input.Body); err != nil {
@@ -1436,7 +1441,9 @@ func (h *AuthHandler) SecurityStatus(api huma.API) {
 		Path:        "/auth/security",
 		Summary:     "Get account security settings",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
+		Errors:      []int{403},
 	}, func(ctx context.Context, _ *struct{}) (*SecurityStatusOutput, error) {
 		userID := middleware.GetUserID(ctx)
 		user, err := h.getUserByID(ctx, userID)
@@ -1470,6 +1477,7 @@ func (h *AuthHandler) ListSessions(api huma.API) {
 		Path:        "/auth/sessions",
 		Summary:     "List active web sessions",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
 		Errors:      []int{403},
 	}, func(ctx context.Context, _ *struct{}) (*ListUserSessionsOutput, error) {
@@ -1494,6 +1502,7 @@ func (h *AuthHandler) RevokeSession(api huma.API) {
 		Path:        "/auth/sessions/{session_id}",
 		Summary:     "Revoke an active web session",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
 		Errors:      []int{403, 404},
 	}, func(ctx context.Context, input *RevokeUserSessionInput) (*RevokeUserSessionOutput, error) {
@@ -1523,8 +1532,9 @@ func (h *AuthHandler) BeginTOTPSetup(api huma.API) {
 		Path:        "/auth/security/totp/setup",
 		Summary:     "Start TOTP enrollment for the current user",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
-		Errors:      []int{400, 401, 409, 429},
+		Errors:      []int{400, 401, 403, 409, 429},
 	}, func(ctx context.Context, input *SetupTOTPInput) (*SetupTOTPOutput, error) {
 		userID := middleware.GetUserID(ctx)
 		user, err := h.getUserByID(ctx, userID)
@@ -1578,8 +1588,9 @@ func (h *AuthHandler) ConfirmTOTPSetup(api huma.API) {
 		Path:        "/auth/security/totp/confirm",
 		Summary:     "Confirm TOTP enrollment with a verification code",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
-		Errors:      []int{400, 401, 409},
+		Errors:      []int{400, 401, 403, 409},
 	}, func(ctx context.Context, input *ConfirmTOTPSetupInput) (*RecoveryCodeSetOutput, error) {
 		challenge, err := h.getChallenge(ctx, input.Body.ChallengeID, authChallengeTOTPSetup)
 		if err != nil {
@@ -1652,8 +1663,9 @@ func (h *AuthHandler) AcknowledgeTOTPSetup(api huma.API) {
 		Path:        "/auth/security/totp/enable",
 		Summary:     "Enable TOTP after recovery codes are saved",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
-		Errors:      []int{400, 401, 409},
+		Errors:      []int{400, 401, 403, 409},
 	}, func(ctx context.Context, input *AcknowledgeRecoveryCodesInput) (*SecurityStatusOutput, error) {
 		if !input.Body.RecoveryCodesSaved {
 			return nil, huma.Error400BadRequest("confirm that the recovery codes were saved before enabling the authenticator app")
@@ -1713,8 +1725,9 @@ func (h *AuthHandler) RecoveryCodeStatus(api huma.API) {
 		Path:        "/auth/security/totp/recovery-codes/status",
 		Summary:     "Get the unused TOTP recovery-code count after reauthentication",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
-		Errors:      []int{400, 401, 409, 429},
+		Errors:      []int{400, 401, 403, 409, 429},
 	}, func(ctx context.Context, input *RecoveryCodeSensitiveActionInput) (*RecoveryCodeStatusOutput, error) {
 		userID := middleware.GetUserID(ctx)
 		user, err := h.getUserByID(ctx, userID)
@@ -1750,8 +1763,9 @@ func (h *AuthHandler) BeginRecoveryCodeRegeneration(api huma.API) {
 		Path:        "/auth/security/totp/recovery-codes/regenerate",
 		Summary:     "Generate a replacement recovery-code set after reauthentication",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
-		Errors:      []int{400, 401, 409, 429},
+		Errors:      []int{400, 401, 403, 409, 429},
 	}, func(ctx context.Context, input *RecoveryCodeSensitiveActionInput) (*RecoveryCodeSetOutput, error) {
 		userID := middleware.GetUserID(ctx)
 		user, err := h.getUserByID(ctx, userID)
@@ -1796,8 +1810,9 @@ func (h *AuthHandler) AcknowledgeRecoveryCodeRegeneration(api huma.API) {
 		Path:        "/auth/security/totp/recovery-codes/activate",
 		Summary:     "Replace old recovery codes after the new set is saved",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
-		Errors:      []int{400, 401, 409},
+		Errors:      []int{400, 401, 403, 409},
 	}, func(ctx context.Context, input *AcknowledgeRecoveryCodesInput) (*SecurityStatusOutput, error) {
 		if !input.Body.RecoveryCodesSaved {
 			return nil, huma.Error400BadRequest("confirm that the new recovery codes were saved before replacing the old set")
@@ -1850,8 +1865,9 @@ func (h *AuthHandler) DisableTOTP(api huma.API) {
 		Path:        "/auth/security/totp/disable",
 		Summary:     "Disable TOTP for the current user",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
-		Errors:      []int{400, 401, 429},
+		Errors:      []int{400, 401, 403, 429},
 	}, func(ctx context.Context, input *DisableTOTPInput) (*SecurityStatusOutput, error) {
 		userID := middleware.GetUserID(ctx)
 		user, err := h.getUserByID(ctx, userID)
@@ -1898,8 +1914,9 @@ func (h *AuthHandler) BeginPasskeyRegistration(api huma.API) {
 		Path:        "/auth/security/passkeys/begin",
 		Summary:     "Begin passkey registration for the current user",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
-		Errors:      []int{400, 401, 429},
+		Errors:      []int{400, 401, 403, 429},
 	}, func(ctx context.Context, input *BeginPasskeyRegistrationInput) (*PasskeyCeremonyOutput, error) {
 		userID := middleware.GetUserID(ctx)
 		user, err := h.getUserByID(ctx, userID)
@@ -1957,8 +1974,9 @@ func (h *AuthHandler) FinishPasskeyRegistration(api huma.API) {
 		Path:        "/auth/security/passkeys/finish",
 		Summary:     "Finish passkey registration for the current user",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
-		Errors:      []int{400, 401},
+		Errors:      []int{400, 401, 403},
 	}, func(ctx context.Context, input *FinishPasskeyRegistrationInput) (*SecurityStatusOutput, error) {
 		challenge, err := h.getChallenge(ctx, input.Body.ChallengeID, authChallengePasskeySetup)
 		if err != nil {
@@ -2041,8 +2059,9 @@ func (h *AuthHandler) RemovePasskey(api huma.API) {
 		Path:        "/auth/security/passkeys/{passkey_id}/remove",
 		Summary:     "Remove a passkey from the current user",
 		Tags:        []string{tagAuth},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
-		Errors:      []int{400, 401, 404, 429, 500},
+		Errors:      []int{400, 401, 403, 404, 429, 500},
 	}, func(ctx context.Context, input *RemovePasskeyInput) (*SecurityStatusOutput, error) {
 		userID := middleware.GetUserID(ctx)
 		user, err := h.getUserByID(ctx, userID)

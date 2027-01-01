@@ -153,6 +153,7 @@ func (h *NotificationHandler) RegisterRoutes(api huma.API) {
 		Path:        "/notifications/preferences",
 		Summary:     "Update notification delivery preferences",
 		Tags:        []string{tagNotifications},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 403, 500},
 	}, h.updateNotificationPreferences)

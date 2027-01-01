@@ -58,11 +58,11 @@ func (h *AIPromptHandler) RegisterRoutes(api huma.API) {
 	authMiddleware := middleware.AuthMiddleware(api, h.auth)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-instance-ai-prompts", Method: http.MethodGet, Path: "/admin/ai-prompts",
-		Summary: "List instance AI prompts", Tags: []string{"Admin"}, Middlewares: huma.Middlewares{authMiddleware},
+		Summary: "List instance AI prompts", Tags: []string{"Admin"}, Security: middleware.SessionOnlySecurity, Middlewares: huma.Middlewares{authMiddleware},
 	}, h.list)
 	huma.Register(api, huma.Operation{
 		OperationID: "save-instance-ai-prompt", Method: http.MethodPut, Path: "/admin/ai-prompts/{key}",
-		Summary: "Save an instance AI prompt", Tags: []string{"Admin"}, Middlewares: huma.Middlewares{authMiddleware},
+		Summary: "Save an instance AI prompt", Tags: []string{"Admin"}, Security: middleware.SessionOnlySecurity, Middlewares: huma.Middlewares{authMiddleware},
 	}, h.save)
 }
 

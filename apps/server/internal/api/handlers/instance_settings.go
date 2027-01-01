@@ -82,6 +82,7 @@ func (h *InstanceSettingsHandler) RegisterRoutes(api huma.API) {
 		Summary:     "List administrator-managed instance settings",
 		Description: "Returns the typed optional configuration registry. Secrets are redacted. Administrator overrides take precedence over environment values after restart, while the configured environment source remains visible as the fallback.",
 		Tags:        []string{"Admin"},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
 	}, h.list)
 	huma.Register(api, huma.Operation{
@@ -91,6 +92,7 @@ func (h *InstanceSettingsHandler) RegisterRoutes(api huma.API) {
 		Summary:     "Save administrator-managed instance settings",
 		Description: "Validates and encrypts optional instance settings atomically. Changes apply after the server restarts.",
 		Tags:        []string{"Admin"},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
 	}, h.save)
 }
@@ -131,9 +133,6 @@ func (h *InstanceSettingsHandler) save(ctx context.Context, input *SaveInstanceS
 }
 
 func (h *InstanceSettingsHandler) requireInstanceAdmin(ctx context.Context) error {
-	if middleware.GetTokenID(ctx) != "" || middleware.GetClientID(ctx) != "" {
-		return huma.Error403Forbidden("instance settings require a browser session")
-	}
 	return requireBrowserSessionInstanceAdmin(ctx, h.db)
 }
 

@@ -31,7 +31,7 @@ func (a mediaAccessAuthenticator) AuthenticateBearer(_ context.Context, token st
 	return &principal, nil
 }
 
-func TestMediaBearerQueryAuthorizationAndCachePolicy(t *testing.T) {
+func TestMediaAuthorizationAndCachePolicy(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -154,11 +154,9 @@ func TestMediaBearerQueryAuthorizationAndCachePolicy(t *testing.T) {
 		transport string
 	}{
 		{token: "cli-ws1", transport: "header"},
-		{token: "cli-ws1", transport: "query"},
-		{token: "cli-unbound", transport: "query"},
+		{token: "cli-unbound", transport: "header"},
 		{token: "api-read", transport: "header"},
-		{token: "api-read", transport: "query"},
-		{token: "mcp", transport: "query"},
+		{token: "mcp", transport: "header"},
 	} {
 		response := request(test.token, test.transport, "")
 		require.Equal(t, http.StatusForbidden, response.Code, "%s %s: %s", test.transport, test.token, response.Body.String())
@@ -169,16 +167,16 @@ func TestMediaBearerQueryAuthorizationAndCachePolicy(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, anonymous.Code)
 	require.NotContains(t, anonymous.Body.String(), "private", "anonymous requests must not include media bytes")
 
-	for _, test := range []struct {
-		token     string
-		transport string
-	}{
-		{token: "cli-ws2", transport: "header"},
-		{token: "cli-ws2", transport: "query"},
-		{token: "browser", transport: "query"},
-	} {
-		response := request(test.token, test.transport, "")
-		require.Equal(t, http.StatusOK, response.Code, "%s %s: %s", test.transport, test.token, response.Body.String())
+	// Addresses end up in logs, histories and referrers, so one never signs anybody in.
+	for _, token := range []string{"browser", "cli-ws2"} {
+		response := request(token, "query", "")
+		require.Equal(t, http.StatusUnauthorized, response.Code, token)
+		require.NotContains(t, response.Body.String(), "private", token)
+	}
+
+	for _, token := range []string{"cli-ws2", "browser"} {
+		response := request(token, "header", "")
+		require.Equal(t, http.StatusOK, response.Code, "%s: %s", token, response.Body.String())
 		require.Equal(t, "private", response.Body.String())
 		require.Equal(t, "private, max-age=86400", response.Header().Get("Cache-Control"))
 		require.Equal(t, "Origin, Authorization, Cookie", response.Header().Get("Vary"))
@@ -214,7 +212,7 @@ func TestMediaBearerQueryAuthorizationAndCachePolicy(t *testing.T) {
 		models.WorkspaceMemberStatusInactive, workspace2, userID)
 	require.NoError(t, err)
 	for _, token := range []string{"browser", "cli-ws2"} {
-		response := request(token, "query", "")
+		response := request(token, "header", "")
 		require.Equal(t, http.StatusForbidden, response.Code, token)
 		require.NotContains(t, response.Body.String(), "private", token)
 	}

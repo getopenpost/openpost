@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -242,22 +241,6 @@ func (h *MediaHandler) authorizeMediaAccess(c echo.Context, media *models.MediaA
 		return nil
 	}
 
-	if token := c.QueryParam("token"); token != "" {
-		principal, err := h.principalFromQueryToken(c.Request().Context(), token)
-		if errors.Is(err, errMediaQueryTokenScope) {
-			return echo.NewHTTPError(http.StatusForbidden, map[string]string{fieldError: "token is not authorized for media access"})
-		}
-		if err == nil && principal != nil {
-			middleware.AttachPrincipal(c, principal)
-			allowed, accessErr := h.userCanViewMedia(c.Request().Context(), media, principal.UserID)
-			if denied := mediaViewError(allowed, accessErr); denied != nil {
-				return denied
-			}
-			setCredentialMediaCache(c)
-			return nil
-		}
-	}
-
 	expiresAtUnix, _ := strconv.ParseInt(c.QueryParam("exp"), 10, 64)
 	signature := c.QueryParam("sig")
 	if signature == "" || h.signer == nil || !h.signer.Verify(media.ID, signature, expiresAtUnix) {
@@ -270,31 +253,6 @@ func (h *MediaHandler) authorizeMediaAccess(c echo.Context, media *models.MediaA
 	}
 	c.Response().Header().Set("Cache-Control", "public, max-age="+strconv.FormatInt(remainingSeconds, 10))
 	return nil
-}
-
-var errMediaQueryTokenScope = errors.New("query token scope cannot access media")
-
-func (h *MediaHandler) principalFromQueryToken(ctx context.Context, token string) (*middleware.Principal, error) {
-	if h.authn != nil {
-		principal, err := h.authn.AuthenticateBearer(ctx, token)
-		if err != nil || principal == nil {
-			return nil, err
-		}
-		if !middleware.PrincipalCanAccessREST(principal) {
-			return nil, errMediaQueryTokenScope
-		}
-		return principal, nil
-	}
-	if h.auth != nil {
-		claims, err := h.auth.ValidateToken(token)
-		if err == nil && claims != nil {
-			return &middleware.Principal{
-				UserID: claims.UserID, Email: claims.Email, SessionID: claims.SessionID,
-			}, nil
-		}
-		return nil, err
-	}
-	return nil, errors.New("media authentication is unavailable")
 }
 
 func setCredentialMediaCache(c echo.Context) {

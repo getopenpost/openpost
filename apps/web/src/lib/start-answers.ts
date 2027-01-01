@@ -1,7 +1,7 @@
 import { version } from '$app/env';
 import {
 	appBrandingQueryKey,
-	confirmedBootstrapWorkspaceId,
+	bootstrapOpensWorkspace,
 	openPostBootstrapQueryKeys,
 	openPostQueryKeys,
 	schedulingQueryKeys,
@@ -43,27 +43,13 @@ function startQueryKeys(workspaceId: string): (readonly unknown[])[] {
 	];
 }
 
-/** Someone who has to accept terms, choose a plan or sign in again waits for the server's word. */
-function opensWorkspace(bootstrap: AppBootstrap | undefined, workspaceId: string): boolean {
-	if (!bootstrap?.authenticated || !bootstrap.user || bootstrap.user.legal_acceptance_required)
-		return false;
-	if (confirmedBootstrapWorkspaceId(bootstrap) !== workspaceId) return false;
-	const workspace = bootstrap.workspaces.find(({ id }) => id === workspaceId);
-	return Boolean(
-		workspace &&
-		!workspace.plan_required &&
-		!workspace.review_only_access &&
-		(!workspace.sso_required || workspace.sso_authenticated)
-	);
-}
-
 let lastSaved: unknown[] = [];
 
 export function rememberStartAnswers(workspaceId: string): void {
 	const bootstrap = queryClient
 		.getQueriesData<AppBootstrap>({ queryKey: openPostBootstrapQueryKeys.appRoot() })
 		.map(([, data]) => data)
-		.findLast((data) => opensWorkspace(data, workspaceId));
+		.findLast((data) => bootstrapOpensWorkspace(data, workspaceId));
 	if (!bootstrap) return;
 	const answers = startQueryKeys(workspaceId).flatMap((key): StartAnswers['answers'] => {
 		const data = queryClient.getQueryData(key);
@@ -95,7 +81,7 @@ export function restoreStartAnswers(workspaceId: string): boolean {
 		kept?.version !== version ||
 		kept.workspace !== workspaceId ||
 		Date.now() - kept.savedAt > KEPT_FOR_MS ||
-		!opensWorkspace(kept.bootstrap, workspaceId)
+		!bootstrapOpensWorkspace(kept.bootstrap, workspaceId)
 	) {
 		forgetStartAnswers();
 		return false;

@@ -68,6 +68,23 @@ export function confirmedBootstrapWorkspaceId(bootstrap: AppBootstrap): string |
     : null;
 }
 
+/** Someone who has to accept terms, choose a plan or sign in again waits for the server's word. */
+export function bootstrapOpensWorkspace(
+  bootstrap: AppBootstrap | undefined,
+  workspaceId: string,
+): boolean {
+  if (!bootstrap?.authenticated || !bootstrap.user || bootstrap.user.legal_acceptance_required)
+    return false;
+  if (confirmedBootstrapWorkspaceId(bootstrap) !== workspaceId) return false;
+  const workspace = bootstrap.workspaces.find(({ id }) => id === workspaceId);
+  return Boolean(
+    workspace &&
+    !workspace.plan_required &&
+    !workspace.review_only_access &&
+    (!workspace.sso_required || workspace.sso_authenticated),
+  );
+}
+
 export function seedAppBootstrap(cache: BootstrapCache, bootstrap: AppBootstrap): AppBootstrap {
   cache.setQueryData(openPostBootstrapQueryKeys.workspaces(), bootstrap.workspaces);
   const workspaceId = confirmedBootstrapWorkspaceId(bootstrap);

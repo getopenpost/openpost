@@ -271,3 +271,100 @@ func TestLibraryShowsDailyClicksAndWhereALinkWasUsed(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 50, *report.PreviousClicks)
 }
+
+type observingSites struct {
+	onFetch func(ctx context.Context, rawURL string)
+}
+
+func (o observingSites) Fetch(ctx context.Context, rawURL string, _ sourcecontext.FetchOptions) (sourcecontext.Resource, error) {
+	if o.onFetch != nil {
+		o.onFetch(ctx, rawURL)
+	}
+	return sourcecontext.Resource{}, &sourcecontext.StatusError{Code: 404}
+}
+
+func TestRefreshSiteIconsAdvancesCheckAfterBeforeFetch(t *testing.T) {
+	t.Parallel()
+	service, db, _ := newTestService(t, Config{SharedHost: "go.example.net"})
+	now := testNow
+	service.now = func() time.Time { return now }
+	_, err := db.ExecContext(t.Context(), "ALTER TABLE link_site_icons ALTER COLUMN check_after SET DEFAULT '2026-01-01'")
+	require.NoError(t, err)
+	_, err = service.Create(t.Context(), "ws-1", "user-1", "r1", []TrackedLinkInput{
+		{Destination: "https://crash.example/page"},
+	})
+	require.NoError(t, err)
+
+	var observedCheckAfter time.Time
+	var fetched bool
+	service.sites = observingSites{onFetch: func(ctx context.Context, rawURL string) {
+		if fetched || rawURL != "https://crash.example/" {
+			return
+		}
+		fetched = true
+		require.NoError(t, db.NewRaw("SELECT check_after FROM link_site_icons WHERE host = ?", "crash.example").Scan(ctx, &observedCheckAfter))
+	}}
+	require.NoError(t, service.Sweep(t.Context()))
+	require.True(t, fetched)
+	require.True(t, observedCheckAfter.After(now), "check_after (%s) must advance past %s before fetching", observedCheckAfter, now)
+}
+
+func TestInterruptedSweepIsRepeatedWithinTwoHours(t *testing.T) {
+	t.Parallel()
+	service, db, _ := newTestService(t, Config{SharedHost: "go.example.net"})
+	now := testNow
+	service.now = func() time.Time { return now }
+	_, err := db.ExecContext(t.Context(), "ALTER TABLE link_site_icons ALTER COLUMN check_after SET DEFAULT '2026-01-01'")
+	require.NoError(t, err)
+	_, err = service.Create(t.Context(), "ws-1", "user-1", "r1", []TrackedLinkInput{{Destination: "https://shop.example/"}})
+	require.NoError(t, err)
+
+	ctx, stop := context.WithCancel(t.Context())
+	fetches := 0
+	service.sites = observingSites{onFetch: func(context.Context, string) { fetches++; stop() }}
+	require.Error(t, service.refreshSiteIcons(ctx))
+	require.Positive(t, fetches)
+
+	sites := &fakeSites{}
+	service.sites = sites
+	now = testNow.Add(30 * time.Minute)
+	require.NoError(t, service.refreshSiteIcons(t.Context()))
+	require.Empty(t, sites.asked, "another worker may still be looking")
+	now = testNow.Add(2 * time.Hour)
+	require.NoError(t, service.refreshSiteIcons(t.Context()))
+	require.NotEmpty(t, sites.asked)
+}
+
+type probeObservingVerifier struct {
+	*fakeVerifier
+	onProbe func(ctx context.Context, target string)
+}
+
+func (v probeObservingVerifier) FetchProbe(ctx context.Context, target string) (string, error) {
+	if v.onProbe != nil {
+		v.onProbe(ctx, target)
+	}
+	return v.fakeVerifier.FetchProbe(ctx, target)
+}
+
+func TestRecheckDomainsAdvancesCheckedAtBeforeProbe(t *testing.T) {
+	t.Parallel()
+	service, db, verifier := newTestService(t, sharedConfig())
+	activate(t, service, verifier, "ws-1", "brand.studio.example")
+	checkTime := testNow.Add(14 * time.Hour)
+	service.now = func() time.Time { return checkTime }
+
+	var observedCheckedAt *time.Time
+	var probed bool
+	service.verifier = probeObservingVerifier{
+		fakeVerifier: verifier,
+		onProbe: func(ctx context.Context, _ string) {
+			probed = true
+			require.NoError(t, db.NewRaw("SELECT checked_at FROM tracked_link_domains WHERE hostname = ?", "brand.studio.example").Scan(ctx, &observedCheckedAt))
+		},
+	}
+	require.NoError(t, service.Sweep(t.Context()))
+	require.True(t, probed)
+	require.NotNil(t, observedCheckedAt)
+	require.Equal(t, checkTime.UTC(), observedCheckedAt.UTC(), "checked_at must advance before probing")
+}

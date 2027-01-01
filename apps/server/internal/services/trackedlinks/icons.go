@@ -33,6 +33,7 @@ const (
 	iconTimeout       = 8 * time.Second
 	iconLifetime      = 30 * 24 * time.Hour
 	iconMissLifetime  = 3 * 24 * time.Hour
+	iconClaim         = time.Hour
 )
 
 var errNoSiteIcon = errors.New("site has no usable icon")
@@ -85,8 +86,22 @@ func (s *Service) refreshSiteIcons(ctx context.Context) error {
 		return fmt.Errorf("drop unused site icons: %w", err)
 	}
 	var hosts []string
-	if err := s.db.NewRaw("SELECT host FROM link_site_icons WHERE check_after <= ? ORDER BY check_after, host LIMIT ?", now, iconBatch).Scan(ctx, &hosts); err != nil {
-		return fmt.Errorf("read due site icons: %w", err)
+	// Claim the sites before fetching, so one that stops the worker is not due
+	// again at once. The result sets the real time; without one, the next look
+	// comes after the claim.
+	if err := s.db.NewRaw(`WITH due AS (
+  SELECT host FROM link_site_icons
+  WHERE check_after <= ?
+  ORDER BY check_after, host
+  LIMIT ?
+  FOR UPDATE SKIP LOCKED
+)
+UPDATE link_site_icons AS icon
+SET check_after = ?
+FROM due
+WHERE icon.host = due.host
+RETURNING icon.host`, now, iconBatch, now.Add(iconClaim)).Scan(ctx, &hosts); err != nil {
+		return fmt.Errorf("claim due site icons: %w", err)
 	}
 	var group sync.WaitGroup
 	failures := make([]error, len(hosts))

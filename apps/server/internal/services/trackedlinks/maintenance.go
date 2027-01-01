@@ -27,10 +27,21 @@ func (s *Service) recheckDomains(ctx context.Context) error {
 	now := s.now().UTC()
 	// Bound simultaneous DNS and HTTPS work independently of the workspace quota.
 	const batchSize = 10
+	// Advance checked_at before network checks so a crashing probe cannot spin on every sweep.
 	var claims []models.TrackedLinkDomain
-	err := s.db.NewSelect().Model(&claims).
-		Where("status='active' AND (checked_at IS NULL OR checked_at < ?) AND verified_at < ?", now.Add(-time.Hour), now.Add(-12*time.Hour)).
-		OrderExpr("checked_at NULLS FIRST, id").Limit(batchSize).Scan(ctx)
+	err := s.db.NewRaw(`WITH due AS (
+  SELECT id FROM tracked_link_domains
+  WHERE status = 'active' AND (checked_at IS NULL OR checked_at < ?) AND verified_at < ?
+  ORDER BY checked_at NULLS FIRST, id
+  LIMIT ?
+  FOR UPDATE SKIP LOCKED
+)
+UPDATE tracked_link_domains AS domain
+SET checked_at = ?
+FROM due
+WHERE domain.id = due.id
+RETURNING domain.id, domain.hostname, domain.challenge, domain.verified_at`,
+		now.Add(-time.Hour), now.Add(-12*time.Hour), batchSize, now).Scan(ctx, &claims)
 	if err != nil {
 		return err
 	}

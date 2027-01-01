@@ -62,6 +62,13 @@ type Processor func(context.Context, Event) error
 
 func eventKey(body []byte) string { hash := sha256.Sum256(body); return hex.EncodeToString(hash[:]) }
 
+// receiptRetryDelay applies from the moment a receipt is claimed. Claiming
+// spends the attempt, so a receipt that stops the worker moves back in the queue
+// instead of stopping every worker after it.
+func receiptRetryDelay(attempt int) time.Duration {
+	return time.Second * time.Duration(1<<min(attempt, 10))
+}
+
 // ProcessPending claims at most limit receipts and retains failures for retry.
 // Run from the existing durable scheduler, in worker/all roles. No local queue
 // is required for correctness and a web process never processes before ack.
@@ -74,14 +81,15 @@ func (s *Service) ProcessPending(ctx context.Context, limit int, process Process
 	}
 	now := s.now()
 	var candidates []receipt
-	if err := s.db.NewSelect().Model(&candidates).Where("processed_at IS NULL AND next_attempt_at <= ? AND (lease_until IS NULL OR lease_until <= ?)", now, now).Order("created_at ASC").Limit(int64(limit)).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&candidates).Where("processed_at IS NULL AND next_attempt_at <= ? AND (lease_until IS NULL OR lease_until <= ?)", now, now).Order("next_attempt_at ASC", "created_at ASC").Limit(int64(limit)).Scan(ctx); err != nil {
 		return 0, err
 	}
 	count := 0
 	for _, candidate := range candidates {
 		now = s.now()
 		owner := uuid.NewString()
-		claimed, err := s.db.NewUpdate().Model((*receipt)(nil)).Set("lease_owner = ?", owner).Set("lease_until = ?", now.Add(time.Minute)).Where("id = ? AND processed_at IS NULL AND (lease_until IS NULL OR lease_until <= ?)", candidate.ID, now).Exec(ctx)
+		attempt := candidate.Attempts + 1
+		claimed, err := s.db.NewUpdate().Model((*receipt)(nil)).Set("lease_owner = ?", owner).Set("lease_until = ?", now.Add(time.Minute)).Set("attempts = ?", attempt).Set("next_attempt_at = ?", now.Add(receiptRetryDelay(attempt))).Where("id = ? AND processed_at IS NULL AND (lease_until IS NULL OR lease_until <= ?)", candidate.ID, now).Exec(ctx)
 		if err != nil {
 			return count, err
 		}
@@ -97,9 +105,7 @@ func (s *Service) ProcessPending(ctx context.Context, limit int, process Process
 		if applyErr == nil {
 			update = update.Set("processed_at = ?", s.now()).Set("payload_encrypted = ?", []byte{})
 		} else {
-			attempt := candidate.Attempts + 1
-			delay := time.Second * time.Duration(1<<min(attempt, 10))
-			update = update.Set("attempts = ?", attempt).Set("next_attempt_at = ?", s.now().Add(delay))
+			update = update.Set("next_attempt_at = ?", s.now().Add(receiptRetryDelay(attempt)))
 		}
 		if _, err = update.Exec(ctx); err != nil {
 			return count, err

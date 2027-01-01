@@ -89,6 +89,37 @@ func TestMetaReceiptCannotCrossReplacementGrant(t *testing.T) {
 	require.Zero(t, calls)
 }
 
+// A worker that dies with a receipt leaves only its claim behind, as a panic
+// through the processor does here.
+func TestReceiptThatStopsTheWorkerLetsOthersThrough(t *testing.T) {
+	s, _ := inboxTestService(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	s.now = func() time.Time { return now }
+	for age, id := range map[time.Duration]string{2 * time.Second: "stops-worker", time.Second: "healthy"} {
+		encrypted, err := s.encryptor.Encrypt(id)
+		require.NoError(t, err)
+		_, err = s.db.NewInsert().Model(&receipt{
+			ID: id, ProviderAppID: "ig-app", AccountID: "account", OAuthGrantID: "grant", EventKey: id, Kind: "message",
+			PayloadEncrypted: encrypted, CreatedAt: now.Add(-age), NextAttemptAt: now.Add(-age),
+		}).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	var seen []string
+	process := Processor(func(_ context.Context, event Event) error {
+		seen = append(seen, string(event.Payload))
+		if string(event.Payload) == "stops-worker" {
+			panic("worker stopped")
+		}
+		return nil
+	})
+	require.Panics(t, func() { _, _ = s.ProcessPending(t.Context(), 1, process) })
+	now = now.Add(2 * time.Minute)
+	processed, err := s.ProcessPending(t.Context(), 1, process)
+	require.NoError(t, err)
+	require.Equal(t, 1, processed)
+	require.Equal(t, []string{"stops-worker", "healthy"}, seen)
+}
+
 func TestTransportLeaseHasSingleOwnerAndReleasesOnCancellation(t *testing.T) {
 	s, _ := inboxTestService(t)
 	ctx, cancel := context.WithCancel(t.Context())

@@ -275,8 +275,14 @@ func (s *Service) Drain(ctx context.Context, apply ApplyMessages, limit int) (in
 	processed := 0
 	var failures error
 	for _, row := range receipts {
-		if err := s.applyReceipt(ctx, apply, row); err != nil {
-			failures = errors.Join(failures, err, s.deferReceipt(ctx, row))
+		// The attempt is spent first, so a receipt that stops the worker does not
+		// stop every worker after it.
+		err := s.deferReceipt(ctx, row)
+		if err == nil {
+			err = s.applyReceipt(ctx, apply, row)
+		}
+		if err != nil {
+			failures = errors.Join(failures, err)
 			continue
 		}
 		processed++

@@ -922,6 +922,32 @@ func TestZernioOrdersByNextAttemptAndCapsRetriesAndPermanentDecryptFailures(t *t
 	})
 }
 
+func TestZernioReceiptThatStopsTheWorkerEnds(t *testing.T) {
+	fx := newZernioFixture(t)
+	handler := fx.service.ZernioHandler(testZernioConfig())
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, signedZernioRequest(testZernioWebhookSecret, "evt_stops", fx.now.Unix(), zernioCommentPayload("evt_stops", "z_acc_hosted_1")))
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	starts := 0
+	for range maxZernioReceiptAttempts + 1 {
+		func() {
+			defer func() { _ = recover() }()
+			_, err := fx.service.ProcessPendingZernio(t.Context(), testZernioInstanceFingerprint, 10, func(context.Context, ZernioEvent) error {
+				starts++
+				panic("worker stopped")
+			})
+			require.NoError(t, err)
+		}()
+		fx.now = fx.now.Add(time.Hour)
+	}
+	require.Equal(t, maxZernioReceiptAttempts, starts)
+	var row models.ZernioWebhookReceipt
+	require.NoError(t, fx.service.db.NewSelect().Model(&row).Where("event_id = ?", "evt_stops").Scan(t.Context()))
+	require.False(t, row.ProcessedAt.IsZero())
+	require.Empty(t, row.PayloadEncrypted)
+}
+
 func TestZernioProcessPendingDoesNotCountWhenLeaseLostBeforeAck(t *testing.T) {
 	fx := newZernioFixture(t)
 	ctx := t.Context()

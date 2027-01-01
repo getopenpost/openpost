@@ -17,7 +17,10 @@ import (
 
 const maxZernioReceiptAttempts = 12
 
-var errZernioReceiptDecrypt = errors.New("provider receipt decryption failed")
+var (
+	errZernioReceiptDecrypt       = errors.New("provider receipt decryption failed")
+	errZernioReceiptAttemptsSpent = errors.New("provider receipt has no attempts left")
+)
 
 // ZernioConfig configures Hosted Zernio webhook intake verification and
 // instance-key binding checks.
@@ -189,14 +192,17 @@ func (s *Service) ProcessPendingZernio(ctx context.Context, instanceKeyFingerpri
 	count := 0
 	for _, candidate := range candidates {
 		owner := uuid.NewString()
-		claimed, ok, err := s.claimZernioReceipt(ctx, candidate.ID, owner)
+		claimed, ok, err := s.claimZernioReceipt(ctx, candidate, owner)
 		if err != nil {
 			return count, err
 		}
 		if !ok {
 			continue
 		}
-		applyErr := s.processZernioReceipt(ctx, trimmedFingerprint, claimed, process)
+		applyErr := errZernioReceiptAttemptsSpent
+		if claimed.Attempts <= maxZernioReceiptAttempts {
+			applyErr = s.processZernioReceipt(ctx, trimmedFingerprint, claimed, process)
+		}
 		processed, err := s.finalizeZernioReceipt(ctx, claimed, owner, applyErr)
 		if err != nil {
 			return count, err
@@ -208,14 +214,16 @@ func (s *Service) ProcessPendingZernio(ctx context.Context, instanceKeyFingerpri
 	return count, nil
 }
 
-func (s *Service) claimZernioReceipt(ctx context.Context, receiptID, owner string) (models.ZernioWebhookReceipt, bool, error) {
+func (s *Service) claimZernioReceipt(ctx context.Context, candidate models.ZernioWebhookReceipt, owner string) (models.ZernioWebhookReceipt, bool, error) {
 	now := s.now()
 	var claimed models.ZernioWebhookReceipt
 	err := s.db.NewUpdate().
 		Model(&claimed).
 		Set("lease_owner = ?", owner).
 		Set("lease_until = ?", now.Add(time.Minute)).
-		Where("id = ? AND processed_at IS NULL AND next_attempt_at <= ? AND (lease_until IS NULL OR lease_until <= ?)", receiptID, now, now).
+		Set("attempts = attempts + 1").
+		Set("next_attempt_at = ?", now.Add(receiptRetryDelay(candidate.Attempts+1))).
+		Where("id = ? AND processed_at IS NULL AND next_attempt_at <= ? AND (lease_until IS NULL OR lease_until <= ?)", candidate.ID, now, now).
 		Returning("*").
 		Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -233,19 +241,11 @@ func (s *Service) finalizeZernioReceipt(ctx context.Context, claimed models.Zern
 		Set("lease_owner = ''").
 		Set("lease_until = NULL").
 		Where("id = ? AND lease_owner = ?", claimed.ID, owner)
-	attempt := claimed.Attempts + 1
-	terminal := applyErr != nil && (errors.Is(applyErr, errZernioReceiptDecrypt) || attempt >= maxZernioReceiptAttempts)
-	switch {
-	case applyErr == nil:
+	terminal := applyErr != nil && (errors.Is(applyErr, errZernioReceiptDecrypt) || claimed.Attempts >= maxZernioReceiptAttempts)
+	if applyErr == nil || terminal {
 		update = update.Set("processed_at = ?", s.now()).Set("payload_encrypted = ?", []byte{})
-	case terminal:
-		update = update.
-			Set("attempts = ?", attempt).
-			Set("processed_at = ?", s.now()).
-			Set("payload_encrypted = ?", []byte{})
-	default:
-		delay := time.Second * time.Duration(1<<min(attempt, 10))
-		update = update.Set("attempts = ?", attempt).Set("next_attempt_at = ?", s.now().Add(delay))
+	} else {
+		update = update.Set("next_attempt_at = ?", s.now().Add(receiptRetryDelay(claimed.Attempts)))
 	}
 	res, err := update.Exec(ctx)
 	if err != nil {
@@ -259,7 +259,7 @@ func (s *Service) finalizeZernioReceipt(ctx context.Context, claimed models.Zern
 		return true, nil
 	}
 	if terminal {
-		log.Printf("providerinbox: zernio webhook receipt abandoned event_id=%q account=%q attempts=%d", claimed.EventID, claimed.SocialAccountID, attempt)
+		log.Printf("providerinbox: zernio webhook receipt abandoned event_id=%q account=%q attempts=%d", claimed.EventID, claimed.SocialAccountID, claimed.Attempts)
 	}
 	return false, nil
 }

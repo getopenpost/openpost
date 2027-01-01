@@ -410,6 +410,39 @@ func TestReceiptFailureDoesNotBlockOtherAccountsOrSubscriptionShutdown(t *testin
 	require.Equal(t, "stopped", stopped.State)
 }
 
+// A worker that dies with a receipt never reaches the code after apply, as a
+// panic shows here.
+func TestReceiptThatStopsTheWorkerLetsOthersThrough(t *testing.T) {
+	s := testService(t)
+	seedGrant(t, s, s.now().Add(time.Hour))
+	ctx := t.Context()
+	sub := subscription{ID: "subscription", SocialAccountID: "account", WorkspaceID: "workspace", RemoteUserID: "111", RemoteSubscriptionID: "101", EventType: "dm.sent", EventLimit: 5, Received: 2, State: "active", ExpiresAt: s.now().Add(24 * time.Hour), CreatedAt: s.now()}
+	_, err := s.db.NewInsert().Model(&sub).Exec(ctx)
+	require.NoError(t, err)
+	for i, text := range []string{"stops-worker", "healthy"} {
+		encrypted, encryptErr := s.encryptor.Encrypt(fmt.Sprintf(`{"data":{"event_type":"dm.sent","payload":{"direct_message_events":[{"type":"message_create","id":"message-%d","created_timestamp":"1784928224372","message_create":{"target":{"recipient_id":"222"},"sender_id":"111","message_data":{"text":%q}}}]}}}`, i, text))
+		require.NoError(t, encryptErr)
+		_, err = s.db.NewInsert().Model(&receipt{EventUUID: text, SubscriptionID: sub.ID, SocialAccountID: "account", PayloadEncrypted: encrypted, CreatedAt: s.now().Add(time.Duration(i-10) * time.Second)}).Exec(ctx)
+		require.NoError(t, err)
+	}
+	var seen []string
+	apply := ApplyMessages(func(_ context.Context, _ string, batch platform.FetchMessagesResult) error {
+		text := batch.Conversations[0].Messages[0].Body
+		seen = append(seen, text)
+		if text == "stops-worker" {
+			panic("worker stopped")
+		}
+		return nil
+	})
+	require.Panics(t, func() { _, _ = s.Drain(ctx, apply, 1) })
+	later := s.now().Add(time.Hour)
+	s.now = func() time.Time { return later }
+	processed, err := s.Drain(ctx, apply, 1)
+	require.NoError(t, err)
+	require.Equal(t, 1, processed)
+	require.Equal(t, []string{"stops-worker", "healthy"}, seen)
+}
+
 func TestSubscriptionDeletionRequiresProviderConfirmation(t *testing.T) {
 	s := testService(t)
 	seedGrant(t, s, s.now().Add(time.Hour))

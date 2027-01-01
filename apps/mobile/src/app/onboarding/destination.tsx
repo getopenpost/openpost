@@ -1,4 +1,3 @@
-import * as WebBrowser from "expo-web-browser";
 import { router, Stack } from "expo-router";
 import { usePendingAction } from "@/lib/use-pending-action";
 import { useEffect, useState } from "react";
@@ -9,6 +8,7 @@ import { StepError } from "@/components/onboarding/step-error";
 import { RoundButton } from "@/components/round-button";
 import { BodyText, Button } from "@/components/ui";
 import { destinationState } from "@/lib/first-use";
+import { openInApp } from "@/lib/open-link";
 import { useAccounts, useWorkspaceId } from "@/lib/queries";
 import { getServer } from "@/lib/server";
 
@@ -48,7 +48,7 @@ export default function DestinationScreen() {
     try {
       const url = new URL(target);
       if (workspaceId) url.searchParams.set("workspace_id", workspaceId);
-      await WebBrowser.openBrowserAsync(url.toString());
+      await openInApp(url.toString());
       // Closing the browser is the moment the account may be there.
       await accounts.refetch();
     } catch {

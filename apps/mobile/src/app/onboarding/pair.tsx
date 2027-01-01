@@ -1,5 +1,4 @@
 import { useNativeTheme } from "@/theme";
-import * as WebBrowser from "expo-web-browser";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, BackHandler, StyleSheet, View } from "react-native";
@@ -12,6 +11,7 @@ import { BodyText, Button } from "@/components/ui";
 import { pollPairing, startPairing } from "@/lib/auth";
 import { getToken, subscribeToken } from "@/lib/api/token-store";
 import { successHaptic } from "@/lib/haptics";
+import { openInApp } from "@/lib/open-link";
 import { isAbortError, pairingAttemptAction, waitForPairingResult } from "@/lib/pairing-loop";
 
 type Phase = "starting" | "waiting" | "approved" | "denied" | "expired" | "error";
@@ -132,7 +132,7 @@ export default function PairScreen() {
             title="Open verification page"
             intent="focal"
             disabled={!verificationUrl}
-            onPress={() => void WebBrowser.openBrowserAsync(verificationUrl)}
+            onPress={() => void openInApp(verificationUrl)}
           />
           <View
             accessibilityLiveRegion="polite"

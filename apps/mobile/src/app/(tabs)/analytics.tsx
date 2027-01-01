@@ -7,7 +7,6 @@ import {
 } from "@/lib/analytics-date-range";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { router } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { getServer } from "@/lib/server";
 import {
   AnalyticsCoverage,
@@ -34,6 +33,7 @@ import { BodyText, Button, ContentTitle, EmptyState, Screen, SectionHeader } fro
 import { DestinationChooser } from "@/components/destination-chooser";
 import type { TrendMetric } from "@/lib/analytics-trend";
 import { accountHandle, formatDateTime, platformLabel } from "@/lib/format";
+import { openInApp, webAddress } from "@/lib/open-link";
 import { useWorkspaceId, useWorkspaceCapabilities } from "@/lib/queries";
 import { usePullRefresh } from "@/lib/use-pull-refresh";
 import { useNativeTheme } from "@/theme";
@@ -106,7 +106,7 @@ function AnalyticsDashboard() {
     const url = new URL(path, server.baseUrl);
     for (const [key, value] of Object.entries(params)) if (value) url.searchParams.set(key, value);
     try {
-      await WebBrowser.openBrowserAsync(url.toString());
+      await openInApp(url.toString());
     } catch {
       setActionError("Could not open the web app. Try again.");
     }
@@ -338,13 +338,13 @@ function AnalyticsDashboard() {
                 onPress={() => repurpose(selectedPost.reference)}
               />
             ) : null}
-            {selectedPost.external_url ? (
+            {webAddress(selectedPost.external_url) ? (
               <Button
                 title="View original"
                 intent="quiet"
                 onPress={() => {
                   if (selectedPost.external_url)
-                    void WebBrowser.openBrowserAsync(selectedPost.external_url).catch(() =>
+                    void openInApp(selectedPost.external_url).catch(() =>
                       setActionError("Could not open the original post."),
                     );
                 }}

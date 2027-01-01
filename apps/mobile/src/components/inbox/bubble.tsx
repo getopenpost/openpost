@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from "react";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
 import { MediaImage } from "@/components/media-image";
 import { NativeText } from "@/components/native-text";
 import { BodyText, Button } from "@/components/ui";
@@ -11,6 +11,7 @@ import {
   isOwnMessage,
   type ThreadRow,
 } from "@/lib/inbox/thread";
+import { openLink, webAddress } from "@/lib/open-link";
 import { useNativeTheme } from "@/theme";
 
 const MAX_RADIUS = 20;
@@ -164,7 +165,7 @@ function MessageAttachments({ value }: { value: string }) {
           !attachment ||
           typeof attachment !== "object" ||
           typeof attachment.url !== "string" ||
-          !/^https?:\/\//.test(attachment.url)
+          !webAddress(attachment.url)
         )
           return null;
         return attachment.type === "image" ||
@@ -182,7 +183,7 @@ function MessageAttachments({ value }: { value: string }) {
             key={index}
             title="Open attachment"
             intent="link"
-            onPress={() => void Linking.openURL(attachment.url)}
+            onPress={() => void openLink(attachment.url)}
           />
         );
       })}

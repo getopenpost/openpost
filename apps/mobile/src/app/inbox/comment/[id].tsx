@@ -4,7 +4,7 @@ import { useCommentActions } from "@/lib/inbox/use-comment-actions";
 import { ReviewContext } from "@/components/inbox/review-context";
 import { InboxSessionBoundary } from "@/components/inbox/session-boundary";
 import { useRef, useState } from "react";
-import { Linking, ScrollView, View, type TextInput } from "react-native";
+import { ScrollView, View, type TextInput } from "react-native";
 import { Stack, useLocalSearchParams, router } from "expo-router";
 import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -18,6 +18,7 @@ import { NativeText as Text } from "@/components/native-text";
 import { orderedCommentAncestors } from "@/lib/inbox/ancestors";
 import { useWorkspaceId } from "@/lib/queries";
 import { formatDateTime } from "@/lib/format";
+import { openLink, webAddress } from "@/lib/open-link";
 import { useNativeTheme } from "@/theme";
 
 export default function CommentScreen() {
@@ -503,7 +504,7 @@ function PublicReplyFeedback({
   const { operation, receipt } = reply;
   const unsure = receipt.needsCheck || !!receipt.error;
   const showThread =
-    operation?.state !== "confirmed" && !!operation?.jobId && /^https?:\/\//.test(threadUrl ?? "");
+    operation?.state !== "confirmed" && !!operation?.jobId && !!webAddress(threadUrl);
   return (
     <>
       {operation?.state === "confirmed" ? (
@@ -544,7 +545,7 @@ function PublicReplyFeedback({
               title="Open thread"
               accessibilityRole="link"
               intent="link"
-              onPress={() => void Linking.openURL(threadUrl!)}
+              onPress={() => void openLink(threadUrl!)}
               style={{ paddingHorizontal: 0 }}
             />
           ) : null}

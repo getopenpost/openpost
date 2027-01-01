@@ -2,7 +2,7 @@ import { openPostBootstrapQueryKeys, type AppBootstrap } from "@openpost/query-c
 import { useQueryClient } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
 import { useState, useSyncExternalStore } from "react";
-import { ActivityIndicator, Linking, ScrollView } from "react-native";
+import { ActivityIndicator, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { WorkspaceAvatar } from "@/components/account-avatar";
@@ -12,6 +12,7 @@ import { PressableRow, RowGroup } from "@/components/pressable-row";
 import { WorkspaceHead } from "@/components/menu/workspace-head";
 import { BodyText, Screen } from "@/components/ui";
 import { signOut } from "@/lib/auth";
+import { openLink } from "@/lib/open-link";
 import { useWorkspaceCapabilities, useWorkspaceId, useWorkspaces } from "@/lib/queries";
 import { getServer } from "@/lib/server";
 import { useWorkspaceSwitch } from "@/lib/use-workspace-switch";
@@ -163,7 +164,7 @@ export default function MenuScreen() {
             accessibilityRole="link"
             leading={<IconTile icon="help" />}
             title="Help"
-            onPress={() => void Linking.openURL("https://openpo.st/docs")}
+            onPress={() => void openLink("https://openpo.st/docs")}
           />
           {server ? (
             <PressableRow
@@ -171,7 +172,7 @@ export default function MenuScreen() {
               leading={<IconTile icon="views" />}
               title="Open web app"
               detail="Accounts and workspace settings"
-              onPress={() => void Linking.openURL(server.baseUrl)}
+              onPress={() => void openLink(server.baseUrl)}
             />
           ) : null}
           {host ? (

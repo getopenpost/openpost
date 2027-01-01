@@ -1,5 +1,4 @@
 import type { Today } from "@openpost/query-catalog";
-import * as WebBrowser from "expo-web-browser";
 import { router } from "expo-router";
 import { View } from "react-native";
 
@@ -17,6 +16,7 @@ import { postWords } from "@/lib/today-view";
 import { useNativeTheme, withAlpha } from "@/theme";
 
 import { openPost, postPlatforms } from "./up-next";
+import { openInApp, webAddress } from "@/lib/open-link";
 
 export function LaterPosts({ posts, title }: { posts: readonly Publication[]; title: string }) {
   const { colors, typography } = useNativeTheme().manifest;
@@ -87,18 +87,18 @@ export function FreeTimes({ now, times }: { now: number; times: readonly string[
 
 export function BestPost({ best }: { best: NonNullable<Today["week"]["best"]> }) {
   const { colors, typography } = useNativeTheme().manifest;
-  const { external_url, publication_id, reached } = best;
+  const { publication_id, reached } = best;
+  const external = webAddress(best.external_url);
   const title = best.title || "Untitled post";
   return (
     <RowGroup title="Best this week">
       <PressableSurface
         accessibilityLabel={`${title}. Seen ${metricNumber(reached)} times`}
-        disabled={!publication_id && !external_url}
+        disabled={!publication_id && !external}
         onPress={() => {
           if (publication_id)
             router.push({ pathname: "/publications/[id]", params: { id: publication_id } });
-          else if (external_url)
-            void WebBrowser.openBrowserAsync(external_url).catch(() => undefined);
+          else if (external) void openInApp(external).catch(() => undefined);
         }}
         style={{
           alignItems: "center",

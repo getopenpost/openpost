@@ -1,13 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Linking,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -31,6 +24,7 @@ import { goingOut, type GoingOut, type GoingOutRow } from "@/lib/composer/going-
 import type { SentPost } from "@/lib/composer/use-composer-delivery";
 import { dayTitle, formatTime } from "@/lib/format";
 import { errorHaptic, selectionHaptic, successHaptic } from "@/lib/haptics";
+import { openLink } from "@/lib/open-link";
 import { invalidatePublicationData } from "@/lib/query-cache";
 import { currentWorkspaceId, publicationOptions } from "@/lib/queries";
 import { usePendingAction } from "@/lib/use-pending-action";
@@ -270,7 +264,7 @@ function GoingOutView({
               stacked={fontScale > 1.35}
               onFix={() =>
                 void act(async () => {
-                  if (row.fix?.kind === "open") await Linking.openURL(row.fix.url);
+                  if (row.fix?.kind === "open") await openLink(row.fix.url);
                   else await openAccountSettings(row.accountId, workspaceId);
                 }, "Could not open it. Try again.")
               }

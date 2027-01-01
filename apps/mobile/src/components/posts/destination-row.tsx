@@ -1,4 +1,4 @@
-import { Linking, useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 
 import { AccountAvatar } from "@/components/account-avatar";
 import { MediaImage } from "@/components/media-image";
@@ -9,6 +9,7 @@ import { BodyText, Button, IconButton } from "@/components/ui";
 import { textCardImages } from "@/lib/delivery-media";
 import { networkUrl, opensNetwork } from "@/lib/failed-destinations";
 import { accountHandle, formatDateTime, platformLabel, STATUS_LABEL } from "@/lib/format";
+import { openLink, webAddress } from "@/lib/open-link";
 import { attachmentRequirement, renditionImages } from "@/lib/publication-renditions";
 import type { MobileAccount, PublicationListItem } from "@/lib/queries";
 import { refusedPartMessages } from "@/lib/refused-parts";
@@ -79,11 +80,11 @@ export function DestinationRow({
           </View>
           {stacked ? null : status}
         </PressableSurface>
-        {rendition.external_url ? (
+        {webAddress(rendition.external_url) ? (
           <IconButton
             label={`View the post on ${platform}`}
             role="link"
-            onPress={() => void Linking.openURL(rendition.external_url!)}
+            onPress={() => void openLink(rendition.external_url!)}
           />
         ) : null}
       </View>
@@ -121,7 +122,7 @@ export function DestinationRow({
               title={`Open ${platform}`}
               intent="ordinary"
               accessibilityLabel={`Open ${platform}: ${label}`}
-              onPress={() => void Linking.openURL(openUrl)}
+              onPress={() => void openLink(openUrl)}
             />
           ) : null}
         </View>

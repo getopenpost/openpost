@@ -1,5 +1,4 @@
 import { PressableRow, RowGroup } from "@/components/pressable-row";
-import * as WebBrowser from "expo-web-browser";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef } from "react";
 import { ActivityIndicator } from "react-native";
@@ -10,6 +9,7 @@ import { Button } from "@/components/ui";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import { getWorkspaceId } from "@/lib/api/token-store";
 import { workspaceEmptyState } from "@/lib/first-use";
+import { openInApp } from "@/lib/open-link";
 import { useWorkspaces } from "@/lib/queries";
 import { getServer } from "@/lib/server";
 import { useWorkspaceSwitch } from "@/lib/use-workspace-switch";
@@ -116,7 +116,7 @@ export default function WorkspaceScreen() {
             title={emptyState.actions[0].label}
             intent="focal"
             accessibilityRole="link"
-            onPress={() => void WebBrowser.openBrowserAsync(emptyState.actions[0].url)}
+            onPress={() => void openInApp(emptyState.actions[0].url)}
           />
           <Button
             title={emptyState.actions[1].label}

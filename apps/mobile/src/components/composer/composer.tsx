@@ -1,6 +1,6 @@
 import { Stack } from "expo-router";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
-import { BackHandler, Linking, View } from "react-native";
+import { BackHandler, View } from "react-native";
 import { KeyboardController, KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -46,6 +46,7 @@ import { PostMedia } from "./post-media";
 import { PreviewSheet } from "./preview-sheet";
 import { SharedText } from "./shared-text";
 import { TimeSheet } from "./time-sheet";
+import { openLink } from "@/lib/open-link";
 
 type Sheet = "accounts" | "time" | "links" | "preview" | "more" | "close" | "delete";
 
@@ -585,7 +586,7 @@ function withLinks(
         key={link.url}
         accessibilityRole="link"
         style={{ color, textDecorationLine: "underline" }}
-        onPress={() => void Linking.openURL(link.url)}
+        onPress={() => void openLink(link.url)}
       >
         {link.label}
       </NativeText>,

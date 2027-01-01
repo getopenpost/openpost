@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Linking, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 
 import { usePendingAction } from "@/lib/use-pending-action";
 import { CopyLinkButton } from "@/components/copy-link-button";
@@ -9,6 +9,7 @@ import { LinkReport } from "@/components/link-report";
 import { shareLink } from "@/components/links/share-link";
 import { PressableRow, RowGroup } from "@/components/pressable-row";
 import { BodyText, Button, PageTitle, Screen } from "@/components/ui";
+import { openLink } from "@/lib/open-link";
 import { useAccounts, useLinkReport, useWorkspaceId } from "@/lib/queries";
 import { linkState, shortLinkLabel } from "@/lib/tracked-links";
 import { useNativeTheme } from "@/theme";
@@ -89,7 +90,7 @@ function LinkDetail({ id }: { id: string }) {
                   void run(async () => {
                     setOpenError(false);
                     // Opening the destination directly keeps this visit out of the clicks.
-                    await Linking.openURL(link.destination).catch(() => setOpenError(true));
+                    await openLink(link.destination).catch(() => setOpenError(true));
                   })
                 }
               />

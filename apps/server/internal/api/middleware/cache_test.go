@@ -33,6 +33,7 @@ func TestCallerDependentResponsesArePrivateUnlessTheHandlerChooses(t *testing.T)
 		c.Response().Header().Set(echo.HeaderCacheControl, "private, max-age=60")
 		return c.String(http.StatusOK, "theme")
 	})
+	e.POST("/api/v1/auth/login", ok)
 	e.POST("/mcp", ok)
 	e.GET("/oauth/authorize", ok)
 	e.GET("/_app/immutable/app.js", func(c echo.Context) error {
@@ -49,7 +50,8 @@ func TestCallerDependentResponsesArePrivateUnlessTheHandlerChooses(t *testing.T)
 	}
 
 	require.Equal(t, "private, no-cache", cacheControl(http.MethodGet, "/api/v1/organizations/o1/audit/export"))
-	require.Equal(t, "private, no-cache", cacheControl(http.MethodPost, "/mcp"))
+	require.Equal(t, "private, no-store", cacheControl(http.MethodPost, "/api/v1/auth/login"), "answers to changes can carry a new token")
+	require.Equal(t, "private, no-store", cacheControl(http.MethodPost, "/mcp"))
 	require.Equal(t, "private, no-cache", cacheControl(http.MethodGet, "/oauth/authorize"))
 	require.Equal(t, "private, max-age=60", cacheControl(http.MethodGet, "/api/v1/themes/resolved"), "a handler's own policy wins")
 	require.Equal(t, "public, max-age=31536000, immutable", cacheControl(http.MethodGet, "/_app/immutable/app.js"))

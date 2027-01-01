@@ -35,6 +35,8 @@ func TestPublicationEventQueuesAndDeliversSignedWebhook(t *testing.T) {
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.ExternalAppWorkspaceGrant{InstallationID: "installation-1", WorkspaceID: "ws-1", CreatedAt: now, UpdatedAt: now}).Exec(ctx)
 	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Publication{ID: "publication-1", WorkspaceID: "ws-1", CreatedByID: "user-1"}).Exec(ctx)
+	require.NoError(t, err)
 
 	var received struct{ signature, timestamp, delivery, event, body string }
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -95,6 +97,8 @@ func TestWebhookDeliveryStopsWhenSponsorLosesWorkspaceAdmin(t *testing.T) {
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.ExternalAppWorkspaceGrant{InstallationID: "installation-1", WorkspaceID: "ws-1", CreatedAt: now, UpdatedAt: now}).Exec(ctx)
 	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Publication{ID: "publication-1", WorkspaceID: "ws-1", CreatedByID: "user-1"}).Exec(ctx)
+	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.ExternalWebhookSubscription{ID: "subscription-1", InstallationID: "installation-1", WorkspaceID: "ws-1", URL: "https://example.test/hook", SecretEncrypted: []byte("ciphertext"), EventTypes: "published", CreatedAt: now}).Exec(ctx)
 	require.NoError(t, err)
 
@@ -123,7 +127,7 @@ func TestWebhookDeliveryStopsWhenSponsorLosesWorkspaceAdmin(t *testing.T) {
 	deliveries, err := service.ListDeliveries(ctx, "installation-1", 10)
 	require.NoError(t, err)
 	require.Empty(t, deliveries)
-	require.NoError(t, EnqueueEvent(ctx, db, models.PublicationLifecycleEvent{ID: "event-2", WorkspaceID: "ws-1", Type: "published", MetadataJSON: `{}`, CreatedAt: now}))
+	require.NoError(t, EnqueueEvent(ctx, db, models.PublicationLifecycleEvent{ID: "event-2", WorkspaceID: "ws-1", PublicationID: "publication-1", Type: "published", MetadataJSON: `{}`, CreatedAt: now}))
 	count, err := db.NewSelect().Model((*models.ExternalWebhookDelivery)(nil)).Count(ctx)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
@@ -141,6 +145,7 @@ func TestRevokedWebhookKeepsNoSecretAndSendsNothing(t *testing.T) {
 		&models.ExternalApplication{ID: "app-1", ClientID: "client-1", Name: "App", ClientType: "confidential", AllowedScopes: "events:subscribe", CreatedAt: now, UpdatedAt: now},
 		&models.ExternalAppInstallation{ID: "installation-1", ApplicationID: "app-1", SponsorUserID: "user-1", Scopes: "events:subscribe", TokenFamilyID: "family-1", CreatedAt: now, UpdatedAt: now},
 		&models.ExternalAppWorkspaceGrant{InstallationID: "installation-1", WorkspaceID: "ws-1", CreatedAt: now, UpdatedAt: now},
+		&models.Publication{ID: "publication-1", WorkspaceID: "ws-1", CreatedByID: "user-1"},
 	} {
 		_, err := db.NewInsert().Model(row).Exec(ctx)
 		require.NoError(t, err)
@@ -161,7 +166,7 @@ func TestRevokedWebhookKeepsNoSecretAndSendsNothing(t *testing.T) {
 		return created
 	}
 	first, second, kept := create("first.test"), create("second.test"), create("kept.test")
-	require.NoError(t, EnqueueEvent(ctx, db, models.PublicationLifecycleEvent{ID: "event-1", WorkspaceID: "ws-1", Type: "published", MetadataJSON: `{}`, CreatedAt: now}))
+	require.NoError(t, EnqueueEvent(ctx, db, models.PublicationLifecycleEvent{ID: "event-1", WorkspaceID: "ws-1", PublicationID: "publication-1", Type: "published", MetadataJSON: `{}`, CreatedAt: now}))
 	require.NoError(t, service.Revoke(ctx, "installation-1", first.Subscription.ID))
 	require.NoError(t, service.Revoke(ctx, "installation-1", second.Subscription.ID))
 

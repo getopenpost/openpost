@@ -1,4 +1,4 @@
-package externalapps
+package externalapps_test
 
 import (
 	"strings"
@@ -8,6 +8,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/externalwebhooks"
 	"github.com/stretchr/testify/require"
 )
@@ -18,19 +19,19 @@ import (
 func TestEndingAccessClearsWebhookSecretsAndStopsDeliveries(t *testing.T) {
 	t.Parallel()
 	for name, end := range map[string]struct {
-		run   func(t *testing.T, service *Service, applicationID, installationID string, authorize AuthorizeInput)
+		run   func(t *testing.T, service *externalapps.Service, applicationID, installationID string, authorize externalapps.AuthorizeInput)
 		ended []string
 	}{
-		"application revoked": {func(t *testing.T, service *Service, applicationID, _ string, _ AuthorizeInput) {
+		"application revoked": {func(t *testing.T, service *externalapps.Service, applicationID, _ string, _ externalapps.AuthorizeInput) {
 			require.NoError(t, service.RevokeApplication(t.Context(), applicationID))
 		}, []string{"ws-1", "ws-2"}},
-		"installation revoked": {func(t *testing.T, service *Service, _, installationID string, _ AuthorizeInput) {
+		"installation revoked": {func(t *testing.T, service *externalapps.Service, _, installationID string, _ externalapps.AuthorizeInput) {
 			require.NoError(t, service.RevokeInstallation(t.Context(), "admin-1", installationID))
 		}, []string{"ws-1", "ws-2"}},
-		"workspace removed": {func(t *testing.T, service *Service, _, installationID string, _ AuthorizeInput) {
+		"workspace removed": {func(t *testing.T, service *externalapps.Service, _, installationID string, _ externalapps.AuthorizeInput) {
 			require.NoError(t, service.RevokeWorkspaceGrant(t.Context(), "admin-1", installationID, "ws-1"))
 		}, []string{"ws-1"}},
-		"authorized again": {func(t *testing.T, service *Service, _, _ string, authorize AuthorizeInput) {
+		"authorized again": {func(t *testing.T, service *externalapps.Service, _, _ string, authorize externalapps.AuthorizeInput) {
 			_, err := service.Authorize(t.Context(), authorize)
 			require.NoError(t, err)
 		}, []string{"ws-1", "ws-2"}},
@@ -38,26 +39,26 @@ func TestEndingAccessClearsWebhookSecretsAndStopsDeliveries(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
-			db := newExternalAppsTestDB(t)
-			seedExternalAppsTestData(t, db)
-			service := NewService(db, apitokens.NewService(db), "https://app.openpost.test")
+			db := externalapps.NewTestDB(t)
+			externalapps.SeedTestData(t, db)
+			service := externalapps.NewService(db, apitokens.NewService(db), "https://app.openpost.test")
 			encryptor := servicecrypto.NewTokenEncryptor("test-webhook-key")
 			sealed, err := encryptor.Encrypt("signing-secret")
 			require.NoError(t, err)
 			now := time.Now().UTC()
 
 			// The second application is never ended and must keep its secrets.
-			install := func(appName string) (string, string, AuthorizeInput) {
-				registered, err := service.RegisterApplication(ctx, RegisterApplicationInput{
-					Name: appName, ClientType: ClientTypePublic, RedirectURIs: []string{"https://design.example/callback"},
-					AllowedScopes: []string{ScopeEventsSubscribe}, CreatedByUserID: "operator-1",
+			install := func(appName string) (string, string, externalapps.AuthorizeInput) {
+				registered, err := service.RegisterApplication(ctx, externalapps.RegisterApplicationInput{
+					Name: appName, ClientType: externalapps.ClientTypePublic, RedirectURIs: []string{"https://design.example/callback"},
+					AllowedScopes: []string{externalapps.ScopeEventsSubscribe}, CreatedByUserID: "operator-1",
 				})
 				require.NoError(t, err)
-				input := AuthorizeInput{
+				input := externalapps.AuthorizeInput{
 					UserID: "admin-1", ClientID: registered.Application.ClientID, RedirectURI: "https://design.example/callback",
-					Scopes:          []string{ScopeEventsSubscribe},
-					WorkspaceGrants: []WorkspaceGrantInput{{WorkspaceID: "ws-1"}, {WorkspaceID: "ws-2"}},
-					CodeChallenge:   pkceChallenge(strings.Repeat("v", 43)),
+					Scopes:          []string{externalapps.ScopeEventsSubscribe},
+					WorkspaceGrants: []externalapps.WorkspaceGrantInput{{WorkspaceID: "ws-1"}, {WorkspaceID: "ws-2"}},
+					CodeChallenge:   externalapps.PKCEChallenge(strings.Repeat("v", 43)),
 				}
 				authorized, err := service.Authorize(ctx, input)
 				require.NoError(t, err)
@@ -73,9 +74,11 @@ func TestEndingAccessClearsWebhookSecretsAndStopsDeliveries(t *testing.T) {
 			applicationID, installationID, input := install("ended")
 			install("kept")
 			for _, workspaceID := range []string{"ws-1", "ws-2"} {
+				_, err := db.NewInsert().Model(&models.Publication{ID: "post/" + workspaceID, WorkspaceID: workspaceID, CreatedByID: "admin-1"}).Exec(ctx)
+				require.NoError(t, err)
 				for _, event := range []string{"waiting", "retrying"} {
 					require.NoError(t, externalwebhooks.EnqueueEvent(ctx, db, models.PublicationLifecycleEvent{
-						ID: event + "/" + workspaceID, WorkspaceID: workspaceID, Type: "published", MetadataJSON: `{}`, CreatedAt: now,
+						ID: event + "/" + workspaceID, WorkspaceID: workspaceID, PublicationID: "post/" + workspaceID, Type: "published", MetadataJSON: `{}`, CreatedAt: now,
 					}))
 				}
 			}

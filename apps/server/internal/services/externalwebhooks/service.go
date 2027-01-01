@@ -28,6 +28,7 @@ import (
 	"github.com/openpost/backend/internal/netguard"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/delegatedaccess"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/uptrace/bun"
 )
 
@@ -198,6 +199,13 @@ func EnqueueEvent(ctx context.Context, db bun.IDB, event models.PublicationLifec
 		if !eventSubscribed(subscription.EventTypes, event.Type) {
 			continue
 		}
+		visible, err := externalapps.SeesEvent(ctx, db, subscription.InstallationID, event.PublicationID, event.RenditionID)
+		if err != nil {
+			return err
+		}
+		if !visible {
+			continue
+		}
 		now := event.CreatedAt
 		if now.IsZero() {
 			now = time.Now().UTC()
@@ -240,14 +248,11 @@ func (s *Service) HandleJob(ctx context.Context, payload string) error {
 		}
 		return err
 	}
-	if !subscription.RevokedAt.IsZero() {
-		return s.cancelDelivery(ctx, delivery.ID)
-	}
-	allowed, err := subscriptionGrantAllowed(ctx, s.db, subscription.InstallationID, subscription.WorkspaceID)
+	deliverable, err := s.deliverable(ctx, subscription, delivery)
 	if err != nil {
 		return err
 	}
-	if !allowed {
+	if !deliverable {
 		return s.cancelDelivery(ctx, delivery.ID)
 	}
 	secret, err := s.encryptor.Decrypt(subscription.SecretEncrypted)
@@ -319,6 +324,26 @@ func subscriptionGrantAllowed(ctx context.Context, db bun.IDB, installationID, w
 		return false, nil
 	}
 	return delegatedaccess.WorkspaceAllowed(ctx, db, installation.ID, installation.SponsorUserID, workspaceID)
+}
+
+// deliverable reports whether the subscription may still receive a recorded
+// event: everything that allowed it when it was recorded is checked again.
+func (s *Service) deliverable(ctx context.Context, subscription models.ExternalWebhookSubscription, delivery models.ExternalWebhookDelivery) (bool, error) {
+	if !subscription.RevokedAt.IsZero() {
+		return false, nil
+	}
+	allowed, err := subscriptionGrantAllowed(ctx, s.db, subscription.InstallationID, subscription.WorkspaceID)
+	if err != nil || !allowed {
+		return false, err
+	}
+	var about struct {
+		PublicationID string `json:"publication_id"`
+		RenditionID   string `json:"rendition_id"`
+	}
+	if err := json.Unmarshal([]byte(delivery.PayloadJSON), &about); err != nil {
+		return false, err
+	}
+	return externalapps.SeesEvent(ctx, s.db, subscription.InstallationID, about.PublicationID, about.RenditionID)
 }
 
 func (s *Service) recordFailure(ctx context.Context, deliveryID string, status int, message string) {

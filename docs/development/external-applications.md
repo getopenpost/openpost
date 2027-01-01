@@ -67,6 +67,8 @@ Create a subscription with `POST /api/v1/external-webhooks`. Choose one granted 
 
 Deliveries are durable jobs. The event record, delivery record, and queued job are created in the same database transaction. Retries use the normal bounded job policy, and the `(subscription_id, event_id)` constraint prevents duplicate enqueues. Delivery requests never follow HTTP redirects (a `3xx` response fails the attempt instead of forwarding the signed payload), and transport failures omit the subscription URL path and query from stored delivery errors, job errors, and the deliveries API.
 
+An application receives events of the posts it can see. An event about one destination also needs that destination's account. OpenPost checks this when the event is recorded and again before every attempt, so removing an account or the workspace stops deliveries that are waiting. A delivery also stops when its post or destination no longer exists.
+
 Each request includes:
 
 - `X-OpenPost-Delivery`, the delivery ID;

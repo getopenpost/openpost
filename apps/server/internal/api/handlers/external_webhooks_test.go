@@ -51,6 +51,7 @@ func TestExternalWebhookRefusedConnectionOmitsSecretURLFromStorageJobAndAPI(t *t
 		&models.ExternalApplication{ID: "app-1", ClientID: "client-1", Name: "App", ClientType: "confidential", AllowedScopes: "events:subscribe", CreatedAt: now, UpdatedAt: now},
 		&models.ExternalAppInstallation{ID: "installation-1", ApplicationID: "app-1", SponsorUserID: "user-1", Scopes: "events:subscribe", TokenFamilyID: "family-1", CreatedAt: now, UpdatedAt: now},
 		&models.ExternalAppWorkspaceGrant{InstallationID: "installation-1", WorkspaceID: "ws-1", CreatedAt: now, UpdatedAt: now},
+		&models.Publication{ID: "pub-1", WorkspaceID: "ws-1", CreatedByID: "user-1"},
 	} {
 		_, err := db.NewInsert().Model(row).Exec(ctx)
 		require.NoError(t, err)

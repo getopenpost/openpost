@@ -193,6 +193,11 @@ type publicProfilePageMetadata struct {
 	AvatarURL   string
 }
 
+// pageSecurityPolicy keeps injected markup from redirecting the page's own
+// relative addresses, loading plug-ins or framing the app from another site. It
+// does not limit scripts yet.
+const pageSecurityPolicy = "base-uri 'self'; object-src 'none'; frame-ancestors 'self'"
+
 func writeHTMLResponse(c echo.Context, data []byte, managedEdition bool) error {
 	return writeHTMLStatusResponse(c, data, managedEdition, http.StatusOK, false)
 }
@@ -210,6 +215,7 @@ func writeHTMLStatusResponse(c echo.Context, data []byte, managedEdition bool, s
 	}
 	responseHeaders := c.Response().Header()
 	responseHeaders.Set("Content-Type", "text/html")
+	responseHeaders.Set("Content-Security-Policy", pageSecurityPolicy)
 	responseHeaders.Set("Content-Length", strconv.Itoa(len(data)))
 	responseHeaders.Set("Cache-Control", "no-cache, no-store, must-revalidate")
 	responseHeaders.Set("Pragma", "no-cache")

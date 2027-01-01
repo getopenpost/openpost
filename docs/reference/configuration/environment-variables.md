@@ -100,7 +100,6 @@ Bootstrap and data-plane settings stay deployment-only because OpenPost needs th
 | `OPENPOST_OIDC_JIT_ENABLED` | No | `false` | Creates a passwordless local user after a verified first login. Existing accounts with the same email are never linked automatically. |
 | `OPENPOST_OIDC_BOOTSTRAP_ALLOWLIST` | No | empty | Comma-separated exact issuer-and-subject pairs or emails that may become instance admin during environment-provider JIT. |
 | `OPENPOST_SSO_BREAK_GLASS_EMAILS` | No | empty | Existing instance admins that may bypass required workspace SSO. Each account must already have a local password and TOTP or passkey. |
-| `OPENPOST_OIDC_NATIVE_CALLBACK_URL` | No | `openpost://oidc/callback` | Universal or app link that receives an opaque, one-time native handoff code. It never receives an OpenPost JWT. |
 | `OPENPOST_STORAGE_DRIVER` | Required as `s3` in cloud mode | `local` | Media storage driver. Valid values: `local`, `s3`. |
 | `OPENPOST_MEDIA_PATH` | No | `./media` | Local directory for uploaded media. |
 | `OPENPOST_RECENT_PAGES_PATH` | No | empty | Persistent directory where OpenPost keeps the page code of versions that ran in the last seven days, about 50 MB per version. Pages opened before an update then keep working. When empty, those pages reload once after an update. |

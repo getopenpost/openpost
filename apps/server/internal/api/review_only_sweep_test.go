@@ -517,7 +517,7 @@ create-mcp-oauth-authorization create-notification-mute create-organization-bill
 create-organization-billing-portal-session create-publication-build create-purchase-choice
 create-repurpose-suggestions delete-account delete-comment delete-image-editor-effect-preset
 delete-notifications disable-totp discover-publication-opportunities
-enable-totp-after-recovery-code-acknowledgement exchange-native-oidc-handoff export-account-data
+enable-totp-after-recovery-code-acknowledgement export-account-data
 finish-login-passkey finish-passkey-reauthentication finish-passkey-registration
 generate-series-post get-billing-checkout-config get-billing-status
 get-external-authorization-request get-image-generation get-link-preview

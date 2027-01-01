@@ -33,7 +33,6 @@ var publicOperations = map[string]publicOperation{
 	"consume-user-impersonation-link": limitedByCaller,
 	"decide-review-link":              limitedByCaller,
 	"discover-oidc-provider":          limitedByCaller,
-	"exchange-native-oidc-handoff":    limitedByCaller,
 	"finish-login-passkey":            limitedByCaller,
 	"get-public-profile":              limitedByCaller,
 	"ingest-diagnostics":              limitedByCaller,

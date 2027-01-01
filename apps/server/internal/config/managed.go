@@ -97,7 +97,6 @@ var managedSettingDefinitions = []ManagedSettingDefinition{
 	{Key: "OPENPOST_OIDC_JIT_ENABLED", Group: "authentication", Label: "OIDC just-in-time users", Description: "Allow the OIDC provider to create a user on first sign-in.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_OIDC_JIT_ENABLED"}},
 	{Key: "OPENPOST_OIDC_BOOTSTRAP_ALLOWLIST", Group: "authentication", Label: "OIDC bootstrap subjects", Description: "Subject identifiers allowed to bootstrap organization SSO administration.", Kind: ManagedSettingList, Optional: true, EnvVars: []string{"OPENPOST_OIDC_BOOTSTRAP_ALLOWLIST"}},
 	{Key: "OPENPOST_SSO_BREAK_GLASS_EMAILS", Group: "authentication", Label: "SSO break-glass emails", Description: "Accounts that retain direct access if organization SSO is unavailable.", Kind: ManagedSettingList, Optional: true, EnvVars: []string{"OPENPOST_SSO_BREAK_GLASS_EMAILS"}},
-	{Key: "OPENPOST_OIDC_NATIVE_CALLBACK_URL", Group: "authentication", Label: "Native OIDC callback", Description: "Callback URI used by native OpenPost clients.", Kind: ManagedSettingString, EnvVars: []string{"OPENPOST_OIDC_NATIVE_CALLBACK_URL"}},
 
 	{Key: "OPENPOST_IMAGE_EDITOR_ENABLED", Group: "features", Label: "OpenPost Image Editor", Description: "Enable the design workspace and its model assets.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_IMAGE_EDITOR_ENABLED"}},
 	{Key: "OPENPOST_IMAGE_EDITOR_MODEL_BASE_URL", Group: "features", Label: "OpenPost Image Editor model path", Description: "URL or application path used to load OpenPost Image Editor models.", Kind: ManagedSettingString, EnvVars: []string{"OPENPOST_IMAGE_EDITOR_MODEL_BASE_URL"}},
@@ -324,7 +323,6 @@ var managedSettingBindings = map[string]managedSettingBinding{
 	"OPENPOST_OIDC_JIT_ENABLED":                     boolBinding(func(c *Config) *bool { return &c.OIDCJITEnabled }),
 	"OPENPOST_OIDC_BOOTSTRAP_ALLOWLIST":             listBinding(func(c *Config) *[]string { return &c.OIDCBootstrapAllowlist }),
 	"OPENPOST_SSO_BREAK_GLASS_EMAILS":               listBinding(func(c *Config) *[]string { return &c.OIDCBreakGlassEmails }),
-	"OPENPOST_OIDC_NATIVE_CALLBACK_URL":             stringBinding(func(c *Config) *string { return &c.OIDCNativeCallbackURL }),
 	"FAL_KEY":                                       stringBinding(func(c *Config) *string { return &c.FalAPIKey }),
 	"OPENPOST_IMAGE_EDITOR_ENABLED":                 boolBinding(func(c *Config) *bool { return &c.ImageEditorEnabled }),
 	"OPENPOST_IMAGE_EDITOR_MODEL_BASE_URL":          trimmedStringBinding(func(c *Config) *string { return &c.ImageEditorModelBaseURL }),

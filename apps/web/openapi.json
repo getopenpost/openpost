@@ -16560,9 +16560,6 @@
 					"action": {
 						"type": "string"
 					},
-					"native": {
-						"type": "boolean"
-					},
 					"reauth_grant": {
 						"type": "string"
 					},
@@ -16737,54 +16734,6 @@
 						"type": "string"
 					}
 				},
-				"type": "object"
-			},
-			"OIDCNativeHandoffInputBody": {
-				"additionalProperties": false,
-				"properties": {
-					"$schema": {
-						"description": "A URL to the JSON Schema for this object.",
-						"examples": ["https://example.com/api/v1/schemas/OIDCNativeHandoffInputBody.json"],
-						"format": "uri",
-						"readOnly": true,
-						"type": "string"
-					},
-					"code": {
-						"minLength": 32,
-						"type": "string"
-					}
-				},
-				"required": ["code"],
-				"type": "object"
-			},
-			"OIDCNativeHandoffOutputBody": {
-				"additionalProperties": false,
-				"properties": {
-					"$schema": {
-						"description": "A URL to the JSON Schema for this object.",
-						"examples": ["https://example.com/api/v1/schemas/OIDCNativeHandoffOutputBody.json"],
-						"format": "uri",
-						"readOnly": true,
-						"type": "string"
-					},
-					"action": {
-						"type": "string"
-					},
-					"purpose": {
-						"enum": ["login", "reauth", "link"],
-						"type": "string"
-					},
-					"reauth_grant": {
-						"type": "string"
-					},
-					"token": {
-						"type": "string"
-					},
-					"user": {
-						"$ref": "#/components/schemas/UserProfile"
-					}
-				},
-				"required": ["purpose"],
 				"type": "object"
 			},
 			"OIDCPolicyInputBody": {
@@ -46557,66 +46506,6 @@
 				"tags": ["Auth"]
 			}
 		},
-		"/auth/oidc/handoff": {
-			"post": {
-				"operationId": "exchange-native-oidc-handoff",
-				"requestBody": {
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/OIDCNativeHandoffInputBody"
-							}
-						}
-					},
-					"required": true
-				},
-				"responses": {
-					"200": {
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/OIDCNativeHandoffOutputBody"
-								}
-							}
-						},
-						"description": "OK"
-					},
-					"400": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Bad Request"
-					},
-					"422": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Unprocessable Entity"
-					},
-					"500": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Internal Server Error"
-					}
-				},
-				"security": [],
-				"summary": "Exchange a one-time native OIDC handoff code",
-				"tags": ["Auth"]
-			}
-		},
 		"/auth/oidc/identities": {
 			"get": {
 				"operationId": "list-linked-oidc-identities",
@@ -49618,6 +49507,16 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
+					},
 					"500": {
 						"content": {
 							"application/problem+json": {
@@ -49706,6 +49605,16 @@
 							}
 						},
 						"description": "Unprocessable Entity"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
 					},
 					"500": {
 						"content": {
@@ -49864,6 +49773,16 @@
 							}
 						},
 						"description": "Unprocessable Entity"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
 					},
 					"500": {
 						"content": {

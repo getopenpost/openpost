@@ -179,7 +179,6 @@ type OIDCAuthRequest struct {
 	Intent             string    `bun:",notnull" json:"intent"`
 	ReauthAction       string    `bun:"reauth_action,notnull,default:''" json:"reauth_action,omitempty"`
 	ReturnPath         string    `bun:"return_path,notnull,default:'/'" json:"return_path"`
-	Native             bool      `bun:",notnull,default:false" json:"native"`
 	ExpiresAt          time.Time `bun:",notnull" json:"expires_at"`
 	ConsumedAt         time.Time `bun:",nullzero" json:"consumed_at,omitempty"`
 	CreatedAt          time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
@@ -241,21 +240,6 @@ type ReauthGrant struct {
 	ExpiresAt  time.Time `bun:",notnull" json:"expires_at"`
 	ConsumedAt time.Time `bun:",nullzero" json:"consumed_at,omitempty"`
 	CreatedAt  time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-}
-
-type OIDCNativeHandoff struct {
-	bun.BaseModel `bun:"table:oidc_native_handoffs"`
-
-	ID             string    `bun:",pk" json:"id"`
-	CodeHash       string    `bun:"code_hash,unique,notnull" json:"-"`
-	UserID         string    `bun:"user_id,notnull" json:"user_id"`
-	SessionID      string    `bun:"session_id,notnull" json:"session_id"`
-	Purpose        string    `bun:",notnull,default:'login'" json:"purpose"`
-	Action         string    `bun:",notnull,default:''" json:"action,omitempty"`
-	TokenEncrypted []byte    `bun:"token_encrypted,notnull" json:"-"`
-	ExpiresAt      time.Time `bun:",notnull" json:"expires_at"`
-	ConsumedAt     time.Time `bun:",nullzero" json:"consumed_at,omitempty"`
-	CreatedAt      time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
 }
 
 type OIDCLogoutEvent struct {

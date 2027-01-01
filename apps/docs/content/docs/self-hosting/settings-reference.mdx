@@ -32,20 +32,19 @@ Who can sign up, which policies they accept, and the contact shown to them.
 
 Google sign-in, your OpenID Connect provider, and OAuth clients. See [Set up single sign-on](/self-hosting/sso) for the full setup.
 
-| Variable                                      | Default                    | What it does                                                                                                              |
-| --------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `OPENPOST_OAUTH_DYNAMIC_REGISTRATION_ENABLED` | Off                        | **OAuth dynamic client registration.** Allow external applications to register OAuth clients without operator approval.   |
-| `OPENPOST_AUTH_GOOGLE_CLIENT_ID`              | Not set                    | **Google client ID.** OAuth client ID for first-party Google sign-in and account linking.                                 |
-| `OPENPOST_AUTH_GOOGLE_CLIENT_SECRET`          | Not set                    | **Google client secret.** OAuth client secret for first-party Google sign-in and account linking. Write-only in Settings. |
-| `OPENPOST_OIDC_ISSUER`                        | Not set                    | **OIDC issuer.** Issuer URL for the operator-managed OpenID Connect provider.                                             |
-| `OPENPOST_OIDC_CLIENT_ID`                     | Not set                    | **OIDC client ID.** Client ID for the operator-managed OpenID Connect provider.                                           |
-| `OPENPOST_OIDC_CLIENT_SECRET`                 | Not set                    | **OIDC client secret.** Client secret for the operator-managed OpenID Connect provider. Write-only in Settings.           |
-| `OPENPOST_OIDC_NAME`                          | `Single sign-on`           | **OIDC display name.** Name shown to users for the operator-managed identity provider.                                    |
-| `OPENPOST_OIDC_SCOPES`                        | `openid, profile, email`   | **OIDC scopes.** Space- or comma-separated OpenID Connect scopes.                                                         |
-| `OPENPOST_OIDC_JIT_ENABLED`                   | Off                        | **OIDC just-in-time users.** Allow the OIDC provider to create a user on first sign-in.                                   |
-| `OPENPOST_OIDC_BOOTSTRAP_ALLOWLIST`           | Not set                    | **OIDC bootstrap subjects.** Subject identifiers allowed to bootstrap organization SSO administration.                    |
-| `OPENPOST_SSO_BREAK_GLASS_EMAILS`             | Not set                    | **SSO break-glass emails.** Accounts that retain direct access if organization SSO is unavailable.                        |
-| `OPENPOST_OIDC_NATIVE_CALLBACK_URL`           | `openpost://oidc/callback` | **Native OIDC callback.** Callback URI used by native OpenPost clients.                                                   |
+| Variable                                      | Default                  | What it does                                                                                                              |
+| --------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `OPENPOST_OAUTH_DYNAMIC_REGISTRATION_ENABLED` | Off                      | **OAuth dynamic client registration.** Allow external applications to register OAuth clients without operator approval.   |
+| `OPENPOST_AUTH_GOOGLE_CLIENT_ID`              | Not set                  | **Google client ID.** OAuth client ID for first-party Google sign-in and account linking.                                 |
+| `OPENPOST_AUTH_GOOGLE_CLIENT_SECRET`          | Not set                  | **Google client secret.** OAuth client secret for first-party Google sign-in and account linking. Write-only in Settings. |
+| `OPENPOST_OIDC_ISSUER`                        | Not set                  | **OIDC issuer.** Issuer URL for the operator-managed OpenID Connect provider.                                             |
+| `OPENPOST_OIDC_CLIENT_ID`                     | Not set                  | **OIDC client ID.** Client ID for the operator-managed OpenID Connect provider.                                           |
+| `OPENPOST_OIDC_CLIENT_SECRET`                 | Not set                  | **OIDC client secret.** Client secret for the operator-managed OpenID Connect provider. Write-only in Settings.           |
+| `OPENPOST_OIDC_NAME`                          | `Single sign-on`         | **OIDC display name.** Name shown to users for the operator-managed identity provider.                                    |
+| `OPENPOST_OIDC_SCOPES`                        | `openid, profile, email` | **OIDC scopes.** Space- or comma-separated OpenID Connect scopes.                                                         |
+| `OPENPOST_OIDC_JIT_ENABLED`                   | Off                      | **OIDC just-in-time users.** Allow the OIDC provider to create a user on first sign-in.                                   |
+| `OPENPOST_OIDC_BOOTSTRAP_ALLOWLIST`           | Not set                  | **OIDC bootstrap subjects.** Subject identifiers allowed to bootstrap organization SSO administration.                    |
+| `OPENPOST_SSO_BREAK_GLASS_EMAILS`             | Not set                  | **SSO break-glass emails.** Accounts that retain direct access if organization SSO is unavailable.                        |
 
 ## Email
 

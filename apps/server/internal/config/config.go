@@ -146,7 +146,6 @@ type Config struct {
 	OIDCJITEnabled               bool
 	OIDCBootstrapAllowlist       []string
 	OIDCBreakGlassEmails         []string
-	OIDCNativeCallbackURL        string
 	GoogleAuthClientID           string
 	GoogleAuthClientSecret       string
 
@@ -391,7 +390,6 @@ func Load() *Config {
 		OIDCJITEnabled:         getEnvBoolWithAliases(false, "OPENPOST_OIDC_JIT_ENABLED"),
 		OIDCBootstrapAllowlist: parseStringList(getEnvDefault("OPENPOST_OIDC_BOOTSTRAP_ALLOWLIST", "")),
 		OIDCBreakGlassEmails:   parseStringList(getEnvDefault("OPENPOST_SSO_BREAK_GLASS_EMAILS", "")),
-		OIDCNativeCallbackURL:  strings.TrimSpace(getEnvDefault("OPENPOST_OIDC_NATIVE_CALLBACK_URL", "openpost://oidc/callback")),
 		GoogleAuthClientID:     strings.TrimSpace(getEnvDefault("OPENPOST_AUTH_GOOGLE_CLIENT_ID", "")),
 		GoogleAuthClientSecret: getEnvDefault("OPENPOST_AUTH_GOOGLE_CLIENT_SECRET", ""),
 

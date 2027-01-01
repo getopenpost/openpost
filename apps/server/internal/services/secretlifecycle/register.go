@@ -122,12 +122,14 @@ var tables = []Table{
 		Purge: &Purge{Since: "expires_at"},
 	},
 	{
+		// Nothing writes here any more. Drop the table, and this entry, once the
+		// release that still could is no longer one to roll back to.
 		Name: "oidc_native_handoffs", PrimaryKey: []string{"id"}, Parents: []string{"user_sessions", "users"},
 		Secrets: []Secret{
-			{Column: "token_encrypted", Kind: Encrypted, Purpose: "the session token on its way from the browser to the phone app"},
-			{Column: "code_hash", Kind: Hashed, Purpose: "the code the phone app exchanges for it"},
+			{Column: "token_encrypted", Kind: Encrypted, Purpose: "a session token that older versions handed to a phone app"},
+			{Column: "code_hash", Kind: Hashed, Purpose: "the code that was exchanged for it"},
 		},
-		Ends:  "Used once, then purged at expiry. The next handoff also deletes expired rows.",
+		Ends:  "Purged at expiry, two minutes after it was written.",
 		Purge: &Purge{Since: "expires_at"},
 	},
 	{

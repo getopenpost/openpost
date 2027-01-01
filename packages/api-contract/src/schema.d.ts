@@ -1939,23 +1939,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/auth/oidc/handoff": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Exchange a one-time native OIDC handoff code */
-        post: operations["exchange-native-oidc-handoff"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/auth/oidc/identities": {
         parameters: {
             query?: never;
@@ -15605,7 +15588,6 @@ export interface components {
              */
             readonly $schema?: string;
             action?: string;
-            native?: boolean;
             reauth_grant?: string;
             return_path?: string;
         };
@@ -15688,29 +15670,6 @@ export interface components {
              */
             readonly $schema?: string;
             logout_url?: string;
-        };
-        OIDCNativeHandoffInputBody: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/api/v1/schemas/OIDCNativeHandoffInputBody.json
-             */
-            readonly $schema?: string;
-            code: string;
-        };
-        OIDCNativeHandoffOutputBody: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/api/v1/schemas/OIDCNativeHandoffOutputBody.json
-             */
-            readonly $schema?: string;
-            action?: string;
-            /** @enum {string} */
-            purpose: "login" | "reauth" | "link";
-            reauth_grant?: string;
-            token?: string;
-            user?: components["schemas"]["UserProfile"];
         };
         OIDCPolicyInputBody: {
             /**
@@ -31639,57 +31598,6 @@ export interface operations {
             };
         };
     };
-    "exchange-native-oidc-handoff": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OIDCNativeHandoffInputBody"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OIDCNativeHandoffOutputBody"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
     "list-linked-oidc-identities": {
         parameters: {
             query?: never;
@@ -34203,6 +34111,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
             /** @description Internal Server Error */
             500: {
                 headers: {
@@ -34274,6 +34191,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -34402,6 +34328,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

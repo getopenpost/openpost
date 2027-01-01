@@ -372,7 +372,6 @@ func main() {
 	identityService := identity.NewService(db, tokenEncryptor, identity.Config{
 		OnVerifiedSignup:             feedbackService.EnqueueSignup,
 		PublicURL:                    cfg.PublicURL,
-		NativeCallbackURL:            cfg.OIDCNativeCallbackURL,
 		RegistrationsDisabled:        cfg.DisableRegistrations,
 		RegistrationsClosedByDefault: cfg.RegistrationsClosedByDefault(),
 		RequireExplicitSignup:        cfg.Edition == config.EditionCloud,

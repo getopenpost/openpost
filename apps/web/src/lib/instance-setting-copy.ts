@@ -180,10 +180,6 @@ const portugueseCopyDefinitions = {
 		label: 'Emails de emergência do SSO',
 		description: 'Contas que mantêm acesso direto se o SSO da organização estiver indisponível.'
 	},
-	OPENPOST_OIDC_NATIVE_CALLBACK_URL: {
-		label: 'Retorno OIDC nativo',
-		description: 'URI de retorno usada pelos clientes nativos do OpenPost.'
-	},
 	OPENPOST_IMAGE_EDITOR_ENABLED: {
 		label: 'Editor de Imagens OpenPost',
 		description: 'Ativa o espaço de design e os respetivos modelos.'

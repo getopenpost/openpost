@@ -82,6 +82,8 @@ func TestHTTPRejectsInlineCredentialsBeforeSavingAndResolvedDispatch(t *testing.
 		{"url": "https://8.8.8.8/", "headers": map[string]any{"X_API_KEY": "private"}},
 		{"url": "https://8.8.8.8/", "headers": map[string]any{"X-API_Key": "private"}},
 		{"url": "https://8.8.8.8/", "headers": map[string]any{"X.API.KEY": "private"}},
+		{"url": "https://8.8.8.8/", "headers": map[string]any{strings.Repeat("x", 150) + "-Authorization": "private"}},
+		{"url": "https://8.8.8.8/", "body": `{"` + strings.Repeat("-", 150) + `token":"private"}`},
 	} {
 		t.Run(inputs["url"].(string), func(t *testing.T) {
 			bindings := map[string]Value{"method": literal("POST")}

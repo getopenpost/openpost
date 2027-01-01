@@ -70,7 +70,7 @@ func appendReferencePath(parent, key string) string {
 		}
 		return parent + "." + key
 	}
-	quoted, _ := json.Marshal(key)
+	quoted, _ := marshalControlJSON(key)
 	return parent + "[" + string(quoted) + "]"
 }
 

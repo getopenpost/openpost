@@ -2,9 +2,12 @@ package workflowcode
 
 import (
 	"context"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/bytebudget"
 	"github.com/stretchr/testify/require"
 )
 
@@ -17,6 +20,7 @@ func TestEvaluateHasOnlyExplicitInputAndJSONOutput(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "undefined", value)
 }
+
 func TestEvaluateBoundsUntrustedPrograms(t *testing.T) {
 	t.Parallel()
 	for _, code := range []string{`while(true){}`, `return 'x'.repeat(300000);`, `const data=[]; while(true) data.push('x'.repeat(1000000));`, `return ;`, `return import('std');`} {
@@ -57,9 +61,29 @@ func TestEvaluatePreservesJSONKeys(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, input, value)
 }
+
 func TestEvaluateRespectsCanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	_, err := Evaluate(ctx, `return 1;`, nil)
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+func TestEvaluateRejectsOversizedInputBeforeMarshaling(t *testing.T) {
+	chunk := strings.Repeat("a", 64*1024)
+	items := make([]any, 64) // ~4 MiB projected JSON
+	for i := range items {
+		items[i] = chunk
+	}
+	input := map[string]any{"items": items}
+
+	runtime.GC()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := Evaluate(t.Context(), `return input;`, input)
+	runtime.ReadMemStats(&after)
+
+	require.ErrorIs(t, err, bytebudget.ErrExceeded)
+	require.ErrorContains(t, err, "too large")
+	require.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(64*1024), "oversized JS input must be rejected before json.Marshal allocates")
 }

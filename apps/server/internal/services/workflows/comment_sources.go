@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/openpost/backend/internal/bytebudget"
 	"github.com/openpost/backend/internal/models"
 	"github.com/uptrace/bun"
 )
@@ -75,23 +76,26 @@ func commentKeywordMatches(body string, keywords []string, mode string) bool {
 	if len(keywords) == 0 {
 		return true
 	}
-	body = strings.ToLower(strings.TrimSpace(body))
+	lowerBody, err := bytebudget.ToLower(bytebudget.New(maxStepOutputBytes), strings.TrimSpace(body))
+	if err != nil {
+		return false
+	}
 	for _, keyword := range keywords {
-		keyword = strings.ToLower(strings.TrimSpace(keyword))
-		if keyword == "" {
+		lowerKeyword, err := bytebudget.ToLower(bytebudget.New(maxStepOutputBytes), strings.TrimSpace(keyword))
+		if err != nil || lowerKeyword == "" {
 			continue
 		}
 		switch mode {
 		case "exact":
-			if body == keyword {
+			if lowerBody == lowerKeyword {
 				return true
 			}
 		case "contains":
-			if strings.Contains(body, keyword) {
+			if strings.Contains(lowerBody, lowerKeyword) {
 				return true
 			}
 		default:
-			if commentPhraseMatches(body, keyword) {
+			if commentPhraseMatches(lowerBody, lowerKeyword) {
 				return true
 			}
 		}
@@ -173,7 +177,15 @@ func commentPhraseMatches(body, keyword string) bool {
 	if len(phrase) == 0 {
 		return strings.Contains(body, keyword)
 	}
-	return strings.Contains(" "+strings.Join(words, " ")+" ", " "+strings.Join(phrase, " ")+" ")
+	if len(phrase) > len(words) {
+		return false
+	}
+	for i := 0; i <= len(words)-len(phrase); i++ {
+		if slices.Equal(words[i:i+len(phrase)], phrase) {
+			return true
+		}
+	}
+	return false
 }
 
 func commentCandidateMatchesEligible(ctx context.Context, db bun.IDB, candidate workflowRecord, source Source, item models.EngagementItem) (bool, error) {

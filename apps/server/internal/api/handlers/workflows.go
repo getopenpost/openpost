@@ -7,6 +7,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/bytebudget"
 	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/services/workflows"
 )
@@ -213,7 +214,7 @@ func workflowHTTPError(err error) error {
 		return huma.Error403Forbidden(err.Error())
 	case errors.Is(err, idempotency.ErrConflict), errors.Is(err, idempotency.ErrInProgress), errors.Is(err, workflows.ErrConflict), errors.Is(err, workflows.ErrState), errors.Is(err, workflows.ErrPostRevision):
 		return huma.Error409Conflict(err.Error())
-	case errors.Is(err, idempotency.ErrInvalid), errors.Is(err, workflows.ErrInvalid):
+	case errors.Is(err, idempotency.ErrInvalid), errors.Is(err, workflows.ErrInvalid), errors.Is(err, workflows.ErrSizeLimit), errors.Is(err, bytebudget.ErrExceeded):
 		return huma.Error400BadRequest(err.Error())
 	}
 	var status interface {

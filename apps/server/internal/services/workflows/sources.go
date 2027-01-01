@@ -9,12 +9,11 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
-	"github.com/PuerkitoBio/goquery"
 	"github.com/mmcdole/gofeed"
 	"github.com/openpost/backend/internal/bounded"
+	"github.com/openpost/backend/internal/bytebudget"
 	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/netguard"
@@ -243,10 +242,9 @@ func (s *Service) feedItems(ctx context.Context, address string) ([]SourceItem, 
 		if body == "" {
 			body = item.Description
 		}
-		document, err := goquery.NewDocumentFromReader(strings.NewReader(body))
-		if err == nil {
-			document.Find("script, style").Remove()
-			body = document.Text()
+		body, err = stripHTMLText(body, bytebudget.New(maxSourceBytes))
+		if err != nil {
+			return nil, err
 		}
 		published := ""
 		if item.PublishedParsed != nil {

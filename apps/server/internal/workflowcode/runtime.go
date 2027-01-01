@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openpost/backend/internal/bytebudget"
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
@@ -21,10 +22,25 @@ var cache = wazero.NewCompilationCache()
 
 var guests = make(chan struct{}, 4)
 
-const maxBytes = 256 * 1024
+const maxBytes int64 = 256 * 1024
+const maxCodeBytes = 20000
 const memoryPages = 1024 // 64 MiB, including the engine, stack and JS heap.
 const setupTimeout = 30 * time.Second
 const executionTimeout = 2 * time.Second
+
+const (
+	jsWrapperPrefix = "delete globalThis.std; delete globalThis.os; JSON.stringify((function(){const result = (function(input){\"use strict\";\n"
+	jsWrapperMiddle = "\n})(JSON.parse("
+	jsWrapperSuffix = ")); if (result && typeof result.then === \"function\") throw new Error(\"Return a JSON value synchronously; asynchronous code is not supported\"); return result;})())"
+)
+
+type sizeError struct {
+	message string
+	cause   error
+}
+
+func (e *sizeError) Error() string { return e.message }
+func (e *sizeError) Unwrap() error { return e.cause }
 
 func runtimeConfig() wazero.RuntimeConfig {
 	return wazero.NewRuntimeConfig().WithCompilationCache(cache).WithMemoryLimitPages(memoryPages).WithCloseOnContextDone(true)
@@ -42,6 +58,17 @@ func Evaluate(ctx context.Context, code string, input any) (any, error) {
 }
 
 func evaluate(ctx context.Context, code string, input any) (any, error) {
+	if len(code) > maxCodeBytes {
+		return nil, &sizeError{message: "JavaScript input is too large", cause: bytebudget.ErrExceeded}
+	}
+	data, err := bytebudget.MarshalJSON(bytebudget.New(maxBytes), input)
+	if err != nil {
+		if errors.Is(err, bytebudget.ErrExceeded) {
+			return nil, &sizeError{message: "JavaScript input is too large", cause: err}
+		}
+		return nil, errors.New("JavaScript input is too large")
+	}
+
 	select {
 	case guests <- struct{}{}:
 		defer func() { <-guests }()
@@ -49,10 +76,6 @@ func evaluate(ctx context.Context, code string, input any) (any, error) {
 		return nil, errors.New("JavaScript engine is busy; try again later")
 	}
 
-	data, err := json.Marshal(input)
-	if err != nil || len(data) > maxBytes || len(code) > 20000 {
-		return nil, errors.New("JavaScript input is too large")
-	}
 	// Engine startup can be slow under build load; user code gets its own shorter budget.
 	ctx, cancel := context.WithTimeout(ctx, setupTimeout)
 	defer cancel()
@@ -75,11 +98,15 @@ func evaluate(ctx context.Context, code string, input any) (any, error) {
 		return nil, fmt.Errorf("JavaScript engine could not start: %w", err)
 	}
 	// Parse input as JSON so keys such as "__proto__" stay ordinary data.
-	quoted, err := json.Marshal(string(data))
+	quoted, err := bytebudget.MarshalJSON(bytebudget.New(int64(len(data))*6+2), string(data))
 	if err != nil {
-		return nil, err
+		return nil, &sizeError{message: "JavaScript input is too large", cause: err}
 	}
-	source := "delete globalThis.std; delete globalThis.os; JSON.stringify((function(){const result = (function(input){\"use strict\";\n" + code + "\n})(JSON.parse(" + string(quoted) + ")); if (result && typeof result.then === \"function\") throw new Error(\"Return a JSON value synchronously; asynchronous code is not supported\"); return result;})())"
+	sourceLimit := int64(len(jsWrapperPrefix) + len(jsWrapperMiddle) + len(jsWrapperSuffix) + len(code) + len(quoted))
+	source, err := bytebudget.Concat(bytebudget.New(sourceLimit), jsWrapperPrefix, code, jsWrapperMiddle, string(quoted), jsWrapperSuffix)
+	if err != nil {
+		return nil, &sizeError{message: "JavaScript input is too large", cause: err}
+	}
 	return (guest{ctx: ctx, module: module}).evaluate(source)
 }
 
@@ -134,15 +161,19 @@ func (g guest) readResult(jsctx, value uint64) (any, error) {
 		return nil, errors.New("JavaScript returned no result")
 	}
 	length := uint32(location)
-	if length > maxBytes {
-		return nil, errors.New("JavaScript output exceeds 256 KB")
+	if exception != 0 {
+		bytes, ok := g.module.Memory().Read(uint32(location>>32), min(length, 500))
+		if !ok {
+			return nil, errors.New("JavaScript returned an invalid result")
+		}
+		return nil, fmt.Errorf("JavaScript: %s", string(bytes))
+	}
+	if int64(length) > maxBytes {
+		return nil, &sizeError{message: "JavaScript output exceeds 256 KiB", cause: bytebudget.ErrExceeded}
 	}
 	bytes, ok := g.module.Memory().Read(uint32(location>>32), length)
 	if !ok {
 		return nil, errors.New("JavaScript returned an invalid result")
-	}
-	if exception != 0 {
-		return nil, fmt.Errorf("JavaScript: %.500s", string(bytes))
 	}
 	var result any
 	if err := json.Unmarshal(bytes, &result); err != nil {
@@ -170,6 +201,7 @@ func (g guest) call(name string, args ...uint64) (uint64, error) {
 	}
 	return values[0], nil
 }
+
 func (g guest) write(value string) (uint64, error) {
 	ptr, err := g.call("malloc", uint64(len(value)+1))
 	if err != nil {

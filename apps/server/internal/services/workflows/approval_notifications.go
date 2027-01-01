@@ -98,7 +98,7 @@ func (s *Service) enqueueApprovalNotice(ctx context.Context, db bun.IDB, record 
 	if s.notifications == nil {
 		return nil
 	}
-	payload, err := json.Marshal(map[string]string{"run_id": record.ID, "step_id": stepID, "state": state})
+	payload, err := marshalControlJSON(map[string]string{"run_id": record.ID, "step_id": stepID, "state": state})
 	if err != nil {
 		return err
 	}

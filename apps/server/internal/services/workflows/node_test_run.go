@@ -2,7 +2,7 @@ package workflows
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"slices"
 	"strconv"
 	"time"
@@ -35,8 +35,10 @@ func (s *Service) TestNode(ctx context.Context, actor workspaceaccess.ActorFacts
 	if !isTransform(step.Kind) && !slices.Contains([]string{KindHTTP, KindFeed, KindAIText, KindAIDecision, KindAIRouter, KindCondition, KindBuild}, step.Kind) {
 		return Run{}, invalid("use a workflow run to test publication actions")
 	}
-	encoded, err := json.Marshal(request.Data)
-	if err != nil || len(encoded) > 256*1024 {
+	if _, err := marshalBudgeted(request.Data, maxNodeTestDataBytes, "test data is too large"); err != nil {
+		if errors.Is(err, ErrSizeLimit) {
+			return Run{}, err
+		}
 		return Run{}, invalid("test data is too large")
 	}
 	available := suppliedFields(request.Data)
@@ -45,6 +47,9 @@ func (s *Service) TestNode(ctx context.Context, actor workspaceaccess.ActorFacts
 	}
 	inputs, err := resolveInputs(*step, request.Data)
 	if err != nil {
+		if errors.Is(err, ErrSizeLimit) {
+			return Run{}, err
+		}
 		return Run{}, invalid(err.Error())
 	}
 	step.Then = nil
@@ -57,7 +62,7 @@ func (s *Service) TestNode(ctx context.Context, actor workspaceaccess.ActorFacts
 	prepared := StepResult{StepID: step.ID, Kind: step.Kind, Name: step.Name, State: StateRunning, Inputs: inputs, Output: map[string]any{}, StartedAt: time.Now().UTC()}
 
 	source, _ := request.Data["source"].(map[string]any)
-	sourceJSON, err := json.Marshal(source)
+	sourceJSON, err := marshalBudgeted(source, maxNodeTestDataBytes, "test data is too large")
 	if err != nil {
 		return Run{}, err
 	}

@@ -7,14 +7,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/openpost/backend/internal/bounded"
+	"github.com/openpost/backend/internal/bytebudget"
 	"github.com/openpost/backend/internal/netguard"
 )
 
@@ -26,27 +29,72 @@ const maxWorkflowRedirects = 4
 
 var headerNamePattern = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9a-zA-Z-]+$")
 
-func forbiddenHeader(name string) bool {
-	return slices.Contains([]string{"host", "content-length", "connection", "transfer-encoding", "upgrade", "proxy-authorization", "proxy-connection", "te", "trailer"}, strings.ToLower(name))
+var forbiddenHeaderNames = []string{
+	"host", "content-length", "connection", "transfer-encoding", "upgrade",
+	"proxy-authorization", "proxy-connection", "te", "trailer",
 }
+
+func forbiddenHeader(name string) bool {
+	for _, forbidden := range forbiddenHeaderNames {
+		if strings.EqualFold(name, forbidden) {
+			return true
+		}
+	}
+	return false
+}
+
+func normalizeIdentifier(name string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '-' || r == '_' || r == '.' {
+			return -1
+		}
+		return unicode.ToLower(r)
+	}, name)
+}
+
 func secretHeader(name string) bool {
-	name = strings.ToLower(strings.NewReplacer("-", "", "_", "", ".", "").Replace(name))
+	name = normalizeIdentifier(name)
 	return strings.Contains(name, "authorization") || strings.Contains(name, "cookie") || strings.Contains(name, "token") || strings.Contains(name, "secret") || strings.Contains(name, "apikey")
 }
+
 func stringMap(value any) (map[string]string, error) {
 	if value == nil || value == "" {
 		return map[string]string{}, nil
 	}
-	var fields map[string]string
-	encoded, err := json.Marshal(value)
-	if text, ok := value.(string); ok {
-		encoded = []byte(text)
-	}
-	if err != nil || json.Unmarshal(encoded, &fields) != nil || fields == nil || len(fields) > 50 {
+	switch raw := value.(type) {
+	case map[string]string:
+		if len(raw) > 50 {
+			return nil, errors.New("enter a JSON object with at most 50 text values")
+		}
+		return maps.Clone(raw), nil
+	case map[string]any:
+		if len(raw) > 50 {
+			return nil, errors.New("enter a JSON object with at most 50 text values")
+		}
+		fields := make(map[string]string, len(raw))
+		for k, v := range raw {
+			if v == nil {
+				fields[k] = ""
+				continue
+			}
+			text, ok := v.(string)
+			if !ok {
+				return nil, errors.New("enter a JSON object with at most 50 text values")
+			}
+			fields[k] = text
+		}
+		return fields, nil
+	case string:
+		var fields map[string]string
+		if json.Unmarshal([]byte(raw), &fields) != nil || fields == nil || len(fields) > 50 {
+			return nil, errors.New("enter a JSON object with at most 50 text values")
+		}
+		return fields, nil
+	default:
 		return nil, errors.New("enter a JSON object with at most 50 text values")
 	}
-	return fields, nil
 }
+
 func (s *Service) request(ctx context.Context, workspaceID, key string, inputs map[string]any) (map[string]any, error) {
 	timeout, err := requestTimeout(inputs)
 	if err != nil {
@@ -115,7 +163,11 @@ func (s *Service) prepareHTTPRequest(ctx context.Context, key string, inputs map
 	for k, v := range query {
 		params.Set(k, v)
 	}
-	address.RawQuery = params.Encode()
+	encodedQuery, err := bytebudget.URLEncodeQuery(bytebudget.NewScoped("step", maxResolvedStepInputBytes), params)
+	if err != nil {
+		return nil, stepInputLimitError(err)
+	}
+	address.RawQuery = encodedQuery
 	request, err := http.NewRequestWithContext(ctx, method, address.String(), strings.NewReader(textInput(inputs, "body")))
 	if err != nil {
 		return nil, errors.New("invalid request")
@@ -179,32 +231,31 @@ func (s *Service) authorizeRequest(ctx context.Context, workspaceID string, requ
 }
 
 func decodeHTTPResponse(response *http.Response, secret, format string) (map[string]any, error) {
-	bytes, err := bounded.Prefix(response.Body, maxDataBytes+1)
-	if err != nil || len(bytes) > maxDataBytes {
-		return nil, errors.New("request response could not be read within the 256 KB limit")
+	raw, err := bounded.Prefix(response.Body, maxStepOutputBytes+1)
+	if err != nil || int64(len(raw)) > maxStepOutputBytes {
+		return nil, httpResponseLimitError(bytebudget.ErrExceeded)
 	}
-	text := string(bytes)
-	if secret != "" {
-		text = redactResponse(text, secret).(string)
+	variants, err := secretRedactionVariants(secret)
+	if err != nil {
+		return nil, httpResponseLimitError(err)
 	}
-	var body any = text
-
-	if format == "json" || (format != "text" && strings.Contains(response.Header.Get("Content-Type"), "json")) {
-		if err := json.Unmarshal([]byte(text), &body); err != nil {
-			headers := map[string]string{}
-			if contentType := response.Header.Get("Content-Type"); contentType != "" {
-				safeType := redactResponse(contentType, secret).(string)
-				headers["Content-Type"] = strings.ToValidUTF8(safeType[:min(len(safeType), maxResponseDiagnosticHeaderBytes)], "")
-			}
-			return map[string]any{"status": response.StatusCode, "headers": headers}, fmt.Errorf("response is not valid JSON (HTTP %d); choose Text or Auto detect for a text response, or correct the remote JSON response", response.StatusCode)
+	text, err := redactString(string(raw), variants, maxStepOutputBytes)
+	if err != nil {
+		return nil, httpResponseLimitError(err)
+	}
+	body, diagOutput, err := decodeHTTPBody(response, text, format, variants, maxStepOutputBytes)
+	if err != nil {
+		return diagOutput, err
+	}
+	if len(variants) > 0 {
+		body, err = redactValue(body, variants, bytebudget.New(maxStepOutputBytes))
+		if err != nil {
+			return nil, httpResponseLimitError(err)
 		}
 	}
-	body = redactResponse(body, secret)
-	safeHeaders := map[string]string{}
-	for _, name := range []string{"Content-Type", "Content-Length", "ETag", "Last-Modified", "Retry-After"} {
-		if value := response.Header.Get(name); value != "" {
-			safeHeaders[name] = redactResponse(value, secret).(string)
-		}
+	safeHeaders, err := redactSafeResponseHeaders(response.Header, variants, maxStepOutputBytes)
+	if err != nil {
+		return nil, httpResponseLimitError(err)
 	}
 	output := map[string]any{"status": response.StatusCode, "body": body, "headers": safeHeaders}
 	if response.StatusCode >= 400 {
@@ -213,44 +264,134 @@ func decodeHTTPResponse(response *http.Response, secret, format string) (map[str
 	return output, nil
 }
 
-func redactResponse(value any, secret string) any {
-	if secret == "" {
-		return value
+func httpResponseLimitError(cause error) error {
+	return newSizeLimitError("request response could not be read within the 256 KiB limit", cause)
+}
+
+func decodeHTTPBody(response *http.Response, text, format string, variants []string, maxOutputBytes int64) (any, map[string]any, error) {
+	if format != "json" && (format == "text" || !strings.Contains(response.Header.Get("Content-Type"), "json")) {
+		return text, nil, nil
 	}
+	var body any
+	if err := json.Unmarshal([]byte(text), &body); err != nil {
+		headers := map[string]string{}
+		if contentType := response.Header.Get("Content-Type"); contentType != "" {
+			safeType, redactErr := redactString(contentType, variants, maxOutputBytes)
+			if redactErr != nil {
+				safeType = "[redacted]"
+			}
+			headers["Content-Type"] = strings.ToValidUTF8(safeType[:min(len(safeType), maxResponseDiagnosticHeaderBytes)], "")
+		}
+		return nil, map[string]any{"status": response.StatusCode, "headers": headers}, fmt.Errorf("response is not valid JSON (HTTP %d); choose Text or Auto detect for a text response, or correct the remote JSON response", response.StatusCode)
+	}
+	return body, nil, nil
+}
+
+func redactSafeResponseHeaders(header http.Header, variants []string, maxOutputBytes int64) (map[string]string, error) {
+	safeHeaders := map[string]string{}
+	for _, name := range []string{"Content-Type", "Content-Length", "ETag", "Last-Modified", "Retry-After"} {
+		if value := header.Get(name); value != "" {
+			safe, err := redactString(value, variants, maxOutputBytes)
+			if err != nil {
+				return nil, err
+			}
+			safeHeaders[name] = safe
+		}
+	}
+	return safeHeaders, nil
+}
+
+func secretRedactionVariants(secret string) ([]string, error) {
+	if secret == "" {
+		return nil, nil
+	}
+	quoted, err := marshalControlJSON(secret)
+	if err != nil {
+		return nil, err
+	}
+	hexLower := hex.EncodeToString([]byte(secret))
+	hexUpper, err := bytebudget.ToUpper(bytebudget.New(maxInternalControlBytes), hexLower)
+	if err != nil {
+		return nil, err
+	}
+	variants := []string{
+		secret,
+		base64.StdEncoding.EncodeToString([]byte(secret)),
+		base64.RawStdEncoding.EncodeToString([]byte(secret)),
+		base64.URLEncoding.EncodeToString([]byte(secret)),
+		url.QueryEscape(secret),
+		url.PathEscape(secret),
+		hexLower,
+		hexUpper,
+		string(quoted[1 : len(quoted)-1]),
+	}
+	slices.SortFunc(variants, func(a, b string) int { return len(b) - len(a) })
+	return slices.Compact(variants), nil
+}
+
+func redactString(text string, variants []string, limit int64) (string, error) {
+	for _, variant := range variants {
+		if variant == "" || !strings.Contains(text, variant) {
+			continue
+		}
+		var err error
+		text, err = bytebudget.ReplaceAll(bytebudget.New(limit), text, variant, "[redacted]")
+		if err != nil {
+			return "", err
+		}
+	}
+	return text, nil
+}
+
+func redactValue(value any, variants []string, budget *bytebudget.Budget) (any, error) {
 	switch data := value.(type) {
 	case string:
-		quoted, _ := json.Marshal(secret)
-		variants := []string{secret, base64.StdEncoding.EncodeToString([]byte(secret)), base64.RawStdEncoding.EncodeToString([]byte(secret)), base64.URLEncoding.EncodeToString([]byte(secret)), url.QueryEscape(secret), url.PathEscape(secret), hex.EncodeToString([]byte(secret)), strings.ToUpper(hex.EncodeToString([]byte(secret))), string(quoted[1 : len(quoted)-1])}
-		slices.SortFunc(variants, func(a, b string) int { return len(b) - len(a) })
-		for _, variant := range variants {
-			if variant != "" {
-				data = strings.ReplaceAll(data, variant, "[redacted]")
-			}
+		safe, err := redactString(data, variants, budget.Remaining())
+		if err != nil {
+			return nil, err
 		}
-		return data
+		if err := budget.Reserve(int64(len(safe))); err != nil {
+			return nil, err
+		}
+		return safe, nil
 	case []any:
 		for i, child := range data {
-			data[i] = redactResponse(child, secret)
+			safe, err := redactValue(child, variants, budget)
+			if err != nil {
+				return nil, err
+			}
+			data[i] = safe
 		}
-		return data
+		return data, nil
 	case map[string]any:
 		result := make(map[string]any, len(data))
 		for key, child := range data {
-			safeKey := redactResponse(key, secret).(string)
-			result[safeKey] = redactResponse(child, secret)
+			safeKey, err := redactString(key, variants, budget.Remaining())
+			if err != nil {
+				return nil, err
+			}
+			if err := budget.Reserve(int64(len(safeKey))); err != nil {
+				return nil, err
+			}
+			safeVal, err := redactValue(child, variants, budget)
+			if err != nil {
+				return nil, err
+			}
+			result[safeKey] = safeVal
 		}
-		return result
+		return result, nil
 	default:
-		return value
+		return value, nil
 	}
 }
 
 // Credential fields belong to encrypted Connections. Inspect structured HTTP
 // inputs only, leaving ordinary authored text and AI instructions unrestricted.
 func credentialField(name string) bool {
-	name = strings.ToLower(strings.NewReplacer("-", "", "_", "", ".", "").Replace(name))
+	name = normalizeIdentifier(name)
 	return slices.Contains([]string{"authorization", "password", "passwd", "token", "accesstoken", "refreshtoken", "apikey", "clientsecret", "secret"}, name)
 }
+
 func hasCredentialField(value any) bool {
 	switch data := value.(type) {
 	case map[string]any:
@@ -271,6 +412,7 @@ func hasCredentialField(value any) bool {
 	}
 	return false
 }
+
 func validateInlineCredentials(inputs map[string]any) error {
 	reject := errors.New("store authentication in Connections instead of the workflow")
 	if address, err := url.Parse(textInput(inputs, "url")); err == nil && (address.User != nil || hasCredentialParameters(address.Query())) {

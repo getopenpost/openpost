@@ -10,11 +10,13 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/PuerkitoBio/goquery"
+	"github.com/openpost/backend/internal/bytebudget"
+	"golang.org/x/net/html"
 )
 
-const maxDataBytes = 256 * 1024
 const maxListItems = 1000
 
 func isTransform(kind string) bool {
@@ -53,9 +55,8 @@ func transform(ctx context.Context, kind string, inputs map[string]any) (map[str
 	if err != nil {
 		return nil, err
 	}
-	encoded, err := json.Marshal(output)
-	if err != nil || len(encoded) > maxDataBytes {
-		return nil, errors.New("step output exceeds 256 KB")
+	if err := bytebudget.ReserveJSON(bytebudget.NewScoped("output", maxStepOutputBytes), output); err != nil {
+		return nil, stepOutputLimitError(err)
 	}
 	return output, nil
 }
@@ -73,77 +74,173 @@ func transformFields(inputs map[string]any) (map[string]any, error) {
 }
 
 func transformJSON(inputs map[string]any) (map[string]any, error) {
-	var output map[string]any
 	var data any
 	if err := json.Unmarshal([]byte(textInput(inputs, "text")), &data); err != nil {
 		return nil, errors.New("text is not valid JSON")
 	}
-	output = map[string]any{"data": data}
-	return output, nil
+	return map[string]any{"data": data}, nil
 }
 
 func transformText(inputs map[string]any) (map[string]any, error) {
-	var output map[string]any
+	budget := bytebudget.NewScoped("output", maxStepOutputBytes)
 	text := textInput(inputs, "text")
+	var err error
 	switch textInput(inputs, "operation") {
 	case "trim":
 		text = strings.TrimSpace(text)
+		err = budget.Reserve(int64(len(text)))
 	case "lowercase":
-		text = strings.ToLower(text)
+		text, err = bytebudget.ToLower(budget, text)
 	case "uppercase":
-		text = strings.ToUpper(text)
+		text, err = bytebudget.ToUpper(budget, text)
 	case "replace":
-		text = strings.ReplaceAll(text, textInput(inputs, "find"), textInput(inputs, "replacement"))
+		text, err = bytebudget.ReplaceAll(budget, text, textInput(inputs, "find"), textInput(inputs, "replacement"))
 	case "strip_html":
-		doc, err := goquery.NewDocumentFromReader(strings.NewReader(text))
-		if err != nil {
-			return nil, err
-		}
-		doc.Find("script,style").Remove()
-		text = strings.TrimSpace(doc.Text())
+		text, err = stripHTMLText(text, budget)
+		text = strings.TrimSpace(text)
 	case "truncate":
-		limit, err := number(inputs["limit"])
-		if err != nil || limit < 1 || limit > MaxTextBytes || limit != float64(int(limit)) {
+		limit, numErr := number(inputs["limit"])
+		if numErr != nil || limit < 1 || limit > MaxTextBytes || limit != float64(int(limit)) {
 			return nil, errors.New("choose a whole character limit between 1 and 20000")
 		}
-		runes := []rune(text)
-		text = string(runes[:min(len(runes), int(limit))])
+		text, err = bytebudget.TruncateRunes(budget, text, int(limit))
 	default:
 		return nil, errors.New("choose a supported text operation")
 	}
-	output = map[string]any{"text": text, "length": len([]rune(text))}
-	return output, nil
+	if err != nil {
+		if errors.Is(err, bytebudget.ErrExceeded) {
+			return nil, stepOutputLimitError(err)
+		}
+		return nil, err
+	}
+	return map[string]any{"text": text, "length": utf8.RuneCountInString(text)}, nil
+}
+
+// stripHTMLText strips HTML tags (excluding script and style elements) into a
+// budgeted builder, matching goquery's Remove("script,style") + Text().
+func stripHTMLText(raw string, budget *bytebudget.Budget) (string, error) {
+	if err := budget.Check(0); err != nil {
+		return "", err
+	}
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(raw))
+	if err != nil {
+		return "", err
+	}
+	out := bytebudget.NewBuilder(budget)
+	var walk func(*html.Node) error
+	walk = func(n *html.Node) error {
+		if n.Type == html.ElementNode && (n.Data == "script" || n.Data == "style") {
+			return nil
+		}
+		if n.Type == html.TextNode {
+			if err := out.WriteString(n.Data); err != nil {
+				return err
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if err := walk(c); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	for _, root := range doc.Nodes {
+		if err := walk(root); err != nil {
+			return "", err
+		}
+	}
+	return out.String(), nil
 }
 
 func transformMerge(inputs map[string]any) (map[string]any, error) {
-	var output map[string]any
+	budget := bytebudget.NewScoped("output", maxStepOutputBytes)
+	// Reserve outer {"data":...} wrapper bytes before building merged container.
+	if err := budget.Reserve(int64(len(`{"data":}`))); err != nil {
+		return nil, stepOutputLimitError(err)
+	}
 	first, firstList := inputs["first"].([]any)
 	second, secondList := inputs["second"].([]any)
 	if firstList && secondList {
 		if len(first)+len(second) > maxListItems {
 			return nil, errors.New("merged list exceeds 1000 items")
 		}
-		output = map[string]any{"data": append(slices.Clone(first), second...)}
-	} else {
-		first, a := inputs["first"].(map[string]any)
-		second, b := inputs["second"].(map[string]any)
-		if !a || !b {
-			return nil, errors.New("merge requires two lists or two objects")
+		if err := reserveMergedList(budget, first, second); err != nil {
+			return nil, stepOutputLimitError(err)
 		}
-		merged := map[string]any{}
-		for k, v := range first {
-			merged[k] = v
-		}
-		for k, v := range second {
-			merged[k] = v
-		}
-		output = map[string]any{"data": merged}
+		merged := make([]any, 0, len(first)+len(second))
+		merged = append(merged, first...)
+		merged = append(merged, second...)
+		return map[string]any{"data": merged}, nil
 	}
-	return output, nil
+	firstObj, a := inputs["first"].(map[string]any)
+	secondObj, b := inputs["second"].(map[string]any)
+	if !a || !b {
+		return nil, errors.New("merge requires two lists or two objects")
+	}
+	if err := reserveMergedObject(budget, firstObj, secondObj); err != nil {
+		return nil, stepOutputLimitError(err)
+	}
+	merged := make(map[string]any, len(firstObj)+len(secondObj))
+	for k, v := range firstObj {
+		merged[k] = v
+	}
+	for k, v := range secondObj {
+		merged[k] = v
+	}
+	return map[string]any{"data": merged}, nil
+}
+
+func reserveMergedList(budget *bytebudget.Budget, first, second []any) error {
+	if err := budget.Reserve(2); err != nil { // []
+		return err
+	}
+	written := 0
+	for _, list := range [][]any{first, second} {
+		for _, item := range list {
+			if written > 0 {
+				if err := budget.Reserve(1); err != nil {
+					return err
+				}
+			}
+			if err := bytebudget.ReserveJSON(budget, item); err != nil {
+				return err
+			}
+			written++
+		}
+	}
+	return nil
+}
+
+func reserveMergedObject(budget *bytebudget.Budget, first, second map[string]any) error {
+	if err := budget.Reserve(2); err != nil { // {}
+		return err
+	}
+	written := 0
+	for k, v := range first {
+		if _, overwritten := second[k]; overwritten {
+			continue
+		}
+		if err := reserveMapKey(budget, k, written > 0); err != nil {
+			return err
+		}
+		if err := bytebudget.ReserveJSON(budget, v); err != nil {
+			return err
+		}
+		written++
+	}
+	for k, v := range second {
+		if err := reserveMapKey(budget, k, written > 0); err != nil {
+			return err
+		}
+		if err := bytebudget.ReserveJSON(budget, v); err != nil {
+			return err
+		}
+		written++
+	}
+	return nil
 }
 
 func transformDate(inputs map[string]any) (map[string]any, error) {
-	var output map[string]any
 	date, err := time.Parse(time.RFC3339, textInput(inputs, "date"))
 	if err != nil {
 		return nil, errors.New("date must use ISO 8601, such as 2026-09-28T10:00:00Z")
@@ -160,12 +257,10 @@ func transformDate(inputs map[string]any) (map[string]any, error) {
 	if !ok {
 		return nil, errors.New("choose a supported date format")
 	}
-	output = map[string]any{"text": date.In(location).Format(format), "timestamp": date.Unix()}
-	return output, nil
+	return map[string]any{"text": date.In(location).Format(format), "timestamp": date.Unix()}, nil
 }
 
 func transformURL(inputs map[string]any) (map[string]any, error) {
-	var output map[string]any
 	address, err := url.Parse(textInput(inputs, "url"))
 	if err != nil || address.Host == "" || (address.Scheme != "https" && address.Scheme != "http") || address.User != nil {
 		return nil, errors.New("enter an HTTP or HTTPS link")
@@ -176,9 +271,18 @@ func transformURL(inputs map[string]any) (map[string]any, error) {
 			query.Set("utm_"+field, value)
 		}
 	}
-	address.RawQuery = query.Encode()
-	output = map[string]any{"url": address.String()}
-	return output, nil
+	budget := bytebudget.NewScoped("output", maxStepOutputBytes)
+	baseURL := *address
+	baseURL.RawQuery = ""
+	if err := budget.Reserve(int64(len(baseURL.String()) + 1)); err != nil {
+		return nil, stepOutputLimitError(err)
+	}
+	encodedQuery, err := bytebudget.URLEncodeQuery(budget, query)
+	if err != nil {
+		return nil, stepOutputLimitError(err)
+	}
+	address.RawQuery = encodedQuery
+	return map[string]any{"url": address.String()}, nil
 }
 
 func transformList(kind string, inputs map[string]any) (map[string]any, error) {
@@ -186,7 +290,6 @@ func transformList(kind string, inputs map[string]any) (map[string]any, error) {
 	if !ok || len(items) > maxListItems {
 		return nil, errors.New("choose a list with at most 1000 items")
 	}
-	items = slices.Clone(items)
 	var err error
 	switch kind {
 	case KindLimit:
@@ -207,8 +310,7 @@ func limitItems(items []any, inputs map[string]any) ([]any, error) {
 	if err != nil || limit < 0 || limit > maxListItems || limit != float64(int(limit)) {
 		return nil, errors.New("choose a whole item limit between 0 and 1000")
 	}
-	items = items[:min(len(items), int(limit))]
-	return items, nil
+	return slices.Clone(items[:min(len(items), int(limit))]), nil
 }
 
 func itemFieldReference(field string) string {
@@ -250,8 +352,7 @@ func filterItems(items []any, inputs map[string]any) ([]any, error) {
 			filtered = append(filtered, item)
 		}
 	}
-	items = filtered
-	return items, nil
+	return filtered, nil
 }
 
 func sortItems(items []any, inputs map[string]any) ([]any, error) {
@@ -299,6 +400,5 @@ func sortItems(items []any, inputs map[string]any) ([]any, error) {
 	for i, index := range indices {
 		sorted[i] = items[index]
 	}
-	items = sorted
-	return items, nil
+	return sorted, nil
 }

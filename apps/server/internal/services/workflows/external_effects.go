@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/bytebudget"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -94,9 +95,17 @@ func (s *Service) externalEffect(ctx context.Context, record runRecord, step Ste
 	if err != nil {
 		state = StateFailed
 	}
-	encoded, encodeErr := json.Marshal(output)
+	encoded, encodeErr := bytebudget.MarshalJSON(bytebudget.NewScoped("output", maxStepOutputBytes), output)
 	if encodeErr != nil {
-		return nil, encodeErr
+		if !errors.Is(encodeErr, bytebudget.ErrExceeded) {
+			return nil, encodeErr
+		}
+		state = StateFailed
+		output = nil
+		encoded = []byte("{}")
+		if err == nil {
+			err = stepOutputLimitError(encodeErr)
+		}
 	}
 	_, saveErr := s.db.NewUpdate().Model(&effect).Set("state = ?, output_json = ?, updated_at = ?", state, string(encoded), time.Now().UTC()).WherePK().Exec(ctx)
 	if saveErr != nil {

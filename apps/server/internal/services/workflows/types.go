@@ -70,6 +70,7 @@ var (
 	ErrPostRevision = errors.New("the post changed; refresh the post and review its current revision before approving")
 	ErrAccess       = errors.New("workspace access no longer permits this workflow")
 	ErrInvalid      = errors.New("invalid workflow")
+	ErrSizeLimit    = errors.New("workflow data size limit exceeded")
 	ErrState        = errors.New("workflow run is no longer in the expected state")
 )
 

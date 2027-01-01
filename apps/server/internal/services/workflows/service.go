@@ -127,7 +127,7 @@ func (s *Service) Save(ctx context.Context, actor workspaceaccess.ActorFacts, wo
 	if err != nil {
 		return Workflow{}, err
 	}
-	encoded, err := json.Marshal(input.Definition)
+	encoded, err := marshalBudgeted(input.Definition, maxDefinitionBytes, "workflow is too large")
 	if err != nil {
 		return Workflow{}, err
 	}
@@ -218,7 +218,7 @@ func (s *Service) activateWorkflow(ctx context.Context, record workflowRecord, d
 	if err != nil {
 		return err
 	}
-	authorityJSON, err := json.Marshal(authority)
+	authorityJSON, err := marshalControlJSON(authority)
 	if err != nil {
 		return err
 	}

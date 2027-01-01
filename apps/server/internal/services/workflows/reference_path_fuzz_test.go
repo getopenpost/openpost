@@ -8,6 +8,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/openpost/backend/internal/bytebudget"
 	"github.com/stretchr/testify/require"
 )
 
@@ -333,8 +334,8 @@ func FuzzWorkflowResolveLiteral(f *testing.F) {
 			},
 		}
 		// Never panics on arbitrary template strings, nested maps, or slices.
-		_, _ = resolveLiteral(template, values)
-		_, _ = resolveLiteral(map[string]any{"a": template, "b": []any{template, float64(1)}}, values)
+		_, _ = resolveLiteral(template, values, bytebudget.New(maxResolvedFieldBytes))
+		_, _ = resolveLiteral(map[string]any{"a": template, "b": []any{template, float64(1)}}, values, bytebudget.New(maxResolvedFieldBytes))
 		_ = validateTextBinding(template, map[string]bool{"source": true}, true)
 	})
 }

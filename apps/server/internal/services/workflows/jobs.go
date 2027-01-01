@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/openpost/backend/internal/bytebudget"
 	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/services/organizationguard"
@@ -17,7 +18,7 @@ import (
 )
 
 func enqueueRun(ctx context.Context, db bun.IDB, record runRecord, runAt time.Time) error {
-	payload, err := json.Marshal(map[string]string{"run_id": record.ID})
+	payload, err := marshalControlJSON(map[string]string{"run_id": record.ID})
 	if err != nil {
 		return err
 	}
@@ -74,7 +75,7 @@ func (s *Service) sweep(ctx context.Context) error {
 		sweepErr = errors.Join(sweepErr, err)
 	} else {
 		for _, record := range records {
-			payload, err := json.Marshal(map[string]string{"workflow_id": record.ID})
+			payload, err := marshalControlJSON(map[string]string{"workflow_id": record.ID})
 			if err != nil {
 				sweepErr = errors.Join(sweepErr, err)
 				continue
@@ -243,7 +244,7 @@ func (s *Service) commitSourcePoll(ctx context.Context, record workflowRecord, d
 				continue
 			}
 
-			source, err := json.Marshal(item)
+			source, err := bytebudget.MarshalJSON(bytebudget.New(maxStepOutputBytes), item)
 			if err != nil {
 				return err
 			}

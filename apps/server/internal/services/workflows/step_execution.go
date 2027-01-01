@@ -2,10 +2,10 @@ package workflows
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"time"
 
+	"github.com/openpost/backend/internal/bytebudget"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
@@ -40,7 +40,17 @@ func (s *Service) prepareRunStep(ctx context.Context, record runRecord, run *Run
 	index := len(run.Steps) - 1
 	prepared, err := marshalStepResults(run.Steps)
 	if err != nil {
-		return index, false, err
+		if !errors.Is(err, ErrSizeLimit) {
+			return index, false, err
+		}
+		// Drop the oversized step inputs so the failure itself commits and the
+		// run finishes cleanly instead of retrying the same step.
+		run.Steps[index].Inputs = nil
+		run.Steps[index].Error = err.Error()
+		prepared, err = marshalFailedStepResults(run.Steps)
+		if err != nil {
+			return index, false, err
+		}
 	}
 	updated, err := s.db.NewUpdate().Model((*runRecord)(nil)).Set("results_json = ?, current_step_id = ?, updated_at = ?", string(prepared), step.ID, now).Where("id = ? AND lease_token = ? AND state = ?", record.ID, record.LeaseToken, StateRunning).Exec(ctx)
 	if err != nil {
@@ -49,6 +59,7 @@ func (s *Service) prepareRunStep(ctx context.Context, record runRecord, run *Run
 	n, err := updated.RowsAffected()
 	return index, n == 1, err
 }
+
 func anchorStepTimes(step Step, result *StepResult) {
 	switch step.Kind {
 	case KindReply:
@@ -62,6 +73,7 @@ func anchorStepTimes(step Step, result *StepResult) {
 		result.Inputs["scheduled_at"] = result.StartedAt.Add(time.Duration(minutes * float64(time.Minute))).Format(time.RFC3339Nano)
 	}
 }
+
 func (s *Service) evaluateStep(ctx context.Context, record runRecord, authority workspaceaccess.StoredAuthority, step Step, result StepResult, remaining []Step) (stepProgress, error) {
 	progress := stepProgress{result: result, remaining: remaining[1:], state: StateQueued}
 	if isTransform(step.Kind) {
@@ -102,12 +114,17 @@ func (s *Service) evaluateStep(ctx context.Context, record runRecord, authority 
 	}
 	return progress, nil
 }
+
 func (s *Service) evaluateExternalStep(ctx context.Context, record runRecord, authority workspaceaccess.StoredAuthority, step Step, progress stepProgress) (stepProgress, error) {
 	switch {
 	case record.Mode == ModePreview && step.Kind == KindAIRouter:
 		progress.result.Output = previewRouter(step)
 	case record.Mode == ModePreview:
-		progress.result.Output = map[string]any{"preview": true, "text": textInput(progress.result.Inputs, "text"), "matched": true, "probability": 0.75, "reason": "", "body": map[string]any{}, "status": 200}
+		output := map[string]any{"preview": true, "text": textInput(progress.result.Inputs, "text"), "matched": true, "probability": 0.75, "reason": "", "body": map[string]any{}, "status": 200}
+		if err := bytebudget.ReserveJSON(bytebudget.NewScoped("output", maxStepOutputBytes), output); err != nil {
+			return progress, stepOutputLimitError(err)
+		}
+		progress.result.Output = output
 	default:
 		output, err := s.externalEffect(ctx, record, step, progress.result.Inputs)
 		progress.result.Output = output
@@ -138,9 +155,11 @@ func (s *Service) evaluateFeedStep(ctx context.Context, mode string, progress st
 		return progress, err
 	}
 	output := map[string]any{"items": items, "count": len(items)}
-	encoded, err := json.Marshal(output)
-	if err != nil || len(encoded) > 256*1024 {
-		return progress, errors.New("feed output exceeds 256 KiB; use an RSS trigger to process entries individually")
+	if err := reserveFeedOutput(bytebudget.NewScoped("output", maxStepOutputBytes), items); err != nil {
+		return progress, newSizeLimitError("feed output exceeds 256 KiB; use an RSS trigger to process entries individually", err)
+	}
+	if err := bytebudget.ReserveJSON(bytebudget.NewScoped("output", maxStepOutputBytes), output); err != nil {
+		return progress, newSizeLimitError("feed output exceeds 256 KiB; use an RSS trigger to process entries individually", err)
 	}
 	progress.result.Output = output
 	return progress, nil
@@ -148,7 +167,11 @@ func (s *Service) evaluateFeedStep(ctx context.Context, mode string, progress st
 
 func (s *Service) evaluateNativeStep(ctx context.Context, record runRecord, authority workspaceaccess.StoredAuthority, step Step, progress stepProgress, remaining []Step) (stepProgress, error) {
 	if record.Mode == ModePreview {
-		progress.result.Output = previewOutput(step, progress.result.Inputs)
+		output := previewOutput(step, progress.result.Inputs)
+		if err := bytebudget.ReserveJSON(bytebudget.NewScoped("output", maxStepOutputBytes), output); err != nil {
+			return progress, stepOutputLimitError(err)
+		}
+		progress.result.Output = output
 		return progress, nil
 	}
 	effect, err := s.executeEffect(ctx, record, authority, step, progress.result.Inputs)

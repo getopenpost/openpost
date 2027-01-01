@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/bytebudget"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -96,6 +97,17 @@ func (s *Service) advanceRun(ctx context.Context, record runRecord, run *Run, re
 		progress.state = StateSucceeded
 	}
 	run.Steps[index] = progress.result
+	if err := reserveStepResults(bytebudget.NewScoped("run", maxRunStepsBytes), run.Steps); errors.Is(err, bytebudget.ErrExceeded) {
+		sizeErr := runSizeLimitError(err)
+		progress.result.Output = map[string]any{}
+		progress.result.Error = sizeErr.Error()
+		progress.result.State = StateFailed
+		progress.result.CompletedAt = &completed
+		progress.state = StateFailed
+		progress.remaining = remaining
+		progress.wakeAt = nil
+		run.Steps[index] = progress.result
+	}
 	return s.finishRunStep(ctx, record, run.Steps, progress.remaining, progress.state, progress.result.Error, progress.wakeAt)
 }
 
@@ -144,11 +156,7 @@ func requireScheduleApproval(record runRecord, inputs map[string]any) error {
 }
 
 func (s *Service) finishRunStep(ctx context.Context, record runRecord, results []StepResult, remaining []Step, state, message string, wakeAt *time.Time) error {
-	resultJSON, err := marshalStepResults(results)
-	if err != nil {
-		return err
-	}
-	remainingJSON, err := json.Marshal(remaining)
+	resultJSON, remainingJSON, err := marshalFinishedRunStep(results, remaining, state)
 	if err != nil {
 		return err
 	}
@@ -203,6 +211,26 @@ func (s *Service) finishRunStep(ctx context.Context, record runRecord, results [
 	return err
 }
 
+func marshalFinishedRunStep(results []StepResult, remaining []Step, state string) ([]byte, []byte, error) {
+	var (
+		resultJSON []byte
+		err        error
+	)
+	if state == StateFailed {
+		resultJSON, err = marshalFailedStepResults(results)
+	} else {
+		resultJSON, err = marshalStepResults(results)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	remainingJSON, err := marshalBudgeted(remaining, maxDefinitionBytes, "workflow is too large")
+	if err != nil {
+		return nil, nil, err
+	}
+	return resultJSON, remainingJSON, nil
+}
+
 func number(value any) (float64, error) {
 	var result float64
 	var err error
@@ -239,10 +267,11 @@ func equalityOperand(value, example any) (any, error) {
 	case float64, int, json.Number:
 		return number(text)
 	case bool:
-		switch strings.ToLower(strings.TrimSpace(text)) {
-		case "true":
+		trimmed := strings.TrimSpace(text)
+		switch {
+		case strings.EqualFold(trimmed, "true"):
 			return true, nil
-		case "false":
+		case strings.EqualFold(trimmed, "false"):
 			return false, nil
 		default:
 			return nil, errors.New("enter true or false to compare a boolean value")
@@ -280,7 +309,15 @@ func compare(inputs map[string]any) (bool, error) {
 		if !ok || !okR {
 			return false, errors.New("contains requires two text values")
 		}
-		return strings.Contains(strings.ToLower(l), strings.ToLower(r)), nil
+		lowerL, err := bytebudget.ToLower(bytebudget.NewScoped("field", maxResolvedFieldBytes), l)
+		if err != nil {
+			return false, fieldLimitError(err)
+		}
+		lowerR, err := bytebudget.ToLower(bytebudget.NewScoped("field", maxResolvedFieldBytes), r)
+		if err != nil {
+			return false, fieldLimitError(err)
+		}
+		return strings.Contains(lowerL, lowerR), nil
 	case "greater_than", "at_least", "less_than":
 		l, err := number(left)
 		if err != nil {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/bytebudget"
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -35,8 +36,11 @@ func (s *Service) Start(ctx context.Context, actor workspaceaccess.ActorFacts, w
 	if err := Validate(def, true); err != nil {
 		return Run{}, err
 	}
-	data, err := json.Marshal(source)
-	if err != nil || len(data) > 64*1024 {
+	data, err := marshalBudgeted(source, maxSourceInputBytes, "sample is too large")
+	if err != nil {
+		if errors.Is(err, ErrSizeLimit) {
+			return Run{}, err
+		}
 		return Run{}, invalid("sample is too large")
 	}
 	return s.admitRun(ctx, record, def, authority, mode, string(data), runSeed{})
@@ -72,18 +76,18 @@ func (s *Service) admitRun(ctx context.Context, record workflowRecord, definitio
 
 func createRun(ctx context.Context, db bun.IDB, workflow workflowRecord, def Definition, authority workspaceaccess.StoredAuthority, mode, sourceJSON string, seed runSeed) (runRecord, error) {
 	now := time.Now().UTC()
-	definitionJSON, err := json.Marshal(def)
+	definitionJSON, err := marshalBudgeted(def, maxDefinitionBytes, "workflow is too large")
 	if err != nil {
 		return runRecord{}, err
 	}
-	authorityJSON, err := json.Marshal(authority)
+	authorityJSON, err := marshalControlJSON(authority)
 	if err != nil {
 		return runRecord{}, err
 	}
 	if seed.remaining == nil {
 		seed.remaining = def.Steps
 	}
-	stepsJSON, err := json.Marshal(seed.remaining)
+	stepsJSON, err := marshalBudgeted(seed.remaining, maxDefinitionBytes, "workflow is too large")
 	if err != nil {
 		return runRecord{}, err
 	}
@@ -285,7 +289,7 @@ func (s *Service) resumeApprovedRun(ctx context.Context, record runRecord, resul
 		if len(remaining) == 0 || remaining[0].ID != record.CurrentStepID {
 			return ErrState
 		}
-		remainingJSON, err = json.Marshal(remaining[1:])
+		remainingJSON, err = marshalBudgeted(remaining[1:], maxDefinitionBytes, "workflow is too large")
 		if err != nil {
 			return err
 		}
@@ -318,11 +322,29 @@ func (s *Service) resumeApprovedRun(ctx context.Context, record runRecord, resul
 	return nil
 }
 
-// marshalStepResults encodes step results for results_json. Provider and model
-// output can carry NUL characters, which jsonb cannot store, so they are dropped.
+// marshalStepResults measures step inputs and outputs against maxRunStepsBytes
+// before encoding results_json. Provider and model output can carry NUL
+// characters, which jsonb cannot store, so they are dropped.
 func marshalStepResults(results []StepResult) ([]byte, error) {
-	raw, err := json.Marshal(results)
+	return marshalStepResultsCapped(results, maxRunStepsBytes)
+}
+
+func marshalFailedStepResults(results []StepResult) ([]byte, error) {
+	return marshalStepResultsCapped(results, maxRunStepsBytes+failureRecordHeadroom)
+}
+
+func marshalStepResultsCapped(results []StepResult, capBytes int64) ([]byte, error) {
+	if err := reserveStepResults(bytebudget.NewScoped("run", capBytes), results); err != nil {
+		if errors.Is(err, bytebudget.ErrExceeded) {
+			return nil, runSizeLimitError(err)
+		}
+		return nil, err
+	}
+	raw, err := bytebudget.MarshalJSON(bytebudget.NewScoped("run", capBytes), results)
 	if err != nil {
+		if errors.Is(err, bytebudget.ErrExceeded) {
+			return nil, runSizeLimitError(err)
+		}
 		return nil, err
 	}
 	return database.StripJSONNUL(raw), nil

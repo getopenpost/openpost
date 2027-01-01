@@ -1,7 +1,9 @@
 import { useRef, useState } from "react";
 import { View, type TextInput } from "react-native";
-import { BodyText, Button, TextField } from "./ui";
+
+import { BodyText, Button, IconButton, TextField } from "@/components/ui";
 import type { ServerHeader } from "@/lib/server-headers";
+import { useNativeTheme } from "@/theme";
 
 export function ProxyHeadersEditor({
   headers,
@@ -15,6 +17,7 @@ export function ProxyHeadersEditor({
   /** Always open, for a page that is only about headers. */
   expanded?: boolean;
 }) {
+  const { spacing } = useNativeTheme().manifest;
   const [open, setOpen] = useState(expanded);
   const [keys, setKeys] = useState(() => headers.map((_, index) => index));
   const nextKey = useRef(headers.length);
@@ -24,7 +27,7 @@ export function ProxyHeadersEditor({
     onChange(headers.map((header, i) => (i === index ? { ...header, [field]: value } : header)));
   }
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: spacing.large }}>
       {expanded ? null : (
         <Button
           title={open ? "Hide proxy headers" : "Add proxy headers"}
@@ -37,25 +40,37 @@ export function ProxyHeadersEditor({
       {open ? (
         <>
           <BodyText>
-            For servers behind an authenticating proxy. Headers are stored securely on this device
-            and sent only to your server.
+            For a server behind a proxy that asks for a sign-in. Kept securely on this device and
+            sent only to your server.
           </BodyText>
           {headers.map((header, index) => (
-            <View key={keys[index]} style={{ gap: 8 }}>
-              <TextField
-                accessibilityLabel={`Header ${index + 1} name`}
-                placeholder="Header name"
-                autoFocus={focusKey === keys[index]}
-                onFocus={() => setFocusKey(null)}
-                returnKeyType="next"
-                submitBehavior="submit"
-                onSubmitEditing={() => values.current.get(keys[index])?.focus()}
-                value={header.name}
-                onChangeText={(value) => edit(index, "name", value)}
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={!disabled}
-              />
+            <View key={keys[index]} style={{ gap: spacing.small }}>
+              <View style={{ alignItems: "center", flexDirection: "row", gap: spacing.extraSmall }}>
+                <TextField
+                  accessibilityLabel={`Header ${index + 1} name`}
+                  placeholder="Header name"
+                  autoFocus={focusKey === keys[index]}
+                  onFocus={() => setFocusKey(null)}
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => values.current.get(keys[index])?.focus()}
+                  value={header.name}
+                  onChangeText={(value) => edit(index, "name", value)}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!disabled}
+                  style={{ flex: 1 }}
+                />
+                <IconButton
+                  label={`Remove header ${index + 1}`}
+                  role="delete"
+                  disabled={disabled}
+                  onPress={() => {
+                    setKeys(keys.filter((_, i) => i !== index));
+                    onChange(headers.filter((_, i) => i !== index));
+                  }}
+                />
+              </View>
               <TextField
                 accessibilityLabel={`Header ${index + 1} value`}
                 placeholder="Header value"
@@ -72,19 +87,11 @@ export function ProxyHeadersEditor({
                 secureTextEntry
                 editable={!disabled}
               />
-              <Button
-                title={`Remove header ${index + 1}`}
-                intent="quiet"
-                disabled={disabled}
-                onPress={() => {
-                  setKeys(keys.filter((_, i) => i !== index));
-                  onChange(headers.filter((_, i) => i !== index));
-                }}
-              />
             </View>
           ))}
           <Button
             title="Add header"
+            icon="add"
             intent="ordinary"
             disabled={disabled}
             onPress={() => {

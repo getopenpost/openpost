@@ -2,11 +2,11 @@ import { PressableRow, RowGroup } from "@/components/pressable-row";
 import * as WebBrowser from "expo-web-browser";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet } from "react-native";
+import { ActivityIndicator } from "react-native";
 
-import { BodyText, Button, ContentSection, ContentTitle, PageTitle, Screen } from "@/components/ui";
-import { Brand } from "@/components/brand";
 import { WorkspaceAvatar } from "@/components/account-avatar";
+import { OnboardingStep } from "@/components/onboarding/step";
+import { Button } from "@/components/ui";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import { getWorkspaceId } from "@/lib/api/token-store";
 import { workspaceEmptyState } from "@/lib/first-use";
@@ -47,151 +47,116 @@ export default function WorkspaceScreen() {
     void finish(automatic);
   }, [finish, list, selection.selected, switching]);
 
+  const empty = hasData && list.length === 0;
+
   return (
-    <Screen>
-      <Stack.Screen options={{ headerShown: false }} />
-      <ScrollView contentContainerStyle={styles.content}>
-        <Brand compact style={styles.brand} />
-        <PageTitle>Choose workspace</PageTitle>
-        <BodyText style={styles.subtitle}>Each workspace has its own posts and accounts.</BodyText>
-        {switching ? (
+    <OnboardingStep
+      title={empty ? "No workspace yet" : "Choose a workspace"}
+      detail={
+        empty
+          ? "Create one in the web app, then come back."
+          : "Each has its own posts and accounts."
+      }
+      footer={
+        switching ? (
           <Button
             title="Cancel"
             intent="quiet"
             onPress={() =>
               from === "destination" ? router.replace("/onboarding/destination") : router.back()
             }
-            style={styles.cancel}
           />
-        ) : null}
-
-        <DelayedQueryPlaceholder
-          pending={!hasData && workspaces.isPending}
-          shape="list"
-          offline={workspaces.fetchStatus === "paused"}
-        />
-        {workspaces.isError && !hasData ? (
-          <InitialQueryError
-            title="Could not load workspaces"
-            message={
-              workspaces.error instanceof Error ? workspaces.error.message : "Failed to load"
-            }
-            retry={() => void workspaces.refetch()}
-          />
-        ) : null}
-        {workspaces.isError && hasData ? (
-          <QueryNotice
-            message="Could not refresh workspaces. The current list remains visible."
-            retry={() => void workspaces.refetch()}
-          />
-        ) : null}
-        {hasData && workspaces.fetchStatus === "paused" ? (
-          <QueryNotice
-            message="You are offline. The current workspace list remains visible."
-            offline
-          />
-        ) : null}
-        {selection.error && selection.retryWorkspaceId ? (
-          <QueryNotice
-            message={selection.error}
-            retry={() => {
-              const retryWorkspaceId = selection.retryWorkspaceId;
-              if (retryWorkspaceId) void finish(retryWorkspaceId);
-            }}
-          />
-        ) : null}
-
-        {hasData && list.length === 0 ? (
-          <ContentSection style={styles.emptyState}>
-            <ContentTitle>No workspaces found</ContentTitle>
-            <BodyText>Create a workspace in the web app, then return here and try again.</BodyText>
-            {emptyState ? (
-              <>
-                <Button
-                  title={emptyState.actions[0].label}
-                  intent="focal"
-                  accessibilityRole="link"
-                  onPress={() => void WebBrowser.openBrowserAsync(emptyState.actions[0].url)}
-                  style={styles.emptyPrimary}
-                />
-                <Button
-                  title={emptyState.actions[1].label}
-                  intent="ordinary"
-                  loading={workspaces.isFetching}
-                  onPress={() => void workspaces.refetch()}
-                />
-              </>
-            ) : null}
-          </ContentSection>
-        ) : null}
-
-        {list.length > 1 || (switching && list.length > 0) ? (
-          <RowGroup title="Your workspaces">
-            {list.map((workspace) => (
-              <PressableRow
-                key={workspace.id}
-                title={workspace.name}
-                accessibilityState={{
-                  busy: selection.selected === workspace.id,
-                }}
-                disabled={selection.selected !== null}
-                haptic="selection"
-                onPress={() => void finish(workspace.id)}
-                leading={
-                  <WorkspaceAvatar
-                    name={workspace.name}
-                    avatarUrl={workspace.avatar_url}
-                    color={workspace.color}
-                    size={32}
-                  />
-                }
-                trailing={
-                  selection.selected === workspace.id ? (
-                    <ActivityIndicator color={colors.primary} />
-                  ) : null
-                }
-              />
-            ))}
-          </RowGroup>
-        ) : null}
-
-        {!switching ? (
+        ) : (
           <Button
             title={emptyState?.actions[2].label ?? "Back to sign in"}
             intent="quiet"
             onPress={() => router.replace(emptyState?.actions[2].route ?? "/onboarding/login")}
-            style={styles.back}
           />
-        ) : null}
-      </ScrollView>
-    </Screen>
+        )
+      }
+    >
+      <Stack.Screen options={{ headerShown: false }} />
+      <DelayedQueryPlaceholder
+        pending={!hasData && workspaces.isPending}
+        shape="list"
+        offline={workspaces.fetchStatus === "paused"}
+      />
+      {workspaces.isError && !hasData ? (
+        <InitialQueryError
+          title="Could not load workspaces"
+          message={workspaces.error instanceof Error ? workspaces.error.message : "Failed to load"}
+          retry={() => void workspaces.refetch()}
+        />
+      ) : null}
+      {workspaces.isError && hasData ? (
+        <QueryNotice
+          message="Could not refresh workspaces. The current list remains visible."
+          retry={() => void workspaces.refetch()}
+        />
+      ) : null}
+      {hasData && workspaces.fetchStatus === "paused" ? (
+        <QueryNotice
+          message="You are offline. The current workspace list remains visible."
+          offline
+        />
+      ) : null}
+      {selection.error && selection.retryWorkspaceId ? (
+        <QueryNotice
+          message={selection.error}
+          retry={() => {
+            const retryWorkspaceId = selection.retryWorkspaceId;
+            if (retryWorkspaceId) void finish(retryWorkspaceId);
+          }}
+        />
+      ) : null}
+
+      {empty && emptyState ? (
+        <>
+          <Button
+            title={emptyState.actions[0].label}
+            intent="focal"
+            accessibilityRole="link"
+            onPress={() => void WebBrowser.openBrowserAsync(emptyState.actions[0].url)}
+          />
+          <Button
+            title={emptyState.actions[1].label}
+            intent="ordinary"
+            loading={workspaces.isFetching}
+            onPress={() => void workspaces.refetch()}
+          />
+        </>
+      ) : null}
+
+      {list.length > 1 || (switching && list.length > 0) ? (
+        <RowGroup>
+          {list.map((workspace) => (
+            <PressableRow
+              key={workspace.id}
+              chevron
+              title={workspace.name}
+              accessibilityState={{
+                busy: selection.selected === workspace.id,
+              }}
+              disabled={selection.selected !== null}
+              haptic="selection"
+              onPress={() => void finish(workspace.id)}
+              leading={
+                <WorkspaceAvatar
+                  name={workspace.name}
+                  avatarUrl={workspace.avatar_url}
+                  color={workspace.color}
+                  size={34}
+                />
+              }
+              trailing={
+                selection.selected === workspace.id ? (
+                  <ActivityIndicator color={colors.primary} />
+                ) : undefined
+              }
+            />
+          ))}
+        </RowGroup>
+      ) : null}
+    </OnboardingStep>
   );
 }
-
-const styles = StyleSheet.create({
-  content: {
-    paddingHorizontal: 20,
-    paddingTop: 40,
-    paddingBottom: 40,
-  },
-  brand: {
-    marginBottom: 28,
-  },
-  subtitle: {
-    paddingTop: 8,
-    paddingBottom: 16,
-  },
-  cancel: {
-    alignSelf: "flex-start",
-    marginBottom: 8,
-  },
-  emptyState: {
-    gap: 6,
-  },
-  emptyPrimary: {
-    marginTop: 10,
-  },
-  back: {
-    marginTop: 12,
-  },
-});

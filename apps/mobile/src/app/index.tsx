@@ -1,10 +1,9 @@
 import { Redirect, router } from "expo-router";
-import { ScrollView, StyleSheet } from "react-native";
 import { useSyncExternalStore } from "react";
 
-import { InitialQueryError, LaunchPlaceholder } from "@/components/query-state";
-import { Brand } from "@/components/brand";
-import { Screen } from "@/components/ui";
+import { OnboardingStep } from "@/components/onboarding/step";
+import { LaunchPlaceholder } from "@/components/query-state";
+import { Button } from "@/components/ui";
 import { getServer, subscribeServer } from "@/lib/server";
 import {
   getToken,
@@ -38,24 +37,21 @@ export default function Gate() {
 
   if (launch.state.status === "error") {
     return (
-      <Screen>
-        <ScrollView contentContainerStyle={styles.content}>
-          <Brand compact style={styles.brand} />
-          <InitialQueryError
-            title="Could not start OpenPost"
-            message={launch.state.error.message}
-            retry={launch.reload}
-            secondaryAction={
-              server && !server.isHosted
-                ? {
-                    label: "Edit proxy headers",
-                    onPress: () => router.push("/proxy-headers"),
-                  }
-                : undefined
-            }
-          />
-        </ScrollView>
-      </Screen>
+      <OnboardingStep
+        title="Could not start OpenPost"
+        detail={launch.state.error.message}
+        footer={
+          server && !server.isHosted ? (
+            <Button
+              title="Edit proxy headers"
+              intent="quiet"
+              onPress={() => router.push("/proxy-headers")}
+            />
+          ) : null
+        }
+      >
+        <Button title="Try again" intent="focal" onPress={launch.reload} />
+      </OnboardingStep>
     );
   }
 
@@ -73,39 +69,32 @@ export default function Gate() {
   }
 
   return (
-    <Screen>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Brand compact style={styles.brand} />
-        <InitialQueryError
-          title="Could not check accounts"
-          message={
-            accounts.error instanceof Error
-              ? accounts.error.message
-              : "Check your connection and try again."
+    <OnboardingStep
+      title="Could not check accounts"
+      detail={
+        accounts.error instanceof Error
+          ? accounts.error.message
+          : "Check your connection and try again."
+      }
+      footer={
+        <Button
+          title="Back to workspaces"
+          intent="quiet"
+          onPress={() =>
+            router.replace({
+              pathname: "/onboarding/workspace",
+              params: { mode: "switch" },
+            })
           }
-          retry={() => void accounts.refetch()}
-          secondaryAction={{
-            label: "Back to workspaces",
-            onPress: () =>
-              router.replace({
-                pathname: "/onboarding/workspace",
-                params: { mode: "switch" },
-              }),
-          }}
         />
-      </ScrollView>
-    </Screen>
+      }
+    >
+      <Button
+        title="Try again"
+        intent="focal"
+        loading={accounts.isFetching}
+        onPress={() => void accounts.refetch()}
+      />
+    </OnboardingStep>
   );
 }
-
-const styles = StyleSheet.create({
-  content: {
-    flexGrow: 1,
-    paddingBottom: 40,
-    paddingHorizontal: 20,
-    paddingTop: 40,
-  },
-  brand: {
-    marginBottom: 28,
-  },
-});

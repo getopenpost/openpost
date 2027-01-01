@@ -1,12 +1,14 @@
 import { useNativeTheme } from "@/theme";
-import { NativeText as Text } from "@/components/native-text";
 import * as WebBrowser from "expo-web-browser";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
-import { ActivityIndicator, BackHandler, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, BackHandler, StyleSheet, View } from "react-native";
 
-import { BodyText, Button, ContentSection, PageTitle, Screen } from "@/components/ui";
-import { Brand } from "@/components/brand";
+import { PairingCode } from "@/components/onboarding/pairing-code";
+import { OnboardingStep } from "@/components/onboarding/step";
+import { StepError } from "@/components/onboarding/step-error";
+import { ThemeIcon } from "@/components/theme-icon";
+import { BodyText, Button } from "@/components/ui";
 import { pollPairing, startPairing } from "@/lib/auth";
 import { getToken, subscribeToken } from "@/lib/api/token-store";
 import { successHaptic } from "@/lib/haptics";
@@ -14,8 +16,17 @@ import { isAbortError, pairingAttemptAction, waitForPairingResult } from "@/lib/
 
 type Phase = "starting" | "waiting" | "approved" | "denied" | "expired" | "error";
 
+const PHASES: Record<Phase, { detail?: string; title: string }> = {
+  starting: { title: "Pair this device", detail: "Getting your code." },
+  waiting: { title: "Pair this device" },
+  approved: { title: "Device paired", detail: "Opening your workspace." },
+  denied: { title: "Pairing denied", detail: "This device was not approved in the browser." },
+  expired: { title: "Code expired", detail: "Codes work for a few minutes." },
+  error: { title: "Could not pair" },
+};
+
 export default function PairScreen() {
-  const { colors, typography } = useNativeTheme().manifest;
+  const { colors } = useNativeTheme().manifest;
   const token = useSyncExternalStore(subscribeToken, getToken);
   const [phase, setPhase] = useState<Phase>("starting");
   const [userCode, setUserCode] = useState("");
@@ -97,103 +108,51 @@ export default function PairScreen() {
     });
   }
 
-  const title =
-    phase === "approved"
-      ? "Device paired"
-      : phase === "denied"
-        ? "Pairing denied"
-        : phase === "expired"
-          ? "Code expired"
-          : phase === "error"
-            ? "Something went wrong"
-            : "Pair this device";
+  const waiting = phase === "starting" || phase === "waiting";
+  const { detail, title } = PHASES[phase];
+  const page = verificationUrl.replace(/^https?:\/\//, "").replace(/\?.*$/, "");
 
   return (
-    <Screen>
+    <OnboardingStep
+      title={title}
+      detail={
+        phase === "error" ? undefined : waiting && page ? `Enter this code at ${page}.` : detail
+      }
+      footer={
+        phase === "approved" ? null : (
+          <Button title="Back to sign in" intent="quiet" onPress={returnToLogin} />
+        )
+      }
+    >
       <Stack.Screen options={{ headerShown: false }} />
-      <ScrollView contentContainerStyle={styles.content}>
-        <Brand compact style={styles.brand} />
-        <PageTitle>{title}</PageTitle>
-        {phase !== "approved" ? (
-          <BodyText style={styles.subtitle}>
-            Approve this device from a browser where you are signed in. Organizations that use
-            single sign-on should pair this way.
-          </BodyText>
-        ) : null}
-
-        {phase === "starting" || phase === "waiting" ? (
-          <>
-            <ContentSection style={styles.codeCard}>
-              {phase === "starting" ? (
-                <ActivityIndicator color={colors.primary} />
-              ) : (
-                <Text
-                  accessibilityLabel={`Pairing code ${userCode}`}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.55}
-                  numberOfLines={1}
-                  style={[typography.displayLarge, styles.code, { color: colors.onSurface }]}
-                  selectable
-                >
-                  {userCode}
-                </Text>
-              )}
-            </ContentSection>
-            {verificationUrl ? (
-              <>
-                <BodyText style={styles.center}>Enter this code at</BodyText>
-                <BodyText style={[styles.center, styles.url, { color: colors.onSurface }]}>
-                  {verificationUrl.replace(/^https?:\/\//, "").replace(/\?.*$/, "")}
-                </BodyText>
-              </>
-            ) : null}
-            <Button
-              title="Open verification page"
-              intent="focal"
-              disabled={!verificationUrl}
-              onPress={() => void WebBrowser.openBrowserAsync(verificationUrl)}
-              style={styles.openButton}
-            />
-            {phase === "waiting" ? (
-              <View accessibilityLiveRegion="polite" style={styles.waitRow}>
-                <ActivityIndicator color={colors.primary} />
-                <BodyText>Waiting for approval</BodyText>
-              </View>
-            ) : null}
-          </>
-        ) : null}
-
-        {phase === "approved" ? (
-          <View accessibilityRole="alert" style={styles.approved}>
-            <ActivityIndicator color={colors.status.published} />
-            <BodyText style={{ color: colors.status.published }}>This device is ready.</BodyText>
+      {waiting ? (
+        <>
+          <PairingCode code={userCode} />
+          <Button
+            title="Open verification page"
+            intent="focal"
+            disabled={!verificationUrl}
+            onPress={() => void WebBrowser.openBrowserAsync(verificationUrl)}
+          />
+          <View
+            accessibilityLiveRegion="polite"
+            style={[styles.waiting, { opacity: phase === "waiting" ? 1 : 0 }]}
+          >
+            <ActivityIndicator color={colors.onSurfaceVariant} />
+            <BodyText>Waiting for approval</BodyText>
           </View>
-        ) : null}
-
-        {phase === "denied" || phase === "expired" || phase === "error" ? (
-          <>
-            {error ? (
-              <BodyText accessibilityRole="alert" style={[styles.center, { color: colors.error }]}>
-                {error}
-              </BodyText>
-            ) : null}
-            <Button
-              title="Get a new code"
-              intent="ordinary"
-              onPress={() => void restart()}
-              style={styles.openButton}
-            />
-          </>
-        ) : null}
-
-        <Button
-          title="Back to sign in"
-          intent="quiet"
-          onPress={returnToLogin}
-          style={styles.backButton}
-        />
-      </ScrollView>
-    </Screen>
+        </>
+      ) : phase === "approved" ? (
+        <View accessibilityRole="alert" accessibilityLabel="This device is paired">
+          <ThemeIcon role="check" size={56} tintColor={colors.status.published} />
+        </View>
+      ) : (
+        <>
+          <StepError message={error} />
+          <Button title="Get a new code" intent="focal" onPress={restart} />
+        </>
+      )}
+    </OnboardingStep>
   );
 }
 
@@ -202,52 +161,11 @@ function returnToLogin() {
 }
 
 const styles = StyleSheet.create({
-  content: {
-    paddingHorizontal: 20,
-    paddingTop: 40,
-    paddingBottom: 40,
-  },
-  brand: {
-    marginBottom: 28,
-  },
-  subtitle: {
-    paddingTop: 8,
-    paddingBottom: 16,
-  },
-  codeCard: {
+  waiting: {
     alignItems: "center",
-    paddingVertical: 24,
-  },
-  code: {
-    letterSpacing: 3,
-    textAlign: "center",
-    fontVariant: ["tabular-nums"],
-  },
-  center: {
-    textAlign: "center",
-    marginTop: 12,
-  },
-  url: {
-    fontWeight: "600",
-  },
-  openButton: {
-    marginTop: 16,
-  },
-  waitRow: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
     gap: 10,
-    marginTop: 20,
-  },
-  approved: {
-    flexDirection: "row",
-    alignItems: "center",
     justifyContent: "center",
-    gap: 10,
-    marginTop: 24,
-  },
-  backButton: {
-    marginTop: 12,
+    marginTop: 8,
   },
 });

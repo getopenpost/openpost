@@ -1,7 +1,7 @@
 import { FormScrollView } from "@/components/form-scroll-view";
 import { Stack, Redirect, useRouter } from "expo-router";
 import { useState, useSyncExternalStore } from "react";
-import { BodyText, Button, Screen } from "@/components/ui";
+import { BodyText, Button, ContentTitle, Screen } from "@/components/ui";
 import { ProxyHeadersEditor } from "@/components/proxy-headers-editor";
 import { getServer, subscribeServer, updateServerHeaders } from "@/lib/server";
 import { validateServerHeaders } from "@/lib/server-headers";
@@ -50,7 +50,9 @@ export default function ProxyHeadersScreen() {
           paddingBottom: spacing.extraLarge,
         }}
       >
-        <BodyText selectable>{server.baseUrl}</BodyText>
+        <ContentTitle selectable numberOfLines={2}>
+          {new URL(server.baseUrl).host}
+        </ContentTitle>
         <ProxyHeadersEditor headers={headers} onChange={setHeaders} disabled={busy} expanded />
         {error ? (
           <BodyText accessibilityRole="alert" style={{ color: colors.error }}>

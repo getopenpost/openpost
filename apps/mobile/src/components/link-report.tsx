@@ -1,29 +1,21 @@
 import { PressableSurface } from "@/components/pressable-row";
 import type { TrackedLinkReport } from "@openpost/query-catalog";
 import { router } from "expo-router";
-import { useState } from "react";
-import { View } from "react-native";
+import { Fragment, useState } from "react";
+import { StyleSheet, View } from "react-native";
 
 import { AccountAvatar } from "@/components/account-avatar";
 import { countLabel, metricNumber } from "@/components/analytics-results";
-import { DailyBars } from "@/components/daily-bars";
 import { Figure } from "@/components/figure";
+import { ClickBars } from "@/components/links/click-bars";
+import { ClicksCard, type Period } from "@/components/links/clicks-card";
 import { NativeText as Text } from "@/components/native-text";
-import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
-import { Segments } from "@/components/segments";
-import { BodyText, Card, ContentTitle, SectionHeader } from "@/components/ui";
+import { InitialQueryError, QueryNotice } from "@/components/query-state";
+import { BodyText, Card, SectionHeader } from "@/components/ui";
 import { accountHandle, formatDateTime, platformLabel } from "@/lib/format";
 import { useLinkReport, type MobileAccount } from "@/lib/queries";
 import { shortLinkLabel } from "@/lib/tracked-links";
 import { useNativeTheme } from "@/theme";
-
-const PERIODS = [
-  { value: "7", label: "7 days" },
-  { value: "30", label: "30 days" },
-  { value: "90", label: "90 days" },
-  { value: "365", label: "Year" },
-] as const;
-type Period = (typeof PERIODS)[number]["value"];
 
 const DIMENSIONS = [
   ["link", "Links"],
@@ -59,47 +51,28 @@ export function LinkReport({
   linkId?: string;
   accounts: readonly MobileAccount[];
 }) {
-  const { colors, spacing, typography } = useNativeTheme().manifest;
   const [period, setPeriod] = useState<Period>("30");
   const query = useLinkReport({ link_id: linkId, days: Number(period) });
   const report = query.data;
   return (
-    <View style={{ gap: spacing.large }}>
-      <Segments<Period>
-        variant="underline"
-        values={PERIODS}
-        selected={period}
-        onSelect={setPeriod}
-      />
+    <View style={{ gap: 24 }}>
       <ReportState query={query} />
+      {report || query.isPending ? (
+        <ClicksCard
+          onPeriod={setPeriod}
+          period={period}
+          report={report}
+          stale={query.isPlaceholderData}
+        />
+      ) : null}
       {report ? (
         <>
-          <View style={{ gap: spacing.small, opacity: query.isPlaceholderData ? 0.6 : 1 }}>
-            <Text
-              accessibilityLiveRegion="polite"
-              style={[
-                typography.headlineLarge,
-                { color: colors.onSurface, fontVariant: ["tabular-nums"] },
-              ]}
-            >
-              {countLabel(report.clicks, "click", metricNumber)}
-            </Text>
-            {report.clicks && report.daily.length ? (
-              <DailyBars
-                points={report.daily.map(({ day, clicks }) => ({ date: day, value: clicks }))}
-                label="Clicks"
-              />
-            ) : (
-              <BodyText>No clicks in this period.</BodyText>
-            )}
-            {report.partial ? (
-              <BodyText>Some clicks in this period could not be counted.</BodyText>
-            ) : null}
-          </View>
           <Breakdowns report={report} />
           {linkId ? <Placements report={report} accounts={accounts} /> : null}
           {report.days > 30 && report.clicks ? (
-            <BodyText>Choose 30 days or less to see sources, countries and devices.</BodyText>
+            <BodyText style={{ paddingHorizontal: 6 }}>
+              Choose 30 days or less to see sources, countries and devices.
+            </BodyText>
           ) : null}
         </>
       ) : null}
@@ -126,62 +99,24 @@ function ReportState({ query }: { query: ReturnType<typeof useLinkReport> }) {
         retry={retry}
       />
     );
-  return (
-    <DelayedQueryPlaceholder
-      pending={query.isPending}
-      shape="detail"
-      offline={query.fetchStatus === "paused"}
-    />
-  );
+  // The card below holds its place until the clicks are here.
+  return query.fetchStatus === "paused" ? (
+    <QueryNotice message="Waiting for a connection." offline />
+  ) : null;
 }
 
 function Breakdowns({ report }: { report: TrackedLinkReport }) {
-  const { colors, spacing, typography } = useNativeTheme().manifest;
   return DIMENSIONS.map(([dimension, title]) => {
     const rows = report.breakdowns
       .filter((item) => item.dimension === dimension && item.clicks > 0)
       .sort((left, right) => right.clicks - left.clicks)
-      .slice(0, 5);
-    if (!rows.length) return null;
-    return (
-      <View key={dimension} style={{ gap: spacing.small }}>
-        <ContentTitle>{title}</ContentTitle>
-        {rows.map((row) => {
-          const label = breakdownLabel(dimension, row.label, report);
-          return (
-            <View
-              key={row.label}
-              accessible
-              accessibilityLabel={`${label}, ${countLabel(row.clicks, "click")}`}
-              style={{ gap: spacing.extraSmall }}
-            >
-              <View style={{ flexDirection: "row", alignItems: "baseline", gap: spacing.medium }}>
-                <BodyText numberOfLines={1} style={{ flex: 1, color: colors.onSurface }}>
-                  {label}
-                </BodyText>
-                <Text
-                  style={[
-                    typography.labelLarge,
-                    { color: colors.onSurface, fontVariant: ["tabular-nums"] },
-                  ]}
-                >
-                  {metricNumber(row.clicks)}
-                </Text>
-              </View>
-              <View style={{ height: 4, backgroundColor: colors.surfaceContainer }}>
-                <View
-                  style={{
-                    height: 4,
-                    width: `${(row.clicks / rows[0].clicks) * 100}%`,
-                    backgroundColor: colors.primary,
-                  }}
-                />
-              </View>
-            </View>
-          );
-        })}
-      </View>
-    );
+      .slice(0, 5)
+      .map(({ clicks, label }) => ({
+        clicks,
+        key: label,
+        label: breakdownLabel(dimension, label, report),
+      }));
+    return rows.length ? <ClickBars key={dimension} title={title} rows={rows} /> : null;
   });
 }
 
@@ -194,29 +129,37 @@ function Placements({
   report: TrackedLinkReport;
   accounts: readonly MobileAccount[];
 }) {
-  const { spacing } = useNativeTheme().manifest;
+  const { colors } = useNativeTheme().manifest;
   if (!report.placements.length) return null;
   return (
-    <View style={{ gap: spacing.small }}>
-      <ContentTitle>Posts with this link</ContentTitle>
-      {report.placements.map((placement, index) => (
-        <PlacementRow
-          // A thread can carry the same link twice on one account.
-          key={`${placement.publication_id}:${placement.account_id}:${index}`}
-          placement={placement}
-          accounts={accounts}
-          detail={[placement.title, formatDateTime(placement.published_at)]
-            .filter(Boolean)
-            .join(" · ")}
-          hint="Opens this post"
-          onPress={() =>
-            router.push({
-              pathname: "/publications/[id]",
-              params: { id: placement.publication_id },
-            })
-          }
-        />
-      ))}
+    <View>
+      <SectionHeader label="Posts with this link" />
+      <Card style={{ paddingHorizontal: 15, paddingVertical: 4 }}>
+        {report.placements.map((placement, index) => (
+          <Fragment
+            // A thread can carry the same link twice on one account.
+            key={`${placement.publication_id}:${placement.account_id}:${index}`}
+          >
+            {index ? (
+              <View style={{ backgroundColor: colors.outline, height: StyleSheet.hairlineWidth }} />
+            ) : null}
+            <PlacementRow
+              placement={placement}
+              accounts={accounts}
+              detail={[placement.title, formatDateTime(placement.published_at)]
+                .filter(Boolean)
+                .join(" · ")}
+              hint="Opens this post"
+              onPress={() =>
+                router.push({
+                  pathname: "/publications/[id]",
+                  params: { id: placement.publication_id },
+                })
+              }
+            />
+          </Fragment>
+        ))}
+      </Card>
     </View>
   );
 }

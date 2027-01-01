@@ -1,7 +1,7 @@
 import { Stack } from "expo-router";
 import { useState, useSyncExternalStore } from "react";
 import { ScrollView, View } from "react-native";
-import { BodyText, Screen, SectionHeader } from "@/components/ui";
+import { BodyText, Screen } from "@/components/ui";
 import { RadioRow, RowGroup } from "@/components/pressable-row";
 import { errorHaptic } from "@/lib/haptics";
 import { nativeTelemetry } from "@/lib/telemetry";
@@ -45,19 +45,11 @@ export default function PrivacyScreen() {
         }}
       >
         <View style={{ gap: spacing.medium }}>
-          <SectionHeader label="App analytics" />
-          <BodyText>
-            Share screen visits, selected actions and technical errors with the analytics service
-            for this server. Post text, media and session recordings stay out of analytics.
-          </BodyText>
-          <BodyText>
-            This choice applies to this server on this device. Analytics stays off until you allow
-            it.
-          </BodyText>
-          {!available ? (
-            <BodyText>This server is not currently providing app analytics.</BodyText>
-          ) : null}
-          <RowGroup accessibilityLabel="App analytics" accessibilityRole="radiogroup">
+          <RowGroup
+            title="App analytics"
+            accessibilityLabel="App analytics"
+            accessibilityRole="radiogroup"
+          >
             <RadioRow
               title="Decline"
               selected={!pending && choice === "off"}
@@ -77,6 +69,16 @@ export default function PrivacyScreen() {
               {error}
             </BodyText>
           ) : null}
+          <View style={{ gap: spacing.small, paddingHorizontal: 6 }}>
+            {available ? null : (
+              <BodyText>This server does not collect app analytics now.</BodyText>
+            )}
+            <BodyText>
+              Allowing shares the screens you open, some actions and technical errors with this
+              server’s analytics service. Never your posts, your media or a recording of the screen.
+            </BodyText>
+            <BodyText>It is off until you allow it, for this server on this device only.</BodyText>
+          </View>
         </View>
       </ScrollView>
     </Screen>

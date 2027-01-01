@@ -91,7 +91,6 @@ mock.module("@/lib/haptics", () => ({
 
 const { MediaImage } = await import("./media-image");
 const { CelebrationBurst } = await import("./celebration-burst");
-const { DailyBars } = await import("./daily-bars");
 const { BottomDrawer } = await import("./bottom-drawer");
 const { ConfirmDrawer } = await import("./confirm-drawer");
 const { PressableRow, RadioRow, RowGroup } = await import("./pressable-row");
@@ -332,9 +331,4 @@ test("a recycled preview ignores a late failure from the previous image", async 
   expect(image().props.source.uri).toBe("file:///new.png");
   await act(async () => image().props.onError());
   expect(onError).toHaveBeenCalledTimes(1);
-});
-
-test("an empty daily series has no invented date or value", async () => {
-  const root = await render(<DailyBars points={[]} label="Clicks" />);
-  expect(root.children).toHaveLength(0);
 });

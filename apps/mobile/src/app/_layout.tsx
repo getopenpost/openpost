@@ -1,6 +1,5 @@
 import { throwIfAborted } from "@openpost/query-catalog";
 import {
-  ErrorBoundary as ExpoErrorBoundary,
   type ErrorBoundaryProps,
   DarkTheme,
   DefaultTheme,
@@ -23,6 +22,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { queryClient } from "@/lib/query-client";
 import { nativeTelemetry } from "@/lib/telemetry";
 import { WorkspaceTheme } from "@/lib/workspace-theme";
+import { CrashPage } from "@/components/menu/crash-page";
 import { useReduceMotion } from "@/components/use-reduce-motion";
 import { NativeTelemetryRuntime } from "@/components/native-telemetry-runtime";
 import { configureNativeQueryLifecycle } from "@/lib/query-lifecycle";
@@ -68,9 +68,13 @@ import {
 
 export function ErrorBoundary(props: ErrorBoundaryProps) {
   useEffect(() => {
-    nativeTelemetry.exception(props.error, "/");
+    try {
+      nativeTelemetry.exception(props.error, "/");
+    } catch {
+      // Reporting the problem must not take its page down too.
+    }
   }, [props.error]);
-  return <ExpoErrorBoundary {...props} />;
+  return <CrashPage {...props} />;
 }
 
 holdSplash();

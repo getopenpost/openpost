@@ -11,14 +11,26 @@ import {
   type VideoQuality,
 } from "expo-camera";
 import { Segments } from "@/components/segments";
-import { sentenceCase } from "@/components/analytics-results";
+import { countLabel, sentenceCase } from "@/components/analytics-results";
+import { IconTile } from "@/components/icon-tile";
+import { SwitchRow } from "@/components/menu/switch-row";
+import { PressableRow, RowGroup } from "@/components/pressable-row";
 import { Stack, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RefreshControl, StyleSheet, Switch, View } from "react-native";
+import {
+  ActivityIndicator,
+  RefreshControl,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
 import { BodyText, Button, ContentTitle, EmptyState, Screen, TextField } from "@/components/ui";
 import { useQuery } from "@tanstack/react-query";
-import { videoProjectSummariesQueryOptions } from "@openpost/query-catalog";
+import {
+  videoProjectSummariesQueryOptions,
+  type VideoProjectSummary,
+} from "@openpost/query-catalog";
 import { mobileQueryAPI } from "@/lib/query-api";
 import { useWorkspaceId } from "@/lib/queries";
 import { usePendingAction } from "@/lib/use-pending-action";
@@ -44,6 +56,9 @@ export default function VideoProjectsScreen() {
 
 function WorkspaceProjects({ workspaceId }: { workspaceId: string }) {
   const theme = useNativeTheme();
+  const { fontScale } = useWindowDimensions();
+  // Side by side while both words fit, one above the other at large text.
+  const captureAction = { flexBasis: 130 * fontScale, flexGrow: 1, flexShrink: 1 };
   const { colors, spacing, typography } = theme.manifest;
   const projects = useQuery(videoProjectSummariesQueryOptions(mobileQueryAPI, workspaceId));
   const pullRefresh = usePullRefresh(projects);
@@ -326,7 +341,7 @@ function WorkspaceProjects({ workspaceId }: { workspaceId: string }) {
       <FormScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
-          gap: spacing.large,
+          gap: 24,
           paddingHorizontal: spacing.large,
           paddingTop: spacing.small,
           paddingBottom: spacing.extraLarge,
@@ -342,24 +357,28 @@ function WorkspaceProjects({ workspaceId }: { workspaceId: string }) {
         }
       >
         <View style={{ gap: spacing.medium }}>
-          <View style={styles.actions}>
-            <Button
-              title="Record video"
-              icon="video"
-              intent="focal"
-              style={styles.captureAction}
-              onPress={() => void run(openCamera)}
-              disabled={busy || cameraOpen || recording}
-            />
-            <Button
-              title="Import video"
-              icon="gallery"
-              style={styles.captureAction}
-              intent="ordinary"
-              onPress={() => void run(chooseVideo)}
-              disabled={busy || cameraOpen || recording}
-            />
-          </View>
+          {cameraOpen || selectedAsset ? null : (
+            <View style={styles.actions}>
+              <Button
+                title="Record"
+                accessibilityLabel="Record video"
+                icon="video"
+                intent="focal"
+                style={captureAction}
+                onPress={() => void run(openCamera)}
+                disabled={busy}
+              />
+              <Button
+                title="Import"
+                accessibilityLabel="Import video"
+                icon="gallery"
+                style={captureAction}
+                intent="ordinary"
+                onPress={() => void run(chooseVideo)}
+                disabled={busy}
+              />
+            </View>
+          )}
           {cameraOpen ? (
             <View style={{ gap: spacing.medium }}>
               <View style={styles.cameraFrame}>
@@ -394,7 +413,7 @@ function WorkspaceProjects({ workspaceId }: { workspaceId: string }) {
                 />
                 <Button
                   title={microphoneEnabled ? "Microphone on" : "Microphone off"}
-                  intent={microphoneEnabled ? "primary" : "ordinary"}
+                  intent="ordinary"
                   accessibilityRole="switch"
                   accessibilityState={{ checked: microphoneEnabled }}
                   onPress={() => setMicrophoneEnabled(!microphoneEnabled)}
@@ -423,16 +442,23 @@ function WorkspaceProjects({ workspaceId }: { workspaceId: string }) {
                         onPress={() => void pause.run(toggleRecordingPause)}
                       />
                     ) : null}
-                    <Button title="Stop recording" onPress={stopRecording} />
+                    <Button
+                      title="Stop recording"
+                      intent="focal"
+                      style={captureAction}
+                      onPress={stopRecording}
+                    />
                   </>
                 ) : (
                   <>
                     <Button
                       title="Start recording"
+                      intent="focal"
+                      style={captureAction}
                       onPress={() => void run(startRecording)}
                       disabled={!cameraReady}
                     />
-                    <Button title="Cancel" intent="ordinary" onPress={() => setCameraOpen(false)} />
+                    <Button title="Cancel" intent="quiet" onPress={() => setCameraOpen(false)} />
                   </>
                 )}
               </View>
@@ -497,16 +523,6 @@ function WorkspaceProjects({ workspaceId }: { workspaceId: string }) {
                     accessibilityLabel="Audio volume"
                   />
                 </View>
-                <View style={styles.switchRow}>
-                  <BodyText>Mute audio</BodyText>
-                  <Switch
-                    hitSlop={8}
-                    disabled={busy}
-                    value={muted}
-                    onValueChange={setMuted}
-                    accessibilityLabel="Mute audio"
-                  />
-                </View>
                 <View style={styles.field}>
                   <BodyText>Cover frame, seconds</BodyText>
                   <TextField
@@ -518,34 +534,24 @@ function WorkspaceProjects({ workspaceId }: { workspaceId: string }) {
                   />
                 </View>
               </View>
+              <RowGroup>
+                <SwitchRow title="Mute audio" disabled={busy} value={muted} onChange={setMuted} />
+              </RowGroup>
               <Button
-                title="Save prepared footage"
+                title="Save video"
+                intent="focal"
                 onPress={() => void run(savePreparedVideo)}
                 disabled={busy}
                 loading={operation === "save"}
               />
+              <Button
+                title="Cancel"
+                intent="quiet"
+                disabled={busy}
+                onPress={() => setSelectedAsset(null)}
+              />
             </View>
           ) : null}
-          {pending > 0 ? (
-            <Button
-              title={`Upload ${pending} pending`}
-              loading={operation === "upload"}
-              onPress={() => void run(syncNow)}
-              disabled={busy}
-            />
-          ) : null}
-          <View style={styles.switchRow}>
-            <BodyText style={{ flex: 1, color: colors.onSurface }}>Upload over cellular</BodyText>
-            <Switch
-              hitSlop={8}
-              disabled={preference.pending || !preferenceReady}
-              value={allowCellularUploads}
-              onValueChange={(value) =>
-                void preference.run(() => changeCellularUploadPolicy(value))
-              }
-              accessibilityLabel="Upload large videos over cellular"
-            />
-          </View>
         </View>
         {message ? (
           <Text
@@ -555,7 +561,19 @@ function WorkspaceProjects({ workspaceId }: { workspaceId: string }) {
             {message}
           </Text>
         ) : null}
-        <ContentTitle>Recent projects</ContentTitle>
+        {projects.data?.length === 0 ? (
+          <EmptyState
+            iconRole="videoProjects"
+            title="No projects yet"
+            body="Record or import a video to start one."
+          />
+        ) : projects.data ? (
+          <RowGroup title="Recent projects" accessibilityRole="list">
+            {projects.data.map((project) => (
+              <ProjectRow key={project.id} project={project} />
+            ))}
+          </RowGroup>
+        ) : null}
         <DelayedQueryPlaceholder
           pending={projects.isPending}
           offline={projects.fetchStatus === "paused"}
@@ -566,41 +584,59 @@ function WorkspaceProjects({ workspaceId }: { workspaceId: string }) {
             retry={() => void projects.refetch()}
           />
         ) : null}
-        {projects.data?.length === 0 ? (
-          <EmptyState
-            iconRole="videoProjects"
-            title="No projects yet"
-            body="Record or import a video to start one."
+        <RowGroup title="Uploads">
+          {pending > 0 ? (
+            <PressableRow
+              disabled={busy}
+              leading={<IconTile icon="upload" tone="violet" />}
+              title={`Upload ${countLabel(pending, "video")}`}
+              detail="Saved on this device"
+              trailing={
+                operation === "upload" ? <ActivityIndicator color={colors.primary} /> : undefined
+              }
+              chevron
+              onPress={() => void run(syncNow)}
+            />
+          ) : null}
+          <SwitchRow
+            title="Use mobile data"
+            accessibilityLabel="Upload large videos over mobile data"
+            disabled={preference.pending || !preferenceReady}
+            value={allowCellularUploads}
+            onChange={(value) => void preference.run(() => changeCellularUploadPolicy(value))}
           />
-        ) : (
-          <View>
-            {projects.data?.map((project) => (
-              <View
-                key={project.id}
-                accessible
-                style={{
-                  gap: spacing.extraSmall,
-                  justifyContent: "center",
-                  minHeight: 72,
-                  paddingVertical: spacing.medium,
-                  borderBottomWidth: StyleSheet.hairlineWidth,
-                  borderBottomColor: colors.outlineVariant,
-                }}
-              >
-                <Text style={[typography.bodyLarge, { color: colors.onSurface }]}>
-                  {project.name}
-                </Text>
-                <BodyText>
-                  {project.sync_status === "needs_attention"
-                    ? project.attention_reason || "Needs attention"
-                    : sentenceCase(project.sync_status)}
-                </BodyText>
-              </View>
-            ))}
-          </View>
-        )}
+        </RowGroup>
       </FormScrollView>
     </Screen>
+  );
+}
+
+function ProjectRow({ project }: { project: VideoProjectSummary }) {
+  const { colors, spacing, typography } = useNativeTheme().manifest;
+  const attention = project.sync_status === "needs_attention";
+  return (
+    <View
+      accessible
+      style={{
+        alignItems: "center",
+        flexDirection: "row",
+        gap: spacing.medium,
+        paddingHorizontal: spacing.medium,
+        paddingVertical: 11,
+      }}
+    >
+      <IconTile icon="videoProjects" tone={attention ? "danger" : "violet"} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={2} style={[typography.bodyLarge, { color: colors.onSurface }]}>
+          {project.name}
+        </Text>
+        <BodyText>
+          {attention
+            ? project.attention_reason || "Needs attention"
+            : sentenceCase(project.sync_status)}
+        </BodyText>
+      </View>
+    </View>
   );
 }
 
@@ -650,18 +686,9 @@ function cropForMode(asset: ImagePicker.ImagePickerAsset, mode: "full" | "square
 }
 
 const styles = StyleSheet.create({
-  captureAction: { flexBasis: 144, flexGrow: 1, flexShrink: 1 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   cameraFrame: { aspectRatio: 16 / 9, overflow: "hidden", borderRadius: 12 },
   field: { flex: 1, minWidth: 140, gap: 6 },
-  switchRow: {
-    flexWrap: "wrap",
-    maxWidth: "100%",
-    minHeight: 48,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
 });
 
 function videoDimensions(quality: VideoQuality): {

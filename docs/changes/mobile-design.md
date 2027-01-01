@@ -13,6 +13,7 @@
 - Publishing from the phone shows each network as it goes live, and what to do about one that did not.
 - The phone Inbox puts who waits for you first, with a field to answer them right there. Chats are bubbles by day, and a message that was not sent says why and offers to try again.
 - Ideas on the phone opens ready to write, and each idea becomes a post in one tap. Write with AI shows its four posts as they will look, and Media is a grid you can scroll quickly.
+- The menu, links, video projects, appearance and sign-in on the phone share the same calm pages. Each link shows its clicks and copies in one tap.
 
 ### Fixed
 

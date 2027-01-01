@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/services/workspaceaccess/authoritytest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -43,6 +44,7 @@ func TestMCPDelegatedUpload(t *testing.T) {
 	for name, change := range map[string]string{
 		"application revoked":        "UPDATE external_applications SET revoked_at=now()",
 		"application scope removed":  "UPDATE external_applications SET allowed_scopes='mcp:read'",
+		"old grant without SSO":      "UPDATE external_app_workspace_grants SET credential_expires_at = now() - interval '1 minute'",
 		"grant expired":              "UPDATE external_app_workspace_grants SET credential_expires_at = now() - interval '1 minute'",
 		"token expired":              "UPDATE api_tokens SET expires_at = now() - interval '1 minute'",
 		"missing snapshot":           "DELETE FROM mcp_media_upload_authorities",
@@ -59,6 +61,11 @@ func TestMCPDelegatedUpload(t *testing.T) {
 			ctx := t.Context()
 			srv := newMCPTestServer(t)
 			token := installMCPApp(t, srv)
+			if name == "grant expired" {
+				authoritytest.RequireSSO(t, srv.db, "organization-1", "user-1")
+				_, err := srv.db.ExecContext(ctx, "UPDATE external_app_workspace_grants SET identity_provider_id='provider',assured_at=now(),credential_expires_at=now()+interval '1 hour'")
+				require.NoError(t, err)
+			}
 			mint := func() string {
 				t.Helper()
 				response := srv.request(t, token, map[string]any{"jsonrpc": "2.0", "id": "issue", "method": "tools/call", "params": map[string]any{"name": mcpToolCreateTicket, "arguments": map[string]any{"workspace_id": "ws-1", "filename": "profile.png", "mime_type": "image/png", "size": len(png), "idempotency_key": "studio-upload-1"}}})
@@ -90,6 +97,10 @@ func TestMCPDelegatedUpload(t *testing.T) {
 				n, err := res.RowsAffected()
 				require.NoError(t, err)
 				require.Equal(t, int64(1), n)
+				if name == "old grant without SSO" {
+					require.Equal(t, http.StatusCreated, upload())
+					return
+				}
 				require.Contains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, upload(), "changed authority must refuse upload")
 				count, err := srv.db.NewSelect().Model((*models.MediaAttachment)(nil)).Count(ctx)
 				require.NoError(t, err)

@@ -78,3 +78,15 @@ func (c Change) Submitter(t *testing.T, db *bun.DB, userID, workspaceID, account
 	insert(&models.APIToken{ID: actor.TokenID, Name: "Work", TokenHash: "work-token-hash", UserID: userID, ClientID: actor.ClientID, Scope: actor.Scope, InstallationID: actor.ExternalInstallationID, ExpiresAt: expires})
 	return actor, apply
 }
+
+// RequireSSO enables a live provider on the fixture's organization.
+func RequireSSO(t *testing.T, db *bun.DB, organizationID, userID string) {
+	t.Helper()
+	for _, row := range []any{
+		&models.IdentityProvider{ID: "provider", OrganizationID: organizationID, Source: "database", Issuer: "https://idp.example.test", Name: "Company", ClientID: "client", Scopes: "openid email", EmailClaim: "email", NameClaim: "name", IsActive: true},
+		&models.OrganizationSSOPolicy{OrganizationID: organizationID, Mode: models.OrganizationSSOModeRequired, ProviderIDs: `["provider"]`, AssuranceMaxAgeSeconds: 3600, APITokenMode: models.OrganizationSSOTokensScoped, MaxTokenLifetimeSeconds: 3600, UpdatedByUserID: userID},
+	} {
+		_, err := db.NewInsert().Model(row).Exec(t.Context())
+		require.NoError(t, err)
+	}
+}

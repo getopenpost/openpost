@@ -16,3 +16,22 @@ CREATE INDEX unverified_reports_seen ON unverified_reports (seen_at);
 ALTER TABLE owner_issues DROP CONSTRAINT owner_issues_source_check;
 ALTER TABLE owner_issues ADD CONSTRAINT owner_issues_source_check
     CHECK (source IN ('github','posthog','diagnostic','unverified','feedback','manual','cloud'));
+
+-- Nobody outside may steer what the decision model reads or raises. Every
+-- release leaves an issue with a fixed priority alone, so these always have one,
+-- also when a worker of the previous release writes them or the owner goes back
+-- to the automatic priority.
+CREATE FUNCTION openpost_fix_owner_issue_priority() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_catalog
+AS $$
+BEGIN
+    NEW.priority_override := true;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER owner_issues_fix_priority
+    BEFORE INSERT OR UPDATE ON owner_issues
+    FOR EACH ROW WHEN (NEW.source = 'unverified')
+    EXECUTE FUNCTION openpost_fix_owner_issue_priority();

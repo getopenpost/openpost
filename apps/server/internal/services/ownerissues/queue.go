@@ -58,11 +58,15 @@ type Filter struct {
 	Offset                                  int
 }
 
+// chosenPriority tells whether the owner set the priority. Issues of some sources
+// always have a fixed one in the database, whoever set it.
+const chosenPriority = `(i.priority_override AND (i.source<>'unverified' OR i.priority<>i.source_priority))`
+
 func issues(db bun.IDB) *bun.SelectQuery {
 	return db.NewSelect().TableExpr("owner_issues AS i").
 		ColumnExpr("i.id,i.source,i.title,i.summary,i.category,i.version,i.external_url,i.user_id,i.priority,i.state,i.occurrences,i.impact,i.first_seen,i.last_seen").
 		ColumnExpr("COALESCE(NULLIF(u.display_name,''),u.username,'') AS user_name").
-		ColumnExpr("i.priority_override, coalesce(r.reason,'') AS priority_reason").
+		ColumnExpr(chosenPriority + " AS priority_override, coalesce(r.reason,'') AS priority_reason").
 		Join("LEFT JOIN users u ON u.id = i.user_id").
 		Join("LEFT JOIN owner_ai_reviews r ON r.issue_id=i.id AND NOT i.priority_override AND i.priority=r.priority AND r.signal=" + reviewSignal)
 }

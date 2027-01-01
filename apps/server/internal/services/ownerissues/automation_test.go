@@ -3,6 +3,7 @@ package ownerissues
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -147,21 +148,63 @@ func TestAutomatedTriageAppliesOnceAndProtectsPrivateText(t *testing.T) {
 	require.Len(t, inputs, 2)
 }
 
-func TestUnverifiedIssuesAreNeverReviewed(t *testing.T) {
+// previousSelection is how releases before unverified reports chose what to send
+// to the decision model. They share the database during an upgrade or rollback.
+const previousSelection = `SELECT i.source FROM owner_issues i LEFT JOIN owner_ai_reviews r ON r.issue_id=i.id
+ WHERE i.state<>'resolved' AND NOT i.priority_override AND
+ (r.issue_id IS NULL OR r.signal IS NULL OR (r.requested_at < now()-interval '10 minutes' AND (r.priority='' AND r.attempts<3)))
+ ORDER BY i.source`
+
+func TestIssuesAnyoneCanCreateAreNeverReviewed(t *testing.T) {
 	ctx, db := t.Context(), testdb.New(t)
-	for source, key := range map[string]string{"unverified": "stranger", "diagnostic": "ours"} {
-		_, err := Upsert(ctx, db, Input{Source: source, DedupeKey: key, Title: "A server request failed", Category: "api_5xx"})
+	_, err := db.ExecContext(ctx, "INSERT INTO users (id,email) VALUES ('operator','owner@example.org')")
+	require.NoError(t, err)
+	now := time.Now().UTC()
+	report := Input{DedupeKey: "one-failure", Title: "A server request failed", Category: "api_5xx", FirstSeen: now, LastSeen: now}
+	for network := range UnverifiedNetworks {
+		_, err = RecordUnverified(ctx, db, report, Evidence{Network: fmt.Sprint(network), Day: now.Format(time.DateOnly), Received: now})
 		require.NoError(t, err)
 	}
+	ours := report
+	ours.Source = "diagnostic"
+	_, err = RecordSample(ctx, db, ours, "installation", now)
+	require.NoError(t, err)
+
 	var inputs []string
 	a := NewAutomation(db, "cloud", "operator", testDecision(func(input string) (string, error) { inputs = append(inputs, input); return "urgent", nil }), "mock")
-	require.NoError(t, a.Run(ctx, jobregistry.TypeOwnerTriage))
-	require.Len(t, inputs, 1)
-	require.Contains(t, inputs[0], "diagnostic")
-	rows, _, err := List(ctx, db, Filter{Source: "unverified"})
-	require.NoError(t, err)
-	require.Len(t, rows, 1)
-	require.Equal(t, "normal", rows[0].Priority)
+	stranger := func() OwnerIssue {
+		t.Helper()
+		rows, _, err := List(ctx, db, Filter{Source: "unverified"})
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		return rows[0]
+	}
+	requireSkipped := func() {
+		t.Helper()
+		var selected []string
+		require.NoError(t, db.NewRaw(previousSelection).Scan(ctx, &selected))
+		require.NotContains(t, selected, "unverified", "an earlier worker skips it")
+		require.NoError(t, a.Run(ctx, jobregistry.TypeOwnerTriage))
+		require.Len(t, inputs, 1)
+		require.Contains(t, inputs[0], "diagnostic")
+	}
+	var selected []string
+	require.NoError(t, db.NewRaw(previousSelection).Scan(ctx, &selected))
+	require.Equal(t, []string{"diagnostic"}, selected, "only our own report waits for a review")
+	requireSkipped()
+	require.Equal(t, "normal", stranger().Priority)
+	require.False(t, stranger().PriorityOverride, "the owner has not chosen anything yet")
+
+	id := stranger().ID
+	require.NoError(t, Triage(ctx, db, id, "operator", OwnerIssueChange{Priority: "high"}))
+	require.Equal(t, "high", stranger().Priority)
+	require.True(t, stranger().PriorityOverride)
+	requireSkipped()
+
+	require.NoError(t, Triage(ctx, db, id, "operator", OwnerIssueChange{Priority: "automatic"}))
+	require.Equal(t, "normal", stranger().Priority)
+	require.False(t, stranger().PriorityOverride)
+	requireSkipped()
 }
 
 func TestTriagePreservesOperatorChangesAndDangerSignals(t *testing.T) {

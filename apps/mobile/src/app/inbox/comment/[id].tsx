@@ -9,15 +9,15 @@ import { Stack, useLocalSearchParams, router } from "expo-router";
 import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AccountAvatar } from "@/components/account-avatar";
+import { COMMENT_INDENT, CommentBubble } from "@/components/inbox/comment-bubble";
+import { ThreadPost } from "@/components/inbox/thread-post";
 import { InboxComposer } from "@/components/inbox/composer";
 import { BodyText, Button, ContentTitle, Screen } from "@/components/ui";
 import { DelayedQueryPlaceholder, QueryNotice } from "@/components/query-state";
 import { NativeText as Text } from "@/components/native-text";
-import { MediaImage } from "@/components/media-image";
 import { orderedCommentAncestors } from "@/lib/inbox/ancestors";
 import { useWorkspaceId } from "@/lib/queries";
-import { formatDateTime, platformLabel } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 import { useNativeTheme } from "@/theme";
 
 export default function CommentScreen() {
@@ -71,6 +71,7 @@ function CommentContent({ workspaceId, id }: { workspaceId: string; id: string }
         keyboardVerticalOffset={headerHeight - insets.bottom + spacing.small}
         style={{ flex: 1 }}
       >
+        {comment ? <ThreadPost comment={comment} /> : null}
         <ScrollView
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"
@@ -85,7 +86,7 @@ function CommentContent({ workspaceId, id }: { workspaceId: string; id: string }
           ) : null}
           {comment ? (
             <>
-              <PublicationContext comment={comment} isReview={isReview} />
+              {comment.subject?.review ? <ReviewContext review={comment.subject.review} /> : null}
               <ReviewReceipts actions={actions} comment={comment} />
               <CommentThread actions={actions} comment={comment} />
               {actions.canEdit ? <ModerationControls actions={actions} comment={comment} /> : null}
@@ -122,55 +123,6 @@ function CommentContent({ workspaceId, id }: { workspaceId: string; id: string }
 
 type CommentActions = ReturnType<typeof useCommentActions>;
 type Comment = NonNullable<CommentActions["comment"]>;
-
-function PublicationContext({ comment, isReview }: { comment: Comment; isReview: boolean }) {
-  const { colors, spacing } = useNativeTheme().manifest;
-  const [expanded, setExpanded] = useState(false);
-  const title = comment.publication_title?.trim() ?? "";
-  const excerpt = comment.publication_excerpt?.trim() ?? "";
-  // A post without its own title is titled with its first words, so show those once.
-  const repeated = excerpt.startsWith(title.replace(/(…|\.{3})$/, "").trim());
-  const text = repeated ? excerpt : [title, excerpt].filter(Boolean).join("\n");
-  const url = /^https?:\/\//.test(comment.provider_post_url ?? "")
-    ? comment.provider_post_url
-    : undefined;
-  return (
-    <>
-      {isReview || comment.kind === "mention" ? null : (
-        <View
-          style={{
-            borderStartColor: colors.outlineVariant,
-            borderStartWidth: 2,
-            gap: spacing.extraSmall,
-            paddingStart: spacing.medium,
-          }}
-        >
-          <BodyText>{text ? "On your post" : "The original post is unavailable."}</BodyText>
-          {text ? (
-            <BodyText
-              numberOfLines={expanded ? undefined : 3}
-              onPress={() => setExpanded((value) => !value)}
-              accessibilityState={{ expanded }}
-              style={{ color: colors.onSurface }}
-            >
-              {text}
-            </BodyText>
-          ) : null}
-        </View>
-      )}
-      {url ? (
-        <Button
-          title={`Open on ${platformLabel(comment.platform)}`}
-          accessibilityRole="link"
-          intent="link"
-          onPress={() => void Linking.openURL(url)}
-          style={{ alignSelf: "flex-start", paddingHorizontal: 0 }}
-        />
-      ) : null}
-      {comment.subject?.review ? <ReviewContext review={comment.subject.review} /> : null}
-    </>
-  );
-}
 
 function ReviewReceipts({
   comment,
@@ -249,32 +201,29 @@ function CommentThread({
   actions,
 }: {
   comment: Comment;
-  actions: Pick<CommentActions, "item" | "authorName" | "isReview">;
+  actions: Pick<CommentActions, "item">;
 }) {
-  const { item, authorName, isReview } = actions;
-  const { colors, shape } = useNativeTheme().manifest;
+  const { item } = actions;
+  const { spacing } = useNativeTheme().manifest;
   const ancestors = orderedCommentAncestors(comment, item.data?.parents ?? []);
+  const sentAt = (reply: Comment) => Date.parse(reply.remote_created_at || reply.created_at);
+  const replies = (item.data?.replies ?? [])
+    .filter(({ id }) => id !== comment.id)
+    .sort((a, b) => sentAt(a) - sentAt(b));
   return (
-    <>
+    <View style={{ gap: spacing.medium }}>
       {comment.parent_remote_id ? (
-        <View style={{ gap: 6 }}>
-          <ContentTitle>Earlier in this thread</ContentTitle>
+        <>
+          <BodyText>Earlier in this thread</BodyText>
           {ancestors.length ? (
-            <View style={{ gap: 12 }}>
+            <>
               {ancestors[0].parent_remote_id ? (
                 <BodyText>Earlier replies are not available.</BodyText>
               ) : null}
               {ancestors.map((ancestor) => (
-                <View key={ancestor.id} style={{ gap: 4 }}>
-                  <BodyText>
-                    {ancestor.author_name || ancestor.author_handle || "Unknown author"}
-                  </BodyText>
-                  <BodyText selectable>
-                    {ancestor.deleted_at ? "This comment was deleted." : ancestor.body}
-                  </BodyText>
-                </View>
+                <CommentBubble key={ancestor.id} item={ancestor} />
               ))}
-            </View>
+            </>
           ) : (
             <BodyText>
               {item.isPending || item.isPlaceholderData
@@ -282,58 +231,13 @@ function CommentThread({
                 : "The comment before this one is not available."}
             </BodyText>
           )}
-        </View>
+        </>
       ) : null}
-      <View style={{ gap: 12 }}>
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 12,
-          }}
-        >
-          <AccountAvatar
-            name={authorName}
-            platform={comment.platform}
-            avatarUrl={comment.author_avatar_url}
-            size={40}
-          />
-          <View style={{ flex: 1 }}>
-            <ContentTitle>{authorName}</ContentTitle>
-            <BodyText>
-              {[
-                comment.author_handle,
-                platformLabel(comment.platform),
-                formatDateTime(comment.remote_created_at || comment.created_at),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </BodyText>
-          </View>
-        </View>
-        <BodyText selectable style={{ color: colors.onSurface }}>
-          {comment.deleted_at
-            ? "This item was deleted."
-            : comment.body || (isReview ? "Rating without written feedback" : "")}
-        </BodyText>
-        {comment.hidden ? <BodyText>Hidden on the network</BodyText> : null}
-        {comment.attachments?.map((attachment, index) =>
-          attachment.type === "image" ? (
-            <MediaImage
-              key={index}
-              uri={attachment.url}
-              accessibilityLabel={attachment.name || "Comment attachment"}
-              contentFit="contain"
-              style={{
-                height: 180,
-                width: "100%",
-                borderRadius: shape.medium,
-              }}
-            />
-          ) : null,
-        )}
-      </View>
-    </>
+      <CommentBubble item={comment} />
+      {replies.map((reply) => (
+        <CommentBubble key={reply.id} item={reply} />
+      ))}
+    </View>
   );
 }
 
@@ -378,7 +282,7 @@ function ModerationControls({
     }
   }
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingStart: COMMENT_INDENT }}>
       {!comment.deleted_at ? (
         <>
           {comment.can_like && !comment.liked ? (
@@ -539,6 +443,7 @@ function PublicReplyComposer({
               }
             : {
                 label: replyForm.shortLabel,
+                icon: replyForm.shortLabel === "Reply" ? "send" : undefined,
                 accessibilityLabel: replyForm.label,
                 disabled: replyForm.disabled,
                 loading: replyForm.sending,

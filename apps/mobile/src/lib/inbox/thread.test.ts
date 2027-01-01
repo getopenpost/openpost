@@ -26,5 +26,6 @@ test("messages on one day share one divider until a long pause", () => {
     "Wed, Dec 31, 2025 9:00 AM",
   ]);
   expect(rows.map((row) => row.grouped)).toEqual([false, true, false, false, false]);
+  expect(rows.map((row) => row.endsGroup)).toEqual([true, true, false, true, true]);
   expect(rows.map((row) => row.newestOwn)).toEqual([true, false, false, false, false]);
 });

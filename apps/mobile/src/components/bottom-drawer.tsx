@@ -59,8 +59,7 @@ export function BottomDrawer({
   const { colors, shape, spacing, typography } = theme.manifest;
   const insets = useSafeAreaInsets();
   const fullHeight = useWindowDimensions().height * 0.9;
-  const restingBottomPadding =
-    spacing.large + Math.max(spacing.extraLarge, insets.bottom + spacing.medium);
+  const restingBottomPadding = Math.max(spacing.extraLarge, insets.bottom + spacing.small);
   const { height: keyboardTranslation } = useReanimatedKeyboardAnimation();
   const keyboardPaddingStyle = useAnimatedStyle(() => ({
     paddingBottom: Math.max(0, -keyboardTranslation.value),

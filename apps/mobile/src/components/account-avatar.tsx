@@ -12,13 +12,14 @@ import { Image } from "expo-image";
 import { memo, useMemo, useState, useSyncExternalStore } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { useTone, type Tone } from "@/components/icon-tile";
 import { NativeText } from "@/components/native-text";
 import { PlatformIcon, platformIconSupportsBadge } from "@/components/platform-icon";
 import { getToken, subscribeToken } from "@/lib/api/token-store";
 import { accountInitials, avatarImageSource } from "@/lib/avatar-source";
 import { getServer, subscribeServer } from "@/lib/server";
 import { useProxyMediaSource } from "@/lib/use-proxy-media-source";
-import { useNativeTheme } from "@/theme";
+import { useNativeTheme, withAlpha } from "@/theme";
 
 export interface AccountAvatarProps {
   name: string;
@@ -36,8 +37,18 @@ export interface WorkspaceAvatarProps {
   testID?: string;
 }
 
+const TONES: readonly Tone[] = ["accent", "blue", "green", "violet", "amber"];
+
+/** The same name keeps the same colour on every screen. */
+function toneFor(name: string): Tone {
+  let sum = 0;
+  for (const character of name) sum = (sum * 31 + character.charCodeAt(0)) % 9973;
+  return TONES[sum % TONES.length] ?? "accent";
+}
+
 export function AccountAvatar({ size = 36, ...props }: AccountAvatarProps) {
-  return <Avatar {...props} size={size} />;
+  const tint = useTone(toneFor(props.name));
+  return <Avatar {...props} size={size} tint={tint} />;
 }
 
 export function WorkspaceAvatar({ size = 32, ...props }: WorkspaceAvatarProps) {
@@ -51,7 +62,8 @@ const Avatar = memo(function Avatar({
   color,
   size,
   testID,
-}: WorkspaceAvatarProps & { platform?: string; size: number }) {
+  tint,
+}: WorkspaceAvatarProps & { platform?: string; size: number; tint?: string }) {
   const { colors, typography } = useNativeTheme().manifest;
   const server = useSyncExternalStore(subscribeServer, getServer);
   const token = useSyncExternalStore(subscribeToken, getToken);
@@ -94,9 +106,17 @@ const Avatar = memo(function Avatar({
             borderRadius: size / 2,
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: colors.secondaryContainer,
+            backgroundColor: tint ? colors.surface : colors.secondaryContainer,
           }}
         >
+          {tint ? (
+            <View
+              style={[
+                StyleSheet.absoluteFill,
+                { backgroundColor: withAlpha(tint, 0.24), borderRadius: size / 2 },
+              ]}
+            />
+          ) : null}
           <NativeText
             adjustsFontSizeToFit
             numberOfLines={1}
@@ -104,7 +124,7 @@ const Avatar = memo(function Avatar({
             style={[
               typography.labelLarge,
               {
-                color: colors.onSecondaryContainer,
+                color: tint ? colors.onSurface : colors.onSecondaryContainer,
                 lineHeight: undefined,
                 fontSize: Math.round(size * 0.36),
               },

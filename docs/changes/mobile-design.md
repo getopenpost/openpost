@@ -11,6 +11,7 @@
 - Posts on the phone opens on a week you can swipe, with the free times from your posting schedule. Tap one to plan a post for it. Failed posts come first in the queue with their reason.
 - Writing on the phone fills the screen, with one tab per network for its own text, characters left and what it still needs.
 - Publishing from the phone shows each network as it goes live, and what to do about one that did not.
+- The phone Inbox puts who waits for you first, with a field to answer them right there. Chats are bubbles by day, and a message that was not sent says why and offers to try again.
 
 ### Fixed
 

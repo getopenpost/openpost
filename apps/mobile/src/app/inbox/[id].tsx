@@ -1,8 +1,8 @@
 import { useReduceMotion } from "@/components/use-reduce-motion";
 import { selectionHaptic } from "@/lib/haptics";
 import { InboxSessionBoundary } from "@/components/inbox/session-boundary";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Linking, useWindowDimensions, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FlatList, useWindowDimensions, View } from "react-native";
 import { Stack, useLocalSearchParams, router } from "expo-router";
 import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -16,25 +16,26 @@ import {
 } from "@openpost/query-catalog";
 import { accountLabel } from "@/components/inbox/controls";
 import { AccountNotice, XMessagingRecovery } from "@/components/inbox/account-recovery";
+import { MessageBubble } from "@/components/inbox/bubble";
 import { InboxComposer } from "@/components/inbox/composer";
+import { InboxEmpty } from "@/components/inbox/list-states";
 import { PlatformIcon } from "@/components/platform-icon";
 import { NativeText as Text } from "@/components/native-text";
 import { InboxItemActions, type InboxItemChange } from "@/components/inbox/item-actions";
-import { BodyText, Button, EmptyState, IconButton, Screen } from "@/components/ui";
+import { BodyText, Button, IconButton, Screen } from "@/components/ui";
 import { setArchiveChange } from "@/lib/inbox/undo";
 import { useListedConversation } from "@/lib/inbox/queries";
-import { isOwnMessage, threadRows, type ThreadRow } from "@/lib/inbox/thread";
+import { canRetryMessage, threadRows, type ThreadRow } from "@/lib/inbox/thread";
+import { useMessageRetry } from "@/lib/inbox/use-retry";
 import { DelayedQueryPlaceholder, QueryNotice } from "@/components/query-state";
-import { MediaImage } from "@/components/media-image";
 import { useAccounts, useWorkspaceCapabilities, useWorkspaceId } from "@/lib/queries";
 import {
   mobileInboxAPI,
   listConversationMessages,
   requestOlderHistory,
-  retryMessage,
   setConversationState,
 } from "@/lib/inbox/api";
-import { getInboxOnline, useInboxOnline } from "@/lib/inbox/connection";
+import { useInboxOnline } from "@/lib/inbox/connection";
 import { useChatComposer } from "@/lib/inbox/use-composer";
 import { uniqueMessages } from "@/lib/inbox/state";
 import { useInboxUpdates } from "@/lib/inbox/lifecycle";
@@ -191,20 +192,13 @@ function ChatContent({
       setHistoryBusy(false);
     }
   }
-  const { refetch: refetchHistory } = history;
-  const { submit } = composer;
-  const retryServer = useCallback(
-    async (messageId: string) => {
-      if (!canSend || !getInboxOnline()) return;
-      try {
-        await retryMessage(workspaceId, conversationId, messageId);
-        await refetchHistory();
-      } catch (cause) {
-        setActionError(cause instanceof Error ? cause.message : "Could not retry this message");
-      }
-    },
-    [canSend, workspaceId, conversationId, refetchHistory],
-  );
+  const retry = useMessageRetry({
+    conversationId,
+    onError: setActionError,
+    reload: history.refetch,
+    submit: composer.submit,
+    workspaceId,
+  });
   const rows = useMemo(
     () => threadRows([...[...composer.draft.sends].reverse(), ...messages]),
     [composer.draft.sends, messages],
@@ -213,18 +207,10 @@ function ChatContent({
     ({ item }: { item: ThreadRow }) => (
       <MessageBubble
         row={item}
-        retry={
-          // The network may already have an unconfirmed message, and only its thread can tell.
-          canSend && !("send_status" in item.message && item.message.send_status === "ambiguous")
-            ? () => {
-                if ("operationId" in item.message) void submit(item.message);
-                else void retryServer(item.message.id);
-              }
-            : undefined
-        }
+        onRetry={canSend && canRetryMessage(item.message) ? retry : undefined}
       />
     ),
-    [canSend, retryServer, submit],
+    [canSend, retry],
   );
   const headRowKey = rows[0]?.key;
   // Pending sends swap for stored messages and keyboard changes still animate
@@ -377,7 +363,7 @@ function ChatContent({
           ListEmptyComponent={
             !history.isPending && !history.isError ? (
               <View style={{ transform: [{ scaleY: -1 }] }}>
-                <EmptyState title="No messages yet" />
+                <InboxEmpty icon="chat" tone="blue" title="No messages yet" />
               </View>
             ) : null
           }
@@ -399,7 +385,7 @@ function ChatContent({
         ) : null}
         <InboxComposer
           accessibilityLabel="Message"
-          placeholder={blocked ? "Reply unavailable" : "Write a message"}
+          placeholder={blocked ? "Reply unavailable" : "Message"}
           value={composer.draft.text}
           onChangeText={composer.setText}
           editable={canCompose && composer.ready && !composer.admissionBusy}
@@ -409,6 +395,7 @@ function ChatContent({
               ? null
               : {
                   label: "Send",
+                  icon: "send",
                   disabled:
                     !canSend ||
                     !composer.ready ||
@@ -480,148 +467,5 @@ function ChatTitle({
         </Text>
       </View>
     </View>
-  );
-}
-
-function deliveryStatus(message: ThreadRow["message"]) {
-  if ("operationId" in message)
-    return {
-      sending: "Sending…",
-      queued: "Queued",
-      confirmed: "Sent",
-      failed: "Not sent",
-      ambiguous: "Delivery unconfirmed",
-    }[message.state];
-  if (message.provider_read_at) return "Read";
-  if (message.send_status === "sent") return "Sent";
-  if (message.send_status === "queued") return "Queued";
-  if (message.send_status === "failed") return "Not sent";
-  if (message.send_status === "ambiguous") return "Delivery unconfirmed";
-  return message.send_status;
-}
-
-const MessageBubble = memo(function MessageBubble({
-  row,
-  retry,
-}: {
-  row: ThreadRow;
-  retry?: () => void;
-}) {
-  const { colors, shape, spacing, typography } = useNativeTheme().manifest;
-  const { message, divider, grouped, newestOwn, spokenTime } = row;
-  const local = "operationId" in message;
-  const outgoing = isOwnMessage(message);
-  const failed = local
-    ? message.state === "failed" || message.state === "ambiguous"
-    : message.send_status === "failed" || message.send_status === "ambiguous";
-  const status = outgoing ? deliveryStatus(message) : "";
-  const settled = status === "Sent" || status === "Read";
-  const body = !local && message.deleted_at ? "This message was deleted." : message.body;
-  return (
-    <View style={{ marginTop: grouped ? spacing.extraSmall : spacing.medium }}>
-      {divider ? (
-        <BodyText
-          style={[
-            typography.labelMedium,
-            { alignSelf: "center", paddingBottom: spacing.medium, paddingTop: spacing.small },
-          ]}
-        >
-          {divider}
-        </BodyText>
-      ) : null}
-      <View style={{ alignSelf: outgoing ? "flex-end" : "flex-start", maxWidth: "88%", gap: 4 }}>
-        <View
-          style={{
-            backgroundColor: outgoing ? colors.secondaryContainer : colors.surfaceContainer,
-            borderRadius: shape.large,
-            gap: spacing.small,
-            paddingHorizontal: spacing.medium,
-            paddingVertical: spacing.small,
-          }}
-        >
-          {body ? (
-            <BodyText
-              selectable
-              accessibilityLabel={[outgoing ? "You" : "", body, spokenTime, status]
-                .filter(Boolean)
-                .join(", ")}
-              style={{ color: outgoing ? colors.onSecondaryContainer : colors.onSurface }}
-            >
-              {body}
-            </BodyText>
-          ) : null}
-          {!local && !message.deleted_at ? (
-            <MessageAttachments value={message.attachments_json} />
-          ) : null}
-        </View>
-        {status && (newestOwn || !settled) ? (
-          <BodyText
-            style={[
-              typography.labelMedium,
-              { alignSelf: "flex-end" },
-              failed && { color: colors.error },
-            ]}
-          >
-            {status}
-          </BodyText>
-        ) : null}
-        {failed ? (
-          <>
-            <BodyText accessibilityRole="alert" style={{ textAlign: "right" }}>
-              {local ? message.error : message.error_message}
-            </BodyText>
-            {retry ? (
-              <Button
-                title="Try again"
-                accessibilityHint="Sends the same message without repeating it"
-                intent="ordinary"
-                onPress={retry}
-                style={{ alignSelf: "flex-end" }}
-              />
-            ) : null}
-          </>
-        ) : null}
-      </View>
-    </View>
-  );
-});
-function MessageAttachments({ value }: { value: string }) {
-  let attachments: unknown;
-  try {
-    attachments = JSON.parse(value || "[]");
-  } catch {
-    return <BodyText>Attachment unavailable</BodyText>;
-  }
-  if (!Array.isArray(attachments)) return null;
-  return (
-    <>
-      {attachments.map((attachment, index) => {
-        if (
-          !attachment ||
-          typeof attachment !== "object" ||
-          typeof attachment.url !== "string" ||
-          !/^https?:\/\//.test(attachment.url)
-        )
-          return null;
-        return attachment.type === "image" ||
-          (typeof attachment.mime_type === "string" &&
-            attachment.mime_type.startsWith("image/")) ? (
-          <MediaImage
-            key={index}
-            uri={attachment.url}
-            style={{ width: 220, maxWidth: "100%", height: 180, borderRadius: 8 }}
-            contentFit="contain"
-            accessibilityLabel="Message attachment"
-          />
-        ) : (
-          <Button
-            key={index}
-            title="Open attachment"
-            intent="link"
-            onPress={() => void Linking.openURL(attachment.url)}
-          />
-        );
-      })}
-    </>
   );
 }

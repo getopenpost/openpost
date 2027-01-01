@@ -16,6 +16,8 @@ export interface ThreadRow {
   spokenTime: string;
   /** Continues the sender's previous message, so it sits closer. */
   grouped: boolean;
+  /** The sender's last message before someone else speaks or time passes. */
+  endsGroup: boolean;
   /** Only the newest own message reports delivery; problems always do. */
   newestOwn: boolean;
 }
@@ -49,7 +51,7 @@ function dayLabel(date: Date, now: Date) {
 /** Newest first, as the inverted list draws them. */
 export function threadRows(messages: readonly ThreadMessage[], now = new Date()): ThreadRow[] {
   const newestOwn = messages.findIndex(isOwnMessage);
-  return messages.map((message, index) => {
+  const rows = messages.map((message, index) => {
     const time = messageTime(message);
     const known = Number.isFinite(time);
     const older = messages[index + 1];
@@ -75,4 +77,49 @@ export function threadRows(messages: readonly ThreadMessage[], now = new Date())
       newestOwn: index === newestOwn,
     };
   });
+  return rows.map((row, index) => ({ ...row, endsGroup: !rows[index - 1]?.grouped }));
+}
+
+/** What the person is told about a message they sent. Only stored state counts as sent. */
+export function deliveryStatus(message: ThreadMessage): string {
+  if ("operationId" in message)
+    return {
+      sending: "Sending…",
+      queued: "Queued",
+      confirmed: "Sent",
+      failed: "Not sent",
+      ambiguous: "Delivery unconfirmed",
+    }[message.state];
+  if (message.provider_read_at) return "Read";
+  return (
+    {
+      sent: "Sent",
+      queued: "Queued",
+      failed: "Not sent",
+      ambiguous: "Delivery unconfirmed",
+    }[message.send_status] ?? message.send_status
+  );
+}
+
+const sendState = (message: ThreadMessage) =>
+  "operationId" in message ? message.state : message.send_status;
+
+export function deliveryFailed(message: ThreadMessage): boolean {
+  return sendState(message) === "failed" || sendState(message) === "ambiguous";
+}
+
+export function deliverySettled(message: ThreadMessage): boolean {
+  const status = deliveryStatus(message);
+  return status === "Sent" || status === "Read";
+}
+
+export function deliveryError(message: ThreadMessage): string | undefined {
+  return ("operationId" in message ? message.error : message.error_message) || undefined;
+}
+
+/** The network may already have a stored message it never confirmed, and only its thread can tell. */
+export function canRetryMessage(message: ThreadMessage): boolean {
+  return (
+    deliveryFailed(message) && ("operationId" in message || message.send_status !== "ambiguous")
+  );
 }

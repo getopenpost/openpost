@@ -17,6 +17,8 @@ export function useChatComposer(
   workspaceId: string,
   conversationId: string,
   messages: readonly DirectMessage[],
+  /** Off while another screen may be writing the same draft. Turning it on reads the draft again. */
+  active = true,
 ) {
   const scope = useMemo(() => inboxStorageScope(workspaceId), [workspaceId]);
   const queryClient = useQueryClient();
@@ -37,24 +39,26 @@ export function useChatComposer(
     [scope, conversationId],
   );
   useEffect(() => {
+    if (!active) return;
     mounted.current = true;
-    let active = true;
+    let reading = true;
     void readConversationDraft(scope, conversationId)
       .then((saved) => {
-        if (active && scope.current()) {
+        if (reading && scope.current()) {
           current.current = saved;
           setDraft(saved);
           setReady(true);
         }
       })
       .catch(() => {
-        if (active) setError("Could not read this chat's saved draft. Try reopening the chat.");
+        if (reading) setError("Could not read this chat's saved draft. Try reopening the chat.");
       });
     return () => {
-      active = false;
+      reading = false;
       mounted.current = false;
+      setReady(false);
     };
-  }, [scope, conversationId]);
+  }, [active, scope, conversationId]);
   useEffect(() => {
     if (!ready) return;
     const sends = reconcileSends(current.current.sends, messages);

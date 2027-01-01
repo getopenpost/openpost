@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { View } from "react-native";
 import { BottomDrawer } from "@/components/bottom-drawer";
 import { Button, TextField } from "@/components/ui";
 import { RadioRow, RowGroup } from "@/components/pressable-row";
-import { Segments } from "@/components/segments";
 import { useNativeTheme } from "@/theme";
 import type { MobileAccount } from "@/lib/queries";
 import { platformLabel } from "@/lib/format";
@@ -17,10 +16,32 @@ const ACTIVITY_KINDS: readonly { value: ActivityKind; label: string }[] = [
   { value: "review", label: "Reviews" },
 ];
 
-export function InboxStatusTabs<T extends string>(
-  props: Omit<React.ComponentProps<typeof Segments<T>>, "variant">,
-) {
-  return <Segments {...props} variant="underline" />;
+export type InboxStatus = "all" | "unread" | "follow-up" | "archived";
+
+const STATUSES: readonly { value: InboxStatus; label: string }[] = [
+  { value: "all", label: "Everything" },
+  { value: "unread", label: "Unread" },
+  { value: "follow-up", label: "Follow-up" },
+  { value: "archived", label: "Archived" },
+];
+
+/** What the list is narrowed to, in the words of the filter itself. */
+export function filterLabel({
+  account,
+  kind,
+  status,
+}: {
+  account?: MobileAccount;
+  kind: ActivityKind;
+  status: InboxStatus;
+}): string {
+  return [
+    status !== "all" && STATUSES.find(({ value }) => value === status)?.label,
+    kind && ACTIVITY_KINDS.find(({ value }) => value === kind)?.label,
+    account && accountLabel(account),
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 export function accountLabel(
@@ -77,76 +98,81 @@ export function InboxFilter({
   accountId,
   onAccount,
   kind,
+  onDismiss,
   onKind,
+  onStatus,
+  status,
 }: {
   accounts: readonly MobileAccount[];
   accountId: string;
   onAccount: (id: string) => void;
   /** Leave out where there is only one kind of item. */
   kind?: ActivityKind;
+  onDismiss: () => void;
   onKind: (kind: ActivityKind) => void;
+  onStatus: (status: InboxStatus) => void;
+  status: InboxStatus;
 }) {
-  const [open, setOpen] = useState(false);
-  const { spacing } = useNativeTheme().manifest;
-  const count = (accountId ? 1 : 0) + (kind ? 1 : 0);
-  if (!accounts.length && !accountId && kind === undefined) return null;
+  const choices = accounts.map((account) => ({ value: account.id, label: accountLabel(account) }));
   return (
-    <>
-      <Button
-        title={count ? `Filter · ${count}` : "Filter"}
-        accessibilityLabel={count ? `Filter, ${count} on` : "Filter"}
-        intent="quiet"
-        style={{ paddingHorizontal: spacing.small }}
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen(true)}
-      />
-      {open ? (
-        <BottomDrawer compact open title="Filter" onDismiss={() => setOpen(false)}>
-          {kind !== undefined ? (
-            <RowGroup title="Show" accessibilityLabel="Show" accessibilityRole="radiogroup">
-              {ACTIVITY_KINDS.map(({ value, label }) => (
-                <RadioRow
-                  key={label}
-                  title={label}
-                  selected={kind === value}
-                  onPress={() => {
-                    setOpen(false);
-                    onKind(value);
-                  }}
-                />
-              ))}
-            </RowGroup>
-          ) : null}
-          <RowGroup title="Account" accessibilityLabel="Account" accessibilityRole="radiogroup">
-            {[{ id: "", label: "All accounts" }]
-              .concat(accounts.map((account) => ({ id: account.id, label: accountLabel(account) })))
-              .map(({ id, label }) => (
-                <RadioRow
-                  key={id || "all"}
-                  title={label}
-                  selected={accountId === id}
-                  onPress={() => {
-                    setOpen(false);
-                    onAccount(id);
-                  }}
-                />
-              ))}
-          </RowGroup>
-        </BottomDrawer>
-      ) : null}
-    </>
+    <BottomDrawer compact open title="Filter" onDismiss={onDismiss}>
+      <View style={{ gap: 24 }}>
+        <Choices
+          onDismiss={onDismiss}
+          onSelect={onStatus}
+          selected={status}
+          title="Show"
+          values={STATUSES}
+        />
+        {kind !== undefined ? (
+          <Choices
+            onDismiss={onDismiss}
+            onSelect={onKind}
+            selected={kind}
+            title="Kind"
+            values={ACTIVITY_KINDS}
+          />
+        ) : null}
+        {choices.length || accountId ? (
+          <Choices
+            onDismiss={onDismiss}
+            onSelect={onAccount}
+            selected={accountId}
+            title="Account"
+            values={[{ value: "", label: "All accounts" }, ...choices]}
+          />
+        ) : null}
+      </View>
+    </BottomDrawer>
   );
 }
 
-export function InboxDivider() {
-  const { colors, spacing } = useNativeTheme().manifest;
+function Choices<T extends string>({
+  onDismiss,
+  onSelect,
+  selected,
+  title,
+  values,
+}: {
+  onDismiss: () => void;
+  onSelect: (value: T) => void;
+  selected: T;
+  title: string;
+  values: readonly { value: T; label: string }[];
+}) {
   return (
-    <View
-      style={{
-        backgroundColor: colors.outlineVariant,
-        height: StyleSheet.hairlineWidth,
-        marginHorizontal: spacing.large,
-      }}
-    />
+    <RowGroup title={title} accessibilityLabel={title} accessibilityRole="radiogroup">
+      {values.map(({ value, label }) => (
+        <RadioRow
+          key={value || "all"}
+          title={label}
+          selected={selected === value}
+          onPress={() => {
+            onDismiss();
+            onSelect(value);
+          }}
+        />
+      ))}
+    </RowGroup>
   );
 }

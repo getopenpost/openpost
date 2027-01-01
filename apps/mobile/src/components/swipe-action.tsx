@@ -12,6 +12,7 @@ export function SwipeAction({
   label,
   onAction,
   edge = "end",
+  radius,
   tone = "neutral",
 }: {
   children: ReactNode;
@@ -19,6 +20,8 @@ export function SwipeAction({
   label: string;
   onAction: () => void;
   edge?: "start" | "end";
+  /** Square for a row inside a card, which cuts its own corners. */
+  radius?: 0;
   tone?: "neutral" | "success";
 }) {
   const swipe = useRef<SwipeableMethods>(null);
@@ -34,7 +37,7 @@ export function SwipeAction({
       importantForAccessibility="no-hide-descendants"
       style={{
         backgroundColor: success ? colors.success : colors.secondaryContainer,
-        borderRadius: cardPresentation(manifest).borderRadius,
+        borderRadius: radius ?? cardPresentation(manifest).borderRadius,
         justifyContent: "center",
         paddingHorizontal: spacing.medium,
         width: Math.min(width * 0.65, 112 * Math.max(1, fontScale)),

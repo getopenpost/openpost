@@ -10,8 +10,14 @@ import {
 } from "./storage";
 import { useInboxJob } from "./use-job";
 
-export function usePublicReply(workspaceId: string, itemId: string, canEdit: boolean) {
-  return useReplyIntent(workspaceId, itemId, canEdit, "reply");
+export function usePublicReply(
+  workspaceId: string,
+  itemId: string,
+  canEdit: boolean,
+  /** Off while another screen may be writing the same draft. Turning it on reads the draft again. */
+  active = true,
+) {
+  return useReplyIntent(workspaceId, itemId, canEdit, "reply", active);
 }
 
 export function useOwnerReplyRemoval(workspaceId: string, itemId: string, canEdit: boolean) {
@@ -23,6 +29,7 @@ function useReplyIntent(
   itemId: string,
   canEdit: boolean,
   action: "reply" | "delete_reply",
+  active = true,
 ) {
   const session = useMemo(() => {
     const scope = inboxStorageScope(workspaceId);
@@ -48,12 +55,12 @@ function useReplyIntent(
   const state = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
   const receipt = useInboxJob(workspaceId, state.operation?.jobId);
   useEffect(() => {
-    session.setAccess(canEdit, true);
+    session.setAccess(canEdit, active);
     return () => session.setAccess(false, false);
-  }, [session, canEdit]);
+  }, [session, canEdit, active]);
   useEffect(() => {
-    void session.restore();
-  }, [session]);
+    if (active) void session.restore();
+  }, [session, active]);
   useEffect(() => {
     if (receipt.job) void session.observe(receipt.job);
   }, [session, receipt.job]);

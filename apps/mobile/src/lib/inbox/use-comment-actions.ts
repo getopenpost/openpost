@@ -32,9 +32,6 @@ export function useCommentActions(workspaceId: string, id: string, focused: bool
   const online = useInboxOnline();
   const isReview = comment?.kind === "review";
   const activityName = isReview ? "review" : comment?.kind === "mention" ? "mention" : "comment";
-  const authorName = comment?.subject?.review?.anonymous
-    ? "Anonymous reviewer"
-    : comment?.author_name || comment?.author_handle || "Unknown author";
   const reviewActive = isReview && comment?.reply_operation_state === "active";
   const replyable = canEdit && !!comment?.can_reply && !comment.deleted_at && !comment.archived_at;
   const reply = usePublicReply(workspaceId, id, replyable);
@@ -183,7 +180,6 @@ export function useCommentActions(workspaceId: string, id: string, focused: bool
     online,
     isReview,
     activityName,
-    authorName,
     reviewActive,
     reply,
     replyable,

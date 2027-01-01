@@ -1,9 +1,9 @@
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { useState } from "react";
 import { BodyText, Button } from "@/components/ui";
 import { openAccountSettings } from "@/lib/account-settings";
 import { usePendingAction } from "@/lib/use-pending-action";
-import { useNativeTheme } from "@/theme";
+import { appearanceLayoutPresentation, useNativeTheme } from "@/theme";
 
 /** Names an account that needs attention and opens its settings, where it can be fixed. */
 export function AccountNotice({
@@ -20,6 +20,7 @@ export function AccountNotice({
   action?: string;
 }) {
   const { colors, spacing } = useNativeTheme().manifest;
+  const stacked = appearanceLayoutPresentation(useWindowDimensions().fontScale).stackContent;
   const [error, setError] = useState<string | null>(null);
   const { pending, run } = usePendingAction();
   async function openSettings() {
@@ -34,19 +35,19 @@ export function AccountNotice({
     <View style={{ gap: spacing.extraSmall }}>
       <View
         style={{
-          alignItems: "center",
-          columnGap: spacing.small,
-          flexDirection: "row",
-          flexWrap: "wrap",
+          alignItems: stacked ? "stretch" : "center",
+          flexDirection: stacked ? "column" : "row",
+          flexWrap: stacked ? "nowrap" : "wrap",
+          gap: spacing.small,
         }}
       >
-        <View style={{ flexBasis: 180, flexGrow: 1, flexShrink: 1 }}>
+        <View style={stacked ? undefined : { flexBasis: 180, flexGrow: 1, flexShrink: 1 }}>
           {title ? (
-            <BodyText numberOfLines={2} style={{ color: colors.onSurface }}>
+            <BodyText numberOfLines={stacked ? undefined : 2} style={{ color: colors.onSurface }}>
               {title}
             </BodyText>
           ) : null}
-          <BodyText numberOfLines={2}>{message}</BodyText>
+          <BodyText numberOfLines={stacked ? undefined : 2}>{message}</BodyText>
         </View>
         <Button
           title={action}

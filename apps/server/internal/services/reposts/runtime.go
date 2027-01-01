@@ -21,6 +21,7 @@ import (
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -845,18 +846,18 @@ func (s *Service) handleUnrepostFailure(ctx context.Context, execution *models.R
 	return &ExecutionContinuationError{RetryAfter: retryAt.Sub(now)}
 }
 
-func repostSourceURL(source models.SocialAccount, rendition models.Rendition) string {
+func repostSourceURL(source models.SocialAccount, rendition models.Rendition) weblink.Link {
 	if platform.IsSafeContentURL(rendition.ExternalURL) {
 		return rendition.ExternalURL
 	}
-	return platform.DeterministicContentURL(
+	return weblink.Clean(platform.DeterministicContentURL(
 		source.Platform,
 		source.AccountID,
 		source.AccountUsername,
 		source.InstanceURL,
 		rendition.ExternalID,
 		rendition.OutputProfile,
-	)
+	))
 }
 
 func (s *Service) loadExecutionRule(ctx context.Context, executionID, status string) (*models.RepostExecution, Rule, error) {

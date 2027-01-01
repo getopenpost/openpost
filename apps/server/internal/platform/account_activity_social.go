@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/inboxactivity"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 const maxMastodonExternalReplyRootLookups = 20
@@ -124,7 +125,7 @@ func blueskyExternalCommentItem(notification blueskyNotification, accountID stri
 		},
 		Subject: inboxactivity.EngagementSubject{
 			Kind: "comment", RemoteID: root.URI,
-			URL:  DeterministicContentURL("bluesky", "", "", "", root.URI),
+			URL:  weblink.Clean(DeterministicContentURL("bluesky", "", "", "", root.URI)),
 			Root: &root, Parent: &replyRef,
 		},
 	}, true
@@ -146,7 +147,7 @@ func blueskyMentionItem(notification blueskyNotification) AccountActivityItem {
 			AuthorHandle: prefixHandle(notification.Author.Handle), AuthorAvatarURL: notification.Author.Avatar,
 			Text: notification.Record.Text, CreatedAt: notification.Record.CreatedAt, CanReply: true},
 		Subject: inboxactivity.EngagementSubject{Kind: "post", RemoteID: parent.URI,
-			URL: DeterministicContentURL("bluesky", notification.Author.DID, notification.Author.Handle, "", string(id), ""), Root: &root, Parent: &parent},
+			URL: weblink.Clean(DeterministicContentURL("bluesky", notification.Author.DID, notification.Author.Handle, "", string(id), "")), Root: &root, Parent: &parent},
 	}
 }
 
@@ -236,7 +237,7 @@ func (m *MastodonAdapter) mastodonExternalCommentItem(
 	comment.ConversationID = root.ID
 	return AccountActivityItem{
 		Kind: "comment", ObservedAt: createdAt, Comment: comment,
-		Subject: inboxactivity.EngagementSubject{Kind: "comment", RemoteID: root.ID, URL: safeExternalURL(root.URL), Visibility: status.Visibility},
+		Subject: inboxactivity.EngagementSubject{Kind: "comment", RemoteID: root.ID, URL: weblink.Clean(safeExternalURL(root.URL)), Visibility: status.Visibility},
 	}, true, nil
 }
 
@@ -252,7 +253,7 @@ func mastodonMentionItem(notificationType string, createdAt time.Time, status *m
 	}
 	return AccountActivityItem{
 		Kind: "mention", ObservedAt: createdAt, Comment: comment,
-		Subject: inboxactivity.EngagementSubject{Kind: "post", RemoteID: status.ID, URL: status.URL, Visibility: status.Visibility},
+		Subject: inboxactivity.EngagementSubject{Kind: "post", RemoteID: status.ID, URL: weblink.Clean(status.URL), Visibility: status.Visibility},
 	}, true
 }
 

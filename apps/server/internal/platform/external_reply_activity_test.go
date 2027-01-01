@@ -147,7 +147,7 @@ func TestBlueskyExternalReplyFeedReadsReplyNotifications(t *testing.T) {
 	require.Equal(t, "at://did:plc:founder/app.bsky.feed.post/3root", first.ConversationID)
 	require.Equal(t, "comment", first.Subject.Kind)
 	require.Equal(t, "at://did:plc:founder/app.bsky.feed.post/3root", first.Subject.RemoteID)
-	require.Equal(t, "https://bsky.app/profile/did:plc:founder/post/3root", first.Subject.URL)
+	require.EqualValues(t, "https://bsky.app/profile/did:plc:founder/post/3root", first.Subject.URL)
 	require.Equal(t, "Great launch!", first.Text)
 	require.Equal(t, "did:plc:alice", first.AuthorID)
 	require.Equal(t, "@alice.example", first.AuthorHandle)
@@ -374,7 +374,7 @@ func TestMastodonExternalReplyFeedResolvesThreadRootAndEnforcesVisibility(t *tes
 			require.True(t, first.CanReply, "public external comment allows replies")
 			require.Equal(t, "comment", first.Subject.Kind)
 			require.Equal(t, "100", first.Subject.RemoteID)
-			require.Equal(t, "https://social.example/@founder/100", first.Subject.URL)
+			require.EqualValues(t, "https://social.example/@founder/100", first.Subject.URL)
 			require.Equal(t, "public", first.Subject.Visibility)
 
 			second := page.Items[1]
@@ -383,7 +383,7 @@ func TestMastodonExternalReplyFeedResolvesThreadRootAndEnforcesVisibility(t *tes
 			require.Equal(t, "100", second.ConversationID)
 			require.False(t, second.CanReply, "unlisted external comment must not allow public replies")
 			require.Equal(t, "100", second.Subject.RemoteID)
-			require.Equal(t, "https://social.example/@founder/100", second.Subject.URL)
+			require.EqualValues(t, "https://social.example/@founder/100", second.Subject.URL)
 
 			third := page.Items[2]
 			require.Equal(t, "90", third.ID)
@@ -391,7 +391,7 @@ func TestMastodonExternalReplyFeedResolvesThreadRootAndEnforcesVisibility(t *tes
 			require.Equal(t, "100", third.ConversationID, "nested reply resolves thread root ID")
 			require.False(t, third.CanReply, "private external comment must not allow public replies")
 			require.Equal(t, "100", third.Subject.RemoteID)
-			require.Equal(t, "https://social.example/@founder/100", third.Subject.URL)
+			require.EqualValues(t, "https://social.example/@founder/100", third.Subject.URL)
 		})
 	}
 }

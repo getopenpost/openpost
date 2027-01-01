@@ -22,6 +22,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/dataretention"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 	"golang.org/x/sync/errgroup"
 )
@@ -129,7 +130,7 @@ type ContentOverview struct {
 	Platform           string                                      `json:"platform"`
 	AccountID          string                                      `json:"account_id"`
 	Username           string                                      `json:"username"`
-	ExternalURL        string                                      `json:"external_url,omitempty"`
+	ExternalURL        weblink.Link                                `json:"external_url,omitempty"`
 	PublishedAt        time.Time                                   `json:"published_at"`
 	Status             string                                      `json:"status"`
 	MetricAvailability string                                      `json:"metric_availability" enum:"available,pending,unavailable"`

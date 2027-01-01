@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/openpost/backend/internal/weblink"
 )
 
 const (
@@ -336,7 +338,7 @@ func buildBlueskyGrowthCandidate(r blueskyRankedCandidate, enriched map[string]b
 		DisplayName:    profile.DisplayName,
 		Bio:            profile.Description,
 		AvatarURL:      profile.Avatar,
-		ProfileURL:     profileURL,
+		ProfileURL:     weblink.Clean(profileURL),
 		FollowersCount: followersCount,
 		FollowingCount: followingCount,
 		MutualCount:    mutualCount,

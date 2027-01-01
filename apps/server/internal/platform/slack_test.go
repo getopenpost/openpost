@@ -63,7 +63,7 @@ func TestSlackBotChannelAndPublication(t *testing.T) {
 	result, err := s.Publish(t.Context(), token, profile.ID, req)
 	require.NoError(t, err)
 	require.Equal(t, PublishSubmissionAccepted, result.SubmissionState)
-	require.Equal(t, "https://demo.slack.com/archives/C1234567/p1720000000123456", result.ExternalURL)
+	require.EqualValues(t, "https://demo.slack.com/archives/C1234567/p1720000000123456", result.ExternalURL)
 }
 
 func TestSlackDoesNotRepeatAmbiguousWrites(t *testing.T) {

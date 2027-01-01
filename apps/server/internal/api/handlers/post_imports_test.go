@@ -63,7 +63,8 @@ func testPostImportsLifecycle(t *testing.T, db *bun.DB) {
 		Enabled    bool   `json:"enabled"`
 		NextCursor string `json:"next_cursor"`
 		Posts      []struct {
-			ID string `json:"id"`
+			ID          string `json:"id"`
+			ExternalURL string `json:"external_url"`
 		} `json:"posts"`
 	}
 	res := request(http.MethodGet, path, nil)
@@ -99,6 +100,20 @@ func testPostImportsLifecycle(t *testing.T, db *bun.DB) {
 	require.False(t, overview.Enabled)
 	require.Len(t, overview.Posts, 1)
 	require.Equal(t, "import-1", overview.Posts[0].ID)
+
+	// Rows written before links were checked may still hold any address.
+	for stored, shown := range map[string]string{
+		"javascript:alert(1)//":                   "",
+		"https://bsky.app/profile/me/post/native": "https://bsky.app/profile/me/post/native",
+	} {
+		_, err = db.ExecContext(ctx, "UPDATE imported_posts SET external_url = ? WHERE id = 'import-1'", stored)
+		require.NoError(t, err)
+		res = request(http.MethodGet, path, nil)
+		require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+		require.NoError(t, json.Unmarshal(res.Body.Bytes(), &overview))
+		require.Len(t, overview.Posts, 1)
+		require.EqualValues(t, shown, overview.Posts[0].ExternalURL)
+	}
 	for _, id := range []string{"import-2", "import-3"} {
 		_, err = db.NewInsert().Model(&models.ImportedPost{
 			ID: id, WorkspaceID: "workspace-1", SocialAccountID: "account-1", Platform: "bluesky",

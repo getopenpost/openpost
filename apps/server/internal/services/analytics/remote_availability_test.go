@@ -8,6 +8,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/stretchr/testify/require"
 )
 
@@ -30,7 +31,7 @@ func TestRemoteAvailabilityPreservesPublishedHistory(t *testing.T) {
 	adapter := &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Content: true}, content: platform.AnalyticsValues{"likes": 4}}
 	service.SetProvider(account.Platform, adapter)
 
-	check := func(failure error, expectedURL string) {
+	check := func(failure error, expectedURL weblink.Link) {
 		t.Helper()
 		now = now.Add(time.Minute)
 		adapter.contentErr = failure
@@ -48,7 +49,7 @@ func TestRemoteAvailabilityPreservesPublishedHistory(t *testing.T) {
 		require.Equal(t, models.RenditionStatusPublished, stored.Status)
 		require.Equal(t, expectedURL != "", stored.RemoteUnavailableAt.IsZero())
 		require.Equal(t, stored.RemoteUnavailableAt, overview.Content[0].RemoteUnavailableAt)
-		require.Equal(t, r.ExternalURL, stored.ExternalURL)
+		require.EqualValues(t, r.ExternalURL, stored.ExternalURL)
 		require.Equal(t, r.ExternalID, stored.ExternalID)
 	}
 	check(nil, r.ExternalURL)

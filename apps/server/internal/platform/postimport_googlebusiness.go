@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 func (g *GoogleBusinessAdapter) NativePostSupport() NativePostSupport {
@@ -46,7 +47,7 @@ func (g *GoogleBusinessAdapter) ListNativePosts(ctx context.Context, token strin
 		if post.State != "LIVE" || !strings.HasPrefix(post.Name, input.AccountID+"/localPosts/") || !googleBusinessPostNamePattern.MatchString(post.Name) {
 			continue
 		}
-		appendNativePost(&page, input, NativePostItem{ProviderPostID: post.Name, Title: post.Event.Title, Text: post.Summary, PublishedAt: ProviderTime(textutil.FirstNonEmpty(post.ScheduledTime, post.CreateTime)), ExternalURL: googleBusinessSearchURL(post.SearchURL)})
+		appendNativePost(&page, input, NativePostItem{ProviderPostID: post.Name, Title: post.Event.Title, Text: post.Summary, PublishedAt: ProviderTime(textutil.FirstNonEmpty(post.ScheduledTime, post.CreateTime)), ExternalURL: weblink.Clean(googleBusinessSearchURL(post.SearchURL))})
 	}
 	return page, nil
 }

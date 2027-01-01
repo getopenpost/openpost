@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/openpost/backend/internal/weblink"
 )
 
 type nativeYouTubeCursor struct {
@@ -106,7 +108,7 @@ func readNativeYouTubeVideos(ctx context.Context, token string, input NativePost
 		}
 		// Playlist insertion time is not a video's publication time. The videos
 		// resource also handles older uploads made public after activation.
-		appendNativePost(&page, input, NativePostItem{ProviderPostID: video.ID, Title: video.Snippet.Title, Text: video.Snippet.Description, PublishedAt: ProviderTime(video.Snippet.PublishedAt), ExternalURL: youtubeContentURL(video.ID)})
+		appendNativePost(&page, input, NativePostItem{ProviderPostID: video.ID, Title: video.Snippet.Title, Text: video.Snippet.Description, PublishedAt: ProviderTime(video.Snippet.PublishedAt), ExternalURL: weblink.Clean(youtubeContentURL(video.ID))})
 	}
 	return page, nil
 }

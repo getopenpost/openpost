@@ -195,8 +195,8 @@ func blueskyNativePostURL(profile, uri string) string {
 	return "https://bsky.app/profile/" + profile + "/post/" + parts[2]
 }
 
-func IsSafeContentURL(value string) bool {
-	parsed, err := url.Parse(strings.TrimSpace(value))
+func IsSafeContentURL[T ~string](value T) bool {
+	parsed, err := url.Parse(strings.TrimSpace(string(value)))
 	return err == nil && parsed.Scheme == "https" && parsed.Host != "" && parsed.User == nil
 }
 

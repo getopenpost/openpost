@@ -8,27 +8,28 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
 type OwnerIssue struct {
-	ID               string    `json:"id"`
-	Source           string    `json:"source"`
-	Title            string    `json:"title"`
-	Summary          string    `json:"summary"`
-	Category         string    `json:"category"`
-	Version          string    `json:"version"`
-	ExternalURL      string    `json:"external_url"`
-	UserID           string    `json:"user_id"`
-	UserName         string    `json:"user_name"`
-	Priority         string    `json:"priority"`
-	PriorityOverride bool      `json:"priority_override,omitempty"`
-	PriorityReason   string    `json:"priority_reason,omitempty"`
-	State            string    `json:"state"`
-	Occurrences      int       `json:"occurrences"`
-	Impact           int       `json:"impact"`
-	FirstSeen        time.Time `json:"first_seen"`
-	LastSeen         time.Time `json:"last_seen"`
+	ID               string       `json:"id"`
+	Source           string       `json:"source"`
+	Title            string       `json:"title"`
+	Summary          string       `json:"summary"`
+	Category         string       `json:"category"`
+	Version          string       `json:"version"`
+	ExternalURL      weblink.Link `json:"external_url"`
+	UserID           string       `json:"user_id"`
+	UserName         string       `json:"user_name"`
+	Priority         string       `json:"priority"`
+	PriorityOverride bool         `json:"priority_override,omitempty"`
+	PriorityReason   string       `json:"priority_reason,omitempty"`
+	State            string       `json:"state"`
+	Occurrences      int          `json:"occurrences"`
+	Impact           int          `json:"impact"`
+	FirstSeen        time.Time    `json:"first_seen"`
+	LastSeen         time.Time    `json:"last_seen"`
 }
 
 type OwnerIssueNote struct {

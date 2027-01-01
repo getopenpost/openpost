@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/telemetry"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -292,7 +293,7 @@ type RecommendationView struct {
 	DisplayName        string                         `json:"display_name"`
 	Bio                string                         `json:"bio"`
 	AvatarURL          string                         `json:"avatar_url"`
-	ProfileURL         string                         `json:"profile_url"`
+	ProfileURL         weblink.Link                   `json:"profile_url"`
 	FollowersCount     int                            `json:"followers_count"`
 	FollowingCount     int                            `json:"following_count"`
 	MutualCount        int                            `json:"mutual_count"`

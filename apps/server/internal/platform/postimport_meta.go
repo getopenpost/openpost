@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 type nativeGraphAttachment struct {
@@ -96,7 +97,7 @@ func listNativeGraphPosts(ctx context.Context, token string, input NativePostReq
 			continue
 		}
 		externalURL := sanitizeProviderExternalURL(provider, textutil.FirstNonEmpty(post.Permalink, post.PermalinkURL))
-		appendNativePost(&page, input, NativePostItem{ProviderPostID: post.ID, IdentityAliases: nativeGraphIdentityAliases(provider, post), Text: textutil.FirstNonEmpty(post.Text, post.Caption, post.Message), ExternalURL: externalURL, PublishedAt: ProviderTime(textutil.FirstNonEmpty(post.Timestamp, post.CreatedTime))})
+		appendNativePost(&page, input, NativePostItem{ProviderPostID: post.ID, IdentityAliases: nativeGraphIdentityAliases(provider, post), Text: textutil.FirstNonEmpty(post.Text, post.Caption, post.Message), ExternalURL: weblink.Clean(externalURL), PublishedAt: ProviderTime(textutil.FirstNonEmpty(post.Timestamp, post.CreatedTime))})
 	}
 	return page, nil
 }

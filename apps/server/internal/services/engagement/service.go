@@ -30,6 +30,7 @@ import (
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/textsearch"
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -432,7 +433,7 @@ func (s *Service) syncEngagement(ctx context.Context, renditionID string) error 
 	s.resolveAndStoreContentURL(ctx, commenter, token, account, &rendition)
 	commentPostID := rendition.ExternalID
 	if account.Platform == "tiktok" {
-		resolvedPostID, awaitingVideoID := platform.ResolveTikTokCommentPostID(rendition.ExternalID, rendition.ExternalURL)
+		resolvedPostID, awaitingVideoID := platform.ResolveTikTokCommentPostID(rendition.ExternalID, string(rendition.ExternalURL))
 		if awaitingVideoID {
 			publishedAt := firstNonZeroTime(rendition.UpdatedAt, rendition.CreatedAt)
 			cadence := 6 * time.Hour
@@ -1000,7 +1001,7 @@ func engagementItemFromComment(
 		AuthorRemoteID:       boundedText(comment.AuthorID, 512),
 		AuthorName:           boundedText(comment.AuthorName, 200),
 		AuthorHandle:         boundedText(comment.AuthorHandle, 200),
-		AuthorAvatarURL:      safeExternalURL(comment.AuthorAvatarURL),
+		AuthorAvatarURL:      string(safeExternalURL(comment.AuthorAvatarURL)),
 		Body:                 body,
 		AttachmentsJSON:      attachments,
 		IsOurs:               comment.IsOurs,
@@ -1087,7 +1088,8 @@ func (s *Service) resolveAndStoreContentURL(
 	if !ok {
 		return
 	}
-	resolved, err := resolver.ResolveContentURL(ctx, accessToken, account.AccountID, rendition.ExternalID)
+	address, err := resolver.ResolveContentURL(ctx, accessToken, account.AccountID, rendition.ExternalID)
+	resolved := weblink.Clean(address)
 	if err != nil || !platform.IsSafeContentURL(resolved) {
 		return
 	}
@@ -1919,18 +1921,18 @@ func (s *Service) loadEngagementHydrationContext(
 	}, nil
 }
 
-func providerPostURL(rendition models.Rendition, account models.SocialAccount) string {
+func providerPostURL(rendition models.Rendition, account models.SocialAccount) weblink.Link {
 	if platform.IsSafeContentURL(rendition.ExternalURL) {
 		return rendition.ExternalURL
 	}
-	return platform.DeterministicContentURL(
+	return weblink.Clean(platform.DeterministicContentURL(
 		rendition.Platform,
 		account.AccountID,
 		account.AccountUsername,
 		account.InstanceURL,
 		rendition.ExternalID,
 		rendition.OutputProfile,
-	)
+	))
 }
 
 // resolveRenditionAccount preserves comment collection for renditions created
@@ -2578,13 +2580,13 @@ func sanitizeCommentAttachments(input []platform.CommentAttachment) (string, []m
 	return string(encoded), attachments
 }
 
-func safeExternalURL(value string) string {
-	parsed, err := url.Parse(strings.TrimSpace(value))
+func safeExternalURL[T ~string](value T) weblink.Link {
+	parsed, err := url.Parse(strings.TrimSpace(string(value)))
 	if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
 		return ""
 	}
 	parsed.Fragment = ""
-	return boundedText(parsed.String(), 2048)
+	return weblink.Clean(boundedText(parsed.String(), 2048))
 }
 
 func boundedText(value string, limit int) string {

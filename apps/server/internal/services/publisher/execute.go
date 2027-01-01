@@ -1,6 +1,7 @@
 package publisher
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -48,7 +50,8 @@ func (s *Service) executePlan(ctx context.Context, plan *deliveryPlan) error {
 		return s.executeThreadPlan(ctx, plan, provider)
 	}
 	publication, rendition := plan.publication, plan.rendition
-	parentExternalID, rootExternalID, rootExternalURL := "", "", ""
+	parentExternalID, rootExternalID := "", ""
+	var rootExternalURL weblink.Link
 	var lastOperationID string
 	for i := range plan.segments {
 		segment := &plan.segments[i]
@@ -74,7 +77,7 @@ func (s *Service) executePlan(ctx context.Context, plan *deliveryPlan) error {
 		}
 		externalID := result.ExternalID
 		segment.externalID = externalID
-		externalURL := textutil.FirstNonEmptyRaw(result.ExternalURL, publisherExternalURL(externalID))
+		externalURL := cmp.Or(result.ExternalURL, weblink.Clean(publisherExternalURL(externalID)))
 		if !plan.legacy {
 			if err := s.completeSegments(ctx, rendition.ID, []string{segment.id}, externalID, externalURL, rootExternalID == ""); err != nil {
 				return err
@@ -135,7 +138,7 @@ func (s *Service) executeThreadPlan(ctx context.Context, plan *deliveryPlan, pro
 		return err
 	}
 	externalID := result.ExternalID
-	externalURL := textutil.FirstNonEmptyRaw(result.ExternalURL, publisherExternalURL(externalID))
+	externalURL := cmp.Or(result.ExternalURL, weblink.Clean(publisherExternalURL(externalID)))
 	if err := s.completeSegments(ctx, rendition.ID, segmentIDs, externalID, externalURL, true); err != nil {
 		return err
 	}
@@ -154,7 +157,7 @@ func (s *Service) executeThreadPlan(ctx context.Context, plan *deliveryPlan, pro
 }
 
 // finishRendition records the published rendition and starts its follow-ups.
-func (s *Service) finishRendition(ctx context.Context, plan *deliveryPlan, rootExternalID, rootExternalURL, lastOperationID string) error {
+func (s *Service) finishRendition(ctx context.Context, plan *deliveryPlan, rootExternalID string, rootExternalURL weblink.Link, lastOperationID string) error {
 	publication, rendition := plan.publication, plan.rendition
 	publishedAt := time.Now().UTC()
 	if err := s.completeRendition(ctx, plan, rootExternalID, rootExternalURL, publishedAt); err != nil {

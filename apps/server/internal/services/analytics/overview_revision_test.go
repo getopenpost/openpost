@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/stretchr/testify/require"
 )
 
@@ -31,7 +32,7 @@ func sampleOverviewContent(n int) []ContentOverview {
 			Platform:           "x",
 			AccountID:          "acct-1",
 			Username:           "founder",
-			ExternalURL:        fmt.Sprintf("https://example.com/posts/%d?a=1&b=2", i),
+			ExternalURL:        weblink.Clean(fmt.Sprintf("https://example.com/posts/%d?a=1&b=2", i)),
 			PublishedAt:        now.Add(-time.Duration(i) * time.Hour),
 			Status:             "published",
 			MetricAvailability: "available",

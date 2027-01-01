@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/openpost/backend/internal/inboxactivity"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 var googleBusinessReviewResource = regexp.MustCompile(`^accounts/[a-zA-Z0-9_-]+/locations/[a-zA-Z0-9_-]+/reviews/[a-zA-Z0-9_-]+$`)
@@ -95,7 +96,7 @@ func normalizeGoogleBusinessReview(review googleBusinessReview) AccountActivityI
 	return AccountActivityItem{Kind: "review", ObservedAt: review.UpdateTime,
 		Comment: Comment{ID: review.Name, ConversationID: review.Name, AuthorName: author, AuthorAvatarURL: avatar,
 			Text: review.Comment, CreatedAt: review.CreateTime, UpdatedAt: review.UpdateTime.Format(time.RFC3339Nano), CanReply: true},
-		Subject: inboxactivity.EngagementSubject{Kind: "review", RemoteID: review.Name, URL: review.ReviewReplyURL, Review: context},
+		Subject: inboxactivity.EngagementSubject{Kind: "review", RemoteID: review.Name, URL: weblink.Clean(review.ReviewReplyURL), Review: context},
 	}
 }
 

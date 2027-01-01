@@ -210,7 +210,7 @@ func TestGoogleBusinessReconcileTransitions(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, PublishSubmissionAccepted, accepted.SubmissionState)
 	require.Equal(t, "accounts/111/locations/aaa/localPosts/post-1", accepted.ExternalID)
-	require.Equal(t, "https://www.google.com/maps/post/1", accepted.ExternalURL, "ExternalURL uses the provider-returned searchUrl")
+	require.EqualValues(t, "https://www.google.com/maps/post/1", accepted.ExternalURL, "ExternalURL uses the provider-returned searchUrl")
 
 	stubGoogleBusinessClient(t, func(req *http.Request) (*http.Response, error) {
 		return jsonResponse(req, `{"name": "accounts/111/locations/aaa/localPosts/post-1", "state": "PROCESSING"}`), nil

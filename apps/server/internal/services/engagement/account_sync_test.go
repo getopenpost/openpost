@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/providerwrite"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/stretchr/testify/require"
 )
 
@@ -77,7 +78,7 @@ func (p *activityProvider) ListAccountActivity(_ context.Context, _, _ string, i
 func activityMention(id, body string) platform.AccountActivityItem {
 	return platform.AccountActivityItem{Kind: "mention", ObservedAt: time.Now().UTC(),
 		Comment: platform.Comment{ID: id, Text: body, AuthorName: "Alice", CanReply: true},
-		Subject: inboxactivity.EngagementSubject{Kind: "post", RemoteID: id, URL: "https://social.example/posts/" + id}}
+		Subject: inboxactivity.EngagementSubject{Kind: "post", RemoteID: id, URL: weblink.Clean("https://social.example/posts/" + id)}}
 }
 
 func accountActivityReceipt(t *testing.T, s *Service) models.Job {

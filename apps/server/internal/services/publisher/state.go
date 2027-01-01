@@ -21,6 +21,7 @@ import (
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/publishrecovery"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -162,7 +163,7 @@ func (s *Service) persistRenditionSegmentOutcome(ctx context.Context, segment *m
 
 // The published state and its durable event are one commit. Source consumers can
 // recover missed worker wakeups by reading the event after a process restart.
-func (s *Service) completeRendition(ctx context.Context, plan *deliveryPlan, externalID, externalURL string, publishedAt time.Time) error {
+func (s *Service) completeRendition(ctx context.Context, plan *deliveryPlan, externalID string, externalURL weblink.Link, publishedAt time.Time) error {
 	publication, rendition := plan.publication, plan.rendition
 	err := s.fencedTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := clearDeliveryError(tx.NewUpdate().Model((*models.Rendition)(nil)).
@@ -195,7 +196,7 @@ func (s *Service) completeRendition(ctx context.Context, plan *deliveryPlan, ext
 // completeSegments records accepted segments and, for the thread root, the
 // rendition's remote identity in one commit. A thread published in one
 // provider call completes all of its segments together.
-func (s *Service) completeSegments(ctx context.Context, renditionID string, segmentIDs []string, externalID, externalURL string, root bool) error {
+func (s *Service) completeSegments(ctx context.Context, renditionID string, segmentIDs []string, externalID string, externalURL weblink.Link, root bool) error {
 	err := s.fencedTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := clearDeliveryError(tx.NewUpdate().Model((*models.RenditionSegment)(nil)).
 			Set("status = ?", models.RenditionStatusPublished).

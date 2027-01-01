@@ -6,6 +6,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/testdb"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -47,7 +48,7 @@ func seedAccount(t *testing.T, db *bun.DB, id, platform, publishingConnID string
 
 type deliverySeedOpts struct {
 	RenditionStatus string
-	ExternalURL     string
+	ExternalURL     weblink.Link
 	AttemptStatus   string
 	AttemptOp       string
 	CreatedAt       time.Time

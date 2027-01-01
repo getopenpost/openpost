@@ -66,7 +66,7 @@ func TestPexelsNormalizesPhotoAndKeepsCredentialServerSide(t *testing.T) {
 	require.Len(t, page.Items, 1)
 	require.Equal(t, "photo:42", page.Items[0].ExternalID)
 	require.Equal(t, "Photo by A Creator on Pexels", page.Items[0].AttributionText)
-	encoded := page.Items[0].Title + page.Items[0].SourceURL + page.Items[0].PreviewURL
+	encoded := page.Items[0].Title + string(page.Items[0].SourceURL) + page.Items[0].PreviewURL
 	require.NotContains(t, encoded, "pexels-secret")
 }
 

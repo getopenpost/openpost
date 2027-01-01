@@ -638,7 +638,7 @@ func TestWebhookUpdateMergesSubjectJSONWithoutClobberingExistingFields(t *testin
 	require.NoError(t, json.Unmarshal([]byte(stored.SubjectJSON), &merged))
 	require.Equal(t, "comment", merged.Kind)
 	require.Equal(t, "ig-post-merge", merged.RemoteID)
-	require.Equal(t, "https://www.instagram.com/reel/original/", merged.URL)
+	require.EqualValues(t, "https://www.instagram.com/reel/original/", merged.URL)
 	require.Equal(t, "public", merged.Visibility)
 	require.Equal(t, initialSubject.Root, merged.Root)
 	require.Equal(t, initialSubject.Parent, merged.Parent)
@@ -652,7 +652,7 @@ func TestWebhookUpdateMergesSubjectJSONWithoutClobberingExistingFields(t *testin
 	require.NoError(t, s.db.NewSelect().Model(&stored).Where("social_account_id = 'a' AND remote_id = 'ig-comment-merge'").Scan(ctx))
 	var updated inboxactivity.EngagementSubject
 	require.NoError(t, json.Unmarshal([]byte(stored.SubjectJSON), &updated))
-	require.Equal(t, "https://www.instagram.com/reel/updated/", updated.URL)
+	require.EqualValues(t, "https://www.instagram.com/reel/updated/", updated.URL)
 	require.Equal(t, "public", updated.Visibility)
 	require.Equal(t, initialSubject.Root, updated.Root)
 	require.Equal(t, initialSubject.Parent, updated.Parent)

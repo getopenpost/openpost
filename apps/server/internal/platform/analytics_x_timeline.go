@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+
+	"github.com/openpost/backend/internal/weblink"
 )
 
 // XAnalyticsTimelineSize is the minimum permitted X timeline page size and
@@ -91,7 +93,7 @@ func (x *XAdapter) ListXAnalyticsPosts(ctx context.Context, token string, req Na
 		}
 		previous := len(page.Items)
 		appendNativePost(&page, req, NativePostItem{
-			ProviderPostID: post.ID, Text: post.Text, PublishedAt: ProviderTime(post.CreatedAt), ExternalURL: xContentURL(post.ID),
+			ProviderPostID: post.ID, Text: post.Text, PublishedAt: ProviderTime(post.CreatedAt), ExternalURL: weblink.Clean(xContentURL(post.ID)),
 		})
 		if len(page.Items) > previous {
 			values[post.ID] = mapXMetrics(post.PublicMetrics)

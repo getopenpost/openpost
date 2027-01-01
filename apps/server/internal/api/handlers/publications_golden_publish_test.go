@@ -190,7 +190,7 @@ func testPublicationAPIThroughWorker(t *testing.T, network string) {
 	require.Len(t, result.Renditions, 1)
 	require.Equal(t, models.RenditionStatusPublished, result.Renditions[0].Status)
 	require.Equal(t, "remote-42", result.Renditions[0].ExternalID)
-	require.Equal(t, "https://social.example/@founder/remote-42", result.Renditions[0].ExternalURL)
+	require.EqualValues(t, "https://social.example/@founder/remote-42", result.Renditions[0].ExternalURL)
 	require.Equal(t, int32(1), adapter.calls.Load())
 	if network == "pixelfed" {
 		require.Equal(t, int32(1), adapter.uploads.Load())

@@ -179,8 +179,8 @@ func normalizePexelsPhoto(photo pexelsPhoto) Asset {
 	return Asset{
 		ExternalID: "photo:" + strconv.Itoa(photo.ID), Kind: "photo", Title: strings.TrimSpace(photo.Alt),
 		Width: photo.Width, Height: photo.Height, ThumbnailURL: SafeHTTPSURL(thumb),
-		PreviewURL: SafeHTTPSURL(preview), SourceURL: SafeHTTPSURL(photo.URL),
-		CreatorName: strings.TrimSpace(photo.Photographer), CreatorURL: SafeHTTPSURL(photo.PhotographerURL),
+		PreviewURL: SafeHTTPSURL(preview), SourceURL: creditLink(photo.URL),
+		CreatorName: strings.TrimSpace(photo.Photographer), CreatorURL: creditLink(photo.PhotographerURL),
 		Provider: "pexels", ProviderURL: pexelsProviderURL,
 		AttributionText: "Photo by " + strings.TrimSpace(photo.Photographer) + " on Pexels",
 		LicenseName:     "Pexels License", LicenseURL: pexelsLicenseURL,
@@ -192,8 +192,8 @@ func normalizePexelsVideo(video pexelsVideo) Asset {
 	return Asset{
 		ExternalID: "video:" + strconv.Itoa(video.ID), Kind: "video", Title: "Pexels video",
 		Width: video.Width, Height: video.Height, DurationSeconds: video.Duration,
-		ThumbnailURL: SafeHTTPSURL(video.Image), PreviewURL: SafeHTTPSURL(preview), SourceURL: SafeHTTPSURL(video.URL),
-		CreatorName: strings.TrimSpace(video.User.Name), CreatorURL: SafeHTTPSURL(video.User.URL),
+		ThumbnailURL: SafeHTTPSURL(video.Image), PreviewURL: SafeHTTPSURL(preview), SourceURL: creditLink(video.URL),
+		CreatorName: strings.TrimSpace(video.User.Name), CreatorURL: creditLink(video.User.URL),
 		Provider: "pexels", ProviderURL: pexelsProviderURL,
 		AttributionText: "Video by " + strings.TrimSpace(video.User.Name) + " on Pexels",
 		LicenseName:     "Pexels License", LicenseURL: pexelsLicenseURL,

@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/services/ratelimit"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 var (
@@ -50,32 +51,32 @@ type SearchQuery struct {
 }
 
 type Asset struct {
-	ExternalID      string `json:"external_id"`
-	Kind            string `json:"kind"`
-	Title           string `json:"title"`
-	Width           int    `json:"width"`
-	Height          int    `json:"height"`
-	DurationSeconds int    `json:"duration_seconds,omitempty"`
-	ThumbnailURL    string `json:"thumbnail_url"`
-	PreviewURL      string `json:"preview_url,omitempty"`
-	SourceURL       string `json:"source_url"`
-	CreatorName     string `json:"creator_name"`
-	CreatorURL      string `json:"creator_url"`
-	Provider        string `json:"provider"`
-	ProviderURL     string `json:"provider_url"`
-	AttributionText string `json:"attribution_text"`
-	LicenseName     string `json:"license_name"`
-	LicenseURL      string `json:"license_url"`
+	ExternalID      string       `json:"external_id"`
+	Kind            string       `json:"kind"`
+	Title           string       `json:"title"`
+	Width           int          `json:"width"`
+	Height          int          `json:"height"`
+	DurationSeconds int          `json:"duration_seconds,omitempty"`
+	ThumbnailURL    string       `json:"thumbnail_url"`
+	PreviewURL      string       `json:"preview_url,omitempty"`
+	SourceURL       weblink.Link `json:"source_url"`
+	CreatorName     string       `json:"creator_name"`
+	CreatorURL      weblink.Link `json:"creator_url"`
+	Provider        string       `json:"provider"`
+	ProviderURL     weblink.Link `json:"provider_url"`
+	AttributionText string       `json:"attribution_text"`
+	LicenseName     string       `json:"license_name"`
+	LicenseURL      weblink.Link `json:"license_url"`
 }
 
 type SearchPage struct {
-	Items       []Asset `json:"items"`
-	Page        int     `json:"page"`
-	PerPage     int     `json:"per_page"`
-	Total       int     `json:"total"`
-	HasMore     bool    `json:"has_more"`
-	Provider    string  `json:"provider"`
-	ProviderURL string  `json:"provider_url"`
+	Items       []Asset      `json:"items"`
+	Page        int          `json:"page"`
+	PerPage     int          `json:"per_page"`
+	Total       int          `json:"total"`
+	HasMore     bool         `json:"has_more"`
+	Provider    string       `json:"provider"`
+	ProviderURL weblink.Link `json:"provider_url"`
 }
 
 type ResolvedAsset struct {
@@ -309,3 +310,5 @@ func SafeHTTPSURL(value string) string {
 	}
 	return parsed.String()
 }
+
+func creditLink(value string) weblink.Link { return weblink.Clean(SafeHTTPSURL(value)) }

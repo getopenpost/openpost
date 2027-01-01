@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/weblink"
 	"golang.org/x/net/html"
 )
 
@@ -168,7 +169,7 @@ func normalizeMastodonNativeItem(
 	item, err := NormalizeNativePostItem(NativePostItem{
 		ProviderPostID: id,
 		Text:           text,
-		ExternalURL:    externalURL,
+		ExternalURL:    weblink.Clean(externalURL),
 		PublishedAt:    publishedAt,
 		Origin:         ImportedPostOriginExternal,
 	})

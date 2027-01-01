@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/openpost/backend/internal/weblink"
 )
 
 type PostReference struct {
@@ -31,7 +33,7 @@ type ReviewContext struct {
 type EngagementSubject struct {
 	Kind       string         `json:"kind"`
 	RemoteID   string         `json:"remote_id"`
-	URL        string         `json:"url,omitempty"`
+	URL        weblink.Link   `json:"url,omitempty"`
 	Visibility string         `json:"visibility,omitempty"`
 	Root       *PostReference `json:"root,omitempty"`
 	Parent     *PostReference `json:"parent,omitempty"`

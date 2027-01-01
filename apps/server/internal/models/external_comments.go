@@ -3,6 +3,7 @@ package models
 import (
 	"time"
 
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -28,26 +29,26 @@ type AccountExternalCommentSetting struct {
 type ExternalPostEngagementSyncState struct {
 	bun.BaseModel `bun:"table:external_post_engagement_sync_states"`
 
-	ID                string    `bun:",pk" json:"id"`
-	WorkspaceID       string    `bun:"workspace_id,notnull" json:"workspace_id"`
-	SocialAccountID   string    `bun:"social_account_id,notnull" json:"social_account_id"`
-	Platform          string    `bun:",notnull" json:"platform"`
-	ExternalPostID    string    `bun:"external_post_id,notnull" json:"external_post_id"`
-	PostExcerpt       string    `bun:"post_excerpt,notnull,default:''" json:"post_excerpt"`
-	PostURL           string    `bun:"post_url,notnull,default:''" json:"post_url"`
-	PostPublishedAt   time.Time `bun:"post_published_at,nullzero" json:"post_published_at,omitempty,omitzero"`
-	MetadataFetchedAt time.Time `bun:"metadata_fetched_at,nullzero" json:"metadata_fetched_at,omitempty,omitzero"`
-	LastCommentCount  int       `bun:"last_comment_count,notnull,default:0" json:"last_comment_count"`
-	Status            string    `bun:",notnull,default:'pending'" json:"status"`
-	Cursor            string    `bun:",notnull,default:''" json:"-"`
-	ErrorCode         string    `bun:"error_code,notnull,default:''" json:"error_code"`
-	ErrorMessage      string    `bun:"error_message,notnull,default:''" json:"error_message"`
-	LastAttemptedAt   time.Time `bun:"last_attempted_at,nullzero" json:"last_attempted_at,omitempty,omitzero"`
-	LastSuccessAt     time.Time `bun:"last_success_at,nullzero" json:"last_success_at,omitempty,omitzero"`
-	NextSyncAt        time.Time `bun:"next_sync_at,nullzero" json:"next_sync_at,omitempty,omitzero"`
-	EmptyStreak       int       `bun:"empty_streak,notnull,default:0" json:"empty_streak"`
-	CreatedAt         time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-	UpdatedAt         time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
+	ID                string       `bun:",pk" json:"id"`
+	WorkspaceID       string       `bun:"workspace_id,notnull" json:"workspace_id"`
+	SocialAccountID   string       `bun:"social_account_id,notnull" json:"social_account_id"`
+	Platform          string       `bun:",notnull" json:"platform"`
+	ExternalPostID    string       `bun:"external_post_id,notnull" json:"external_post_id"`
+	PostExcerpt       string       `bun:"post_excerpt,notnull,default:''" json:"post_excerpt"`
+	PostURL           weblink.Link `bun:"post_url,notnull,default:''" json:"post_url"`
+	PostPublishedAt   time.Time    `bun:"post_published_at,nullzero" json:"post_published_at,omitempty,omitzero"`
+	MetadataFetchedAt time.Time    `bun:"metadata_fetched_at,nullzero" json:"metadata_fetched_at,omitempty,omitzero"`
+	LastCommentCount  int          `bun:"last_comment_count,notnull,default:0" json:"last_comment_count"`
+	Status            string       `bun:",notnull,default:'pending'" json:"status"`
+	Cursor            string       `bun:",notnull,default:''" json:"-"`
+	ErrorCode         string       `bun:"error_code,notnull,default:''" json:"error_code"`
+	ErrorMessage      string       `bun:"error_message,notnull,default:''" json:"error_message"`
+	LastAttemptedAt   time.Time    `bun:"last_attempted_at,nullzero" json:"last_attempted_at,omitempty,omitzero"`
+	LastSuccessAt     time.Time    `bun:"last_success_at,nullzero" json:"last_success_at,omitempty,omitzero"`
+	NextSyncAt        time.Time    `bun:"next_sync_at,nullzero" json:"next_sync_at,omitempty,omitzero"`
+	EmptyStreak       int          `bun:"empty_streak,notnull,default:0" json:"empty_streak"`
+	CreatedAt         time.Time    `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+	UpdatedAt         time.Time    `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
 }
 
 // EngagementItemBackfill marks an engagement_items row that arrived via initial

@@ -8,6 +8,7 @@ import (
 
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 type Publisher struct {
@@ -77,7 +78,7 @@ func (p *Publisher) ReconcilePublish(
 
 func publishResult(response PublishResponse, operationID string) (platform.PublishResult, error) {
 	result := platform.PublishResult{
-		ExternalID: response.ExternalID, ExternalURL: response.ExternalURL,
+		ExternalID: response.ExternalID, ExternalURL: weblink.Clean(response.ExternalURL),
 		IdempotencyTTL: response.IdempotencyDuration(),
 	}
 	switch response.Status {

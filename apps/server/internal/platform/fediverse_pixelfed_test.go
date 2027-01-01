@@ -58,7 +58,7 @@ func TestPixelfedPublishUsesCompatTransport(t *testing.T) {
 		t.Fatalf("Publish returned error: %v", err)
 	}
 	require.Equal(t, "101", result.ExternalID)
-	require.Equal(t, "https://pixelfed.example/p/101", result.ExternalURL)
+	require.EqualValues(t, "https://pixelfed.example/p/101", result.ExternalURL)
 	assertFormValue(t, postedValues, "status", "Golden hour")
 	assertFormValue(t, postedValues, "visibility", "public")
 	assertFormValue(t, postedValues, "sensitive", "true")

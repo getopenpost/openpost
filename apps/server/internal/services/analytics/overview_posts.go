@@ -11,6 +11,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 const (
@@ -41,14 +42,14 @@ type PeriodTotals struct {
 // TimelinePost is what a chart shows of a post. The overview lists every post
 // published in the range once, independent of Content's pagination.
 type TimelinePost struct {
-	PublicationID  string    `json:"publication_id,omitempty" doc:"Omitted for a post published outside OpenPost"`
-	ExternalPostID string    `json:"external_post_id,omitempty" doc:"Set only for a post published outside OpenPost"`
-	ExternalURL    string    `json:"external_url,omitempty" doc:"Where to open a post published outside OpenPost"`
-	Title          string    `json:"title"`
-	PublishedAt    time.Time `json:"published_at"`
-	Platforms      []string  `json:"platforms"`
-	MediaID        string    `json:"media_id,omitempty"`
-	MediaType      string    `json:"media_type,omitempty" enum:"image,video"`
+	PublicationID  string       `json:"publication_id,omitempty" doc:"Omitted for a post published outside OpenPost"`
+	ExternalPostID string       `json:"external_post_id,omitempty" doc:"Set only for a post published outside OpenPost"`
+	ExternalURL    weblink.Link `json:"external_url,omitempty" doc:"Where to open a post published outside OpenPost"`
+	Title          string       `json:"title"`
+	PublishedAt    time.Time    `json:"published_at"`
+	Platforms      []string     `json:"platforms"`
+	MediaID        string       `json:"media_id,omitempty"`
+	MediaType      string       `json:"media_type,omitempty" enum:"image,video"`
 }
 
 // UsualResult compares a post with the median of the same account's other

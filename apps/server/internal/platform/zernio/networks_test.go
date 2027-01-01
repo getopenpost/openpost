@@ -42,7 +42,7 @@ func TestTextDestinations(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, platform.PublishSubmissionAccepted, result.SubmissionState)
 			require.Equal(t, tt.postID, result.ExternalID)
-			require.Equal(t, tt.link, result.ExternalURL)
+			require.EqualValues(t, tt.link, result.ExternalURL)
 		})
 	}
 }

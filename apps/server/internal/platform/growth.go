@@ -1,6 +1,10 @@
 package platform
 
-import "context"
+import (
+	"context"
+
+	"github.com/openpost/backend/internal/weblink"
+)
 
 // GrowthCandidate is a provider-neutral discovery result used by the
 // federated growth feature. It carries only the fields the service needs
@@ -11,7 +15,7 @@ type GrowthCandidate struct {
 	DisplayName    string
 	Bio            string
 	AvatarURL      string
-	ProfileURL     string
+	ProfileURL     weblink.Link
 	FollowersCount int
 	FollowingCount int
 

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/openpost/backend/internal/weblink"
 )
 
 var (
@@ -20,21 +22,21 @@ var (
 
 //nolint:revive // Huma uses the type name in the shared OpenAPI schema registry.
 type ScratchpadItem struct {
-	ID             string    `json:"id"`
-	WorkspaceID    string    `json:"workspace_id"`
-	Text           string    `json:"text"`
-	SourceURL      string    `json:"source_url"`
-	SourceAuthor   string    `json:"source_author"`
-	SourceExcerpt  string    `json:"source_excerpt"`
-	MediaIDs       []string  `json:"media_ids" bun:"media_ids"`
-	PlannedDate    string    `json:"planned_date"`
-	DraftText      string    `json:"draft_text"`
-	VoiceProfileID string    `json:"voice_profile_id"`
-	ReferenceIDs   []string  `json:"reference_ids" bun:"reference_ids"`
-	Revision       int       `json:"revision"`
-	PublicationID  string    `json:"publication_id,omitempty"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	ID             string       `json:"id"`
+	WorkspaceID    string       `json:"workspace_id"`
+	Text           string       `json:"text"`
+	SourceURL      weblink.Link `json:"source_url"`
+	SourceAuthor   string       `json:"source_author"`
+	SourceExcerpt  string       `json:"source_excerpt"`
+	MediaIDs       []string     `json:"media_ids" bun:"media_ids"`
+	PlannedDate    string       `json:"planned_date"`
+	DraftText      string       `json:"draft_text"`
+	VoiceProfileID string       `json:"voice_profile_id"`
+	ReferenceIDs   []string     `json:"reference_ids" bun:"reference_ids"`
+	Revision       int          `json:"revision"`
+	PublicationID  string       `json:"publication_id,omitempty"`
+	CreatedAt      time.Time    `json:"created_at"`
+	UpdatedAt      time.Time    `json:"updated_at"`
 }
 
 //nolint:revive // Huma uses the type name in the shared OpenAPI schema registry.

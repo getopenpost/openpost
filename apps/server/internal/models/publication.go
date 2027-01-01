@@ -3,6 +3,7 @@ package models
 import (
 	"time"
 
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -130,31 +131,31 @@ type RepostAccountGrant struct {
 type RepostExecution struct {
 	bun.BaseModel `bun:"table:repost_executions"`
 
-	ID               string    `bun:",pk" json:"id"`
-	WorkspaceID      string    `bun:"workspace_id,notnull" json:"workspace_id"`
-	PublicationID    string    `bun:"publication_id,notnull" json:"publication_id"`
-	RenditionID      string    `bun:"rendition_id,notnull,unique:rendition_target" json:"rendition_id"`
-	SourceAccountID  string    `bun:"source_account_id,notnull" json:"source_account_id"`
-	TargetAccountID  string    `bun:"target_account_id,notnull,unique:rendition_target" json:"target_account_id"`
-	PolicyID         string    `bun:"policy_id,nullzero" json:"policy_id,omitempty"`
-	RuleSnapshotJSON string    `bun:"rule_snapshot_json,notnull,default:'{}'" json:"rule_snapshot_json"`
-	Status           string    `bun:",notnull,default:'pending'" json:"status"`
-	CurrentStage     int       `bun:"current_stage,notnull,default:1" json:"current_stage"`
-	TotalStages      int       `bun:"total_stages,notnull,default:1" json:"total_stages"`
-	UnrepostAttempts int       `bun:"unrepost_attempts,notnull,default:0" json:"unrepost_attempts"`
-	StageHistoryJSON string    `bun:"stage_history_json,notnull,default:'[]'" json:"stage_history_json"`
-	EligibleAfter    time.Time `bun:"eligible_after,notnull" json:"eligible_after"`
-	DeadlineAt       time.Time `bun:"deadline_at,notnull" json:"deadline_at"`
-	NextCheckAt      time.Time `bun:"next_check_at,nullzero" json:"next_check_at"`
-	CheckCount       int       `bun:"check_count,notnull,default:0" json:"check_count"`
-	LastMetricsJSON  string    `bun:"last_metrics_json,notnull,default:'{}'" json:"last_metrics_json"`
-	ExternalID       string    `bun:"external_id,notnull,default:''" json:"external_id,omitempty"`
-	ExternalURL      string    `bun:"external_url,notnull,default:''" json:"external_url,omitempty"`
-	ErrorCode        string    `bun:"error_code,notnull,default:''" json:"error_code,omitempty"`
-	ErrorMessage     string    `bun:"error_message,notnull,default:''" json:"error_message,omitempty"`
-	CompletedAt      time.Time `bun:"completed_at,nullzero" json:"completed_at,omitempty"`
-	CreatedAt        time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-	UpdatedAt        time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
+	ID               string       `bun:",pk" json:"id"`
+	WorkspaceID      string       `bun:"workspace_id,notnull" json:"workspace_id"`
+	PublicationID    string       `bun:"publication_id,notnull" json:"publication_id"`
+	RenditionID      string       `bun:"rendition_id,notnull,unique:rendition_target" json:"rendition_id"`
+	SourceAccountID  string       `bun:"source_account_id,notnull" json:"source_account_id"`
+	TargetAccountID  string       `bun:"target_account_id,notnull,unique:rendition_target" json:"target_account_id"`
+	PolicyID         string       `bun:"policy_id,nullzero" json:"policy_id,omitempty"`
+	RuleSnapshotJSON string       `bun:"rule_snapshot_json,notnull,default:'{}'" json:"rule_snapshot_json"`
+	Status           string       `bun:",notnull,default:'pending'" json:"status"`
+	CurrentStage     int          `bun:"current_stage,notnull,default:1" json:"current_stage"`
+	TotalStages      int          `bun:"total_stages,notnull,default:1" json:"total_stages"`
+	UnrepostAttempts int          `bun:"unrepost_attempts,notnull,default:0" json:"unrepost_attempts"`
+	StageHistoryJSON string       `bun:"stage_history_json,notnull,default:'[]'" json:"stage_history_json"`
+	EligibleAfter    time.Time    `bun:"eligible_after,notnull" json:"eligible_after"`
+	DeadlineAt       time.Time    `bun:"deadline_at,notnull" json:"deadline_at"`
+	NextCheckAt      time.Time    `bun:"next_check_at,nullzero" json:"next_check_at"`
+	CheckCount       int          `bun:"check_count,notnull,default:0" json:"check_count"`
+	LastMetricsJSON  string       `bun:"last_metrics_json,notnull,default:'{}'" json:"last_metrics_json"`
+	ExternalID       string       `bun:"external_id,notnull,default:''" json:"external_id,omitempty"`
+	ExternalURL      weblink.Link `bun:"external_url,notnull,default:''" json:"external_url,omitempty"`
+	ErrorCode        string       `bun:"error_code,notnull,default:''" json:"error_code,omitempty"`
+	ErrorMessage     string       `bun:"error_message,notnull,default:''" json:"error_message,omitempty"`
+	CompletedAt      time.Time    `bun:"completed_at,nullzero" json:"completed_at,omitempty"`
+	CreatedAt        time.Time    `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+	UpdatedAt        time.Time    `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
 }
 
 // PublicationSegment is an ordered canonical content unit. A post has one
@@ -189,32 +190,32 @@ type PublicationSegmentMedia struct {
 type Rendition struct {
 	bun.BaseModel `bun:"table:renditions"`
 
-	Position         int       `bun:"position,notnull,default:0" json:"-"`
-	ID               string    `bun:",pk" json:"id"`
-	PublicationID    string    `bun:"publication_id,notnull" json:"publication_id"`
-	SocialAccountID  string    `bun:"social_account_id,notnull" json:"social_account_id"`
-	TargetKey        string    `bun:"target_key,notnull" json:"target_key"`
-	Platform         string    `bun:",notnull" json:"platform"`
-	Profile          string    `bun:",notnull" json:"profile"`
-	OutputProfile    string    `bun:"output_profile,notnull,default:''" json:"output_profile"`
-	FormatLocked     bool      `bun:"format_locked,notnull,default:false" json:"format_locked"`
-	ScheduleOverride time.Time `bun:"schedule_override,nullzero" json:"schedule_override,omitempty"`
-	Body             string    `bun:",notnull,default:''" json:"body"`
-	Title            string    `bun:",notnull,default:''" json:"title"`
-	Description      string    `bun:",notnull,default:''" json:"description"`
-	SettingsJSON     string    `bun:"settings_json,notnull,default:'{}'" json:"settings_json"`
-	Status           string    `bun:",notnull,default:'draft'" json:"status"`
-	ExternalID       string    `bun:"external_id" json:"external_id"`
-	ExternalURL      string    `bun:"external_url" json:"external_url"`
-	ErrorMessage     string    `bun:"error_message" json:"error_message"`
-	ErrorKind        string    `bun:"error_kind,notnull,default:''" json:"error_kind"`
-	ErrorCode        string    `bun:"error_code,notnull,default:''" json:"error_code"`
-	ErrorHTTPStatus  int       `bun:"error_http_status,notnull,default:0" json:"error_http_status"`
-	ErrorRetryable   bool      `bun:"error_retryable,notnull,default:false" json:"error_retryable"`
-	ErrorRetryAt     time.Time `bun:"error_retry_at,nullzero" json:"error_retry_at"`
-	ErrorAction      string    `bun:"error_action,notnull,default:''" json:"error_action"`
-	CreatedAt        time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-	UpdatedAt        time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
+	Position         int          `bun:"position,notnull,default:0" json:"-"`
+	ID               string       `bun:",pk" json:"id"`
+	PublicationID    string       `bun:"publication_id,notnull" json:"publication_id"`
+	SocialAccountID  string       `bun:"social_account_id,notnull" json:"social_account_id"`
+	TargetKey        string       `bun:"target_key,notnull" json:"target_key"`
+	Platform         string       `bun:",notnull" json:"platform"`
+	Profile          string       `bun:",notnull" json:"profile"`
+	OutputProfile    string       `bun:"output_profile,notnull,default:''" json:"output_profile"`
+	FormatLocked     bool         `bun:"format_locked,notnull,default:false" json:"format_locked"`
+	ScheduleOverride time.Time    `bun:"schedule_override,nullzero" json:"schedule_override,omitempty"`
+	Body             string       `bun:",notnull,default:''" json:"body"`
+	Title            string       `bun:",notnull,default:''" json:"title"`
+	Description      string       `bun:",notnull,default:''" json:"description"`
+	SettingsJSON     string       `bun:"settings_json,notnull,default:'{}'" json:"settings_json"`
+	Status           string       `bun:",notnull,default:'draft'" json:"status"`
+	ExternalID       string       `bun:"external_id" json:"external_id"`
+	ExternalURL      weblink.Link `bun:"external_url" json:"external_url"`
+	ErrorMessage     string       `bun:"error_message" json:"error_message"`
+	ErrorKind        string       `bun:"error_kind,notnull,default:''" json:"error_kind"`
+	ErrorCode        string       `bun:"error_code,notnull,default:''" json:"error_code"`
+	ErrorHTTPStatus  int          `bun:"error_http_status,notnull,default:0" json:"error_http_status"`
+	ErrorRetryable   bool         `bun:"error_retryable,notnull,default:false" json:"error_retryable"`
+	ErrorRetryAt     time.Time    `bun:"error_retry_at,nullzero" json:"error_retry_at"`
+	ErrorAction      string       `bun:"error_action,notnull,default:''" json:"error_action"`
+	CreatedAt        time.Time    `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+	UpdatedAt        time.Time    `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
 
 	RemoteUnavailableAt time.Time `bun:"remote_unavailable_at,nullzero" json:"remote_unavailable_at,omitempty,omitzero"`
 
@@ -225,33 +226,33 @@ type Rendition struct {
 type RenditionSegment struct {
 	bun.BaseModel `bun:"table:rendition_segments"`
 
-	ID                   string    `bun:",pk" json:"id"`
-	RenditionID          string    `bun:"rendition_id,notnull" json:"rendition_id"`
-	PublicationSegmentID string    `bun:"publication_segment_id,notnull" json:"publication_segment_id"`
-	Position             int       `bun:"position,notnull,default:0" json:"position"`
-	Body                 string    `bun:"body,notnull,default:''" json:"body"`
-	Title                string    `bun:"title,notnull,default:''" json:"title"`
-	Description          string    `bun:"description,notnull,default:''" json:"description"`
-	URL                  string    `bun:"url,notnull,default:''" json:"url"`
-	BodyOverride         *string   `bun:"body_override" json:"body_override,omitempty"`
-	TitleOverride        *string   `bun:"title_override" json:"title_override,omitempty"`
-	DescriptionOverride  *string   `bun:"description_override" json:"description_override,omitempty"`
-	URLOverride          *string   `bun:"url_override" json:"url_override,omitempty"`
-	MediaInherited       bool      `bun:"media_inherited,notnull" json:"media_inherited"`
-	SourceOverridesJSON  string    `bun:"source_overrides_json,notnull,default:'[]'" json:"source_overrides_json"`
-	SettingsJSON         string    `bun:"settings_json,notnull,default:'{}'" json:"settings_json"`
-	Status               string    `bun:"status,notnull,default:'draft'" json:"status"`
-	ExternalID           string    `bun:"external_id,notnull,default:''" json:"external_id"`
-	ExternalURL          string    `bun:"external_url,notnull,default:''" json:"external_url"`
-	ErrorMessage         string    `bun:"error_message,notnull,default:''" json:"error_message"`
-	ErrorKind            string    `bun:"error_kind,notnull,default:''" json:"error_kind"`
-	ErrorCode            string    `bun:"error_code,notnull,default:''" json:"error_code"`
-	ErrorHTTPStatus      int       `bun:"error_http_status,notnull,default:0" json:"error_http_status"`
-	ErrorRetryable       bool      `bun:"error_retryable,notnull,default:false" json:"error_retryable"`
-	ErrorRetryAt         time.Time `bun:"error_retry_at,nullzero" json:"error_retry_at"`
-	ErrorAction          string    `bun:"error_action,notnull,default:''" json:"error_action"`
-	CreatedAt            time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-	UpdatedAt            time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
+	ID                   string       `bun:",pk" json:"id"`
+	RenditionID          string       `bun:"rendition_id,notnull" json:"rendition_id"`
+	PublicationSegmentID string       `bun:"publication_segment_id,notnull" json:"publication_segment_id"`
+	Position             int          `bun:"position,notnull,default:0" json:"position"`
+	Body                 string       `bun:"body,notnull,default:''" json:"body"`
+	Title                string       `bun:"title,notnull,default:''" json:"title"`
+	Description          string       `bun:"description,notnull,default:''" json:"description"`
+	URL                  string       `bun:"url,notnull,default:''" json:"url"`
+	BodyOverride         *string      `bun:"body_override" json:"body_override,omitempty"`
+	TitleOverride        *string      `bun:"title_override" json:"title_override,omitempty"`
+	DescriptionOverride  *string      `bun:"description_override" json:"description_override,omitempty"`
+	URLOverride          *string      `bun:"url_override" json:"url_override,omitempty"`
+	MediaInherited       bool         `bun:"media_inherited,notnull" json:"media_inherited"`
+	SourceOverridesJSON  string       `bun:"source_overrides_json,notnull,default:'[]'" json:"source_overrides_json"`
+	SettingsJSON         string       `bun:"settings_json,notnull,default:'{}'" json:"settings_json"`
+	Status               string       `bun:"status,notnull,default:'draft'" json:"status"`
+	ExternalID           string       `bun:"external_id,notnull,default:''" json:"external_id"`
+	ExternalURL          weblink.Link `bun:"external_url,notnull,default:''" json:"external_url"`
+	ErrorMessage         string       `bun:"error_message,notnull,default:''" json:"error_message"`
+	ErrorKind            string       `bun:"error_kind,notnull,default:''" json:"error_kind"`
+	ErrorCode            string       `bun:"error_code,notnull,default:''" json:"error_code"`
+	ErrorHTTPStatus      int          `bun:"error_http_status,notnull,default:0" json:"error_http_status"`
+	ErrorRetryable       bool         `bun:"error_retryable,notnull,default:false" json:"error_retryable"`
+	ErrorRetryAt         time.Time    `bun:"error_retry_at,nullzero" json:"error_retry_at"`
+	ErrorAction          string       `bun:"error_action,notnull,default:''" json:"error_action"`
+	CreatedAt            time.Time    `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+	UpdatedAt            time.Time    `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
 }
 
 // RenditionFirstComment is what happened to the comment added under a
@@ -301,21 +302,21 @@ type RenditionMedia struct {
 type ImportedPost struct {
 	bun.BaseModel `bun:"table:imported_posts"`
 
-	ID               string    `bun:",pk" json:"id"`
-	WorkspaceID      string    `bun:"workspace_id,notnull" json:"workspace_id"`
-	SocialAccountID  string    `bun:"social_account_id,notnull,unique:imported_post_identity" json:"social_account_id"`
-	Platform         string    `bun:",notnull" json:"platform"`
-	ProviderPostID   string    `bun:"provider_post_id,notnull,unique:imported_post_identity" json:"provider_post_id"`
-	ProviderParentID string    `bun:"provider_parent_id,notnull,default:''" json:"provider_parent_id,omitempty"`
-	Title            string    `bun:",notnull,default:''" json:"title,omitempty"`
-	Text             string    `bun:",notnull,default:''" json:"text"`
-	ExternalURL      string    `bun:"external_url,notnull,default:''" json:"external_url,omitempty"`
-	PublishedAt      time.Time `bun:"published_at,notnull" json:"published_at"`
-	Origin           string    `bun:",notnull,default:'external'" json:"origin"`
-	FirstSeenAt      time.Time `bun:"first_seen_at,notnull" json:"first_seen_at"`
-	LastSeenAt       time.Time `bun:"last_seen_at,notnull" json:"last_seen_at"`
-	CreatedAt        time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-	UpdatedAt        time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
+	ID               string       `bun:",pk" json:"id"`
+	WorkspaceID      string       `bun:"workspace_id,notnull" json:"workspace_id"`
+	SocialAccountID  string       `bun:"social_account_id,notnull,unique:imported_post_identity" json:"social_account_id"`
+	Platform         string       `bun:",notnull" json:"platform"`
+	ProviderPostID   string       `bun:"provider_post_id,notnull,unique:imported_post_identity" json:"provider_post_id"`
+	ProviderParentID string       `bun:"provider_parent_id,notnull,default:''" json:"provider_parent_id,omitempty"`
+	Title            string       `bun:",notnull,default:''" json:"title,omitempty"`
+	Text             string       `bun:",notnull,default:''" json:"text"`
+	ExternalURL      weblink.Link `bun:"external_url,notnull,default:''" json:"external_url,omitempty"`
+	PublishedAt      time.Time    `bun:"published_at,notnull" json:"published_at"`
+	Origin           string       `bun:",notnull,default:'external'" json:"origin"`
+	FirstSeenAt      time.Time    `bun:"first_seen_at,notnull" json:"first_seen_at"`
+	LastSeenAt       time.Time    `bun:"last_seen_at,notnull" json:"last_seen_at"`
+	CreatedAt        time.Time    `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+	UpdatedAt        time.Time    `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
 }
 
 // PostImportState is the mutable per-account checkpoint for bounded,
@@ -429,7 +430,7 @@ type ProviderWriteAttempt struct {
 	IdempotencyKey       string                `bun:"idempotency_key,notnull,default:''" json:"idempotency_key,omitempty"`
 	IdempotencyExpiresAt time.Time             `bun:"idempotency_expires_at,nullzero" json:"idempotency_expires_at,omitempty"`
 	ExternalID           string                `bun:"external_id,notnull,default:''" json:"external_id,omitempty"`
-	ExternalURL          string                `bun:"external_url,notnull,default:''" json:"external_url,omitempty"`
+	ExternalURL          weblink.Link          `bun:"external_url,notnull,default:''" json:"external_url,omitempty"`
 	SafeErrorClass       string                `bun:"safe_error_class,notnull,default:''" json:"safe_error_class,omitempty"`
 	SafeErrorCode        string                `bun:"safe_error_code,notnull,default:''" json:"safe_error_code,omitempty"`
 	MediaFailure         *ProviderMediaFailure `bun:"media_failure,type:jsonb" json:"media_failure,omitempty"`
@@ -460,7 +461,7 @@ type ProviderDelivery struct {
 	CurrentAttemptNumber    int                   `bun:"current_attempt_number,notnull" json:"current_attempt_number"`
 	CurrentAttemptCreatedAt time.Time             `bun:"current_attempt_created_at,notnull" json:"current_attempt_created_at"`
 	ExternalID              string                `bun:"external_id,notnull,default:''" json:"external_id,omitempty"`
-	ExternalURL             string                `bun:"external_url,notnull,default:''" json:"external_url,omitempty"`
+	ExternalURL             weblink.Link          `bun:"external_url,notnull,default:''" json:"external_url,omitempty"`
 	RetrySafety             string                `bun:"retry_safety,notnull,default:'never'" json:"retry_safety"`
 	SafeErrorClass          string                `bun:"safe_error_class,notnull,default:''" json:"safe_error_class,omitempty"`
 	SafeErrorCode           string                `bun:"safe_error_code,notnull,default:''" json:"safe_error_code,omitempty"`

@@ -91,7 +91,7 @@ func TestPublishAndReconcile(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, platform.PublishSubmissionAccepted, published.SubmissionState)
 	require.Equal(t, "781", published.ExternalID)
-	require.Equal(t, "https://www.instagram.com/p/abc/", published.ExternalURL)
+	require.EqualValues(t, "https://www.instagram.com/p/abc/", published.ExternalURL)
 }
 
 func TestFailedSubmissionIsOnlyReconciled(t *testing.T) {
@@ -250,11 +250,11 @@ func TestPostResponsesCannotReflectCredentials(t *testing.T) {
 		c := mock(t, append(uploadSteps(t), exchange{request: "POST /v2/posts", status: 202, body: body})...)
 		req, media := imageRequest()
 		req.SetWriteFence(nil, func(result platform.PublishResult) error {
-			require.NotContains(t, result.ProviderReference+result.ExternalID+result.ExternalURL, "secret")
+			require.NotContains(t, result.ProviderReference+result.ExternalID+string(result.ExternalURL), "secret")
 			return nil
 		})
 		result, _ := c.Publisher("secret", "instagram", "dest", nil).(platform.DirectMediaPublisher).PublishWithMedia(t.Context(), "", "", req, media)
-		require.NotContains(t, result.ProviderReference+result.ExternalID+result.ExternalURL, "secret")
+		require.NotContains(t, result.ProviderReference+result.ExternalID+string(result.ExternalURL), "secret")
 	}
 }
 

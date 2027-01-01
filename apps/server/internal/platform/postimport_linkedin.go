@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/openpost/backend/internal/weblink"
 )
 
 func (l *LinkedInAdapter) NativePostSupport() NativePostSupport { return nativePostSupport() }
@@ -67,7 +69,7 @@ func (l *LinkedInAdapter) ListNativePosts(ctx context.Context, token string, inp
 		if !post.eligible(author, input.IncludeReposts) {
 			continue
 		}
-		appendNativePost(&page, input, NativePostItem{ProviderPostID: post.ID, Text: post.Commentary, PublishedAt: time.UnixMilli(post.PublishedAt).UTC(), ExternalURL: linkedinContentURL(post.ID)})
+		appendNativePost(&page, input, NativePostItem{ProviderPostID: post.ID, Text: post.Commentary, PublishedAt: time.UnixMilli(post.PublishedAt).UTC(), ExternalURL: weblink.Clean(linkedinContentURL(post.ID))})
 	}
 	return page, nil
 }

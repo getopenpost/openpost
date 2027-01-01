@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 // Google Business Profile (GBP) adapter.
@@ -956,7 +957,7 @@ func settleGoogleBusinessPost(postName, providerReference string, post googleBus
 		result := AcceptedPublishResult(postName)
 		result.ProviderState = "published"
 		result.ProviderReference = providerReference
-		result.ExternalURL = googleBusinessSearchURL(post.SearchURL)
+		result.ExternalURL = weblink.Clean(googleBusinessSearchURL(post.SearchURL))
 		return result, nil
 	case "REJECTED", "FAILED", "SPAM":
 		return ReportedFailureResult(PublishResult{ProviderState: "rejected", ProviderReference: providerReference}),

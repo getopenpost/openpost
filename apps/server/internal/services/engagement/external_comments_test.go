@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/platform/zernio"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/providerwrite"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/stretchr/testify/require"
 )
 
@@ -404,7 +405,7 @@ func TestZernioExternalCommentsEndToEndDiscoverySyncAndInboxHydration(t *testing
 	require.Len(t, extStates, 1, "own OpenPost post must be excluded from external_post_engagement_sync_states")
 	require.Equal(t, "ext-post-1", extStates[0].ExternalPostID)
 	require.Equal(t, "Launched our new release directly on Instagram!", extStates[0].PostExcerpt)
-	require.Equal(t, "https://www.instagram.com/p/ext1/", extStates[0].PostURL)
+	require.EqualValues(t, "https://www.instagram.com/p/ext1/", extStates[0].PostURL)
 	require.Zero(t, extStates[0].LastCommentCount, "last_comment_count must not update before per-post sync succeeds")
 
 	// Sweep queues JobTypeEngagementExternalSync and ActiveRefreshJobIDs includes it.
@@ -436,7 +437,7 @@ func TestZernioExternalCommentsEndToEndDiscoverySyncAndInboxHydration(t *testing
 	require.Empty(t, page.Items[0].RenditionID)
 	require.Equal(t, "zacc-1:ext-post-1:cm-1", page.Items[0].RemoteID)
 	require.Equal(t, "Launched our new release directly on Instagram!", page.Items[0].PublicationExcerpt)
-	require.Equal(t, "https://www.instagram.com/p/ext1/", page.Items[0].ProviderPostURL)
+	require.EqualValues(t, "https://www.instagram.com/p/ext1/", page.Items[0].ProviderPostURL)
 
 	// Verify Zernio <24h cadence floor on OpenPost rendition sync as well.
 	require.NoError(t, s.syncEngagement(ctx, "r-own-z"))
@@ -1284,7 +1285,7 @@ func TestDirectYouTubeNativePostDiscoveryCapAndLateReceiptCleanup(t *testing.T) 
 		items = append(items, platform.NativePostItem{
 			ProviderPostID: "vid-" + string(rune('a'+i)),
 			Title:          "Video " + string(rune('A'+i)),
-			ExternalURL:    "https://www.youtube.com/watch?v=vid-" + string(rune('a'+i)),
+			ExternalURL:    weblink.Clean("https://www.youtube.com/watch?v=vid-" + string(rune('a'+i))),
 			PublishedAt:    now.Add(-time.Duration(i+1) * time.Hour),
 			Origin:         platform.ImportedPostOriginExternal,
 		})
@@ -2354,7 +2355,7 @@ func TestInboxHydrationScopingYouTubeFreshnessAndSyncStateRollup(t *testing.T) {
 	require.Empty(t, byID["yt-item-stale"].PublicationExcerpt, "stale YouTube metadata with zero MetadataFetchedAt must not hydrate")
 	require.Empty(t, byID["yt-item-stale"].ProviderPostURL)
 	require.Equal(t, "Fresh YT excerpt", byID["yt-item-fresh"].PublicationExcerpt)
-	require.Equal(t, "https://www.youtube.com/watch?v=fresh", byID["yt-item-fresh"].ProviderPostURL)
+	require.EqualValues(t, "https://www.youtube.com/watch?v=fresh", byID["yt-item-fresh"].ProviderPostURL)
 
 	// 2. ListEngagementSyncStates rolls up failing external_post_engagement_sync_states even when discovery row is ok.
 	_, err = s.db.NewUpdate().Model((*models.EngagementAccountSyncState)(nil)).

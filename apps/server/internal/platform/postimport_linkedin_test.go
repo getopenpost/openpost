@@ -38,7 +38,7 @@ func TestLinkedInAnalyticsTracksTheMembersRepostsWithoutImportingTheOriginal(t *
 	require.NoError(t, err)
 	require.Len(t, page.Items, 2)
 	require.Equal(t, "My take", page.Items[0].Text)
-	require.Equal(t, "https://www.linkedin.com/feed/update/urn:li:share:21", page.Items[0].ExternalURL)
+	require.EqualValues(t, "https://www.linkedin.com/feed/update/urn:li:share:21", page.Items[0].ExternalURL)
 	require.Empty(t, page.Items[1].Text)
 	for _, item := range page.Items {
 		require.Empty(t, item.IdentityAliases)

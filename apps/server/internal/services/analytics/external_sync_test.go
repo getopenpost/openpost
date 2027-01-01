@@ -8,6 +8,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/stretchr/testify/require"
 )
 
@@ -33,7 +34,7 @@ func historyFixture(t *testing.T) (*Service, models.SocialAccount, *historyAdapt
 	return s, a, h
 }
 func historyItem(id string, at time.Time) platform.NativePostItem {
-	return platform.NativePostItem{ProviderPostID: id, PublishedAt: at, Origin: "external", ExternalURL: "https://network.example/posts/" + id, Text: "Earlier post"}
+	return platform.NativePostItem{ProviderPostID: id, PublishedAt: at, Origin: "external", ExternalURL: weblink.Clean("https://network.example/posts/" + id), Text: "Earlier post"}
 }
 func TestExternalHistoryCollectsOnlyVerifiedMissingPosts(t *testing.T) {
 	ctx := t.Context()
@@ -329,7 +330,7 @@ func TestExternalLinkKeepsPaginationFilterUntilTheEnd(t *testing.T) {
 	require.NoError(t, err)
 	post := historyItem("17891234567890123", now.AddDate(-1, 0, 0))
 	post.ExternalURL = "https://www.threads.net/@person/post/CHu4Lk5q9tU"
-	_, err = s.TrackExternal(ctx, a.WorkspaceID, a.ID, post.ExternalURL)
+	_, err = s.TrackExternal(ctx, a.WorkspaceID, a.ID, string(post.ExternalURL))
 	require.NoError(t, err)
 	h.page = func(req platform.NativePostRequest) platform.NativePostPage {
 		require.Zero(t, req.PublishedAfter, "same filters required on continuation pages")

@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/openpost/backend/internal/providerlimits"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 // SlackAdapter uses an operator-supplied bot token and one fixed channel per
@@ -160,7 +161,7 @@ func (*SlackAdapter) Publish(ctx context.Context, token, channel string, req *Pu
 	if err := req.Checkpoint(result); err != nil {
 		return result, err
 	}
-	result.ExternalURL = slackPermalink(ctx, token, channel, sent.TS)
+	result.ExternalURL = weblink.Clean(slackPermalink(ctx, token, channel, sent.TS))
 	return result, nil
 }
 

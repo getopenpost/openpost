@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/telemetry"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -212,7 +213,7 @@ func (s *Service) handleDiscovery(ctx context.Context, p growthDiscoveryPayload)
 			displayName := boundedText(c.DisplayName, 200)
 			handle := boundedText(c.Handle, 200)
 			avatarURL := safeURL(c.AvatarURL)
-			profileURL := safeURL(c.ProfileURL)
+			profileURL := weblink.Clean(safeURL(string(c.ProfileURL)))
 
 			var existing models.GrowthRecommendation
 			err := tx.NewSelect().Model(&existing).Where("social_account_id = ? AND remote_account_id = ?", account.ID, c.RemoteID).Scan(txCtx)
@@ -501,7 +502,6 @@ func normalizeCandidate(c platform.GrowthCandidate) platform.GrowthCandidate {
 	c.DisplayName = strings.TrimSpace(c.DisplayName)
 	c.Bio = strings.TrimSpace(c.Bio)
 	c.AvatarURL = strings.TrimSpace(c.AvatarURL)
-	c.ProfileURL = strings.TrimSpace(c.ProfileURL)
 	if c.FollowersCount < 0 {
 		c.FollowersCount = 0
 	}

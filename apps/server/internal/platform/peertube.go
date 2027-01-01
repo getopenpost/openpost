@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 // PeerTube privacy identifiers. See GET /api/v1/videos/privacies.
@@ -504,7 +505,7 @@ func (p *PeerTubeAdapter) reconcileUploadedVideo(ctx context.Context, accessToke
 		if result.ExternalID == "" {
 			result.ExternalID = uuid
 		}
-		result.ExternalURL = p.videoURL(video, uuid)
+		result.ExternalURL = weblink.Clean(p.videoURL(video, uuid))
 		result.ProviderState = "published"
 		result.ProviderReference = uuid
 		return result, nil

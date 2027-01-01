@@ -56,7 +56,7 @@ func (h *MCPHandler) listRenditionComments(ctx context.Context, userID string, a
 	}
 	commentPostID := rendition.ExternalID
 	if account.Platform == "tiktok" {
-		resolvedPostID, awaitingVideoID := platform.ResolveTikTokCommentPostID(rendition.ExternalID, rendition.ExternalURL)
+		resolvedPostID, awaitingVideoID := platform.ResolveTikTokCommentPostID(rendition.ExternalID, string(rendition.ExternalURL))
 		if awaitingVideoID {
 			return nil, &mcpError{Code: -32603, Message: "TikTok has not assigned a video ID to this post yet"}
 		}

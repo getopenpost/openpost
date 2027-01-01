@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/weblink"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -39,16 +40,16 @@ type Week struct {
 }
 
 type WeekBest struct {
-	PublicationID  string    `json:"publication_id,omitempty" doc:"Omitted for a post published outside OpenPost"`
-	RenditionID    string    `json:"rendition_id,omitempty" doc:"The output that gained most. Omitted for a post published outside OpenPost."`
-	ExternalPostID string    `json:"external_post_id,omitempty" doc:"Set only for a post published outside OpenPost"`
-	ExternalURL    string    `json:"external_url,omitempty" doc:"Where to open a post published outside OpenPost"`
-	Platform       string    `json:"platform"`
-	Title          string    `json:"title"`
-	PublishedAt    time.Time `json:"published_at"`
-	Kind           string    `json:"kind" enum:"views,engagements"`
-	Gained         int64     `json:"gained" doc:"What this post gained in the week"`
-	Total          int64     `json:"total" doc:"What all posts gained in the week, in the same kind"`
+	PublicationID  string       `json:"publication_id,omitempty" doc:"Omitted for a post published outside OpenPost"`
+	RenditionID    string       `json:"rendition_id,omitempty" doc:"The output that gained most. Omitted for a post published outside OpenPost."`
+	ExternalPostID string       `json:"external_post_id,omitempty" doc:"Set only for a post published outside OpenPost"`
+	ExternalURL    weblink.Link `json:"external_url,omitempty" doc:"Where to open a post published outside OpenPost"`
+	Platform       string       `json:"platform"`
+	Title          string       `json:"title"`
+	PublishedAt    time.Time    `json:"published_at"`
+	Kind           string       `json:"kind" enum:"views,engagements"`
+	Gained         int64        `json:"gained" doc:"What this post gained in the week"`
+	Total          int64        `json:"total" doc:"What all posts gained in the week, in the same kind"`
 }
 
 type WeekGrowth struct {

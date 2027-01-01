@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/openpost/backend/internal/weblink"
 )
 
 type blueskyAuthorFeedResponse struct {
@@ -115,7 +117,7 @@ func nativePostBlueskyPage(response blueskyAuthorFeedResponse, input NativePostR
 		item, normalizeErr := NormalizeNativePostItem(NativePostItem{
 			ProviderPostID: uri,
 			Text:           entry.Post.Record.Text,
-			ExternalURL:    blueskyNativePostURL(blueskyNativePostProfile(entry.Post.Author.Handle, accountID), uri),
+			ExternalURL:    weblink.Clean(blueskyNativePostURL(blueskyNativePostProfile(entry.Post.Author.Handle, accountID), uri)),
 			PublishedAt:    publishedAt,
 			Origin:         ImportedPostOriginExternal,
 		})

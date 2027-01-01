@@ -10,12 +10,13 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
 type publishedRefRow struct {
-	ExternalID  string `bun:"external_id"`
-	ExternalURL string `bun:"external_url"`
+	ExternalID  string       `bun:"external_id"`
+	ExternalURL weblink.Link `bun:"external_url"`
 }
 
 // LoadPublishedIDs returns the set of provider post identities OpenPost has
@@ -153,7 +154,7 @@ func collectNormalizedPublishedIDs(platformName string, loadTikTokURLs bool, row
 			}
 		}
 		if loadTikTokURLs {
-			if trimmedURL := strings.TrimSpace(row.ExternalURL); trimmedURL != "" {
+			if trimmedURL := strings.TrimSpace(string(row.ExternalURL)); trimmedURL != "" {
 				own[trimmedURL] = struct{}{}
 				if identity := platform.NativePostPublishedIdentity("tiktok", trimmedURL); identity != "" {
 					own[identity] = struct{}{}

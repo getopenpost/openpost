@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/weblink"
 
 	"golang.org/x/net/html"
 )
@@ -227,7 +228,7 @@ func (m *MastodonAdapter) DiscoverGrowthCandidates(ctx context.Context, input Gr
 			DisplayName:    acct.DisplayName,
 			Bio:            bio,
 			AvatarURL:      textutil.FirstNonEmpty(acct.Avatar, acct.AvatarStatic),
-			ProfileURL:     profileURL,
+			ProfileURL:     weblink.Clean(profileURL),
 			FollowersCount: acct.FollowersCount,
 			FollowingCount: acct.FollowingCount,
 			MutualCount:    mutualCount,

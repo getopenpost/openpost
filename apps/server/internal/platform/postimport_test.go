@@ -33,8 +33,8 @@ func TestBlueskyReaderLinksThroughDIDWhenHandleIsInvalid(t *testing.T) {
 
 	page := nativePostBlueskyPage(response, NativePostRequest{AccountID: "did:plc:owner"})
 	require.Len(t, page.Items, 2)
-	require.Equal(t, "https://bsky.app/profile/did:plc:owner/post/aaa", page.Items[0].ExternalURL)
-	require.Equal(t, "https://bsky.app/profile/owner.test/post/bbb", page.Items[1].ExternalURL)
+	require.EqualValues(t, "https://bsky.app/profile/did:plc:owner/post/aaa", page.Items[0].ExternalURL)
+	require.EqualValues(t, "https://bsky.app/profile/owner.test/post/bbb", page.Items[1].ExternalURL)
 }
 
 func TestFacebookNativeReadsCarryPhotoIdentityAliases(t *testing.T) {

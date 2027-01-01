@@ -4,20 +4,22 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+
+	"github.com/openpost/backend/internal/weblink"
 )
 
 // StockMediaProvenance records the license and creator facts for media
 // imported from a stock provider. It survives independently of the retired
 // video project document because stock uploads still carry it.
 type StockMediaProvenance struct {
-	Provider        string `json:"provider"`
-	ExternalID      string `json:"external_id"`
-	SourceURL       string `json:"source_url"`
-	CreatorName     string `json:"creator_name"`
-	CreatorURL      string `json:"creator_url"`
-	LicenseName     string `json:"license_name"`
-	LicenseURL      string `json:"license_url"`
-	AttributionText string `json:"attribution_text"`
+	Provider        string       `json:"provider"`
+	ExternalID      string       `json:"external_id"`
+	SourceURL       weblink.Link `json:"source_url"`
+	CreatorName     string       `json:"creator_name"`
+	CreatorURL      weblink.Link `json:"creator_url"`
+	LicenseName     string       `json:"license_name"`
+	LicenseURL      weblink.Link `json:"license_url"`
+	AttributionText string       `json:"attribution_text"`
 }
 
 func validateProvenance(sourceID string, provenance StockMediaProvenance) error {
@@ -27,12 +29,12 @@ func validateProvenance(sourceID string, provenance StockMediaProvenance) error 
 		len(provenance.LicenseName) > 200 {
 		return fmt.Errorf("source %q stock provenance is invalid", sourceID)
 	}
-	for _, value := range []string{
+	for _, value := range []weblink.Link{
 		provenance.SourceURL,
 		provenance.CreatorURL,
 		provenance.LicenseURL,
 	} {
-		parsed, err := url.Parse(strings.TrimSpace(value))
+		parsed, err := url.Parse(string(value))
 		if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
 			return fmt.Errorf("source %q stock provenance URLs must use HTTPS", sourceID)
 		}

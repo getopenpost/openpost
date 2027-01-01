@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 type externalPost struct {
@@ -285,7 +286,7 @@ func (f *Features) projectExternalAnalyticsPost(localNet string, row externalPos
 	item, err := platform.NormalizeNativePostItem(platform.NativePostItem{
 		ProviderPostID: postID,
 		Text:           text,
-		ExternalURL:    safePermalink(localNet, row.PlatformPostURL),
+		ExternalURL:    weblink.Clean(safePermalink(localNet, row.PlatformPostURL)),
 		PublishedAt:    publishedAt,
 		Origin:         platform.ImportedPostOriginExternal,
 	})

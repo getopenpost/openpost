@@ -124,7 +124,7 @@ func TestOverviewReportsPostsPublishedOutsideOpenPost(t *testing.T) {
 	require.Equal(t, ContentReference{Type: "external", ExternalPostID: "recent"}, first.Reference)
 	require.Empty(t, first.PublicationID)
 	require.Empty(t, first.RenditionID)
-	require.Equal(t, "https://example.com/recent", first.ExternalURL)
+	require.EqualValues(t, "https://example.com/recent", first.ExternalURL)
 	require.Equal(t, "available", first.MetricAvailability)
 	require.EqualValues(t, 1040, first.Measurements["views"].Value)
 
@@ -264,7 +264,7 @@ func TestWeekNamesAnExternalPostThatGainedMost(t *testing.T) {
 	require.Equal(t, "hit", week.Best.ExternalPostID)
 	require.Empty(t, week.Best.PublicationID)
 	require.Empty(t, week.Best.RenditionID)
-	require.Equal(t, "https://example.com/hit", week.Best.ExternalURL)
+	require.EqualValues(t, "https://example.com/hit", week.Best.ExternalURL)
 	require.EqualValues(t, 300, week.Best.Gained)
 	require.Zero(t, week.Sent.Value, "OpenPost sent nothing")
 	require.Zero(t, week.Streak.Longest)

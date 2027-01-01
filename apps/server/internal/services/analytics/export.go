@@ -361,7 +361,7 @@ func writePostsCSV(cw *csv.Writer, content []ContentOverview, metrics []string, 
 		record[2] = formatString(item.Platform)
 		record[3] = formatString(item.Username)
 		record[4] = formatString(item.ContentProfile)
-		record[5] = formatString(item.ExternalURL)
+		record[5] = formatString(string(item.ExternalURL))
 		if engagement, ok := exportEngagementInt(*item); ok {
 			record[6] = strconv.FormatInt(engagement, 10)
 		} else {
@@ -396,7 +396,7 @@ func exportPostsTable(content []ContentOverview, metrics []string, location *tim
 		row := make([]any, 0, 8+len(metrics))
 		row = append(row,
 			item.PublishedAt.In(location).Format("2006-01-02 15:04"),
-			textutil.FirstNonEmptyRaw(item.Title, item.Excerpt), item.Platform, item.Username, item.ContentProfile, item.ExternalURL,
+			textutil.FirstNonEmptyRaw(item.Title, item.Excerpt), item.Platform, item.Username, item.ContentProfile, string(item.ExternalURL),
 			exportEngagement(item),
 		)
 		for _, key := range metrics {

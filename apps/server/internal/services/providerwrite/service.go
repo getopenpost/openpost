@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
 )
@@ -1047,7 +1048,7 @@ func normalizeResult(result platform.PublishResult) platform.PublishResult {
 	}
 	result.ProviderReference = safeProviderReference(result.ProviderReference)
 	result.ExternalID = safeShortValue(result.ExternalID, 4096)
-	result.ExternalURL = safeExternalURL(result.ExternalURL)
+	result.ExternalURL = weblink.Clean(safeExternalURL(string(result.ExternalURL)))
 	if !validSubmissionState(result.SubmissionState) {
 		result.SubmissionState = ""
 	}

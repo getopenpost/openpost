@@ -99,7 +99,7 @@ func TestPublishingConnectionReconcilesAlongsideNative(t *testing.T) {
 	feed := read()
 	require.Equal(t, models.RenditionStatusPublished, feed.Status)
 	require.Equal(t, "external-1", feed.ExternalID)
-	require.Equal(t, "https://www.instagram.com/p/confirmed/", feed.ExternalURL)
+	require.EqualValues(t, "https://www.instagram.com/p/confirmed/", feed.ExternalURL)
 	require.Equal(t, 1, external.publishCalls)
 	require.Equal(t, 1, external.checks)
 	require.Equal(t, 1, native.publishCalls)

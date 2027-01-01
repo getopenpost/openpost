@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationsource"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 type PublicationMediaInput = publicationsource.PublicationMediaInput
@@ -192,7 +193,7 @@ type RenditionResponse struct {
 	Settings         map[string]interface{}     `json:"settings"`
 	Status           string                     `json:"status"`
 	ExternalID       string                     `json:"external_id,omitempty"`
-	ExternalURL      string                     `json:"external_url,omitempty"`
+	ExternalURL      weblink.Link               `json:"external_url,omitempty"`
 	ErrorMessage     string                     `json:"error_message,omitempty"`
 	ErrorKind        string                     `json:"error_kind,omitempty"`
 	ErrorCode        string                     `json:"error_code,omitempty"`
@@ -227,7 +228,7 @@ type ProviderDeliveryResponse struct {
 	CurrentAttemptNumber    int                          `json:"current_attempt_number"`
 	CurrentAttemptCreatedAt string                       `json:"current_attempt_created_at"`
 	ExternalID              string                       `json:"external_id,omitempty"`
-	ExternalURL             string                       `json:"external_url,omitempty"`
+	ExternalURL             weblink.Link                 `json:"external_url,omitempty"`
 	ErrorKind               string                       `json:"error_kind,omitempty" doc:"Safe normalized provider failure class"`
 	ErrorCode               string                       `json:"error_code,omitempty" doc:"Safe normalized provider failure code"`
 	ErrorHTTPStatus         int                          `json:"error_http_status,omitempty"`
@@ -275,7 +276,7 @@ type RenditionSegmentResponse struct {
 	Settings             PublicationSegmentSettings `json:"settings"`
 	Status               string                     `json:"status"`
 	ExternalID           string                     `json:"external_id,omitempty"`
-	ExternalURL          string                     `json:"external_url,omitempty"`
+	ExternalURL          weblink.Link               `json:"external_url,omitempty"`
 	ErrorMessage         string                     `json:"error_message,omitempty"`
 	ErrorKind            string                     `json:"error_kind,omitempty"`
 	ErrorCode            string                     `json:"error_code,omitempty"`

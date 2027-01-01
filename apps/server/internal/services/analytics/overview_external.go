@@ -9,6 +9,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -56,20 +57,20 @@ func contentPost(item ContentOverview) postRef {
 }
 
 type externalPostRow struct {
-	IsStory            bool      `bun:"is_story"`
-	ID                 string    `bun:"id"`
-	SocialAccountID    string    `bun:"social_account_id"`
-	Platform           string    `bun:"platform"`
-	Title              string    `bun:"title"`
-	Excerpt            string    `bun:"excerpt"`
-	ExternalURL        string    `bun:"external_url"`
-	Status             string    `bun:"status"`
-	ErrorCode          string    `bun:"error_code"`
-	PublishedAt        time.Time `bun:"published_at"`
-	LastSuccessAt      time.Time `bun:"last_success_at"`
-	NextSyncAt         time.Time `bun:"next_sync_at"`
-	MetricsJSON        string    `bun:"metrics_json"`
-	MetricMetadataJSON string    `bun:"metric_metadata_json"`
+	IsStory            bool         `bun:"is_story"`
+	ID                 string       `bun:"id"`
+	SocialAccountID    string       `bun:"social_account_id"`
+	Platform           string       `bun:"platform"`
+	Title              string       `bun:"title"`
+	Excerpt            string       `bun:"excerpt"`
+	ExternalURL        weblink.Link `bun:"external_url"`
+	Status             string       `bun:"status"`
+	ErrorCode          string       `bun:"error_code"`
+	PublishedAt        time.Time    `bun:"published_at"`
+	LastSuccessAt      time.Time    `bun:"last_success_at"`
+	NextSyncAt         time.Time    `bun:"next_sync_at"`
+	MetricsJSON        string       `bun:"metrics_json"`
+	MetricMetadataJSON string       `bun:"metric_metadata_json"`
 }
 
 // loadContent returns everything published in range: what OpenPost delivered

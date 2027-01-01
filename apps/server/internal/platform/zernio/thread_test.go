@@ -86,7 +86,7 @@ func TestThreadPublishesEveryPostInOneRequest(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, platform.PublishSubmissionAccepted, done.SubmissionState)
 			require.Equal(t, "1001", done.ExternalID)
-			require.Equal(t, tc.url, done.ExternalURL)
+			require.EqualValues(t, tc.url, done.ExternalURL)
 		})
 	}
 }

@@ -25,6 +25,7 @@ import (
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/usage"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -633,21 +634,20 @@ func (s *Service) resolveAndStoreContentURL(
 	if platform.IsSafeContentURL(rendition.ExternalURL) {
 		return
 	}
-	resolved := platform.DeterministicContentURL(
+	resolved := weblink.Clean(platform.DeterministicContentURL(
 		account.Platform,
 		account.AccountID,
 		account.AccountUsername,
 		account.InstanceURL,
 		rendition.ExternalID,
 		rendition.OutputProfile,
-	)
+	))
 	if resolved == "" {
 		resolver, ok := adapter.(platform.ContentURLResolver)
 		if !ok {
 			return
 		}
-		var err error
-		resolved, err = resolver.ResolveContentURL(
+		address, err := resolver.ResolveContentURL(
 			ctx,
 			accessToken,
 			account.AccountID,
@@ -656,6 +656,7 @@ func (s *Service) resolveAndStoreContentURL(
 		if err != nil {
 			return
 		}
+		resolved = weblink.Clean(address)
 	}
 	if !platform.IsSafeContentURL(resolved) {
 		return

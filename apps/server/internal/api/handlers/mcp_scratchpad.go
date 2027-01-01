@@ -114,7 +114,7 @@ func (h *MCPHandler) callScratchpadTool(ctx context.Context, userID, name string
 			return nil, mcpErrorFromProblem(scratchpadError(loadErr))
 		}
 		input.ScratchpadInput = scratchpad.ScratchpadInput{
-			Text: item.Text, DraftText: item.DraftText, SourceAuthor: item.SourceAuthor, SourceURL: item.SourceURL, SourceExcerpt: item.SourceExcerpt,
+			Text: item.Text, DraftText: item.DraftText, SourceAuthor: item.SourceAuthor, SourceURL: string(item.SourceURL), SourceExcerpt: item.SourceExcerpt,
 			PlannedDate: item.PlannedDate, MediaIDs: item.MediaIDs, ReferenceIDs: item.ReferenceIDs, VoiceProfileID: item.VoiceProfileID,
 		}
 	}
@@ -250,7 +250,7 @@ func loadWritingBrief(ctx context.Context, db *bun.DB, userID string, in mcpWrit
 }
 
 func writingReference(item scratchpad.ScratchpadItem, note string) mcpWritingReference {
-	return mcpWritingReference{ID: item.ID, Revision: item.Revision, SourceURL: item.SourceURL, SourceAuthor: item.SourceAuthor, SourceExcerpt: item.SourceExcerpt, MediaIDs: item.MediaIDs, Note: note}
+	return mcpWritingReference{ID: item.ID, Revision: item.Revision, SourceURL: string(item.SourceURL), SourceAuthor: item.SourceAuthor, SourceExcerpt: item.SourceExcerpt, MediaIDs: item.MediaIDs, Note: note}
 }
 
 func resolveWritingVoices(ctx context.Context, service *voiceprofiles.Service, in mcpWritingInput) ([]mcpWritingVoice, error) {

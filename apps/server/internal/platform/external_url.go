@@ -122,7 +122,7 @@ func ExternalPostURLMatches(network, rawURL string, item NativePostItem) bool {
 	if !ok {
 		return false
 	}
-	if strings.TrimSpace(item.ProviderPostID) == "" && strings.TrimSpace(item.ExternalURL) == "" {
+	if strings.TrimSpace(item.ProviderPostID) == "" && item.ExternalURL == "" {
 		return false
 	}
 	parsed, ok := parseExternalPostURL(rawURL)
@@ -253,7 +253,7 @@ func matchByExtractedID(parsed *parsedExternalURL, item NativePostItem, extract 
 			ids[trimmed] = struct{}{}
 		}
 	}
-	if itemURL, ok := parseExternalPostURL(item.ExternalURL); ok {
+	if itemURL, ok := parseExternalPostURL(string(item.ExternalURL)); ok {
 		if id := extract(itemURL); id != "" {
 			ids[id] = struct{}{}
 		}
@@ -266,7 +266,7 @@ func matchExactShortlink(parsed *parsedExternalURL, item NativePostItem) bool {
 	if len(parsed.segments) != 1 || !externalURLTokenPattern.MatchString(parsed.segments[0]) {
 		return false
 	}
-	itemURL, ok := parseExternalPostURL(item.ExternalURL)
+	itemURL, ok := parseExternalPostURL(string(item.ExternalURL))
 	return ok && itemURL.port == "" && itemURL.host == parsed.host && slices.Equal(parsed.segments, itemURL.segments)
 }
 
@@ -401,7 +401,7 @@ func matchTikTokExternalURL(parsed *parsedExternalURL, item NativePostItem) bool
 		return matchExactShortlink(parsed, item)
 	}
 	if isTikTokPathShortlink(parsed) {
-		itemURL, ok := parseExternalPostURL(item.ExternalURL)
+		itemURL, ok := parseExternalPostURL(string(item.ExternalURL))
 		return ok && isTikTokPathShortlink(itemURL) && parsed.segments[1] == itemURL.segments[1]
 	}
 	return matchByExtractedID(parsed, item, extractTikTokPostID)
@@ -460,7 +460,7 @@ func matchInstagramExternalURL(parsed *parsedExternalURL, item NativePostItem) b
 	}
 	candidates := make([]string, 0, 1+len(item.IdentityAliases))
 	if item.ExternalURL != "" {
-		candidates = append(candidates, item.ExternalURL)
+		candidates = append(candidates, string(item.ExternalURL))
 	}
 	candidates = append(candidates, item.IdentityAliases...)
 	for _, raw := range candidates {
@@ -507,7 +507,7 @@ func matchThreadsExternalURL(parsed *parsedExternalURL, item NativePostItem) boo
 	if !ok {
 		return false
 	}
-	itemURL, ok := parseExternalPostURL(item.ExternalURL)
+	itemURL, ok := parseExternalPostURL(string(item.ExternalURL))
 	if !ok {
 		return false
 	}
@@ -683,7 +683,7 @@ func collectFacebookItemIdentity(item NativePostItem) facebookItemIdentity {
 			ident.mediaIDs[trimmed] = struct{}{}
 		}
 	}
-	if itemURL, ok := parseExternalPostURL(item.ExternalURL); ok {
+	if itemURL, ok := parseExternalPostURL(string(item.ExternalURL)); ok {
 		if itemRef, ok := extractFacebookRef(itemURL); ok {
 			if ident.pageID == "" && itemRef.pageID != "" {
 				ident.pageID = itemRef.pageID
@@ -822,7 +822,7 @@ func matchBlueskyExternalURL(parsed *parsedExternalURL, item NativePostItem) boo
 		actors[did] = struct{}{}
 		rkeys[rkey] = struct{}{}
 	}
-	if itemURL, ok := parseExternalPostURL(item.ExternalURL); ok {
+	if itemURL, ok := parseExternalPostURL(string(item.ExternalURL)); ok {
 		if itemRef, ok := extractBlueskyRef(itemURL); ok {
 			actors[itemRef.actor] = struct{}{}
 			rkeys[itemRef.rkey] = struct{}{}
@@ -845,7 +845,7 @@ func matchFediverseStatusURL(
 	item NativePostItem,
 	extract func(*parsedExternalURL) (fediverseStatusRef, bool),
 ) bool {
-	itemURL, ok := parseExternalPostURL(item.ExternalURL)
+	itemURL, ok := parseExternalPostURL(string(item.ExternalURL))
 	if !ok || !sameInstanceOrigin(parsed, itemURL) {
 		return false
 	}
@@ -943,7 +943,7 @@ func extractPeerTubeVideoRef(u *parsedExternalURL) string {
 }
 
 func matchPeerTubeExternalURL(parsed *parsedExternalURL, item NativePostItem) bool {
-	itemURL, ok := parseExternalPostURL(item.ExternalURL)
+	itemURL, ok := parseExternalPostURL(string(item.ExternalURL))
 	if !ok || !sameInstanceOrigin(parsed, itemURL) {
 		return false
 	}
@@ -986,7 +986,7 @@ func extractCommunityPostID(u *parsedExternalURL) string {
 }
 
 func matchCommunityExternalURL(parsed *parsedExternalURL, item NativePostItem) bool {
-	itemURL, ok := parseExternalPostURL(item.ExternalURL)
+	itemURL, ok := parseExternalPostURL(string(item.ExternalURL))
 	if !ok || !sameInstanceOrigin(parsed, itemURL) {
 		return false
 	}
@@ -1079,7 +1079,7 @@ func matchGoogleBusinessExternalURL(parsed *parsedExternalURL, item NativePostIt
 	if !ok {
 		return false
 	}
-	itemURL, ok := parseExternalPostURL(item.ExternalURL)
+	itemURL, ok := parseExternalPostURL(string(item.ExternalURL))
 	if !ok || itemURL.port != "" {
 		return false
 	}

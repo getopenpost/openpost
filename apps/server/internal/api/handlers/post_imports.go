@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/services/postimport"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -40,12 +41,12 @@ type SavePostImportsInput struct {
 }
 
 type ImportedPostResponse struct {
-	ExternalID  string    `json:"external_id"`
-	ID          string    `json:"id"`
-	Title       string    `json:"title"`
-	Text        string    `json:"text"`
-	ExternalURL string    `json:"external_url"`
-	PublishedAt time.Time `json:"published_at"`
+	ExternalID  string       `json:"external_id"`
+	ID          string       `json:"id"`
+	Title       string       `json:"title"`
+	Text        string       `json:"text"`
+	ExternalURL weblink.Link `json:"external_url"`
+	PublishedAt time.Time    `json:"published_at"`
 }
 
 type PostImportOverviewResponse struct {

@@ -437,7 +437,7 @@ func TestExternalPostURLMatchesRejectsUnsupportedNetworksAndMalformedInputs(t *t
 		ExternalURL:    "https://t.me/channel/123",
 	}
 	for _, network := range []string{"", "x", "twitter", "telegram", "discord", "slack", "snapchat", "devnull", "unknown"} {
-		require.False(t, ExternalPostURLMatches(network, item.ExternalURL, item), "network %q must not match", network)
+		require.False(t, ExternalPostURLMatches(network, string(item.ExternalURL), item), "network %q must not match", network)
 	}
 
 	ytItem := NativePostItem{

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 func (p *PixelfedAdapter) NativePostSupport() NativePostSupport { return mastodonNativeSupport() }
@@ -103,7 +104,7 @@ func appendNativePeerTubeVideos(page *NativePostPage, input NativePostRequest, v
 		if short := strings.TrimSpace(video.ShortUUID); short != "" && short != uuid && externalURLTokenPattern.MatchString(short) {
 			aliases = []string{short}
 		}
-		appendNativePost(page, input, NativePostItem{ProviderPostID: uuid, IdentityAliases: aliases, Title: video.Name, Text: video.Description, PublishedAt: published, ExternalURL: externalURL})
+		appendNativePost(page, input, NativePostItem{ProviderPostID: uuid, IdentityAliases: aliases, Title: video.Name, Text: video.Description, PublishedAt: published, ExternalURL: weblink.Clean(externalURL)})
 	}
 }
 
@@ -202,7 +203,7 @@ func appendNativeCommunityPosts(page *NativePostPage, input NativePostRequest, p
 		}
 		postID := strconv.FormatInt(post.ID, 10)
 		externalURL := resolveCommunityPostURL(post.ActorID, instance, instanceOrigin, postID)
-		appendNativePost(page, input, NativePostItem{ProviderPostID: postID, Title: textutil.FirstNonEmpty(post.Title, post.Name), Text: post.Body, PublishedAt: ProviderTime(post.Published), ExternalURL: externalURL})
+		appendNativePost(page, input, NativePostItem{ProviderPostID: postID, Title: textutil.FirstNonEmpty(post.Title, post.Name), Text: post.Body, PublishedAt: ProviderTime(post.Published), ExternalURL: weblink.Clean(externalURL)})
 	}
 }
 

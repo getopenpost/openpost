@@ -1,6 +1,10 @@
 package platform
 
-import "context"
+import (
+	"context"
+
+	"github.com/openpost/backend/internal/weblink"
+)
 
 // RepostRequest identifies the provider-owned post to reshare. Adapters must
 // perform a native provider repost; creating a copied post is not equivalent.
@@ -8,12 +12,12 @@ type RepostRequest struct {
 	SourceAccountID   string
 	SourceInstanceURL string
 	ExternalID        string
-	ExternalURL       string
+	ExternalURL       weblink.Link
 }
 
 type RepostResult struct {
 	ExternalID  string
-	ExternalURL string
+	ExternalURL weblink.Link
 }
 
 type UnrepostRequest struct {

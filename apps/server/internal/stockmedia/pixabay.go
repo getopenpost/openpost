@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/providerlimits"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 const (
@@ -237,8 +238,8 @@ func normalizePixabayImage(item pixabayImage) Asset {
 	return Asset{
 		ExternalID: "photo:" + strconv.Itoa(item.ID), Kind: "photo", Title: strings.TrimSpace(item.Tags),
 		Width: width, Height: height, ThumbnailURL: SafeHTTPSURL(item.WebformatURL),
-		PreviewURL: SafeHTTPSURL(item.LargeImageURL), SourceURL: SafeHTTPSURL(item.PageURL),
-		CreatorName: strings.TrimSpace(item.User), CreatorURL: pixabayCreatorURL(item.UserID),
+		PreviewURL: SafeHTTPSURL(item.LargeImageURL), SourceURL: creditLink(item.PageURL),
+		CreatorName: strings.TrimSpace(item.User), CreatorURL: weblink.Clean(pixabayCreatorURL(item.UserID)),
 		Provider: "pixabay", ProviderURL: pixabayProviderURL,
 		AttributionText: "Image by " + strings.TrimSpace(item.User) + " on Pixabay",
 		LicenseName:     "Pixabay Content License", LicenseURL: pixabayLicenseURL,
@@ -314,8 +315,8 @@ func normalizePixabayVideo(item pixabayVideo) Asset {
 		ExternalID: "video:" + strconv.Itoa(item.ID), Kind: "video", Title: strings.TrimSpace(item.Tags),
 		Width: file.Width, Height: file.Height, DurationSeconds: item.Duration,
 		ThumbnailURL: SafeHTTPSURL("https://i.vimeocdn.com/video/" + item.PictureID + "_640x360.jpg"),
-		PreviewURL:   SafeHTTPSURL(file.URL), SourceURL: SafeHTTPSURL(item.PageURL),
-		CreatorName: strings.TrimSpace(item.User), CreatorURL: pixabayCreatorURL(item.UserID),
+		PreviewURL:   SafeHTTPSURL(file.URL), SourceURL: creditLink(item.PageURL),
+		CreatorName: strings.TrimSpace(item.User), CreatorURL: weblink.Clean(pixabayCreatorURL(item.UserID)),
 		Provider: "pixabay", ProviderURL: pixabayProviderURL,
 		AttributionText: "Video by " + strings.TrimSpace(item.User) + " on Pixabay",
 		LicenseName:     "Pixabay Content License", LicenseURL: pixabayLicenseURL,

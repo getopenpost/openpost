@@ -90,7 +90,7 @@ func TestGitHubBackfillResumesAndReconcilesClosedIssues(t *testing.T) {
 	require.Equal(t, "urgent", rows[0].Priority)
 	require.Equal(t, "high", rows[1].Priority)
 	require.Len(t, []rune(rows[1].Title), 240)
-	require.Equal(t, "https://github.com/getopenpost/openpost/issues/11", rows[1].ExternalURL)
+	require.EqualValues(t, "https://github.com/getopenpost/openpost/issues/11", rows[1].ExternalURL)
 	require.NoError(t, Triage(ctx, db, rows[0].ID, "operator", OwnerIssueChange{Priority: "low"}))
 	_, err = db.ExecContext(ctx, "UPDATE owner_github_sync SET retry_at=now()")
 	require.NoError(t, err)

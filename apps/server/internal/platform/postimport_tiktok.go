@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/openpost/backend/internal/weblink"
 )
 
 func (t *TikTokAdapter) NativePostSupport() NativePostSupport {
@@ -80,7 +82,7 @@ func (t *TikTokAdapter) ListNativePosts(ctx context.Context, token string, input
 			Title:           video.Title,
 			Text:            video.Description,
 			PublishedAt:     published,
-			ExternalURL:     sanitizeProviderExternalURL(providerTikTok, video.ShareURL),
+			ExternalURL:     weblink.Clean(sanitizeProviderExternalURL(providerTikTok, video.ShareURL)),
 		})
 	}
 	return page, nil

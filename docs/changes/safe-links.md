@@ -1,3 +1,4 @@
 ### Security
 
 - OpenPost sends people only to ordinary web addresses when they connect an account, pay or approve an app.
+- An address of any other kind that comes from a social network, another server or an import is no longer stored or returned by the API, including ones saved by earlier versions.

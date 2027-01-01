@@ -225,7 +225,7 @@ func TestInstagramRecheckCorrectsAPostThatIsLive(t *testing.T) {
 	rendition := run.rendition("launch")
 	require.Equal(t, models.RenditionStatusPublished, rendition.Status)
 	require.Equal(t, "live-1", rendition.ExternalID)
-	require.Equal(t, "https://www.instagram.com/p/live-1/", rendition.ExternalURL)
+	require.EqualValues(t, "https://www.instagram.com/p/live-1/", rendition.ExternalURL)
 	require.Empty(t, rendition.ErrorMessage+rendition.ErrorKind+rendition.ErrorCode+rendition.ErrorAction)
 	require.True(t, rendition.UpdatedAt.Equal(sentAt), "published when it was sent, not now: %s", rendition.UpdatedAt)
 	var output models.RenditionSegment

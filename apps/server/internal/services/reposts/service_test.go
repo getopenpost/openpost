@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/services/contentfreshness"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/testdb"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -51,7 +52,7 @@ func (a *testRepostAdapter) Repost(_ context.Context, _, _ string, request platf
 		return platform.RepostResult{}, a.repostErr
 	}
 	id := fmt.Sprintf("repost-%d", len(a.requests))
-	return platform.RepostResult{ExternalID: id, ExternalURL: "https://social.example/" + id}, nil
+	return platform.RepostResult{ExternalID: id, ExternalURL: weblink.Clean("https://social.example/" + id)}, nil
 }
 
 func (a *testRepostAdapter) Unrepost(_ context.Context, _, _ string, request platform.UnrepostRequest) error {

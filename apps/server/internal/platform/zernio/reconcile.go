@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 type post struct {
@@ -122,7 +123,7 @@ func (p *publisher) outcome(current post, ref string) (platform.PublishResult, e
 			}
 			result := platform.AcceptedPublishResult(leg.PlatformPostID)
 			result.ProviderReference, result.ProviderState = ref, "published"
-			result.ExternalURL = p.permalink(leg.PlatformPostURL)
+			result.ExternalURL = weblink.Clean(p.permalink(leg.PlatformPostURL))
 			return result, nil
 		}
 	}

@@ -134,7 +134,7 @@ func TestPieFedPublishDiscussion(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, "200", result.ExternalID)
-	require.Equal(t, "https://piefed.social/post/200", result.ExternalURL)
+	require.EqualValues(t, "https://piefed.social/post/200", result.ExternalURL)
 	require.Equal(t, "piefed:community:piefed.social:piefed_meta", result.ProviderReference)
 }
 

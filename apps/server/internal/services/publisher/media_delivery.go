@@ -29,6 +29,7 @@ import (
 	"github.com/openpost/backend/internal/services/publicurl"
 	"github.com/openpost/backend/internal/settingx"
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -464,7 +465,7 @@ func (s *Service) saveRenditionMediaDelivery(
 		// YouTube creates the video during upload, before thumbnail/caption
 		// finalization. Other providers' upload IDs are not publication IDs.
 		if account.Platform == "youtube" && state.ProviderMediaID != "" {
-			if err := saveRenditionExternalIdentity(ctx, tx, rendition.ID, state.ProviderMediaID, "https://www.youtube.com/watch?v="+url.QueryEscape(state.ProviderMediaID)); err != nil {
+			if err := saveRenditionExternalIdentity(ctx, tx, rendition.ID, state.ProviderMediaID, weblink.Clean("https://www.youtube.com/watch?v="+url.QueryEscape(state.ProviderMediaID))); err != nil {
 				return err
 			}
 		}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 // FediverseSoftware identifies the server software behind a Fediverse
@@ -442,7 +443,7 @@ func compatStatusWithMedia(ctx context.Context, instanceURL, accessToken, accoun
 
 func compatAcceptedStatus(id, statusURL string) PublishResult {
 	result := AcceptedPublishResult(id)
-	result.ExternalURL = statusURL
+	result.ExternalURL = weblink.Clean(statusURL)
 	result.ProviderState = "create_status"
 	return result
 }
@@ -689,7 +690,7 @@ func compatResolveStatusID(ctx context.Context, instanceURL, accessToken, source
 }
 
 func compatRepost(ctx context.Context, instanceURL, accessToken string, req RepostRequest, provider string) (RepostResult, error) {
-	statusID, err := compatResolveStatusID(ctx, instanceURL, accessToken, req.SourceInstanceURL, req.ExternalID, req.ExternalURL, provider)
+	statusID, err := compatResolveStatusID(ctx, instanceURL, accessToken, req.SourceInstanceURL, req.ExternalID, string(req.ExternalURL), provider)
 	if err != nil {
 		return RepostResult{}, err
 	}

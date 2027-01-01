@@ -157,8 +157,8 @@ func normalizeUnsplashPhoto(photo unsplashPhoto) Asset {
 	return Asset{
 		ExternalID: photo.ID, Kind: "photo", Title: title, Width: photo.Width, Height: photo.Height,
 		ThumbnailURL: SafeHTTPSURL(photo.URLs.Thumb), PreviewURL: SafeHTTPSURL(photo.URLs.Small),
-		SourceURL: SafeHTTPSURL(photo.Links.HTML), CreatorName: strings.TrimSpace(photo.User.Name),
-		CreatorURL: SafeHTTPSURL(photo.User.Links.HTML), Provider: "unsplash", ProviderURL: unsplashProviderURL,
+		SourceURL: creditLink(photo.Links.HTML), CreatorName: strings.TrimSpace(photo.User.Name),
+		CreatorURL: creditLink(photo.User.Links.HTML), Provider: "unsplash", ProviderURL: unsplashProviderURL,
 		AttributionText: "Photo by " + strings.TrimSpace(photo.User.Name) + " on Unsplash",
 		LicenseName:     "Unsplash License", LicenseURL: unsplashLicenseURL,
 	}

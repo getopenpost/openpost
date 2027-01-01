@@ -560,7 +560,7 @@ func TestPeerTubeAndCommunityReadersFallbackExternalURLAndRejectMismatchedCreato
 		page, err := NewPeerTubeAdapter("https://video.example").ListNativePosts(context.Background(), "token", NativePostRequest{AccountID: "42"})
 		require.NoError(t, err)
 		require.Len(t, page.Items, 1)
-		require.Equal(t, "https://video.example/w/abc123Short", page.Items[0].ExternalURL)
+		require.EqualValues(t, "https://video.example/w/abc123Short", page.Items[0].ExternalURL)
 		require.Equal(t, []string{"abc123Short"}, page.Items[0].IdentityAliases)
 		require.True(t, ExternalPostURLMatches("peertube", "https://video.example/videos/watch/9c9de5e8-0a1e-484a-b099-e80766180a6d", page.Items[0]))
 		require.True(t, ExternalPostURLMatches("peertube", "https://video.example/w/abc123Short", page.Items[0]))
@@ -577,7 +577,7 @@ func TestPeerTubeAndCommunityReadersFallbackExternalURLAndRejectMismatchedCreato
 		require.NoError(t, err)
 		require.Len(t, page.Items, 1)
 		require.Equal(t, "11", page.Items[0].ProviderPostID)
-		require.Equal(t, "https://lemmy.example/post/11", page.Items[0].ExternalURL)
+		require.EqualValues(t, "https://lemmy.example/post/11", page.Items[0].ExternalURL)
 		require.True(t, ExternalPostURLMatches("lemmy", "https://lemmy.example/post/11", page.Items[0]))
 	})
 }
@@ -743,7 +743,7 @@ func TestNativeDiscoveryClosesOwnershipScopeHostAndMalformedResults(t *testing.T
 				},
 				wantIDs: []string{"5"},
 				checkItem: func(t *testing.T, item NativePostItem) {
-					require.Equal(t, "https://mastodon.example/@founder/5", item.ExternalURL)
+					require.EqualValues(t, "https://mastodon.example/@founder/5", item.ExternalURL)
 					require.True(t, ExternalPostURLMatches("mastodon", "https://mastodon.example/users/founder/statuses/5", item))
 				},
 			},
@@ -761,7 +761,7 @@ func TestNativeDiscoveryClosesOwnershipScopeHostAndMalformedResults(t *testing.T
 				},
 				wantIDs: []string{"11"},
 				checkItem: func(t *testing.T, item NativePostItem) {
-					require.Equal(t, "https://pixelfed.example/p/founder/11", item.ExternalURL)
+					require.EqualValues(t, "https://pixelfed.example/p/founder/11", item.ExternalURL)
 					require.True(t, ExternalPostURLMatches("pixelfed", "https://pixelfed.example/@founder/11", item))
 					require.True(t, ExternalPostURLMatches("pixelfed", "https://pixelfed.example/i/web/post/11", item))
 				},
@@ -798,7 +798,7 @@ func TestNativeDiscoveryClosesOwnershipScopeHostAndMalformedResults(t *testing.T
 				},
 				wantIDs: []string{"88"},
 				checkItem: func(t *testing.T, item NativePostItem) {
-					require.Equal(t, "https://piefed.example/post/88", item.ExternalURL)
+					require.EqualValues(t, "https://piefed.example/post/88", item.ExternalURL)
 					require.False(t, ExternalPostURLMatches("piefed", "https://evil.test/post/88", item))
 					require.True(t, ExternalPostURLMatches("piefed", "https://piefed.example/post/88", item))
 				},

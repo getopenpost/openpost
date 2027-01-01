@@ -16,6 +16,7 @@ import (
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
 	messagingservice "github.com/openpost/backend/internal/services/messaging"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 	"golang.org/x/sync/errgroup"
 )
@@ -89,14 +90,14 @@ type TodayWeek struct {
 }
 
 type TodayBestPost struct {
-	ExternalPostID string   `json:"external_post_id,omitempty"`
-	ExternalURL    string   `json:"external_url,omitempty"`
-	PublicationID  string   `json:"publication_id"`
-	Title          string   `json:"title"`
-	Platforms      []string `json:"platforms"`
-	Reached        int64    `json:"reached"`
-	MediaID        string   `json:"media_id,omitempty"`
-	MediaType      string   `json:"media_type,omitempty" enum:"image,video"`
+	ExternalPostID string       `json:"external_post_id,omitempty"`
+	ExternalURL    weblink.Link `json:"external_url,omitempty"`
+	PublicationID  string       `json:"publication_id"`
+	Title          string       `json:"title"`
+	Platforms      []string     `json:"platforms"`
+	Reached        int64        `json:"reached"`
+	MediaID        string       `json:"media_id,omitempty"`
+	MediaType      string       `json:"media_type,omitempty" enum:"image,video"`
 }
 
 type TodayNote struct {

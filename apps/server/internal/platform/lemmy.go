@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 // lemmyAPIVersionBoundary is the newest Lemmy line OpenPost publishes
@@ -322,7 +323,7 @@ func (l *LemmyAdapter) Publish(ctx context.Context, accessToken, _ string, req *
 		return prepared, fmt.Errorf("lemmy did not identify the post")
 	}
 	result := AcceptedPublishResult(strconv.FormatInt(post.ID, 10))
-	result.ExternalURL = strings.TrimSpace(post.ActorID)
+	result.ExternalURL = weblink.Clean(post.ActorID)
 	result.ProviderState = "create_post"
 	result.ProviderReference = CommunityTargetKey(providerLemmy, identity.Host, identity.Name)
 	if err := req.Checkpoint(result); err != nil {

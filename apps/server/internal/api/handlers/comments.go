@@ -153,7 +153,7 @@ func (h *CommentHandler) listRenditionComments(api huma.API) {
 		}
 		commentPostID := rendition.ExternalID
 		if account.Platform == "tiktok" {
-			resolvedPostID, awaitingVideoID := platform.ResolveTikTokCommentPostID(rendition.ExternalID, rendition.ExternalURL)
+			resolvedPostID, awaitingVideoID := platform.ResolveTikTokCommentPostID(rendition.ExternalID, string(rendition.ExternalURL))
 			if awaitingVideoID {
 				return nil, huma.NewError(http.StatusConflict, "TikTok has not assigned a video ID to this post yet")
 			}

@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 const (
@@ -956,7 +957,7 @@ func (p *PinterestAdapter) publishPinterestImages(ctx context.Context, accessTok
 	}
 	result := AcceptedPublishResult(response.ID)
 	result.ProviderState = "pin_created"
-	result.ExternalURL = pinterestPinURL(response.ID)
+	result.ExternalURL = weblink.Clean(pinterestPinURL(response.ID))
 	if err := req.Checkpoint(result); err != nil {
 		return result, err
 	}
@@ -1287,7 +1288,7 @@ func (p *PinterestAdapter) ReconcilePublish(ctx context.Context, accessToken, _ 
 	result := AcceptedPublishResult(pinID)
 	result.ProviderState = "published"
 	result.ProviderReference = pinterestPinReferencePrefix + pinID
-	result.ExternalURL = "https://www.pinterest.com/pin/" + pinID + "/"
+	result.ExternalURL = weblink.Clean("https://www.pinterest.com/pin/" + pinID + "/")
 	return result, nil
 }
 

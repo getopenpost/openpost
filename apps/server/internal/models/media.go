@@ -3,6 +3,7 @@ package models
 import (
 	"time"
 
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -193,16 +194,16 @@ type DesignReturnToken struct {
 type MediaProvenance struct {
 	bun.BaseModel `bun:"table:media_provenance"`
 
-	MediaID         string    `bun:"media_id,pk" json:"media_id"`
-	Provider        string    `bun:",notnull" json:"provider"`
-	ExternalID      string    `bun:"external_id,notnull" json:"external_id"`
-	SourceURL       string    `bun:"source_url,notnull" json:"source_url"`
-	CreatorName     string    `bun:"creator_name,notnull,default:''" json:"creator_name"`
-	CreatorURL      string    `bun:"creator_url,notnull,default:''" json:"creator_url"`
-	LicenseName     string    `bun:"license_name,notnull,default:''" json:"license_name"`
-	LicenseURL      string    `bun:"license_url,notnull,default:''" json:"license_url"`
-	AttributionText string    `bun:"attribution_text,notnull,default:''" json:"attribution_text"`
-	ImportedAt      time.Time `bun:"imported_at,notnull,default:current_timestamp" json:"imported_at"`
+	MediaID         string       `bun:"media_id,pk" json:"media_id"`
+	Provider        string       `bun:",notnull" json:"provider"`
+	ExternalID      string       `bun:"external_id,notnull" json:"external_id"`
+	SourceURL       weblink.Link `bun:"source_url,notnull" json:"source_url"`
+	CreatorName     string       `bun:"creator_name,notnull,default:''" json:"creator_name"`
+	CreatorURL      weblink.Link `bun:"creator_url,notnull,default:''" json:"creator_url"`
+	LicenseName     string       `bun:"license_name,notnull,default:''" json:"license_name"`
+	LicenseURL      weblink.Link `bun:"license_url,notnull,default:''" json:"license_url"`
+	AttributionText string       `bun:"attribution_text,notnull,default:''" json:"attribution_text"`
+	ImportedAt      time.Time    `bun:"imported_at,notnull,default:current_timestamp" json:"imported_at"`
 }
 
 type StockSearchCache struct {

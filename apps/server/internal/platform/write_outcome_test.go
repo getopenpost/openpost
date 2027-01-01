@@ -354,7 +354,7 @@ func TestMastodonReplayFindsThePostThatHoldsItsMedia(t *testing.T) {
 			require.Equal(t, string(tc.retry), attempt.RetrySafety)
 			if tc.status == providerwrite.StatusAccepted {
 				require.Equal(t, "9", result.ExternalID)
-				require.Equal(t, "https://social.example/@me/9", attempt.ExternalURL)
+				require.EqualValues(t, "https://social.example/@me/9", attempt.ExternalURL)
 			}
 		})
 	}

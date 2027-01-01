@@ -3,6 +3,7 @@ package models
 import (
 	"time"
 
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -10,12 +11,12 @@ import (
 // provider-owned attachment. Provider payloads and media contents are not
 // retained.
 type EngagementAttachment struct {
-	Type      string `json:"type"`
-	URL       string `json:"url"`
-	Name      string `json:"name,omitempty"`
-	MimeType  string `json:"mime_type,omitempty"`
-	Thumbnail string `json:"thumbnail,omitempty"`
-	AltText   string `json:"alt_text,omitempty"`
+	Type      string       `json:"type"`
+	URL       weblink.Link `json:"url"`
+	Name      string       `json:"name,omitempty"`
+	MimeType  string       `json:"mime_type,omitempty"`
+	Thumbnail weblink.Link `json:"thumbnail,omitempty"`
+	AltText   string       `json:"alt_text,omitempty"`
 }
 
 type CommentTriage struct {
@@ -77,7 +78,7 @@ type EngagementItem struct {
 	LastSeenAt           time.Time              `bun:"last_seen_at,notnull" json:"last_seen_at"`
 	CreatedAt            time.Time              `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
 	UpdatedAt            time.Time              `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
-	ProviderPostURL      string                 `bun:"-" json:"provider_post_url,omitempty"`
+	ProviderPostURL      weblink.Link           `bun:"-" json:"provider_post_url,omitempty"`
 	PublicationID        string                 `bun:"-" json:"publication_id,omitempty"`
 	PublicationTitle     string                 `bun:"-" json:"publication_title,omitempty"`
 	PublicationExcerpt   string                 `bun:"-" json:"publication_excerpt,omitempty"`

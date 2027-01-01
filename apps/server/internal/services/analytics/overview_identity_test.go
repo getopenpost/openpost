@@ -65,7 +65,7 @@ func TestOverviewConsolidatesOnlyVerifiedReconnections(t *testing.T) {
 		for _, post := range report.Content {
 			require.Equal(t, "current", post.AccountID)
 			if post.RenditionID == "output" {
-				require.Equal(t, "https://www.threads.net/@former/post/123", post.ExternalURL)
+				require.EqualValues(t, "https://www.threads.net/@former/post/123", post.ExternalURL)
 			}
 		}
 	}

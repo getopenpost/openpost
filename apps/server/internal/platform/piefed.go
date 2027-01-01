@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 // PieFedAdapter publishes to PieFed communities through the account's home
@@ -294,7 +295,7 @@ func (p *PieFedAdapter) Publish(ctx context.Context, accessToken, _ string, req 
 		return prepared, fmt.Errorf("piefed did not identify the post")
 	}
 	result := AcceptedPublishResult(strconv.FormatInt(post.ID, 10))
-	result.ExternalURL = strings.TrimSpace(post.ActorID)
+	result.ExternalURL = weblink.Clean(post.ActorID)
 	result.ProviderState = "create_post"
 	result.ProviderReference = CommunityTargetKey(providerPieFed, identity.Host, identity.Name)
 	if err := req.Checkpoint(result); err != nil {

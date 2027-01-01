@@ -17,6 +17,7 @@ import (
 
 	"github.com/openpost/backend/internal/providerlimits"
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 const (
@@ -1312,7 +1313,7 @@ func discordAcceptedMessageResult(guildID, channelID string, message discordMess
 	}
 	return PublishResult{
 		ExternalID:        message.ID,
-		ExternalURL:       "https://discord.com/channels/" + url.PathEscape(guildID) + "/" + url.PathEscape(channelID) + "/" + url.PathEscape(message.ID),
+		ExternalURL:       weblink.Clean("https://discord.com/channels/" + url.PathEscape(guildID) + "/" + url.PathEscape(channelID) + "/" + url.PathEscape(message.ID)),
 		SubmissionState:   PublishSubmissionAccepted,
 		ProviderState:     "discord_message_published",
 		ProviderReference: discordMessageReference(channelID, message.ID, attachmentIDs),

@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/openpost/backend/internal/weblink"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -91,7 +92,7 @@ type NativePostItem struct {
 	ProviderParentID string
 	Title            string
 	Text             string
-	ExternalURL      string
+	ExternalURL      weblink.Link
 	PublishedAt      time.Time
 	Origin           string
 }
@@ -233,7 +234,6 @@ func NormalizeNativePostItem(item NativePostItem) (NativePostItem, error) {
 	item.PublishedAt = item.PublishedAt.UTC()
 	item.Title = truncateNativePostRunes(normalizeNativePostTitle(item.Title), NativePostMaxTitleCharacters)
 	item.Text = truncateNativePostRunes(normalizeNativePostText(item.Text), NativePostMaxTextCharacters)
-	item.ExternalURL = strings.TrimSpace(item.ExternalURL)
 	if item.ExternalURL != "" && !IsSafeContentURL(item.ExternalURL) {
 		return NativePostItem{}, fmt.Errorf("provider content URL is unsafe")
 	}

@@ -43,7 +43,7 @@ func TestLinkDuringBackfillKeepsCursorAndOriginalWindow(t *testing.T) {
 		}
 	}
 	require.NoError(t, s.syncExternal(ctx, a.ID))
-	_, err = s.TrackExternal(ctx, a.WorkspaceID, a.ID, post.ExternalURL)
+	_, err = s.TrackExternal(ctx, a.WorkspaceID, a.ID, string(post.ExternalURL))
 	require.NoError(t, err)
 	for range 2 {
 		now = now.Add(sweepInterval)

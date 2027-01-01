@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 func publicationResponse(publication *models.Publication, media []MediaSummary) PublicationResponse {
@@ -87,7 +88,7 @@ func renditionResponse(rendition models.Rendition, media []MediaSummary) Renditi
 	}
 }
 
-func availablePostURL(unavailableAt time.Time, url string) string {
+func availablePostURL(unavailableAt time.Time, url weblink.Link) weblink.Link {
 	if !unavailableAt.IsZero() {
 		return ""
 	}

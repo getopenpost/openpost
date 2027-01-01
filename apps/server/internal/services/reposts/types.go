@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/jobregistry"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 const (
@@ -81,13 +82,13 @@ type Stage struct {
 }
 
 type StageHistoryEntry struct {
-	Stage            int       `json:"stage"`
-	DelaySeconds     int       `json:"delay_seconds"`
-	UnrepostPrevious bool      `json:"unrepost_previous"`
-	RepostExternalID string    `json:"repost_external_id,omitempty"`
-	ExternalURL      string    `json:"external_url,omitempty"`
-	ExecutedAt       time.Time `json:"executed_at"`
-	UnrepostedAt     time.Time `json:"unreposted_at,omitempty"`
+	Stage            int          `json:"stage"`
+	DelaySeconds     int          `json:"delay_seconds"`
+	UnrepostPrevious bool         `json:"unrepost_previous"`
+	RepostExternalID string       `json:"repost_external_id,omitempty"`
+	ExternalURL      weblink.Link `json:"external_url,omitempty"`
+	ExecutedAt       time.Time    `json:"executed_at"`
+	UnrepostedAt     time.Time    `json:"unreposted_at,omitempty"`
 }
 
 // ExecutionContinuationError asks the worker to requeue the current durable

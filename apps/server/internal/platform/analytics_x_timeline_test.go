@@ -37,7 +37,7 @@ func TestXAnalyticsTimelineFiltersOwnershipAndRetainsQuotes(t *testing.T) {
 	require.Len(t, page.Items, 2)
 	require.Equal(t, "100", page.Items[0].ProviderPostID)
 	require.Equal(t, "103", page.Items[1].ProviderPostID)
-	require.Equal(t, "https://x.com/i/web/status/103", page.Items[1].ExternalURL)
+	require.EqualValues(t, "https://x.com/i/web/status/103", page.Items[1].ExternalURL)
 	require.Equal(t, NativePostPartial, page.Coverage)
 	require.Equal(t, "DEF", page.NextCursor)
 	require.Equal(t, map[string]AnalyticsValues{"100": {"likes": 4}, "103": {"likes": 0, "comments": 7}}, values)

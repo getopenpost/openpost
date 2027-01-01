@@ -117,7 +117,7 @@ func TestYouTubeNativeImportsUseVideoPublicationTimeAndChannel(t *testing.T) {
 	require.Len(t, page.Items, 1)
 	require.Equal(t, "new", page.Items[0].ProviderPostID)
 	require.Equal(t, "hello", page.Items[0].Text)
-	require.Equal(t, "https://www.youtube.com/watch?v=new", page.Items[0].ExternalURL)
+	require.EqualValues(t, "https://www.youtube.com/watch?v=new", page.Items[0].ExternalURL)
 	require.Len(t, reads, 3)
 	input.Cursor = page.NextCursor
 	require.Equal(t, 2, estimator.NativePostReadCost(input))

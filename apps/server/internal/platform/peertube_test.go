@@ -215,7 +215,7 @@ func TestPeerTubeResumableUploadAndPublish(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, PublishSubmissionAccepted, reconciled.SubmissionState)
 			require.Equal(t, "video-uuid-1", reconciled.ExternalID)
-			require.Equal(t, server.URL+"/w/short1", reconciled.ExternalURL)
+			require.EqualValues(t, server.URL+"/w/short1", reconciled.ExternalURL)
 		})
 	}
 }

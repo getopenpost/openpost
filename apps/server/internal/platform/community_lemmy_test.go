@@ -114,7 +114,7 @@ func TestLemmyPublishDiscussion(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, "100", result.ExternalID)
-	require.Equal(t, "https://remote.example/post/100", result.ExternalURL)
+	require.EqualValues(t, "https://remote.example/post/100", result.ExternalURL)
 	require.Equal(t, "lemmy:community:remote.example:selfhosted", result.ProviderReference)
 }
 

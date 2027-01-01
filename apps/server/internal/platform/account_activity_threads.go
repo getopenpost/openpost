@@ -8,6 +8,7 @@ import (
 	"net/url"
 
 	"github.com/openpost/backend/internal/inboxactivity"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 func (t *ThreadsAdapter) AccountActivitySupport() []AccountActivitySupport {
@@ -55,7 +56,7 @@ func (t *ThreadsAdapter) ListAccountActivity(ctx context.Context, token, _ strin
 		observed := ProviderTime(post.Timestamp)
 		page.Items = append(page.Items, AccountActivityItem{Kind: "mention", ObservedAt: observed,
 			Comment: Comment{ID: post.ID, ConversationID: post.ID, AuthorHandle: prefixHandle(post.Username), Text: post.Text, CreatedAt: post.Timestamp, CanReply: true},
-			Subject: inboxactivity.EngagementSubject{Kind: "post", RemoteID: post.ID, URL: post.Permalink}})
+			Subject: inboxactivity.EngagementSubject{Kind: "post", RemoteID: post.ID, URL: weblink.Clean(post.Permalink)}})
 	}
 	return page, validateActivityCursor(page.NextCursor)
 }

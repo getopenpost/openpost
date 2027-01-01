@@ -28,7 +28,7 @@ func TestTriageSurvivesImportsAndReopensOnImpact(t *testing.T) {
 	require.NotContains(t, d.Issue.Title, "example.org")
 	require.NotContains(t, d.Issue.Summary, "private.test")
 	require.NotContains(t, d.Issue.Summary, "token-123")
-	require.Equal(t, "https://posthog.example/issue/123", d.Issue.ExternalURL)
+	require.EqualValues(t, "https://posthog.example/issue/123", d.Issue.ExternalURL)
 	require.Len(t, d.Notes, 1)
 	require.Equal(t, "Fixed in next release", d.Notes[0].Body)
 	in.Occurrences = 11

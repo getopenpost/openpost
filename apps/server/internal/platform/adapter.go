@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/openpost/backend/internal/weblink"
 )
 
 type writeKeyContext struct{}
@@ -80,7 +82,7 @@ const (
 // request payloads, tokens, and credential-bearing URLs are forbidden.
 type PublishResult struct {
 	ExternalID        string
-	ExternalURL       string
+	ExternalURL       weblink.Link
 	SubmissionState   PublishSubmissionState
 	ProviderState     string
 	ProviderReference string

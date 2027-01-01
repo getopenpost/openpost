@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/openpost/backend/internal/weblink"
 )
 
 // PublishRecheck is what a provider shows about a post that an earlier release
@@ -83,7 +85,7 @@ func (i *InstagramAdapter) RecheckPublish(ctx context.Context, accessToken, inst
 	}
 	result := acceptedInstagramPost(externalID, providerReference)
 	if IsSafeContentURL(permalink) {
-		result.ExternalURL = permalink
+		result.ExternalURL = weblink.Clean(permalink)
 	}
 	return PublishRecheck{Live: true, Result: result, WrittenAt: checkpoint.writeTime}, nil
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/openpost/backend/internal/services/ownpostidentity"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -2084,7 +2085,7 @@ func (s *Service) enqueueTruncatedZernioExternalSyncTx(
 	tx bun.Tx,
 	account models.SocialAccount,
 	setting models.AccountExternalCommentSetting,
-	postID, excerpt, safeURL string,
+	postID, excerpt string, safeURL weblink.Link,
 	now time.Time,
 ) error {
 	stateID, err := upsertZernioWebhookPostMetadataTx(txCtx, tx, account, postID, excerpt, safeURL, true, now)
@@ -2382,7 +2383,7 @@ func findPublishedRenditionFallbackWithDB(
 		return models.Rendition{}, false, err
 	}
 	for _, row := range matchedRenditions {
-		if matchesPublishedRef(account.Platform, row.ExternalID, row.ExternalURL, seen) {
+		if matchesPublishedRef(account.Platform, row.ExternalID, string(row.ExternalURL), seen) {
 			return row, true, nil
 		}
 	}
@@ -2496,7 +2497,8 @@ func upsertZernioWebhookPostMetadataTx(
 	ctx context.Context,
 	tx bun.Tx,
 	account models.SocialAccount,
-	postID, excerpt, postURL string,
+	postID, excerpt string,
+	postURL weblink.Link,
 	truncated bool,
 	now time.Time,
 ) (string, error) {

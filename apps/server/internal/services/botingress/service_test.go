@@ -277,6 +277,19 @@ func TestWrongOrUsedCodeCostsNoProviderCallAndRateLimitIsPerSender(t *testing.T)
 	require.Equal(t, 11, stub.verifyCalls)
 }
 
+func TestAnAttemptThatCannotBeCountedIsTriedAgainLater(t *testing.T) {
+	web, worker, now := newBotIngressServices(t)
+	stub := &stubConnectionProcessor{}
+	require.NoError(t, worker.RegisterProcessor("telegram", stub))
+	issued := issueTestNonce(t, web)
+	_, err := web.db.Exec("DROP TABLE auth_rate_limits")
+	require.NoError(t, err)
+
+	_, err = worker.RedeemConnection(t.Context(), testAcceptRequest(testConnectionEvent(issued.Credential, "evt-1", "tg-admin-7", now)))
+	require.ErrorIs(t, err, ErrIngressUnavailable)
+	require.Zero(t, stub.verifyCalls)
+}
+
 func TestRecoverableRefusalReleasesNonceWhileTransientKeepsItReserved(t *testing.T) {
 	web, worker, now := newBotIngressServices(t)
 	ctx := t.Context()

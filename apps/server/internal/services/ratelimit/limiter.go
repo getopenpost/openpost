@@ -4,11 +4,19 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"sync"
 	"time"
 
 	"github.com/uptrace/bun"
 )
+
+// ErrLimited says that the caller has used up the rule's allowance.
+var ErrLimited = errors.New("rate limit reached")
+
+// ErrNoCaller refuses a request that does not say whose allowance it uses.
+var ErrNoCaller = errors.New("rate limit has no caller")
 
 // Rule is an allowance each caller has for themselves.
 type Rule struct {
@@ -70,8 +78,8 @@ func New() *Limiter {
 // credentials, email addresses and IPs are not stored in this table.
 func NewShared(db *bun.DB) *Limiter { l := New(); l.db = db; return l }
 
-func (l *Limiter) allowShared(key string, limit int, window time.Duration) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+func (l *Limiter) countShared(ctx context.Context, key string, limit int, window time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	now := time.Now().UTC()
 	digest := sha256.Sum256([]byte(key))
@@ -82,11 +90,14 @@ func (l *Limiter) allowShared(key string, limit int, window time.Duration) bool 
  expires_at = CASE WHEN auth_rate_limits.expires_at <= ? THEN excluded.expires_at ELSE auth_rate_limits.expires_at END
  WHERE auth_rate_limits.expires_at <= ? OR auth_rate_limits.attempts < ?`, hashed, now.Add(window).UnixMilli(), now.UnixMilli(), now.UnixMilli(), now.UnixMilli(), limit).Exec(ctx)
 	if err != nil {
-		return false
+		return fmt.Errorf("count rate limit: %w", err)
 	}
 	affected, err := result.RowsAffected()
-	if err != nil || affected != 1 {
-		return false
+	if err != nil {
+		return fmt.Errorf("count rate limit: %w", err)
+	}
+	if affected != 1 {
+		return ErrLimited
 	}
 	l.mu.Lock()
 	cleanup := now.Sub(l.lastCleanup) >= cleanupInterval
@@ -97,16 +108,30 @@ func (l *Limiter) allowShared(key string, limit int, window time.Duration) bool 
 	if cleanup {
 		_, _ = l.db.NewRaw("DELETE FROM auth_rate_limits WHERE expires_at < ?", now.Add(-cleanupTimeout).UnixMilli()).Exec(ctx)
 	}
-	return true
+	return nil
 }
 
 // Allow counts one use by caller and reports whether the rule still has room.
 // A nil limiter, an incomplete rule and a caller without an identity are refused.
 func (l *Limiter) Allow(rule Rule, caller Caller) bool {
-	if l == nil || rule.Name == "" || rule.Limit <= 0 || rule.Window <= 0 || !caller.Identified() {
-		return false
+	return l.Take(context.Background(), rule, caller) == nil
+}
+
+// Take is Allow for work that can be tried again later. Only ErrLimited means
+// that the allowance is used up. Any other error means that the use could not be
+// counted, which is no reason to turn the caller away for good.
+func (l *Limiter) Take(ctx context.Context, rule Rule, caller Caller) error {
+	if !caller.Identified() {
+		return ErrNoCaller
 	}
-	return l.count(rule.Name+"\x00"+caller.kind+"\x00"+caller.id, rule.Limit, rule.Window)
+	if l == nil || rule.Name == "" || rule.Limit <= 0 || rule.Window <= 0 {
+		return errors.New("rate limit is not set up")
+	}
+	key := rule.Name + "\x00" + caller.kind + "\x00" + caller.id
+	if l.db != nil {
+		return l.countShared(ctx, key, rule.Limit, rule.Window)
+	}
+	return l.countHere(key, rule.Limit, rule.Window)
 }
 
 // Spend takes one unit for caller from every budget given, such as the hour and
@@ -126,12 +151,8 @@ func (l *Limiter) Spend(caller Caller, budgets ...Budget) bool {
 	return len(budgets) > 0
 }
 
-func (l *Limiter) count(key string, limit int, window time.Duration) bool {
+func (l *Limiter) countHere(key string, limit int, window time.Duration) error {
 	now := time.Now().UTC()
-
-	if l.db != nil {
-		return l.allowShared(key, limit, window)
-	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
@@ -148,16 +169,16 @@ func (l *Limiter) count(key string, limit int, window time.Duration) bool {
 			count:       1,
 			lastSeen:    now,
 		}
-		return true
+		return nil
 	}
 
 	if current.count >= limit {
-		return false
+		return ErrLimited
 	}
 
 	current.count++
 	current.lastSeen = now
-	return true
+	return nil
 }
 
 func (l *Limiter) cleanup(now time.Time) {

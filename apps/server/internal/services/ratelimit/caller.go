@@ -71,6 +71,19 @@ func Workspace(id string) Caller { return newCaller("workspace", id) }
 // Token is one API token or browser session, by its stored ID.
 func Token(id string) Caller { return newCaller("token", id) }
 
+// ProviderUser is somebody a provider told us about, in one chat or server
+// there. We know nothing else about them, so nobody else shares their allowance.
+func ProviderUser(provider, chat, user string) Caller {
+	parts := make([]string, 0, 3)
+	for _, part := range []string{provider, chat, user} {
+		if part = strings.TrimSpace(part); part == "" {
+			return Caller{}
+		}
+		parts = append(parts, part)
+	}
+	return newCaller("provider-user", strings.Join(parts, "\x00"))
+}
+
 // Email is the account somebody tries to reach before they have signed in.
 func Email(address string) Caller { return newCaller("email", strings.ToLower(address)) }
 

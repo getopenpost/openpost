@@ -2,17 +2,18 @@ package botingress
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
+	"errors"
 	"strings"
 	"time"
+
+	"github.com/openpost/backend/internal/services/ratelimit"
 )
 
-// A sender may try this many connection codes in one chat within the window.
-const (
-	ConnectionAttemptLimit  = 10
-	connectionAttemptWindow = 15 * time.Minute
-)
+// ConnectionAttemptLimit is how many connection codes one sender may try in one
+// chat before they have to wait.
+const ConnectionAttemptLimit = 10
+
+var connectionAttempts = ratelimit.Per("bot-connection", ConnectionAttemptLimit, 15*time.Minute)
 
 // DestinationAdminCheck is implemented by a bot provider to verify directly
 // with the provider API that the acting person administers the destination
@@ -110,36 +111,17 @@ func (s *Service) verifyRegisteredAdmin(
 	}, nil
 }
 
-// connectionAttemptKeyHash scopes rate limiting to (provider, chat, sender)
-// so one sender's failures can never lock out an administrator in the same chat.
-func connectionAttemptKeyHash(provider, subjectReference, actorReference string) string {
-	digest := sha256.Sum256([]byte("botingress:connect:" + provider + "\x00" + subjectReference + "\x00" + actorReference))
-	return hex.EncodeToString(digest[:])
-}
-
-func (s *Service) recordConnectionAttempt(ctx context.Context, provider, subjectReference, actorReference string, now time.Time) error {
-	if s.db == nil {
-		return ErrIngressUnavailable
-	}
-	hashed := connectionAttemptKeyHash(provider, subjectReference, actorReference)
-	nowMS := now.UnixMilli()
-	expiresMS := now.Add(connectionAttemptWindow).UnixMilli()
-	result, err := s.db.NewRaw(`INSERT INTO auth_rate_limits (key_hash, expires_at, attempts) VALUES (?, ?, 1)
-ON CONFLICT (key_hash) DO UPDATE SET
-attempts = CASE WHEN auth_rate_limits.expires_at <= ? THEN 1 ELSE auth_rate_limits.attempts + 1 END,
-expires_at = CASE WHEN auth_rate_limits.expires_at <= ? THEN excluded.expires_at ELSE auth_rate_limits.expires_at END
-WHERE auth_rate_limits.expires_at <= ? OR auth_rate_limits.attempts < ?`,
-		hashed, expiresMS, nowMS, nowMS, nowMS, ConnectionAttemptLimit,
-	).Exec(ctx)
-	if err != nil {
-		return ErrIngressUnavailable
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return ErrIngressUnavailable
-	}
-	if affected != 1 {
+// countConnectionAttempt counts for one sender in one chat, so one person's
+// failures can never lock out an administrator of the same chat. A count that
+// cannot be stored is a failure of ours: the provider delivers the event again.
+func (s *Service) countConnectionAttempt(ctx context.Context, provider, chat, sender string) error {
+	err := s.attempts.Take(ctx, connectionAttempts, ratelimit.ProviderUser(provider, chat, sender))
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ratelimit.ErrLimited):
 		return ErrTooManyAttempts
+	default:
+		return ErrIngressUnavailable
 	}
-	return nil
 }

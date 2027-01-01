@@ -27,6 +27,7 @@ func TestSharedLimitAcrossReplicas(t *testing.T) {
 	}
 	wg.Wait()
 	require.EqualValues(t, 10, allowed.Load())
+	require.ErrorIs(t, replicas[0].Take(t.Context(), Per("login", 10, time.Minute), Email("private@example.com")), ErrLimited)
 	var stored string
 	require.NoError(t, db.NewRaw("SELECT key_hash FROM auth_rate_limits").Scan(t.Context(), &stored))
 	require.NotContains(t, stored, "private")
@@ -36,6 +37,9 @@ func TestSharedLimitAcrossReplicas(t *testing.T) {
 	_, err = db.Exec("DROP TABLE auth_rate_limits")
 	require.NoError(t, err)
 	require.False(t, replicas[0].Allow(Per("other", 10, time.Minute), User("user-1")))
+	err = replicas[0].Take(t.Context(), Per("other", 10, time.Minute), User("user-1"))
+	require.Error(t, err)
+	require.NotErrorIs(t, err, ErrLimited, "a count that could not be stored is not a used-up allowance")
 }
 
 func TestACallerWithoutAnIdentityIsRefused(t *testing.T) {
@@ -46,11 +50,13 @@ func TestACallerWithoutAnIdentityIsRefused(t *testing.T) {
 		"workspace":      Workspace(""),
 		"workspace user": WorkspaceUser("ws-1", ""),
 		"token":          Token(""),
+		"provider user":  ProviderUser("telegram", "-100", " "),
 		"email":          Email(""),
 		"grant":          Grant(""),
 	} {
 		t.Run(name, func(t *testing.T) {
 			require.False(t, New().Allow(Per("any", 5, time.Minute), caller))
+			require.ErrorIs(t, New().Take(t.Context(), Per("any", 5, time.Minute), caller), ErrNoCaller)
 			require.False(t, New().Spend(caller, Budget{Name: "any", Total: 5, PerCaller: 1, Window: time.Minute}))
 		})
 	}

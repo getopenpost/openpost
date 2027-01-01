@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/uptrace/bun"
 )
 
@@ -30,6 +31,7 @@ type Service struct {
 	signingKey []byte
 	now        func() time.Time
 	processors processorRegistry
+	attempts   *ratelimit.Limiter
 }
 
 type IssueNonceInput struct {
@@ -58,6 +60,7 @@ func New(db *bun.DB, signingKey []byte) *Service {
 		db: db, signingKey: append([]byte(nil), signingKey...),
 		now:        func() time.Time { return time.Now().UTC() },
 		processors: processorRegistry{items: make(map[string]Processor)},
+		attempts:   ratelimit.NewShared(db),
 	}
 }
 

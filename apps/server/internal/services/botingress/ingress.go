@@ -226,7 +226,7 @@ func (s *Service) prepareConnectionEvent(ctx context.Context, request AcceptRequ
 		return nil, credentialClaims{}, time.Time{}, err
 	}
 	// 3. Count the attempt for (provider, destination, sender) before calling the provider.
-	if err := s.recordConnectionAttempt(ctx, provider, normalized.SubjectReference, normalized.ActorReference, now); err != nil {
+	if err := s.countConnectionAttempt(ctx, provider, normalized.SubjectReference, normalized.ActorReference); err != nil {
 		return nil, credentialClaims{}, time.Time{}, err
 	}
 	// 4. Verify destination administrator authority with the registered provider.

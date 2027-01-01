@@ -19,6 +19,8 @@ const escapeHTML = (value: string) =>
 
 /** Private native-editor projection. HTML never crosses the publication API. */
 export function nativePostHTML(value: PostTextValue): string {
+  // The iOS editor shows an empty paragraph as the characters "<p></p>".
+  if (!value.body) return "";
   const bytes = encoder.encode(value.body);
   let html = "";
   let offset = 0;

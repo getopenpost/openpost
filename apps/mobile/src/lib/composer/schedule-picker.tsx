@@ -2,12 +2,16 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { useState } from "react";
 import { Platform, View } from "react-native";
 
+import { Segments } from "@/components/segments";
 import { Button } from "@/components/ui";
 import { applyPickerValue, firstPickerStep, type PickerStep } from "@/lib/date-time-picker";
-import { formatDateTime } from "@/lib/format";
+import { dayTitle, formatDateTime, formatTime } from "@/lib/format";
 import { useNativeTheme } from "@/theme";
 
-/** iOS shows the calendar and time in place. Android asks for them in its own dialogs. */
+// Both pickers take the same room, so the buttons below them stay put.
+const PICKER_HEIGHT = 330;
+
+/** iOS shows the calendar or a time wheel in place. Android asks for them in its own dialogs. */
 export function SchedulePicker({
   value,
   onChange,
@@ -18,18 +22,31 @@ export function SchedulePicker({
   const theme = useNativeTheme();
   const [earliest] = useState(() => new Date());
   const [step, setStep] = useState<PickerStep | null>(null);
+  const [choosing, setChoosing] = useState<"date" | "time">("date");
   if (Platform.OS === "ios") {
     return (
-      <View style={{ alignItems: "center" }}>
-        <DateTimePicker
-          value={value}
-          mode="datetime"
-          display="inline"
-          minimumDate={earliest}
-          accentColor={theme.manifest.colors.primary}
-          themeVariant={theme.manifest.scheme}
-          onValueChange={(_, date) => onChange(date)}
+      <View style={{ gap: theme.manifest.spacing.small }}>
+        <Segments
+          values={[
+            { value: "date", label: dayTitle(value) },
+            { value: "time", label: formatTime(value.toISOString()) },
+          ]}
+          selected={choosing}
+          onSelect={setChoosing}
         />
+        {/* The calendar's own time field opens nothing inside a sheet, so the time has a wheel. */}
+        <View style={{ alignItems: "center", justifyContent: "center", minHeight: PICKER_HEIGHT }}>
+          <DateTimePicker
+            key={choosing}
+            value={value}
+            mode={choosing}
+            display={choosing === "date" ? "inline" : "spinner"}
+            minimumDate={choosing === "date" ? earliest : undefined}
+            accentColor={theme.manifest.colors.primary}
+            themeVariant={theme.manifest.scheme}
+            onValueChange={(_, date) => onChange(date)}
+          />
+        </View>
       </View>
     );
   }

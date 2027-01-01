@@ -60,6 +60,23 @@ export function mobileRenditionTextFields(publication: PublicationContent, accou
   return [{ key: "body", value: rendition?.body ?? publication.segments?.[0]?.body ?? "" }];
 }
 
+/** Whether this account says something other than the shared text. */
+export function accountHasOwnText(
+  publication: PublicationContent,
+  accountId: string,
+  edits: RenditionTextEdits | undefined,
+): boolean {
+  const fields = mobileRenditionTextFields(publication, accountId);
+  if (fields.some((field) => edits?.[field.key] !== undefined && edits[field.key] !== field.value))
+    return true;
+  const rendition = publication.renditions?.find((item) => item.social_account_id === accountId);
+  return (rendition?.segments ?? []).some(
+    (segment) =>
+      segment.body_override != null ||
+      segment.source_overrides?.some((source) => source.body_override != null),
+  );
+}
+
 function withAttachments(
   media: readonly MediaInput[],
   attachments: readonly Attachment[],

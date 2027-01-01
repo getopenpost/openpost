@@ -17,7 +17,7 @@ import { Button, ContentSection, ContentTitle, IconButton } from "@/components/u
 import { PublicationRow } from "@/components/publication-row";
 import type { PublicationListItem } from "@/lib/queries";
 import { calendarWeeks, shiftCalendarMonth } from "@/lib/calendar";
-import { calendarOccurrence, dayKey, statusColor } from "@/lib/format";
+import { calendarOccurrence, dayKey, formatTime, statusColor } from "@/lib/format";
 import { useCalendarPublications } from "@/lib/queries";
 import { usePullRefresh } from "@/lib/use-pull-refresh";
 import { useNativeTheme } from "@/theme";
@@ -305,7 +305,9 @@ export default function CalendarScreen({ canEdit }: { canEdit: boolean }) {
                     title="New post"
                     icon="add"
                     intent="ordinary"
-                    onPress={() => router.setParams({ view: "drafts", compose: "1" })}
+                    onPress={() =>
+                      router.setParams({ view: "drafts", compose: "1", day: selectedDay })
+                    }
                   />
                 ) : null}
               </View>
@@ -315,10 +317,7 @@ export default function CalendarScreen({ canEdit }: { canEdit: boolean }) {
                   key={item.publication.id}
                   publication={item.publication}
                   showStatus
-                  detail={item.time.toLocaleTimeString("en", {
-                    hour: "numeric",
-                    minute: "2-digit",
-                  })}
+                  detail={formatTime(item.time.toISOString())}
                   onPress={({ id }) =>
                     router.push({ pathname: "/publications/[id]", params: { id } })
                   }

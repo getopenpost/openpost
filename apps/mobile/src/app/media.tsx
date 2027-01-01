@@ -1,16 +1,24 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
+import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { mediaListQueryOptions, type MediaListItem } from "@openpost/query-catalog";
 import { sentenceCase } from "@/components/analytics-results";
 import { NativeText as Text } from "@/components/native-text";
 import { Screen, BodyText, Button, EmptyState, TextField } from "@/components/ui";
+import { BottomDrawer } from "@/components/bottom-drawer";
+import { PressableSurface } from "@/components/pressable-row";
+import { getWorkspaceId } from "@/lib/api/token-store";
+import { useCreateDraft } from "@/lib/create-draft";
+import { errorHaptic } from "@/lib/haptics";
 import { formatBytes } from "@/lib/format";
 import { MediaImage } from "@/components/media-image";
 import { Segments } from "@/components/segments";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import { mobileMediaAPI } from "@/lib/inbox/api";
-import { useWorkspaceId } from "@/lib/queries";
+import { currentWorkspaceId, useWorkspaceCapabilities, useWorkspaceId } from "@/lib/queries";
+import { captureWorkspaceQueryScope, workspaceQueryScopeIsCurrent } from "@/lib/query-session";
+import { usePendingAction } from "@/lib/use-pending-action";
 import { usePullRefresh } from "@/lib/use-pull-refresh";
 import { useNativeTheme } from "@/theme";
 
@@ -56,6 +64,11 @@ export default function MediaScreen() {
   const filtered = Boolean(query || type);
   const total = media.data?.total ?? 0;
   const shown = media.data?.media?.length ?? 0;
+  const [opened, setOpened] = useState<MediaListItem | null>(null);
+  const renderMedia = useCallback(
+    ({ item }: { item: MediaListItem }) => <MediaRow item={item} onOpen={setOpened} />,
+    [],
+  );
   function page(next: number) {
     setOffset(next);
     list.current?.scrollToOffset({ offset: 0, animated: false });
@@ -182,15 +195,12 @@ export default function MediaScreen() {
         keyboardDismissMode={process.env.EXPO_OS === "ios" ? "interactive" : "on-drag"}
         keyboardShouldPersistTaps="handled"
       />
+      <MediaDrawer item={opened} onClose={() => setOpened(null)} />
     </Screen>
   );
 }
 
 const mediaKey = (item: MediaListItem) => item.id;
-
-function renderMedia({ item }: { item: MediaListItem }) {
-  return <MediaRow item={item} />;
-}
 
 /** "image/png" reads "PNG image". Vendor and parameter noise is left out. */
 function mediaTypeLabel(mime: string): string {
@@ -200,10 +210,8 @@ function mediaTypeLabel(mime: string): string {
   return name ? `${name} ${label}` : label[0].toUpperCase() + label.slice(1);
 }
 
-const MediaRow = memo(function MediaRow({ item }: { item: MediaListItem }) {
-  const { colors, shape, spacing, typography } = useNativeTheme().manifest;
-  const name = item.original_filename || "Untitled media";
-  const detail = [
+function mediaDetail(item: MediaListItem): string {
+  return [
     mediaTypeLabel(item.mime_type),
     formatBytes(item.size),
     item.processing_status && item.processing_status !== "ready"
@@ -212,20 +220,107 @@ const MediaRow = memo(function MediaRow({ item }: { item: MediaListItem }) {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** One file, large enough to recognise, with the one thing people open it for. */
+function MediaDrawer({ item, onClose }: { item: MediaListItem | null; onClose: () => void }) {
+  const { colors, shape, spacing, typography } = useNativeTheme().manifest;
+  const canEdit = Boolean(useWorkspaceCapabilities()?.can_edit);
+  const createDraft = useCreateDraft();
+  const { pending, run } = usePendingAction();
+  const [error, setError] = useState<string | null>(null);
+  if (!item) return null;
+  const visual = item.mime_type.startsWith("image/") || item.mime_type.startsWith("video/");
+
+  function close() {
+    setError(null);
+    onClose();
+  }
+
+  async function startPost(mediaId: string) {
+    setError(null);
+    try {
+      const { publication, scope } = await createDraft.mutateAsync({
+        scope: captureWorkspaceQueryScope(currentWorkspaceId()),
+        text: "",
+        mediaId,
+      });
+      if (!workspaceQueryScopeIsCurrent(scope, getWorkspaceId())) return;
+      close();
+      router.push({ pathname: "/publications/[id]/edit", params: { id: publication.id } });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not start a post. Try again.");
+      void errorHaptic();
+    }
+  }
+
+  return (
+    <BottomDrawer compact open title="File" dismissible={!pending} onDismiss={close}>
+      {visual ? (
+        <MediaImage
+          uri={item.url}
+          contentFit="contain"
+          accessibilityLabel={item.alt_text || item.original_filename || "Preview"}
+          style={{
+            alignSelf: "center",
+            width: "100%",
+            aspectRatio: item.width && item.height ? item.width / item.height : 1.5,
+            maxHeight: 320,
+            borderRadius: shape.medium,
+          }}
+        />
+      ) : null}
+      <View style={{ gap: spacing.extraSmall }}>
+        <Text selectable style={[typography.bodyLarge, { color: colors.onSurface }]}>
+          {item.original_filename || "Untitled media"}
+        </Text>
+        <BodyText>{mediaDetail(item)}</BodyText>
+        {item.alt_text ? <BodyText selectable>{item.alt_text}</BodyText> : null}
+      </View>
+      {error ? (
+        <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
+          {error}
+        </BodyText>
+      ) : null}
+      {canEdit ? (
+        <Button
+          title="Use in a post"
+          intent="focal"
+          loading={pending}
+          onPress={() => void run(() => startPost(item.id))}
+        />
+      ) : null}
+    </BottomDrawer>
+  );
+}
+
+const MediaRow = memo(function MediaRow({
+  item,
+  onOpen,
+}: {
+  item: MediaListItem;
+  onOpen: (item: MediaListItem) => void;
+}) {
+  const { colors, shape, spacing, typography } = useNativeTheme().manifest;
+  const name = item.original_filename || "Untitled media";
+  const detail = mediaDetail(item);
   const visual = item.mime_type.startsWith("image/") || item.mime_type.startsWith("video/");
   return (
-    <View
-      accessible
+    <PressableSurface
+      haptic="selection"
       accessibilityLabel={[name, item.alt_text, detail].filter(Boolean).join(", ")}
+      containerStyle={{
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: colors.outlineVariant,
+      }}
       style={{
         flexDirection: "row",
         alignItems: "center",
         gap: spacing.medium,
         minHeight: 72,
         paddingVertical: spacing.medium,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: colors.outlineVariant,
       }}
+      onPress={() => onOpen(item)}
     >
       <View style={{ flex: 1, minWidth: 0, gap: spacing.extraSmall }}>
         <Text
@@ -245,6 +340,6 @@ const MediaRow = memo(function MediaRow({ item }: { item: MediaListItem }) {
           style={{ width: 56, height: 56, borderRadius: shape.medium }}
         />
       ) : null}
-    </View>
+    </PressableSurface>
   );
 });

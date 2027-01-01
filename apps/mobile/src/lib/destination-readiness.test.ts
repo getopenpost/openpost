@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import type { components } from "@openpost/api-contract";
 import {
   checkPublishReadiness,
-  destinationIssueMessages,
   destinationNeedsAttention,
   destinationNotices,
+  destinationProblems,
   destinationPublishBlocker,
   effectiveAccountBody,
   firstPublishBlocker,
@@ -60,7 +60,7 @@ function capability(partial: Partial<Capability> = {}): Capability {
 }
 
 test("row issues repeat the server validation wording once, without info notes", () => {
-  const messages = destinationIssueMessages(
+  const messages = destinationProblems(
     capability({
       issues: [
         issue({ message: "Text is too long for X." }),
@@ -94,7 +94,7 @@ test("warnings show on the row but do not block publishing", () => {
     ],
   });
   expect(destinationNeedsAttention(warned)).toBe(true);
-  expect(destinationIssueMessages(warned)).toEqual(["Quota is nearly used."]);
+  expect(destinationProblems(warned)).toEqual(["Quota is nearly used."]);
   expect(destinationPublishBlocker(warned)).toBeNull();
 });
 
@@ -279,4 +279,25 @@ test("a failed delivery preflight is unavailable, not ready", async () => {
     state: "unavailable",
     message: "Could not check destination readiness. Try again.",
   });
+});
+
+test("a blocked account always says why, and a ready one says nothing", () => {
+  const blocked = (state: string) =>
+    ({ state, publishable: false }) as Capability["immediate_readiness"];
+
+  expect(destinationProblems(capability())).toEqual([]);
+  expect(
+    destinationProblems(
+      capability({
+        issues: [issue({ message: "Text is too long" }), issue({ message: "Text is too long" })],
+        immediate_readiness: blocked("reconnect_required"),
+      }),
+    ),
+  ).toEqual(["Text is too long"]);
+  expect(
+    destinationProblems(capability({ immediate_readiness: blocked("reconnect_required") })),
+  ).toEqual(["Reconnect this account"]);
+  expect(
+    destinationProblems(capability({ scheduled_readiness: blocked("a state added later") })),
+  ).toEqual(["This account cannot take this post"]);
 });

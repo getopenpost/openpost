@@ -41,6 +41,7 @@ export function useComposerDelivery({
   persist,
   readiness,
   setActionError,
+  onClosed,
 }: {
   draft: ComposerDraft;
   destinationCount: number;
@@ -48,6 +49,8 @@ export function useComposerDelivery({
   persist: PersistComposer;
   readiness: ComposerReadiness;
   setActionError: (message: string | null) => void;
+  /** The edits reached the server, or the draft is gone. */
+  onClosed: () => void;
 }) {
   const queryClient = useQueryClient();
   const running = useRef(false);
@@ -78,16 +81,12 @@ export function useComposerDelivery({
     requestApi: Api,
     when?: Date,
   ) {
-    const { scheduledAt, markEditorDirty, setScheduledAt } = draft;
-    if (action === "schedule" && !when && !scheduledAt) throw new Error("Pick a time first");
+    if (action === "schedule" && !when && !draft.scheduledAt) throw new Error("Pick a time first");
     let slot = when;
     if (action === "queue") {
       if (!destinationCount) throw new Error("Choose at least one destination");
+      // The editor keeps saying "Next open slot" when this fails, because nothing was queued.
       slot = await loadNextSlot(requestApi, scope);
-      if (canUpdateScreen(scope)) {
-        markEditorDirty();
-        setScheduledAt(slot);
-      }
     }
     const { publication, mediaIds } = await persist(scope, requestApi, slot);
     await readiness.requireDeliveryReadiness(scope, requestApi, mediaIds, publication);
@@ -146,6 +145,7 @@ export function useComposerDelivery({
         }
         return;
       }
+      onClosed();
       if (action !== "save" && action !== "delete") void successHaptic();
       router.back();
       if (action === "publish") {

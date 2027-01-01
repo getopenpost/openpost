@@ -119,11 +119,14 @@ function DestinationChooserLayout({
   const { fontScale } = useWindowDimensions();
   const hasSearch = search.trim().length > 0;
   const { selectedIds, unavailable } = catalog;
-  // Chosen accounts lead the list as it opens. Rows then stay put while someone taps them.
+  // Chosen accounts lead a long list as it opens. Rows then stay put while someone taps them.
   const [chosenOnOpen] = useState(selectedIds);
-  const orderedAccounts = [...catalog.accounts].sort(
-    (a, b) => Number(chosenOnOpen.includes(b.id)) - Number(chosenOnOpen.includes(a.id)),
-  );
+  const manyAccounts = catalog.accounts.length > MANY_ACCOUNTS;
+  const orderedAccounts = manyAccounts
+    ? [...catalog.accounts].sort(
+        (a, b) => Number(chosenOnOpen.includes(b.id)) - Number(chosenOnOpen.includes(a.id)),
+      )
+    : catalog.accounts;
   const needsSelection = !allowEmpty && selectedIds.length === 0;
   const visibleAccounts = filterDestinationAccounts(orderedAccounts, search).filter(
     (account) => !selectedOnly || selectedIds.includes(account.id),
@@ -180,7 +183,7 @@ function DestinationChooserLayout({
         <QueryNotice message="You are offline. Current destinations remain visible." offline />
       ) : null}
       {notice}
-      {catalog.accounts.length > MANY_ACCOUNTS || search || selectedOnly ? (
+      {manyAccounts || search || selectedOnly ? (
         <View style={styles.body}>
           <TextField
             accessibilityLabel="Search accounts"

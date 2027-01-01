@@ -11,6 +11,7 @@ import {
 import { QueryClientProvider } from "@tanstack/react-query";
 import { BottomSheetProvider } from "@swmansion/react-native-bottom-sheet";
 import { ShareIntentProvider } from "expo-share-intent";
+import { useCalendars } from "expo-localization";
 import { StatusBar } from "expo-status-bar";
 import * as Application from "expo-application";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -41,6 +42,7 @@ import {
   commitWorkspaceIdForIdentity,
   registerUnauthorizedDeviceDataPurge,
 } from "@/lib/api/client";
+import { followPhoneClock } from "@/lib/format";
 import { readAppBootstrap } from "@/lib/app-bootstrap";
 import { registerSignedOutDeviceDataPurge } from "@/lib/auth";
 import { LaunchSessionProvider, type LaunchSessionState } from "@/lib/launch-session";
@@ -51,6 +53,7 @@ import {
   restoreStartAnswers,
   type StartIdentity,
 } from "@/lib/start-answers";
+import { purgeKeptEdits } from "@/lib/composer/kept-edits";
 import { purgeInboxDeviceData } from "@/lib/inbox/storage";
 import { holdSplash, useRevealApp } from "@/lib/splash";
 import { purgeVideoProjectDeviceData } from "@/lib/video-projects";
@@ -76,7 +79,12 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 
 holdSplash();
 const purgeDeviceData = async () => {
-  await Promise.all([purgeVideoProjectDeviceData(), purgeInboxDeviceData(), forgetStartAnswers()]);
+  await Promise.all([
+    purgeVideoProjectDeviceData(),
+    purgeInboxDeviceData(),
+    purgeKeptEdits(),
+    forgetStartAnswers(),
+  ]);
 };
 registerSignedOutDeviceDataPurge(purgeDeviceData);
 registerUnauthorizedDeviceDataPurge(purgeDeviceData);
@@ -218,6 +226,8 @@ function useSessionReady() {
 
 export default function RootLayout() {
   const launch = useSessionReady();
+  const [calendar] = useCalendars();
+  followPhoneClock(calendar.uses24hourClock);
   const workspaceId = useSyncExternalStore(subscribeWorkspaceId, getWorkspaceId);
   const preference = useSyncExternalStore(subscribeThemePreference, getThemePreference);
   const activation = useSyncExternalStore(subscribeNativeThemeActivation, getNativeThemeActivation);

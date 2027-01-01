@@ -17,7 +17,7 @@ function isPostsView(value: unknown): value is PostsView {
   return (POSTS_VIEWS as readonly string[]).includes(value as string);
 }
 export default function PostsScreen() {
-  const params = useLocalSearchParams<{ view?: string; compose?: string }>();
+  const params = useLocalSearchParams<{ view?: string; compose?: string; day?: string }>();
   const workspaceId = useWorkspaceId();
   const { hasShareIntent } = useShareIntentContext();
   const { value: remembered, select: rememberView } = useRememberedView({
@@ -46,7 +46,7 @@ export default function PostsScreen() {
           selected={view}
           onSelect={(value) => {
             rememberView(value);
-            router.setParams({ view: value, compose: undefined });
+            router.setParams({ view: value, compose: undefined, day: undefined });
           }}
         />
       </View>
@@ -55,7 +55,12 @@ export default function PostsScreen() {
       ) : view === "queue" ? (
         <QueueScreen canEdit={canEdit} />
       ) : (
-        <DraftsScreen key={workspaceId} canEdit={canEdit} compose={params.compose === "1"} />
+        <DraftsScreen
+          key={workspaceId}
+          canEdit={canEdit}
+          compose={params.compose === "1"}
+          day={/^\d{4}-\d\d-\d\d$/.test(params.day ?? "") ? params.day : undefined}
+        />
       )}
     </Screen>
   );

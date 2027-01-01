@@ -18,6 +18,7 @@ export default function ProxyHeadersScreen() {
   const { colors, spacing } = useNativeTheme().manifest;
   const router = useRouter();
   const launch = useLaunchSession();
+  const changed = JSON.stringify(headers) !== JSON.stringify(server?.headers ?? []);
   if (!server || server.isHosted || server.baseUrl !== editingServer) return <Redirect href="/" />;
 
   async function save() {
@@ -56,7 +57,13 @@ export default function ProxyHeadersScreen() {
             {error}
           </BodyText>
         ) : null}
-        <Button title="Save headers" intent="focal" onPress={() => void run(save)} loading={busy} />
+        <Button
+          title="Save headers"
+          intent="focal"
+          disabled={!changed}
+          onPress={() => void run(save)}
+          loading={busy}
+        />
       </FormScrollView>
     </Screen>
   );

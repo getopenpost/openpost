@@ -160,6 +160,13 @@ function relativeUnit(value: number, unit: "minute" | "hour" | "day"): string {
   return value < 0 ? `${count} ${label} ago` : `in ${count} ${label}`;
 }
 
+/** How this phone writes the time of day. Texts here are English whatever the phone's language is. */
+let clock: Intl.DateTimeFormatOptions = {};
+
+export function followPhoneClock(uses24HourClock: boolean | null) {
+  clock = uses24HourClock === null ? {} : { hourCycle: uses24HourClock ? "h23" : "h12" };
+}
+
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return "";
   return new Date(iso).toLocaleString("en", {
@@ -168,12 +175,17 @@ export function formatDateTime(iso: string | null | undefined): string {
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    ...clock,
   });
 }
 
 export function formatTime(iso: string | null | undefined): string {
   if (!iso) return "";
-  return new Date(iso).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" });
+  return new Date(iso).toLocaleTimeString("en", {
+    hour: "numeric",
+    minute: "2-digit",
+    ...clock,
+  });
 }
 
 /** "Today", "Tomorrow", or the weekday and date. */
@@ -234,6 +246,11 @@ export function dayKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
     date.getDate(),
   ).padStart(2, "0")}`;
+}
+
+/** The start of the day `dayKey` wrote, on this phone's calendar. */
+export function dayFromKey(key: string): Date {
+  return new Date(`${key}T00:00:00`);
 }
 
 const BYTE_UNITS = ["B", "KB", "MB", "GB"] as const;

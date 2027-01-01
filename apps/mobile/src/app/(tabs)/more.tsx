@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { ScrollView } from "react-native";
+import { Linking, ScrollView } from "react-native";
 import { PressableRow, RowGroup } from "@/components/pressable-row";
 import { Screen } from "@/components/ui";
 import { WorkspaceHeader } from "@/components/workspace-header";
@@ -64,6 +64,12 @@ export default function MoreScreen() {
             icon="info"
             title="Privacy"
             onPress={() => router.push("/privacy")}
+          />
+          <PressableRow
+            accessibilityRole="link"
+            icon="help"
+            title="Help"
+            onPress={() => void Linking.openURL("https://openpo.st/docs")}
           />
           {server && !server.isHosted ? (
             <PressableRow

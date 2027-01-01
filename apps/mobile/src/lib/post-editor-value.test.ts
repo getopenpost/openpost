@@ -88,3 +88,7 @@ test("native account edits retain saved profiles while direct Mastodon identitie
     }),
   ).toThrow("wrong_network");
 });
+
+test("an empty post opens an empty editor", () => {
+  expect(nativePostHTML({ body: "" })).toBe("");
+});

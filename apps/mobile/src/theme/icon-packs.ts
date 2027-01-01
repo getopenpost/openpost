@@ -27,6 +27,7 @@ const LUCIDE_ICON_ROLES: Readonly<Record<NativeIconRole, string>> = {
   notification: "bell",
   undo: "undo-2",
   redo: "redo-2",
+  help: "circle-help",
 };
 
 const HEROICON_ROLES: Readonly<Record<NativeIconRole, string>> = {
@@ -55,6 +56,7 @@ const HEROICON_ROLES: Readonly<Record<NativeIconRole, string>> = {
   notification: "bell-alert",
   undo: "arrow-uturn-left",
   redo: "arrow-uturn-right",
+  help: "question-mark-circle",
 };
 
 export const BUILTIN_ICON_ROLE_MAPS: Readonly<
@@ -89,6 +91,7 @@ export const BUILTIN_ICON_ROLE_MAPS: Readonly<
     notification: "bell-ringing",
     undo: "arrow-counter-clockwise",
     redo: "arrow-clockwise",
+    help: "question",
   },
   tabler: {
     add: "square-rounded-plus",
@@ -116,5 +119,6 @@ export const BUILTIN_ICON_ROLE_MAPS: Readonly<
     notification: "bell-ringing-2",
     undo: "corner-up-left",
     redo: "corner-up-right",
+    help: "help-circle",
   },
 });

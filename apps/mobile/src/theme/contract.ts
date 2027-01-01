@@ -39,6 +39,7 @@ export const NATIVE_ICON_ROLES = [
   "notification",
   "undo",
   "redo",
+  "help",
 ] as const;
 export type NativeIconRole = (typeof NATIVE_ICON_ROLES)[number];
 export type NativeIconPackId =

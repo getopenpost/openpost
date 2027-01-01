@@ -1,3 +1,4 @@
+import { formatTime } from "@/lib/format";
 import type { DirectMessage } from "./api";
 import type { PendingSend } from "./state";
 
@@ -54,9 +55,7 @@ export function threadRows(messages: readonly ThreadMessage[], now = new Date())
     const older = messages[index + 1];
     const olderTime = older ? messageTime(older) : Number.NaN;
     const date = new Date(time);
-    const clock = known
-      ? date.toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" })
-      : "";
+    const clock = known ? formatTime(date.toISOString()) : "";
     const newDay =
       known &&
       (!Number.isFinite(olderTime) || startOfDay(date) !== startOfDay(new Date(olderTime)));

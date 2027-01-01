@@ -1,7 +1,7 @@
 import { FormScrollView } from "@/components/form-scroll-view";
 import { Image } from "expo-image";
 import { router, useFocusEffect } from "expo-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, TextInput, View } from "react-native";
 import { useShareIntentContext } from "expo-share-intent";
@@ -14,15 +14,15 @@ import { DitherPanel } from "@/components/dither-panel";
 import { PublicationRow } from "@/components/publication-row";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import { BodyText, Button, ContentTitle, EmptyState, IconButton, TextField } from "@/components/ui";
-import { api, errorMessage } from "@/lib/api/client";
-import { relativeTime } from "@/lib/format";
+import { useUnsavedPosts } from "@/lib/composer/use-unsaved-posts";
+import { useCreateDraft } from "@/lib/create-draft";
+import { dayFromKey, dayKey, dayTitle, relativeTime } from "@/lib/format";
+import { nextHour } from "@/lib/composer/schedule-picker";
 import { errorHaptic, selectionHaptic, successHaptic } from "@/lib/haptics";
 import { attachmentSizeError, type PendingAttachment } from "@/lib/media";
 import { CAMERA_PERMISSION_MESSAGE, pickMedia } from "@/lib/media-picker";
 import { sendScratchpadEntry, sharedSource } from "@/lib/scratchpad";
 import { stashPendingAttachments, stashSharedFiles } from "@/lib/share";
-import { cacheCreatedPublication, invalidatePublicationData } from "@/lib/query-cache";
-import { queryKeys } from "@/lib/query-policy";
 import {
   currentWorkspaceId,
   prefetchPublicationEditor,
@@ -31,22 +31,28 @@ import {
   type PublicationListItem,
 } from "@/lib/queries";
 import { getWorkspaceId } from "@/lib/api/token-store";
-import {
-  captureWorkspaceQueryScope,
-  queryActorScopeIsCurrent,
-  requireCurrentQuerySession,
-  workspaceQueryScopeIsCurrent,
-  type WorkspaceQueryScope,
-} from "@/lib/query-session";
+import { captureWorkspaceQueryScope, workspaceQueryScopeIsCurrent } from "@/lib/query-session";
 import { usePullRefresh } from "@/lib/use-pull-refresh";
 import { useNativeTheme } from "@/theme";
 
-type CreateDraftRequest = {
-  scope: WorkspaceQueryScope;
-  text: string;
-};
+/** A post planned from the calendar starts in the morning, or within the hour when that is over. */
+function plannedTime(day: string): Date {
+  const date = dayFromKey(day);
+  if (day === dayKey(new Date()) && new Date().getHours() >= 9) return nextHour();
+  date.setHours(9, 0, 0, 0);
+  return date;
+}
 
-export default function DraftsScreen({ canEdit, compose }: { canEdit: boolean; compose: boolean }) {
+export default function DraftsScreen({
+  canEdit,
+  compose,
+  day,
+}: {
+  canEdit: boolean;
+  compose: boolean;
+  /** The calendar day this post is for, as YYYY-MM-DD. */
+  day?: string;
+}) {
   const theme = useNativeTheme();
   const { colors, shape, spacing, typography } = theme.manifest;
   const queryClient = useQueryClient();
@@ -85,47 +91,7 @@ export default function DraftsScreen({ canEdit, compose }: { canEdit: boolean; c
     }, [compose, canEdit, hasShareIntent]),
   );
 
-  const createDraft = useMutation({
-    onMutate: ({ scope }: CreateDraftRequest) =>
-      queryClient.cancelQueries({
-        queryKey: queryKeys.publicationActivity(scope.workspaceId, "draft"),
-        exact: true,
-      }),
-    mutationFn: async ({ scope, text }: CreateDraftRequest) => {
-      requireCurrentQuerySession(scope);
-      const { data, error, response } = await api().POST("/publications", {
-        body: {
-          workspace_id: scope.workspaceId,
-          creation_preset: "post",
-          content_profile: "short_text",
-          title: "",
-          source_text: text,
-        },
-      });
-      if (error || !data) throw new Error(errorMessage(response, "Could not save draft", error));
-      return { publication: data, scope };
-    },
-    onSuccess: async ({ publication, scope }) => {
-      if (!queryActorScopeIsCurrent(scope)) return;
-      await queryClient.cancelQueries({
-        queryKey: queryKeys.publicationActivity(scope.workspaceId, "draft"),
-        exact: true,
-      });
-      if (!queryActorScopeIsCurrent(scope)) return;
-      cacheCreatedPublication(queryClient, scope.workspaceId, publication);
-      void invalidatePublicationData(queryClient, {
-        workspaceId: scope.workspaceId,
-        activities: ["draft"],
-      });
-    },
-    onError: (_, { scope }) => {
-      if (!queryActorScopeIsCurrent(scope)) return;
-      void invalidatePublicationData(queryClient, {
-        workspaceId: scope.workspaceId,
-        activities: ["draft"],
-      });
-    },
-  });
+  const createDraft = useCreateDraft();
 
   async function quickCapture(buildWithAI = false) {
     const text = idea.trim();
@@ -150,11 +116,13 @@ export default function DraftsScreen({ canEdit, compose }: { canEdit: boolean; c
       const { publication: draft } = await createDraft.mutateAsync({
         scope,
         text,
+        scheduledAt: day ? plannedTime(day) : undefined,
       });
       if (!workspaceQueryScopeIsCurrent(scope, getWorkspaceId())) return;
       stashPendingAttachments(image ? [image] : []);
       setIdea("");
       setImage(null);
+      if (day) router.setParams({ day: undefined });
       void successHaptic();
       void prefetchPublicationEditor(queryClient, scope.workspaceId, draft.id);
       router.push({
@@ -260,6 +228,7 @@ export default function DraftsScreen({ canEdit, compose }: { canEdit: boolean; c
     () => [...(drafts.data ?? [])].sort((a, b) => b.updated_at.localeCompare(a.updated_at)),
     [drafts.data],
   );
+  const unsaved = useUnsavedPosts(list);
   const hasDraftData = drafts.data !== undefined;
 
   const openDraft = useCallback(
@@ -327,6 +296,19 @@ export default function DraftsScreen({ canEdit, compose }: { canEdit: boolean; c
                 color={colors.error}
                 disabled={busy}
                 onPress={() => setImage(null)}
+              />
+            </View>
+          ) : null}
+          {day ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.small }}>
+              <BodyText style={{ color: colors.onSurface, flex: 1 }}>
+                For {dayTitle(dayFromKey(day)).replace(/^To/, "to")}
+              </BodyText>
+              <IconButton
+                label="Clear day"
+                role="close"
+                disabled={busy}
+                onPress={() => router.setParams({ day: undefined })}
               />
             </View>
           ) : null}
@@ -405,7 +387,9 @@ export default function DraftsScreen({ canEdit, compose }: { canEdit: boolean; c
         renderItem={({ item }) => (
           <PublicationRow
             publication={item}
-            detail={`Edited ${relativeTime(item.updated_at)}`}
+            detail={
+              unsaved.has(item.id) ? "Unsaved changes" : `Edited ${relativeTime(item.updated_at)}`
+            }
             onPress={openDraft}
           />
         )}

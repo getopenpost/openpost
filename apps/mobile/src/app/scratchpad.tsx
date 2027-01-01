@@ -30,7 +30,7 @@ import {
   type ScratchpadInput,
 } from "@/lib/scratchpad";
 import { scratchpadOptions } from "@/lib/query-api";
-import { writeScratchpad } from "@/lib/scratchpad-api";
+import { startScratchpadDraft, writeScratchpad } from "@/lib/scratchpad-api";
 import { usePullRefresh } from "@/lib/use-pull-refresh";
 import { useNativeTheme } from "@/theme";
 
@@ -166,14 +166,28 @@ function Scratchpad({ workspaceId }: { workspaceId: string }) {
     const current = () => workspaceQueryScopeIsCurrent(scope, getWorkspaceId());
     const key = scratchpadKey(workspaceId);
     try {
-      const result = await writeScratchpad(input, selected?.id, startDraft);
+      const show = async (item: ScratchpadItem) => {
+        await queryClient.cancelQueries({ queryKey: key });
+        if (!current()) return;
+        queryClient.setQueryData<ScratchpadItem[]>(
+          key,
+          (existing) => existing && [item, ...existing.filter(({ id }) => id !== item.id)],
+        );
+      };
+      let result = selected;
+      if (dirty || !result) {
+        result = await writeScratchpad(input, selected?.id);
+        if (!current()) return;
+        await show(result);
+      }
+      if (startDraft) {
+        // The idea is saved by now, so trying again must not save it twice.
+        select(result);
+        result = await startScratchpadDraft(result);
+        if (!current()) return;
+        await show(result);
+      }
       if (!current()) return;
-      await queryClient.cancelQueries({ queryKey: key });
-      if (!current()) return;
-      queryClient.setQueryData<ScratchpadItem[]>(
-        key,
-        (existing) => existing && [result, ...existing.filter((item) => item.id !== result.id)],
-      );
       select(!startDraft && result.draft_text && !result.publication_id ? result : undefined);
       setSearch("");
       if (startDraft && result.publication_id) openDraft(result.publication_id);
@@ -320,13 +334,23 @@ function Scratchpad({ workspaceId }: { workspaceId: string }) {
               disabled={busy}
               onPress={() => openDraft(linkedPostId)}
             />
-          ) : !dirty && selected?.draft_text.trim() ? (
-            <Button
-              title="Create post draft"
-              intent="focal"
-              loading={busy}
-              onPress={() => void save(true)}
-            />
+          ) : !linkedPostId && input.draft_text?.trim() ? (
+            <>
+              {dirty ? (
+                <Button
+                  title="Save"
+                  intent="ordinary"
+                  disabled={busy}
+                  onPress={() => void save()}
+                />
+              ) : null}
+              <Button
+                title="Create post draft"
+                intent="focal"
+                loading={busy}
+                onPress={() => void save(true)}
+              />
+            </>
           ) : dirty || !selected ? (
             <Button
               title="Save"
@@ -345,7 +369,11 @@ function Scratchpad({ workspaceId }: { workspaceId: string }) {
               title="Start draft"
               intent="ordinary"
               disabled={busy}
-              onPress={() => setDraftOpen(true)}
+              onPress={() => {
+                // A note beside someone's quote is a reaction to it, not the post.
+                if (!input.draft_text && !input.source_excerpt) change({ draft_text: input.text });
+                setDraftOpen(true);
+              }}
             />
           ) : null}
           {idea ? (

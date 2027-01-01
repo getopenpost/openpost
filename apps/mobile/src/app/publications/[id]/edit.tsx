@@ -1,6 +1,12 @@
 import { FormScrollView } from "@/components/form-scroll-view";
 import { ConfirmDrawer } from "@/components/confirm-drawer";
 import { PressableRow, RowGroup } from "@/components/pressable-row";
+import {
+  forgetKeptEdits,
+  type KeptEdits,
+  keptEditsScope,
+  readKeptEdits,
+} from "@/lib/composer/kept-edits";
 import { usePublicationComposer } from "@/lib/composer/use-publication-composer";
 import { AccountImageFit } from "@/components/account-image-fit";
 import { PostEditor } from "@/components/post-editor";
@@ -11,7 +17,7 @@ import { MediaImage } from "@/components/media-image";
 import { ComposerLinks } from "@/components/composer-links";
 import { DestinationChooser } from "@/components/destination-chooser";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { ActivityIndicator, Keyboard, Linking, StyleSheet, View } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -24,12 +30,12 @@ import { ProtectedIcon } from "@/components/protected-icon";
 import { isPast, nextHour, SchedulePicker } from "@/lib/composer/schedule-picker";
 import { destinationSummaryLabel } from "@/lib/destination-selection";
 import {
-  destinationIssueMessages,
-  destinationNeedsAttention,
+  destinationProblems,
   type ResolvedDestinationCapability,
 } from "@/lib/destination-readiness";
 import { formatDateTime, platformLabel } from "@/lib/format";
 import {
+  accountHasOwnText,
   attachmentRequirement,
   mobileRenditionTextFields,
   mobileRenditionTextValue,
@@ -43,6 +49,9 @@ import {
   useWorkspaceCapabilities,
 } from "@/lib/queries";
 import { useNativeTheme } from "@/theme";
+
+/** More than this pushes the writing off a phone screen. */
+const SHOWN_PROBLEMS = 3;
 
 type PublicationDetail = Publication;
 type AccountsQuery = ReturnType<typeof useAccounts>;
@@ -59,6 +68,16 @@ export default function ComposeScreen() {
   const accounts = useAccounts();
   const socialSets = useSocialSets();
   const workspace = useWorkspaceCapabilities();
+  const [kept, setKept] = useState<KeptEdits | null>();
+  useEffect(() => {
+    let open = true;
+    void readKeptEdits(keptEditsScope(id))
+      .catch(() => null)
+      .then((edits) => open && setKept(edits));
+    return () => {
+      open = false;
+    };
+  }, [id]);
   if (!workspace?.can_edit)
     return (
       <Screen>
@@ -70,7 +89,7 @@ export default function ComposeScreen() {
       </Screen>
     );
 
-  if (publication.isPending && !publication.data) {
+  if (kept === undefined || (publication.isPending && !publication.data)) {
     return (
       <Screen style={styles.coldState}>
         <Stack.Screen options={{ headerShown: false }} />
@@ -102,6 +121,7 @@ export default function ComposeScreen() {
   return (
     <Composer
       key={String(id)}
+      kept={kept}
       buildOnOpen={build === "1"}
       celebrateOnOpen={celebrate === "1"}
       id={id}
@@ -117,6 +137,7 @@ export default function ComposeScreen() {
 
 function Composer({
   id,
+  kept,
   pub,
   accounts,
   socialSets,
@@ -127,6 +148,7 @@ function Composer({
   celebrateOnOpen,
 }: {
   id: string;
+  kept: KeptEdits | null;
   pub: PublicationDetail;
   accounts: AccountsQuery;
   socialSets: SocialSetsQuery;
@@ -136,10 +158,14 @@ function Composer({
   buildOnOpen: boolean;
   celebrateOnOpen: boolean;
 }) {
-  const { colors, spacing } = useNativeTheme().manifest;
-  const { draft, media, readiness, delivery, generation, destinations, actionError } =
+  const { colors, spacing, typography } = useNativeTheme().manifest;
+  // Edits made on an older version must not overwrite the newer one, so they are only shown.
+  const [restored] = useState(() => (kept?.revision === pub.revision ? kept : null));
+  const [outdated, setOutdated] = useState(() => (restored ? "" : (kept?.body ?? "")));
+  const { draft, forgetEdits, media, readiness, delivery, generation, destinations, actionError } =
     usePublicationComposer({
       publication: pub,
+      kept: restored,
       accounts,
       socialSets,
       id,
@@ -233,18 +259,19 @@ function Composer({
 
   function renderAccountNote(accountId: string) {
     const capability = readinessByAccount[accountId];
-    if (!capability) return null;
-    const postingAs = capability.posting_as?.trim();
-    const attention = destinationNeedsAttention(capability);
-    if (!postingAs && !attention) return null;
+    const postingAs = capability?.posting_as?.trim();
+    const problems = capability ? destinationProblems(capability) : [];
+    const ownText = accountHasOwnText(snapshot, accountId, draft.renditionTextEdits[accountId]);
+    if (!postingAs && !problems.length && !ownText) return null;
     return (
       <>
         {postingAs ? <BodyText numberOfLines={1}>{`Posting to ${postingAs}`}</BodyText> : null}
-        {attention ? (
-          <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
-            {readinessSummary(capability)}
+        {ownText ? <BodyText>Own text</BodyText> : null}
+        {problems.map((problem) => (
+          <BodyText key={problem} accessibilityRole="alert" style={{ color: colors.error }}>
+            {problem}
           </BodyText>
-        ) : null}
+        ))}
       </>
     );
   }
@@ -291,6 +318,31 @@ function Composer({
         ]}
         style={{ flex: 1 }}
       >
+        {outdated ? (
+          <View style={{ gap: spacing.extraSmall }}>
+            <BodyText>This post changed elsewhere. You had also written:</BodyText>
+            <Text
+              selectable
+              style={[
+                typography.bodyLarge,
+                { color: colors.onSurface, paddingStart: spacing.medium },
+              ]}
+            >
+              {outdated}
+            </Text>
+            <Button
+              title="Remove"
+              intent="quiet"
+              style={{ alignSelf: "flex-start", paddingHorizontal: 0 }}
+              onPress={() => {
+                setOutdated("");
+                if (!draft.hasUnsavedChanges()) void forgetKeptEdits(keptEditsScope(id));
+              }}
+            />
+          </View>
+        ) : restored ? (
+          <BodyText accessibilityLiveRegion="polite">Your unsaved changes are back.</BodyText>
+        ) : null}
         <ComposerText
           draft={draft}
           media={media}
@@ -365,6 +417,11 @@ function Composer({
               onPress={() => openSheet(setScheduleDrawerOpen)}
             />
           </RowGroup>
+          <PostProblems
+            accountIds={selectedIds}
+            accounts={accounts.data}
+            readiness={readinessByAccount}
+          />
           <ComposerLinks
             draft={draft}
             accounts={accounts.data ?? []}
@@ -418,7 +475,7 @@ function Composer({
                   title={scheduledAt ? "Schedule" : "Queue next slot"}
                   intent="focal"
                   onPress={() => delivery.run(scheduledAt ? "schedule" : "queue")}
-                  disabled={busy || !canDeliver || !body.trim()}
+                  disabled={busy || !canDeliver || !(body.trim() || draft.attachments.length)}
                   loading={delivery.pending === "queue" || delivery.pending === "schedule"}
                   style={styles.footerAction}
                 />
@@ -477,10 +534,18 @@ function Composer({
       </BottomDrawer>
       <ConfirmDrawer
         open={discardOpen}
-        title="Discard your changes?"
+        title="Save your changes?"
+        alternative={{
+          label: "Save",
+          disabled: !destinations.resolved || busy,
+          onPress: () => delivery.run("save"),
+        }}
         cancelLabel="Keep editing"
         confirmLabel="Discard"
-        onConfirm={() => router.back()}
+        onConfirm={() => {
+          forgetEdits();
+          router.back();
+        }}
         onDismiss={() => setDiscardOpen(false)}
       />
       <ConfirmDrawer
@@ -902,11 +967,40 @@ function selectedSetLabel(
   return `${base} · ${attentionCount} need${attentionCount === 1 ? "s" : ""} attention`;
 }
 
-function readinessSummary(capability: ResolvedDestinationCapability): string {
-  const messages = destinationIssueMessages(capability);
-  if (messages.length === 0) return "Needs attention";
-  const first = messages[0];
-  return messages.length > 1 ? `${first} (+${messages.length - 1} more)` : first;
+/** What to fix before this post can go out, each thing once, in the words of its network. */
+function PostProblems({
+  accountIds,
+  accounts,
+  readiness,
+}: {
+  accountIds: readonly string[];
+  accounts: AccountsQuery["data"];
+  readiness: ComposerState["readiness"]["readinessByAccount"];
+}) {
+  const { colors, spacing } = useNativeTheme().manifest;
+  const problems = [
+    ...new Set(
+      accountIds.flatMap((id) => {
+        const account = accounts?.find((item) => item.id === id);
+        if (!account || !readiness[id]) return [];
+        return destinationProblems(readiness[id]).map(
+          (problem) => `${platformLabel(account.platform)}: ${problem}`,
+        );
+      }),
+    ),
+  ];
+  if (!problems.length) return null;
+  const more = problems.length - SHOWN_PROBLEMS;
+  return (
+    <View accessibilityLiveRegion="polite" style={{ gap: spacing.extraSmall }}>
+      {problems.slice(0, SHOWN_PROBLEMS).map((problem) => (
+        <BodyText key={problem} style={{ color: colors.error }}>
+          {problem}
+        </BodyText>
+      ))}
+      {more > 0 ? <BodyText>{`${more} more under Post to`}</BodyText> : null}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({

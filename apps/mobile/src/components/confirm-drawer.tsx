@@ -13,6 +13,7 @@ import { useNativeTheme } from "@/theme";
  * `errorMessage` with the action still available when it rejects.
  */
 export function ConfirmDrawer({
+  alternative,
   body,
   cancelLabel = "Cancel",
   confirmLabel,
@@ -23,6 +24,8 @@ export function ConfirmDrawer({
   open,
   title,
 }: {
+  /** A safer way out, offered above the confirmation. */
+  alternative?: { label: string; disabled?: boolean; onPress: () => void };
   body?: string;
   cancelLabel?: string;
   confirmLabel: string;
@@ -71,6 +74,17 @@ export function ConfirmDrawer({
         </BodyText>
       ) : null}
       <View style={{ gap: spacing.small }}>
+        {alternative ? (
+          <Button
+            title={alternative.label}
+            intent="focal"
+            disabled={busy || alternative.disabled}
+            onPress={() => {
+              dismiss();
+              alternative.onPress();
+            }}
+          />
+        ) : null}
         <Button
           title={confirmLabel}
           intent={intent}

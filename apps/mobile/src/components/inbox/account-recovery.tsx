@@ -1,8 +1,7 @@
-import * as WebBrowser from "expo-web-browser";
 import { View } from "react-native";
 import { useState } from "react";
 import { BodyText, Button } from "@/components/ui";
-import { getServer } from "@/lib/server";
+import { openAccountSettings } from "@/lib/account-settings";
 import { usePendingAction } from "@/lib/use-pending-action";
 import { useNativeTheme } from "@/theme";
 
@@ -25,17 +24,8 @@ export function AccountNotice({
   const { pending, run } = usePendingAction();
   async function openSettings() {
     setError(null);
-    const server = getServer();
-    if (!server) {
-      setError("Select a server first.");
-      return;
-    }
-    const url = new URL("/settings", server.baseUrl);
-    url.searchParams.set("tab", "accounts");
-    url.searchParams.set("account_id", accountId);
-    url.searchParams.set("workspace_id", workspaceId);
     try {
-      await WebBrowser.openBrowserAsync(url.toString());
+      await openAccountSettings(accountId, workspaceId);
     } catch {
       setError("Could not open account settings. Try again.");
     }

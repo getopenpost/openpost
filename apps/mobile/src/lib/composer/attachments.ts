@@ -37,31 +37,21 @@ export function composerAttachments({
   function appendAttachments(items: LocalAttachmentInput[], focus?: () => void) {
     const sizeErrors = items.map((item) => attachmentSizeError(item));
     const validItems = items.filter((_, index) => !sizeErrors[index]);
-    const firstSizeError = sizeErrors.find((message) => message !== null);
-    if (firstSizeError) {
-      setActionError(firstSizeError);
-      void errorHaptic();
-    }
-
-    const available = MAX_MOBILE_ATTACHMENT_COUNT - attachments.length;
-    if (available <= 0) {
-      setActionError(`You can attach up to ${MAX_MOBILE_ATTACHMENT_COUNT} files.`);
-      void errorHaptic();
-      focus?.();
-      return;
-    }
-
+    const available = Math.max(0, MAX_MOBILE_ATTACHMENT_COUNT - attachments.length);
     const accepted = validItems.slice(0, available);
-    if (accepted.length < validItems.length) {
-      setActionError(`You can attach up to ${MAX_MOBILE_ATTACHMENT_COUNT} files.`);
-      void errorHaptic();
-    }
-    if (accepted.length === 0) {
+    // An edit clears the last message, so it comes before what this one has to say.
+    if (accepted.length) markEditorDirty();
+    const refusal =
+      accepted.length < validItems.length || !available
+        ? `You can attach up to ${MAX_MOBILE_ATTACHMENT_COUNT} files.`
+        : (sizeErrors.find((message) => message !== null) ?? null);
+    setActionError(refusal);
+    if (refusal) void errorHaptic();
+    if (!accepted.length) {
       focus?.();
       return;
     }
 
-    markEditorDirty();
     void selectionHaptic();
     void recordNativeFirstComposition("media");
     setAttachments((current) => [
@@ -73,9 +63,6 @@ export function composerAttachments({
         altText: "",
       })),
     ]);
-    if (validItems.length === items.length && accepted.length === validItems.length) {
-      setActionError(null);
-    }
     focus?.();
   }
 

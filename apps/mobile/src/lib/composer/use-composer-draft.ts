@@ -6,6 +6,7 @@ import type { RenditionTextEdits } from "@/lib/publication-renditions";
 import type { PendingAttachment } from "@/lib/media";
 import { anchoredTrackedLinks } from "@/lib/tracked-links";
 import type { Attachment } from "./attachments";
+import type { KeptEdits } from "./kept-edits";
 
 function attachmentsFromPublication(pub: Publication): Attachment[] {
   return (pub.segments?.[0]?.media ?? pub.media ?? []).map((media) => ({
@@ -38,33 +39,42 @@ function selectedAccountsFromPublication(pub: Publication): Set<string> {
 export function useComposerDraft(
   publication: Publication,
   initialPendingAttachments: readonly PendingAttachment[],
+  /** Edits from an earlier visit that were never saved, made on this same revision. */
+  kept: KeptEdits | null = null,
 ) {
   const hasInitialAttachments = initialPendingAttachments.length > 0;
-  const editorDirty = useRef(false);
+  const editorDirty = useRef(kept !== null);
   const generation = useRef<AbortController | null>(null);
   const [snapshot, setSnapshot] = useState(publication);
-  const [body, setBody] = useState(() => bodyFromPublication(publication));
-  const [canonicalTextEdits, setCanonicalTextEdits] = useState<Record<string, PostTextValue>>({});
+  const [body, setBody] = useState(() => kept?.body ?? bodyFromPublication(publication));
+  const [canonicalTextEdits, setCanonicalTextEdits] = useState<Record<string, PostTextValue>>(
+    () => kept?.canonicalTextEdits ?? {},
+  );
   const [annotatedRenditionEdits, setAnnotatedRenditionEdits] = useState<
     Record<string, Record<string, PostTextValue>>
-  >({});
-  const [trackedLinks, setTrackedLinks] = useState(() => anchoredTrackedLinks(publication));
-  const [scheduledAt, setScheduledAt] = useState<Date | null>(
-    publication.scheduled_at ? new Date(publication.scheduled_at) : null,
+  >(() => kept?.annotatedRenditionEdits ?? {});
+  const [trackedLinks, setTrackedLinks] = useState(
+    () => kept?.trackedLinks ?? anchoredTrackedLinks(publication),
   );
-  const [selectedSocialSetId, setSelectedSocialSetId] = useState(publication.social_set_id ?? "");
+  const [scheduledAt, setScheduledAt] = useState<Date | null>(() => {
+    const time = kept ? kept.scheduledAt : publication.scheduled_at;
+    return time ? new Date(time) : null;
+  });
+  const [selectedSocialSetId, setSelectedSocialSetId] = useState(
+    kept?.selectedSocialSetId ?? publication.social_set_id ?? "",
+  );
   const [selectionTouched, setSelectionTouched] = useState(
-    (publication.renditions?.length ?? 0) > 0,
+    kept?.selectionTouched ?? (publication.renditions?.length ?? 0) > 0,
   );
   const [selectedAccounts, setSelectedAccounts] = useState<Set<string>>(() =>
-    selectedAccountsFromPublication(publication),
+    kept ? new Set(kept.selectedAccounts) : selectedAccountsFromPublication(publication),
   );
   const [renditionTextEdits, setRenditionTextEdits] = useState<Record<string, RenditionTextEdits>>(
-    {},
+    () => kept?.renditionTextEdits ?? {},
   );
   const [imageChoices, setImageChoices] = useState<Record<string, AccountImageChoice>>({});
   const [attachments, setAttachments] = useState<Attachment[]>(() => [
-    ...attachmentsFromPublication(publication),
+    ...(kept?.attachments ?? attachmentsFromPublication(publication)),
     ...initialPendingAttachments.map((pending) => ({
       localId: pending.localId,
       uri: pending.uri,

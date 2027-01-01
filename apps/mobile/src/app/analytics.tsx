@@ -204,19 +204,6 @@ function AnalyticsDashboard() {
                 selected={sort}
                 onSelect={setSort}
               />
-              {(overview.highlights ?? []).map((post) => (
-                <AnalyticsPostResult
-                  key={post.reference.rendition_id ?? post.reference.external_post_id}
-                  post={post}
-                  onInspect={setSelectedPost}
-                />
-              ))}
-              {!overview.highlights?.length ? (
-                <BodyText>No measured post results in this period.</BodyText>
-              ) : null}
-            </View>
-            <View style={{ gap: spacing.small }}>
-              <ContentTitle>All results</ContentTitle>
               {(overview.content?.length ?? 0) === 0 ? (
                 <EmptyState iconRole="analytics" title="No published posts in this period" />
               ) : (
@@ -423,14 +410,17 @@ function AnalyticsDateDrawer({ scope }: { scope: AnalyticsScope }) {
 }
 
 function AnalyticsAccountDrawer({ scope }: { scope: AnalyticsScope }) {
-  const { accountPickerOpen, accountIds, draftAccountIds, socialSets, setDraftAccountIds } = scope;
+  const { accountPickerOpen, draftAccountIds, socialSets, setDraftAccountIds } = scope;
   if (!accountPickerOpen) return null;
+  const allChosen = (scope.accountOptions.data ?? []).every(({ id }) =>
+    draftAccountIds.includes(id),
+  );
   return (
     <BottomDrawer open title="Accounts" onDismiss={scope.closeAccountPicker}>
       <RowGroup>
         <RadioRow
           title="All accounts"
-          selected={accountIds.length === 0}
+          selected={draftAccountIds.length === 0 || allChosen}
           onPress={() => scope.applyAccounts([])}
         />
       </RowGroup>

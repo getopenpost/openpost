@@ -7,9 +7,11 @@ import { composerAttachments } from "./attachments";
 import { composerPersistence } from "./persist-composer";
 import { captureEditorMutationScope, publicationActivity } from "./scope";
 import { useComposerDelivery } from "./use-composer-delivery";
-import { useComposerDraft } from "./use-composer-draft";
+import { type ComposerDraft, useComposerDraft } from "./use-composer-draft";
 import { useComposerGeneration } from "./use-composer-generation";
 import { useComposerReadiness } from "./use-composer-readiness";
+import type { KeptEdits } from "./kept-edits";
+import { useKeepEdits } from "./use-keep-edits";
 
 export function usePublicationComposer({
   publication,
@@ -18,6 +20,7 @@ export function usePublicationComposer({
   socialSets,
   buildOnOpen,
   celebrateOnOpen,
+  kept,
 }: {
   publication: Publication;
   id: string;
@@ -25,10 +28,20 @@ export function usePublicationComposer({
   socialSets: ReturnType<typeof useSocialSets>;
   buildOnOpen: boolean;
   celebrateOnOpen: boolean;
+  kept: KeptEdits | null;
 }) {
   const [sharedAttachments] = useState(takePendingAttachments);
-  const draft = useComposerDraft(publication, sharedAttachments);
   const [actionError, setActionError] = useState<string | null>(null);
+  const edited = useComposerDraft(publication, sharedAttachments, kept);
+  const draft: ComposerDraft = {
+    ...edited,
+    markEditorDirty(generation) {
+      // A refusal was about the post as it stood. Editing it makes room for another try.
+      setActionError(null);
+      edited.markEditorDirty(generation);
+    },
+  };
+  const forgetEdits = useKeepEdits(id, draft);
   const { snapshot, selectionTouched, selectedAccounts, selectedSocialSetId, markEditorDirty } =
     draft;
   const destinations = publicationDestinations(
@@ -78,6 +91,7 @@ export function usePublicationComposer({
     persist,
     readiness,
     setActionError,
+    onClosed: forgetEdits,
   });
   const generation = useComposerGeneration(
     draft,
@@ -89,6 +103,7 @@ export function usePublicationComposer({
   );
   return {
     draft,
+    forgetEdits,
     media,
     readiness,
     delivery,

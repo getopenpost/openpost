@@ -14,6 +14,7 @@ import { Linking, StyleSheet, View } from "react-native";
 
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import { BodyText, Button, IconButton, Screen, StatusBadge, SectionHeader } from "@/components/ui";
+import { openAccountSettings } from "@/lib/account-settings";
 import { api, errorMessage } from "@/lib/api/client";
 import { isPast, nextHour, SchedulePicker } from "@/lib/composer/schedule-picker";
 import { usePendingAction } from "@/lib/use-pending-action";
@@ -123,6 +124,18 @@ export default function PostScreen() {
   }
 
   const pub = publication.data;
+
+  async function reconnect(accountId: string) {
+    setActionError(null);
+    try {
+      await openAccountSettings(accountId, pub?.workspace_id ?? currentWorkspaceId());
+    } catch {
+      setActionError("Could not open account settings. Try again.");
+      return;
+    }
+    void accounts.refetch();
+    void publication.refetch();
+  }
 
   const reschedule = useMutation({
     mutationFn: async ({ scope, when }: RescheduleRequest) => {
@@ -335,6 +348,18 @@ export default function PostScreen() {
                     {message}
                   </BodyText>
                 ))}
+                {canEdit &&
+                rendition.status === "failed" &&
+                rendition.error_action === "reconnect" ? (
+                  <Button
+                    title="Reconnect"
+                    intent="ordinary"
+                    accessibilityLabel={`Reconnect ${platform}: ${label}`}
+                    accessibilityHint="Opens account settings in the browser"
+                    style={{ marginBottom: spacing.small }}
+                    onPress={() => void reconnect(rendition.social_account_id)}
+                  />
+                ) : null}
                 {opensNetwork(rendition) && networkUrl(rendition) ? (
                   <Button
                     title={`Open ${platform}`}

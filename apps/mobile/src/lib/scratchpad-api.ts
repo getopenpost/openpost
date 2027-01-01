@@ -8,32 +8,37 @@ import {
 } from "./api/client";
 import type { ScratchpadInput } from "./scratchpad";
 
-export async function writeScratchpad(input: ScratchpadInput, id?: string, startDraft = false) {
+function scratchpadRequest(workspaceId: string, id?: string) {
   const identity = captureApiRequestIdentity();
-  const current = () =>
-    identity.workspaceId === input.workspace_id && apiRequestIdentityIsCurrent(identity);
-  if (!current()) throw new Error("Your Workspace changed.");
-  const client = api();
-  async function receive(result: { data?: ScratchpadItem; error?: unknown; response: Response }) {
+  const requireCurrent = () => {
+    if (identity.workspaceId !== workspaceId || !apiRequestIdentityIsCurrent(identity))
+      throw new Error("Your Workspace changed.");
+  };
+  requireCurrent();
+  return async (result: { data?: ScratchpadItem; error?: unknown; response: Response }) => {
     await settleApiUnauthorized(identity, result.response);
-    if (!current()) throw new Error("Your Workspace changed.");
+    requireCurrent();
     if (!result.data || result.error)
       throw new Error(errorMessage(result.response, "Could not save your changes", result.error));
-    if (result.data.workspace_id !== input.workspace_id || (id && result.data.id !== id))
+    if (result.data.workspace_id !== workspaceId || (id && result.data.id !== id))
       throw new Error("This item does not match your Workspace or note.");
     return result.data;
-  }
-  if (!id) return receive(await client.POST("/scratchpad", { body: input }));
-  const params = { path: { id } };
-  if (startDraft && input.expected_revision)
-    return receive(
-      await client.POST("/scratchpad/{id}/draft", {
-        params,
-        body: {
-          workspace_id: input.workspace_id,
-          expected_revision: input.expected_revision,
-        },
-      }),
-    );
-  return receive(await client.PUT("/scratchpad/{id}", { params, body: input }));
+  };
+}
+
+export async function writeScratchpad(input: ScratchpadInput, id?: string) {
+  const receive = scratchpadRequest(input.workspace_id, id);
+  if (!id) return receive(await api().POST("/scratchpad", { body: input }));
+  return receive(await api().PUT("/scratchpad/{id}", { params: { path: { id } }, body: input }));
+}
+
+/** Turns the saved draft text of an idea into a post. */
+export async function startScratchpadDraft(item: ScratchpadItem) {
+  const receive = scratchpadRequest(item.workspace_id, item.id);
+  return receive(
+    await api().POST("/scratchpad/{id}/draft", {
+      params: { path: { id: item.id } },
+      body: { workspace_id: item.workspace_id, expected_revision: item.revision },
+    }),
+  );
 }

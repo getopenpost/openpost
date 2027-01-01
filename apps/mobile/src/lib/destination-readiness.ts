@@ -89,13 +89,36 @@ function readinessBlocked(capability: ResolvedDestinationCapability): boolean {
   );
 }
 
+// A few words each; the web app's longer versions are its `provider_readiness_*` messages.
+const READINESS_REASONS = new Map([
+  ["unsupported", "Posting here is not available yet"],
+  ["disabled", "Turned off on this server"],
+  ["needs_configuration", "Not set up on this server yet"],
+  ["reconnect_required", "Reconnect this account"],
+  ["degraded", "Could not check this account"],
+  ["approval_required", "Waiting for the network’s approval"],
+  ["trial_only", "Limited to test use"],
+  ["policy_restricted", "Blocked by the network’s rules"],
+  ["certification_required", "Not ready for publishing yet"],
+  ["expired_proof", "Not ready for publishing yet"],
+]);
+
 /**
- * Verbatim server validation wording for the destination row. The messages
- * come from POST /capabilities/resolve, the same source web uses, so mobile
- * and web never disagree about the same post.
+ * Everything in the way of posting to one account. Empty when it is ready. Messages are the
+ * server's own words from POST /capabilities/resolve, so web and mobile agree about a post.
  */
-export function destinationIssueMessages(capability: ResolvedDestinationCapability): string[] {
-  return actionableIssueMessages(capability);
+export function destinationProblems(capability: ResolvedDestinationCapability): string[] {
+  const messages = actionableIssueMessages(capability);
+  if (messages.length) return messages;
+  if (!destinationNeedsAttention(capability)) return [];
+  const blocked = [capability.immediate_readiness, capability.scheduled_readiness].find(
+    (decision) => !decisionPublishable(decision),
+  );
+  return [
+    capability.unavailable_reason?.trim() ||
+      READINESS_REASONS.get(blocked?.state ?? "") ||
+      "This account cannot take this post",
+  ];
 }
 
 export function destinationNeedsAttention(capability: ResolvedDestinationCapability): boolean {

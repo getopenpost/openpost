@@ -66,7 +66,8 @@ export async function synchronizeSession(
     preferredWorkspaceId,
   );
   const bootstrap = await runWithCallerAbort(signal, () =>
-    synchronizer.queryClient.fetchQuery(options),
+    // Kept while the app runs, because the workspace menu shows who is signed in.
+    synchronizer.queryClient.fetchQuery({ ...options, gcTime: Infinity }),
   );
   throwIfAborted(signal);
   if (!synchronizer.identityIsCurrent(identity)) throw sessionChanged();

@@ -3,8 +3,10 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/stretchr/testify/require"
@@ -92,4 +94,47 @@ func TestInvitationPreviewNamesTheWorkspaceInviterAndInvitedEmail(t *testing.T) 
 
 	unknown := srv.getJSON(t, "/api/v1/workspace-invitations/preview?token=not-a-real-token", "")
 	require.Equal(t, http.StatusNotFound, unknown.Code, unknown.Body.String())
+}
+
+// A notification carries no proof that the person reads the invited mailbox, so
+// joining from it needs a verified address. The link we mailed is that proof.
+func TestJoiningWithoutTheLinkNeedsAVerifiedAddress(t *testing.T) {
+	t.Parallel()
+	authenticator := workspaceTestAuthenticator{
+		"admin-token":      {UserID: "admin-1", Email: "admin@example.com"},
+		"unverified-token": {UserID: "unverified-1", Email: "unverified@example.com"},
+		"verified-token":   {UserID: "verified-1", Email: "verified@example.com"},
+	}
+	srv := newWorkspaceTestServerWithAuthenticator(t, nil, authenticator)
+	seedWorkspaceUserAndMember(t, srv.db, "admin-1", "admin@example.com", models.WorkspaceRoleAdmin)
+	for _, user := range []models.User{
+		{ID: "unverified-1", Email: "unverified@example.com"},
+		{ID: "verified-1", Email: "verified@example.com", EmailVerifiedAt: time.Now().UTC()},
+	} {
+		_, err := srv.db.NewInsert().Model(&user).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	links := map[string]string{}
+	acceptByID := func(email, token string) *httptest.ResponseRecorder {
+		links[email] = createTestInvitation(t, srv, email, "editor")
+		var invitationID string
+		require.NoError(t, srv.db.NewSelect().Model((*models.WorkspaceInvitation)(nil)).Column("id").
+			Where("email = ?", email).Scan(t.Context(), &invitationID))
+		return srv.postJSON(t, "/api/v1/workspace-invitations/"+invitationID+"/accept", map[string]string{}, token)
+	}
+
+	refused := acceptByID("unverified@example.com", "unverified-token")
+	require.Equal(t, http.StatusConflict, refused.Code, refused.Body.String())
+	require.Contains(t, refused.Body.String(), "invitation email")
+	joined, err := srv.db.NewSelect().Model((*models.WorkspaceMember)(nil)).
+		Where("user_id = ?", "unverified-1").Exists(t.Context())
+	require.NoError(t, err)
+	require.False(t, joined)
+
+	withLink := srv.postJSON(t, "/api/v1/workspace-invitations/accept",
+		map[string]string{"token": links["unverified@example.com"]}, "unverified-token")
+	require.Equal(t, http.StatusOK, withLink.Code, withLink.Body.String())
+
+	verified := acceptByID("verified@example.com", "verified-token")
+	require.Equal(t, http.StatusOK, verified.Code, verified.Body.String())
 }

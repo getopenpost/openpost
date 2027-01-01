@@ -6,16 +6,17 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
 
-func newTeamTestService(t *testing.T, seatLimit int64) (*Service, *bun.DB) {
+func newTeamTestService(t *testing.T) (*Service, *bun.DB) {
 	t.Helper()
 	db := testdb.NewNoFK(t)
 	service := NewService(db, entitlements.NewStaticService(entitlements.PlanSnapshot{
-		PlanID: "test", Limits: map[entitlements.LimitKey]int64{entitlements.LimitTeamMembers: seatLimit},
+		PlanID: "test", Limits: map[entitlements.LimitKey]int64{entitlements.LimitTeamMembers: 10},
 	}), nil)
 	now := time.Date(2026, time.August, 9, 18, 0, 0, 0, time.UTC)
 	service.now = func() time.Time { return now }
@@ -46,7 +47,7 @@ func seedTeamMember(t *testing.T, db *bun.DB, userID, role string, now time.Time
 }
 
 func TestLastAdminAndUnauthorizedMutationSafeguards(t *testing.T) {
-	service, db := newTeamTestService(t, 10)
+	service, db := newTeamTestService(t)
 	seedTeamUser(t, db, "viewer-1", "viewer@example.com")
 	seedTeamMember(t, db, "viewer-1", models.WorkspaceRoleViewer, service.now())
 
@@ -75,7 +76,7 @@ func TestLastAdminAndUnauthorizedMutationSafeguards(t *testing.T) {
 }
 
 func TestListShowsMemberIdentityAndSearchesDisplayNames(t *testing.T) {
-	service, db := newTeamTestService(t, 10)
+	service, db := newTeamTestService(t)
 	_, err := db.NewInsert().Model(&models.User{
 		ID: "editor-1", Email: "ana@example.com", DisplayName: "Ana Lima", AvatarURL: "/avatars/ana.png",
 	}).Exec(t.Context())
@@ -87,4 +88,21 @@ func TestListShowsMemberIdentityAndSearchesDisplayNames(t *testing.T) {
 	require.Len(t, team.Members, 1)
 	require.Equal(t, "Ana Lima", team.Members[0].DisplayName)
 	require.Equal(t, "/avatars/ana.png", team.Members[0].AvatarURL)
+}
+
+func TestOnlyAVerifiedAddressIsNotifiedOfAnInvitation(t *testing.T) {
+	service, db := newTeamTestService(t)
+	service.notifications = notifications.NewService(db)
+	seedTeamUser(t, db, "unverified", "unverified@example.com")
+	_, err := db.NewInsert().Model(&models.User{ID: "verified", Email: "verified@example.com", EmailVerifiedAt: service.now()}).Exec(t.Context())
+	require.NoError(t, err)
+
+	for _, name := range []string{"unverified", "verified"} {
+		require.NoError(t, service.notifyInvitation(t.Context(), models.WorkspaceInvitation{
+			ID: "invitation-" + name, WorkspaceID: "workspace-1", Email: name + "@example.com", CreatedAt: service.now(),
+		}, false))
+	}
+	var notified []string
+	require.NoError(t, db.NewSelect().Model((*models.UserNotification)(nil)).Column("user_id").Scan(t.Context(), &notified))
+	require.Equal(t, []string{"verified"}, notified)
 }

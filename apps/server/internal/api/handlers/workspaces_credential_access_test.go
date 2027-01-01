@@ -400,7 +400,7 @@ func seedWorkspaceCredentialAccessFixture(t *testing.T, db *bun.DB) {
 	rows := []any{
 		&models.User{ID: workspaceCredentialAdminUserID, Email: "admin@example.com", PasswordHash: "hash"},
 		&models.User{ID: workspaceCredentialMemberUserID, Email: "member@example.com", PasswordHash: "hash"},
-		&models.User{ID: workspaceCredentialInviteeUserID, Email: "invited@example.com", PasswordHash: "hash"},
+		&models.User{ID: workspaceCredentialInviteeUserID, Email: "invited@example.com", EmailVerifiedAt: now, PasswordHash: "hash"},
 		&models.Organization{
 			ID: workspaceCredentialOrgID, Name: "Required SSO", CreatedByID: workspaceCredentialAdminUserID,
 			CreatedAt: now,

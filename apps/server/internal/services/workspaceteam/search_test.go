@@ -9,7 +9,7 @@ import (
 )
 
 func TestTeamSearchMatchesMemberAndInvitationSubstringsInOneWorkspace(t *testing.T) {
-	service, db := newTeamTestService(t, 10)
+	service, db := newTeamTestService(t)
 	now := service.now()
 	_, err := db.NewInsert().Model(&models.User{ID: "editor-1", Email: "jose.munoz@example.com", DisplayName: "José Muñoz"}).Exec(t.Context())
 	require.NoError(t, err)

@@ -985,7 +985,7 @@ func (h *WorkspaceHandler) AcceptWorkspaceInvitation(api huma.API) {
 		if err != nil {
 			return nil, invitationAcceptanceHTTPError(err)
 		}
-		return h.acceptWorkspaceInvitation(ctx, invitation, middleware.GetUserID(ctx))
+		return h.acceptWorkspaceInvitation(ctx, invitation, input.Body.Token, middleware.GetUserID(ctx))
 	})
 
 	huma.Register(api, huma.Operation{
@@ -1003,13 +1003,14 @@ func (h *WorkspaceHandler) AcceptWorkspaceInvitation(api huma.API) {
 		if err != nil {
 			return nil, invitationAcceptanceHTTPError(err)
 		}
-		return h.acceptWorkspaceInvitation(ctx, invitation, middleware.GetUserID(ctx))
+		return h.acceptWorkspaceInvitation(ctx, invitation, "", middleware.GetUserID(ctx))
 	})
 }
 
 func (h *WorkspaceHandler) acceptWorkspaceInvitation(
 	ctx context.Context,
 	invitation models.WorkspaceInvitation,
+	token,
 	userID string,
 ) (*AcceptWorkspaceInvitationOutput, error) {
 	decision, err := workspaceaccess.NewAuthorizer(h.db).AuthorizePreMembership(ctx, invitation.WorkspaceID, workspaceActor(ctx, userID))
@@ -1019,7 +1020,7 @@ func (h *WorkspaceHandler) acceptWorkspaceInvitation(
 	if !decision.Allowed {
 		return nil, huma.Error403Forbidden("workspace SSO authentication is required")
 	}
-	if err := h.team.AcceptInvitation(ctx, invitation, userID); err != nil {
+	if err := h.team.AcceptInvitation(ctx, invitation, token, userID); err != nil {
 		return nil, invitationAcceptanceHTTPError(err)
 	}
 	var workspaceName string
@@ -1559,6 +1560,9 @@ func workspaceTeamHTTPError(err error, fallback string) error {
 }
 
 func invitationAcceptanceHTTPError(err error) error {
+	if errors.Is(err, workspaceteam.ErrInvitationLinkRequired) {
+		return huma.Error409Conflict("Open the link in your invitation email to join.")
+	}
 	switch workspaceteam.ErrorKindOf(err) {
 	case workspaceteam.ErrorNotFound, workspaceteam.ErrorForbidden, workspaceteam.ErrorConflict, workspaceteam.ErrorInvalid:
 		return huma.Error409Conflict("This invitation cannot be accepted. Ask a Workspace administrator for a new invitation.")

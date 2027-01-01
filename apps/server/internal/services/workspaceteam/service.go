@@ -60,6 +60,10 @@ func lifecycleError(kind ErrorKind, message string) error {
 	return &LifecycleError{Kind: kind, Message: message}
 }
 
+// ErrInvitationLinkRequired refuses a join that shows no sign of reading the
+// invited mailbox.
+var ErrInvitationLinkRequired = lifecycleError(ErrorForbidden, "open the invitation link or verify your email address")
+
 func rateLimitError(message string, retryAt time.Time) error {
 	return &LifecycleError{Kind: ErrorRateLimited, Message: message, RetryAt: retryAt.UTC()}
 }
@@ -684,15 +688,19 @@ func (s *Service) FindInvitationByID(ctx context.Context, invitationID string) (
 	return invitation, err
 }
 
-func (s *Service) AcceptInvitation(ctx context.Context, invitation models.WorkspaceInvitation, userID string) error {
+// AcceptInvitation joins the person to the workspace. Their account must have
+// the invited address, and something must show that they read that mailbox: the
+// token from the invitation link, or a verified address. Pass an empty token
+// when the person did not open the link.
+func (s *Service) AcceptInvitation(ctx context.Context, invitation models.WorkspaceInvitation, token, userID string) error {
 	userID = strings.TrimSpace(userID)
 	now := s.now()
 	return s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		return s.acceptInvitation(txCtx, tx, invitation, userID, now)
+		return s.acceptInvitation(txCtx, tx, invitation, token, userID, now)
 	})
 }
 
-func (s *Service) acceptInvitation(ctx context.Context, tx bun.Tx, invitation models.WorkspaceInvitation, userID string, now time.Time) error {
+func (s *Service) acceptInvitation(ctx context.Context, tx bun.Tx, invitation models.WorkspaceInvitation, token, userID string, now time.Time) error {
 	if err := lockWorkspace(ctx, tx, invitation.WorkspaceID); err != nil {
 		return err
 	}
@@ -710,6 +718,9 @@ func (s *Service) acceptInvitation(ctx context.Context, tx bun.Tx, invitation mo
 	}
 	if err := validateInvitationAcceptance(invitation, NormalizeEmail(user.Email), now); err != nil {
 		return err
+	}
+	if HashInvitationToken(token) != invitation.TokenHash && user.EmailVerifiedAt.IsZero() {
+		return ErrInvitationLinkRequired
 	}
 	if err := ensureNotWorkspaceMember(ctx, tx, invitation.WorkspaceID, userID); err != nil {
 		return err
@@ -1289,7 +1300,9 @@ func (s *Service) notifyInvitation(ctx context.Context, invitation models.Worksp
 		return nil
 	}
 	var user models.User
-	if err := s.db.NewSelect().Model(&user).Where("email = ?", invitation.Email).Scan(ctx); errors.Is(err, sql.ErrNoRows) {
+	// An account that never proved this address may be someone else's. The
+	// invited person still has the email.
+	if err := s.db.NewSelect().Model(&user).Where("email = ? AND email_verified_at IS NOT NULL", invitation.Email).Scan(ctx); errors.Is(err, sql.ErrNoRows) {
 		return nil
 	} else if err != nil {
 		return err

@@ -27,7 +27,7 @@ func LockFirstUserBootstrap(ctx context.Context, tx bun.Tx) error {
 func LockUserMutation(ctx context.Context, tx bun.Tx, userID string) (*models.User, error) {
 	var user models.User
 	if err := tx.NewSelect().Model(&user).
-		Column("id", "email", "password_hash").
+		Column("id", "email", "email_verified_at", "password_hash").
 		Where("id = ?", strings.TrimSpace(userID)).
 		For("UPDATE").
 		Scan(ctx); err != nil {

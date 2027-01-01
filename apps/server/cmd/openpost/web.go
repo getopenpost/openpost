@@ -216,6 +216,9 @@ func writeHTMLStatusResponse(c echo.Context, data []byte, managedEdition bool, s
 	responseHeaders := c.Response().Header()
 	responseHeaders.Set("Content-Type", "text/html")
 	responseHeaders.Set("Content-Security-Policy", pageSecurityPolicy)
+	// Reset and invitation links carry their token in the address, so other
+	// sites only ever see where a visitor came from, not the page.
+	responseHeaders.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 	responseHeaders.Set("Content-Length", strconv.Itoa(len(data)))
 	responseHeaders.Set("Cache-Control", "no-cache, no-store, must-revalidate")
 	responseHeaders.Set("Pragma", "no-cache")

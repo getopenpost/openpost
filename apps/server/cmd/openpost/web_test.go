@@ -87,6 +87,7 @@ func TestSpaFallbackRouting(t *testing.T) {
 			require.Equal(t, "<html>app</html>", recorder.Body.String())
 			require.Equal(t, "text/html", recorder.Header().Get("Content-Type"))
 			require.Equal(t, "base-uri 'self'; object-src 'none'; frame-ancestors 'self'", recorder.Header().Get("Content-Security-Policy"))
+			require.Equal(t, "strict-origin-when-cross-origin", recorder.Header().Get("Referrer-Policy"))
 			require.Equal(t, "no-cache, no-store, must-revalidate", recorder.Header().Get("Cache-Control"))
 		})
 	}

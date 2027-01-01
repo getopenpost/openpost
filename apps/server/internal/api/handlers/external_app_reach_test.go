@@ -19,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/posttext"
 	"github.com/openpost/backend/internal/services/analytics"
 	"github.com/openpost/backend/internal/services/apitokens"
@@ -139,20 +140,20 @@ func newReachWorld(t *testing.T, accountPlatform string) *reachWorld {
 		"app-mcp":   {UserID: "user-1", TokenID: "token-mcp", ClientID: "app-reach", Scope: apitokens.ScopeMCP, InstallationID: reachInstallation, DelegatedScopes: scopes},
 		"app-rest":  {UserID: "user-1", TokenID: "token-rest", ClientID: "app-reach", Scope: apitokens.ScopeExternalApp, Audience: "https://app.openpost.test/api/v1", InstallationID: reachInstallation, DelegatedScopes: rest},
 	}
-	adapters := map[string]platform.Adapter{"x": reachAdapter{}, "bluesky": reachAdapter{}, "pinterest": reachAdapter{}}
+	adapters := platform.NewRegistry(map[string]platform.Adapter{"x": reachAdapter{}, "bluesky": reachAdapter{}, "pinterest": reachAdapter{}}, nil)
 
 	handler := w.srv.handler
 	handler.auth = auth
-	handler.SetProviderCatalog(adapters, false)
+	handler.SetAdapters(adapters)
 	handler.SetTokenSource(w.tokens)
 	handler.SetTrackedLinks(trackedlinks.Config{})
 	inbox := engagement.NewService(w.srv.db, w.tokens, nil)
 	inbox.SetFeatureGate(alwaysEnabledCommentsGate{})
-	inbox.SetProvider("x", reachAdapter{})
+	platformtest.Add(&inbox.Adapters, "x", reachAdapter{})
 	handler.SetEngagementService(inbox)
 	tracking := analytics.NewService(w.srv.db, w.tokens)
 	tracking.SetFeatureGate(externalTestGate{})
-	tracking.SetProvider("youtube", platform.NewYouTubeAdapter("", "", ""))
+	platformtest.Add(&tracking.Adapters, "youtube", platform.NewYouTubeAdapter("", "", ""))
 	handler.SetAnalytics(tracking)
 	resolver := NewCapabilityResolverHandler(w.srv.db, auth, adapters, w.tokens)
 	handler.SetPublishingHandlers(resolver, NewDestinationOptionsHandler(w.srv.db, auth, adapters, w.tokens))
@@ -174,7 +175,7 @@ func newReachWorld(t *testing.T, accountPlatform string) *reachWorld {
 }
 
 // registerREST serves the routes an installation may call beside the MCP ones.
-func (w *reachWorld) registerREST(auth middleware.Authenticator, adapters map[string]platform.Adapter) {
+func (w *reachWorld) registerREST(auth middleware.Authenticator, adapters *platform.Registry) {
 	db := w.srv.db
 	api := humaecho.NewV4WithGroup(w.srv.echo, w.srv.echo.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	posts := NewPublicationHandler(db, auth, nil)

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { navigateTo } from '#lib/leave-app.ts';
 	import { isHostedEdition } from '#lib/edition.ts';
 	import AppBrandingRuntime from '#lib/components/app-branding-runtime.svelte';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
@@ -780,7 +781,7 @@
 				return;
 			}
 			if (error || !data?.authorization_url) return;
-			window.location.assign(data.authorization_url);
+			navigateTo(data.authorization_url);
 		} finally {
 			if (requestSequence === ssoChallengeRequestSequence) {
 				ssoChallengeInFlight = false;

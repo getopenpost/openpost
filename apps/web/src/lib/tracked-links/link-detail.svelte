@@ -15,6 +15,7 @@
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import SectionHeading from '#lib/components/section-heading.svelte';
 	import { errorStatus, toUserMessage } from '#lib/errors.ts';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
@@ -159,7 +160,7 @@
 					<div class="flex min-w-0 flex-1 basis-48 items-center gap-2">
 						<a
 							class="min-w-0 truncate text-muted-foreground underline-offset-4 hover:underline"
-							href={currentDestination(link)}
+							href={externalHref(currentDestination(link))}
 							target="_blank"
 							rel="noopener noreferrer"><bdi>{currentDestination(link)}</bdi></a
 						>

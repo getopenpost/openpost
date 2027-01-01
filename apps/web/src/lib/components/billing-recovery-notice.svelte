@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { navigateTo } from '#lib/leave-app.ts';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
 	import { client } from '#lib/api/client.ts';
@@ -128,7 +129,7 @@
 				organizationID
 			};
 			if (!isCurrentRequest()) return;
-			window.location.assign(data.url);
+			navigateTo(data.url);
 		} catch (cause) {
 			if (isCurrentRequest()) {
 				recoveryError = cause instanceof Error ? cause.message : m.billing_recovery_open_failed();

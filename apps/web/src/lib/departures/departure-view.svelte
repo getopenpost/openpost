@@ -14,6 +14,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { writeClipboardText } from '#lib/clipboard.ts';
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { mediaThumbSizeForCSS } from '#lib/media-thumbnail.ts';
 	import PublicationReviewPreview from '#lib/components/publication-review-preview.svelte';
 	import PostPicture from '#lib/components/post-picture.svelte';
@@ -332,7 +333,7 @@
 			{#each destinations as destination, index (destination.id)}
 				{@const stage = laneStage(destination, Math.max(now, query.dataUpdatedAt))}
 				{@const name = label(destination)}
-				{@const url = destinationUrl(destination)}
+				{@const url = externalHref(destinationUrl(destination))}
 				{@const media = laneMedia(destination)[0]}
 				{@const retryAt = failureRetryAt(destination, now)}
 				{@const commentProblem = firstCommentProblem(destination)}

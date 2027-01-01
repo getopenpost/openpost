@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { externalHref } from '#lib/leave-app.ts';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import type { SocialProofQuote } from '../../_social-proof';
 	import PostizSocialLogo from '../PostizSocialLogo.svelte';
@@ -53,7 +54,7 @@
 	</span>
 	<a
 		class="focus-ring source"
-		href={item.sourceUrl}
+		href={externalHref(item.sourceUrl)}
 		target="_blank"
 		rel="noreferrer"
 		aria-label={`${source.action}: quote by ${item.author}`}

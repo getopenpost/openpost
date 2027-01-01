@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { openExternalWhenReady } from '#lib/leave-app.ts';
 	import { createQueries, createQuery } from '@tanstack/svelte-query';
 	import { mode } from 'mode-watcher';
 	import * as Select from '@openpost/ui/components/select';
@@ -146,12 +147,7 @@
 	async function edit(theme: Theme) {
 		const manifest = theme.draft?.manifest ?? theme.latest_published?.manifest;
 		if (!manifest) return;
-		// The tab opens inside the press, because a browser blocks one that opens after a wait.
-		const tab = window.open('about:blank', '_blank');
-		const url = await editThemeURL(manifest, theme.summary.reference.id);
-		if (!tab) return location.assign(url);
-		tab.opener = null;
-		tab.location.replace(url);
+		await openExternalWhenReady(editThemeURL(manifest, theme.summary.reference.id));
 	}
 
 	async function confirmed<Result>(action: () => Promise<Result>, fallback: string) {

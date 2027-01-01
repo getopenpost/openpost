@@ -10,6 +10,7 @@
 	import OpenNetworkButton from '#lib/components/open-network-button.svelte';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import { deliveryRecoveryAction, deliveryStateLabel } from '#lib/delivery-presentation.ts';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatClicks } from '#lib/tracked-links/format.ts';
 	import { firstCommentProblem } from '#lib/publications/destination-state.ts';
@@ -136,7 +137,7 @@
 		{@const platform = getPlatformName(destination.account?.platform || destination.platform)}
 		{@const name = label(destination) || destination.account?.display_name || platform}
 		{@const state = destinationState(destination)}
-		{@const url = destinationUrl(destination)}
+		{@const url = externalHref(destinationUrl(destination))}
 		{@const compared = state === 'live' ? comparison(destination) : undefined}
 		{@const retryAt = failureRetryAt(destination, now)}
 		{@const recovery = deliveryRecoveryAction(destination.delivery, destination.status)}

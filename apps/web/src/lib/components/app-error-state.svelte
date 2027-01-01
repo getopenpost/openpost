@@ -11,8 +11,6 @@
 		online: boolean;
 		onBack: () => void | Promise<void>;
 		onRetry: () => void | Promise<void>;
-		documentationURL?: string;
-		supportURL?: string;
 		links?: {
 			home: string;
 			newPost: string;
@@ -27,8 +25,6 @@
 		online,
 		onBack,
 		onRetry,
-		documentationURL = 'https://openpo.st/docs/usage/',
-		supportURL = 'mailto:rodrigo@openpo.st',
 		links = {
 			home: '/',
 			newPost: '/compose',
@@ -144,7 +140,7 @@
 					{/if}
 					{#if recovery.showDocumentation}
 						<Button
-							href={documentationURL}
+							href="https://openpo.st/docs/usage/"
 							target="_blank"
 							rel="noreferrer"
 							variant="link"
@@ -155,7 +151,7 @@
 						</Button>
 					{/if}
 					{#if recovery.showSupport}
-						<Button href={supportURL} variant="link" class="px-0">
+						<Button href="mailto:rodrigo@openpo.st" variant="link" class="px-0">
 							<ThemeIcon role="help" class="size-4" />
 							{m.app_error_support()}
 						</Button>

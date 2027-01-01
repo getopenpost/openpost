@@ -1,3 +1,4 @@
+import { externalHref, openExternal } from '#lib/leave-app.ts';
 import { SvelteSet } from 'svelte/reactivity';
 import { goto } from '$app/navigation';
 import { activityPublicationsQueryOptions } from '@openpost/query-catalog';
@@ -115,13 +116,13 @@ export class PostCommands {
 		const add = (entry: Omit<Extract<ObjectMenuEntry, { kind: 'item' }>, 'kind'>) =>
 			entries.push({ kind: 'item', ...entry });
 		for (const destination of liveDestinations(post)) {
-			const url = destinationUrl(destination);
+			const url = externalHref(destinationUrl(destination));
 			if (!url) continue;
 			add({
 				id: `view-${destination.id}`,
 				label: m.publication_view_on_platform({ platform: getPlatformName(destination.platform) }),
 				icon: 'external-link',
-				run: () => void window.open(url, '_blank', 'noopener,noreferrer')
+				run: () => openExternal(url)
 			});
 		}
 		if (this.canReschedule(post)) {

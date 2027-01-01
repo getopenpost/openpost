@@ -1,3 +1,4 @@
+import { navigateTo } from '#lib/leave-app.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { browser } from '$app/env';
 import { client } from '#lib/api/client.ts';
@@ -138,10 +139,6 @@ async function passwordGrant(action: string, password: string): Promise<string> 
 	return data.grant;
 }
 
-async function openAuthorizationURL(url: string) {
-	window.location.assign(url);
-}
-
 async function startOIDCReauth(
 	action: string,
 	providerID: string,
@@ -172,7 +169,7 @@ async function startOIDCReauth(
 		}
 		return;
 	}
-	await openAuthorizationURL(data.authorization_url);
+	navigateTo(data.authorization_url);
 }
 
 async function invalidateReauthAuditCaches() {
@@ -231,7 +228,7 @@ export async function startOIDCIdentityLink(
 	if (error || !data?.authorization_url) {
 		throw new Error(error?.detail ?? m.reauth_identity_link_start_failed());
 	}
-	await openAuthorizationURL(data.authorization_url);
+	navigateTo(data.authorization_url);
 }
 
 export async function acquireReauthGrant(

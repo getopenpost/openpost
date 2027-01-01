@@ -131,6 +131,7 @@
 	"common_delete": "Delete",
 	"common_edit": "Edit",
 	"common_done": "Done",
+	"common_address_not_opened": "This address can’t be opened.",
 	"common_all": "All",
 	"common_none": "None",
 	"common_today": "Today",

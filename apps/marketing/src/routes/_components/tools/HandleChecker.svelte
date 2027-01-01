@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { externalHref } from '#lib/leave-app.ts';
 	import { CopyFeedback } from './copy-feedback.svelte';
 	import { onDestroy, tick } from 'svelte';
 	import { Check, ClipboardCopy, ExternalLink, LoaderCircle, SearchCheck } from '@lucide/svelte';
@@ -39,7 +40,9 @@
 	let liveRequestVersion = 0;
 	const parsed = $derived(parseSocialHandle(handle));
 	const resultProfileUrl = $derived(
-		live.status === 'found' ? (live.profileUrl ?? parsed.profileUrl) : parsed.profileUrl
+		externalHref(
+			live.status === 'found' ? (live.profileUrl ?? parsed.profileUrl) : parsed.profileUrl
+		)
 	);
 	const resultProfileLabel = $derived(
 		live.status === 'found'
@@ -340,7 +343,7 @@
 					{/if}
 					{#if parsed.lookupUrl}
 						<a
-							href={parsed.lookupUrl}
+							href={externalHref(parsed.lookupUrl)}
 							target="_blank"
 							rel="noreferrer"
 							class="inline-flex min-h-11 items-center gap-2 rounded-lg border bg-background px-3 hover:bg-muted"

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { externalHref, openExternal } from '#lib/leave-app.ts';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { onDestroy, untrack } from 'svelte';
 	import { createInfiniteQuery, createQuery } from '@tanstack/svelte-query';
@@ -621,14 +622,14 @@
 		const id = item.rendition_id ?? '';
 		const entries: ObjectMenuEntry[] = [];
 		const external = item.reference.type === 'external';
-		const externalURL = item.external_url;
+		const externalURL = externalHref(item.external_url);
 		if (externalURL)
 			entries.push({
 				kind: 'item',
 				id: 'open',
 				label: m.publication_view_on_platform({ platform: getPlatformName(item.platform) }),
 				icon: 'external-link',
-				run: () => window.open(externalURL, '_blank', 'noopener,noreferrer')
+				run: () => openExternal(externalURL)
 			});
 		if (!canEdit) return entries;
 		// Repurpose and freshness read the post OpenPost stored. A post made elsewhere has none.

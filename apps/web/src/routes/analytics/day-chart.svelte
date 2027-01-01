@@ -1,5 +1,6 @@
 <!-- One measure over the period by network, with the posts behind any day. -->
 <script lang="ts">
+	import { externalHref, openExternal } from '#lib/leave-app.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -207,7 +208,7 @@
 			return;
 		event.preventDefault();
 		if (id) void goto(resolve('/publications/[id]', { id }));
-		else window.open(externalUrl, '_blank', 'noopener,noreferrer');
+		else openExternal(externalUrl);
 	}
 	function postsIn(from: string, to: string) {
 		if (from === to) return published.get(from)?.length ?? 0;
@@ -370,7 +371,7 @@
 								</a>
 							{:else if mover.externalUrl}
 								<a
-									href={mover.externalUrl}
+									href={externalHref(mover.externalUrl)}
 									target="_blank"
 									rel="noopener noreferrer"
 									class="mover hover:bg-muted/60"

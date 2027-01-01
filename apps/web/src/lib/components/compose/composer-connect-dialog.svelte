@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { navigateTo } from '#lib/leave-app.ts';
 	// Connects an account without leaving the composer. Credential providers
 	// finish in place and hand back the new account IDs; OAuth providers leave
 	// for the provider and the draft is already saved (and kept on this device).
@@ -27,7 +28,7 @@
 	function continueConnection(continuation: AccountManagementContinuation) {
 		rememberAccountManagementContinuation(continuation);
 		if (continuation.kind === 'external-oauth') {
-			window.location.assign(continuation.url);
+			navigateTo(continuation.url);
 			return;
 		}
 		void goto(resolveAppPath(continuation.href));

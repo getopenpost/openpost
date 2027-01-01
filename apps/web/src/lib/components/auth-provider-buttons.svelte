@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { navigateTo } from '#lib/leave-app.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import type { OIDCProvider } from '#lib/api/client.ts';
 	import { toUserMessage } from '#lib/errors.ts';
@@ -44,8 +45,7 @@
 		loadingProviderID = provider.id;
 		try {
 			onstart?.();
-			const url = startURL(provider);
-			window.location.assign(url);
+			navigateTo(startURL(provider));
 		} catch (cause) {
 			loadingProviderID = '';
 			onerror?.(toUserMessage(cause, m.auth_sso_start_failed()));

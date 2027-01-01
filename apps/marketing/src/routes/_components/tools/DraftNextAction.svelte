@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { openConnectedTab } from '#lib/leave-app.ts';
 	import { onDestroy } from 'svelte';
 	import { ArrowRight } from '@lucide/svelte';
 	import { Button } from '@openpost/ui/components/button';
@@ -46,7 +47,7 @@
 		const token = crypto.randomUUID();
 		const destination = new URL('/draft-import', appUrl);
 		destination.searchParams.set('token', token);
-		const receiver = window.open(destination.href, '_blank');
+		const receiver = openConnectedTab(destination);
 		if (!receiver) {
 			failure = 'Allow OpenPost to open a new tab, then try again. Your draft is still here.';
 			return;

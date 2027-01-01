@@ -16,6 +16,7 @@
 	import { createInfiniteQuery, createQuery } from '@tanstack/svelte-query';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { inboxSendOperation } from '#lib/inbox-send-operation.ts';
 	import { client } from '#lib/api/client.ts';
@@ -1590,9 +1591,9 @@
 							{m.common_reconnect_account()}
 						</Button>
 					{/if}
-					{#if item.provider_post_url && !hasTimestamp(item.deleted_at)}
+					{#if externalHref(item.provider_post_url) && !hasTimestamp(item.deleted_at)}
 						<Button
-							href={item.provider_post_url}
+							href={externalHref(item.provider_post_url)}
 							target="_blank"
 							rel="noreferrer"
 							variant="outline"

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import ItemList from '#lib/components/item-list.svelte';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getPlatformName } from '#lib/utils.ts';
 	import type { PostCommands } from './post-commands.svelte.ts';
@@ -51,7 +52,7 @@
 					>
 						{#each postNetworks(post.destinations, accounts).flatMap( (network) => network.destinations.map( (destination) => ({ network: { ...network, destinations: [destination] }, destination }) ) ) as { network, destination } (destination.id)}
 							{@const state = destinationState(destination)}
-							{@const url = destinationUrl(destination)}
+							{@const url = externalHref(destinationUrl(destination))}
 							<span class="inline-flex items-center gap-1.5">
 								<PostNetworks networks={[network]} />
 								{#if state === 'live' && url}

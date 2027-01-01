@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { externalHref, navigateTo } from '#lib/leave-app.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { onDestroy } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -286,7 +287,7 @@
 			if (err || !data?.url) throw new Error(m.settings_action_failed(), { cause: err });
 			billingPortalReturnScope = { workspaceID, organizationID };
 			if (!isCurrentRequest()) return;
-			window.location.assign(data.url);
+			navigateTo(data.url);
 		} catch (e) {
 			if (isCurrentRequest()) {
 				billingError = toUserMessage(e, m.settings_action_failed());
@@ -718,7 +719,7 @@
 							{m.settings_provider_cost_estimate_note()}
 						</p>
 						<Button
-							href={providerCost.pricing_source_url}
+							href={externalHref(providerCost.pricing_source_url)}
 							target="_blank"
 							rel="noreferrer"
 							variant="ghost"

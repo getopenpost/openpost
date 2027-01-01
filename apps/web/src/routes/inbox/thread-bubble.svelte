@@ -9,6 +9,7 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatFullTimestamp } from '#lib/relative-time.ts';
 	import { Tip } from '@openpost/ui/components/tooltip';
@@ -67,7 +68,7 @@
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- a file on the social network -->
 		{#if source}
 			<a
-				href={link(attachment)}
+				href={externalHref(link(attachment))}
 				target="_blank"
 				rel="noreferrer"
 				class="block max-w-[min(18rem,85%)] overflow-hidden rounded-xl border focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -84,7 +85,7 @@
 			</a>
 		{:else}
 			<a
-				href={link(attachment)}
+				href={externalHref(link(attachment))}
 				target="_blank"
 				rel="noreferrer"
 				class="flex min-h-11 max-w-[85%] items-center gap-2 rounded-xl border px-3 py-2 text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"

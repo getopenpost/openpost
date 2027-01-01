@@ -11,6 +11,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import PublicationReviewPreview from '#lib/components/publication-review-preview.svelte';
 	import { getLocaleTag } from '#lib/i18n.ts';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryAPI } from '#lib/query/api.ts';
 	import { getPlatformName } from '#lib/utils.ts';
@@ -70,9 +71,9 @@
 			<p class="mt-2 text-sm text-muted-foreground">
 				{getPlatformName(best.platform)} · {published} · {m.external_posts_label()}
 			</p>
-			{#if best.external_url}
+			{#if externalHref(best.external_url)}
 				<a
-					href={best.external_url}
+					href={externalHref(best.external_url)}
 					target="_blank"
 					rel="noopener noreferrer"
 					class="mt-2 inline-flex min-h-9 items-center gap-1 rounded-md text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:min-h-11"

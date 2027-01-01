@@ -1,3 +1,5 @@
+import { openExternal } from '#lib/leave-app.ts';
+
 /** The guides people open for help. */
 export const DOCS_URL = 'https://openpo.st/docs';
 
@@ -9,5 +11,5 @@ export function networkSetupGuide(platform: string): string {
 }
 
 export function openDocs(url: string = DOCS_URL) {
-	window.open(url, '_blank', 'noopener,noreferrer');
+	openExternal(url);
 }

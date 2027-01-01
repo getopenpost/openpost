@@ -27,14 +27,11 @@ const outside = (id: string, views: number): Content => ({
 	visibility: { value: views, metric: 'views', basis: 'content_views' }
 });
 
-it('lists posts made outside OpenPost by their own link and opens each on its own', async () => {
-	await page.viewport(320, 700);
-	// The page's own gutter, which the row menu reaches into.
-	document.body.style.paddingInline = '1rem';
+function show(content: Content[]) {
 	render(BestPosts, {
 		highlights: [],
-		content: [outside('first', 120), outside('second', 80)],
-		total: 2,
+		content,
+		total: content.length,
 		posts: [],
 		measure: 'visibility',
 		suggested: [],
@@ -49,6 +46,13 @@ it('lists posts made outside OpenPost by their own link and opens each on its ow
 		onrepurpose: vi.fn(),
 		formatValue: String
 	});
+}
+
+it('lists posts made outside OpenPost by their own link and opens each on its own', async () => {
+	await page.viewport(320, 700);
+	// The page's own gutter, which the row menu reaches into.
+	document.body.style.paddingInline = '1rem';
+	show([outside('first', 120), outside('second', 80)]);
 	const link = page.getByRole('link', { name: 'Post first' });
 	await expect.element(link).toHaveAttribute('href', 'https://www.threads.net/@harbour/post/first');
 	await expect.element(link).toHaveAttribute('rel', 'noopener noreferrer');
@@ -63,3 +67,12 @@ it('lists posts made outside OpenPost by their own link and opens each on its ow
 	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
 	document.body.style.paddingInline = '';
 });
+
+it.each(['javascript:alert(1)', ' JaVaScRiPt:alert(1)', 'data:text/html,x', '//evil.example/post'])(
+	'shows a post as text when its address is %j',
+	async (external_url) => {
+		show([{ ...outside('first', 120), external_url }]);
+		await expect.element(page.getByText('Post first', { exact: true })).toBeVisible();
+		expect(page.getByRole('link').elements()).toHaveLength(0);
+	}
+);

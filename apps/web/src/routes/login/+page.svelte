@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { navigateTo } from '#lib/leave-app.ts';
 	import { isHostedEdition } from '#lib/edition.ts';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
@@ -222,7 +223,7 @@
 				error = m.auth_sso_not_found();
 				return;
 			}
-			window.location.assign(oidcStartURL(result.data.provider));
+			navigateTo(oidcStartURL(result.data.provider));
 			pending = 'provider';
 		} catch (cause) {
 			if (!signal.aborted) error = toUserMessage(cause, m.auth_sso_start_failed());

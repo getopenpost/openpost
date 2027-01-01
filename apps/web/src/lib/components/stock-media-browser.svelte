@@ -6,6 +6,7 @@
 	import AppSelect from '#lib/components/app-select.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { stockMediaKindsForProviders } from '#lib/stock-media-kinds.ts';
@@ -688,7 +689,7 @@
 							</p>
 							<p class="truncate text-xs text-muted-foreground">
 								<Button
-									href={asset.creator_url}
+									href={externalHref(asset.creator_url)}
 									target="_blank"
 									rel="noreferrer"
 									variant="link"
@@ -714,9 +715,9 @@
 												: m.stock_media_preview()}
 										</Button>
 									{/if}
-									{#if asset.source_url}
+									{#if externalHref(asset.source_url)}
 										<Button
-											href={asset.source_url}
+											href={externalHref(asset.source_url)}
 											target="_blank"
 											rel="noreferrer"
 											variant="link"

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { openExternal } from '#lib/leave-app.ts';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import {
@@ -574,7 +575,7 @@
 			follows_viewer: rec.follows_viewer
 		});
 		if (rec.profile_url) {
-			window.open(rec.profile_url, '_blank', 'noopener,noreferrer');
+			openExternal(rec.profile_url);
 		}
 	}
 

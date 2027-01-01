@@ -11,12 +11,13 @@
 	import type { Snippet } from 'svelte';
 	import { pop } from '@openpost/ui/motion';
 	import type { components } from '#lib/api/types.js';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getPlatformName } from '#lib/utils.ts';
 	import { commentReference } from '#lib/scratchpad/save-reference.ts';
 	import EngagementAutomation, {
 		canAutomateComment,
-		commentAutomationLink
+		commentAutomationPath
 	} from '#lib/components/engagement-automation.svelte';
 	import EngagementReview from '#lib/components/engagement-review.svelte';
 	import type { CollectionIssue } from '#lib/components/inbox-collection-issues.svelte';
@@ -214,7 +215,7 @@
 				{#if canAutomateComment(item) && isAdmin}
 					<DropdownMenu.Item>
 						{#snippet child({ props })}
-							<a {...props} href={commentAutomationLink(item)}>
+							<a {...props} href={commentAutomationPath(item)}>
 								<ThemeIcon role="repeat" class="size-4" />{m.workflows_comment_automate()}
 							</a>
 						{/snippet}
@@ -378,9 +379,9 @@
 						{#if !unconfirmed}
 							<p class="w-full px-1 text-end text-xs text-muted-foreground">{reason}</p>
 						{/if}
-						{#if unconfirmed && item.provider_post_url}
+						{#if unconfirmed && externalHref(item.provider_post_url)}
 							<Button
-								href={item.provider_post_url}
+								href={externalHref(item.provider_post_url)}
 								target="_blank"
 								rel="noreferrer"
 								variant="outline"

@@ -4,6 +4,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { deliveryOutcomeBucket } from '#lib/delivery-outcome.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryAPI } from '#lib/query/api.ts';
 	import { getPlatformName } from '#lib/utils.ts';
@@ -61,7 +62,7 @@
 						{#each links as link (link.id)}
 							<a
 								class="font-medium underline underline-offset-4 pointer-coarse:py-2.5"
-								href={link.url}
+								href={externalHref(link.url)}
 								target="_blank"
 								rel="noopener noreferrer"
 								>{m.publication_view_on_platform({ platform: link.platform })}</a

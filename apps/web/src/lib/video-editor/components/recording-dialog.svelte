@@ -10,6 +10,7 @@
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { fileHref } from '#lib/leave-app.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { recordingExtension } from '../recorder/record-mime';
 	import {
@@ -895,7 +896,7 @@
 						{#each recoveryUrls as r (r.url)}
 							<div class="flex flex-col gap-1">
 								<a
-									href={r.url}
+									href={fileHref(r.url)}
 									download={r.name}
 									class="inline-flex items-center rounded border px-2 py-1 underline focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-11"
 								>

@@ -1,3 +1,4 @@
+import { openExternal } from '#lib/leave-app.ts';
 import type { ObjectMenuEntry } from '#lib/components/object-menu-entries.svelte';
 import { writeClipboardText } from '#lib/clipboard.ts';
 import { get } from 'svelte/store';
@@ -44,7 +45,7 @@ export function linkMenuEntries(link: TrackedLink, options: LinkMenuOptions): Ob
 			id: 'open',
 			label: m.links_open_destination(),
 			icon: 'external-link',
-			run: () => void window.open(link.destination, '_blank', 'noopener,noreferrer')
+			run: () => openExternal(link.destination)
 		}
 	];
 	if (!canEdit) return entries;

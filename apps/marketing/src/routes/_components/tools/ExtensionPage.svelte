@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { externalHref } from '#lib/leave-app.ts';
 	import { ArrowLeft, ArrowRight } from '@lucide/svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { browserExtensions, type BrowserExtension } from '@openpost/social-images/marketing';
@@ -21,14 +22,16 @@
 				<Button
 					class="marketing-cta focus-ring"
 					size="lg"
-					href={extension.chromeStoreUrl || instructions}
+					href={externalHref(extension.chromeStoreUrl) ?? instructions}
 				>
 					{extension.chromeStoreUrl ? 'Add to Chrome' : 'Install from GitHub'}
 					<ArrowRight data-icon="inline-end" aria-hidden="true" />
 				</Button>
 				{#if extension.firefoxStoreUrl}
-					<Button class="focus-ring" variant="outline" href={extension.firefoxStoreUrl}
-						>Add to Firefox</Button
+					<Button
+						class="focus-ring"
+						variant="outline"
+						href={externalHref(extension.firefoxStoreUrl)}>Add to Firefox</Button
 					>
 				{/if}
 				{#if extension.chromeStoreUrl}

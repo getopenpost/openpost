@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { navigateTo } from '#lib/leave-app.ts';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onDestroy, untrack } from 'svelte';
 	import { client } from '#lib/api/client.ts';
@@ -227,7 +228,7 @@
 	function continueAccountConnection(continuation: AccountManagementContinuation) {
 		rememberAccountManagementContinuation(continuation);
 		if (continuation.kind === 'external-oauth') {
-			window.location.assign(continuation.url);
+			navigateTo(continuation.url);
 			return;
 		}
 		void goto(resolveAppPath(continuation.href));

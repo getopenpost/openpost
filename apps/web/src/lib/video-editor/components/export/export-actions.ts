@@ -1,4 +1,5 @@
 /* What a finished export offers: download it, open it in a tab, or upload it for a post. */
+import { openFile } from '#lib/leave-app.ts';
 import { readExportFile } from '../../workspace-fs/exports';
 import { downloadBlob } from '@openpost/editor-shared/download-blob';
 import { UserFacingError } from '#lib/errors.ts';
@@ -18,21 +19,9 @@ export async function downloadSavedExport(savedPath: string): Promise<void> {
 	downloadBlob(await readSaved(savedPath), fileName(savedPath));
 }
 
-/**
- * Open the file in a new tab. The tab opens during the click so pop-up
- * blockers allow it, then receives the file once it is read.
- */
+/** Open the file in a new tab. */
 export async function openSavedExport(savedPath: string): Promise<void> {
-	const tab = window.open('', '_blank');
-	try {
-		const url = URL.createObjectURL(await readSaved(savedPath));
-		if (tab) tab.location.href = url;
-		else window.location.assign(url);
-		setTimeout(() => URL.revokeObjectURL(url), 60_000);
-	} catch (error) {
-		tab?.close();
-		throw error;
-	}
+	await openFile(readSaved(savedPath));
 }
 
 /** Upload a saved export to Workspace Media; returns the media id. */

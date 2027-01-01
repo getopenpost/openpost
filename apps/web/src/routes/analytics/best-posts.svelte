@@ -18,6 +18,7 @@
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import SectionHeading from '#lib/components/section-heading.svelte';
 	import { getLocaleTag } from '#lib/i18n.ts';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
 	import PostPicture from './post-picture.svelte';
@@ -169,9 +170,9 @@
 								>
 									{title(item)}
 								</a>
-							{:else if item.external_url}
+							{:else if externalHref(item.external_url)}
 								<a
-									href={item.external_url}
+									href={externalHref(item.external_url)}
 									target="_blank"
 									rel="noopener noreferrer"
 									class="line-clamp-2 rounded-sm text-sm leading-5 font-medium wrap-anywhere hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"

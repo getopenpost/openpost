@@ -2,6 +2,7 @@
 <script lang="ts">
 	import { Button } from '@openpost/ui/components/button';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { networkUrl, type NetworkDestination } from '#lib/publications/network-url.ts';
 	import { getPlatformName } from '#lib/utils.ts';
@@ -17,7 +18,7 @@
 		class?: string;
 	} = $props();
 
-	const url = $derived(networkUrl(destination));
+	const url = $derived(externalHref(networkUrl(destination)));
 	const label = $derived(
 		m.publication_delivery_open_network({ platform: getPlatformName(destination.platform) })
 	);

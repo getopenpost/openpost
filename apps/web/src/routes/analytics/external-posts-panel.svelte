@@ -14,6 +14,7 @@
 	import SectionLoading from '#lib/components/section-loading.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { formatCount } from '#lib/format-number.ts';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		changeExternalAnalytics,
@@ -410,7 +411,7 @@
 							{#each tracking.links as link (link.url)}
 								<li class="grid gap-0.5 py-2.5 text-sm">
 									<a
-										href={link.url}
+										href={externalHref(link.url)}
 										target="_blank"
 										rel="noopener noreferrer"
 										dir="ltr"

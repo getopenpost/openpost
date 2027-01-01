@@ -10,6 +10,7 @@
 	import ObjectMenuEntries, {
 		type ObjectMenuEntry
 	} from '#lib/components/object-menu-entries.svelte';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { mediaQueryAPI } from '#lib/query/media.ts';
 	import { linkPreviewQuery } from '#lib/query/link-previews.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -144,7 +145,7 @@
 								</p>{/if}
 							{#if host}<a
 									class="relative z-1 flex max-w-full items-center gap-1.5 justify-self-start text-xs text-muted-foreground underline-offset-2 hover:underline"
-									href={item.source_url}
+									href={externalHref(item.source_url)}
 									target="_blank"
 									rel="noreferrer noopener"
 									><ThemeIcon role="link" class="size-3.5 shrink-0" /><span class="truncate"

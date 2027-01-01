@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { navigateTo } from '#lib/leave-app.ts';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
@@ -230,8 +231,8 @@
 				};
 				const result = await dependencies.post('/external-applications/oauth/authorize', { body });
 				if (result.error || !result.data?.redirect_url) throw apiProblem(result);
+				navigateTo(result.data.redirect_url);
 				redirecting = true;
-				window.location.href = result.data.redirect_url;
 				return;
 			}
 			const body: components['schemas']['CreateMCPOAuthAuthorizationInputBody'] = {
@@ -242,8 +243,8 @@
 			if (workspaceID) body.workspace_id = workspaceID;
 			const result = await dependencies.post('/mcp/oauth/authorize', { body });
 			if (result.error || !result.data?.redirect_url) throw apiProblem(result);
+			navigateTo(result.data.redirect_url);
 			redirecting = true;
-			window.location.href = result.data.redirect_url;
 		} catch (cause) {
 			error = toUserMessage(cause, m.oauth_authorize_failed());
 		} finally {

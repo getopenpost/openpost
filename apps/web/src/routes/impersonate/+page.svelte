@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { navigateTo } from '#lib/leave-app.ts';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onMount } from 'svelte';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
@@ -46,7 +47,7 @@
 					: toUserMessage(apiProblem(result), m.impersonation_failed());
 				return;
 			}
-			window.location.replace(resolve('/'));
+			navigateTo(resolve('/'), { replace: true });
 		} catch (cause) {
 			if (!signal.aborted) error = toUserMessage(cause, m.impersonation_failed());
 		} finally {

@@ -7,6 +7,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { privacyURL, loginHref }: { privacyURL?: string; loginHref: string } = $props();
@@ -60,7 +61,7 @@
 			<p id="waitlist-purpose" class="text-sm/relaxed text-muted-foreground">
 				{m.waitlist_email_purpose()}
 				<a
-					href={privacyURL || 'https://openpo.st/privacy'}
+					href={externalHref(privacyURL) ?? 'https://openpo.st/privacy'}
 					class="font-medium text-primary underline underline-offset-4"
 					target="_blank"
 					rel="noreferrer">{m.public_home_privacy()}</a

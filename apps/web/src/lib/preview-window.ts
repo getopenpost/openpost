@@ -1,3 +1,4 @@
+import { openConnectedTab } from '#lib/leave-app.ts';
 import type { PreviewModel } from '@openpost/social-preview/model';
 
 type PreviewChannelMessage =
@@ -60,7 +61,7 @@ export function openPreviewWindow(
 	const session = new PreviewWindowSession(accountId, token, model);
 	const url = new URL('/preview', window.location.origin);
 	url.searchParams.set('token', token);
-	const previewWindow = window.open(url, '_blank');
+	const previewWindow = openConnectedTab(url);
 	if (!previewWindow) {
 		session.close();
 		return null;

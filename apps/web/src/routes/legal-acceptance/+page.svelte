@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { goto } from '$app/navigation';
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
@@ -129,14 +130,14 @@
 			<span class="min-w-0 flex-1 wrap-anywhere">
 				{m.auth_register_legal_prefix()}
 				<a
-					href={authConfiguration?.terms_url}
+					href={externalHref(authConfiguration?.terms_url)}
 					target="_blank"
 					rel="noreferrer"
 					class={legalLinkClass}>{m.public_home_terms()}</a
 				>
 				{m.auth_register_legal_join()}
 				<a
-					href={authConfiguration?.privacy_url}
+					href={externalHref(authConfiguration?.privacy_url)}
 					target="_blank"
 					rel="noreferrer"
 					class={legalLinkClass}>{m.public_home_privacy()}</a

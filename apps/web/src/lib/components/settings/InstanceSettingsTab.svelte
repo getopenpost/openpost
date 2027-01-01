@@ -10,6 +10,7 @@
 	import SectionHeader from '#lib/components/section-header.svelte';
 	import ExternalApplicationAdminSettings from './ExternalApplicationAdminSettings.svelte';
 	import InstanceBackupSettings from './InstanceBackupSettings.svelte';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -112,9 +113,9 @@
 									{m.settings_instance_update_available_body()}
 								</p>
 							</div>
-							{#if status.release_url}
+							{#if externalHref(status.release_url)}
 								<Button
-									href={status.release_url}
+									href={externalHref(status.release_url)}
 									target="_blank"
 									rel="noreferrer"
 									variant="outline"

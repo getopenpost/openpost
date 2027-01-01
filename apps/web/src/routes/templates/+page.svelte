@@ -139,7 +139,7 @@
 		});
 	}
 
-	function editorURL(id: string) {
+	function editorPath(id: string) {
 		return resolveAppPath(
 			`/templates/${id}${returnToken ? `?return_token=${encodeURIComponent(returnToken)}` : ''}`
 		);
@@ -152,7 +152,7 @@
 		const expectedWorkspace = workspaceId;
 		try {
 			const design = await createScreenshotDesign(expectedWorkspace, document);
-			if (!disposed && workspaceId === expectedWorkspace) await goto(editorURL(design.id));
+			if (!disposed && workspaceId === expectedWorkspace) await goto(editorPath(design.id));
 		} catch (cause) {
 			if (!disposed && workspaceId === expectedWorkspace)
 				error = toUserMessage(cause, m.templates_save_failed());
@@ -284,7 +284,7 @@
 					{#each shownDesigns as design (design.id)}
 						<li class="group relative min-w-0">
 							<a
-								href={editorURL(design.id)}
+								href={editorPath(design.id)}
 								class="block rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
 							>
 								<span class={[tile, 'aspect-[3/2]']} aria-hidden="true">

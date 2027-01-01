@@ -6,6 +6,7 @@
 		postImportQueryOptions
 	} from '@openpost/query-catalog';
 	import { client } from '#lib/api/client.ts';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import { postImportQueryAPI } from '#lib/query/post-imports.ts';
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
@@ -116,10 +117,10 @@
 		<ul class="divide-y rounded-lg border bg-card">
 			{#each items as post (post.id)}
 				<li class="space-y-1 px-3 py-2">
-					{#if post.external_url}
+					{#if externalHref(post.external_url)}
 						<a
 							class="focus-ring line-clamp-2 text-sm font-medium underline-offset-2 hover:underline"
-							href={post.external_url}
+							href={externalHref(post.external_url)}
 							target="_blank"
 							rel="noopener noreferrer"
 						>

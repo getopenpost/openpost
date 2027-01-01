@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { navigateTo } from '#lib/leave-app.ts';
 	import { onMount } from 'svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
@@ -96,8 +97,8 @@
 				...request,
 				body: { platform, token, browser }
 			});
-			if (data?.auth_url && new URL(data.auth_url).protocol === 'https:') {
-				location.assign(data.auth_url);
+			if (data?.auth_url) {
+				navigateTo(data.auth_url);
 				return;
 			}
 			error = failure(response.status);

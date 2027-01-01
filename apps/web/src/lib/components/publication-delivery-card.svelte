@@ -4,6 +4,7 @@
 	import type { components } from '#lib/api/types.js';
 	import { Badge } from '@openpost/ui/components/badge';
 	import { Button } from '@openpost/ui/components/button';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getPlatformName } from '#lib/utils.ts';
 	import { deliveryRecoveryAction, deliveryStateLabel } from '#lib/delivery-presentation.ts';
@@ -41,7 +42,7 @@
 
 	const delivery = $derived(rendition.delivery);
 	const unavailable = $derived(Boolean(rendition.remote_unavailable_at));
-	const externalURL = $derived(delivery?.external_url || rendition.external_url);
+	const externalURL = $derived(externalHref(delivery?.external_url || rendition.external_url));
 	const presentedState = $derived(delivery?.state || rendition.status);
 	const recoveryAction = $derived(deliveryRecoveryAction(delivery, rendition.status));
 	// Validation-style failures cannot succeed on retry; the post needs an edit first.

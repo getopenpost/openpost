@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { repostAutomationQueryOptions } from '@openpost/query-catalog';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
@@ -80,10 +81,10 @@
 					{#each run.history ?? [] as stage}<p>
 							{stage.stage}/{run.total_stages} · {formatDateTime(
 								stage.executed_at
-							)}{#if stage.external_url}
+							)}{#if externalHref(stage.external_url)}
 								· <a
 									class="underline underline-offset-4"
-									href={stage.external_url}
+									href={externalHref(stage.external_url)}
 									target="_blank"
 									rel="noopener noreferrer">{m.common_open_post()}</a
 								>{/if}

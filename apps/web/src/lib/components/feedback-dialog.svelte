@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { feedbackLabel, openFeedback } from '#lib/feedback-label.ts';
 	import { segments } from '@openpost/ui/motion';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { tick, untrack } from 'svelte';
 	import { isHostedEdition } from '#lib/edition.ts';
@@ -535,8 +536,8 @@
 				<p class="font-medium">{m.feedback_disabled_title()}</p>
 				<p class="mt-1 text-muted-foreground">{m.feedback_disabled_body()}</p>
 			</InlineNotice>
-			{#if config.support_url}
-				<Button href={config.support_url} target="_blank" rel="noreferrer">
+			{#if externalHref(config.support_url)}
+				<Button href={externalHref(config.support_url)} target="_blank" rel="noreferrer">
 					{m.feedback_open_support()}
 					<ThemeIcon role="external-link" class="ms-2 size-4" />
 				</Button>

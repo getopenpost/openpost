@@ -2,7 +2,7 @@
 	import type { components as Components } from '#lib/api/types.js';
 
 	/** The Automations template that drafts replies for one comment's post. */
-	export function commentAutomationLink(item: Components['schemas']['EngagementItem']): string {
+	export function commentAutomationPath(item: Components['schemas']['EngagementItem']): string {
 		return (
 			'/workflows?template=' +
 			(item.platform === 'instagram' ? 'instagram-playbook' : 'comment-resource') +

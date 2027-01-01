@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { navigateTo } from '#lib/leave-app.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { xMessagingReadinessQueryOptions } from '@openpost/query-catalog';
 	import { client } from '#lib/api/client.ts';
@@ -40,7 +41,7 @@
 				return;
 			}
 			rememberXMessagingAuthorization(data.url, identity.userID, workspaceId, accountId);
-			window.location.assign(data.url);
+			navigateTo(data.url);
 		} catch {
 			if (auth.isIdentityCurrent(identity) && scope === `${workspaceId}:${accountId}`)
 				error = m.x_messaging_authorize_failed();

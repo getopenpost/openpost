@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { externalHref } from '#lib/leave-app.ts';
 	import { issueOptions } from '#lib/query/owner-issues.ts';
 	import { onDestroy } from 'svelte';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
@@ -228,12 +229,12 @@
 							{/each}
 						</details>
 					{/if}
-					{#if issue.external_url || issue.user_id}
+					{#if externalHref(issue.external_url) || issue.user_id}
 						<div class="flex min-w-0 flex-wrap gap-2">
-							{#if issue.external_url}
+							{#if externalHref(issue.external_url)}
 								<Button
 									variant="outline"
-									href={issue.external_url}
+									href={externalHref(issue.external_url)}
 									target="_blank"
 									rel="noopener noreferrer">{m.owner_issues_external()}</Button
 								>

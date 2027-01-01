@@ -5,6 +5,7 @@
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { mediaThumbSizeForCSS } from '#lib/media-thumbnail.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatCompactCount } from '#lib/format-number.ts';
@@ -51,13 +52,14 @@
 		{/each}
 		{#if week.best}
 			{@const external = !week.best.publication_id}
+			{@const externalUrl = externalHref(week.best.external_url)}
 			<svelte:element
-				this={external && !week.best.external_url ? 'div' : 'a'}
+				this={external && !externalUrl ? 'div' : 'a'}
 				href={external
-					? week.best.external_url || undefined
+					? externalUrl
 					: resolveAppPath(`/publications/${encodeURIComponent(week.best.publication_id ?? '')}`)}
-				target={external && week.best.external_url ? '_blank' : undefined}
-				rel={external && week.best.external_url ? 'noopener noreferrer' : undefined}
+				target={external && externalUrl ? '_blank' : undefined}
+				rel={external && externalUrl ? 'noopener noreferrer' : undefined}
 				class="measure best"
 			>
 				<span class="text-xs text-muted-foreground">{m.today_best_post()}</span>

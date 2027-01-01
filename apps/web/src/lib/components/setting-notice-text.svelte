@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { noticeSegments, type SettingNotice } from './compose/setting-rules';
+	import { externalHref } from '#lib/leave-app.ts';
 
 	let { notice }: { notice: SettingNotice } = $props();
 </script>
 
 {#each noticeSegments(notice) as segment, index (index)}{#if segment.url}<a
-			href={segment.url}
+			href={externalHref(segment.url)}
 			target="_blank"
 			rel="noopener noreferrer"
 			class="underline underline-offset-2">{segment.text}</a

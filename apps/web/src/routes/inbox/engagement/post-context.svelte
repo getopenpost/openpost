@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { components } from '#lib/api/types.js';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getPlatformName } from '#lib/utils.ts';
 	import { Button } from '@openpost/ui/components/button';
@@ -61,9 +62,9 @@
 			{/if}
 		</p>
 	</div>
-	{#if linked && item.provider_post_url}
+	{#if linked && externalHref(item.provider_post_url)}
 		<Button
-			href={item.provider_post_url}
+			href={externalHref(item.provider_post_url)}
 			target="_blank"
 			rel="noreferrer"
 			variant="ghost"

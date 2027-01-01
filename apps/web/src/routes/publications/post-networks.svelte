@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
+	import { externalHref } from '#lib/leave-app.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		formatAccountPlatformLabel,
@@ -52,7 +53,9 @@
 
 <span class="flex shrink-0 items-center gap-1">
 	{#each networks.slice(0, limit) as network (network.key)}
-		{@const url = links ? network.destinations.map(destinationUrl).find(Boolean) : ''}
+		{@const url = externalHref(
+			links ? network.destinations.map(destinationUrl).find(Boolean) : undefined
+		)}
 		{#if url}
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- a post on its own network -->
 			<a

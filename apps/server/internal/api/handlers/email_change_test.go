@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/emailchange"
 	"github.com/openpost/backend/internal/services/passwordmail"
+	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
@@ -74,6 +75,7 @@ func TestEmailChangeHandlerUsesGenericConflictAndRequiresRecentReauth(t *testing
 		sender,
 		emailChangeAuthenticator{},
 		"",
+		ratelimit.New(),
 	)
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))

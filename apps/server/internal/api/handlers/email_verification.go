@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -13,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/emailverification"
 	"github.com/openpost/backend/internal/services/passwordmail"
+	"github.com/openpost/backend/internal/services/ratelimit"
 )
 
 type ConfirmEmailVerificationInput struct {
@@ -35,15 +35,14 @@ func (h *AuthHandler) ConfirmEmailVerification(api huma.API) {
 		Path:        "/auth/email-verification/confirm",
 		Summary:     "Verify a new account email with a six-digit code",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()},
 		Errors:      []int{400, 403, 429, 503},
 	}, func(ctx context.Context, input *ConfirmEmailVerificationInput) (*AuthOutput, error) {
+		if !h.allowAuthAttempt(middleware.NetworkCaller(ctx), "email-verification", 30, 15*time.Minute) ||
+			!h.allowAuthAttempt(ratelimit.Grant(input.Body.ChallengeID), "email-verification", 10, 15*time.Minute) {
+			return nil, huma.Error429TooManyRequests("too many email verification attempts")
+		}
 		if h.emailVerification == nil || !h.emailVerificationRequired {
 			return nil, huma.Error503ServiceUnavailable("email verification is not enabled for this instance")
-		}
-		if !h.allowAuthAttempt(clientIP(ctx), "email-verification:ip", 30, 15*time.Minute) ||
-			!h.allowAuthAttempt(strings.TrimSpace(input.Body.ChallengeID), "email-verification:challenge", 10, 15*time.Minute) {
-			return nil, huma.Error429TooManyRequests("too many email verification attempts")
 		}
 		user, err := h.emailVerification.Verify(ctx, input.Body.ChallengeID, input.Body.Code)
 		switch {
@@ -73,15 +72,14 @@ func (h *AuthHandler) ResendEmailVerification(api huma.API) {
 		Path:        "/auth/email-verification/resend",
 		Summary:     "Send a replacement email verification code",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()},
 		Errors:      []int{400, 429, 503},
 	}, func(ctx context.Context, input *ResendEmailVerificationInput) (*AuthOutput, error) {
+		if !h.allowAuthAttempt(middleware.NetworkCaller(ctx), "email-verification-resend", 10, time.Hour) ||
+			!h.allowAuthAttempt(ratelimit.Grant(input.Body.ChallengeID), "email-verification-resend", 5, time.Hour) {
+			return nil, huma.Error429TooManyRequests("too many verification email requests")
+		}
 		if h.emailVerification == nil || h.emailSender == nil || !h.emailVerificationRequired {
 			return nil, huma.Error503ServiceUnavailable("email verification is not configured for this instance")
-		}
-		if !h.allowAuthAttempt(clientIP(ctx), "email-verification-resend:ip", 10, time.Hour) ||
-			!h.allowAuthAttempt(strings.TrimSpace(input.Body.ChallengeID), "email-verification-resend:challenge", 5, time.Hour) {
-			return nil, huma.Error429TooManyRequests("too many verification email requests")
 		}
 		pending, err := h.emailVerification.Resend(ctx, input.Body.ChallengeID)
 		if errors.Is(err, emailverification.ErrResendTooSoon) {

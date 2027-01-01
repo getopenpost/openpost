@@ -97,7 +97,7 @@ type SuggestScratchpadDraftOutput struct {
 }
 
 func NewPostBuilderHandler(db *bun.DB, auth middleware.Authenticator, builder postgeneration.Builder) *PostBuilderHandler {
-	return &PostBuilderHandler{db: db, auth: auth, builder: builder, limiter: ratelimit.New()}
+	return &PostBuilderHandler{db: db, auth: auth, builder: builder, limiter: ratelimit.NewShared(db)}
 }
 
 func (h *PostBuilderHandler) RegisterRoutes(api huma.API) {
@@ -164,7 +164,7 @@ func (h *PostBuilderHandler) suggest(ctx context.Context, input *SuggestScratchp
 	if brief.Revision != body.ExpectedRevision {
 		return nil, huma.Error409Conflict("This note changed. Reload it before asking for a suggestion.")
 	}
-	if !h.limiter.Allow("post-builder:"+userID, postBuilderRequestsPerMinute, time.Minute) {
+	if !h.limiter.Allow(ratelimit.Per("post-builder", postBuilderRequestsPerMinute, time.Minute), ratelimit.User(userID)) {
 		return nil, huma.Error429TooManyRequests("AI post building limit reached; try again in one minute")
 	}
 
@@ -271,7 +271,7 @@ func (h *PostBuilderHandler) rewrite(ctx context.Context, input *RewritePostText
 	if h.builder == nil {
 		return nil, huma.Error503ServiceUnavailable("AI writing help is not set up on this server")
 	}
-	if !h.limiter.Allow("post-builder:"+userID, postBuilderRequestsPerMinute, time.Minute) {
+	if !h.limiter.Allow(ratelimit.Per("post-builder", postBuilderRequestsPerMinute, time.Minute), ratelimit.User(userID)) {
 		return nil, huma.Error429TooManyRequests("Too many rewrites in a row. Try again in a minute.")
 	}
 	limits := make([]postgeneration.TextLimit, 0, len(body.Limits))
@@ -346,7 +346,7 @@ func (h *PostBuilderHandler) generate(ctx context.Context, input *GeneratePostIn
 		return nil, err
 	}
 	userID := middleware.GetUserID(ctx)
-	if !h.limiter.Allow("post-builder:"+userID, postBuilderRequestsPerMinute, time.Minute) {
+	if !h.limiter.Allow(ratelimit.Per("post-builder", postBuilderRequestsPerMinute, time.Minute), ratelimit.User(userID)) {
 		return nil, huma.Error429TooManyRequests("AI post building limit reached; try again in one minute")
 	}
 

@@ -117,6 +117,9 @@ func (h *FeedbackHandler) RegisterRoutes(api huma.API) {
 	})
 }
 
+// Every accepted report becomes one email to the maintainer.
+var feedbackBudget = ratelimit.Budget{Name: "feedback", Total: 60, PerCaller: 10, Window: time.Minute}
+
 // RegisterFeedbackReceiver accepts server-to-server reports only on Hosted.
 // Sending installations have no Hosted account. Limit requests before decoding
 // a screenshot and cap total forwards across all web replicas.
@@ -135,10 +138,8 @@ func RegisterFeedbackReceiver(api huma.API, service *feedback.Service, limiter *
 		DefaultStatus: http.StatusNoContent,
 		MaxBodyBytes:  maxFeedbackRequestBytes,
 		Middlewares: huma.Middlewares{
-			middleware.RequestMetadataMiddleware(),
 			func(ctx huma.Context, next func(huma.Context)) {
-				ip := middleware.GetClientIP(ctx.Context())
-				if !limiter.Allow("feedback:ip:"+ip, 10, time.Minute) || !limiter.Allow("feedback:global", 60, time.Minute) {
+				if !limiter.Spend(feedbackBudget, middleware.NetworkCaller(ctx.Context())) {
 					_ = huma.WriteErr(api, ctx, http.StatusTooManyRequests, "feedback limit reached")
 					return
 				}

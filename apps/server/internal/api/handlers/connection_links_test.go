@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/config"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform/zernio"
@@ -37,6 +38,7 @@ func TestClientConnectionLink(t *testing.T) {
 	_, err := db.NewInsert().Model(&models.UserSession{ID: "browser-session", UserID: "user-1", ExpiresAt: time.Now().Add(time.Hour)}).Exec(ctx)
 	require.NoError(t, err)
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
 	h := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "https://openpost.test")
 	h.zernio = config.ZernioKey{InstanceAPIKey: zernioSecret, InstancePlatforms: []string{"instagram", "pinterest"}}

@@ -85,7 +85,7 @@ func NewPublicationBuildHandler(
 ) *PublicationBuildHandler {
 	handler := &PublicationBuildHandler{
 		db: db, auth: authenticator,
-		voices: voiceprofiles.New(db), limiter: ratelimit.New(), now: func() time.Time { return time.Now().UTC() },
+		voices: voiceprofiles.New(db), limiter: ratelimit.NewShared(db), now: func() time.Time { return time.Now().UTC() },
 	}
 	if application != nil {
 		handler.application = application
@@ -288,7 +288,7 @@ func (h *PublicationBuildHandler) planAngles(
 		return nil, huma.Error503ServiceUnavailable("AI direction planning is not configured")
 	}
 	userID := strings.TrimSpace(middleware.GetUserID(ctx))
-	if h.limiter == nil || !h.limiter.Allow("publication-build:angles:"+userID, publicationBuildRequestsPerMinute, time.Minute) {
+	if !h.limiter.Allow(ratelimit.Per("publication-build-angles", publicationBuildRequestsPerMinute, time.Minute), ratelimit.User(userID)) {
 		return nil, huma.Error429TooManyRequests("AI direction planning limit reached; try again in one minute")
 	}
 	prepared, err := h.preparePublicationBuildRequest(ctx, &CreatePublicationBuildInput{
@@ -372,7 +372,7 @@ func (h *PublicationBuildHandler) create(
 		return nil, err
 	}
 	userID := strings.TrimSpace(middleware.GetUserID(ctx))
-	if h.limiter == nil || !h.limiter.Allow("publication-build:create:"+userID, publicationBuildRequestsPerMinute, time.Minute) {
+	if !h.limiter.Allow(ratelimit.Per("publication-build-create", publicationBuildRequestsPerMinute, time.Minute), ratelimit.User(userID)) {
 		return nil, huma.Error429TooManyRequests("Publication build limit reached; try again in one minute")
 	}
 	request, err := h.preparePublicationBuildRequest(ctx, input)

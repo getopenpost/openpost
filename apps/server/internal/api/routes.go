@@ -292,6 +292,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 		deps.IdentityEmailSender,
 		deps.Authenticator,
 		deps.PublicURL,
+		ratelimit.NewShared(deps.DB),
 	).RegisterRoutes(api)
 	handlers.NewOIDCHandler(deps.IdentityService, authHandler, deps.Authenticator).RegisterRoutes(api)
 	handlers.NewPublicProfileHandler(deps.DB, deps.PublicProfilesEnabled).RegisterRoutes(api)
@@ -350,7 +351,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	publications.publication.RegisterRoutes(api)
 	publications.publication.RegisterScratchpadRoutes(api)
 	publications.build.RegisterRoutes(api)
-	handlers.NewRepurposeHandler(deps.RepurposeSuggestions, deps.Authenticator).RegisterRoutes(api)
+	handlers.NewRepurposeHandler(deps.RepurposeSuggestions, deps.Authenticator, ratelimit.NewShared(deps.DB)).RegisterRoutes(api)
 	handlers.NewImageGenerationHandler(deps.ImageGeneration, deps.Authenticator).RegisterRoutes(api)
 	registerWorkflowRoutes(api, deps, publications)
 	discoveryHandler := handlers.NewPublicationDiscoveryHandler(deps.DB, deps.Authenticator, deps.PublicationDiscovery)

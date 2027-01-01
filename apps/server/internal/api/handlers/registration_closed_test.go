@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/billing"
@@ -31,6 +32,7 @@ func TestClosedRegistrationAdmitsTheFirstAccountAndInvitees(t *testing.T) {
 	handler := NewAuthHandler(db, authService, nil, nil, nil, true)
 	handler.SetSessionService(sessions.NewService(db))
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler.Configuration(api)
 	handler.Register(api)
@@ -89,6 +91,7 @@ func TestHostedWaitlistAdmitsInviteesWithoutAPurchaseChoice(t *testing.T) {
 	handler.SetWaitlist(waitlist.NewService(db, ""))
 	handler.SetPurchaseChoices(nil, true)
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler.Register(api)
 
@@ -130,6 +133,7 @@ func TestPrivateHostedSignupKeepsPublicWaitlistAndRequiresPlan(t *testing.T) {
 	})
 	handler.SetPurchaseChoices(plans, true)
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler.Configuration(api)
 	handler.Register(api)

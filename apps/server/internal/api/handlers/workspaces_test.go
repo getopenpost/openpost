@@ -68,6 +68,7 @@ func newWorkspaceTestServerWithAuthenticator(t *testing.T, entitlement entitleme
 
 	db := testdb.New(t)
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler := NewWorkspaceHandler(db, authenticator, entitlement)
 	handler.SetFrontendURL("https://app.openpost.test")

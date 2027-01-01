@@ -6,6 +6,9 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/openpost/backend/internal/services/ratelimit"
 )
 
 const (
@@ -14,13 +17,17 @@ const (
 	pexelsLicenseURL  = "https://www.pexels.com/license/"
 )
 
+// Pexels allows 200 requests an hour for one key.
+// https://www.pexels.com/api/documentation/ (checked 2027-01-01)
+var pexelsBudget = ratelimit.Budget{Name: "stock-pexels", Total: 190, PerCaller: 60, Window: time.Hour}
+
 type PexelsAdapter struct {
 	key    string
-	client *http.Client
+	client *apiClient
 }
 
-func NewPexels(key string, client *http.Client) *PexelsAdapter {
-	return &PexelsAdapter{key: strings.TrimSpace(key), client: Client(client)}
+func NewPexels(key string, client *http.Client, spend Spend) *PexelsAdapter {
+	return &PexelsAdapter{key: strings.TrimSpace(key), client: newAPIClient(client, pexelsBudget, spend)}
 }
 
 func (a *PexelsAdapter) Key() string { return "pexels" }

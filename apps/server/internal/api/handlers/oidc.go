@@ -214,6 +214,9 @@ func (h *OIDCHandler) registerPublicRoutes(api huma.API) {
 		Tags:        []string{tagAuth},
 		Errors:      []int{400},
 	}, func(ctx context.Context, input *OIDCDiscoverInput) (*OIDCDiscoverOutput, error) {
+		if !h.auth.allowAuthAttempt(middleware.NetworkCaller(ctx), "oidc-discover", 120, 15*time.Minute) {
+			return nil, authRateLimited("sign-in", 15*time.Minute)
+		}
 		out := &OIDCDiscoverOutput{}
 		provider, err := h.identity.DiscoverProvider(ctx, input.Email)
 		if errors.Is(err, identity.ErrProviderNotFound) {
@@ -235,7 +238,7 @@ func (h *OIDCHandler) registerPublicRoutes(api huma.API) {
 		Summary:     "Start an OIDC login",
 		Tags:        []string{tagAuth},
 		Hidden:      true,
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), h.auth.signupAccess},
+		Middlewares: huma.Middlewares{h.auth.signupAccess},
 	}, h.start)
 
 	huma.Register(api, huma.Operation{
@@ -245,7 +248,7 @@ func (h *OIDCHandler) registerPublicRoutes(api huma.API) {
 		Summary:     "Complete an OIDC authentication request",
 		Tags:        []string{tagAuth},
 		Hidden:      true,
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), h.auth.signupAccess},
+		Middlewares: huma.Middlewares{h.auth.signupAccess},
 	}, h.callback)
 
 	huma.Register(api, huma.Operation{
@@ -254,9 +257,11 @@ func (h *OIDCHandler) registerPublicRoutes(api huma.API) {
 		Path:        "/auth/oidc/handoff",
 		Summary:     "Exchange a one-time native OIDC handoff code",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()},
 		Errors:      []int{400},
 	}, func(ctx context.Context, input *OIDCNativeHandoffInput) (*OIDCNativeHandoffOutput, error) {
+		if !h.auth.allowAuthAttempt(middleware.NetworkCaller(ctx), "oidc-handoff", 60, 15*time.Minute) {
+			return nil, authRateLimited("sign-in", 15*time.Minute)
+		}
 		handoff, err := h.identity.ConsumeNativeHandoff(ctx, input.Body.Code)
 		if err != nil {
 			return nil, huma.Error400BadRequest("OIDC handoff code is invalid or expired")
@@ -292,6 +297,10 @@ func (h *OIDCHandler) registerPublicRoutes(api huma.API) {
 		Hidden:      true,
 		Errors:      []int{400},
 	}, func(ctx context.Context, input *OIDCBackchannelLogoutInput) (*OIDCBackchannelLogoutOutput, error) {
+		// One identity provider signs out all its people from one address.
+		if !h.auth.allowAuthAttempt(middleware.NetworkCaller(ctx), "oidc-backchannel-logout", 600, time.Minute) {
+			return nil, authRateLimited("sign-out", time.Minute)
+		}
 		values, err := url.ParseQuery(string(input.RawBody))
 		if err != nil {
 			return nil, huma.Error400BadRequest("invalid logout request")
@@ -306,6 +315,9 @@ func (h *OIDCHandler) registerPublicRoutes(api huma.API) {
 }
 
 func (h *OIDCHandler) start(ctx context.Context, input *OIDCStartInput) (*huma.StreamResponse, error) {
+	if !h.auth.allowAuthAttempt(middleware.NetworkCaller(ctx), "oidc-start", 120, 15*time.Minute) {
+		return nil, authRateLimited("sign-in", 15*time.Minute)
+	}
 	intent := models.OIDCIntentLogin
 	returnPath := input.ReturnPath
 	if input.Signup {
@@ -422,7 +434,7 @@ func (h *OIDCHandler) registerIdentityLinkRoutes(api huma.API) {
 		Path:        "/auth/oidc/{provider_id}/link",
 		Summary:     "Start an explicit OIDC identity link",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), authMiddleware},
+		Middlewares: huma.Middlewares{authMiddleware},
 		Errors:      []int{400, 401},
 	}, func(ctx context.Context, input *OIDCAuthenticatedStartInput) (*OIDCAuthenticatedStartOutput, error) {
 		if err := h.identity.ConsumeReauthGrant(
@@ -461,7 +473,7 @@ func (h *OIDCHandler) registerReauthenticationRoutes(api huma.API) {
 		Path:        "/auth/oidc/{provider_id}/reauth",
 		Summary:     "Start action-bound OIDC reauthentication",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), authMiddleware},
+		Middlewares: huma.Middlewares{authMiddleware},
 		Errors:      []int{400, 401},
 	}, func(ctx context.Context, input *OIDCAuthenticatedStartInput) (*OIDCAuthenticatedStartOutput, error) {
 		if strings.TrimSpace(input.Body.Action) == "" {
@@ -492,7 +504,7 @@ func (h *OIDCHandler) registerReauthenticationRoutes(api huma.API) {
 		Path:        "/auth/reauth/password",
 		Summary:     "Create an action-bound reauthentication grant with a password",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), authMiddleware},
+		Middlewares: huma.Middlewares{authMiddleware},
 		Errors:      []int{400, 401, 500},
 	}, func(ctx context.Context, input *PasswordReauthInput) (*ReauthGrantOutput, error) {
 		if middleware.GetSessionID(ctx) == "" {
@@ -574,7 +586,7 @@ func (h *OIDCHandler) registerIdentityManagementRoutes(api huma.API) {
 		Path:        "/auth/oidc/identities/{identity_id}",
 		Summary:     "Unlink an OIDC identity from the current account",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), authMiddleware},
+		Middlewares: huma.Middlewares{authMiddleware},
 		Errors:      []int{400, 401, 404},
 	}, func(ctx context.Context, input *OIDCUnlinkIdentityInput) (*MessageOutput, error) {
 		userID := middleware.GetUserID(ctx)
@@ -608,7 +620,7 @@ func (h *OIDCHandler) registerOIDCLogoutRoute(api huma.API) {
 		Path:        "/auth/oidc/{provider_id}/logout",
 		Summary:     "Revoke the OpenPost session and prepare optional provider logout",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), authMiddleware},
+		Middlewares: huma.Middlewares{authMiddleware},
 	}, func(ctx context.Context, input *OIDCLogoutInput) (*OIDCLogoutOutput, error) {
 		sessionID := middleware.GetSessionID(ctx)
 		if h.auth.sessions != nil && sessionID != "" {
@@ -626,6 +638,9 @@ func (h *OIDCHandler) registerOIDCLogoutRoute(api huma.API) {
 }
 
 func (h *OIDCHandler) callback(ctx context.Context, input *OIDCCallbackInput) (*huma.StreamResponse, error) {
+	if !h.auth.allowAuthAttempt(middleware.NetworkCaller(ctx), "oidc-callback", 120, 15*time.Minute) {
+		return nil, authRateLimited("sign-in", 15*time.Minute)
+	}
 	if input.Error != "" {
 		message := "Identity provider sign-in was cancelled."
 		if input.Error != "access_denied" {

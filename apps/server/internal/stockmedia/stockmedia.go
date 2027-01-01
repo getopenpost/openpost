@@ -13,6 +13,7 @@ import (
 
 	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/netguard"
+	"github.com/openpost/backend/internal/services/ratelimit"
 )
 
 var (
@@ -100,8 +101,23 @@ func (e *HTTPError) Error() string {
 	return fmt.Sprintf("stock provider returned HTTP %d", e.StatusCode)
 }
 
-func Request(ctx context.Context, client *http.Client, req *http.Request) (*http.Response, error) {
-	resp, err := client.Do(req.WithContext(ctx))
+// Spend takes one request from a provider's budget on behalf of whoever ctx
+// belongs to, and reports whether it may be made.
+type Spend func(context.Context, ratelimit.Budget) bool
+
+// apiClient is the only way an adapter reaches its provider, so every request
+// that counts against the operator's key is paid for before it is sent.
+type apiClient struct {
+	http   *http.Client
+	budget ratelimit.Budget
+	spend  Spend
+}
+
+func (c *apiClient) do(ctx context.Context, req *http.Request) (*http.Response, error) {
+	if c.spend == nil || !c.spend(ctx, c.budget) {
+		return nil, ErrRateLimited
+	}
+	resp, err := c.http.Do(req.WithContext(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrUnavailable, netguard.SanitizeError(err))
 	}
@@ -121,8 +137,8 @@ func Request(ctx context.Context, client *http.Client, req *http.Request) (*http
 
 const maxMetadataBytes = 4 << 20
 
-func requestJSON(ctx context.Context, client *http.Client, req *http.Request, destination any, provider string) error {
-	resp, err := Request(ctx, client, req)
+func requestJSON(ctx context.Context, client *apiClient, req *http.Request, destination any, provider string) error {
+	resp, err := client.do(ctx, req)
 	if err != nil {
 		return err
 	}
@@ -137,7 +153,11 @@ func requestJSON(ctx context.Context, client *http.Client, req *http.Request, de
 var stockURLPolicy = netguard.URLPolicy{Label: "stock provider", AllowedSchemes: []string{"https"}}
 var stockTransport = netguard.NewTransport(stockURLPolicy)
 
-func Client(base *http.Client) *http.Client {
+func newAPIClient(base *http.Client, budget ratelimit.Budget, spend Spend) *apiClient {
+	return &apiClient{http: providerHTTPClient(base), budget: budget, spend: spend}
+}
+
+func providerHTTPClient(base *http.Client) *http.Client {
 	if base == nil {
 		return netguard.NewHTTPClient(
 			12*time.Second,

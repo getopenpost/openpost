@@ -11,6 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -54,6 +55,7 @@ func TestPublicProfileReturnsOptInPublishingActivity(t *testing.T) {
 	require.NoError(t, insertProfileRows(ctx, db, &renditions))
 
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	NewPublicProfileHandler(db).RegisterRoutes(api)
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/public/profiles/rodrgds", nil)
@@ -81,6 +83,7 @@ func TestPublicProfileHidesOptedOutUser(t *testing.T) {
 	_, err := db.NewInsert().Model(&models.User{ID: "user-1", Email: "private@example.com", Username: "private-user"}).Exec(context.Background())
 	require.NoError(t, err)
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	NewPublicProfileHandler(db).RegisterRoutes(api)
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/public/profiles/private-user", nil)

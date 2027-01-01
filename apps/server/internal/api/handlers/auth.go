@@ -443,7 +443,7 @@ func (h *AuthHandler) Register(api huma.API) {
 		Path:        "/auth/register",
 		Summary:     "Register a new user",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), h.signupAccess},
+		Middlewares: huma.Middlewares{h.signupAccess},
 		Errors:      []int{400, 403, 409, 429, 503},
 	}, h.handleRegister)
 }
@@ -543,11 +543,11 @@ func (h *AuthHandler) validateRegistrationRequest(ctx context.Context, input *Re
 	if h.accountPolicy.Required && !acceptedLegal {
 		return false, huma.Error400BadRequest("accept the Terms of Service and Privacy Policy to continue")
 	}
-	if !h.allowAuthAttempt(clientIP(ctx), "register:ip", 10, time.Hour) {
+	if !h.allowAuthAttempt(middleware.NetworkCaller(ctx), "register", 10, time.Hour) {
 		return false, authRateLimited("account creation", time.Hour)
 	}
 	normalizedEmail := strings.TrimSpace(strings.ToLower(input.Body.Email))
-	if !h.allowAuthAttempt(normalizedEmail, "register:email", 5, time.Hour) {
+	if !h.allowAuthAttempt(ratelimit.Email(normalizedEmail), "register", 5, time.Hour) {
 		return false, authRateLimited("account creation", time.Hour)
 	}
 	return acceptedLegal, nil
@@ -685,14 +685,13 @@ func (h *AuthHandler) Login(api huma.API) {
 		Path:        "/auth/login",
 		Summary:     "Login with email and password",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()},
 		Errors:      []int{401, 429},
 	}, func(ctx context.Context, input *LoginInput) (*AuthOutput, error) {
 		normalizedEmail := strings.TrimSpace(strings.ToLower(input.Body.Email))
-		if !h.allowAuthAttempt(clientIP(ctx), "login:ip", 20, 15*time.Minute) {
+		if !h.allowAuthAttempt(middleware.NetworkCaller(ctx), "login", 20, 15*time.Minute) {
 			return nil, authRateLimited("sign-in", 15*time.Minute)
 		}
-		if !h.allowAuthAttempt(normalizedEmail, "login:email", 10, 15*time.Minute) {
+		if !h.allowAuthAttempt(ratelimit.Email(normalizedEmail), "login", 10, 15*time.Minute) {
 			return nil, authRateLimited("sign-in", 15*time.Minute)
 		}
 
@@ -764,7 +763,7 @@ func (h *AuthHandler) Logout(api huma.API) {
 		Path:        "/auth/logout",
 		Summary:     "Log out the current web session",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), middleware.AuthMiddleware(api, h.authenticator)},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
 		Errors:      []int{401},
 	}, func(ctx context.Context, _ *struct{}) (*LogoutOutput, error) {
 		if h.sessions != nil {
@@ -788,17 +787,16 @@ func (h *AuthHandler) VerifyTOTPLogin(api huma.API) {
 		Path:        "/auth/login/totp",
 		Summary:     "Complete MFA login with a TOTP code",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()},
 		Errors:      []int{400, 401, 429},
 	}, func(ctx context.Context, input *VerifyTOTPLoginInput) (*AuthOutput, error) {
+		if !h.allowAuthAttempt(middleware.NetworkCaller(ctx), "mfa", 20, 15*time.Minute) {
+			return nil, authRateLimited("verification", 15*time.Minute)
+		}
 		challenge, err := h.getChallenge(ctx, input.Body.MFAToken, secondfactor.LoginChallenge)
 		if err != nil {
 			return nil, huma.Error401Unauthorized("This sign-in step expired. Sign in again.")
 		}
-		if !h.allowAuthAttempt(clientIP(ctx), "mfa:ip", 20, 15*time.Minute) {
-			return nil, authRateLimited("verification", 15*time.Minute)
-		}
-		if !h.allowAuthAttempt(challenge.UserID, "mfa:user", 10, 15*time.Minute) {
+		if !h.allowAuthAttempt(ratelimit.User(challenge.UserID), "mfa", 10, 15*time.Minute) {
 			return nil, authRateLimited("verification", 15*time.Minute)
 		}
 
@@ -836,17 +834,16 @@ func (h *AuthHandler) VerifyRecoveryCodeLogin(api huma.API) {
 		Path:        "/auth/login/recovery-code",
 		Summary:     "Complete MFA login with a single-use recovery code",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()},
 		Errors:      []int{400, 401, 429},
 	}, func(ctx context.Context, input *VerifyRecoveryCodeLoginInput) (*AuthOutput, error) {
+		if !h.allowAuthAttempt(middleware.NetworkCaller(ctx), "mfa", 20, 15*time.Minute) {
+			return nil, authRateLimited("verification", 15*time.Minute)
+		}
 		challenge, err := h.getChallenge(ctx, input.Body.MFAToken, secondfactor.LoginChallenge)
 		if err != nil {
 			return nil, huma.Error401Unauthorized("This sign-in step expired. Sign in again.")
 		}
-		if !h.allowAuthAttempt(clientIP(ctx), "mfa:ip", 20, 15*time.Minute) {
-			return nil, authRateLimited("verification", 15*time.Minute)
-		}
-		if !h.allowAuthAttempt(challenge.UserID, "mfa:user", 10, 15*time.Minute) {
+		if !h.allowAuthAttempt(ratelimit.User(challenge.UserID), "mfa", 10, 15*time.Minute) {
 			return nil, authRateLimited("verification", 15*time.Minute)
 		}
 
@@ -901,18 +898,8 @@ func authRateLimited(action string, window time.Duration) error {
 	)
 }
 
-func (h *AuthHandler) allowAuthAttempt(identifier, prefix string, limit int, window time.Duration) bool {
-	if h == nil || h.limiter == nil || identifier == "" {
-		return true
-	}
-	return h.limiter.Allow(prefix+":"+identifier, limit, window)
-}
-
-func clientIP(ctx context.Context) string {
-	if ip := middleware.GetClientIP(ctx); ip != "" {
-		return ip
-	}
-	return "unknown"
+func (h *AuthHandler) allowAuthAttempt(caller ratelimit.Caller, name string, limit int, window time.Duration) bool {
+	return h.limiter.Allow(ratelimit.Per(name, limit, window), caller)
 }
 
 func (h *AuthHandler) BeginPasskeyLogin(api huma.API) {
@@ -922,15 +909,17 @@ func (h *AuthHandler) BeginPasskeyLogin(api huma.API) {
 		Path:        "/auth/login/passkey/options",
 		Summary:     "Begin MFA login with a passkey",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()},
 		Errors:      []int{400, 401, 429},
 	}, func(ctx context.Context, input *BeginPasskeyLoginInput) (*PasskeyCeremonyOutput, error) {
+		if !h.allowAuthAttempt(middleware.NetworkCaller(ctx), "mfa", 20, 15*time.Minute) {
+			return nil, authRateLimited("verification", 15*time.Minute)
+		}
 		challenge, err := h.getChallenge(ctx, input.Body.MFAToken, secondfactor.LoginChallenge)
 		if err != nil {
 			return nil, huma.Error401Unauthorized("This sign-in step expired. Sign in again.")
 		}
 
-		if !h.allowAuthAttempt(clientIP(ctx), "mfa:ip", 20, 15*time.Minute) || !h.allowAuthAttempt(challenge.UserID, "mfa:user", 10, 15*time.Minute) {
+		if !h.allowAuthAttempt(ratelimit.User(challenge.UserID), "mfa", 10, 15*time.Minute) {
 			return nil, authRateLimited("verification", 15*time.Minute)
 		}
 
@@ -989,15 +978,17 @@ func (h *AuthHandler) FinishPasskeyLogin(api huma.API) {
 		Path:        "/auth/login/passkey/verify",
 		Summary:     "Complete MFA login with a passkey",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()},
 		Errors:      []int{400, 401, 429},
 	}, func(ctx context.Context, input *FinishPasskeyLoginInput) (*AuthOutput, error) {
+		if !h.allowAuthAttempt(middleware.NetworkCaller(ctx), "mfa", 20, 15*time.Minute) {
+			return nil, authRateLimited("verification", 15*time.Minute)
+		}
 		challenge, err := h.getChallenge(ctx, input.Body.ChallengeID, authChallengePasskeyLogin)
 		if err != nil {
 			return nil, huma.Error401Unauthorized("This passkey request expired. Try again.")
 		}
 
-		if !h.allowAuthAttempt(clientIP(ctx), "mfa:ip", 20, 15*time.Minute) || !h.allowAuthAttempt(challenge.UserID, "mfa:user", 10, 15*time.Minute) {
+		if !h.allowAuthAttempt(ratelimit.User(challenge.UserID), "mfa", 10, 15*time.Minute) {
 			return nil, authRateLimited("verification", 15*time.Minute)
 		}
 
@@ -2353,7 +2344,7 @@ func (h *AuthHandler) authorizeSensitiveAction(
 	grant string,
 ) error {
 	if strings.TrimSpace(grant) == "" && currentPassword != "" &&
-		!h.allowAuthAttempt(user.ID, "reauth:user", 20, 15*time.Minute) {
+		!h.allowAuthAttempt(ratelimit.User(user.ID), "reauth", 20, 15*time.Minute) {
 		return authRateLimited("confirmation", 15*time.Minute)
 	}
 	if h.identity != nil && strings.TrimSpace(grant) != "" {

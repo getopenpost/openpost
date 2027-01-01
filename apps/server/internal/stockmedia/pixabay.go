@@ -10,6 +10,9 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/openpost/backend/internal/services/ratelimit"
 )
 
 const (
@@ -25,13 +28,17 @@ const (
 	pixabayMaxPhotoPixels int64 = 64_000_000
 )
 
+// Pixabay allows 100 requests a minute for one key.
+// https://pixabay.com/api/docs/ (checked 2027-01-01)
+var pixabayBudget = ratelimit.Budget{Name: "stock-pixabay", Total: 90, PerCaller: 30, Window: time.Minute}
+
 type PixabayAdapter struct {
 	key    string
-	client *http.Client
+	client *apiClient
 }
 
-func NewPixabay(key string, client *http.Client) *PixabayAdapter {
-	return &PixabayAdapter{key: strings.TrimSpace(key), client: Client(client)}
+func NewPixabay(key string, client *http.Client, spend Spend) *PixabayAdapter {
+	return &PixabayAdapter{key: strings.TrimSpace(key), client: newAPIClient(client, pixabayBudget, spend)}
 }
 
 func (a *PixabayAdapter) Key() string { return "pixabay" }

@@ -41,22 +41,24 @@ func NewStockMediaHandler(
 	unsplashKey string,
 	pixabayKey string,
 ) *StockMediaHandler {
+	h := &StockMediaHandler{
+		db: db, enabled: enabled, limiter: ratelimit.NewShared(db),
+		now: func() time.Time { return time.Now().UTC() },
+	}
 	adapters := make(map[string]stockmedia.Adapter)
 	if enabled {
 		if strings.TrimSpace(pexelsKey) != "" {
-			adapters["pexels"] = stockmedia.NewPexels(pexelsKey, nil)
+			adapters["pexels"] = stockmedia.NewPexels(pexelsKey, nil, h.spend)
 		}
 		if strings.TrimSpace(unsplashKey) != "" {
-			adapters["unsplash"] = stockmedia.NewUnsplash(unsplashKey, nil)
+			adapters["unsplash"] = stockmedia.NewUnsplash(unsplashKey, nil, h.spend)
 		}
 		if strings.TrimSpace(pixabayKey) != "" {
-			adapters["pixabay"] = stockmedia.NewPixabay(pixabayKey, nil)
+			adapters["pixabay"] = stockmedia.NewPixabay(pixabayKey, nil, h.spend)
 		}
 	}
-	return &StockMediaHandler{
-		db: db, enabled: enabled, adapters: adapters, limiter: ratelimit.New(),
-		now: func() time.Time { return time.Now().UTC() },
-	}
+	h.adapters = adapters
+	return h
 }
 
 func (h *StockMediaHandler) ProviderKeys() []string {
@@ -228,11 +230,13 @@ func (h *StockMediaHandler) adapter(key string) (stockmedia.Adapter, error) {
 }
 
 func (h *StockMediaHandler) allow(ctx context.Context, action string, limit int) bool {
-	ip := strings.TrimSpace(middleware.GetClientIP(ctx))
-	if ip == "" {
-		ip = "unknown"
-	}
-	return h.limiter.Allow("stock:"+action+":"+ip, limit, time.Minute)
+	return h.limiter.Allow(ratelimit.Per("stock-"+action, limit, time.Minute), middleware.NetworkCaller(ctx))
+}
+
+// spend pays for one request to a stock provider. Adapters call it after the
+// search cache and before the request, so saved results stay free.
+func (h *StockMediaHandler) spend(ctx context.Context, budget ratelimit.Budget) bool {
+	return h.limiter.Spend(budget, middleware.NetworkCaller(ctx))
 }
 
 func (h *StockMediaHandler) cachedSearch(

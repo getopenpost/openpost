@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/secondfactor"
 	"github.com/openpost/backend/internal/services/mfa"
@@ -27,6 +28,7 @@ func TestPasskeyLoginAttemptLimit(t *testing.T) {
 	_, err = db.NewInsert().Model(challenge).Exec(t.Context())
 	require.NoError(t, err)
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("test", "1"))
 	handler := NewAuthHandler(db, nil, nil, nil, nil, false)
 	handler.BeginPasskeyLogin(api)
@@ -56,6 +58,7 @@ func TestPasskeyBeginRetryKeepsSameCeremony(t *testing.T) {
 	service, err := mfa.NewService("OpenPost", mfa.RelyingPartyConfig{Name: "OpenPost", ID: "localhost", Origins: []string{"http://localhost"}})
 	require.NoError(t, err)
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("test", "1"))
 	handler := NewAuthHandler(db, nil, nil, nil, service, false)
 	handler.BeginPasskeyLogin(api)

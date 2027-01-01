@@ -11,9 +11,11 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/auth"
+	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/services/waitlist"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/testdb"
@@ -49,6 +51,7 @@ func TestHostedWaitlistPersistsOnceAndRetriesDiscordWithoutCreatingAnAccount(t *
 	handler := NewAuthHandler(db, auth.NewService("test-secret"), nil, nil, nil, false)
 	handler.SetWaitlist(service)
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler.JoinWaitlist(api)
 	handler.Register(api)
@@ -98,6 +101,7 @@ func TestHostedWaitlistPersistsOnceAndRetriesDiscordWithoutCreatingAnAccount(t *
 	require.Equal(t, http.StatusTooManyRequests, limited.Code)
 
 	handler.SetWaitlist(nil)
+	handler.SetRateLimiter(ratelimit.New())
 	closed := jsonRequest(t, e, http.MethodPost, "/api/v1/auth/waitlist", map[string]any{"email": "other@example.com"}, "")
 	require.Equal(t, http.StatusForbidden, closed.Code)
 	registration = jsonRequest(t, e, http.MethodPost, "/api/v1/auth/register", map[string]any{

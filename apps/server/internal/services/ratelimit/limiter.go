@@ -10,6 +10,31 @@ import (
 	"github.com/uptrace/bun"
 )
 
+// Rule is an allowance each caller has for themselves.
+type Rule struct {
+	Name   string
+	Limit  int
+	Window time.Duration
+}
+
+// Per is a Rule written in the order people say it: login, 20 in 15 minutes.
+func Per(name string, limit int, window time.Duration) Rule {
+	return Rule{Name: name, Limit: limit, Window: window}
+}
+
+// Budget is spending that everybody shares, such as the requests one API key
+// may make. PerCaller is the part one caller can use and must leave some over.
+type Budget struct {
+	Name      string
+	Total     int
+	PerCaller int
+	Window    time.Duration
+}
+
+// everybody holds the shared part of a Budget. It is not a caller anyone can
+// build, so it cannot stand in for a missing identity.
+var everybody = Caller{kind: "everybody", id: "everybody"}
+
 type Limiter struct {
 	db          *bun.DB
 	mu          sync.Mutex
@@ -29,6 +54,9 @@ const (
 	cleanupTimeout  = 10 * time.Minute
 )
 
+// New counts in this process only. Use it where the limit protects this
+// process, such as the CPU of a preview render: another replica has its own
+// CPU, and the count needs no database round trip.
 func New() *Limiter {
 	return &Limiter{
 		buckets:     make(map[string]*bucket),
@@ -36,8 +64,10 @@ func New() *Limiter {
 	}
 }
 
-// NewShared uses an atomic database counter across all web replicas. Keys are
-// hashed so credentials, email addresses and IPs are not stored in this table.
+// NewShared uses an atomic database counter across all web replicas. Use it
+// where replicas must not multiply the limit: guesses at a secret, email we
+// send, and quota or money spent at another service. Keys are hashed so
+// credentials, email addresses and IPs are not stored in this table.
 func NewShared(db *bun.DB) *Limiter { l := New(); l.db = db; return l }
 
 func (l *Limiter) allowShared(key string, limit int, window time.Duration) bool {
@@ -70,11 +100,27 @@ func (l *Limiter) allowShared(key string, limit int, window time.Duration) bool 
 	return true
 }
 
-func (l *Limiter) Allow(key string, limit int, window time.Duration) bool {
-	now := time.Now().UTC()
-	if key == "" || limit <= 0 || window <= 0 {
+// Allow counts one use by caller and reports whether the rule still has room.
+// A nil limiter, an incomplete rule and a caller without an identity are refused.
+func (l *Limiter) Allow(rule Rule, caller Caller) bool {
+	if l == nil || rule.Name == "" || rule.Limit <= 0 || rule.Window <= 0 || !caller.Identified() {
 		return false
 	}
+	return l.count(rule.Name+"\x00"+caller.kind+"\x00"+caller.id, rule.Limit, rule.Window)
+}
+
+// Spend takes one unit of a shared budget for caller. The caller's own part is
+// checked first, so a caller who is over it takes nothing more from the others.
+func (l *Limiter) Spend(budget Budget, caller Caller) bool {
+	if budget.PerCaller >= budget.Total {
+		return false
+	}
+	return l.Allow(Per(budget.Name, budget.PerCaller, budget.Window), caller) &&
+		l.Allow(Per(budget.Name, budget.Total, budget.Window), everybody)
+}
+
+func (l *Limiter) count(key string, limit int, window time.Duration) bool {
+	now := time.Now().UTC()
 
 	if l.db != nil {
 		return l.allowShared(key, limit, window)

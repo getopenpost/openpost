@@ -21,6 +21,11 @@ const (
 	websiteReadRateMessage = "Too many websites read. Try again in a minute."
 )
 
+// Each reading fetches somebody else's website and spends AI tokens.
+var websiteReadBudget = ratelimit.Budget{
+	Name: "website-start", Total: 20 * websiteReadsPerMinute, PerCaller: websiteReadsPerMinute, Window: time.Minute,
+}
+
 // WebsiteReader is the reading boundary, so tests can stream known findings.
 type WebsiteReader interface {
 	Read(context.Context, websitestart.Input, func(websitestart.Event)) error
@@ -71,7 +76,7 @@ func (h *WebsiteStartHandler) read(ctx context.Context, input *ReadWebsiteInput)
 	if h.reader == nil {
 		return nil, huma.Error503ServiceUnavailable("Website reading is unavailable")
 	}
-	if h.limiter != nil && !h.limiter.Allow("website-start:"+input.Body.WorkspaceID, websiteReadsPerMinute, time.Minute) {
+	if !h.limiter.Spend(websiteReadBudget, ratelimit.Workspace(input.Body.WorkspaceID)) {
 		return nil, huma.Error429TooManyRequests(websiteReadRateMessage)
 	}
 	return &huma.StreamResponse{Body: func(response huma.Context) {

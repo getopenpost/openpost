@@ -20,6 +20,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/passwordmail"
+	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/uptrace/bun"
 )
 
@@ -161,7 +162,7 @@ func (h *AuthHandler) AcceptAccountPolicy(api huma.API) {
 		Path:        "/auth/legal-acceptance",
 		Summary:     "Accept the current account policy",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), middleware.AuthMiddleware(api, h.authenticator)},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
 		Errors:      []int{400, 401},
 	}, func(ctx context.Context, input *AcceptAccountPolicyInput) (*MeOutput, error) {
 		if !h.accountPolicy.Required {
@@ -200,16 +201,15 @@ func (h *AuthHandler) RequestPasswordReset(api huma.API) {
 		Path:        "/auth/password-reset/request",
 		Summary:     "Request a password reset link",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()},
 		Errors:      []int{429, 503},
 	}, func(ctx context.Context, input *RequestPasswordResetInput) (*MessageOutput, error) {
+		email := strings.TrimSpace(strings.ToLower(input.Body.Email))
+		if !h.allowAuthAttempt(middleware.NetworkCaller(ctx), "password-reset", 10, time.Hour) ||
+			!h.allowAuthAttempt(ratelimit.Email(email), "password-reset", 3, time.Hour) {
+			return nil, huma.Error429TooManyRequests("too many password reset requests")
+		}
 		if h.passwordResetSender == nil || h.publicURL == "" {
 			return nil, huma.Error503ServiceUnavailable("password reset is not configured for this instance")
-		}
-		email := strings.TrimSpace(strings.ToLower(input.Body.Email))
-		if !h.allowAuthAttempt(clientIP(ctx), "password-reset:ip", 10, time.Hour) ||
-			!h.allowAuthAttempt(email, "password-reset:email", 3, time.Hour) {
-			return nil, huma.Error429TooManyRequests("too many password reset requests")
 		}
 
 		out := &MessageOutput{}
@@ -278,10 +278,9 @@ func (h *AuthHandler) ResetPassword(api huma.API) {
 		Path:        "/auth/password-reset/confirm",
 		Summary:     "Reset a password with a single-use token",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()},
 		Errors:      []int{400, 429},
 	}, func(ctx context.Context, input *ResetPasswordInput) (*ResetPasswordOutput, error) {
-		if !h.allowAuthAttempt(clientIP(ctx), "password-reset-confirm:ip", 10, time.Hour) {
+		if !h.allowAuthAttempt(middleware.NetworkCaller(ctx), "password-reset-confirm", 10, time.Hour) {
 			return nil, huma.Error429TooManyRequests("too many password reset attempts")
 		}
 		if err := auth.ValidateNewPassword(input.Body.NewPassword); err != nil {
@@ -374,11 +373,11 @@ func (h *AuthHandler) ChangePassword(api huma.API) {
 		Path:        "/auth/password",
 		Summary:     "Change the current account password",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), middleware.AuthMiddleware(api, h.authenticator)},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
 		Errors:      []int{400, 401, 429},
 	}, func(ctx context.Context, input *ChangePasswordInput) (*ChangePasswordOutput, error) {
 		userID := middleware.GetUserID(ctx)
-		if !h.allowAuthAttempt(userID, "password-change:user", 5, time.Hour) {
+		if !h.allowAuthAttempt(ratelimit.User(userID), "password-change", 5, time.Hour) {
 			return nil, huma.Error429TooManyRequests("too many password change attempts")
 		}
 		if err := auth.ValidateNewPassword(input.Body.NewPassword); err != nil {

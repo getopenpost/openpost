@@ -80,7 +80,7 @@ func (h *MCPOAuthHandler) RegisterAPIRoutes(api huma.API) {
 		Path:        "/mcp/oauth/authorize",
 		Summary:     "Create or deny an MCP OAuth authorization response",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator), middleware.RequestMetadataMiddleware()},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
 		Errors:      []int{400, 401, 403},
 	}, func(ctx context.Context, input *CreateMCPOAuthAuthorizationInput) (*CreateMCPOAuthAuthorizationOutput, error) {
 		if strings.TrimSpace(middleware.GetSessionID(ctx)) == "" {

@@ -37,13 +37,14 @@ func NewEmailChangeHandler(
 	sender passwordmail.IdentitySender,
 	authenticator middleware.Authenticator,
 	publicURL string,
+	limiter *ratelimit.Limiter,
 ) *EmailChangeHandler {
 	return &EmailChangeHandler{
 		service:       service,
 		reauth:        reauth,
 		sender:        sender,
 		authenticator: authenticator,
-		limiter:       ratelimit.New(),
+		limiter:       limiter,
 		publicURL:     strings.TrimRight(strings.TrimSpace(publicURL), "/"),
 	}
 }
@@ -114,7 +115,7 @@ func (h *EmailChangeHandler) RegisterRoutes(api huma.API) {
 		Summary:       "Send a verification code to a new sign-in email",
 		Tags:          []string{tagAuth},
 		DefaultStatus: http.StatusCreated,
-		Middlewares:   huma.Middlewares{middleware.RequestMetadataMiddleware(), authMiddleware},
+		Middlewares:   huma.Middlewares{authMiddleware},
 		Errors:        []int{400, 401, 409, 429, 503},
 	}, h.begin)
 
@@ -124,7 +125,7 @@ func (h *EmailChangeHandler) RegisterRoutes(api huma.API) {
 		Path:        "/auth/email-change/{id}/resend",
 		Summary:     "Send a new email-change verification code",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), authMiddleware},
+		Middlewares: huma.Middlewares{authMiddleware},
 		Errors:      []int{400, 404, 429, 503},
 	}, h.resend)
 
@@ -134,7 +135,7 @@ func (h *EmailChangeHandler) RegisterRoutes(api huma.API) {
 		Path:        "/auth/email-change/{id}/confirm",
 		Summary:     "Confirm and apply a sign-in email change",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), authMiddleware},
+		Middlewares: huma.Middlewares{authMiddleware},
 		Errors:      []int{400, 404, 409, 429, 503},
 	}, h.confirm)
 
@@ -144,7 +145,7 @@ func (h *EmailChangeHandler) RegisterRoutes(api huma.API) {
 		Path:        "/auth/email-change/{id}",
 		Summary:     "Cancel a pending sign-in email change",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), authMiddleware},
+		Middlewares: huma.Middlewares{authMiddleware},
 		Errors:      []int{404},
 	}, h.cancel)
 }
@@ -325,7 +326,7 @@ func (h *EmailChangeHandler) settingsURL() string {
 }
 
 func (h *EmailChangeHandler) allow(userID, action string, limit int, window time.Duration) bool {
-	return h.limiter.Allow("email-change:"+action+":"+strings.TrimSpace(userID), limit, window)
+	return h.limiter.Allow(ratelimit.Per("email-change-"+action, limit, window), ratelimit.User(userID))
 }
 
 func emailChangeSummary(id, newEmail string, expiresAt, sentAt time.Time) EmailChangeSummary {

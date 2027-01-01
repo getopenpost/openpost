@@ -99,6 +99,7 @@ func newCLIAuthTestServerWithAuthenticator(
 	require.NoError(t, err)
 
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	tokenService := apitokens.NewService(db)
 	handler := NewCLIAuthHandler(cliauth.NewService(db, tokenService), authenticator, "https://openpost.test")

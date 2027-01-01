@@ -298,7 +298,7 @@ func (h *ScreenshotTemplateHandler) preview(ctx context.Context, input *PreviewS
 	if h.renderer == nil {
 		return nil, huma.Error503ServiceUnavailable("the template renderer is not configured")
 	}
-	if !h.limiter.Allow("screenshot-template-preview:"+middleware.GetUserID(ctx), screenshotTemplatePreviewsPerMinute, time.Minute) {
+	if !h.limiter.Allow(ratelimit.Per("screenshot-template-preview", screenshotTemplatePreviewsPerMinute, time.Minute), middleware.UserCaller(ctx)) {
 		return nil, huma.Error429TooManyRequests("template previews are rate limited; try again shortly")
 	}
 	scale := input.Body.Scale

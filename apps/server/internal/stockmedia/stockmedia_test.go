@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/stretchr/testify/require"
 )
 
@@ -16,6 +18,8 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 func (fn roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
 	return fn(request)
 }
+
+func unlimited(context.Context, ratelimit.Budget) bool { return true }
 
 func response(body string) *http.Response {
 	return &http.Response{
@@ -53,7 +57,7 @@ func TestPexelsNormalizesPhotoAndKeepsCredentialServerSide(t *testing.T) {
 			}]
 		}`), nil
 	})}
-	adapter := NewPexels("pexels-secret", client)
+	adapter := NewPexels("pexels-secret", client, unlimited)
 
 	page, err := adapter.Search(context.Background(), SearchQuery{
 		Query: "desk", Kind: "photo", Orientation: "portrait", Size: "large", Color: "blue", Locale: "pt-BR",
@@ -91,7 +95,7 @@ func TestUnsplashSelectionTracksDownloadBeforeResolve(t *testing.T) {
 			"user":{"name":"A Creator","links":{"html":"https://unsplash.com/@creator"}}
 		}`), nil
 	})}
-	adapter := NewUnsplash("unsplash-secret", client)
+	adapter := NewUnsplash("unsplash-secret", client, unlimited)
 
 	require.NoError(t, adapter.TrackSelection(context.Background(), "abc"))
 	resolved, err := adapter.Resolve(context.Background(), "abc")
@@ -120,7 +124,7 @@ func TestPixabayResolveReturnsTheOriginalPhoto(t *testing.T) {
 		}]}`), nil
 	})}
 
-	resolved, err := NewPixabay("key", client).Resolve(context.Background(), "photo:42")
+	resolved, err := NewPixabay("key", client, unlimited).Resolve(context.Background(), "photo:42")
 	require.NoError(t, err)
 	require.Equal(t, "https://cdn.pixabay.com/photo/original.png", resolved.DownloadURL)
 	require.Equal(t, "image/png", resolved.MIMEType)
@@ -132,7 +136,7 @@ func TestPixabayResolveReturnsTheOriginalPhoto(t *testing.T) {
 func TestStockSearchBoundsMetadata(t *testing.T) {
 	body := strings.Repeat(" ", (4<<20)+1) + "{}"
 	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return response(body), nil })}
-	for _, adapter := range []Adapter{NewPexels("key", client), NewPixabay("key", client), NewUnsplash("key", client)} {
+	for _, adapter := range []Adapter{NewPexels("key", client, unlimited), NewPixabay("key", client, unlimited), NewUnsplash("key", client, unlimited)} {
 		t.Run(adapter.Key(), func(t *testing.T) {
 			_, err := adapter.Search(t.Context(), SearchQuery{Query: "desk", Kind: "photo"})
 			require.ErrorIs(t, err, ErrUnavailable)
@@ -146,7 +150,7 @@ func TestUnsplashSelectionKeepsCredentialsOnAPIOrigin(t *testing.T) {
 		hosts = append(hosts, r.URL.Host)
 		return response(`{"links":{"download_location":"https://other.example/photos/id/download"}}`), nil
 	})}
-	err := NewUnsplash("key", client).TrackSelection(t.Context(), "id")
+	err := NewUnsplash("key", client, unlimited).TrackSelection(t.Context(), "id")
 	require.Error(t, err)
 	require.Equal(t, []string{"api.unsplash.com"}, hosts)
 }
@@ -160,14 +164,14 @@ func TestStockSearchRejectsCrossOriginRedirect(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 302, Header: http.Header{"Location": {"https://other.example/search"}}, Body: http.NoBody, Request: r}, nil
 	})}
-	_, err := NewPexels("key", client).Search(t.Context(), SearchQuery{Query: "desk", Kind: "photo"})
+	_, err := NewPexels("key", client, unlimited).Search(t.Context(), SearchQuery{Query: "desk", Kind: "photo"})
 	require.Error(t, err)
 	require.Equal(t, 1, calls)
 }
 
 func TestPixabaySearchRedactsKeyAndPreservesCancellation(t *testing.T) {
 	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, context.Canceled })}
-	_, err := NewPixabay("pixabay-secret", client).Search(t.Context(), SearchQuery{Query: "desk", Kind: "photo"})
+	_, err := NewPixabay("pixabay-secret", client, unlimited).Search(t.Context(), SearchQuery{Query: "desk", Kind: "photo"})
 	require.ErrorIs(t, err, ErrUnavailable)
 	require.NotContains(t, err.Error(), "pixabay-secret")
 	require.ErrorIs(t, err, context.Canceled)
@@ -180,4 +184,32 @@ func TestPixabaySearchRedactsKeyAndPreservesCancellation(t *testing.T) {
 	require.ErrorAs(t, err, &netErr)
 	require.True(t, netErr.Timeout())
 	require.NotContains(t, err.Error(), "pixabay-secret")
+}
+
+func TestAdaptersSendNothingWithoutABudget(t *testing.T) {
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Fatal("a refused request must not reach the provider")
+		return nil, nil
+	})}
+	for _, spend := range []Spend{nil, func(context.Context, ratelimit.Budget) bool { return false }} {
+		for _, adapter := range []Adapter{NewPexels("key", client, spend), NewUnsplash("key", client, spend), NewPixabay("key", client, spend)} {
+			_, err := adapter.Search(t.Context(), SearchQuery{Query: "desk", Kind: "photo", Page: 1, PerPage: 1})
+			require.ErrorIs(t, err, ErrRateLimited, adapter.Key())
+			_, err = adapter.Resolve(t.Context(), "photo:1")
+			require.ErrorIs(t, err, ErrRateLimited, adapter.Key())
+		}
+		require.ErrorIs(t, NewUnsplash("key", client, spend).TrackSelection(t.Context(), "1"), ErrRateLimited)
+	}
+}
+
+func TestBudgetsStayInsideEachProvidersPublishedLimit(t *testing.T) {
+	for _, tc := range []struct {
+		budget    ratelimit.Budget
+		published int
+		window    time.Duration
+	}{{pexelsBudget, 200, time.Hour}, {unsplashBudget, 1000, time.Hour}, {pixabayBudget, 100, time.Minute}} {
+		require.Less(t, tc.budget.Total, tc.published, tc.budget.Name)
+		require.LessOrEqual(t, tc.budget.PerCaller, tc.budget.Total/2, tc.budget.Name)
+		require.Equal(t, tc.window, tc.budget.Window, tc.budget.Name)
+	}
 }

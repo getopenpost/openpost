@@ -1,6 +1,7 @@
 package ratelimit
 
 import (
+	"net/netip"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -19,7 +20,7 @@ func TestSharedLimitAcrossReplicas(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			if replicas[i%2].Allow("login:email:private@example.com", 10, time.Minute) {
+			if replicas[i%2].Allow(Per("login", 10, time.Minute), Email("private@example.com")) {
 				allowed.Add(1)
 			}
 		}(i)
@@ -31,8 +32,63 @@ func TestSharedLimitAcrossReplicas(t *testing.T) {
 	require.NotContains(t, stored, "private")
 	_, err := db.Exec("UPDATE auth_rate_limits SET expires_at = 0")
 	require.NoError(t, err)
-	require.True(t, replicas[0].Allow("login:email:private@example.com", 10, time.Minute))
+	require.True(t, replicas[0].Allow(Per("login", 10, time.Minute), Email("private@example.com")))
 	_, err = db.Exec("DROP TABLE auth_rate_limits")
 	require.NoError(t, err)
-	require.False(t, replicas[0].Allow("other", 10, time.Minute))
+	require.False(t, replicas[0].Allow(Per("other", 10, time.Minute), User("user-1")))
+}
+
+func TestACallerWithoutAnIdentityIsRefused(t *testing.T) {
+	for name, caller := range map[string]Caller{
+		"zero":           {},
+		"network":        Network(netip.Addr{}),
+		"user":           User("  "),
+		"workspace":      Workspace(""),
+		"workspace user": WorkspaceUser("ws-1", ""),
+		"token":          Token(""),
+		"email":          Email(""),
+		"grant":          Grant(""),
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.False(t, New().Allow(Per("any", 5, time.Minute), caller))
+			require.False(t, New().Spend(Budget{Name: "any", Total: 5, PerCaller: 1, Window: time.Minute}, caller))
+		})
+	}
+	var missing *Limiter
+	require.False(t, missing.Allow(Per("any", 5, time.Minute), User("user-1")))
+}
+
+func TestNetworksCountTogetherOnlyWhenTheyAreOneCustomer(t *testing.T) {
+	for _, tc := range []struct {
+		name, first, second string
+		together            bool
+	}{
+		{"two IPv4 addresses", "203.0.113.7", "203.0.113.8", false},
+		{"mapped IPv4", "203.0.113.7", "::ffff:203.0.113.7", true},
+		{"one IPv6 /64", "2001:db8:1:2::1", "2001:db8:1:2:ffff::9", true},
+		{"two IPv6 /64s", "2001:db8:1:2::1", "2001:db8:1:3::1", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			limiter, rule := New(), Per("any", 1, time.Minute)
+			require.True(t, limiter.Allow(rule, Network(netip.MustParseAddr(tc.first))))
+			require.Equal(t, !tc.together, limiter.Allow(rule, Network(netip.MustParseAddr(tc.second))))
+		})
+	}
+}
+
+func TestOneCallerCannotUseUpASharedBudget(t *testing.T) {
+	limiter := New()
+	budget := Budget{Name: "provider", Total: 5, PerCaller: 3, Window: time.Minute}
+	spent := func(caller Caller) (count int) {
+		for range 10 {
+			if limiter.Spend(budget, caller) {
+				count++
+			}
+		}
+		return count
+	}
+	require.Equal(t, 3, spent(User("first")))
+	require.Equal(t, 2, spent(User("second")), "the rest of the budget is still there")
+	require.Zero(t, spent(User("third")))
+	require.False(t, New().Spend(Budget{Name: "greedy", Total: 5, PerCaller: 5, Window: time.Minute}, User("first")))
 }

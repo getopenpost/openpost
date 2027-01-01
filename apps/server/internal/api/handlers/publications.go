@@ -511,7 +511,7 @@ func (h *PublicationHandler) updatePublication(api huma.API) {
 		Path:        publicationPathByID,
 		Summary:     "Update a publication",
 		Tags:        []string{tagPublications},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), middleware.AuthMiddleware(api, h.auth)},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, func(ctx context.Context, input *UpdatePublicationInput) (*PublicationOutput, error) {
 		if err := h.requireExternalPublicationAccounts(ctx, input.PathID); err != nil {
 			return nil, err

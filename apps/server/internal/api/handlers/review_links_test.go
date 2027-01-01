@@ -42,6 +42,7 @@ func newReviewLinkFixture(t *testing.T) *reviewLinkFixture {
 	limiter := ratelimit.New()
 	serve := func(authenticator middleware.Authenticator) *echo.Echo {
 		server := echo.New()
+		middleware.UseTrustedProxies(server, nil)
 		handler := NewPublicationHandler(inbox.srv.db, authenticator, nil)
 		handler.SetNotificationService(notifications.NewService(inbox.srv.db, notifications.Options{EmailDelivery: discardNotificationEmail{}, PublicURL: "https://app.example.test"}))
 		handler.SetReviewLinks(signer, limiter)

@@ -253,6 +253,7 @@ func runReviewOnlySweep(t *testing.T) map[string]sweepResult {
 	tokens := apitokens.NewService(db)
 	notificationService := notifications.NewService(db)
 	server := echo.New()
+	middleware.UseTrustedProxies(server, nil)
 	humaAPI := humaecho.NewV4WithGroup(server, server.Group("/api/v1"), OpenAPIConfig("1.0.0"))
 	RegisterHumaRoutes(humaAPI, RouteDeps{
 		DB:                    db,

@@ -3,10 +3,12 @@ package handlers
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/services/publishingconnections"
+	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
@@ -73,17 +75,18 @@ type ConfirmConnectionLinkInput struct {
 }
 
 func (h *OAuthHandler) registerConnectionLinks(api huma.API, s publishingconnections.Service) {
+	// A link holder's visits reach the connection provider with the operator's key.
+	limitVisitor := middleware.LimitNetwork(api, ratelimit.NewShared(h.db), ratelimit.Per("connection-link", 60, 10*time.Minute))
 	op := func(id, method, path, summary string, management bool) huma.Operation {
 		o := huma.Operation{OperationID: id, Method: method, Path: "/connection-links" + path, Summary: summary, Tags: []string{tagAccounts}, MaxBodyBytes: 4096, Errors: []int{400, 403, 409, 502}}
-		if path == "/start" || path == "/review" || path == "/confirm" {
-			o.Errors = append(o.Errors, http.StatusTooManyRequests)
-		}
 		if management {
 			o.Description = "Requires a workspace editor or administrator signed in through a browser."
 			o.Middlewares = huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}
 		} else {
 			o.Description = "Requires an unexpired connection link or its recipient browser challenge. Grants no workspace access."
 			o.Security = []map[string][]string{}
+			o.Errors = append(o.Errors, http.StatusTooManyRequests)
+			o.Middlewares = huma.Middlewares{limitVisitor}
 		}
 		return o
 	}

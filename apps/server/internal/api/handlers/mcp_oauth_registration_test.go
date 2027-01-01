@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/stretchr/testify/require"
@@ -25,6 +26,7 @@ func newDCRTestServer(t *testing.T) *mcpOAuthTestServer {
 	handler := NewMCPOAuthHandler(srv.oauth, mcpOAuthTestAuthenticator{tokens: srv.apiTokens}, "https://app.openpost.test")
 	handler.SetExternalApplicationService(apps)
 	srv.echo = echo.New()
+	middleware.UseTrustedProxies(srv.echo, nil)
 	handler.RegisterEchoRoutes(srv.echo)
 	return srv
 }
@@ -115,7 +117,7 @@ func TestDynamicRegistrationAcceptsEveryAdvertisedValue(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		// Each independent client gets its own registration limit bucket.
 		probe++
-		req.RemoteAddr = fmt.Sprintf("[2001:db8::%x]:1234", probe)
+		req.RemoteAddr = fmt.Sprintf("[2001:db8:0:%x::1]:1234", probe)
 		resp := httptest.NewRecorder()
 		srv.echo.ServeHTTP(resp, req)
 		require.Equal(t, http.StatusCreated, resp.Code, resp.Body.String())
@@ -187,6 +189,7 @@ func newMCPDCRServer(t *testing.T) (*mcpOAuthTestServer, *externalapps.Service) 
 	mcp := NewMCPHandler(srv.db, authenticator)
 	mcp.SetPublicURL("https://app.openpost.test")
 	srv.echo = echo.New()
+	middleware.UseTrustedProxies(srv.echo, nil)
 	oauth.RegisterEchoRoutes(srv.echo)
 	mcp.RegisterRoutes(srv.echo)
 	return srv, apps

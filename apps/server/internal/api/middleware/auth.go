@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"sort"
 	"strings"
@@ -32,10 +31,6 @@ const (
 	ClientIDKey        contextKey = "client_id"
 	ClientNameKey      contextKey = "client_name"
 	ScopeKey           contextKey = "scope"
-	UserAgentKey       contextKey = "user_agent"
-	ClientIPKey        contextKey = "client_ip"
-	OriginKey          contextKey = "request_origin"
-	SecureKey          contextKey = "secure_request"
 	InstallationIDKey  contextKey = "external_app_installation_id"
 	DelegatedScopesKey contextKey = "external_app_delegated_scopes"
 	errorKey           contextKey = "error"
@@ -484,39 +479,6 @@ func GetClientName(ctx context.Context) string {
 	return ""
 }
 
-func GetUserAgent(ctx context.Context) string {
-	if v, ok := ctx.Value(UserAgentKey).(string); ok {
-		return v
-	}
-	return ""
-}
-
-func GetClientIP(ctx context.Context) string {
-	if v, ok := ctx.Value(ClientIPKey).(string); ok {
-		return v
-	}
-	return ""
-}
-
-func RequestMetadataMiddleware() func(ctx huma.Context, next func(huma.Context)) {
-	return func(ctx huma.Context, next func(huma.Context)) {
-		browserOrigin := strings.TrimSpace(ctx.Header("Origin"))
-		if browserOrigin == "" && ctx.Header("Sec-Fetch-Site") != "" {
-			browserOrigin = "browser"
-		}
-		ctx = huma.WithValue(ctx, OriginKey, browserOrigin)
-		ctx = huma.WithValue(ctx, ClientIPKey, requestClientIP(ctx))
-		ctx = huma.WithValue(ctx, UserAgentKey, strings.TrimSpace(ctx.Header("User-Agent")))
-		ctx = huma.WithValue(ctx, SecureKey, ctx.TLS() != nil || strings.EqualFold(strings.TrimSpace(ctx.Header("X-Forwarded-Proto")), "https"))
-		next(ctx)
-	}
-}
-
-func IsSecureRequest(ctx context.Context) bool {
-	secure, _ := ctx.Value(SecureKey).(bool)
-	return secure
-}
-
 func JWTMiddleware(authService *auth.Service) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
@@ -669,11 +631,6 @@ func SessionOriginRejected(principal *Principal, origin, host, scheme string) bo
 	return principal != nil && (principal.SessionID != "" || principal.Scope == "") && origin != "" && !cookieRequestAllowed(http.MethodPost, origin, host, scheme)
 }
 
-func HasBrowserOrigin(ctx context.Context) bool {
-	origin, _ := ctx.Value(OriginKey).(string)
-	return origin != ""
-}
-
 func cookieRequestAllowed(method, origin, host string, schemes ...string) bool {
 	if origin == "" {
 		return method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions
@@ -687,17 +644,4 @@ func cookieRequestAllowed(method, origin, host string, schemes ...string) bool {
 		scheme = schemes[0]
 	}
 	return strings.EqualFold(originURL.Scheme, scheme) && strings.EqualFold(originURL.Host, strings.TrimSpace(host))
-}
-
-func requestClientIP(ctx huma.Context) string {
-	if forwarded := strings.TrimSpace(strings.Split(ctx.Header("X-Forwarded-For"), ",")[0]); forwarded != "" {
-		return forwarded
-	}
-	if realIP := strings.TrimSpace(ctx.Header("X-Real-Ip")); realIP != "" {
-		return realIP
-	}
-	if addr, err := netip.ParseAddrPort(ctx.RemoteAddr()); err == nil {
-		return addr.Addr().String()
-	}
-	return ctx.RemoteAddr()
 }

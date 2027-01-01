@@ -48,14 +48,13 @@ func (h *AuthHandler) JoinWaitlist(api huma.API) {
 		Summary:      "Join the Hosted launch waitlist",
 		Tags:         []string{tagAuth},
 		MaxBodyBytes: 4096,
-		Middlewares:  huma.Middlewares{middleware.RequestMetadataMiddleware()},
 		Errors:       []int{400, 403, 429, 503},
 	}, func(ctx context.Context, input *JoinWaitlistInput) (*JoinWaitlistOutput, error) {
+		if !h.allowAuthAttempt(middleware.NetworkCaller(ctx), "waitlist", 10, time.Hour) {
+			return nil, huma.Error429TooManyRequests("too many waitlist attempts; try again later")
+		}
 		if h.waitlist == nil {
 			return nil, huma.Error403Forbidden("the Hosted waitlist is closed")
-		}
-		if !h.allowAuthAttempt(clientIP(ctx), "waitlist:ip", 10, time.Hour) {
-			return nil, huma.Error429TooManyRequests("too many waitlist attempts; try again later")
 		}
 		if err := h.waitlist.Join(ctx, input.Body.Email); err != nil {
 			if errors.Is(err, waitlist.ErrInvalidEmail) {

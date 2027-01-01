@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/publicprofiles"
+	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/usernames"
 	"github.com/uptrace/bun"
 )
@@ -20,6 +22,7 @@ const publicProfileActivityDays = 365
 type PublicProfileHandler struct {
 	db      *bun.DB
 	enabled bool
+	limiter *ratelimit.Limiter
 }
 
 func NewPublicProfileHandler(db *bun.DB, enabled ...bool) *PublicProfileHandler {
@@ -27,7 +30,7 @@ func NewPublicProfileHandler(db *bun.DB, enabled ...bool) *PublicProfileHandler 
 	if len(enabled) > 0 {
 		publicProfilesEnabled = enabled[0]
 	}
-	return &PublicProfileHandler{db: db, enabled: publicProfilesEnabled}
+	return &PublicProfileHandler{db: db, enabled: publicProfilesEnabled, limiter: ratelimit.New()}
 }
 
 type GetPublicProfileInput struct {
@@ -84,8 +87,12 @@ func (h *PublicProfileHandler) RegisterRoutes(api huma.API) {
 		Path:        "/public/profiles/{username}",
 		Summary:     "Get an opt-in public publishing profile",
 		Tags:        []string{tagProfiles},
-		Errors:      []int{403, 404, 500},
+		Errors:      []int{403, 404, 429, 500},
 	}, func(ctx context.Context, input *GetPublicProfileInput) (*PublicProfileOutput, error) {
+		// A year of activity is counted on every read.
+		if !h.limiter.Allow(ratelimit.Per("public-profile", 120, time.Minute), middleware.NetworkCaller(ctx)) {
+			return nil, huma.Error429TooManyRequests("too many profile views; try again in a minute")
+		}
 		return h.getPublicProfile(ctx, input)
 	})
 }

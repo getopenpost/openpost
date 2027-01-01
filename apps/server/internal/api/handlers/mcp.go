@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -247,23 +248,17 @@ func (h *MCPHandler) SetRateLimiter(limiter *ratelimit.Limiter, perMinute, perHo
 }
 
 func (h *MCPHandler) checkToolRateLimit(principal *middleware.Principal) *mcpError {
-	if h.limiter == nil || principal == nil {
-		return nil
+	var caller ratelimit.Caller
+	if principal != nil {
+		caller = ratelimit.Token(cmp.Or(principal.TokenID, principal.SessionID))
+		if !caller.Identified() {
+			caller = ratelimit.User(principal.UserID)
+		}
 	}
-	subject := strings.TrimSpace(principal.TokenID)
-	if subject == "" {
-		subject = strings.TrimSpace(principal.SessionID)
-	}
-	if subject == "" {
-		subject = strings.TrimSpace(principal.UserID)
-	}
-	if subject == "" {
-		return nil
-	}
-	if h.toolLimitPerMin > 0 && !h.limiter.Allow("mcp:tool:min:"+subject, h.toolLimitPerMin, time.Minute) {
+	if h.toolLimitPerMin > 0 && !h.limiter.Allow(ratelimit.Per("mcp-tool-minute", h.toolLimitPerMin, time.Minute), caller) {
 		return &mcpError{Code: -32000, Message: "MCP per-minute operation limit exceeded for this token; wait a moment and try again"}
 	}
-	if h.toolLimitPerHour > 0 && !h.limiter.Allow("mcp:tool:hour:"+subject, h.toolLimitPerHour, time.Hour) {
+	if h.toolLimitPerHour > 0 && !h.limiter.Allow(ratelimit.Per("mcp-tool-hour", h.toolLimitPerHour, time.Hour), caller) {
 		return &mcpError{Code: -32000, Message: "MCP hourly operation limit exceeded for this token; wait before retrying"}
 	}
 	return nil

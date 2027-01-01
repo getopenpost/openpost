@@ -18,8 +18,8 @@ type RepurposeHandler struct {
 	limiter *ratelimit.Limiter
 }
 
-func NewRepurposeHandler(service *repurpose.Service, auth middleware.Authenticator) *RepurposeHandler {
-	return &RepurposeHandler{service: service, auth: auth, limiter: ratelimit.New()}
+func NewRepurposeHandler(service *repurpose.Service, auth middleware.Authenticator, limiter *ratelimit.Limiter) *RepurposeHandler {
+	return &RepurposeHandler{service: service, auth: auth, limiter: limiter}
 }
 
 type CreateRepurposeSuggestionsInput struct {
@@ -52,7 +52,7 @@ func (h *RepurposeHandler) create(ctx context.Context, input *CreateRepurposeSug
 		return nil, repurposeHTTPError(repurpose.ErrUnavailable)
 	}
 	userID := middleware.GetUserID(ctx)
-	if !h.limiter.Allow("repurpose:"+userID, 12, time.Minute) {
+	if !h.limiter.Allow(ratelimit.Per("repurpose", 12, time.Minute), ratelimit.User(userID)) {
 		return nil, repurposeHTTPError(repurpose.ErrCapacity)
 	}
 	result, err := h.service.Create(ctx, workspaceActor(ctx, userID), input.IdempotencyKey, input.Body)
@@ -77,7 +77,7 @@ func (h *RepurposeHandler) retry(ctx context.Context, input *RepurposeSuggestion
 		return nil, repurposeHTTPError(repurpose.ErrUnavailable)
 	}
 	userID := middleware.GetUserID(ctx)
-	if !h.limiter.Allow("repurpose:"+userID, 12, time.Minute) {
+	if !h.limiter.Allow(ratelimit.Per("repurpose", 12, time.Minute), ratelimit.User(userID)) {
 		return nil, repurposeHTTPError(repurpose.ErrCapacity)
 	}
 	result, err := h.service.Retry(ctx, workspaceActor(ctx, userID), input.ID, input.Body.Revision)

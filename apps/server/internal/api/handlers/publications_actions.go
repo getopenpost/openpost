@@ -112,7 +112,7 @@ func (h *PublicationHandler) schedulePublication(api huma.API) {
 		Path:        "/publications/{id}/schedule",
 		Summary:     "Schedule a publication",
 		Tags:        []string{tagPublications},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), middleware.AuthMiddleware(api, h.auth)},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, func(ctx context.Context, input *PublicationMutationActionInput) (*ActionOutput, error) {
 		if err := drafts.RequireExpectedRevision(input.Body.ExpectedRevision); err != nil {
 			return nil, err
@@ -230,7 +230,7 @@ func (h *PublicationHandler) cancelPublication(api huma.API) {
 		Path:        "/publications/{id}/cancel",
 		Summary:     "Cancel a scheduled publication",
 		Tags:        []string{tagPublications},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), middleware.AuthMiddleware(api, h.auth)},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 403, 404, 409},
 	}, func(ctx context.Context, input *PublicationMutationActionInput) (*ActionOutput, error) {
 		if err := drafts.RequireExpectedRevision(input.Body.ExpectedRevision); err != nil {
@@ -270,7 +270,7 @@ func (h *PublicationHandler) publishNow(api huma.API) {
 		Path:        "/publications/{id}/publish-now",
 		Summary:     "Publish a publication now",
 		Tags:        []string{tagPublications},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), middleware.AuthMiddleware(api, h.auth)},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, func(ctx context.Context, input *PublicationMutationActionInput) (*ActionOutput, error) {
 		if err := drafts.RequireExpectedRevision(input.Body.ExpectedRevision); err != nil {
 			return nil, err
@@ -371,7 +371,7 @@ func (h *PublicationHandler) retryRendition(api huma.API) {
 		Path:        "/publications/{id}/renditions/{account_id}/retry",
 		Summary:     "Retry one failed publication destination",
 		Tags:        []string{tagPublications},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), middleware.AuthMiddleware(api, h.auth)},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 403, 404, 409},
 	}, func(ctx context.Context, input *RetryRenditionInput) (*ActionOutput, error) {
 		if err := h.requireExternalPublicationAccounts(ctx, input.PathID); err != nil {
@@ -393,7 +393,7 @@ func (h *PublicationHandler) retryFailedRenditions(api huma.API) {
 		Summary:     "Retry every retryable failed publication destination",
 		Description: "Queues one delivery job for each failed destination that can be sent again. Destinations that already succeeded and failures that require editing or reconnection are left unchanged.",
 		Tags:        []string{tagPublications},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), middleware.AuthMiddleware(api, h.auth)},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 403, 404, 409},
 	}, func(ctx context.Context, input *RetryFailedRenditionsInput) (*ActionOutput, error) {
 		if err := h.requireExternalPublicationAccounts(ctx, input.PathID); err != nil {
@@ -426,7 +426,7 @@ func (h *PublicationHandler) replyToRendition(api huma.API) {
 		Path:        "/renditions/{id}/reply",
 		Summary:     "Queue an explicit provider reply",
 		Tags:        []string{tagPublications},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), middleware.AuthMiddleware(api, h.auth)},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{403, 404, 409},
 	}, func(ctx context.Context, input *ReplyInput) (*ActionOutput, error) {
 		rendition, publication, err := h.loadRenditionWithPublicationForEdit(ctx, input.PathID, middleware.GetUserID(ctx))

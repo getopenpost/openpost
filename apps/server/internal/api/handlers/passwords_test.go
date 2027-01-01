@@ -58,6 +58,7 @@ func TestPasswordResetIsNonEnumeratingSingleUseAndRevokesSessions(t *testing.T) 
 
 	sender := &recordingPasswordSender{}
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler := NewAuthHandler(db, authService, nil, nil, nil, false)
 	handler.SetPasswordResetSender(sender, "https://app.openpost.test")
@@ -127,6 +128,7 @@ func TestChangePasswordPreservesCurrentSessionAndRevokesOthers(t *testing.T) {
 	require.NoError(t, err)
 
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler := NewAuthHandler(db, authService, middleware.NewJWTAuthenticatorWithSessions(authService, sessionService), nil, nil, false)
 	handler.ChangePassword(api)

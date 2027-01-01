@@ -14,6 +14,10 @@ import (
 // resolves forwarded clients from right to left through explicitly trusted
 // hops. The middleware leaves at most one validated client in
 // X-Forwarded-For; the extractor makes c.RealIP() read only that value.
+//
+// It also records the client, browser and scheme of every request, for API and
+// plain routes alike, before routing. Rate limits need it: a server without
+// this middleware knows no client and refuses every limited request.
 func UseTrustedProxies(e *echo.Echo, cidrs []string) {
 	e.Pre(trustedProxyMiddleware(cidrs))
 	e.IPExtractor = func(req *http.Request) string {
@@ -77,6 +81,7 @@ func trustedProxyMiddleware(cidrs []string) echo.MiddlewareFunc {
 			if client.IsValid() && !directInternal {
 				req.Header.Set("X-Forwarded-For", client.Unmap().String())
 			}
+			c.SetRequest(withRequestMetadata(req, client))
 			return next(c)
 		}
 	}

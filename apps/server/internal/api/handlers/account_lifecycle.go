@@ -261,7 +261,7 @@ func (h *AccountLifecycleHandler) RegisterRoutes(api huma.API) {
 		Path:        "/auth/account/export",
 		Summary:     "Export the current user's account data",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), authMiddleware},
+		Middlewares: huma.Middlewares{authMiddleware},
 		Errors:      []int{401},
 	}, h.exportAccount)
 
@@ -281,7 +281,7 @@ func (h *AccountLifecycleHandler) RegisterRoutes(api huma.API) {
 		Path:        "/auth/account",
 		Summary:     "Permanently delete the current account",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), authMiddleware},
+		Middlewares: huma.Middlewares{authMiddleware},
 		Errors:      []int{400, 401, 409},
 	}, h.deleteAccount)
 }

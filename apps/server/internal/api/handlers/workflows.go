@@ -105,7 +105,7 @@ func (h *WorkflowHandler) operation(id, method, path, summary string) huma.Opera
 func (h *WorkflowHandler) RegisterRoutes(api huma.API) {
 	operation := func(id, method, path, summary string) huma.Operation {
 		op := h.operation(id, method, path, summary)
-		op.Middlewares = huma.Middlewares{middleware.RequestMetadataMiddleware(), middleware.AuthMiddleware(api, h.auth)}
+		op.Middlewares = huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}
 		return op
 	}
 	huma.Register(api, operation("test-workflow-node", http.MethodPost, "/workflows/{id}/test-node", "Execute one data or tool node with supplied input data"), func(ctx context.Context, in *WorkflowNodeTestInput) (*WorkflowRunOutput, error) {

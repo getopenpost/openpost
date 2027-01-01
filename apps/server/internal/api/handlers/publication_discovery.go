@@ -46,7 +46,7 @@ func NewPublicationDiscoveryHandler(
 ) *PublicationDiscoveryHandler {
 	return &PublicationDiscoveryHandler{
 		db: db, auth: authenticator, discoverer: discoverer, voices: voiceprofiles.New(db),
-		limiter: ratelimit.New(),
+		limiter: ratelimit.NewShared(db),
 	}
 }
 
@@ -126,7 +126,7 @@ func (handler *PublicationDiscoveryHandler) discover(
 	if err := requireWorkspaceLevel(ctx, handler.db, workspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return nil, err
 	}
-	if handler.limiter == nil || !handler.limiter.Allow("publication-discovery:"+userID, publicationDiscoveryRequestsPerMinute, time.Minute) {
+	if !handler.limiter.Allow(ratelimit.Per("publication-discovery", publicationDiscoveryRequestsPerMinute, time.Minute), ratelimit.User(userID)) {
 		return nil, huma.Error429TooManyRequests("Publication discovery limit reached; try again in one minute")
 	}
 	voice, err := handler.loadDiscoveryVoice(ctx, workspaceID, input.Body.VoiceProfileID)

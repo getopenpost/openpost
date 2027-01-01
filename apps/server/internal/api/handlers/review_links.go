@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/config"
 	"github.com/openpost/backend/internal/services/organizationguard"
+	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/services/reviewlinks"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -105,7 +106,7 @@ func (h *PublicationHandler) registerReviewLinks(api huma.API) {
 		return huma.Operation{OperationID: id, Method: method, Path: "/review-links" + path, Summary: summary, Tags: []string{tagPublications}, MaxBodyBytes: 32768, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}, Errors: []int{400, 403, 404, 409, 410, 503}}
 	}
 	public := func(id, path, summary string) huma.Operation {
-		return huma.Operation{OperationID: id, Method: http.MethodPost, Path: "/review-links" + path, Summary: summary, Tags: []string{tagPublications}, MaxBodyBytes: 32768, Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()}, Security: []map[string][]string{}, Description: "Requires a review link. Signed-in credentials are ignored, and the link grants nothing else.", Errors: []int{400, 410, 429}}
+		return huma.Operation{OperationID: id, Method: http.MethodPost, Path: "/review-links" + path, Summary: summary, Tags: []string{tagPublications}, MaxBodyBytes: 32768, Security: []map[string][]string{}, Description: "Requires a review link. Signed-in credentials are ignored, and the link grants nothing else.", Errors: []int{400, 410, 429}}
 	}
 	huma.Register(api, team("create-review-link", http.MethodPost, "", "Send posts for approval through a link"), h.createReviewLink)
 	huma.Register(api, team("list-review-links", http.MethodGet, "", "List recent review links"), h.listReviewLinks)
@@ -218,7 +219,7 @@ func (h *PublicationHandler) stopReviewLink(ctx context.Context, input *StopRevi
 // of its keys, for as long as the window lasts.
 func (h *PublicationHandler) allowReviewLinkUse(ctx context.Context, action, token string, perAddress, perLink int) error {
 	const window = 10 * time.Minute
-	if h.linkLimiter.Allow("review-link:"+action+":ip:"+clientIP(ctx), perAddress, window) && h.linkLimiter.Allow("review-link:"+action+":link:"+token, perLink, window) {
+	if h.linkLimiter.Allow(ratelimit.Per("review-link-"+action, perAddress, window), middleware.NetworkCaller(ctx)) && h.linkLimiter.Allow(ratelimit.Per("review-link-"+action, perLink, window), ratelimit.Grant(token)) {
 		return nil
 	}
 	return huma.Error429TooManyRequests("too many tries; wait a few minutes and try again")

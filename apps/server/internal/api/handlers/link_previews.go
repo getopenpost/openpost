@@ -3,21 +3,28 @@ package handlers
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/ratelimit"
 )
 
 // linkPreviewFetcher is replaced in tests so they never touch the network.
 var linkPreviewFetcher = platform.FetchLinkPreview
 
+// linkPreviewBudget bounds the requests this process makes to other people's
+// websites. Each replica has its own connections, so each counts for itself.
+var linkPreviewBudget = ratelimit.Budget{Name: "link-preview", Total: 600, PerCaller: 60, Window: time.Minute}
+
 type LinkPreviewHandler struct {
-	auth middleware.Authenticator
+	auth    middleware.Authenticator
+	limiter *ratelimit.Limiter
 }
 
 func NewLinkPreviewHandler(auth middleware.Authenticator) *LinkPreviewHandler {
-	return &LinkPreviewHandler{auth: auth}
+	return &LinkPreviewHandler{auth: auth, limiter: ratelimit.New()}
 }
 
 type LinkPreviewInput struct {
@@ -45,10 +52,13 @@ func (h *LinkPreviewHandler) RegisterRoutes(api huma.API) {
 		Description: "Returns Open Graph metadata for a post link card. An unreachable page returns only the URL.",
 		Tags:        []string{tagPosts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{422},
+		Errors:      []int{422, 429},
 	}, func(ctx context.Context, input *LinkPreviewInput) (*LinkPreviewOutput, error) {
 		if err := platform.ValidateLinkURL(ctx, input.URL); err != nil {
 			return nil, huma.Error422UnprocessableEntity("url must be a public http or https URL")
+		}
+		if !h.limiter.Spend(linkPreviewBudget, middleware.UserCaller(ctx)) {
+			return nil, huma.Error429TooManyRequests("too many link previews; try again in a minute")
 		}
 		out := &LinkPreviewOutput{Body: LinkPreviewBody{URL: input.URL}}
 		preview, err := linkPreviewFetcher(ctx, input.URL)

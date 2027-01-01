@@ -21,6 +21,7 @@ import (
 	"github.com/openpost/backend/internal/services/accountprovisioning"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/billing"
+	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/services/sessions"
 	"github.com/openpost/backend/internal/textsearch"
 	"github.com/uptrace/bun"
@@ -40,6 +41,7 @@ type InstanceAdminHandler struct {
 	sessions      *sessions.Service
 	frontendURL   string
 	now           func() time.Time
+	limiter       *ratelimit.Limiter
 }
 
 type InstanceOverviewResponse struct {
@@ -182,6 +184,7 @@ func NewInstanceAdminHandler(
 		sessions:      sessionService,
 		frontendURL:   strings.TrimRight(strings.TrimSpace(frontendURL), "/"),
 		now:           func() time.Time { return time.Now().UTC() },
+		limiter:       ratelimit.NewShared(db),
 	}
 }
 
@@ -260,8 +263,11 @@ func (h *InstanceAdminHandler) RegisterRoutes(api huma.API) {
 		Summary:     "Consume a user impersonation link",
 		Description: "Consumes a five-minute, one-use impersonation code and creates a tracked browser session for the target user.",
 		Tags:        []string{"Auth"},
-		Middlewares: huma.Middlewares{requireAnonymousImpersonationBrowser(api)},
-		Errors:      []int{400, 409},
+		Middlewares: huma.Middlewares{
+			middleware.LimitNetwork(api, h.limiter, ratelimit.Per("impersonation-link", 20, 15*time.Minute)),
+			requireAnonymousImpersonationBrowser(api),
+		},
+		Errors: []int{400, 409, 429},
 	}, h.consumeImpersonationLink)
 }
 

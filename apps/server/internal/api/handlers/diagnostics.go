@@ -3,17 +3,19 @@ package handlers
 import (
 	"context"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/diagnostics"
+	"github.com/openpost/backend/internal/services/ratelimit"
 )
 
 // maxDiagnosticsRequestBytes caps a single browser report. Reports are
 // metadata only; anything larger is rejected before decoding.
 const maxDiagnosticsRequestBytes = 64 << 10
+
+var diagnosticsSubmitRule = ratelimit.Per("diagnostics-submit", 10, time.Minute)
 
 // DiagnosticsHandler serves the instance-local diagnostics channel. Browsers
 // report to their own OpenPost instance; the instance administrator owns the
@@ -24,7 +26,7 @@ const maxDiagnosticsRequestBytes = 64 << 10
 type DiagnosticsHandler struct {
 	reporter *diagnostics.Reporter
 	auth     middleware.Authenticator
-	limiter  *diagnosticsSubmitLimiter
+	limiter  *ratelimit.Limiter
 }
 
 func NewDiagnosticsHandler(
@@ -37,7 +39,9 @@ func NewDiagnosticsHandler(
 	return &DiagnosticsHandler{
 		reporter: reporter,
 		auth:     authenticator,
-		limiter:  newDiagnosticsSubmitLimiter(10, time.Minute),
+		// In this process on purpose: diagnostics must keep working, and stay
+		// bounded, when the database is the thing failing.
+		limiter: ratelimit.New(),
 	}
 }
 
@@ -106,8 +110,7 @@ func (h *DiagnosticsHandler) RegisterRoutes(api huma.API) {
 		Middlewares:  huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:       []int{400, 413, 429},
 	}, func(ctx context.Context, input *SubmitDiagnosticsInput) (*SubmitDiagnosticsOutput, error) {
-		userID := middleware.GetUserID(ctx)
-		if !h.limiter.allow(userID) {
+		if !h.limiter.Allow(diagnosticsSubmitRule, middleware.UserCaller(ctx)) {
 			return nil, huma.Error429TooManyRequests("diagnostics limit reached; wait a minute and try again")
 		}
 		frames := make([]diagnostics.Frame, 0, len(input.Body.Frames))
@@ -159,46 +162,4 @@ func reportWithoutIdentity(report diagnostics.Report) diagnostics.Report {
 	report.InstallationID = "0123456789abcdef0123456789abcdef"
 	report.Version = "0.0.0"
 	return report
-}
-
-// diagnosticsSubmitLimiter is a small in-memory per-principal rate limiter.
-// It intentionally avoids the application database: diagnostics must keep
-// working (and stay bounded) when the database is the thing failing.
-type diagnosticsSubmitLimiter struct {
-	mu     sync.Mutex
-	limit  int
-	window time.Duration
-	hits   map[string][]time.Time
-}
-
-func newDiagnosticsSubmitLimiter(limit int, window time.Duration) *diagnosticsSubmitLimiter {
-	return &diagnosticsSubmitLimiter{limit: limit, window: window, hits: make(map[string][]time.Time)}
-}
-
-func (l *diagnosticsSubmitLimiter) allow(principal string) bool {
-	if l == nil {
-		return true
-	}
-	now := time.Now().UTC()
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if principal == "" {
-		principal = "anonymous"
-	}
-	cutoff := now.Add(-l.window)
-	kept := l.hits[principal][:0]
-	for _, hit := range l.hits[principal] {
-		if hit.After(cutoff) {
-			kept = append(kept, hit)
-		}
-	}
-	if len(kept) >= l.limit {
-		l.hits[principal] = kept
-		return false
-	}
-	l.hits[principal] = append(kept, now)
-	if len(l.hits) > 4096 {
-		l.hits = make(map[string][]time.Time, 1024)
-	}
-	return true
 }

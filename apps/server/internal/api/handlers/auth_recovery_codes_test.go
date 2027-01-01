@@ -60,6 +60,7 @@ func TestTOTPRecoveryCodeLifecycle(t *testing.T) {
 		false,
 	)
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler.Login(api)
 	handler.VerifyRecoveryCodeLogin(api)

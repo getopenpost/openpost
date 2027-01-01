@@ -64,6 +64,7 @@ func TestEmailRegistrationRequiresCodeBeforeIssuingSession(t *testing.T) {
 	handler.SetTelemetry(recorder)
 
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler.Register(api)
 	handler.Login(api)
@@ -146,6 +147,7 @@ func TestFounderSignupWaitsForPolicyAndDoesNotRepeatOnRenewal(t *testing.T) {
 	handler.SetAccountPolicy(AccountPolicy{Required: true, TermsVersion: legalpolicy.TermsVersion, PrivacyVersion: legalpolicy.PrivacyVersion})
 	handler.SetFounderChat(chat)
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	handler.AcceptAccountPolicy(humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0")))
 	for _, id := range []string{"existing", "sso", "sso"} {
 		token, err := authService.GenerateToken(secondfactor.ByTrustedProxy(id), id+"@example.test")

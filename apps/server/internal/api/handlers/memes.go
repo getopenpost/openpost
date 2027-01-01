@@ -229,21 +229,23 @@ func (i mediaHandlerMemeImporter) RollbackMeme(ctx context.Context, media models
 }
 
 type MemeHandler struct {
-	db             *bun.DB
-	auth           middleware.Authenticator
-	provider       memes.Provider
-	suggester      memegeneration.Suggester
-	mediaStorage   mediastore.BlobStorage
-	importer       MemeMediaImporter
-	limiter        *ratelimit.Limiter
-	renders        *memeConcurrencyLimiter
-	imports        *memeConcurrencyLimiter
-	suggestions    *memeConcurrencyLimiter
-	thumbnails     *memeConcurrencyLimiter
-	thumbnailMu    sync.Mutex
-	thumbnailCache map[string]memeThumbnailCacheEntry
-	thumbnailBytes int64
-	now            func() time.Time
+	db           *bun.DB
+	auth         middleware.Authenticator
+	provider     memes.Provider
+	suggester    memegeneration.Suggester
+	mediaStorage mediastore.BlobStorage
+	importer     MemeMediaImporter
+	limiter      *ratelimit.Limiter
+	// suggestionLimiter is shared by all replicas because suggestions spend AI tokens.
+	suggestionLimiter *ratelimit.Limiter
+	renders           *memeConcurrencyLimiter
+	imports           *memeConcurrencyLimiter
+	suggestions       *memeConcurrencyLimiter
+	thumbnails        *memeConcurrencyLimiter
+	thumbnailMu       sync.Mutex
+	thumbnailCache    map[string]memeThumbnailCacheEntry
+	thumbnailBytes    int64
+	now               func() time.Time
 	// suggestionDeadline is memeSuggestionDeadline outside tests.
 	suggestionDeadline time.Duration
 }
@@ -258,10 +260,11 @@ func NewMemeHandler(
 ) *MemeHandler {
 	handler := &MemeHandler{
 		db: db, auth: authn, provider: renderer, suggester: suggester,
-		limiter:     ratelimit.New(),
-		renders:     newMemeConcurrencyLimiter(4, 2),
-		imports:     newMemeConcurrencyLimiter(2, 1),
-		suggestions: newMemeConcurrencyLimiter(4, 1),
+		limiter:           ratelimit.New(),
+		suggestionLimiter: ratelimit.NewShared(db),
+		renders:           newMemeConcurrencyLimiter(4, 2),
+		imports:           newMemeConcurrencyLimiter(2, 1),
+		suggestions:       newMemeConcurrencyLimiter(4, 1),
 		// Browsers can multiplex every image in one catalog page. Admit one full
 		// page per user while the global and request-rate limits bound bursts.
 		thumbnails: newMemeConcurrencyLimiter(
@@ -613,7 +616,7 @@ func (h *MemeHandler) generateSuggestions(ctx context.Context, input *GenerateMe
 	if err := h.requireWorkspaceAccess(ctx, input.Body.WorkspaceID, true); err != nil {
 		return nil, err
 	}
-	if !h.allow(ctx, "suggestions", memeSuggestionRequestsPerMinute) {
+	if !h.suggestionLimiter.Allow(ratelimit.Per("memes-suggestions", memeSuggestionRequestsPerMinute, time.Minute), middleware.UserCaller(ctx)) {
 		return nil, huma.Error429TooManyRequests("AI meme suggestion limit reached; try again in one minute")
 	}
 	release, acquired := h.suggestions.acquire(middleware.GetUserID(ctx))
@@ -1409,11 +1412,7 @@ func (h *MemeHandler) requireWorkspaceAccess(ctx context.Context, workspaceID st
 }
 
 func (h *MemeHandler) allow(ctx context.Context, action string, limit int) bool {
-	if h.limiter == nil {
-		return false
-	}
-	userID := strings.TrimSpace(middleware.GetUserID(ctx))
-	return h.limiter.Allow("memes:"+action+":"+userID, limit, time.Minute)
+	return h.limiter.Allow(ratelimit.Per("memes-"+action, limit, time.Minute), middleware.UserCaller(ctx))
 }
 
 func (h *MemeHandler) rollbackImportedMeme(ctx context.Context, media models.MediaAttachment) {

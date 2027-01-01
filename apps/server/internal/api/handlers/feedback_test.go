@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/feedback"
 	"github.com/openpost/backend/internal/services/ratelimit"
@@ -39,6 +40,7 @@ func TestFeedbackHandlerQueuesOptionalReportAndRateLimits(t *testing.T) {
 		AppVersion: "1.2.3",
 	}, feedbackTestDestination{})
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	group := e.Group("/api/v1")
 	api := humaecho.NewV4WithGroup(e, group, huma.DefaultConfig("Test", "1.0.0"))
 	NewFeedbackHandler(service, testAuthenticator{}).RegisterRoutes(api)
@@ -113,6 +115,7 @@ func TestFeedbackSelfHostedDelivery(t *testing.T) {
 	hosted, err := feedback.NewConfiguredService(db, feedback.Config{Enabled: true, Hosted: true, Recipient: "OpenPost team", AppVersion: "other"}, hook)
 	require.NoError(t, err)
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	RegisterFeedbackReceiver(api, hosted, ratelimit.NewShared(db))
 	original := http.DefaultTransport
@@ -168,6 +171,7 @@ func TestFeedbackSelfHostedDelivery(t *testing.T) {
 func TestFeedbackReceiverLimitsUntrustedReports(t *testing.T) {
 	t.Parallel()
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	svc := feedback.NewService(nil, feedback.Config{Hosted: true, Enabled: true, Recipient: "Team"}, feedbackTestDestination{})
 	RegisterFeedbackReceiver(api, svc, ratelimit.New())
@@ -193,6 +197,7 @@ func TestFounderChatRequiresAccountAndConfirmedRecipient(t *testing.T) {
 	require.NoError(t, err)
 	service := feedback.NewService(db, feedback.Config{Hosted: true}, nil)
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
 	NewFeedbackHandler(service, testAuthenticator{}).RegisterRoutes(api)
 	call := func(token, body string, status int) string {

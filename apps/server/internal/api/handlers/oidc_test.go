@@ -42,6 +42,7 @@ func TestOIDCSignupRequiresTheHostedPurchaseChoiceBeforeRedirecting(t *testing.T
 	authHandler := NewAuthHandler(nil, auth.NewService("oidc-choice-secret"), nil, nil, nil, false)
 	authHandler.SetPurchaseChoices(choiceService, true)
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	NewOIDCHandler(nil, authHandler, nil).registerPublicRoutes(api)
 
@@ -133,6 +134,7 @@ func TestPasswordReauthenticationRejectsPasswordDisabledByRequiredSSO(t *testing
 	require.False(t, profile.PasswordUsable, "required SSO disables password step-up")
 
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	NewOIDCHandler(identityService, authHandler, passwordReauthTestAuthenticator{}).RegisterRoutes(api)
 
@@ -155,6 +157,7 @@ func TestOIDCPolicyContractOnlyAdvertisesSupportedAPITokenModes(t *testing.T) {
 	authHandler := NewAuthHandler(db, authService, authenticator, nil, nil, false)
 	identityService := identity.NewService(db, nil, identity.Config{})
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	NewOIDCHandler(identityService, authHandler, authenticator).registerAdministrationRoutes(api)
 

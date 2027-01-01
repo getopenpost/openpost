@@ -62,7 +62,7 @@ func NewWorkspaceHandler(db *bun.DB, authenticator middleware.Authenticator, ent
 		team:          workspaceteam.NewService(db, entitlementService, nil),
 		setup:         setupprojection.NewService(db),
 		audit:         auditprojection.NewService(db),
-		inviteLimiter: ratelimit.New(),
+		inviteLimiter: ratelimit.NewShared(db),
 	}
 }
 
@@ -801,10 +801,9 @@ func (h *WorkspaceHandler) CreateWorkspaceInvitation(api huma.API) {
 		if err := requireWorkspaceLevel(ctx, h.db, input.PathID, actorUserID, workspaceaccess.LevelAdminister); err != nil {
 			return nil, err
 		}
-		if h.inviteLimiter != nil && !h.inviteLimiter.Allow(
-			"workspace-invitation-create:"+input.PathID+":"+actorUserID,
-			workspaceInvitationCreateLimit,
-			time.Hour,
+		if !h.inviteLimiter.Allow(
+			ratelimit.Per("workspace-invitation-create", workspaceInvitationCreateLimit, time.Hour),
+			ratelimit.WorkspaceUser(input.PathID, actorUserID),
 		) {
 			return nil, huma.Error429TooManyRequests("workspace invitation limit reached; try again later")
 		}
@@ -959,7 +958,8 @@ func (h *WorkspaceHandler) AcceptWorkspaceInvitation(api huma.API) {
 		Summary:     "Preview a workspace invitation",
 		Description: "Names the workspace, the inviter, and the invited email for the holder of an invitation link, before they sign in or create an account.",
 		Tags:        []string{tagWorkspaces},
-		Errors:      []int{404},
+		Middlewares: huma.Middlewares{middleware.LimitNetwork(api, h.inviteLimiter, ratelimit.Per("workspace-invitation-preview", 60, 15*time.Minute))},
+		Errors:      []int{404, 429},
 	}, func(ctx context.Context, input *WorkspaceInvitationPreviewInput) (*WorkspaceInvitationPreviewOutput, error) {
 		invitation, err := h.team.FindInvitationByToken(ctx, input.Token)
 		if err != nil {

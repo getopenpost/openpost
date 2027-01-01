@@ -51,7 +51,7 @@ type GenerateMediaAltTextOutput struct {
 // separate from RegisterRoutes so callers can register the contract even when
 // no caption provider is configured.
 func (h *MediaHandler) RegisterImageCaptionRoutes(api huma.API, captioner imagecaption.Captioner) {
-	limiter := ratelimit.New()
+	limiter := ratelimit.NewShared(h.db)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "generate-media-alt-text",
@@ -94,7 +94,7 @@ func (h *MediaHandler) generateMediaAltText(
 	if err != nil {
 		return nil, huma.Error503ServiceUnavailable("the image preview is unavailable for captioning")
 	}
-	if !limiter.Allow("image-caption:"+userID, imageCaptionRequestsPerMinute, time.Minute) {
+	if !limiter.Allow(ratelimit.Per("image-caption", imageCaptionRequestsPerMinute, time.Minute), ratelimit.User(userID)) {
 		return nil, huma.Error429TooManyRequests("automatic image caption limit reached; try again in one minute")
 	}
 

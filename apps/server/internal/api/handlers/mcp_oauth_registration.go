@@ -5,15 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/mcpoauth"
+	"github.com/openpost/backend/internal/services/ratelimit"
 )
 
 // oauthCapabilities is the single source of truth for what the authorization
@@ -72,7 +73,7 @@ func (h *MCPOAuthHandler) registerExternalApplication(c echo.Context) error {
 	if h.externalApps == nil || !h.externalApps.DynamicRegistrationEnabled() {
 		return h.oauthError(c, http.StatusForbidden, "access_denied", "Dynamic client registration is disabled")
 	}
-	if h.limiter == nil || !h.limiter.Allow("oauth-register:"+registrationClientIP(c), dynamicClientRegistrationsPerHour, time.Hour) {
+	if !h.limiter.Allow(ratelimit.Per("oauth-register", dynamicClientRegistrationsPerHour, time.Hour), middleware.NetworkCaller(c.Request().Context())) {
 		return h.oauthError(c, http.StatusTooManyRequests, "temporarily_unavailable", "Dynamic client registration is rate limited")
 	}
 	invalid := func(format string, args ...any) error {
@@ -206,29 +207,4 @@ func unsupportedValues(requested, supported []string) []string {
 		}
 	}
 	return unsupported
-}
-
-// registrationClientIP keys the registration limit on the client the
-// trusted-proxy policy resolved, and on the peer address without that policy.
-func registrationClientIP(c echo.Context) string {
-	if c.Echo() != nil && c.Echo().IPExtractor != nil {
-		if ip := strings.TrimSpace(c.RealIP()); ip != "" {
-			return ip
-		}
-	}
-	return registrationPeerIP(c.Request())
-}
-
-func registrationPeerIP(request *http.Request) string {
-	if request == nil {
-		return "unknown"
-	}
-	host, _, err := net.SplitHostPort(strings.TrimSpace(request.RemoteAddr))
-	if err == nil && host != "" {
-		return host
-	}
-	if host = strings.TrimSpace(request.RemoteAddr); host != "" {
-		return host
-	}
-	return "unknown"
 }

@@ -199,7 +199,7 @@ func (h *WeekHandler) draw(ctx context.Context, options WeekCardOptions, level w
 	if err != nil {
 		return card, nil, nil, err
 	}
-	if !h.limiter.Allow("week-card:"+middleware.GetUserID(ctx), weekCardsPerMinute, time.Minute) {
+	if !h.limiter.Allow(ratelimit.Per("week-card", weekCardsPerMinute, time.Minute), middleware.UserCaller(ctx)) {
 		return card, nil, nil, huma.Error429TooManyRequests("too many pictures at once; try again shortly")
 	}
 	card = weekCardFrom(week, options)

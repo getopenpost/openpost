@@ -121,6 +121,13 @@ func TestMCPGetPostMetricsReadsStoredSnapshots(t *testing.T) {
 	}).Exec(ctx)
 	require.NoError(t, err)
 
+	_, err = srv.db.NewInsert().Model(&models.AnalyticsRenditionSnapshot{
+		ID: "snapshot-older", WorkspaceID: "ws-1", PublicationID: "publication-metrics",
+		RenditionID: "rendition-metrics-1", SocialAccountID: "account-1", Platform: "x",
+		MetricsJSON: `{"views":15}`, CaptureKey: "older", CapturedAt: time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC),
+	}).Exec(ctx)
+	require.NoError(t, err)
+
 	structured := mcpStructuredContent(t, mcpCallOperation(t, srv, "web-token", "metrics-stored", mcpToolPostMetrics, map[string]any{
 		"post_id": "publication-metrics",
 	}))

@@ -302,16 +302,15 @@ func (h *MCPHandler) getPostMetrics(ctx context.Context, userID string, args map
 	}
 	var snapshots []models.AnalyticsRenditionSnapshot
 	if err := h.db.NewSelect().Model(&snapshots).
-		Where("publication_id = ?", post.ID).
+		DistinctOn("rendition_id").Column("rendition_id", "metrics_json", "captured_at").
+		Where("workspace_id = ? AND publication_id = ?", post.WorkspaceID, post.ID).
+		Order("rendition_id", "captured_at DESC", "id DESC").
 		Scan(ctx); err != nil && err != sql.ErrNoRows {
 		return nil, &mcpError{Code: -32603, Message: "failed to load post metrics"}
 	}
 	latest := make(map[string]models.AnalyticsRenditionSnapshot, len(snapshots))
 	for _, snapshot := range snapshots {
-		current, ok := latest[snapshot.RenditionID]
-		if !ok || snapshot.CapturedAt.After(current.CapturedAt) {
-			latest[snapshot.RenditionID] = snapshot
-		}
+		latest[snapshot.RenditionID] = snapshot
 	}
 	variants := make([]mcpVariantMetrics, 0, len(renditions))
 	totals := map[string]int64{"views": 0, "reactions": 0, "engagements": 0, "impressions": 0, "reach": 0}

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/platform"
 )
@@ -89,7 +90,7 @@ func (c *Client) call(ctx context.Context, key, method, path, idempotency string
 		return "", err
 	}
 	const limit = 2 << 20
-	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	data, err := bounded.Prefix(resp.Body, limit+1)
 	location := resp.Header.Get("Location")
 	if err != nil || len(data) > limit || json.Unmarshal(data, out) != nil {
 		return location, errResponse

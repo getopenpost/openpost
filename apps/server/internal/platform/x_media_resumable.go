@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/openpost/backend/internal/bounded"
 )
 
 func (x *XAdapter) UploadMediaResumable(ctx context.Context, token, _ string, req UploadMediaRequest, state ResumableMediaUploadState, checkpoint MediaUploadCheckpoint) (mediaID string, uploadErr error) {
@@ -122,7 +124,7 @@ func openXMediaSource(req UploadMediaRequest, state ResumableMediaUploadState) (
 	return req.OpenReaderAt(offset)
 }
 func (x *XAdapter) uploadSimpleMediaRequest(ctx context.Context, token string, req UploadMediaRequest) (ResumableMediaUploadState, error) {
-	data, err := io.ReadAll(io.LimitReader(req.Reader, req.Size+1))
+	data, err := bounded.Prefix(req.Reader, req.Size+1)
 	if err != nil {
 		return ResumableMediaUploadState{}, err
 	}

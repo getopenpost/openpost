@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/platform"
 )
 
@@ -252,7 +253,7 @@ func (api *HTTPBotAPI) call(ctx context.Context, method string, input, output an
 		return ErrProviderUnavailable
 	}
 	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	body, err := bounded.Prefix(response.Body, 1<<20)
 	if err != nil {
 		return ErrProviderUnavailable
 	}
@@ -331,7 +332,7 @@ func (api *HTTPBotAPI) callMultipart(ctx context.Context, method string, fields 
 	if writeErr := <-writeDone; writeErr != nil {
 		return ErrProviderUnavailable
 	}
-	body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	body, err := bounded.Prefix(response.Body, 1<<20)
 	if err != nil {
 		return ErrProviderUnavailable
 	}

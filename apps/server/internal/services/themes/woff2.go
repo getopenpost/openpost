@@ -6,11 +6,11 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
-	"io"
 	"strings"
 	"unicode/utf16"
 
 	"github.com/andybalholm/brotli"
+	"github.com/openpost/backend/internal/bounded"
 	gofont "github.com/venusliang/go-font"
 )
 
@@ -368,7 +368,7 @@ func decodeWOFF2Tables(content []byte) (map[string][]byte, error) {
 	if !woff2PaddingOnlyBeforeOptionalSections(content, compressedEnd) {
 		return nil, fmt.Errorf("WOFF2 contains invalid data after its compressed payload")
 	}
-	decoded, err := io.ReadAll(io.LimitReader(brotli.NewReader(bytes.NewReader(content[offset:compressedEnd])), int64(decodedLength)+1))
+	decoded, err := bounded.Prefix(brotli.NewReader(bytes.NewReader(content[offset:compressedEnd])), int64(decodedLength)+1)
 	if err != nil || uint64(len(decoded)) != decodedLength {
 		return nil, fmt.Errorf("WOFF2 compressed table data is invalid")
 	}

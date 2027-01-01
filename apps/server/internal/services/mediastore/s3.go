@@ -20,6 +20,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/openpost/backend/internal/bounded"
 )
 
 const (
@@ -247,7 +248,7 @@ func (s *S3Storage) probeCapabilities(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("read readiness object: %w", err)
 	}
-	stored, readErr := io.ReadAll(io.LimitReader(reader, int64(len(content)+1)))
+	stored, readErr := bounded.Prefix(reader, int64(len(content)+1))
 	closeErr := reader.Close()
 	if readErr != nil {
 		return fmt.Errorf("read readiness object content: %w", readErr)

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/platform"
@@ -332,7 +333,7 @@ func (s *Service) request(ctx context.Context, method, endpoint string, body io.
 		return nil, &platform.TransportError{Kind: platform.TransportFailureConnection}
 	}
 	defer response.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(response.Body, (1<<20)+1))
+	raw, err := bounded.Prefix(response.Body, (1<<20)+1)
 	if err != nil {
 		return nil, err
 	}

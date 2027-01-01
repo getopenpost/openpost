@@ -4,12 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"io"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/services/oauth2messaging"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
@@ -142,7 +142,7 @@ func (h *XMessagingHandler) RegisterWebhook(e *echo.Echo) {
 		return c.JSON(http.StatusOK, map[string]string{"response_token": token})
 	})
 	e.POST(path, func(c echo.Context) error {
-		body, err := io.ReadAll(io.LimitReader(c.Request().Body, (1<<20)+1))
+		body, err := bounded.Prefix(c.Request().Body, (1<<20)+1)
 		if err != nil || len(body) > 1<<20 {
 			return echo.NewHTTPError(http.StatusRequestEntityTooLarge, "X webhook payload exceeds limit")
 		}

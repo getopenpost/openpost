@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/uptrace/bun"
@@ -587,7 +587,7 @@ func decompressImageEditorSnapshot(compressed []byte) (imageEditorRevisionSnapsh
 	}
 	defer reader.Close()
 	const envelopeAllowance = 64 << 10
-	data, err := io.ReadAll(io.LimitReader(reader, imageEditorMaxDocumentBytes+envelopeAllowance+1))
+	data, err := bounded.Prefix(reader, imageEditorMaxDocumentBytes+envelopeAllowance+1)
 	if err != nil || len(data) > imageEditorMaxDocumentBytes+envelopeAllowance {
 		return snapshot, fmt.Errorf("invalid OpenPost Image Editor snapshot")
 	}

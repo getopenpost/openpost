@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	readability "codeberg.org/readeck/go-readability/v2"
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/netguard"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/charset"
@@ -406,7 +407,7 @@ func safeContextError(ctx context.Context) error {
 }
 
 func readBounded(reader io.Reader, limit int64) ([]byte, error) {
-	body, err := io.ReadAll(io.LimitReader(reader, limit+1))
+	body, err := bounded.Prefix(reader, limit+1)
 	if err != nil {
 		return nil, err
 	}
@@ -425,7 +426,7 @@ func decodeText(data []byte, contentType string, maxResponseBytes int64) ([]byte
 	if maxDecodedBytes < maxResponseBytes {
 		maxDecodedBytes = maxResponseBytes
 	}
-	decoded, err := io.ReadAll(io.LimitReader(reader, maxDecodedBytes+1))
+	decoded, err := bounded.AssetPrefix(reader, maxDecodedBytes+1)
 	if err != nil || int64(len(decoded)) > maxDecodedBytes {
 		return nil, ErrUnreadable
 	}

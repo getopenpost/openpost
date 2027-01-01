@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"sync"
 	"time"
 
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/netguard"
 )
 
@@ -98,7 +98,7 @@ func (s *Service) fetch(ctx context.Context) (int, bool) {
 		return 0, false
 	}
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	body, err := bounded.Prefix(resp.Body, maxResponseBytes+1)
 	if err != nil || len(body) > maxResponseBytes {
 		return 0, false
 	}

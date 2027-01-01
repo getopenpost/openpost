@@ -2,10 +2,14 @@ package platform
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
+	"os"
 	"time"
 )
 
@@ -25,27 +29,142 @@ func openMediaSource(req UploadMediaRequest) (io.ReadCloser, error) {
 	return reader, nil
 }
 
-// storedMedia returns a request whose file has a known size and can be opened at
-// any offset, so an upload never needs the whole file in memory. Only content
-// that is not a stored file, such as a converted GIF, is read first.
-func storedMedia(req UploadMediaRequest) (UploadMediaRequest, error) {
+const (
+	maxMediaFile    = 16 << 30
+	maxMediaSidecar = 50 << 20
+)
+
+// A non-reopenable source needs a private file for retries and offset reads.
+// Close removes it, including after a partially written or cancelled upload.
+type mediaSpool struct {
+	file *os.File
+	size int64
+}
+
+func (s *mediaSpool) close() {
+	_ = s.file.Close()
+	_ = os.Remove(s.file.Name())
+}
+
+func spoolMedia(reader io.Reader, size, limit int64) (*mediaSpool, error) {
+	if size > limit {
+		return nil, errors.New("media exceeds upload limit")
+	}
+	file, err := os.CreateTemp("", "openpost-upload-*")
+	if err != nil {
+		return nil, err
+	}
+	spool := &mediaSpool{file: file}
+	if size > 0 {
+		limit = size
+	}
+	spool.size, err = io.Copy(file, io.LimitReader(reader, limit+1))
+	switch {
+	case err != nil:
+	case size > 0 && spool.size != size:
+		err = fmt.Errorf("media upload size mismatch: expected %d bytes, read %d", size, spool.size)
+	case spool.size > limit:
+		err = errors.New("media exceeds upload limit")
+	default:
+		return spool, nil
+	}
+	spool.close()
+	return nil, err
+}
+
+func (s *mediaSpool) reader() io.Reader { return io.NewSectionReader(s.file, 0, s.size) }
+
+func storedMedia(req UploadMediaRequest) (UploadMediaRequest, func(), error) {
 	if req.OpenReaderAt != nil && req.Size > 0 {
-		return req, nil
+		return req, func() {}, nil
 	}
 	reader, err := openMediaSource(req)
 	if err != nil {
-		return req, err
+		return req, nil, err
 	}
 	defer reader.Close()
-	data, err := io.ReadAll(reader)
+	spool, err := spoolMedia(reader, req.Size, maxMediaFile)
 	if err != nil {
-		return req, &MediaUploadError{RetryClassification: MediaRetrySafeResume, Err: fmt.Errorf("reading media: %w", err)}
+		return req, nil, &MediaUploadError{RetryClassification: MediaRetrySafeResume, Err: fmt.Errorf("reading media: %w", err)}
 	}
-	req.Reader, req.Size = nil, int64(len(data))
+	spool.attach(&req)
+	return req, spool.close, nil
+}
+
+func (s *mediaSpool) attach(req *UploadMediaRequest) {
+	req.Reader, req.Size = nil, s.size
 	req.OpenReaderAt = func(offset int64) (io.ReadCloser, error) {
-		return io.NopCloser(bytes.NewReader(data[offset:])), nil
+		if offset < 0 || offset > s.size {
+			return nil, errors.New("invalid media offset")
+		}
+		return io.NopCloser(io.NewSectionReader(s.file, offset, s.size-offset)), nil
 	}
-	return req, nil
+}
+
+// Only the multipart envelope is built in memory.
+func (s *mediaSpool) multipart(field, filename string, fields map[string]string) (*mediaBody, string, error) {
+	var buf bytes.Buffer
+	writer := multipart.NewWriter(&buf)
+	for k, v := range fields {
+		if err := writer.WriteField(k, v); err != nil {
+			return nil, "", err
+		}
+	}
+	if _, err := writer.CreateFormFile(field, filename); err != nil {
+		return nil, "", err
+	}
+	split := buf.Len()
+	if err := writer.Close(); err != nil {
+		return nil, "", err
+	}
+	return mediaEnvelope(buf.Bytes(), mediaInsertion{split, s}), writer.FormDataContentType(), nil
+}
+
+type mediaInsertion struct {
+	offset int
+	source *mediaSpool
+}
+
+// The envelope contains the fields and part headers. Each offset marks
+// where a fresh file reader belongs when sending or replaying the body.
+func mediaEnvelope(buf []byte, files ...mediaInsertion) *mediaBody {
+	size := int64(len(buf))
+	for _, file := range files {
+		size += file.source.size
+	}
+	open := func() (io.ReadCloser, error) {
+		parts := make([]io.Reader, 0, 2*len(files)+1)
+		previous := 0
+		for _, file := range files {
+			parts = append(parts, bytes.NewReader(buf[previous:file.offset]), file.source.reader())
+			previous = file.offset
+		}
+		parts = append(parts, bytes.NewReader(buf[previous:]))
+		return io.NopCloser(io.MultiReader(parts...)), nil
+	}
+	reader, _ := open()
+	return &mediaBody{ReadCloser: reader, size: size, reopen: open}
+}
+
+func uploadCommunityImage(ctx context.Context, endpoint, field, mimeType string, reader io.Reader, headers map[string]string) ([]byte, error) {
+	spool, err := spoolMedia(reader, 0, maxMediaSidecar)
+	if err != nil {
+		return nil, err
+	}
+	defer spool.close()
+	if spool.size == 0 {
+		return nil, errors.New("image upload requires a non-empty image")
+	}
+	ext := ".bin"
+	if exts, err := mime.ExtensionsByType(mimeType); err == nil && len(exts) > 0 {
+		ext = exts[0]
+	}
+	body, contentType, err := spool.multipart(field, "upload"+ext, nil)
+	if err != nil {
+		return nil, err
+	}
+	headers[headerContentType] = contentType
+	return DoRequest(ctx, http.MethodPost, endpoint, body, headers)
 }
 
 // mediaBody sends a stored file as a request body while reading it. The
@@ -65,36 +184,23 @@ func newMediaBody(req UploadMediaRequest) (*mediaBody, error) {
 	return &mediaBody{ReadCloser: reader, size: req.Size, reopen: open}, nil
 }
 
-// mediaParts reads the parts of a stored file one at a time. Parts that follow
-// each other share one reader.
-type mediaParts struct {
-	req    UploadMediaRequest
-	reader io.ReadCloser
-	offset int64
-}
-
-func (p *mediaParts) read(first, length int64) ([]byte, error) {
-	if p.reader == nil || p.offset != first {
-		p.close()
-		reader, err := p.req.OpenReaderAt(first)
+// A provider-supplied range sets the request length, never an allocation.
+func newMediaPart(req UploadMediaRequest, first, length int64) (*mediaBody, error) {
+	open := func() (io.ReadCloser, error) {
+		r, err := req.OpenReaderAt(first)
 		if err != nil {
-			return nil, &MediaUploadError{RetryClassification: MediaRetrySafeResume, Err: fmt.Errorf("reading media: %w", err)}
+			return nil, err
 		}
-		p.reader, p.offset = reader, first
+		return struct {
+			io.Reader
+			io.Closer
+		}{io.LimitReader(r, length), r}, nil
 	}
-	part := make([]byte, length)
-	if _, err := io.ReadFull(p.reader, part); err != nil {
-		return nil, &MediaUploadError{RetryClassification: MediaRetrySafeResume, Err: fmt.Errorf("reading media: %w", err)}
+	reader, err := open()
+	if err != nil {
+		return nil, &MediaUploadError{RetryClassification: MediaRetrySafeResume, Err: err}
 	}
-	p.offset += length
-	return part, nil
-}
-
-func (p *mediaParts) close() {
-	if p.reader != nil {
-		_ = p.reader.Close()
-	}
-	p.reader = nil
+	return &mediaBody{ReadCloser: reader, size: length, reopen: open}, nil
 }
 
 func checkpointProcessingMedia(checkpoint MediaUploadCheckpoint, id string, size int64) error {

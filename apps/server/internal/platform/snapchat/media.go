@@ -11,6 +11,7 @@ import (
 	"io"
 	"mime/multipart"
 
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/providerlimits"
 )
 
@@ -26,7 +27,7 @@ func EncryptJPEG(reader io.Reader, size int64) (Image, error) {
 	if reader == nil || size <= 0 || size > providerlimits.SnapchatStoryMaxBytes {
 		return Image{}, errors.New("use a JPEG of 8 MiB or less for Snapchat")
 	}
-	data, err := io.ReadAll(io.LimitReader(reader, size+1))
+	data, err := bounded.Prefix(reader, size+1)
 	if err != nil {
 		return Image{}, err
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -97,4 +98,54 @@ func TestStoredFileIsSentWhileItIsRead(t *testing.T) {
 	_, err := NewLinkedInAdapter("", "", "", false).UploadMediaResumable(t.Context(), "token", "abc", document.request("application/pdf"), ResumableMediaUploadState{}, func(ResumableMediaUploadState) error { return nil })
 	require.NoError(t, err)
 	require.Equal(t, document.content, sent)
+}
+
+func TestMediaSpoolCapsInputAndRemovesFiles(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	for _, size := range []int64{0, 3} {
+		r := strings.NewReader("123456789")
+		_, err := spoolMedia(r, size, 5)
+		require.Error(t, err)
+		want := 6
+		if size != 0 {
+			want = 4
+		}
+		require.Equal(t, want, 9-r.Len())
+	}
+	req, cleanup, err := storedMedia(UploadMediaRequest{Reader: strings.NewReader("abcdef")})
+	require.NoError(t, err)
+	defer cleanup()
+	require.EqualValues(t, 6, req.Size)
+	for offset, want := range map[int64]string{2: "cdef", 0: "abcdef"} {
+		reader, err := req.OpenReaderAt(offset)
+		require.NoError(t, err)
+		data, err := io.ReadAll(reader)
+		require.NoError(t, reader.Close())
+		require.NoError(t, err)
+		require.Equal(t, want, string(data))
+	}
+	cleanup()
+	files, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Empty(t, files)
+}
+
+func TestMediaEnvelopeReplaysMultipleFiles(t *testing.T) {
+	first, err := spoolMedia(strings.NewReader("one"), 0, 10)
+	require.NoError(t, err)
+	defer first.close()
+	second, err := spoolMedia(strings.NewReader("two"), 0, 10)
+	require.NoError(t, err)
+	defer second.close()
+	body := mediaEnvelope([]byte("[,]"), mediaInsertion{1, first}, mediaInsertion{2, second})
+	require.EqualValues(t, len("[one,two]"), body.size)
+	repeat, err := body.reopen()
+	require.NoError(t, err)
+	for _, r := range []io.ReadCloser{body, repeat} {
+		data, err := io.ReadAll(r)
+		require.NoError(t, r.Close())
+		require.NoError(t, err)
+		require.Equal(t, "[one,two]", string(data))
+	}
 }

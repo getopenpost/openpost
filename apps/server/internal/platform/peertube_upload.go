@@ -6,10 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -37,6 +35,9 @@ func peertubeRawRequest(ctx context.Context, method, rawURL string, headers map[
 	req, err := http.NewRequestWithContext(ctx, method, rawURL, body)
 	if err != nil {
 		return peertubeRawResponse{}, fmt.Errorf("creating peertube request: %w", err)
+	}
+	if media, ok := body.(*mediaBody); ok {
+		req.ContentLength, req.GetBody = media.size, media.reopen
 	}
 	for key, value := range headers {
 		req.Header.Set(key, value)
@@ -89,13 +90,9 @@ func (p *PeerTubeAdapter) UploadMediaWithMetadata(ctx context.Context, accessTok
 	if !isVideoMime(req.MimeType) {
 		return "", fmt.Errorf("peertube upload requires a video attachment")
 	}
-	cleanup := func() {}
-	if req.OpenReaderAt == nil {
-		var err error
-		cleanup, err = spoolPeerTubeMedia(&req)
-		if err != nil {
-			return "", err
-		}
+	req, cleanup, err := storedMedia(req)
+	if err != nil {
+		return "", err
 	}
 	defer cleanup()
 	total := req.Size
@@ -123,40 +120,6 @@ func (p *PeerTubeAdapter) UploadMediaWithMetadata(ctx context.Context, accessTok
 		return "", err
 	}
 	return uuid, nil
-}
-
-func spoolPeerTubeMedia(req *UploadMediaRequest) (func(), error) {
-	file, err := os.CreateTemp("", "openpost-peertube-*")
-	if err != nil {
-		return nil, fmt.Errorf("creating peertube upload file: %w", err)
-	}
-	cleanup := func() { _ = os.Remove(file.Name()) }
-	read, copyErr := io.Copy(file, req.Reader)
-	closeErr := file.Close()
-	if copyErr != nil || closeErr != nil || (req.Size > 0 && req.Size != read) {
-		cleanup()
-		switch {
-		case copyErr != nil:
-			return nil, fmt.Errorf("reading peertube media: %w", copyErr)
-		case closeErr != nil:
-			return nil, fmt.Errorf("closing peertube upload file: %w", closeErr)
-		default:
-			return nil, fmt.Errorf("peertube upload size mismatch: expected %d bytes, read %d", req.Size, read)
-		}
-	}
-	req.Size = read
-	req.OpenReaderAt = func(offset int64) (io.ReadCloser, error) {
-		reader, err := os.Open(file.Name())
-		if err != nil {
-			return nil, err
-		}
-		if _, err := reader.Seek(offset, io.SeekStart); err != nil {
-			_ = reader.Close()
-			return nil, err
-		}
-		return reader, nil
-	}
-	return cleanup, nil
 }
 
 func peertubeUploadMetadata(req UploadMediaRequest, channelID int64) (map[string]any, error) {
@@ -558,11 +521,12 @@ func (p *PeerTubeAdapter) finalizePeerTubeThumbnail(ctx context.Context, accessT
 	if req.ThumbnailReader == nil || session.ThumbnailApplied {
 		return nil
 	}
-	thumbnail, err := io.ReadAll(req.ThumbnailReader)
+	thumbnail, err := spoolMedia(req.ThumbnailReader, req.ThumbnailSize, maxMediaSidecar)
 	if err != nil {
 		return fmt.Errorf("reading peertube thumbnail: %w", err)
 	}
-	if len(thumbnail) > 0 {
+	defer thumbnail.close()
+	if thumbnail.size > 0 {
 		if err := checkUploadWrite(ctx, req); err != nil {
 			return err
 		}
@@ -578,11 +542,12 @@ func (p *PeerTubeAdapter) finalizePeerTubeCaption(ctx context.Context, accessTok
 	if req.CaptionReader == nil || session.CaptionApplied {
 		return nil
 	}
-	caption, err := io.ReadAll(req.CaptionReader)
+	caption, err := spoolMedia(req.CaptionReader, req.CaptionSize, maxMediaSidecar)
 	if err != nil {
 		return fmt.Errorf("reading peertube captions: %w", err)
 	}
-	if len(caption) > 0 {
+	defer caption.close()
+	if caption.size > 0 {
 		if err := checkUploadWrite(ctx, req); err != nil {
 			return err
 		}
@@ -616,22 +581,14 @@ func checkpointPeerTubeFinalization(session peertubeUploadSession, state *Resuma
 	return checkpoint(*state)
 }
 
-func (p *PeerTubeAdapter) uploadPeerTubeThumbnail(ctx context.Context, accessToken, uuid string, thumbnail []byte, req UploadMediaRequest) error {
-	var buf bytes.Buffer
-	writer := multipart.NewWriter(&buf)
-	part, err := writer.CreateFormFile("thumbnailfile", textutil.FirstNonEmpty(req.ThumbnailFilename, "thumbnail.jpg"))
+func (p *PeerTubeAdapter) uploadPeerTubeThumbnail(ctx context.Context, accessToken, uuid string, thumbnail *mediaSpool, req UploadMediaRequest) error {
+	body, contentType, err := thumbnail.multipart("thumbnailfile", textutil.FirstNonEmpty(req.ThumbnailFilename, "thumbnail.jpg"), nil)
 	if err != nil {
-		return fmt.Errorf("building peertube thumbnail upload: %w", err)
-	}
-	if _, err := part.Write(thumbnail); err != nil {
-		return fmt.Errorf("building peertube thumbnail upload: %w", err)
-	}
-	if err := writer.Close(); err != nil {
-		return fmt.Errorf("building peertube thumbnail upload: %w", err)
+		return err
 	}
 	headers := peertubeAuthHeaders(accessToken)
-	headers[headerContentType] = writer.FormDataContentType()
-	resp, err := peertubeRawRequest(ctx, http.MethodPut, p.instanceURL+"/api/v1/videos/"+url.PathEscape(uuid), headers, &buf)
+	headers[headerContentType] = contentType
+	resp, err := peertubeRawRequest(ctx, http.MethodPut, p.instanceURL+"/api/v1/videos/"+url.PathEscape(uuid), headers, body)
 	if err != nil {
 		return err
 	}
@@ -641,25 +598,14 @@ func (p *PeerTubeAdapter) uploadPeerTubeThumbnail(ctx context.Context, accessTok
 	return nil
 }
 
-func (p *PeerTubeAdapter) uploadPeerTubeCaption(ctx context.Context, accessToken, uuid, language string, caption []byte, req UploadMediaRequest) error {
-	var buf bytes.Buffer
-	writer := multipart.NewWriter(&buf)
-	if err := writer.WriteField("language", language); err != nil {
-		return fmt.Errorf("building peertube caption upload: %w", err)
-	}
-	part, err := writer.CreateFormFile("captionfile", textutil.FirstNonEmpty(req.CaptionFilename, "captions.vtt"))
+func (p *PeerTubeAdapter) uploadPeerTubeCaption(ctx context.Context, accessToken, uuid, language string, caption *mediaSpool, req UploadMediaRequest) error {
+	body, contentType, err := caption.multipart("captionfile", textutil.FirstNonEmpty(req.CaptionFilename, "captions.vtt"), map[string]string{"language": language})
 	if err != nil {
-		return fmt.Errorf("building peertube caption upload: %w", err)
-	}
-	if _, err := part.Write(caption); err != nil {
-		return fmt.Errorf("building peertube caption upload: %w", err)
-	}
-	if err := writer.Close(); err != nil {
-		return fmt.Errorf("building peertube caption upload: %w", err)
+		return err
 	}
 	headers := peertubeAuthHeaders(accessToken)
-	headers[headerContentType] = writer.FormDataContentType()
-	resp, err := peertubeRawRequest(ctx, http.MethodPost, p.instanceURL+"/api/v1/videos/"+url.PathEscape(uuid)+"/captions", headers, &buf)
+	headers[headerContentType] = contentType
+	resp, err := peertubeRawRequest(ctx, http.MethodPost, p.instanceURL+"/api/v1/videos/"+url.PathEscape(uuid)+"/captions", headers, body)
 	if err != nil {
 		return err
 	}

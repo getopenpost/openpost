@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/imageorient"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/providerlimits"
@@ -90,7 +91,7 @@ func correctBlueskyImageOrientation(
 	}
 	defer reader.Close()
 	// EXIF and the frame header precede the image data.
-	header, err := io.ReadAll(io.LimitReader(reader, 512*1024))
+	header, err := bounded.Prefix(reader, 512*1024)
 	if err != nil {
 		return
 	}
@@ -134,7 +135,7 @@ func verifyBlueskyGalleryObject(
 	defer reader.Close()
 
 	const maxBytes = int64(providerlimits.BlueskyImageMaxBytes)
-	content, err := io.ReadAll(io.LimitReader(reader, maxBytes+1))
+	content, err := bounded.Prefix(reader, maxBytes+1)
 	if err != nil {
 		return &galleryStorageError{message: "stored object cannot be read", cause: err}
 	}

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/entitlements"
@@ -351,7 +351,7 @@ func (h *BillingHandler) handlePaddleWebhook(c echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "billing service is not configured"})
 	}
 	// Paddle events are a few kilobytes; bound the unauthenticated read.
-	body, err := io.ReadAll(http.MaxBytesReader(c.Response(), c.Request().Body, maxPaddleWebhookBytes))
+	body, err := bounded.Prefix(http.MaxBytesReader(c.Response(), c.Request().Body, maxPaddleWebhookBytes), maxPaddleWebhookBytes+1)
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "failed to read webhook body"})
 	}

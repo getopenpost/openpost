@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/aiusage"
@@ -214,7 +214,7 @@ func (h *MediaHandler) readCaptionThumbnail(ctx context.Context, media models.Me
 	}
 	defer reader.Close()
 
-	data, err := io.ReadAll(io.LimitReader(reader, maxCaptionThumbnailBytes+1))
+	data, err := bounded.Prefix(reader, maxCaptionThumbnailBytes+1)
 	if err != nil {
 		return nil, fmt.Errorf("%w: read medium thumbnail", errCaptionThumbnailUnavailable)
 	}

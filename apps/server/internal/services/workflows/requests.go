@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -15,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/netguard"
 )
 
@@ -179,7 +179,7 @@ func (s *Service) authorizeRequest(ctx context.Context, workspaceID string, requ
 }
 
 func decodeHTTPResponse(response *http.Response, secret, format string) (map[string]any, error) {
-	bytes, err := io.ReadAll(io.LimitReader(response.Body, maxDataBytes+1))
+	bytes, err := bounded.Prefix(response.Body, maxDataBytes+1)
 	if err != nil || len(bytes) > maxDataBytes {
 		return nil, errors.New("request response could not be read within the 256 KB limit")
 	}

@@ -4,13 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"io"
 	"log"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform/zernio"
 )
@@ -62,7 +62,7 @@ func (s *Service) ZernioHandler(cfg ZernioConfig) http.Handler {
 }
 
 func (s *Service) receiveZernio(w http.ResponseWriter, r *http.Request, secret, instanceKeyFingerprint string) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
+	body, err := bounded.Prefix(http.MaxBytesReader(w, r.Body, MaxBodyBytes), MaxBodyBytes+1)
 	if err != nil {
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {

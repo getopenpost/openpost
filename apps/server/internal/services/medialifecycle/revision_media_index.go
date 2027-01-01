@@ -12,11 +12,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"sort"
 	"strings"
 
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/models"
 	"github.com/uptrace/bun"
 )
@@ -277,7 +277,7 @@ func designRevisionSnapshotMediaIDs(compressed []byte) ([]string, error) {
 		return nil, designRevisionSnapshotIndexError{code: "invalid_compression", err: err}
 	}
 	defer reader.Close() //nolint:errcheck
-	data, err := io.ReadAll(io.LimitReader(reader, revisionSnapshotBackfillLimit+1))
+	data, err := bounded.Prefix(reader, revisionSnapshotBackfillLimit+1)
 	if err != nil {
 		return nil, designRevisionSnapshotIndexError{code: "read_failed", err: err}
 	}

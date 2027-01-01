@@ -1,14 +1,10 @@
 package platform
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
-	"mime"
-	"mime/multipart"
-	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -313,32 +309,7 @@ func (p *PieFedAdapter) UploadMedia(ctx context.Context, accessToken, _ string, 
 	if !strings.HasPrefix(strings.ToLower(mimeType), "image/") {
 		return "", fmt.Errorf("piefed image upload requires an image attachment")
 	}
-	data, err := io.ReadAll(reader)
-	if err != nil {
-		return "", fmt.Errorf("reading piefed media: %w", err)
-	}
-	if len(data) == 0 {
-		return "", fmt.Errorf("piefed image upload requires a non-empty image")
-	}
-	var buf bytes.Buffer
-	writer := multipart.NewWriter(&buf)
-	ext := ".bin"
-	if exts, err := mime.ExtensionsByType(mimeType); err == nil && len(exts) > 0 {
-		ext = exts[0]
-	}
-	part, err := writer.CreateFormFile("file", "upload"+ext)
-	if err != nil {
-		return "", fmt.Errorf("building piefed image upload: %w", err)
-	}
-	if _, err := part.Write(data); err != nil {
-		return "", fmt.Errorf("building piefed image upload: %w", err)
-	}
-	if err := writer.Close(); err != nil {
-		return "", fmt.Errorf("building piefed image upload: %w", err)
-	}
-	headers := piefedAuthHeaders(accessToken)
-	headers[headerContentType] = writer.FormDataContentType()
-	respBody, err := DoRequest(ctx, http.MethodPost, p.instanceURL+"/api/alpha/upload/image", &buf, headers)
+	respBody, err := uploadCommunityImage(ctx, p.instanceURL+"/api/alpha/upload/image", "file", mimeType, reader, piefedAuthHeaders(accessToken))
 	if err != nil {
 		return "", fmt.Errorf("piefed image upload: %w", err)
 	}

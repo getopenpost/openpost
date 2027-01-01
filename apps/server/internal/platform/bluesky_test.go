@@ -238,12 +238,12 @@ func TestBlueskyUploadMediaConvertsGIFAndUploadsToVideoService(t *testing.T) {
 	}()
 
 	converted := false
-	blueskyGIFToMP4 = func(_ context.Context, r io.Reader) ([]byte, error) {
+	blueskyGIFToMP4 = func(_ context.Context, r io.Reader) (*mediaSpool, error) {
 		converted = true
 		data, err := io.ReadAll(r)
 		require.NoError(t, err)
 		require.Equal(t, []byte("GIF89a"), data)
-		return []byte("fake-mp4-bytes"), nil
+		return spoolMedia(strings.NewReader("fake-mp4-bytes"), 0, 100)
 	}
 
 	uploadedContentType := ""
@@ -291,7 +291,10 @@ func TestConvertGIFToMP4ProducesMP4WithOddDimensions(t *testing.T) {
 		Delay: []int{10, 10},
 	}))
 
-	mp4Data, err := convertGIFToMP4(t.Context(), &buf)
+	spool, err := convertGIFToMP4(t.Context(), &buf)
+	require.NoError(t, err)
+	defer spool.close()
+	mp4Data, err := io.ReadAll(spool.reader())
 	require.NoError(t, err)
 	require.NotEmpty(t, mp4Data)
 	require.True(t, bytes.Contains(mp4Data, []byte("ftyp")), "expected valid MP4 ftyp header")

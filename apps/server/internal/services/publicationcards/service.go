@@ -14,7 +14,6 @@ import (
 	"image"
 	_ "image/gif" // Decode connected-account avatars.
 	_ "image/png"
-	"io"
 	"log"
 	"path"
 	"runtime"
@@ -24,6 +23,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/avatarfetch"
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/medialifecycle"
@@ -192,7 +192,7 @@ func (s *Service) avatarBytes(ctx context.Context, raw string) ([]byte, bool) {
 			return nil, false
 		}
 		defer reader.Close()
-		data, err := io.ReadAll(io.LimitReader(reader, 4*1024*1024+1))
+		data, err := bounded.Prefix(reader, 4*1024*1024+1)
 		if err != nil || len(data) > 4*1024*1024 {
 			return nil, false
 		}

@@ -16,9 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openpost/backend/internal/textutil"
-
 	"github.com/openpost/backend/internal/providerlimits"
+	"github.com/openpost/backend/internal/textutil"
 )
 
 const (
@@ -378,32 +377,16 @@ func (y *YouTubeAdapter) UploadMedia(_ context.Context, _ string, _ string, _ st
 }
 
 func (y *YouTubeAdapter) UploadMediaWithMetadata(ctx context.Context, accessToken, _ string, req UploadMediaRequest) (string, error) {
-	if req.Reader == nil {
-		return "", fmt.Errorf("youtube upload requires a video reader")
-	}
-	mediaBytes, err := io.ReadAll(req.Reader)
+	req, cleanup, err := storedMedia(req)
 	if err != nil {
-		return "", fmt.Errorf("reading youtube media: %w", err)
+		return "", err
 	}
-	if len(mediaBytes) == 0 {
+	defer cleanup()
+	if req.Size == 0 {
 		return "", fmt.Errorf("youtube upload requires a non-empty video")
 	}
-	mediaSize := req.Size
-	if mediaSize <= 0 {
-		mediaSize = int64(len(mediaBytes))
-	}
-	if mediaSize != int64(len(mediaBytes)) {
-		return "", fmt.Errorf("youtube upload size mismatch: expected %d bytes, read %d", mediaSize, len(mediaBytes))
-	}
-	req.Size = mediaSize
-	req.OpenReaderAt = func(offset int64) (io.ReadCloser, error) {
-		if offset < 0 || offset > int64(len(mediaBytes)) {
-			return nil, fmt.Errorf("invalid youtube media offset %d", offset)
-		}
-		return io.NopCloser(bytes.NewReader(mediaBytes[offset:])), nil
-	}
 	return y.UploadMediaResumable(ctx, accessToken, "", req, ResumableMediaUploadState{
-		TotalBytes:          mediaSize,
+		TotalBytes:          req.Size,
 		Status:              MediaUploadPending,
 		RetryClassification: MediaRetrySafeResume,
 	}, func(ResumableMediaUploadState) error { return nil })
@@ -846,7 +829,15 @@ func (y *YouTubeAdapter) insertYouTubeCaption(ctx context.Context, accessToken, 
 	if err := checkUploadWrite(ctx, req); err != nil {
 		return err
 	}
-	body, contentType, err := buildYouTubeCaptionRequest(videoID, req)
+	caption, err := spoolMedia(req.CaptionReader, req.CaptionSize, providerlimits.YouTubeCaptionMaxBytes)
+	if err != nil {
+		return fmt.Errorf("reading youtube caption file: %w", err)
+	}
+	defer caption.close()
+	if caption.size == 0 {
+		return errors.New("youtube caption file cannot be empty")
+	}
+	body, contentType, err := buildYouTubeCaptionRequest(videoID, req, caption)
 	if err != nil {
 		return err
 	}
@@ -864,25 +855,11 @@ func (y *YouTubeAdapter) insertYouTubeCaption(ctx context.Context, accessToken, 
 	return youtubeAPIError(response)
 }
 
-func buildYouTubeCaptionRequest(videoID string, req UploadMediaRequest) (*bytes.Buffer, string, error) {
+func buildYouTubeCaptionRequest(videoID string, req UploadMediaRequest, caption *mediaSpool) (*mediaBody, string, error) {
 	language := strings.TrimSpace(settingString(req.Settings, "caption_language"))
 	if language == "" {
 		return nil, "", fmt.Errorf("youtube caption_language is required when a caption file is attached")
 	}
-	captionBytes, err := io.ReadAll(io.LimitReader(req.CaptionReader, providerlimits.YouTubeCaptionMaxBytes+1))
-	if err != nil {
-		return nil, "", fmt.Errorf("reading youtube caption file: %w", err)
-	}
-	if len(captionBytes) > providerlimits.YouTubeCaptionMaxBytes {
-		return nil, "", errors.New("youtube caption file exceeds 20 MiB")
-	}
-	if len(captionBytes) == 0 {
-		return nil, "", fmt.Errorf("youtube caption file cannot be empty")
-	}
-	if req.CaptionSize > 0 && req.CaptionSize != int64(len(captionBytes)) {
-		return nil, "", fmt.Errorf("youtube caption size mismatch: expected %d bytes, read %d", req.CaptionSize, len(captionBytes))
-	}
-
 	metadata := map[string]interface{}{
 		"snippet": map[string]interface{}{
 			"videoId":  videoID,
@@ -908,17 +885,15 @@ func buildYouTubeCaptionRequest(videoID string, req UploadMediaRequest) (*bytes.
 	}
 	captionHeader := textproto.MIMEHeader{}
 	captionHeader.Set(headerContentType, textutil.FirstNonEmpty(req.CaptionMimeType, "text/vtt"))
-	captionPart, err := writer.CreatePart(captionHeader)
+	_, err = writer.CreatePart(captionHeader)
 	if err != nil {
 		return nil, "", fmt.Errorf("creating youtube caption media part: %w", err)
 	}
-	if _, err := captionPart.Write(captionBytes); err != nil {
-		return nil, "", fmt.Errorf("writing youtube caption media: %w", err)
-	}
+	split := body.Len()
 	if err := writer.Close(); err != nil {
 		return nil, "", fmt.Errorf("closing youtube caption request: %w", err)
 	}
-	return body, "multipart/related; boundary=" + writer.Boundary(), nil
+	return mediaEnvelope(body.Bytes(), mediaInsertion{split, caption}), "multipart/related; boundary=" + writer.Boundary(), nil
 }
 
 func youtubeErrorReason(body []byte) string {
@@ -945,20 +920,19 @@ func (y *YouTubeAdapter) setYouTubeThumbnail(ctx context.Context, accessToken, v
 	if err := checkUploadWrite(ctx, req); err != nil {
 		return err
 	}
-	thumbnailBytes, err := io.ReadAll(req.ThumbnailReader)
+	thumbnail, err := spoolMedia(req.ThumbnailReader, req.ThumbnailSize, maxMediaSidecar)
 	if err != nil {
 		return fmt.Errorf("reading youtube thumbnail: %w", err)
 	}
-	if len(thumbnailBytes) == 0 {
+	defer thumbnail.close()
+	if thumbnail.size == 0 {
 		return fmt.Errorf("youtube thumbnail upload requires a non-empty image")
-	}
-	if req.ThumbnailSize > 0 && req.ThumbnailSize != int64(len(thumbnailBytes)) {
-		return fmt.Errorf("youtube thumbnail size mismatch: expected %d bytes, read %d", req.ThumbnailSize, len(thumbnailBytes))
 	}
 	params := url.Values{}
 	params.Set("videoId", videoID)
 	endpoint := youtubeUploadBaseURL + "/thumbnails/set?" + params.Encode()
-	resp, err := doYouTubeUploadRequest(ctx, http.MethodPost, endpoint, bytes.NewReader(thumbnailBytes), map[string]string{
+	resp, err := doYouTubeUploadRequest(ctx, http.MethodPost, endpoint, thumbnail.reader(), map[string]string{
+		"Content-Length":    strconv.FormatInt(thumbnail.size, 10),
 		headerAuthorization: bearerPrefix + accessToken,
 		headerContentType:   textutil.FirstNonEmpty(req.ThumbnailMimeType, "image/jpeg"),
 	})
@@ -1387,6 +1361,9 @@ func doYouTubeRequestWithClient(ctx context.Context, client *http.Client, method
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, body)
 	if err != nil {
 		return nil, err
+	}
+	if media, ok := body.(*mediaBody); ok {
+		req.ContentLength, req.GetBody = media.size, media.reopen
 	}
 	for key, value := range headers {
 		if value != "" {

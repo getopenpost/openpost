@@ -1,7 +1,6 @@
 package platform
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -570,10 +569,11 @@ func (l *LinkedInAdapter) UploadMediaResumable(ctx context.Context, accessToken,
 		if checkpoint == nil {
 			return "", errors.New("linkedin media checkpoint is required")
 		}
-		stored, err := storedMedia(req)
+		stored, cleanup, err := storedMedia(req)
 		if err != nil {
 			return "", err
 		}
+		defer cleanup()
 		urn, err = l.uploadMedia(ctx, accessToken, accountID, kind, stored)
 		if err != nil {
 			return "", err
@@ -701,8 +701,6 @@ func (l *LinkedInAdapter) completeVideoUpload(ctx context.Context, accessToken, 
 		return "", errors.New("linkedin response did not include video upload instructions")
 	}
 
-	parts := &mediaParts{req: req}
-	defer parts.close()
 	uploadedPartIDs := make([]string, 0, len(registerResult.Value.UploadInstructions))
 	for _, instruction := range registerResult.Value.UploadInstructions {
 		if instruction.UploadURL == "" {
@@ -711,14 +709,14 @@ func (l *LinkedInAdapter) completeVideoUpload(ctx context.Context, accessToken, 
 		if instruction.FirstByte < 0 || instruction.LastByte < instruction.FirstByte || instruction.LastByte >= req.Size {
 			return "", fmt.Errorf("linkedin video upload instruction has invalid byte range %d-%d for file size %d", instruction.FirstByte, instruction.LastByte, req.Size)
 		}
-		part, err := parts.read(instruction.FirstByte, instruction.LastByte-instruction.FirstByte+1)
-		if err != nil {
-			return "", err
-		}
 		if err := checkUploadWrite(ctx, req); err != nil {
 			return "", err
 		}
-		_, headers, err := sendProviderRequest(ctx, mediaHTTPClient(httpClient), http.MethodPut, instruction.UploadURL, bytes.NewReader(part), map[string]string{
+		part, err := newMediaPart(req, instruction.FirstByte, instruction.LastByte-instruction.FirstByte+1)
+		if err != nil {
+			return "", err
+		}
+		_, headers, err := sendProviderRequest(ctx, mediaHTTPClient(httpClient), http.MethodPut, instruction.UploadURL, part, map[string]string{
 			headerAuthorization: bearerPrefix + accessToken,
 			headerContentType:   contentTypeOctet,
 		})

@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/uptrace/bun"
@@ -77,7 +78,7 @@ func (app MetaApp) verifySubscription(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) receiveMeta(w http.ResponseWriter, r *http.Request, app MetaApp) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
+	body, err := bounded.Prefix(http.MaxBytesReader(w, r.Body, MaxBodyBytes), MaxBodyBytes+1)
 	if err != nil {
 		http.Error(w, "Invalid callback body", http.StatusRequestEntityTooLarge)
 		return

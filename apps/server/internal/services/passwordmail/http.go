@@ -6,12 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/mail"
 	"net/url"
 	"strings"
 
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/transactionalmail"
 )
@@ -245,7 +245,7 @@ func sendJSON(
 		return fmt.Errorf("send email with %s: %w", provider, err)
 	}
 	defer response.Body.Close()
-	body, readErr := io.ReadAll(io.LimitReader(response.Body, maxProviderErrorBody))
+	body, readErr := bounded.Prefix(response.Body, maxProviderErrorBody)
 	if readErr != nil {
 		return fmt.Errorf("read %s response: %w", provider, readErr)
 	}

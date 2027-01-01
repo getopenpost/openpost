@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/netguard"
 )
 
@@ -133,7 +133,7 @@ func requestJSON(ctx context.Context, client *http.Client, req *http.Request, de
 		return err
 	}
 	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxMetadataBytes+1))
+	data, err := bounded.Prefix(resp.Body, maxMetadataBytes+1)
 	if err != nil || len(data) > maxMetadataBytes || json.Unmarshal(data, destination) != nil {
 		return fmt.Errorf("%w: invalid %s response", ErrUnavailable, provider)
 	}

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -13,13 +12,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openpost/backend/internal/services/lifecycle"
-
 	"github.com/PuerkitoBio/goquery"
 	"github.com/mmcdole/gofeed"
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/netguard"
+	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/textutil"
 	"github.com/uptrace/bun"
@@ -128,7 +127,7 @@ func (s *Service) readURL(ctx context.Context, address, token string) ([]byte, e
 	if response.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("source returned HTTP %d; check access and provider limits", response.StatusCode)
 	}
-	data, err := io.ReadAll(io.LimitReader(response.Body, maxSourceBytes+1))
+	data, err := bounded.Prefix(response.Body, maxSourceBytes+1)
 	if err != nil {
 		return nil, errors.New("source response could not be read")
 	}

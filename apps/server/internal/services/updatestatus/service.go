@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -13,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/netguard"
 )
 
@@ -206,7 +206,7 @@ func (s *Service) fetchLatest(ctx context.Context) (githubRelease, string, bool,
 		return githubRelease{}, "", false, fmt.Errorf("release lookup returned status %d", resp.StatusCode)
 	}
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	body, err := bounded.Prefix(resp.Body, maxResponseBytes+1)
 	if err != nil {
 		return githubRelease{}, "", false, err
 	}

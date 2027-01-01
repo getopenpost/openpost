@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"time"
+
+	"github.com/openpost/backend/internal/bounded"
 )
 
 const workerArgument = "--openpost-image-prepare-worker"
@@ -89,7 +91,7 @@ func RunWorker(args []string, input io.Reader, output io.Writer) (bool, error) {
 	if err := readWorkerHeader(input, &limits); err != nil {
 		return true, err
 	}
-	data, err := io.ReadAll(io.LimitReader(input, maxWorkerInput+1))
+	data, err := bounded.AssetPrefix(input, maxWorkerInput+1)
 	if err != nil || len(data) > maxWorkerInput {
 		return true, ErrCannotFit
 	}

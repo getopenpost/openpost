@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/uptrace/bun"
@@ -160,7 +161,7 @@ func builderAssetByteLimit(mediaType string) int64 {
 }
 
 func readBuilderAsset(reader io.Reader, limit int64) ([]byte, error) {
-	data, err := io.ReadAll(io.LimitReader(reader, limit+1))
+	data, err := bounded.AssetPrefix(reader, limit+1)
 	if err != nil {
 		return nil, errors.New("builder media source could not be read")
 	}

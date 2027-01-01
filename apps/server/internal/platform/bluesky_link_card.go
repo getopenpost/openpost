@@ -5,11 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/netguard"
 )
@@ -106,7 +106,7 @@ func fetchLinkImage(ctx context.Context, rawURL string) ([]byte, error) {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "image/") {
 		return nil, errLinkImage
 	}
-	content, err := io.ReadAll(io.LimitReader(resp.Body, linkImageMaxBytes+1))
+	content, err := bounded.Prefix(resp.Body, linkImageMaxBytes+1)
 	if err != nil {
 		return nil, err
 	}

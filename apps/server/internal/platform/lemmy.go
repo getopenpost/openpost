@@ -1,14 +1,10 @@
 package platform
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
-	"mime"
-	"mime/multipart"
-	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -341,22 +337,7 @@ func (l *LemmyAdapter) UploadMedia(ctx context.Context, accessToken, _ string, m
 	if !strings.HasPrefix(strings.ToLower(mimeType), "image/") {
 		return "", fmt.Errorf("lemmy image upload requires an image attachment")
 	}
-	data, err := io.ReadAll(reader)
-	if err != nil {
-		return "", fmt.Errorf("reading lemmy media: %w", err)
-	}
-	if len(data) == 0 {
-		return "", fmt.Errorf("lemmy image upload requires a non-empty image")
-	}
-	payload, contentType, err := encodeLemmyImageUpload(mimeType, data)
-	if err != nil {
-		return "", err
-	}
-	headers := lemmyAuthHeaders(accessToken)
-	headers[headerContentType] = contentType
-	// Lemmy 0.19 has no /api/v3 upload route; it proxies pict-rs at
-	// /pictrs/image and serves each stored file under that path.
-	respBody, err := DoRequest(ctx, http.MethodPost, l.instanceURL+"/pictrs/image", payload, headers)
+	respBody, err := uploadCommunityImage(ctx, l.instanceURL+"/pictrs/image", "images[]", mimeType, reader, lemmyAuthHeaders(accessToken))
 	if err != nil {
 		return "", fmt.Errorf("lemmy image upload: %w", err)
 	}
@@ -528,25 +509,4 @@ func stringValue(value *string) string {
 		return ""
 	}
 	return *value
-}
-
-// encodeLemmyImageUpload builds the pict-rs image upload body.
-func encodeLemmyImageUpload(mimeType string, data []byte) (io.Reader, string, error) {
-	var buf bytes.Buffer
-	writer := multipart.NewWriter(&buf)
-	ext := ".bin"
-	if exts, err := mime.ExtensionsByType(mimeType); err == nil && len(exts) > 0 {
-		ext = exts[0]
-	}
-	part, err := writer.CreateFormFile("images[]", "upload"+ext)
-	if err != nil {
-		return nil, "", fmt.Errorf("building lemmy image upload: %w", err)
-	}
-	if _, err := part.Write(data); err != nil {
-		return nil, "", fmt.Errorf("building lemmy image upload: %w", err)
-	}
-	if err := writer.Close(); err != nil {
-		return nil, "", fmt.Errorf("building lemmy image upload: %w", err)
-	}
-	return &buf, writer.FormDataContentType(), nil
 }

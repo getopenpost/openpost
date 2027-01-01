@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/platform"
 )
@@ -246,7 +247,7 @@ func (c *Client) doJSON(ctx context.Context, method, path string, input, output 
 		return fmt.Errorf("connector request failed: %w", sanitizeConnectorTransportError(err))
 	}
 	defer response.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes+1))
+	raw, err := bounded.Prefix(response.Body, maxResponseBytes+1)
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return connectorResponseError(response, raw, err)
 	}

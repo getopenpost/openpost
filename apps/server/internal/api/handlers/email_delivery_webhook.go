@@ -5,12 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"io"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/services/workspaceteam"
 )
 
@@ -48,7 +48,7 @@ func (h *EmailDeliveryWebhookHandler) handle(c echo.Context) error {
 	if h.team == nil || h.secret == "" {
 		return c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "email delivery callbacks are not configured"})
 	}
-	body, err := io.ReadAll(io.LimitReader(c.Request().Body, emailDeliveryCallbackBodyLimit+1))
+	body, err := bounded.Prefix(c.Request().Body, emailDeliveryCallbackBodyLimit+1)
 	if err != nil || len(body) > emailDeliveryCallbackBodyLimit {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid delivery callback"})
 	}

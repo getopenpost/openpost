@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/discordwebhook"
 )
 
@@ -73,7 +74,7 @@ func (d *ChatDiscord) request(ctx context.Context, method, path string, payload 
 
 func decodeChatResponse(res *http.Response, result any) error {
 	const maxResponse = 4 << 20
-	data, err := io.ReadAll(io.LimitReader(res.Body, maxResponse+1))
+	data, err := bounded.Prefix(res.Body, maxResponse+1)
 	if err != nil || len(data) > maxResponse {
 		return errInvalidChatResponse
 	}

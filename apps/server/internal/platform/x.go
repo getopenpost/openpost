@@ -10,13 +10,13 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/dghubble/oauth1"
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/providerlimits"
 )
 
@@ -432,27 +432,15 @@ func (x *XAdapter) uploadURL(path string) string {
 }
 
 func (x *XAdapter) UploadMedia(ctx context.Context, accessToken, _ string, mimeType string, reader io.Reader) (string, error) {
-	tempFile, err := os.CreateTemp("", "openpost-x-media-*")
-	if err != nil {
-		return "", fmt.Errorf("creating temporary X media file: %w", err)
-	}
-	tempPath := tempFile.Name()
-	defer func() {
-		_ = tempFile.Close()
-		_ = os.Remove(tempPath)
-	}()
-
-	totalBytes, err := io.Copy(tempFile, reader)
+	spool, err := spoolMedia(reader, 0, maxMediaFile)
 	if err != nil {
 		return "", fmt.Errorf("buffering X media upload: %w", err)
 	}
-	if _, err := tempFile.Seek(0, io.SeekStart); err != nil {
-		return "", fmt.Errorf("rewinding X media upload: %w", err)
-	}
+	defer spool.close()
 	return x.UploadMediaWithMetadata(ctx, accessToken, "", UploadMediaRequest{
 		MimeType: mimeType,
-		Size:     totalBytes,
-		Reader:   tempFile,
+		Size:     spool.size,
+		Reader:   spool.reader(),
 	})
 }
 
@@ -477,7 +465,7 @@ func (x *XAdapter) UploadMediaWithMetadata(ctx context.Context, accessToken, _ s
 	}
 
 	if req.Size <= xMediaUploadChunkSize && !isVideo && !isGIF {
-		data, err := io.ReadAll(io.LimitReader(req.Reader, req.Size+1))
+		data, err := bounded.Prefix(req.Reader, req.Size+1)
 		if err != nil {
 			return "", fmt.Errorf("reading X image: %w", err)
 		}

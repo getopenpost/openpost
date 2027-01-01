@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/openpost/backend/internal/bounded"
 )
 
 const (
@@ -317,7 +319,7 @@ func readBoundedFile(path string, limit int64) ([]byte, error) {
 		return nil, err
 	}
 	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, limit+1))
+	data, err := bounded.Prefix(file, limit+1)
 	if err != nil {
 		return nil, err
 	}

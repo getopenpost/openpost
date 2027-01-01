@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"slices"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/netguard"
@@ -65,7 +65,7 @@ func (v networkVerifier) FetchProbe(ctx context.Context, url string) (string, er
 	if response.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("probe returned status %d", response.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(response.Body, 256))
+	body, err := bounded.Prefix(response.Body, 256)
 	return strings.TrimSpace(string(body)), err
 }
 

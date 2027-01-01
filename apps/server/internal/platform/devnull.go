@@ -21,9 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openpost/backend/internal/textutil"
-
 	"github.com/openpost/backend/internal/providerlimits"
+	"github.com/openpost/backend/internal/textutil"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -309,9 +308,18 @@ func (d *DevNullAdapter) PublishWithMedia(ctx context.Context, accessToken, _ st
 	if len(media) > providerlimits.DevNullMaxImages {
 		return PublishResult{}, fmt.Errorf("dev/null commits carry up to %d images", providerlimits.DevNullMaxImages)
 	}
-	signer, replyTo, images, err := d.prepareImageCommit(accessToken, req, media)
+	signer, replyTo, err := d.prepareCommit(accessToken, req)
 	if err != nil {
 		return PublishResult{}, err
+	}
+	images := make([]devNullImagePayload, 0, len(media))
+	for _, item := range media {
+		image, err := readDevNullImage(item)
+		if err != nil {
+			return PublishResult{}, err
+		}
+		defer image.spool.close()
+		images = append(images, image)
 	}
 	return executePublishWrite(req, "sign_commit_images", func() (string, error) {
 		return d.sendCommit(ctx, signer, replyTo, req.Content, images)
@@ -319,9 +327,8 @@ func (d *DevNullAdapter) PublishWithMedia(ctx context.Context, accessToken, _ st
 }
 
 type devNullImagePayload struct {
-	filename string
-	mimeType string
-	data     []byte
+	spool  *mediaSpool
+	digest string
 }
 
 // prepareCommit runs every local check before the durable write fence opens:
@@ -348,22 +355,6 @@ func (d *DevNullAdapter) prepareCommit(accessToken string, req *PublishRequest) 
 	return signer, replyTo, nil
 }
 
-func (d *DevNullAdapter) prepareImageCommit(accessToken string, req *PublishRequest, media []UploadMediaRequest) (ssh.Signer, string, []devNullImagePayload, error) {
-	signer, replyTo, err := d.prepareCommit(accessToken, req)
-	if err != nil {
-		return nil, "", nil, err
-	}
-	images := make([]devNullImagePayload, 0, len(media))
-	for _, item := range media {
-		image, err := readDevNullImage(item)
-		if err != nil {
-			return nil, "", nil, err
-		}
-		images = append(images, image)
-	}
-	return signer, replyTo, images, nil
-}
-
 // sendCommit signs the payload and posts it. It runs inside the write fence
 // so the signature timestamp and nonce reflect the actual send attempt.
 func (d *DevNullAdapter) sendCommit(ctx context.Context, signer ssh.Signer, replyTo, body string, images []devNullImagePayload) (string, error) {
@@ -375,7 +366,7 @@ func (d *DevNullAdapter) sendCommit(ctx context.Context, signer ssh.Signer, repl
 		namespace = devNullImagesNamespace
 		hashes := make([]string, 0, len(images))
 		for _, image := range images {
-			hashes = append(hashes, devNullSHA256Hex(image.data))
+			hashes = append(hashes, image.digest)
 		}
 		payload = devNullPayload(replyTo, body, hashes)
 	}
@@ -432,23 +423,16 @@ func readDevNullImage(item UploadMediaRequest) (devNullImagePayload, error) {
 	if item.Reader == nil {
 		return devNullImagePayload{}, fmt.Errorf("dev/null image %q has no data", item.Filename)
 	}
-	limited := io.LimitReader(item.Reader, int64(providerlimits.DevNullMaxImageBytes)+1)
-	data, err := io.ReadAll(limited)
+	hash := sha256.New()
+	spool, err := spoolMedia(io.TeeReader(item.Reader, hash), item.Size, providerlimits.DevNullMaxImageBytes)
 	if err != nil {
 		return devNullImagePayload{}, fmt.Errorf("reading dev/null image: %w", err)
 	}
-	if len(data) == 0 {
+	if spool.size == 0 {
+		spool.close()
 		return devNullImagePayload{}, fmt.Errorf("dev/null image %q is empty", item.Filename)
 	}
-	if len(data) > providerlimits.DevNullMaxImageBytes {
-		return devNullImagePayload{}, fmt.Errorf("dev/null images must be 10 MB or less")
-	}
-	return devNullImagePayload{filename: textutil.FirstNonEmpty(item.Filename, "image"), mimeType: mimeType, data: data}, nil
-}
-
-func devNullSHA256Hex(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
+	return devNullImagePayload{spool: spool, digest: hex.EncodeToString(hash.Sum(nil))}, nil
 }
 
 // devNullPayload builds the exact signed payload the official commit script
@@ -543,19 +527,17 @@ func (d *DevNullAdapter) postImageCommit(ctx context.Context, payload, signature
 	if _, err := payloadPart.Write([]byte(payload)); err != nil {
 		return "", fmt.Errorf("building dev/null commit: %w", err)
 	}
+	var files []mediaInsertion
 	for i, image := range images {
-		part, err := writer.CreateFormFile("images[]", fmt.Sprintf("image-%d", i+1))
-		if err != nil {
+		if _, err := writer.CreateFormFile("images[]", fmt.Sprintf("image-%d", i+1)); err != nil {
 			return "", fmt.Errorf("building dev/null commit: %w", err)
 		}
-		if _, err := part.Write(image.data); err != nil {
-			return "", fmt.Errorf("building dev/null commit: %w", err)
-		}
+		files = append(files, mediaInsertion{buf.Len(), image.spool})
 	}
 	if err := writer.Close(); err != nil {
 		return "", fmt.Errorf("building dev/null commit: %w", err)
 	}
-	body, err := DoRequest(ctx, http.MethodPost, d.BaseURL()+"/api/cli/commits", &buf, map[string]string{
+	body, err := DoRequest(ctx, http.MethodPost, d.BaseURL()+"/api/cli/commits", mediaEnvelope(buf.Bytes(), files...), map[string]string{
 		headerContentType: writer.FormDataContentType(),
 		"X-SSH-Signature": signature,
 	})

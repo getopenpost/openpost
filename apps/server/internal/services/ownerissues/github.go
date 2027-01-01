@@ -5,13 +5,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/uptrace/bun"
 )
 
@@ -108,7 +108,7 @@ func (a *Automation) fetchGitHub(ctx context.Context, cursor githubCursor) ([]gi
 		return nil, false, retry, errors.New("GitHub refresh failed or rate limited")
 	}
 	var rows []githubReport
-	body, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	body, err := bounded.Prefix(res.Body, 8<<20)
 	if err != nil || json.Unmarshal(body, &rows) != nil || rows == nil || len(rows) > 100 {
 		return nil, false, retry, errors.New("invalid GitHub page")
 	}

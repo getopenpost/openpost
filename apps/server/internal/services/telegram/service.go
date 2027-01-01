@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/botingress"
@@ -112,7 +112,7 @@ func (service *Service) RegisterWebhook(e *echo.Echo, ingress *botingress.Servic
 	e.POST(WebhookPath, func(c echo.Context) error {
 		request := c.Request()
 		request.Body = http.MaxBytesReader(c.Response(), request.Body, botingress.MaxEventBodyBytes)
-		body, err := io.ReadAll(request.Body)
+		body, err := bounded.Prefix(request.Body, botingress.MaxEventBodyBytes+1)
 		if err != nil || len(body) > botingress.MaxEventBodyBytes {
 			return c.JSON(http.StatusRequestEntityTooLarge, map[string]bool{"ok": false})
 		}

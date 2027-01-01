@@ -4,16 +4,15 @@ import (
 	"context"
 	"errors"
 	"html"
-	"io"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"time"
 
-	"github.com/openpost/backend/internal/textutil"
-
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/netguard"
+	"github.com/openpost/backend/internal/textutil"
 )
 
 var (
@@ -126,7 +125,7 @@ func FetchLinkPreview(ctx context.Context, rawURL string) (LinkPreview, error) {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return LinkPreview{}, errLinkPreviewStatus
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	body, err := bounded.Prefix(resp.Body, 2<<20)
 	if err != nil {
 		return LinkPreview{}, err
 	}

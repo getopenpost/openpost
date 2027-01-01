@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net"
 	"net/http"
 	"net/url"
@@ -17,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/netguard"
 )
 
@@ -203,7 +203,7 @@ func isResponseTooLarge(err error) bool {
 // *responseTooLargeError that callers must pass through unchanged to preserve
 // the shared error shape.
 func readProviderBody(resp *http.Response) ([]byte, error) {
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxProviderResponseBytes+1))
+	body, err := bounded.Prefix(resp.Body, maxProviderResponseBytes+1)
 	if err != nil {
 		return nil, err
 	}
@@ -273,30 +273,16 @@ func decodeJSONResponse[T any](body []byte, requestErr error, label string) (*T,
 
 // DoMultipart uploads a single file with related form fields.
 func DoMultipart(ctx context.Context, url string, fieldName string, reader io.Reader, filename string, extraFields map[string]string, headers map[string]string) ([]byte, error) {
-	var buf bytes.Buffer
-	writer := multipart.NewWriter(&buf)
-
-	for k, v := range extraFields {
-		if err := writer.WriteField(k, v); err != nil {
-			return nil, fmt.Errorf("writing field %s: %w", k, err)
-		}
-	}
-
-	part, err := writer.CreateFormFile(fieldName, filename)
+	spool, err := spoolMedia(reader, 0, maxMediaFile)
 	if err != nil {
-		return nil, fmt.Errorf("creating form file: %w", err)
-	}
-	if _, err := io.Copy(part, reader); err != nil {
 		return nil, fmt.Errorf("copying file data: %w", err)
 	}
-
-	if err := writer.Close(); err != nil {
-		return nil, fmt.Errorf("closing multipart writer: %w", err)
+	defer spool.close()
+	body, contentType, err := spool.multipart(fieldName, filename, extraFields)
+	if err != nil {
+		return nil, err
 	}
-
-	headers = withContentType(headers, writer.FormDataContentType(), true)
-
-	return doMediaRequest(ctx, "POST", url, &buf, headers)
+	return doMediaRequest(ctx, http.MethodPost, url, body, withContentType(headers, contentType, true))
 }
 
 // DoFormURLEncoded encodes values as application/x-www-form-urlencoded and calls DoRequest.

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
@@ -77,33 +79,7 @@ func TestS3CompatibleStorageIntegration(t *testing.T) {
 	require.NoError(t, rangeReader.Close())
 	require.Equal(t, "object content", string(ranged))
 
-	const directKey = "integration/direct.txt"
-	const directContent = "presigned upload"
-	session, err := storage.CreateDirectUploadSession(t.Context(), DirectUploadInput{
-		Key:         directKey,
-		ContentType: "text/plain",
-		Size:        int64(len(directContent)),
-		ExpiresIn:   time.Minute,
-	})
-	require.NoError(t, err)
-	request, err := http.NewRequestWithContext(t.Context(), session.Method, session.URL, bytes.NewBufferString(directContent))
-	require.NoError(t, err)
-	request.ContentLength = int64(len(directContent))
-	for name, value := range session.Headers {
-		request.Header.Set(name, value)
-	}
-	response, err := (&http.Client{Timeout: 10 * time.Second}).Do(request)
-	require.NoError(t, err)
-	_, copyErr := io.Copy(io.Discard, response.Body)
-	require.NoError(t, copyErr)
-	require.NoError(t, response.Body.Close())
-	require.Less(t, response.StatusCode, http.StatusMultipleChoices)
-	directReader, err := storage.Open(t.Context(), directKey)
-	require.NoError(t, err)
-	directStored, err := io.ReadAll(directReader)
-	require.NoError(t, err)
-	require.NoError(t, directReader.Close())
-	require.Equal(t, directContent, string(directStored))
+	requireReplayLeavesSealedUpload(t, storage)
 
 	const largeKey = "integration/multipart.bin"
 	largeContent := bytes.Repeat([]byte("m"), s3MultipartPartSize+17)
@@ -119,7 +95,7 @@ func TestS3CompatibleStorageIntegration(t *testing.T) {
 	const partsKey = "integration/direct-multipart.bin"
 	layout := MultipartLayout{Size: MultipartMinPartSize + 3, PartSize: MultipartMinPartSize}
 	partsContent := bytes.Repeat([]byte("p"), int(layout.Size))
-	uploadID, err := storage.CreateMultipartUpload(t.Context(), partsKey, "application/octet-stream")
+	uploadID, err := storage.CreateMultipartUpload(t.Context(), SealedKey{name: partsKey}, "application/octet-stream")
 	require.NoError(t, err)
 	for partNumber := int32(1); partNumber <= int32(layout.PartCount()); partNumber++ {
 		length, _ := layout.PartLength(partNumber)
@@ -135,20 +111,71 @@ func TestS3CompatibleStorageIntegration(t *testing.T) {
 		require.NoError(t, response.Body.Close())
 		require.Less(t, response.StatusCode, http.StatusMultipleChoices)
 	}
+	lastPart, err := storage.PresignUploadPart(t.Context(), PresignUploadPartInput{
+		Key: partsKey, UploadID: uploadID, PartNumber: 2, Size: 3, ExpiresIn: time.Minute,
+	})
+	require.NoError(t, err)
 	require.NoError(t, storage.CompleteMultipartUpload(t.Context(), partsKey, uploadID, layout))
+	require.GreaterOrEqual(t, putSigned(t, lastPart, []byte("xxx")), http.StatusBadRequest, "a part URL ends with its upload")
 	partsTail, err := storage.OpenRange(t.Context(), partsKey, MultipartMinPartSize)
 	require.NoError(t, err)
 	tail, err = io.ReadAll(partsTail)
 	require.NoError(t, err)
 	require.NoError(t, partsTail.Close())
 	require.Equal(t, []byte("ppp"), tail)
-	abandonedID, err := storage.CreateMultipartUpload(t.Context(), partsKey+".abandoned", "")
+	abandonedID, err := storage.CreateMultipartUpload(t.Context(), SealedKey{name: partsKey + ".abandoned"}, "")
 	require.NoError(t, err)
 	require.NoError(t, storage.AbortMultipartUpload(t.Context(), partsKey+".abandoned", abandonedID))
 
-	for _, key := range []string{smallKey, directKey, largeKey, partsKey} {
+	for _, key := range []string{smallKey, largeKey, partsKey} {
 		require.NoError(t, storage.Delete(t.Context(), key))
 	}
 	_, err = storage.Open(t.Context(), smallKey)
 	require.Error(t, err)
+}
+
+func putSigned(t *testing.T, session *DirectUploadSession, body []byte) int {
+	t.Helper()
+	request, err := http.NewRequestWithContext(t.Context(), session.Method, session.URL, bytes.NewReader(body))
+	require.NoError(t, err)
+	for name, value := range session.Headers {
+		request.Header.Set(name, value)
+	}
+	response, err := (&http.Client{Timeout: 10 * time.Second}).Do(request)
+	require.NoError(t, err)
+	_, err = io.Copy(io.Discard, response.Body)
+	require.NoError(t, err)
+	require.NoError(t, response.Body.Close())
+	return response.StatusCode
+}
+
+func requireReplayLeavesSealedUpload(t *testing.T, storage *S3Storage) {
+	t.Helper()
+	read := func(key string) string {
+		reader, err := storage.Open(t.Context(), key)
+		require.NoError(t, err)
+		defer reader.Close()
+		stored, err := io.ReadAll(reader)
+		require.NoError(t, err)
+		return string(stored)
+	}
+	const original, replacement = "presigned upload", "replaced upload!"
+	incoming, sealed := NewIncomingKey(uuid.New(), "clip é+1.txt"), NewSealedKey("clip.txt")
+	require.ErrorIs(t, storage.SealUpload(t.Context(), incoming, sealed, 1), fs.ErrNotExist)
+	session, err := storage.CreateDirectUploadSession(t.Context(), DirectUploadInput{
+		Key: incoming, ContentType: "text/plain", Size: int64(len(original)), ExpiresIn: time.Minute,
+	})
+	require.NoError(t, err)
+	require.Less(t, putSigned(t, session, []byte(original)), http.StatusMultipleChoices)
+
+	var size *UploadSizeError
+	require.ErrorAs(t, storage.SealUpload(t.Context(), incoming, sealed, 1), &size)
+	require.Equal(t, int64(len(original)), size.Stored)
+	require.NoError(t, storage.SealUpload(t.Context(), incoming, sealed, int64(len(original))))
+
+	require.Less(t, putSigned(t, session, []byte(replacement)), http.StatusMultipleChoices, "the signed URL still works")
+	require.Equal(t, replacement, read(incoming.String()))
+	require.Equal(t, original, read(sealed.String()))
+	require.NoError(t, storage.Delete(t.Context(), incoming.String()))
+	require.NoError(t, storage.Delete(t.Context(), sealed.String()))
 }

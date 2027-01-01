@@ -102,7 +102,7 @@ func (loader *MediaAssetLoader) Load(
 			return LoadedAssets{}, assetSourceFailure(index, errors.New("builder media sources exceed the total size limit"))
 		}
 
-		reader, err := loader.storage.Open(ctx, filepath.Base(media.FilePath))
+		reader, err := mediastore.OpenMedia(ctx, loader.storage, media)
 		if err != nil {
 			return LoadedAssets{}, assetSourceFailure(index, errors.New("builder media source bytes are unavailable"))
 		}

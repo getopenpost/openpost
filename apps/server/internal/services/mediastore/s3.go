@@ -47,6 +47,7 @@ type S3Config struct {
 type s3ObjectClient interface {
 	s3ObjectReader
 	PutObject(context.Context, *s3.PutObjectInput, ...func(*s3.Options)) (*s3.PutObjectOutput, error)
+	CopyObject(context.Context, *s3.CopyObjectInput, ...func(*s3.Options)) (*s3.CopyObjectOutput, error)
 	DeleteObject(context.Context, *s3.DeleteObjectInput, ...func(*s3.Options)) (*s3.DeleteObjectOutput, error)
 }
 
@@ -162,6 +163,12 @@ func newS3StorageWithClients(client s3ObjectClient, presignClient s3PresignClien
 	}
 	return storage
 }
+
+var s3CopyHTTPClient = func() *http.Client {
+	client := s3HTTPClient()
+	client.Transport.(*http.Transport).ResponseHeaderTimeout = s3CopyTimeout
+	return client
+}()
 
 func s3HTTPClient() *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
@@ -570,7 +577,10 @@ func (s *S3Storage) CreateDirectUploadSession(ctx context.Context, input DirectU
 	if s.presignClient == nil {
 		return nil, fmt.Errorf("direct upload presigner is not configured")
 	}
-	key := cleanObjectKey(input.Key)
+	key := input.Key.String()
+	if key == "" || input.Size > MaxSinglePutBytes {
+		return nil, fmt.Errorf("invalid direct upload")
+	}
 	expiresIn := input.ExpiresIn
 	if expiresIn <= 0 {
 		expiresIn = 15 * time.Minute

@@ -41,7 +41,7 @@ func (h *MediaHandler) multipartUploadStorage(input *CreateMediaUploadSessionInp
 
 // createMultipartUploadSession starts the storage upload. The caller records
 // its ID with the media reservation and aborts it if that reservation fails.
-func createMultipartUploadSession(ctx context.Context, storage mediastore.MultipartUploadStorage, mediaID, objectKey, mimeType string, size int64, ttl time.Duration) (*mediastore.DirectUploadSession, *MultipartMediaUploadPlan, string, error) {
+func createMultipartUploadSession(ctx context.Context, storage mediastore.MultipartUploadStorage, mediaID string, objectKey mediastore.SealedKey, mimeType string, size int64, ttl time.Duration) (*mediastore.DirectUploadSession, *MultipartMediaUploadPlan, string, error) {
 	layout, err := mediastore.NewMultipartLayout(size)
 	if err != nil {
 		return nil, nil, "", huma.Error400BadRequest(mediaUploadSizeError(MaxMediaUploadBytes))
@@ -55,7 +55,7 @@ func createMultipartUploadSession(ctx context.Context, storage mediastore.Multip
 		Method:    http.MethodPost,
 		URL:       sessionPath + "/parts",
 		Headers:   map[string]string{},
-		Key:       objectKey,
+		Key:       objectKey.String(),
 		ExpiresAt: time.Now().UTC().Add(ttl),
 	}
 	plan := &MultipartMediaUploadPlan{

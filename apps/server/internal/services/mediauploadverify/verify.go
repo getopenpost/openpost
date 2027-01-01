@@ -1,6 +1,7 @@
-// Package mediauploadverify reads a pending direct upload's stored object and
-// records its size, leading bytes and SHA-256. Completion uses the result
-// instead of reading a multi-gigabyte object inside an HTTP request.
+// Package mediauploadverify seals a pending direct upload's stored object, reads
+// the sealed copy and records its size, leading bytes and SHA-256. Completion
+// uses the result instead of reading a multi-gigabyte object inside an HTTP
+// request.
 package mediauploadverify
 
 import (
@@ -12,10 +13,10 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"strings"
 
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/uptrace/bun"
 )
@@ -115,51 +116,81 @@ func HandleJob(ctx context.Context, db *bun.DB, storage mediastore.BlobStorage, 
 		}
 		return err
 	}
-	if !awaitingVerification(media) {
+	if !awaitingVerification(storage, media) {
 		return nil
 	}
-	result, err := verify(ctx, storage, media, payload.SizeLimit)
+	object, err := Seal(ctx, db, storage, media, payload.SizeLimit)
+	defer object.Discard(ctx, db, storage)
+	var result Result
+	if err == nil {
+		result, err = verify(ctx, storage, object, media.Size, payload.SizeLimit)
+	}
 	var validation *ValidationError
 	switch {
 	case errors.As(err, &validation):
-		return record(ctx, db, job, media.ID, func(q *bun.UpdateQuery) *bun.UpdateQuery {
+		return record(ctx, db, job, media, nil, func(q *bun.UpdateQuery) *bun.UpdateQuery {
 			return q.Set("upload_verification_error = ?", validation.Code)
 		})
 	case err != nil:
 		return err
 	}
-	return record(ctx, db, job, media.ID, func(q *bun.UpdateQuery) *bun.UpdateQuery {
-		return q.Set("upload_verified_size = ?", result.Size).
+	return record(ctx, db, job, media, object, func(q *bun.UpdateQuery) *bun.UpdateQuery {
+		return q.Set("file_path = ?", object.Path).
+			Set("upload_verified_size = ?", result.Size).
 			Set("upload_verified_hash = ?", result.FileHash).
 			Set("upload_verified_prefix = ?", result.Prefix)
 	})
 }
 
-func awaitingVerification(media models.MediaAttachment) bool {
-	return strings.HasPrefix(media.FileHash, "pending:") &&
+func awaitingVerification(storage mediastore.BlobStorage, media models.MediaAttachment) bool {
+	return mediastore.Unfinished(media) &&
 		media.MultipartUploadID == "" &&
-		media.UploadVerifiedHash == "" &&
-		media.UploadVerificationError == ""
+		!Recorded(storage, media)
 }
 
-func verify(ctx context.Context, storage mediastore.BlobStorage, media models.MediaAttachment, sizeLimit int64) (Result, error) {
+// Recorded reports whether completion can use what a job read before. A digest
+// of an object that a client may still write says nothing about its bytes now.
+func Recorded(storage mediastore.BlobStorage, media models.MediaAttachment) bool {
+	if media.UploadVerificationError != "" {
+		return true
+	}
+	_, writable := mediastore.NeedsSeal(storage, media)
+	return media.UploadVerifiedHash != "" && !writable
+}
+
+// Seal puts the upload's object out of its client's reach before anything is
+// read from it. The caller records the result with Adopt or discards it.
+func Seal(ctx context.Context, db bun.IDB, storage mediastore.BlobStorage, media models.MediaAttachment, sizeLimit int64) (*medialifecycle.UploadObject, error) {
 	if err := CheckDeclared(media.Size, sizeLimit); err != nil {
-		return Result{}, err
+		return nil, err
 	}
 	if storage == nil {
-		return Result{}, errors.New("media storage is not configured")
+		return nil, errors.New("media storage is not configured")
 	}
-	file, err := storage.Open(ctx, filepath.Base(media.FilePath))
+	object, err := medialifecycle.SealUpload(ctx, db, storage, media)
+	var size *mediastore.UploadSizeError
+	if errors.As(err, &size) {
+		return nil, CheckRead(size.Stored, media.Size, sizeLimit)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("seal uploaded media: %w", err)
+	}
+	return object, nil
+}
+
+func verify(ctx context.Context, storage mediastore.BlobStorage, object *medialifecycle.UploadObject, declaredSize, sizeLimit int64) (Result, error) {
+	file, err := storage.Open(ctx, filepath.Base(object.Path))
 	if err != nil {
 		return Result{}, fmt.Errorf("open uploaded media: %w", err)
 	}
 	defer file.Close()
-	return Stream(file, media.Size, sizeLimit)
+	return Stream(file, declaredSize, sizeLimit)
 }
 
 // record writes the outcome only while this attempt still holds the job lease,
-// and only once per upload.
-func record(ctx context.Context, db *bun.DB, job *models.Job, mediaID string, set func(*bun.UpdateQuery) *bun.UpdateQuery) error {
+// and only if the upload still has the object that was sealed. The row takes
+// over the sealed object in the same transaction.
+func record(ctx context.Context, db *bun.DB, job *models.Job, media models.MediaAttachment, object *medialifecycle.UploadObject, set func(*bun.UpdateQuery) *bun.UpdateQuery) error {
 	return db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		fence, err := tx.NewUpdate().Model((*models.Job)(nil)).Set("id = id").
 			Where("id = ? AND status = 'processing' AND lease_generation = ?", job.ID, job.LeaseGeneration).
@@ -172,9 +203,16 @@ func record(ctx context.Context, db *bun.DB, job *models.Job, mediaID string, se
 		} else if rows != 1 {
 			return errLeaseLost
 		}
-		_, err = set(tx.NewUpdate().Model((*models.MediaAttachment)(nil))).
-			Where("id = ? AND file_hash LIKE ? AND multipart_upload_id = '' AND upload_verified_hash = '' AND upload_verification_error = ''", mediaID, "pending:%").
+		recorded, err := set(tx.NewUpdate().Model((*models.MediaAttachment)(nil))).
+			Where("id = ? AND file_hash = ? AND file_path = ? AND multipart_upload_id = '' AND upload_verified_hash = ? AND upload_verification_error = ''",
+				media.ID, media.FileHash, media.FilePath, media.UploadVerifiedHash).
 			Exec(ctx)
-		return err
+		if err != nil || object == nil {
+			return err
+		}
+		if rows, err := recorded.RowsAffected(); err != nil || rows != 1 {
+			return err
+		}
+		return object.Adopt(ctx, tx)
 	})
 }

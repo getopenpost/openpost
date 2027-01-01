@@ -11,7 +11,6 @@ import (
 	_ "image/jpeg" // Decode template photos and avatars.
 	_ "image/png"
 	"log"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -266,7 +265,7 @@ func (r *ScreenshotTemplateRenderer) loadImage(ctx context.Context, workspaceID,
 	if err != nil {
 		return nil, err
 	}
-	reader, err := r.storage.Open(ctx, filepath.Base(media.FilePath))
+	reader, err := mediastore.OpenMedia(ctx, r.storage, media)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to open template image")
 	}

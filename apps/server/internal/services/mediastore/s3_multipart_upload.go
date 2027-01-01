@@ -15,13 +15,16 @@ import (
 
 const listPartsPageSize = 1000
 
-func (s *S3Storage) CreateMultipartUpload(ctx context.Context, key, contentType string) (string, error) {
+func (s *S3Storage) CreateMultipartUpload(ctx context.Context, key SealedKey, contentType string) (string, error) {
 	if s.directMultipart == nil || s.presignClient == nil {
 		return "", fmt.Errorf("direct multipart uploads are not configured")
 	}
+	if key.name == "" {
+		return "", errors.New("multipart uploads need a sealed object key")
+	}
 	input := &s3.CreateMultipartUploadInput{
 		Bucket: aws.String(s.bucket),
-		Key:    aws.String(cleanObjectKey(key)),
+		Key:    aws.String(key.name),
 	}
 	if contentType != "" {
 		input.ContentType = aws.String(contentType)

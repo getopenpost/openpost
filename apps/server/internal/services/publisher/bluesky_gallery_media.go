@@ -8,23 +8,31 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
-	"path/filepath"
 	"strings"
 
 	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/imageorient"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/providerlimits"
+	"github.com/openpost/backend/internal/services/mediastore"
 	"golang.org/x/image/webp"
 )
+
+type openMediaFunc = func(context.Context, models.MediaAttachment) (io.ReadCloser, error)
+
+func storedMediaOpener(storage mediastore.BlobStorage) openMediaFunc {
+	return func(ctx context.Context, media models.MediaAttachment) (io.ReadCloser, error) {
+		return mediastore.OpenMedia(ctx, storage, media)
+	}
+}
 
 // preflightBlueskyGalleryMedia validates the provider media combination before
 // any blob upload. Gallery images are inspected from their actual storage
 // objects, never trusted solely from previously persisted image metadata.
 func (s *Service) preflightBlueskyGalleryMedia(ctx context.Context, media []models.MediaAttachment) error {
-	var open func(context.Context, string) (io.ReadCloser, error)
+	var open openMediaFunc
 	if s.storage != nil {
-		open = s.storage.Open
+		open = storedMediaOpener(s.storage)
 	}
 	return checkBlueskyGalleryMedia(ctx, media, open)
 }
@@ -32,7 +40,7 @@ func (s *Service) preflightBlueskyGalleryMedia(ctx context.Context, media []mode
 func checkBlueskyGalleryMedia(
 	ctx context.Context,
 	media []models.MediaAttachment,
-	open func(context.Context, string) (io.ReadCloser, error),
+	open openMediaFunc,
 ) error {
 	if len(media) > providerlimits.BlueskyImageMaxCount {
 		return fmt.Errorf("bluesky supports up to %d images per post", providerlimits.BlueskyImageMaxCount)
@@ -80,12 +88,12 @@ func checkBlueskyGalleryMedia(
 func correctBlueskyImageOrientation(
 	ctx context.Context,
 	media *models.MediaAttachment,
-	open func(context.Context, string) (io.ReadCloser, error),
+	open openMediaFunc,
 ) {
 	if media.MimeType != "image/jpeg" || open == nil || strings.TrimSpace(media.FilePath) == "" {
 		return
 	}
-	reader, err := open(ctx, filepath.Base(media.FilePath))
+	reader, err := open(ctx, *media)
 	if err != nil {
 		return
 	}
@@ -123,12 +131,12 @@ func checkBlueskyExclusiveMedia(mimeType string, size int64, count int) error {
 func verifyBlueskyGalleryObject(
 	ctx context.Context,
 	media *models.MediaAttachment,
-	open func(context.Context, string) (io.ReadCloser, error),
+	open openMediaFunc,
 ) error {
 	if open == nil || strings.TrimSpace(media.FilePath) == "" {
 		return fmt.Errorf("stored object is unavailable")
 	}
-	reader, err := open(ctx, filepath.Base(media.FilePath))
+	reader, err := open(ctx, *media)
 	if err != nil {
 		return &galleryStorageError{message: "stored object cannot be opened", cause: err}
 	}

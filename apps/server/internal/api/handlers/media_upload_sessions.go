@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"hash"
 	"io"
 	"io/fs"
 	"log"
@@ -211,10 +210,10 @@ func (h *MediaHandler) createMediaUploadSessionFromReuse(ctx context.Context, ac
 }
 
 func (h *MediaHandler) reserveNewMediaUploadSession(ctx context.Context, actor workspaceaccess.ActorFacts, params *createMediaUploadParams, input *CreateMediaUploadSessionInput) (*CreateMediaUploadSessionOutput, error) {
-	mediaID := uuid.New().String()
-	objectKey := mediaID + filepath.Ext(params.filename)
+	id := uuid.New()
+	mediaID := id.String()
 	sessionTTL := mediaUploadSessionTTL(input.Body.Size)
-	session, multipartPlan, multipartUploadID, err := h.createMediaUploadTarget(ctx, input, params, mediaID, objectKey, sessionTTL)
+	session, multipartPlan, multipartUploadID, err := h.createMediaUploadTarget(ctx, input, params, id, sessionTTL)
 	if err != nil {
 		return nil, err
 	}
@@ -286,7 +285,7 @@ func (h *MediaHandler) reserveNewMediaUploadSession(ctx context.Context, actor w
 		})
 		if executeErr != nil || result.Value.MediaID != media.ID {
 			// A failed or replayed reservation never records this upload ID.
-			h.abortMultipartUploadBestEffort(ctx, objectKey, multipartUploadID)
+			h.abortMultipartUploadBestEffort(ctx, session.Key, multipartUploadID)
 		}
 		if executeErr != nil {
 			return nil, publicationMutationHTTPError(executeErr, "failed to reserve media upload")
@@ -296,7 +295,7 @@ func (h *MediaHandler) reserveNewMediaUploadSession(ctx context.Context, actor w
 	if err := h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		return persist(txCtx, tx)
 	}); err != nil {
-		h.abortMultipartUploadBestEffort(ctx, objectKey, multipartUploadID)
+		h.abortMultipartUploadBestEffort(ctx, session.Key, multipartUploadID)
 		var statusError huma.StatusError
 		if errors.As(err, &statusError) {
 			return nil, err
@@ -308,10 +307,11 @@ func (h *MediaHandler) reserveNewMediaUploadSession(ctx context.Context, actor w
 
 // createMediaUploadTarget picks where the client sends the bytes: storage
 // parts, one presigned storage PUT, or the instance-hosted content route.
-func (h *MediaHandler) createMediaUploadTarget(ctx context.Context, input *CreateMediaUploadSessionInput, params *createMediaUploadParams, mediaID, objectKey string, sessionTTL time.Duration) (*mediastore.DirectUploadSession, *MultipartMediaUploadPlan, string, error) {
+func (h *MediaHandler) createMediaUploadTarget(ctx context.Context, input *CreateMediaUploadSessionInput, params *createMediaUploadParams, id uuid.UUID, sessionTTL time.Duration) (*mediastore.DirectUploadSession, *MultipartMediaUploadPlan, string, error) {
 	if multipartStorage, ok := h.multipartUploadStorage(input); ok {
-		return createMultipartUploadSession(ctx, multipartStorage, mediaID, objectKey, params.mimeType, input.Body.Size, sessionTTL)
+		return createMultipartUploadSession(ctx, multipartStorage, id.String(), mediastore.NewSealedKey(params.filename), params.mimeType, input.Body.Size, sessionTTL)
 	}
+	objectKey := mediastore.NewIncomingKey(id, params.filename)
 	if directStorage, ok := h.storage.(mediastore.DirectUploadStorage); ok && input.Body.Size <= MaxDirectMediaUploadBytes {
 		session, err := directStorage.CreateDirectUploadSession(ctx, mediastore.DirectUploadInput{
 			Key:         objectKey,
@@ -329,11 +329,11 @@ func (h *MediaHandler) createMediaUploadTarget(ctx context.Context, input *Creat
 	}
 	return &mediastore.DirectUploadSession{
 		Method: http.MethodPut,
-		URL:    "/api/v1/media/upload-session/" + mediaID + "/content",
+		URL:    "/api/v1/media/upload-session/" + id.String() + "/content",
 		Headers: map[string]string{
 			"Content-Type": params.mimeType,
 		},
-		Key:       objectKey,
+		Key:       objectKey.String(),
 		ExpiresAt: time.Now().UTC().Add(sessionTTL),
 	}, nil, "", nil
 }
@@ -377,11 +377,26 @@ func (h *MediaHandler) supportsUploadSessions() bool {
 }
 
 func (h *MediaHandler) completeDirectMediaUpload(ctx context.Context, userID, workspaceID, mediaID string, acceptPending bool) (MediaUploadResult, error) {
-	var result MediaUploadResult
 	media, err := h.loadDirectMediaUpload(ctx, userID, workspaceID, mediaID)
 	if err != nil {
+		return MediaUploadResult{}, err
+	}
+	result, err := h.finishDirectMediaUpload(ctx, userID, media, acceptPending)
+	if err == nil || errors.Is(err, errDirectUploadVerifying) {
 		return result, err
 	}
+	// Another completion or the verification job can seal the upload while this
+	// call works on the incoming object. Continue from what that one recorded.
+	current, loadErr := h.loadDirectMediaUpload(ctx, userID, workspaceID, mediaID)
+	if loadErr != nil || current.FilePath == media.FilePath {
+		return result, err
+	}
+	return h.finishDirectMediaUpload(ctx, userID, current, acceptPending)
+}
+
+func (h *MediaHandler) finishDirectMediaUpload(ctx context.Context, userID string, media models.MediaAttachment, acceptPending bool) (MediaUploadResult, error) {
+	var result MediaUploadResult
+	workspaceID := media.WorkspaceID
 	if directMediaUploadFinalized(media) {
 		if err := h.completeProjectAssetForMedia(ctx, workspaceID, media.ID, media.FileHash); err != nil {
 			return result, err
@@ -394,7 +409,8 @@ func (h *MediaHandler) completeDirectMediaUpload(ctx context.Context, userID, wo
 		return result, err
 	}
 	defer release()
-	inspection, err := h.inspectStoredDirectUpload(ctx, &media, acceptPending)
+	object, inspection, err := h.inspectStoredDirectUpload(ctx, &media, acceptPending)
+	defer object.Discard(ctx, h.db, h.storage)
 	if errors.Is(err, errDirectUploadVerifying) {
 		result = mediaUploadResultFromAttachment(media, false)
 		result.ProcessingStatus = directUploadVerifyingStatus
@@ -423,18 +439,17 @@ func (h *MediaHandler) completeDirectMediaUpload(ctx context.Context, userID, wo
 		return result, huma.Error400BadRequest(err.Error())
 	}
 
-	fileHash := inspection.FileHash
-	if duplicate, found, err := h.deduplicateDirectMediaUpload(ctx, fileHash, media, inspection.Content); err != nil {
+	if duplicate, found, err := h.deduplicateDirectMediaUpload(ctx, media, object, inspection); err != nil {
 		return result, err
 	} else if found {
 		return duplicate, nil
 	}
 
-	media, err = h.finalizeDirectMediaUploadRecord(ctx, media, inspection)
+	finished, err := h.finalizeDirectMediaUploadRecord(ctx, media, object, inspection)
 	if err != nil {
-		return h.recoverDirectUploadFinalization(ctx, fileHash, media, inspection.Content, err)
+		return h.recoverDirectUploadFinalization(ctx, media, object, inspection, err)
 	}
-	return h.completeProjectAssetUpload(ctx, workspaceID, media, fileHash)
+	return h.completeProjectAssetUpload(ctx, workspaceID, finished, finished.FileHash)
 }
 
 // DeferredUploadVerificationBytes is the stored size above which a completion
@@ -452,28 +467,30 @@ var errDirectUploadVerifying = errors.New("media upload verification is pending"
 
 // inspectStoredDirectUpload assembles a multipart upload when needed, then
 // inspects the stored object: from a recorded background verification, by
-// requesting one, or by reading it inline. Invalid content retires the
-// reservation.
-func (h *MediaHandler) inspectStoredDirectUpload(ctx context.Context, media *models.MediaAttachment, acceptPending bool) (mediaUploadInspection, error) {
+// requesting one, or by sealing and reading it inline. Invalid content retires
+// the reservation. The caller discards the returned object, also after an
+// error, unless its row adopted it.
+func (h *MediaHandler) inspectStoredDirectUpload(ctx context.Context, media *models.MediaAttachment, acceptPending bool) (*medialifecycle.UploadObject, mediaUploadInspection, error) {
 	if media.MultipartUploadID != "" {
 		if err := h.completeMultipartStorageUpload(ctx, media); err != nil {
-			return mediaUploadInspection{}, err
+			return nil, mediaUploadInspection{}, err
 		}
 	}
+	object := &medialifecycle.UploadObject{Path: media.FilePath}
 	var inspection mediaUploadInspection
 	var err error
 	switch {
-	case media.UploadVerificationError != "" || media.UploadVerifiedHash != "":
+	case mediauploadverify.Recorded(h.storage, *media):
 		inspection, err = h.recordedDirectUploadInspection(*media)
 	case acceptPending && media.Size > DeferredUploadVerificationBytes:
 		sizeLimit := mediaUploadSizeLimit(media.AssetKind, media.OriginalFilename, media.MimeType)
 		if err := mediauploadverify.Enqueue(ctx, h.db, media.ID, sizeLimit); err != nil {
 			log.Printf("failed to enqueue verification of media upload %s: %v", media.ID, err)
-			return mediaUploadInspection{}, huma.Error500InternalServerError("failed to verify media upload")
+			return nil, mediaUploadInspection{}, huma.Error500InternalServerError("failed to verify media upload")
 		}
-		return mediaUploadInspection{}, errDirectUploadVerifying
+		return nil, mediaUploadInspection{}, errDirectUploadVerifying
 	default:
-		inspection, err = h.inspectDirectMediaUpload(ctx, *media)
+		object, inspection, err = h.inspectDirectMediaUpload(ctx, *media)
 	}
 	if err != nil {
 		var validation huma.StatusError
@@ -481,7 +498,7 @@ func (h *MediaHandler) inspectStoredDirectUpload(ctx context.Context, media *mod
 			h.discardInvalidDirectUpload(ctx, media)
 		}
 	}
-	return inspection, err
+	return object, inspection, err
 }
 
 // errDirectUploadImageDimensions marks an image whose bytes decode without
@@ -490,16 +507,16 @@ var errDirectUploadImageDimensions = errors.New("uploaded image dimensions could
 
 func (h *MediaHandler) recoverDirectUploadFinalization(
 	ctx context.Context,
-	fileHash string,
 	media models.MediaAttachment,
-	inspectedContent []byte,
+	object *medialifecycle.UploadObject,
+	inspection mediaUploadInspection,
 	err error,
 ) (MediaUploadResult, error) {
 	if errors.Is(err, errDirectUploadImageDimensions) {
 		h.discardInvalidDirectUpload(ctx, &media)
 		return MediaUploadResult{}, huma.Error400BadRequest(err.Error())
 	}
-	if duplicate, deduped, _ := h.deduplicateDirectMediaUpload(ctx, fileHash, media, inspectedContent); deduped {
+	if duplicate, deduped, _ := h.deduplicateDirectMediaUpload(ctx, media, object, inspection); deduped {
 		return duplicate, nil
 	}
 	return MediaUploadResult{}, err
@@ -518,7 +535,7 @@ func (h *MediaHandler) retirePendingDirectUpload(ctx context.Context, media *mod
 	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mediaUploadCleanupTimeout)
 	defer cancel()
 	result, err := h.db.NewUpdate().Model((*models.MediaAttachment)(nil)).Set("processing_status = ?", mediaFailedStatus).
-		Where("id = ? AND workspace_id = ? AND file_hash LIKE ? AND processing_status IN (?, ?)", media.ID, media.WorkspaceID, "pending:%", mediaProcessingStatus, mediaUploadingStatus).Exec(cleanupCtx)
+		Where("id = ? AND workspace_id = ? AND file_path = ? AND file_hash LIKE ? AND processing_status IN (?, ?)", media.ID, media.WorkspaceID, media.FilePath, "pending:%", mediaProcessingStatus, mediaUploadingStatus).Exec(cleanupCtx)
 	if err != nil {
 		return err
 	}
@@ -526,7 +543,7 @@ func (h *MediaHandler) retirePendingDirectUpload(ctx context.Context, media *mod
 	if err != nil {
 		return err
 	}
-	if media.MultipartUploadID != "" && strings.HasPrefix(media.FileHash, "pending:") {
+	if media.MultipartUploadID != "" && mediastore.Unfinished(*media) {
 		h.abortMultipartUploadBestEffort(cleanupCtx, filepath.Base(media.FilePath), media.MultipartUploadID)
 	}
 	if changed != 1 {
@@ -553,17 +570,17 @@ func (h *MediaHandler) checkDirectUploadQuota(ctx context.Context, workspaceID s
 	return nil
 }
 
-func (h *MediaHandler) deduplicateDirectMediaUpload(ctx context.Context, fileHash string, media models.MediaAttachment, inspectedContent []byte) (MediaUploadResult, bool, error) {
+func (h *MediaHandler) deduplicateDirectMediaUpload(ctx context.Context, media models.MediaAttachment, object *medialifecycle.UploadObject, inspection mediaUploadInspection) (MediaUploadResult, bool, error) {
 	if !mediaUploadSupportsDeduplication(media.Source, media.AssetKind) {
 		return MediaUploadResult{}, false, nil
 	}
 	verified := media
-	verified.FileHash = fileHash
-	existing, found, err := h.reuseVerifiedUpload(ctx, verified, inspectedContent)
+	verified.FileHash, verified.FilePath = inspection.FileHash, object.Path
+	existing, found, err := h.reuseVerifiedUpload(ctx, verified, inspection.Content)
 	if err != nil || !found {
 		return MediaUploadResult{}, false, err
 	}
-	if err := h.repairDimensionlessDirectUploadDuplicate(ctx, &existing, inspectedContent); err != nil {
+	if err := h.repairDimensionlessDirectUploadDuplicate(ctx, &existing, inspection.Content); err != nil {
 		return MediaUploadResult{}, false, huma.Error500InternalServerError("failed to prepare duplicate image metadata")
 	}
 	if err := h.transferMediaTagAssignments(ctx, media.ID, existing.ID); err != nil {
@@ -662,24 +679,34 @@ func (h *MediaHandler) loadDirectMediaUpload(ctx context.Context, userID, worksp
 }
 
 func directMediaUploadFinalized(media models.MediaAttachment) bool {
-	fileHash := strings.TrimSpace(media.FileHash)
 	return media.ProcessingStatus == mediaReadyStatus ||
-		(fileHash != "" && !strings.HasPrefix(fileHash, "pending:"))
+		(strings.TrimSpace(media.FileHash) != "" && !mediastore.Unfinished(media))
 }
 
-func (h *MediaHandler) inspectDirectMediaUpload(ctx context.Context, media models.MediaAttachment) (mediaUploadInspection, error) {
-	var inspection mediaUploadInspection
+// inspectDirectMediaUpload seals the upload and reads the sealed object, so
+// what it checks is what the media row will name.
+func (h *MediaHandler) inspectDirectMediaUpload(ctx context.Context, media models.MediaAttachment) (*medialifecycle.UploadObject, mediaUploadInspection, error) {
 	sizeLimit := mediaUploadSizeLimit(media.AssetKind, media.OriginalFilename, media.MimeType)
-	if err := mediauploadverify.CheckDeclared(media.Size, sizeLimit); err != nil {
-		return inspection, directUploadVerificationError(err, sizeLimit)
-	}
-
-	file, err := h.storage.Open(ctx, filepath.Base(media.FilePath))
+	object, err := mediauploadverify.Seal(ctx, h.db, h.storage, media, sizeLimit)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return inspection, huma.Error400BadRequest("The uploaded file could not be found. Start the upload again.")
-		}
-		return inspection, huma.Error503ServiceUnavailable("OpenPost couldn’t access the uploaded file. Try again.")
+		return nil, mediaUploadInspection{}, directUploadReadError(err, sizeLimit)
+	}
+	inspection, err := h.readDirectMediaUpload(ctx, object, media, sizeLimit)
+	return object, inspection, err
+}
+
+func directUploadReadError(err error, sizeLimit int64) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return huma.Error400BadRequest("The uploaded file could not be found. Start the upload again.")
+	}
+	return directUploadVerificationError(err, sizeLimit)
+}
+
+func (h *MediaHandler) readDirectMediaUpload(ctx context.Context, object *medialifecycle.UploadObject, media models.MediaAttachment, sizeLimit int64) (mediaUploadInspection, error) {
+	var inspection mediaUploadInspection
+	file, err := h.storage.Open(ctx, filepath.Base(object.Path))
+	if err != nil {
+		return inspection, directUploadReadError(err, sizeLimit)
 	}
 	defer file.Close()
 
@@ -752,8 +779,7 @@ func (h *MediaHandler) reuseVerifiedUpload(ctx context.Context, upload models.Me
 	if err != nil {
 		return existing, false, huma.Error500InternalServerError("failed to check duplicate media")
 	}
-	key := filepath.Base(existing.FilePath)
-	err = mediastore.CheckObject(ctx, h.storage, key)
+	err = mediastore.CheckMedia(ctx, h.storage, existing)
 	if errors.Is(err, fs.ErrNotExist) {
 		err = h.restoreMissingObject(ctx, existing, upload, content)
 	}
@@ -775,32 +801,15 @@ func (h *MediaHandler) reuseVerifiedUpload(ctx context.Context, upload models.Me
 func (h *MediaHandler) restoreMissingObject(ctx context.Context, existing, upload models.MediaAttachment, content []byte) error {
 	var source io.Reader = bytes.NewReader(content)
 	if len(content) == 0 {
-		file, err := h.storage.Open(ctx, filepath.Base(upload.FilePath))
+		file, err := mediastore.OpenMedia(ctx, h.storage, upload)
 		if err != nil {
 			return err
 		}
 		defer file.Close()
-		source = &repairReader{source: io.LimitReader(file, upload.Size+1), digest: sha256.New(), expected: existing.FileHash}
+		source = file
 	}
 	_, err := mediastore.SaveWithContentType(ctx, h.storage, filepath.Base(existing.FilePath), source, existing.MimeType)
 	return err
-}
-
-// A large object may have changed since inspection. Fail the storage write
-// before it commits if this stream differs from the original attachment.
-type repairReader struct {
-	source   io.Reader
-	digest   hash.Hash
-	expected string
-}
-
-func (r *repairReader) Read(p []byte) (int, error) {
-	n, err := r.source.Read(p)
-	_, _ = r.digest.Write(p[:n])
-	if err == io.EOF && hex.EncodeToString(r.digest.Sum(nil)) != r.expected {
-		return 0, errors.New("uploaded media changed after verification")
-	}
-	return n, err
 }
 
 // directUploadImageMetadata measures an uploaded image. A ready image with
@@ -820,7 +829,7 @@ func (h *MediaHandler) directUploadImageMetadata(ctx context.Context, mediaID, m
 	return width, height, thumbnails, nil
 }
 
-func (h *MediaHandler) finalizeDirectMediaUploadRecord(ctx context.Context, media models.MediaAttachment, inspection mediaUploadInspection) (models.MediaAttachment, error) {
+func (h *MediaHandler) finalizeDirectMediaUploadRecord(ctx context.Context, media models.MediaAttachment, object *medialifecycle.UploadObject, inspection mediaUploadInspection) (models.MediaAttachment, error) {
 	mimeType := detectedMediaMimeType(inspection.Prefix, media.MimeType, media.OriginalFilename)
 	width, height, thumbnails, err := h.directUploadImageMetadata(ctx, media.ID, mimeType, inspection.Content)
 	if err != nil {
@@ -831,6 +840,8 @@ func (h *MediaHandler) finalizeDirectMediaUploadRecord(ctx context.Context, medi
 		thumbsJSON = string(encoded)
 	}
 
+	reservedPath := media.FilePath
+	media.FilePath = object.Path
 	media.MimeType = mimeType
 	media.ProcessingStatus = mediaReadyStatus
 	media.ProcessingProgress = 100
@@ -848,7 +859,6 @@ func (h *MediaHandler) finalizeDirectMediaUploadRecord(ctx context.Context, medi
 		media.AnalysisStatus = mediaanalysis.AnalysisStatusPending
 		media.AnalysisError = ""
 	}
-	h.applyPublicURLVerification(ctx, &media)
 	err = h.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// Take the same workspace lock as reservation and insert before the CAS.
 		if err := lockWorkspaceRow(ctx, tx, media.WorkspaceID); err != nil {
@@ -856,8 +866,8 @@ func (h *MediaHandler) finalizeDirectMediaUploadRecord(ctx context.Context, medi
 		}
 		res, err := tx.NewUpdate().
 			Model(&media).
-			Column("mime_type", "processing_status", "processing_progress", "size", "file_hash", "width", "height", "duration_ms", "frame_rate", "thumbnails", "dominant_type", "aspect_ratio", "analysis_status", "analysis_error", "thumbnail_object_key", "public_url_ready", "public_url_checked_at", "public_url_status", "public_url_error").
-			Where("id = ? AND workspace_id = ? AND file_hash LIKE ? AND processing_status = ?", media.ID, media.WorkspaceID, "pending:%", mediaProcessingStatus).
+			Column("file_path", "mime_type", "processing_status", "processing_progress", "size", "file_hash", "width", "height", "duration_ms", "frame_rate", "thumbnails", "dominant_type", "aspect_ratio", "analysis_status", "analysis_error", "thumbnail_object_key").
+			Where("id = ? AND workspace_id = ? AND file_path = ? AND file_hash LIKE ? AND processing_status = ?", media.ID, media.WorkspaceID, reservedPath, "pending:%", mediaProcessingStatus).
 			Exec(ctx)
 		if err != nil {
 			return err
@@ -875,16 +885,31 @@ func (h *MediaHandler) finalizeDirectMediaUploadRecord(ctx context.Context, medi
 			}
 			return nil
 		}
+		if err := object.Adopt(ctx, tx); err != nil {
+			return err
+		}
 		return h.serializeMediaAdmission(ctx, tx, media, media.ID, true)
 	})
 	if err != nil {
 		return media, mediaAdmissionHTTPError(err, "failed to finalize media upload")
 	}
+	h.checkFinishedPublicURL(ctx, &media)
 
 	if mediaanalysis.IsTimeBased(mimeType) && h.video != nil {
 		h.enqueueVideoAnalysis(ctx, media.ID)
 	}
 	return media, nil
+}
+
+// checkFinishedPublicURL runs after the upload is committed: the check fetches
+// /media/, which serves the file only once it is finished.
+func (h *MediaHandler) checkFinishedPublicURL(ctx context.Context, media *models.MediaAttachment) {
+	h.applyPublicURLVerification(ctx, media)
+	if _, err := h.db.NewUpdate().Model(media).
+		Column("public_url_ready", "public_url_checked_at", "public_url_status", "public_url_error").
+		WherePK().Exec(ctx); err != nil {
+		log.Printf("failed to record the public link check of media %s: %v", media.ID, err)
+	}
 }
 
 //nolint:gocyclo // Auth, session claiming, bounded streaming, storage cleanup, and retry recovery form one ordered transaction boundary.
@@ -906,7 +931,7 @@ func (h *MediaHandler) uploadMediaSessionContent(c echo.Context) error {
 	}
 	// Finalized videos also use "processing" while awaiting analysis.
 	// Only a pending reservation may accept bytes or clean up a failed PUT.
-	if media.ProcessingStatus != mediaProcessingStatus || !strings.HasPrefix(media.FileHash, "pending:") {
+	if media.ProcessingStatus != mediaProcessingStatus || !mediastore.Unfinished(media) {
 		return writeProblem(c, http.StatusBadRequest, "", "This upload already finished or expired. Start the upload again.")
 	}
 	if media.MultipartUploadID != "" {
@@ -937,74 +962,67 @@ func (h *MediaHandler) uploadMediaSessionContent(c echo.Context) error {
 	if err != nil || claimed != 1 {
 		return writeProblem(c, http.StatusConflict, "", "media upload session is already in use")
 	}
-	objectKey := filepath.Base(media.FilePath)
-	cleanupFailedUpload := func() error {
+	var object *medialifecycle.UploadObject
+	// A failed attempt gives up its own object and lets the client send again.
+	abandon := func() {
 		cleanupCtx, cancelCleanup := context.WithTimeout(context.WithoutCancel(ctx), mediaUploadCleanupTimeout)
 		defer cancelCleanup()
-		// Hold the claim until the delete finishes. A retry must not be able
-		// to save a replacement that this request then removes.
-		var deleteErr error
-		err := h.db.RunInTx(cleanupCtx, nil, func(ctx context.Context, tx bun.Tx) error {
-			result, err := tx.NewUpdate().Model((*models.MediaAttachment)(nil)).
-				Set("processing_status = ?", mediaProcessingStatus).
-				Where("id = ? AND file_hash = ? AND processing_status = ?", media.ID, media.FileHash, mediaUploadingStatus).
-				Exec(ctx)
-			if err != nil {
-				return err
-			}
-			updated, err := result.RowsAffected()
-			if err != nil {
-				return err
-			}
-			if updated != 1 {
-				return fmt.Errorf("reset media upload session updated %d rows", updated)
-			}
-			deleteCtx, cancelDelete := context.WithTimeout(ctx, mediaUploadDeleteTimeout)
-			defer cancelDelete()
-			deleteErr = h.storage.Delete(deleteCtx, objectKey)
-			return nil
-		})
-		return errors.Join(err, deleteErr)
+		object.Discard(cleanupCtx, h.db, h.storage)
+		if _, err := h.db.NewUpdate().Model((*models.MediaAttachment)(nil)).
+			Set("processing_status = ?", mediaProcessingStatus).
+			Where("id = ? AND file_hash = ? AND processing_status = ?", media.ID, media.FileHash, mediaUploadingStatus).
+			Exec(cleanupCtx); err != nil {
+			log.Printf("failed to reopen media upload session %s: %v", media.ID, err)
+		}
+	}
+	key, object, err := medialifecycle.ReserveUploadObject(ctx, h.db, h.storage, media)
+	if err != nil {
+		abandon()
+		return writeProblem(c, http.StatusInternalServerError, "", "failed to save media upload session")
 	}
 
 	counter := &countingReader{
 		reader: io.LimitReader(c.Request().Body, sizeLimit+1),
 	}
-	savedPath, err := mediastore.SaveWithContentType(ctx, h.storage, objectKey, counter, media.MimeType)
+	savedPath, err := mediastore.SaveWithContentType(ctx, h.storage, key.String(), counter, media.MimeType)
 	if err != nil {
-		if cleanupErr := cleanupFailedUpload(); cleanupErr != nil {
-			log.Printf("failed to roll back media upload session %s: %v", media.ID, cleanupErr)
-		}
+		abandon()
 		return writeProblem(c, http.StatusBadRequest, "", "failed to stream media upload")
 	}
 	if counter.count > sizeLimit {
-		if cleanupErr := cleanupFailedUpload(); cleanupErr != nil {
-			log.Printf("failed to roll back media upload session %s: %v", media.ID, cleanupErr)
-		}
+		abandon()
 		return writeProblem(c, http.StatusRequestEntityTooLarge, "", mediaUploadSizeError(sizeLimit))
 	}
 	if counter.count != media.Size {
-		if cleanupErr := cleanupFailedUpload(); cleanupErr != nil {
-			log.Printf("failed to roll back media upload session %s: %v", media.ID, cleanupErr)
-		}
+		abandon()
 		return writeProblem(c, http.StatusBadRequest, "", "The file changed while it was uploading. Upload it again.")
 	}
-	updateResult, err := h.db.NewUpdate().
-		Model(&media).
-		Set("file_path = ?, processing_status = ?", savedPath, mediaProcessingStatus).
-		Where("id = ? AND file_hash = ? AND processing_status = ?", media.ID, media.FileHash, mediaUploadingStatus).
-		Exec(c.Request().Context())
-	if err != nil {
-		if cleanupErr := cleanupFailedUpload(); cleanupErr != nil {
-			log.Printf("failed to roll back media upload session %s: %v", media.ID, cleanupErr)
+	object.Path = savedPath
+	saved := false
+	err = h.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		result, err := tx.NewUpdate().
+			Model((*models.MediaAttachment)(nil)).
+			Set("file_path = ?, processing_status = ?", object.Path, mediaProcessingStatus).
+			// An earlier check read the object this one replaces.
+			Set("upload_verified_size = 0, upload_verified_hash = '', upload_verified_prefix = NULL, upload_verification_error = ''").
+			Where("id = ? AND file_hash = ? AND processing_status = ?", media.ID, media.FileHash, mediaUploadingStatus).
+			Exec(ctx)
+		if err != nil {
+			return err
 		}
+		updated, err := result.RowsAffected()
+		if err != nil || updated != 1 {
+			return err
+		}
+		saved = true
+		return object.Adopt(ctx, tx)
+	})
+	if err != nil {
+		abandon()
 		return writeProblem(c, http.StatusInternalServerError, "", "failed to save media upload session")
 	}
-	rowsAffected, err := updateResult.RowsAffected()
-	if err != nil || rowsAffected != 1 {
-		if cleanupErr := cleanupFailedUpload(); cleanupErr != nil {
-			log.Printf("failed to roll back media upload session %s: %v", media.ID, cleanupErr)
-		}
+	if !saved {
+		abandon()
 		return writeProblem(c, http.StatusConflict, "", "This upload already finished or expired. Start the upload again.")
 	}
 	return c.NoContent(http.StatusNoContent)

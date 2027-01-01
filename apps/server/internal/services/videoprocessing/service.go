@@ -272,7 +272,7 @@ func (s *Service) persistResult(
 }
 
 func (s *Service) stageMedia(ctx context.Context, media models.MediaAttachment) (string, error) {
-	reader, err := s.storage.Open(ctx, filepath.Base(media.FilePath))
+	reader, err := mediastore.OpenMedia(ctx, s.storage, media)
 	if err != nil {
 		return "", err
 	}

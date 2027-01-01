@@ -564,7 +564,7 @@ func (s *Service) uploadRenditionMediaToPlatform(ctx context.Context, target *me
 	if s.storage == nil {
 		return "", fmt.Errorf("media storage is not configured")
 	}
-	data, err := s.storage.Open(ctx, filepath.Base(media.FilePath))
+	data, err := mediastore.OpenMedia(ctx, s.storage, media)
 	if err != nil {
 		return "", mediaAccessError(media, err)
 	}
@@ -576,7 +576,7 @@ func (s *Service) renditionUploadRequest(ctx context.Context, workspaceID string
 	if s.storage == nil {
 		return platform.UploadMediaRequest{}, nil, fmt.Errorf("media storage is not configured")
 	}
-	storageKey := filepath.Base(media.FilePath)
+	source := mediastore.NewMediaSource(s.storage, media)
 	readers := make([]io.ReadCloser, 0, 3)
 	closeReaders := func() {
 		for _, reader := range readers {
@@ -586,7 +586,7 @@ func (s *Service) renditionUploadRequest(ctx context.Context, workspaceID string
 	var data io.ReadCloser
 	if openPrimaryReader {
 		var err error
-		if data, err = s.storage.Open(ctx, storageKey); err != nil {
+		if data, err = source.OpenAt(ctx, 0); err != nil {
 			return platform.UploadMediaRequest{}, nil, mediaAccessError(media, err)
 		}
 		readers = append(readers, data)
@@ -615,7 +615,7 @@ func (s *Service) renditionUploadRequest(ctx context.Context, workspaceID string
 		Profile:       rendition.Profile,
 		OutputProfile: rendition.OutputProfile,
 		MimeType:      media.MimeType,
-		Filename:      textutil.FirstNonEmptyRaw(media.OriginalFilename, storageKey),
+		Filename:      mediaFilename(media),
 		Size:          media.Size,
 		Width:         media.Width,
 		Height:        media.Height,
@@ -625,7 +625,7 @@ func (s *Service) renditionUploadRequest(ctx context.Context, workspaceID string
 		Settings:      settings,
 		Reader:        data,
 		OpenReaderAt: func(offset int64) (io.ReadCloser, error) {
-			reader, err := s.openMediaReaderAt(ctx, storageKey, offset)
+			reader, err := source.OpenAt(ctx, offset)
 			if errors.Is(err, fs.ErrNotExist) {
 				return nil, mediaAccessError(media, err)
 			}
@@ -634,13 +634,13 @@ func (s *Service) renditionUploadRequest(ctx context.Context, workspaceID string
 	}
 	if thumbnail != nil {
 		req.ThumbnailMimeType = thumbnail.MimeType
-		req.ThumbnailFilename = textutil.FirstNonEmptyRaw(thumbnail.OriginalFilename, filepath.Base(thumbnail.FilePath))
+		req.ThumbnailFilename = mediaFilename(*thumbnail)
 		req.ThumbnailSize = thumbnail.Size
 		req.ThumbnailReader = thumbnailReader
 	}
 	if caption != nil {
 		req.CaptionMimeType = caption.MimeType
-		req.CaptionFilename = textutil.FirstNonEmptyRaw(caption.OriginalFilename, filepath.Base(caption.FilePath))
+		req.CaptionFilename = mediaFilename(*caption)
 		req.CaptionSize = caption.Size
 		req.CaptionReader = captionReader
 	}
@@ -685,7 +685,7 @@ func (s *Service) captionFiles(ctx context.Context, workspaceID string, ids []st
 		resolved[file.ID] = platform.CaptionFile{
 			MimeType: file.MimeType, Size: file.Size,
 			Open: func() (io.ReadCloser, error) {
-				reader, err := s.storage.Open(ctx, filepath.Base(file.FilePath))
+				reader, err := mediastore.OpenMedia(ctx, s.storage, file)
 				if err != nil {
 					return nil, mediaAccessError(file, err)
 				}
@@ -701,25 +701,8 @@ func (s *Service) captionFiles(ctx context.Context, workspaceID string, ids []st
 	return resolved, nil
 }
 
-func (s *Service) openMediaReaderAt(ctx context.Context, storageKey string, offset int64) (io.ReadCloser, error) {
-	if offset < 0 {
-		return nil, fmt.Errorf("invalid media offset %d", offset)
-	}
-	if ranged, ok := s.storage.(mediastore.RangeBlobStorage); ok {
-		return ranged.OpenRange(ctx, storageKey, offset)
-	}
-	reader, err := s.storage.Open(ctx, storageKey)
-	if err != nil {
-		return nil, err
-	}
-	if offset == 0 {
-		return reader, nil
-	}
-	if _, err := io.CopyN(io.Discard, reader, offset); err != nil {
-		_ = reader.Close()
-		return nil, fmt.Errorf("positioning media reader at byte %d: %w", offset, err)
-	}
-	return reader, nil
+func mediaFilename(media models.MediaAttachment) string {
+	return textutil.FirstNonEmptyRaw(media.OriginalFilename, filepath.Base(media.FilePath))
 }
 
 // openSettingMedia opens related media named by a destination setting. The
@@ -742,7 +725,7 @@ func (s *Service) openSettingMedia(ctx context.Context, workspaceID, role, media
 	if requireImage && !strings.HasPrefix(strings.ToLower(media.MimeType), "image/") {
 		return nil, nil, fmt.Errorf("%s media %s must be an image", role, mediaID)
 	}
-	reader, err := s.storage.Open(ctx, filepath.Base(media.FilePath))
+	reader, err := mediastore.OpenMedia(ctx, s.storage, media)
 	if err != nil {
 		return nil, nil, mediaAccessError(media, err)
 	}
@@ -784,7 +767,7 @@ func (s *Service) validatePublicMedia(ctx context.Context, plan *deliveryPlan, s
 func (s *Service) checkPublicMediaFile(ctx context.Context, plan *deliveryPlan, segment *preparedSegment, media models.MediaAttachment) error {
 	var err error
 	if media.TrashedAt.IsZero() {
-		err = mediastore.CheckObject(ctx, s.storage, filepath.Base(media.FilePath))
+		err = mediastore.CheckMedia(ctx, s.storage, media)
 		if err == nil {
 			return nil
 		}

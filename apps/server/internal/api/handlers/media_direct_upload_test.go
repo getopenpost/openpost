@@ -205,13 +205,28 @@ func (s *fakeDirectUploadStorage) CreateDirectUploadSession(_ context.Context, i
 	s.lastInput = input
 	return &mediastore.DirectUploadSession{
 		Method: http.MethodPut,
-		URL:    "https://uploads.openpost.test/" + input.Key,
+		URL:    "https://uploads.openpost.test/" + input.Key.String(),
 		Headers: map[string]string{
 			"Content-Type": input.ContentType,
 		},
-		Key:       input.Key,
+		Key:       input.Key.String(),
 		ExpiresAt: time.Now().UTC().Add(input.ExpiresIn),
 	}, nil
+}
+
+func (s *fakeDirectUploadStorage) SealUpload(_ context.Context, incoming mediastore.IncomingKey, sealed mediastore.SealedKey, size int64) error {
+	if s.openErr != nil {
+		return s.openErr
+	}
+	data, ok := s.objects[incoming.String()]
+	if !ok {
+		return os.ErrNotExist
+	}
+	if int64(len(data)) != size {
+		return &mediastore.UploadSizeError{Stored: int64(len(data))}
+	}
+	s.objects[sealed.String()] = bytes.Clone(data)
+	return nil
 }
 
 func newMediaTestDB(t *testing.T, workspaceID, role string) *bun.DB {

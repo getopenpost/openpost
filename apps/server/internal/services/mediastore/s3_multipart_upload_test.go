@@ -181,7 +181,7 @@ func putPresignedPart(t *testing.T, storage *S3Storage, uploadID string, partNum
 func TestS3MultipartUploadCompletesFromListedParts(t *testing.T) {
 	fake, storage := newFakeMultipartS3(t)
 	layout := MultipartLayout{Size: 10, PartSize: 4}
-	uploadID, err := storage.CreateMultipartUpload(t.Context(), "/videos/clip.mp4", "video/mp4")
+	uploadID, err := storage.CreateMultipartUpload(t.Context(), SealedKey{name: "videos/clip.mp4"}, "video/mp4")
 	require.NoError(t, err)
 	require.Equal(t, "upload-1", uploadID)
 
@@ -216,7 +216,7 @@ func TestS3MultipartUploadCompletesFromListedParts(t *testing.T) {
 
 func TestS3MultipartUploadAbortIsIdempotent(t *testing.T) {
 	fake, storage := newFakeMultipartS3(t)
-	uploadID, err := storage.CreateMultipartUpload(t.Context(), "videos/clip.mp4", "video/mp4")
+	uploadID, err := storage.CreateMultipartUpload(t.Context(), SealedKey{name: "videos/clip.mp4"}, "video/mp4")
 	require.NoError(t, err)
 	putPresignedPart(t, storage, uploadID, 1, []byte("abcd"))
 

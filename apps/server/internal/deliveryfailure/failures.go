@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/posttext"
 	"github.com/openpost/backend/internal/providerlimits"
+	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/providerwrite"
 )
 
@@ -88,17 +89,14 @@ func Classify(err error) Failure {
 	if failure, ok := classifyLocalFailure(err); ok {
 		return failure
 	}
-	if retryAfter, pending := providerwrite.IsPending(err); pending {
-		return pendingProviderFailure(err, retryAfter)
-	}
-	if errors.Is(err, providerwrite.ErrReconciliationExpired) {
-		failure := classifyAmbiguousWrite(err)
-		failure.Kind = KindProviderProcessing
-		failure.Code = "provider_reconciliation_expired"
+	if failure, ok := classifyUnsettledWrite(err); ok {
 		return failure
 	}
-	if providerwrite.IsAmbiguous(err) {
-		return classifyAmbiguousWrite(err)
+	if errors.Is(err, mediastore.ErrObjectChanged) {
+		return Failure{
+			Kind: KindValidation, Code: "media_file_changed", Action: ActionEdit,
+			Message: "A file in this post is no longer the one that was uploaded. Remove it and upload it again before publishing.",
+		}
 	}
 	if retryClass, ok := platform.MediaRetryClassificationForError(err); ok {
 		return classifyMediaUploadFailure(err, retryClass)
@@ -127,6 +125,24 @@ func Classify(err error) Failure {
 		return failureForKind(KindNetwork, "", 0, 0)
 	}
 	return classifyFailureMessage(lower)
+}
+
+// classifyUnsettledWrite covers writes whose result is not known yet. It comes
+// before every cause, because what broke a write does not say where it ended.
+func classifyUnsettledWrite(err error) (Failure, bool) {
+	if retryAfter, pending := providerwrite.IsPending(err); pending {
+		return pendingProviderFailure(err, retryAfter), true
+	}
+	if errors.Is(err, providerwrite.ErrReconciliationExpired) {
+		failure := classifyAmbiguousWrite(err)
+		failure.Kind = KindProviderProcessing
+		failure.Code = "provider_reconciliation_expired"
+		return failure, true
+	}
+	if providerwrite.IsAmbiguous(err) {
+		return classifyAmbiguousWrite(err), true
+	}
+	return Failure{}, false
 }
 
 func isNetworkFailure(err error) bool {

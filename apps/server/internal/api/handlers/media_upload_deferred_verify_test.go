@@ -148,14 +148,18 @@ func TestDeferredUploadVerification(t *testing.T) {
 		storage.objects[id+".mp4"] = content
 		requireVerifying(t, completeUpload(t, srv, id, true), id)
 		require.Equal(t, 1, runVerifyJobs(t, srv, id))
-		storage.objects[id+".mp4"] = bytes.Repeat([]byte("x"), len(content))
+		sealed := loadUploadRow(t, srv, id).FilePath
+		storage.objects[id+".mp4"] = bytes.Repeat([]byte("y"), len(content))
+		storage.objects[sealed] = bytes.Repeat([]byte("x"), len(content))
 		failed := completeUpload(t, srv, id, true)
 		require.Equal(t, http.StatusServiceUnavailable, failed.Code)
 		require.NotContains(t, storage.objects, "missing.mp4")
-		storage.objects[id+".mp4"] = content
+		storage.objects[sealed] = content
 		repaired := completeUpload(t, srv, id, true)
 		require.Equal(t, http.StatusOK, repaired.Code, repaired.Body.String())
 		require.Equal(t, content, storage.objects["missing.mp4"])
+		require.NotContains(t, storage.objects, sealed)
+		runStorageDeletes(t, srv, time.Now())
 		require.NotContains(t, storage.objects, id+".mp4")
 	})
 

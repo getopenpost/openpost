@@ -305,7 +305,7 @@ type recordingMultipartStorage struct {
 	aborted []string
 }
 
-func (*recordingMultipartStorage) CreateMultipartUpload(context.Context, string, string) (string, error) {
+func (*recordingMultipartStorage) CreateMultipartUpload(context.Context, mediastore.SealedKey, string) (string, error) {
 	return "", nil
 }
 

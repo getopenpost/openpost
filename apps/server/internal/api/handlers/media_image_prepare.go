@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
@@ -93,7 +94,7 @@ func (h *MediaHandler) optimizeMediaImage(ctx context.Context, input *OptimizeMe
 }
 
 func (h *MediaHandler) readImageForPreparation(ctx context.Context, original models.MediaAttachment) ([]byte, error) {
-	file, err := h.storage.Open(ctx, filepath.Base(original.FilePath))
+	file, err := mediastore.OpenMedia(ctx, h.storage, original)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("Could not open image")
 	}

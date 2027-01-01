@@ -543,6 +543,10 @@ func (h *MediaHandler) readStoredUpload(ctx context.Context, key string, size in
 	if err != nil {
 		return nil, errors.New("failed to read uploaded image")
 	}
+	return readUploadBuffer(ctx, stored, size)
+}
+
+func readUploadBuffer(ctx context.Context, stored io.ReadCloser, size int64) ([]byte, error) {
 	defer stored.Close()
 	data, err := inflight.ReadUpload(ctx, stored, size)
 	if err != nil || int64(len(data)) != size {

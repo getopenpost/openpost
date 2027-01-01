@@ -78,7 +78,8 @@ When `OPENPOST_EDITION=cloud`, OpenPost refuses to start unless:
 
 At startup, OpenPost writes, reads, verifies, and deletes a small object under
 `.openpost-readiness/`. The bucket credential must allow `PutObject`,
-`GetObject`, and `DeleteObject`, not only bucket discovery. The readiness
+`GetObject`, and `DeleteObject`, not only bucket discovery. Sealing an upload
+uses `CopyObject`, which the same read and write permissions cover. The readiness
 endpoint repeats this bounded capability check after a short cache interval and
 returns `503` if required object storage is unavailable. Normal S3 reads,
 writes, multipart uploads, and deletes inherit caller cancellation and
@@ -116,7 +117,11 @@ Streaming upload flow:
 3. When `upload.mode` is `multipart`, split the file into `upload.multipart.part_count` parts of `part_size` bytes, the last holding the remainder. Sign up to `max_parts_per_request` part numbers at a time with `POST upload.multipart.parts_url`, then `PUT` each part's bytes to its presigned URL with its headers. Retry a failed part on its own; sign it again when its URL has expired. To cancel, call `POST upload.multipart.abort_url`.
 4. Call `POST /api/v1/media/upload-session/{media_id}/complete` with the same `workspace_id`. Add `accept_pending: true` when the client can wait: for a file larger than 512 MiB the server then answers `202` with `Retry-After`, and the client repeats the call until it returns `200`.
 
-Completion reads the whole stored object to check its size and compute its SHA-256 for deduplication. Cold object storage can serve it at about 30 MB/s, so a large video takes minutes, longer than a proxy such as Cloudflare waits for a response (100 seconds). When the client accepts a pending answer, a `media_upload_verify` job on its own worker lane reads the object instead and records the result on the media row; the next completion call finishes the upload from that result. Clients that do not send the flag keep the synchronous behavior.
+A presigned `PUT` URL stays valid until it expires, so OpenPost never uses the object it writes as finished media. Completion first copies that object inside the bucket to a new `sealed-` key that no client gets a URL for, then checks the copy, and records the copy's key with the finished media row. The uploaded object is deleted, and deleted again after its URL has expired. The parts of a multipart upload go to a `sealed-` key directly, because their URLs stop working when OpenPost completes the upload. An unfinished upload has no readable file at `/media/`.
+
+When OpenPost later sends a sealed file to a social network, it compares the bytes with the SHA-256 from completion and stops the upload if they differ. Keep the object keys when you move a bucket; the check does not depend on `ETag` values, so the copy tool does not matter.
+
+Completion reads the whole stored object to check its size and compute its SHA-256 for deduplication. Cold object storage can serve it at about 30 MB/s, so a large video takes minutes, longer than a proxy such as Cloudflare waits for a response (100 seconds). When the client accepts a pending answer, a `media_upload_verify` job on its own worker lane seals and reads the object instead and records the result on the media row; the next completion call finishes the upload from that result. Clients that do not send the flag keep the synchronous behavior.
 
 S3-compatible storage returns a presigned browser-to-bucket target for files within the provider's single-request limit of 5 GB. A client that accepts multipart uploads sends files larger than 64 MiB to the bucket in parts instead, so a dropped connection costs one part rather than the whole file. Parts are 16 MiB, or larger when a file needs more than 10,000 parts; every part except the last has the same size, as Cloudflare R2 requires. OpenPost completes the upload from the parts the bucket lists and checks every part's size, so the browser does not report part checksums. Older clients that do not accept multipart uploads send files above 5 GB through an authenticated OpenPost target, which writes them to the bucket as 8 MiB parts; a proxy such as Cloudflare that limits request bodies blocks that path. Local storage uses the same authenticated streaming target and writes directly to disk. Configure the reverse proxy in front of OpenPost to accept the largest video size you intend to support; X subscribed accounts can upload videos as large as 16 GiB.
 

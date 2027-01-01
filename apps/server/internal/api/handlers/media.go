@@ -29,11 +29,10 @@ const (
 	MaxBrandFontUploadBytes     int64 = 10 * 1024 * 1024
 	mediaUploadMaxImagePixels   int64 = 64_000_000
 	MaxMediaUploadBytes         int64 = 16 * 1024 * 1024 * 1024
-	MaxDirectMediaUploadBytes   int64 = 5_000_000_000
+	MaxDirectMediaUploadBytes         = mediastore.MaxSinglePutBytes
 	MediaUploadSessionTTL             = 15 * time.Minute
 	maxMediaUploadSessionTTL          = 6 * time.Hour
 	mediaUploadCleanupTimeout         = 30 * time.Second
-	mediaUploadDeleteTimeout          = 10 * time.Second
 	defaultMediaMimeType              = "application/octet-stream"
 	mediaProcessingStatus             = "processing"
 	mediaUploadingStatus              = "uploading"

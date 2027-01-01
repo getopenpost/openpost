@@ -597,7 +597,7 @@ func (h *MediaHandler) reusableMediaForClientHash(
 		if err != nil || !valid {
 			return nil, err
 		}
-	} else if mediastore.CheckObject(ctx, h.storage, filepath.Base(media.FilePath)) != nil {
+	} else if mediastore.CheckMedia(ctx, h.storage, media) != nil {
 		return nil, nil
 	}
 	return &media, nil
@@ -613,7 +613,11 @@ func (h *MediaHandler) validateReusableImage(ctx context.Context, media models.M
 		return false, err
 	}
 	defer release()
-	content, err := h.readStoredUpload(ctx, filepath.Base(media.FilePath), media.Size)
+	stored, err := mediastore.OpenMedia(ctx, h.storage, media)
+	if err != nil {
+		return false, nil
+	}
+	content, err := readUploadBuffer(ctx, stored, media.Size)
 	return err == nil && validateMediaImageContent(media.MimeType, content) == nil, nil
 }
 

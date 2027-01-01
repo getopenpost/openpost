@@ -7,13 +7,13 @@ import (
 	"encoding/json"
 	"image"
 	"image/png"
-	"path/filepath"
 	"slices"
 
 	"github.com/disintegration/imaging"
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/mediastore"
 )
 
 const (
@@ -132,7 +132,7 @@ func (s *Service) providerInput(ctx context.Context, userID string, request Imag
 		return input, err
 	}
 	defer release()
-	reader, err := s.storage.Open(ctx, filepath.Base(media.FilePath))
+	reader, err := mediastore.OpenMedia(ctx, s.storage, media)
 	if err != nil {
 		return input, err
 	}

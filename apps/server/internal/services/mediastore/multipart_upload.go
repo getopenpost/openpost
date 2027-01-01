@@ -66,9 +66,16 @@ func (l MultipartLayout) PartLength(partNumber int32) (int64, bool) {
 // MultipartUploadStorage lets clients upload large objects in parts directly
 // to storage. The server owns the upload ID and completes the upload from the
 // parts storage reports, so clients never supply ETags.
+//
+// The parts go straight to a sealed key. A part URL names one upload ID and can
+// only add parts to it: the object appears when the server completes the
+// upload, from the exact part ETags it listed, and completing or aborting ends
+// the ID, after which storage refuses the URL with NoSuchUpload. A copy would
+// add nothing, and above MaxSinglePutBytes storage cannot make one in a single
+// request.
 type MultipartUploadStorage interface {
 	BlobStorage
-	CreateMultipartUpload(ctx context.Context, key, contentType string) (string, error)
+	CreateMultipartUpload(ctx context.Context, key SealedKey, contentType string) (string, error)
 	PresignUploadPart(ctx context.Context, input PresignUploadPartInput) (*DirectUploadSession, error)
 	CompleteMultipartUpload(ctx context.Context, key, uploadID string, layout MultipartLayout) error
 	AbortMultipartUpload(ctx context.Context, key, uploadID string) error

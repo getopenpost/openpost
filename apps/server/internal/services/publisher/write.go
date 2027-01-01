@@ -5,18 +5,17 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/publicationtracking"
-	"github.com/openpost/backend/internal/textutil"
 )
 
 // writeReadiness is the readiness evidence resolved once per destination. Every
@@ -104,14 +103,14 @@ func (s *Service) openUploadMedia(ctx context.Context, media []models.MediaAttac
 	}
 	inputs := make([]platform.UploadMediaRequest, 0, len(media))
 	for _, item := range media {
-		reader, err := s.storage.Open(ctx, filepath.Base(item.FilePath))
+		reader, err := mediastore.OpenMedia(ctx, s.storage, item)
 		if err != nil {
 			return nil, closeAll, mediaAccessError(item, err)
 		}
 		readers = append(readers, reader)
 		inputs = append(inputs, platform.UploadMediaRequest{
 			MimeType:   item.MimeType,
-			Filename:   textutil.FirstNonEmptyRaw(item.OriginalFilename, filepath.Base(item.FilePath)),
+			Filename:   mediaFilename(item),
 			Size:       item.Size,
 			Reader:     reader,
 			Width:      item.Width,

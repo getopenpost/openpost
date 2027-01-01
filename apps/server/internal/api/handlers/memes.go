@@ -16,7 +16,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -1045,7 +1044,7 @@ func (h *MemeHandler) loadOverlayImages(ctx context.Context, workspaceID string,
 		if declaredTotalBytes > maxMemeOverlayTotalBytes {
 			return nil, huma.Error400BadRequest("combined overlay images are too large for meme rendering")
 		}
-		reader, err := h.mediaStorage.Open(ctx, filepath.Base(media.FilePath))
+		reader, err := mediastore.OpenMedia(ctx, h.mediaStorage, *media)
 		if err != nil {
 			return nil, huma.Error500InternalServerError("failed to open overlay media")
 		}

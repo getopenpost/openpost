@@ -41,9 +41,9 @@ func newFakeMultipartStorage() *fakeMultipartStorage {
 	return &fakeMultipartStorage{fakeDirectUploadStorage: newFakeDirectUploadStorage(), uploads: map[string]*fakeMultipartObject{}}
 }
 
-func (s *fakeMultipartStorage) CreateMultipartUpload(_ context.Context, key, _ string) (string, error) {
+func (s *fakeMultipartStorage) CreateMultipartUpload(_ context.Context, key mediastore.SealedKey, _ string) (string, error) {
 	uploadID := fmt.Sprintf("mpu-%d", len(s.uploads)+len(s.aborted)+s.completed+1)
-	s.uploads[uploadID] = &fakeMultipartObject{key: key, parts: map[int32][]byte{}}
+	s.uploads[uploadID] = &fakeMultipartObject{key: key.String(), parts: map[int32][]byte{}}
 	return uploadID, nil
 }
 

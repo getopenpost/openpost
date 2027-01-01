@@ -2,6 +2,9 @@ package publisher
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"io"
 	"io/fs"
 	"strings"
@@ -10,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/stretchr/testify/require"
 )
 
@@ -103,6 +107,35 @@ func TestPublishProviderPassesVideoSizeToDirectMediaPublisher(t *testing.T) {
 	require.Equal(t, 1080, provider.media[0].Width)
 	require.Equal(t, 1920, provider.media[0].Height)
 	require.Equal(t, int64(46863), provider.media[0].DurationMS)
+}
+
+type readingDirectPublisher struct{ platform.Publisher }
+
+func (readingDirectPublisher) PublishWithMedia(_ context.Context, _, _ string, _ *platform.PublishRequest, media []platform.UploadMediaRequest) (platform.PublishResult, error) {
+	if _, err := io.ReadAll(media[0].Reader); err != nil {
+		return platform.PublishResult{}, fmt.Errorf("upload media: %w", err)
+	}
+	return platform.AcceptedPublishResult("external-post-id"), nil
+}
+
+func TestPublishingRefusesAFileThatChangedAfterItsUpload(t *testing.T) {
+	t.Parallel()
+	digest := sha256.Sum256([]byte("reviewed"))
+	media := models.MediaAttachment{
+		FilePath: mediastore.NewSealedKey("clip.mp4").String(), OriginalFilename: "clip.mp4", MimeType: "video/mp4",
+		Size: 8, FileHash: hex.EncodeToString(digest[:]),
+	}
+	publish := func(stored string) error {
+		service := &Service{storage: &fakePublisherStorage{body: stored}}
+		_, err := service.publishProvider(t.Context(), readingDirectPublisher{}, "token", "account", &platform.PublishRequest{}, []models.MediaAttachment{media})
+		return err
+	}
+	require.NoError(t, publish("reviewed"))
+	err := publish("replaced")
+	require.ErrorIs(t, err, mediastore.ErrObjectChanged)
+	failure := deliveryfailure.Classify(err)
+	require.Equal(t, "media_file_changed", failure.Code)
+	require.False(t, failure.Retryable)
 }
 
 func TestDirectUploadReportsMissingVideo(t *testing.T) {

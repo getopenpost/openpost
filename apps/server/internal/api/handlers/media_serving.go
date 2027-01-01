@@ -18,6 +18,8 @@ import (
 	"github.com/openpost/backend/internal/services/reviewlinks"
 )
 
+const errMediaFileNotFound = "media file not found"
+
 func (h *MediaHandler) mediaFileHandler(allowTrashPreview bool, serve func(echo.Context, *models.MediaAttachment) error) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		mediaID := c.Param("id")
@@ -41,11 +43,15 @@ func (h *MediaHandler) mediaFileHandler(allowTrashPreview bool, serve func(echo.
 
 func (h *MediaHandler) serveMedia(c echo.Context, media *models.MediaAttachment) error {
 	contentType := setMediaResponseHeaders(c.Response().Header(), media.MimeType, media.OriginalFilename)
-	if redirected, err := h.redirectToStoredObject(c, media.FilePath, contentType); redirected || err != nil {
+	key, err := mediastore.ReadableKey(*media)
+	if err != nil {
+		return storedObjectError(c, err, errMediaFileNotFound)
+	}
+	if redirected, err := h.redirectToStoredObject(c, key, contentType); redirected || err != nil {
 		return err
 	}
 	// Stored media never changes under its id, so its creation time is its modification time.
-	return h.serveStoredObject(c, filepath.Base(media.FilePath), contentType, media.CreatedAt, "media file not found")
+	return h.serveStoredObject(c, key, contentType, media.CreatedAt, errMediaFileNotFound)
 }
 
 // serveReviewLinkMedia reads one file for the holder of a review link. It
@@ -69,12 +75,13 @@ func (h *MediaHandler) serveReviewLinkMedia(c echo.Context) error {
 	if err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, map[string]string{fieldError: "failed to read media file"}).SetInternal(err)
 	}
-	if !visible || !media.TrashedAt.IsZero() {
+	key, unfinished := mediastore.ReadableKey(media)
+	if !visible || !media.TrashedAt.IsZero() || unfinished != nil {
 		return missing()
 	}
 	// The file's own name is the team's, and can say more than the post does.
 	contentType := setMediaResponseHeaders(header, media.MimeType, "file"+filepath.Ext(media.FilePath))
-	return h.serveStoredObject(c, filepath.Base(media.FilePath), contentType, media.CreatedAt, "media file not found")
+	return h.serveStoredObject(c, key, contentType, media.CreatedAt, errMediaFileNotFound)
 }
 
 // redirectToStoredObject sends an authorized browser read of an original to a

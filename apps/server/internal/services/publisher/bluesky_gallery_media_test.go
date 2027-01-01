@@ -43,10 +43,10 @@ func blueskyGalleryPNG(t *testing.T) []byte {
 	return encoded.Bytes()
 }
 
-func blueskyGalleryFixtureStorage(data []byte, opened *[]string) func(context.Context, string) (io.ReadCloser, error) {
-	return func(_ context.Context, key string) (io.ReadCloser, error) {
+func blueskyGalleryFixtureStorage(data []byte, opened *[]string) func(context.Context, models.MediaAttachment) (io.ReadCloser, error) {
+	return func(_ context.Context, item models.MediaAttachment) (io.ReadCloser, error) {
 		if opened != nil {
-			*opened = append(*opened, key)
+			*opened = append(*opened, item.FilePath)
 		}
 		return io.NopCloser(bytes.NewReader(data)), nil
 	}
@@ -80,8 +80,8 @@ func TestBlueskyGalleryPreflightVerifiesJPEGAndPreservesLegacyImages(t *testing.
 	media[4].MimeType = "image/jpeg"
 	media[4].FilePath = "photo.jpg"
 	media[4].Width, media[4].Height = 0, 0
-	err := checkBlueskyGalleryMedia(t.Context(), media, func(_ context.Context, key string) (io.ReadCloser, error) {
-		if key == "photo.jpg" {
+	err := checkBlueskyGalleryMedia(t.Context(), media, func(_ context.Context, item models.MediaAttachment) (io.ReadCloser, error) {
+		if item.FilePath == "photo.jpg" {
 			return io.NopCloser(bytes.NewReader(encoded.Bytes())), nil
 		}
 		return io.NopCloser(bytes.NewReader(pngBytes)), nil
@@ -126,8 +126,8 @@ func TestBlueskyGalleryPreflightRejectsMissingCorruptOrInconsistentObjects(t *te
 			if payload == nil && test.openErr == nil && test.name != "empty object" {
 				payload = pngBytes
 			}
-			err := checkBlueskyGalleryMedia(t.Context(), media, func(_ context.Context, key string) (io.ReadCloser, error) {
-				if key == media[2].FilePath {
+			err := checkBlueskyGalleryMedia(t.Context(), media, func(_ context.Context, item models.MediaAttachment) (io.ReadCloser, error) {
+				if item.FilePath == media[2].FilePath {
 					if test.openErr != nil {
 						return nil, test.openErr
 					}
@@ -148,8 +148,8 @@ func TestBlueskyGalleryPreflightEnforcesActualByteBoundary(t *testing.T) {
 			media := blueskyGalleryStoredMedia(5)
 			data := append(append([]byte(nil), pngBytes...), bytes.Repeat([]byte{0}, size-len(pngBytes))...)
 			media[0].Size = int64(size)
-			err := checkBlueskyGalleryMedia(t.Context(), media, func(_ context.Context, key string) (io.ReadCloser, error) {
-				if key == "image-0.png" {
+			err := checkBlueskyGalleryMedia(t.Context(), media, func(_ context.Context, item models.MediaAttachment) (io.ReadCloser, error) {
+				if item.FilePath == "image-0.png" {
 					return io.NopCloser(bytes.NewReader(data)), nil
 				}
 				return io.NopCloser(bytes.NewReader(pngBytes)), nil
@@ -201,7 +201,7 @@ func TestBlueskyGalleryPreflightRejectsUnsupportedMediaBeforeObjectAccess(t *tes
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			openCalls := 0
-			err := checkBlueskyGalleryMedia(t.Context(), test.media, func(context.Context, string) (io.ReadCloser, error) {
+			err := checkBlueskyGalleryMedia(t.Context(), test.media, func(context.Context, models.MediaAttachment) (io.ReadCloser, error) {
 				openCalls++
 				return nil, errors.New("unexpected storage read")
 			})
@@ -223,11 +223,11 @@ func TestBlueskyGalleryPreflightRespectsCancellation(t *testing.T) {
 func TestBlueskyGalleryPreflightKeepsTransientStorageFailuresRetryable(t *testing.T) {
 	timeout := &net.OpError{Op: "dial", Net: "tcp", Err: os.ErrDeadlineExceeded}
 	for name, test := range map[string]struct {
-		open    func(context.Context, string) (io.ReadCloser, error)
+		open    func(context.Context, models.MediaAttachment) (io.ReadCloser, error)
 		message string
 	}{
-		"open": {func(context.Context, string) (io.ReadCloser, error) { return nil, timeout }, "stored object cannot be opened"},
-		"read": {func(context.Context, string) (io.ReadCloser, error) {
+		"open": {func(context.Context, models.MediaAttachment) (io.ReadCloser, error) { return nil, timeout }, "stored object cannot be opened"},
+		"read": {func(context.Context, models.MediaAttachment) (io.ReadCloser, error) {
 			return io.NopCloser(iotest.ErrReader(timeout)), nil
 		}, "stored object cannot be read"},
 	} {
@@ -239,7 +239,7 @@ func TestBlueskyGalleryPreflightKeepsTransientStorageFailuresRetryable(t *testin
 		})
 	}
 
-	missing := func(context.Context, string) (io.ReadCloser, error) { return nil, os.ErrNotExist }
+	missing := func(context.Context, models.MediaAttachment) (io.ReadCloser, error) { return nil, os.ErrNotExist }
 	err := checkBlueskyGalleryMedia(t.Context(), blueskyGalleryStoredMedia(5), missing)
 	require.NotEqual(t, FailureNetwork, deliveryfailure.Classify(err).Kind)
 }
@@ -259,9 +259,9 @@ func TestBlueskyGalleryPreflightReadsRealLocalStorageAndFailsOnDeletedObject(t *
 		require.NoError(t, err)
 		media[i].FilePath = path
 	}
-	require.NoError(t, checkBlueskyGalleryMedia(t.Context(), media, storage.Open))
+	require.NoError(t, checkBlueskyGalleryMedia(t.Context(), media, storedMediaOpener(storage)))
 	require.NoError(t, os.Remove(media[4].FilePath))
-	require.ErrorContains(t, checkBlueskyGalleryMedia(t.Context(), media, storage.Open), "cannot be opened")
+	require.ErrorContains(t, checkBlueskyGalleryMedia(t.Context(), media, storedMediaOpener(storage)), "cannot be opened")
 }
 
 // Bluesky's CDN applies EXIF orientation, so the aspect ratio sent with a
@@ -269,7 +269,7 @@ func TestBlueskyGalleryPreflightReadsRealLocalStorageAndFailsOnDeletedObject(t *
 // fix stored the raw pixel size and are corrected from the stored object.
 func TestBlueskyPreflightUsesDisplayedDimensionsOfRotatedJPEG(t *testing.T) {
 	rotated := imageorienttest.JPEG(t, 60, 40, 6)
-	storage := func(_ context.Context, _ string) (io.ReadCloser, error) {
+	storage := func(_ context.Context, _ models.MediaAttachment) (io.ReadCloser, error) {
 		return io.NopCloser(bytes.NewReader(rotated)), nil
 	}
 	photo := func(width, height int) models.MediaAttachment {

@@ -60,15 +60,15 @@ func (h *MCPHandler) checkMCPPublishingAccounts(ctx context.Context, userID, wor
 	if len(ids) == 0 {
 		return &mcpError{Code: mcpCodeInvalidParams, Message: "Select at least one social account."}
 	}
-	count, err := h.db.NewSelect().Model((*models.SocialAccount)(nil)).Where("workspace_id = ? AND is_active = ? AND id IN (?)", workspaceID, true, bun.List(ids)).Count(ctx)
+	if err := requireAccountGrants(ctx, h.db, workspaceID, ids); err != nil {
+		return mcpErrorFromProblem(err)
+	}
+	count, err := requestAccounts(ctx, h.db, (*models.SocialAccount)(nil)).Where("workspace_id = ? AND is_active = ? AND id IN (?)", workspaceID, true, bun.List(ids)).Count(ctx)
 	if err != nil {
 		return &mcpError{Code: mcpCodeInternal, Message: "failed to check connected accounts"}
 	}
 	if int(count) != len(ids) {
 		return &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "connected account not found in this workspace"}
-	}
-	if err := requireExternalAccountGrants(ctx, h.db, workspaceID, ids); err != nil {
-		return mcpErrorFromProblem(err)
 	}
 	return nil
 }

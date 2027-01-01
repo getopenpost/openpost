@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"sort"
@@ -204,40 +205,47 @@ func externalAppOperationAllowed(principal *Principal, operationIDs []string) bo
 	return delegatedOperationAllowed(principal.DelegatedScopes, operationIDs[0])
 }
 
+// delegatedOperations maps every REST operation an application installation may
+// call to the scope it needs.
+var delegatedOperations = map[string]string{
+	"list-workspaces":                      "workspace:read",
+	"list-accounts":                        "accounts:read",
+	"lookup-account-mentions":              "accounts:read",
+	"list-media":                           "media:read",
+	"list-publications":                    "publications:read",
+	"get-publication":                      "publications:read",
+	"list-publication-events":              "publications:read",
+	"validate-publication":                 "publications:read",
+	"preview-text-card":                    "publications:read",
+	"create-publication":                   "drafts:write",
+	"update-publication":                   "drafts:write",
+	"upsert-publication-renditions":        "drafts:write",
+	"create-media-upload-session":          "media:write",
+	RESTOperationUploadMediaSessionContent: "media:write",
+	"complete-media-upload-session":        "media:write",
+	"sign-media-upload-session-parts":      "media:write",
+	"abort-media-upload-session":           "media:write",
+	"prepare-media-image":                  "media:write",
+	"optimize-media-image":                 "media:write",
+	"schedule-publication":                 "publications:schedule",
+	"publish-publication-now":              "publications:publish",
+	"cancel-publication":                   "publications:cancel",
+	"create-external-webhook":              "events:subscribe",
+	"list-external-webhooks":               "events:subscribe",
+	"list-external-webhook-deliveries":     "events:subscribe",
+	"delete-external-webhook":              "events:subscribe",
+}
+
+// DelegatedOperations returns the REST operations an installation may call and
+// the scope each one needs.
+func DelegatedOperations() map[string]string { return maps.Clone(delegatedOperations) }
+
 func delegatedOperationAllowed(scopeSet, operationID string) bool {
 	scopes := make(map[string]struct{})
 	for _, scope := range strings.Fields(scopeSet) {
 		scopes[scope] = struct{}{}
 	}
-	required := map[string]string{
-		"list-workspaces":                      "workspace:read",
-		"list-accounts":                        "accounts:read",
-		"lookup-account-mentions":              "accounts:read",
-		"list-media":                           "media:read",
-		"list-publications":                    "publications:read",
-		"get-publication":                      "publications:read",
-		"list-publication-events":              "publications:read",
-		"validate-publication":                 "publications:read",
-		"preview-text-card":                    "publications:read",
-		"create-publication":                   "drafts:write",
-		"update-publication":                   "drafts:write",
-		"upsert-publication-renditions":        "drafts:write",
-		"create-media-upload-session":          "media:write",
-		RESTOperationUploadMediaSessionContent: "media:write",
-		"complete-media-upload-session":        "media:write",
-		"sign-media-upload-session-parts":      "media:write",
-		"abort-media-upload-session":           "media:write",
-		"prepare-media-image":                  "media:write",
-		"optimize-media-image":                 "media:write",
-		"schedule-publication":                 "publications:schedule",
-		"publish-publication-now":              "publications:publish",
-		"cancel-publication":                   "publications:cancel",
-		"create-external-webhook":              "events:subscribe",
-		"list-external-webhooks":               "events:subscribe",
-		"list-external-webhook-deliveries":     "events:subscribe",
-		"delete-external-webhook":              "events:subscribe",
-	}
-	requiredScope, ok := required[strings.TrimSpace(operationID)]
+	requiredScope, ok := delegatedOperations[strings.TrimSpace(operationID)]
 	if !ok {
 		return false
 	}

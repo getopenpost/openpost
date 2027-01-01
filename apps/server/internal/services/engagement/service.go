@@ -226,7 +226,8 @@ func (s *Service) handleSweep(ctx context.Context) error {
 	}
 	var combined error
 	for _, workspaceID := range workspaces {
-		if _, err := s.refreshWorkspace(ctx, workspaceID, false); err != nil {
+		// Nobody asked for the sweep: it is the workspace's own work.
+		if _, err := s.refreshWorkspace(ctx, workspaceaccess.RecordAuthor("", workspaceID).WorkActor(), workspaceID, false); err != nil {
 			combined = errors.Join(combined, err)
 		}
 	}
@@ -236,11 +237,20 @@ func (s *Service) handleSweep(ctx context.Context) error {
 	return combined
 }
 
+// requireAccount reports an account the actor was not given as missing.
+func requireAccount(ctx context.Context, db bun.IDB, actor Actor, workspaceID, accountID string) error {
+	err := externalapps.RequireAccounts(ctx, db, actor, workspaceID, []string{accountID})
+	if errors.Is(err, externalapps.ErrAccountNotGranted) {
+		return ErrNotFound
+	}
+	return err
+}
+
 func (s *Service) RefreshWorkspace(ctx context.Context, actor Actor, workspaceID string, force bool) (int, error) {
 	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelEdit); err != nil {
 		return 0, err
 	}
-	return s.refreshWorkspace(ctx, workspaceID, force)
+	return s.refreshWorkspace(ctx, actor, workspaceID, force)
 }
 
 // ActiveRefreshJobIDs returns the durable collection receipts a manual refresh
@@ -252,6 +262,7 @@ func (s *Service) ActiveRefreshJobIDs(ctx context.Context, actor Actor, workspac
 	ids := []string{}
 	err := s.db.NewSelect().Model((*models.Job)(nil)).Column("id").
 		Where("scope_id=? AND type IN (?,?,?) AND status IN ('pending','processing')", workspaceID, JobTypeEngagementSync, jobregistry.TypeEngagementAccountSync, JobTypeEngagementExternalSync).
+		Where("?", externalapps.SeesJob(actor, "job")).
 		Order("created_at", "id").Scan(ctx, &ids)
 	return ids, err
 }
@@ -285,7 +296,7 @@ type collectionAccount struct {
 }
 
 //nolint:gocyclo // Scheduling keeps capability, scope, cadence, backoff, budget, and fairness gates in one pass.
-func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, force bool) (int, error) {
+func (s *Service) refreshWorkspace(ctx context.Context, actor Actor, workspaceID string, force bool) (int, error) {
 	now := s.now()
 	queued := 0
 	var posts []collectionCandidate
@@ -295,6 +306,7 @@ func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, forc
 		Join("JOIN publications AS publication ON publication.id = rendition.publication_id").
 		Join("LEFT JOIN engagement_sync_states AS engagement_state ON engagement_state.rendition_id = rendition.id").
 		Where("publication.workspace_id = ?", workspaceID).
+		Where("?", externalapps.SeesAccount(actor, "rendition.social_account_id")).
 		Where("rendition.status = ? AND rendition.external_id != ''", models.RenditionStatusPublished).
 		Apply(collectedPosts(now)).
 		OrderExpr("CASE WHEN engagement_state.last_attempted_at IS NULL THEN 0 ELSE 1 END ASC").
@@ -380,8 +392,8 @@ func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, forc
 		_ = s.recordStates(ctx, account.disabled, account.SocialAccount, "disabled", "feature_disabled", "Engagement is disabled for this account.", false, 0, 0)
 		_ = s.recordStates(ctx, account.unscoped, account.SocialAccount, "permission_required", "missing_scope", "Reconnect this account and grant engagement access.", false, 24*time.Hour, 0)
 	}
-	accountQueued, err := s.refreshAccountActivity(ctx, workspaceID, force)
-	externalQueued, externalErr := s.refreshExternalComments(ctx, workspaceID, force)
+	accountQueued, err := s.refreshAccountActivity(ctx, actor, workspaceID, force)
+	externalQueued, externalErr := s.refreshExternalComments(ctx, actor, workspaceID, force)
 	return queued + accountQueued + externalQueued, errors.Join(combined, err, externalErr)
 }
 
@@ -1168,6 +1180,9 @@ func QueueProviderCommentAction(ctx context.Context, db *bun.DB, gate FeatureGat
 		if !decision.Allowed {
 			return ErrAccessDenied
 		}
+		if err := requireAccount(txCtx, tx, input.Actor, input.WorkspaceID, input.SocialAccountID); err != nil {
+			return err
+		}
 		var ownerCount int
 		if err := tx.NewSelect().
 			ColumnExpr("COUNT(*)").
@@ -1617,10 +1632,10 @@ func (s *Service) ListEngagement(ctx context.Context, actor Actor, input Query) 
 	if err := s.authorize(ctx, input.WorkspaceID, actor, workspaceaccess.LevelRead); err != nil {
 		return Page{}, err
 	}
-	return s.listEngagement(ctx, input)
+	return s.listEngagement(ctx, actor, input)
 }
 
-func (s *Service) listEngagement(ctx context.Context, input Query) (Page, error) {
+func (s *Service) listEngagement(ctx context.Context, actor Actor, input Query) (Page, error) {
 	if err := dataretention.PurgeYouTube(ctx, s.db, s.now(), input.WorkspaceID, ""); err != nil {
 		return Page{}, err
 	}
@@ -1628,14 +1643,14 @@ func (s *Service) listEngagement(ctx context.Context, input Query) (Page, error)
 		input.Limit = 50
 	}
 	query := s.db.NewSelect().Model((*models.EngagementItem)(nil)).Where("workspace_id = ?", input.WorkspaceID).Where("(platform <> ? OR last_seen_at > ?)", "youtube", s.now().Add(-dataretention.YouTubeCacheAge))
-	query = engagementFilters(query, input)
+	query = engagementFilters(query, actor, input)
 	count, err := query.Count(ctx)
 	if err != nil {
 		return Page{}, err
 	}
 	var items []models.EngagementItem
 	query = s.db.NewSelect().Model(&items).Where("workspace_id = ?", input.WorkspaceID).Where("(platform <> ? OR last_seen_at > ?)", "youtube", s.now().Add(-dataretention.YouTubeCacheAge))
-	query = engagementFilters(query, input)
+	query = engagementFilters(query, actor, input)
 	if input.Cursor != nil {
 		query = query.Where(
 			"("+engagementOccurredAtSQL+" < ? OR ("+engagementOccurredAtSQL+" = ? AND (created_at < ? OR (created_at = ? AND id < ?))))",
@@ -1961,8 +1976,8 @@ func (s *Service) resolveRenditionAccount(ctx context.Context, accountID string)
 	return replacement, nil
 }
 
-func engagementFilters(query *bun.SelectQuery, input Query) *bun.SelectQuery {
-	query = query.Where("is_ours = ?", false)
+func engagementFilters(query *bun.SelectQuery, actor Actor, input Query) *bun.SelectQuery {
+	query = query.Where("is_ours = ?", false).Where("?", externalapps.SeesAccount(actor, "engagement_item.social_account_id"))
 	if input.TriageFilter != "" {
 		query = filterTriage(query, input.TriageFilter)
 	}
@@ -2008,6 +2023,7 @@ func (s *Service) ListEngagementSyncStates(ctx context.Context, actor Actor, wor
 		Join("JOIN renditions AS rendition ON rendition.id = engagement_sync_state.rendition_id").
 		Join("JOIN publications AS publication ON publication.id = rendition.publication_id").
 		Where("engagement_sync_state.workspace_id = ?", workspaceID).
+		Where("?", externalapps.SeesAccount(actor, "engagement_sync_state.social_account_id")).
 		Apply(collectedPosts(s.now())).
 		Order("engagement_sync_state.platform ASC", "engagement_sync_state.social_account_id ASC").
 		Scan(ctx)
@@ -2021,6 +2037,7 @@ func (s *Service) ListEngagementSyncStates(ctx context.Context, actor Actor, wor
 	if err := s.db.NewSelect().Model(&feeds).
 		Join("JOIN social_accounts AS account ON account.id = engagement_account_sync_state.social_account_id AND account.is_active").
 		Where("engagement_account_sync_state.workspace_id=?", workspaceID).
+		Where("?", externalapps.SeesAccount(actor, "engagement_account_sync_state.social_account_id")).
 		Order("engagement_account_sync_state.platform ASC", "engagement_account_sync_state.social_account_id ASC", "engagement_account_sync_state.feed ASC").Scan(ctx); err != nil {
 		return nil, err
 	}
@@ -2032,6 +2049,7 @@ func (s *Service) ListEngagementSyncStates(ctx context.Context, actor Actor, wor
 		Join("JOIN social_accounts AS account ON account.id = external_post_engagement_sync_state.social_account_id AND account.is_active").
 		Join("JOIN account_external_comment_settings AS ecs ON ecs.social_account_id = external_post_engagement_sync_state.social_account_id AND ecs.enabled").
 		Where("external_post_engagement_sync_state.workspace_id = ?", workspaceID).
+		Where("?", externalapps.SeesAccount(actor, "external_post_engagement_sync_state.social_account_id")).
 		Where("external_post_engagement_sync_state.status NOT IN ('ok', 'pending', 'disabled', 'unsupported')").
 		Order("external_post_engagement_sync_state.platform ASC", "external_post_engagement_sync_state.social_account_id ASC", "external_post_engagement_sync_state.updated_at DESC", "external_post_engagement_sync_state.id ASC").
 		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -2140,7 +2158,8 @@ func (s *Service) SetEngagementState(ctx context.Context, actor Actor, workspace
 			return ErrAccessDenied
 		}
 		query := tx.NewUpdate().Model((*models.EngagementItem)(nil)).
-			Where("workspace_id = ? AND id IN (?)", workspaceID, bun.List(ids))
+			Where("workspace_id = ? AND id IN (?)", workspaceID, bun.List(ids)).
+			Where("?", externalapps.SeesAccount(actor, "engagement_item.social_account_id"))
 		read, archived := change.Read, change.Archived
 		if read != nil {
 			if *read {

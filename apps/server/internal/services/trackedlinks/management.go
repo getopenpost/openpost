@@ -17,8 +17,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/sourcecontext"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -62,6 +64,8 @@ func (s *Service) monthlyLimit() int {
 }
 
 type ListOptions struct {
+	// Actor sees how often its own accounts used each link.
+	Actor workspaceaccess.ActorFacts
 	Query string
 	// Origin keeps only links created there. Empty lists every link.
 	Origin string
@@ -102,7 +106,7 @@ func (s *Service) Library(ctx context.Context, workspaceID string, options ListO
 		return TrackedLinkLibrary{}, err
 	}
 	links := viewLinks(rows)
-	if err = addActivity(ctx, s.db, links); err != nil {
+	if err = addActivity(ctx, s.db, options.Actor, links); err != nil {
 		return TrackedLinkLibrary{}, err
 	}
 	return TrackedLinkLibrary{Links: links, Domains: domains, DefaultDomain: defaultDomain, CanAdminister: administer, Total: int(total), Used: used, Limit: s.monthlyLimit(), DomainLimit: s.domainLimit(), CNAME: s.cfg.CNAME}, nil
@@ -439,7 +443,7 @@ func (s *Service) validateRouting(ctx context.Context, db bun.IDB, route routing
 
 // addActivity fills the daily clicks and the posts of one page of links in a
 // single read, so a list never asks once per link.
-func addActivity(ctx context.Context, db bun.IDB, links []TrackedLink) error {
+func addActivity(ctx context.Context, db bun.IDB, actor workspaceaccess.ActorFacts, links []TrackedLink) error {
 	if len(links) == 0 {
 		return nil
 	}
@@ -462,7 +466,7 @@ func addActivity(ctx context.Context, db bun.IDB, links []TrackedLink) error {
   WHERE r.dimension = 'total' AND r.day BETWEEN chosen.today - 29 AND chosen.today GROUP BY 1, 2
  ), used AS (
   SELECT link_id, count(DISTINCT publication_id) AS posts, array_agg(DISTINCT platform) AS platforms
-  FROM tracked_link_placements WHERE link_id IN ? AND publication_id IS NOT NULL GROUP BY 1
+  FROM tracked_link_placements WHERE link_id IN ? AND publication_id IS NOT NULL AND ? GROUP BY 1
  )
  SELECT chosen.id AS link_id,
   CASE WHEN EXISTS (SELECT FROM daily WHERE link_id = chosen.id) THEN
@@ -470,7 +474,7 @@ func addActivity(ctx context.Context, db bun.IDB, links []TrackedLink) error {
     LEFT JOIN daily ON daily.link_id = chosen.id AND daily.day = chosen.today - ago ORDER BY ago DESC)
   ELSE '{}'::bigint[] END AS trend,
   coalesce(used.posts, 0) AS posts, coalesce(used.platforms, '{}'::text[]) AS platforms
- FROM chosen LEFT JOIN used ON used.link_id = chosen.id`, bun.Tuple(ids), bun.Tuple(ids)).Scan(ctx, &rows)
+ FROM chosen LEFT JOIN used ON used.link_id = chosen.id`, bun.Tuple(ids), bun.Tuple(ids), externalapps.SeesAccount(actor, "tracked_link_placements.account_id")).Scan(ctx, &rows)
 	if err != nil {
 		return fmt.Errorf("read link activity: %w", err)
 	}

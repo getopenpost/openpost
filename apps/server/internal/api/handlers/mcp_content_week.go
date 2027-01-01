@@ -6,7 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/scratchpad"
 	"github.com/uptrace/bun"
 )
@@ -113,9 +115,6 @@ func (h *MCPHandler) getContentWeek(ctx context.Context, userID string, args map
 	if err != nil {
 		return nil, &mcpError{Code: mcpCodeInternal, Message: "Failed to load the content week"}
 	}
-	if err := handler.filterExternalPublicationPage(ctx, responses); err != nil {
-		return nil, publicationMutationMCPError(err, "failed to check account grants")
-	}
 	statusByPost := map[string]string{}
 	for i, response := range responses {
 		publication := posts[i]
@@ -187,6 +186,7 @@ func (h *MCPHandler) contentWeekPosts(ctx context.Context, workspaceID string, s
 	var posts []models.Publication
 	q := h.db.NewSelect().Model(&posts).ModelTableExpr("publications AS publication").
 		Where("publication.workspace_id = ?", workspaceID).
+		Where("?", externalapps.SeesPost(middleware.Actor(ctx), "publication.id")).
 		WhereGroup(" AND ", func(q *bun.SelectQuery) *bun.SelectQuery {
 			q = q.Where("(publication.status IN (?) AND "+publicationCalendarOccurrenceSQL+" >= ? AND "+publicationCalendarOccurrenceSQL+" < ?)",
 				bun.List([]string{models.PublicationStatusScheduled, models.PublicationStatusPublishing, models.PublicationStatusPublished}), start, end).
@@ -210,6 +210,7 @@ func (h *MCPHandler) contentWeekPosts(ctx context.Context, workspaceID string, s
 	var loose []models.Publication
 	err := h.db.NewSelect().Model(&loose).ModelTableExpr("publications AS publication").
 		Where("publication.workspace_id = ?", workspaceID).
+		Where("?", externalapps.SeesPost(middleware.Actor(ctx), "publication.id")).
 		Where("publication.status IN (?)", bun.List([]string{models.PublicationStatusDraft, models.PublicationStatusReady})).
 		Where("publication.scheduled_at IS NULL").
 		Where("NOT EXISTS (SELECT 1 FROM scratchpad_items AS s WHERE s.publication_id = publication.id)").

@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/drafts"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationauth"
@@ -84,14 +85,28 @@ func (h *PublicationHandler) loadPublication(ctx context.Context, publicationID,
 	return h.loadPublicationAtLevel(ctx, publicationID, userID, workspaceaccess.LevelRead)
 }
 
+// loadPublicationAtLevel loads a post for a request. An application reads the
+// posts it may see; to change one it needs every stored destination, so that
+// answer comes before anything else about the post and before an earlier answer
+// is replayed. The transaction that changes the post checks again under its
+// lock (lockPublicationMutationTx).
 func (h *PublicationHandler) loadPublicationAtLevel(ctx context.Context, publicationID, userID string, level workspaceaccess.Level) (*models.Publication, error) {
 	publicationID = publicationPathID(publicationID)
 	var publication models.Publication
-	if err := h.db.NewSelect().Model(&publication).Where("id = ?", publicationID).Scan(ctx); err != nil {
+	query := h.db.NewSelect().Model(&publication).Where("id = ?", publicationID)
+	if level == workspaceaccess.LevelRead {
+		query = query.Where("?", externalapps.SeesPost(middleware.Actor(ctx), "publication.id"))
+	}
+	if err := query.Scan(ctx); err != nil {
 		return nil, huma.Error404NotFound("publication not found")
 	}
 	if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, userID, level); err != nil {
 		return nil, err
+	}
+	if level != workspaceaccess.LevelRead {
+		if err := requirePostGrants(ctx, h.db, publication.ID); err != nil {
+			return nil, err
+		}
 	}
 	return &publication, nil
 }
@@ -103,7 +118,9 @@ func (h *PublicationHandler) loadPublicationAtLevel(ctx context.Context, publica
 func (h *PublicationHandler) loadPublicationInReviewScope(ctx context.Context, publicationID, userID string) (*models.Publication, error) {
 	publicationID = publicationPathID(publicationID)
 	var publication models.Publication
-	if err := h.db.NewSelect().Model(&publication).Where("id = ?", publicationID).Scan(ctx); err != nil {
+	if err := h.db.NewSelect().Model(&publication).Where("id = ?", publicationID).
+		Where("?", externalapps.SeesPost(middleware.Actor(ctx), "publication.id")).
+		Scan(ctx); err != nil {
 		return nil, huma.Error404NotFound("publication not found")
 	}
 	reviewOnly, err := requireReviewScope(ctx, h.db, publication.WorkspaceID, userID)
@@ -223,6 +240,9 @@ func publicationPathID(value string) string {
 	return decoded
 }
 
+// lockPublicationMutationTx takes the lock every change to a stored post needs
+// and checks, under it, that the caller may use all of the post's destinations.
+// Keeping both in one step leaves no way to change a post without the check.
 func lockPublicationMutationTx(ctx context.Context, tx bun.Tx, publicationID string) error {
 	if err := lockPrimaryPublicationQueueTx(ctx, tx, publicationID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -230,7 +250,7 @@ func lockPublicationMutationTx(ctx context.Context, tx bun.Tx, publicationID str
 		}
 		return err
 	}
-	return nil
+	return requirePostGrants(ctx, tx, publicationID)
 }
 
 // A review or tracked link check can join its public refusal with a
@@ -316,27 +336,16 @@ func isPublicationEditable(status string) bool {
 	return status == models.PublicationStatusDraft || status == models.PublicationStatusScheduled
 }
 
-func (h *PublicationHandler) loadRenditionWithPublication(ctx context.Context, renditionID, userID string) (*models.Rendition, *models.Publication, error) {
+func (h *PublicationHandler) loadRenditionWithPublicationForEdit(ctx context.Context, renditionID, userID string) (*models.Rendition, *models.Publication, error) {
 	var rendition models.Rendition
 	if err := h.db.NewSelect().Model(&rendition).Where("id = ?", renditionID).Scan(ctx); err != nil {
 		return nil, nil, huma.Error404NotFound("rendition not found")
 	}
-	publication, err := h.loadPublication(ctx, rendition.PublicationID, userID)
+	publication, err := h.loadPublicationAtLevel(ctx, rendition.PublicationID, userID, workspaceaccess.LevelEdit)
 	if err != nil {
 		return nil, nil, err
 	}
 	return &rendition, publication, nil
-}
-
-func (h *PublicationHandler) loadRenditionWithPublicationForEdit(ctx context.Context, renditionID, userID string) (*models.Rendition, *models.Publication, error) {
-	rendition, publication, err := h.loadRenditionWithPublication(ctx, renditionID, userID)
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
-		return nil, nil, err
-	}
-	return rendition, publication, nil
 }
 
 func (h *PublicationHandler) loadAccounts(ctx context.Context, workspaceID string, accountIDs []string) (map[string]models.SocialAccount, error) {
@@ -344,8 +353,11 @@ func (h *PublicationHandler) loadAccounts(ctx context.Context, workspaceID strin
 	if len(uniqueIDs) == 0 {
 		return map[string]models.SocialAccount{}, nil
 	}
+	if err := requireAccountGrants(ctx, h.db, workspaceID, uniqueIDs); err != nil {
+		return nil, err
+	}
 	var accounts []models.SocialAccount
-	if err := h.db.NewSelect().Model(&accounts).
+	if err := requestAccounts(ctx, h.db, &accounts).
 		Where("workspace_id = ?", workspaceID).
 		Where("is_active = ?", true).
 		Where("id IN (?)", bun.List(uniqueIDs)).
@@ -354,9 +366,6 @@ func (h *PublicationHandler) loadAccounts(ctx context.Context, workspaceID strin
 	}
 	if len(accounts) != len(uniqueIDs) {
 		return nil, huma.Error400BadRequest("One of these accounts is disconnected or belongs to another workspace. Reconnect it or remove it from the post.")
-	}
-	if err := requireExternalAccountGrants(ctx, h.db, workspaceID, socialAccountIDs(accounts)); err != nil {
-		return nil, err
 	}
 	out := make(map[string]models.SocialAccount, len(accounts))
 	for _, account := range accounts {
@@ -373,78 +382,6 @@ func requireExternalDelegatedScope(ctx context.Context, required string) error {
 		return nil
 	}
 	return huma.Error403Forbidden("external application is missing the required permission")
-}
-
-// requireExternalPublicationAccounts checks every stored destination of the
-// publication, including ones the request omits or removes.
-func (h *PublicationHandler) requireExternalPublicationAccounts(ctx context.Context, publicationID string) error {
-	if middleware.GetInstallationID(ctx) == "" {
-		return nil
-	}
-	publicationID = publicationPathID(publicationID)
-	var workspaceID string
-	if err := h.db.NewSelect().Model((*models.Publication)(nil)).Column("workspace_id").
-		Where("id = ?", publicationID).Scan(ctx, &workspaceID); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		return newProblem(http.StatusInternalServerError, problemAccountGrantsUnverified, "failed to validate publication account grants")
-	}
-	return requirePublicationAccountGrants(ctx, h.db, workspaceID, publicationID)
-}
-
-func requirePublicationAccountGrants(ctx context.Context, db bun.IDB, workspaceID, publicationID string) error {
-	if middleware.GetInstallationID(ctx) == "" {
-		return nil
-	}
-	var accountIDs []string
-	if err := db.NewSelect().Model((*models.Rendition)(nil)).
-		ColumnExpr("DISTINCT social_account_id").
-		Where("publication_id = ?", publicationID).
-		Scan(ctx, &accountIDs); err != nil {
-		return newProblem(http.StatusInternalServerError, problemAccountGrantsUnverified, "failed to validate publication account grants")
-	}
-	return requireExternalAccountGrants(ctx, db, workspaceID, accountIDs)
-}
-
-func (h *PublicationHandler) filterExternalPublicationRenditions(ctx context.Context, publication *PublicationResponse) error {
-	if publication == nil || len(publication.Renditions) == 0 {
-		return nil
-	}
-	page := []PublicationResponse{*publication}
-	if err := h.filterExternalPublicationPage(ctx, page); err != nil {
-		return err
-	}
-	publication.Renditions = page[0].Renditions
-	return nil
-}
-
-// Resolve installation grants once per workspace page, before any summaries are built.
-func (h *PublicationHandler) filterExternalPublicationPage(ctx context.Context, page []PublicationResponse) error {
-	if len(page) == 0 || middleware.GetInstallationID(ctx) == "" {
-		return nil
-	}
-	workspaceID := page[0].WorkspaceID
-	var accountIDs []string
-	for i := range page {
-		if page[i].WorkspaceID != workspaceID {
-			return newProblem(http.StatusInternalServerError, problemAccountGrantsUnverified, "cannot apply account grants across workspaces")
-		}
-		for _, rendition := range page[i].Renditions {
-			accountIDs = append(accountIDs, rendition.SocialAccountID)
-		}
-	}
-	allowed, err := grantedExternalAccountIDs(ctx, h.db, workspaceID, uniqueNonEmpty(accountIDs))
-	if err != nil {
-		return err
-	}
-	for i := range page {
-		page[i].Renditions = slices.DeleteFunc(page[i].Renditions, func(r publicationservice.RenditionResponse) bool {
-			_, ok := allowed[r.SocialAccountID]
-			return !ok
-		})
-	}
-	return nil
 }
 
 func (h *PublicationHandler) validateMediaBelongsToWorkspace(ctx context.Context, workspaceID string, mediaIDs []string) error {

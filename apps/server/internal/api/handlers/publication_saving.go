@@ -50,7 +50,7 @@ func (h *PublicationHandler) editPost(ctx context.Context, tx bun.Tx, publicatio
 	}
 	// A post keeps the version of an account that was disconnected since.
 	var accounts []models.SocialAccount
-	if err := tx.NewSelect().Model(&accounts).Where("id IN (?)", bun.List(accountIDs)).Scan(ctx); err != nil {
+	if err := requestAccounts(ctx, tx, &accounts).Where("id IN (?)", bun.List(accountIDs)).Scan(ctx); err != nil {
 		return nil, err
 	}
 	for _, account := range accounts {

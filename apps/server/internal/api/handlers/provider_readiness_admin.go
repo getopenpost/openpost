@@ -158,7 +158,7 @@ func (h *ProviderReadinessAdminHandler) appendCertification(
 		return nil, err
 	}
 	var account models.SocialAccount
-	err := h.db.NewSelect().Model(&account).
+	err := requestAccounts(ctx, h.db, &account).
 		Where("id = ?", input.Body.SocialAccountID).
 		Where("workspace_id = ?", input.Body.WorkspaceID).
 		Scan(ctx)

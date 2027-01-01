@@ -21,7 +21,7 @@ func TestLinkDuringBackfillKeepsCursorAndOriginalWindow(t *testing.T) {
 	platformtest.Add(&s.Adapters, "threads", h)
 	_, err := s.db.NewUpdate().Model(&a).Column("platform").WherePK().Exec(ctx)
 	require.NoError(t, err)
-	_, err = s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
+	_, err = s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
 	require.NoError(t, err)
 	cutoff := now.AddDate(0, 0, -30)
 	post := historyItem("17891234567890123", now.AddDate(-1, 0, 0))
@@ -44,13 +44,13 @@ func TestLinkDuringBackfillKeepsCursorAndOriginalWindow(t *testing.T) {
 		}
 	}
 	require.NoError(t, s.syncExternal(ctx, a.ID))
-	_, err = s.TrackExternal(ctx, a.WorkspaceID, a.ID, string(post.ExternalURL))
+	_, err = s.TrackExternal(ctx, Actor{}, a.WorkspaceID, a.ID, string(post.ExternalURL))
 	require.NoError(t, err)
 	for range 2 {
 		now = now.Add(sweepInterval)
 		require.NoError(t, s.syncExternal(ctx, a.ID))
 	}
-	st, err := s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	st, err := s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.Equal(t, 3, calls)
 	require.Len(t, st.Links, 1)
@@ -63,7 +63,7 @@ func TestRecentPostsWhileHistoryBudgetExhausted(t *testing.T) {
 	s, a, h := historyFixture(t)
 	now := time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
-	_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: -1})
+	_, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: -1})
 	require.NoError(t, err)
 	calls := 0
 	h.page = func(req platform.NativePostRequest) platform.NativePostPage {
@@ -99,14 +99,14 @@ func TestConnectDefaultsOnlyOnceAndRespectsOptOut(t *testing.T) {
 		return platform.NativePostPage{Items: []platform.NativePostItem{historyItem("before", now.AddDate(0, 0, -5))}}
 	}
 	require.NoError(t, s.HandleJob(ctx, JobTypeExternalSync, payload))
-	state, err := s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	state, err := s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.True(t, state.Automatic)
 	require.Equal(t, 1, state.Measured)
-	_, err = s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{})
+	_, err = s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{})
 	require.NoError(t, err)
 	require.NoError(t, s.HandleJob(ctx, JobTypeExternalSync, payload))
-	state, err = s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	state, err = s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.False(t, state.Enabled)
 }
@@ -119,7 +119,7 @@ func TestPaidTimelineCapsBackfillAndRefresh(t *testing.T) {
 	s.SetUsage(meter)
 	now := s.now()
 	s.now = func() time.Time { return now }
-	_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 90, AllowPaidReads: true})
+	_, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 90, AllowPaidReads: true})
 	require.NoError(t, err)
 	calls := 0
 	x.list = func() (platform.NativePostPage, map[string]platform.AnalyticsValues, error) {
@@ -174,7 +174,7 @@ func TestRecentScanRecoversWithoutAnyNewPosts(t *testing.T) {
 	s, a, h := historyFixture(t)
 	now := time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
-	_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 90})
+	_, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 90})
 	require.NoError(t, err)
 	page := platform.NativePostPage{}
 	h.page = func(platform.NativePostRequest) platform.NativePostPage { return page }
@@ -182,13 +182,13 @@ func TestRecentScanRecoversWithoutAnyNewPosts(t *testing.T) {
 	now = now.Add(3 * time.Hour)
 	page.Coverage = platform.NativePostPartial // Invalid without a continuation.
 	require.NoError(t, s.syncExternal(ctx, a.ID))
-	st, err := s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	st, err := s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.Equal(t, "failed", st.Status)
 	now = now.Add(time.Hour)
 	page = platform.NativePostPage{}
 	require.NoError(t, s.syncExternal(ctx, a.ID))
-	st, err = s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	st, err = s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.Equal(t, "complete", st.Status)
 }

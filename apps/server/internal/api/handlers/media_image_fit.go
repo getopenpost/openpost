@@ -159,7 +159,7 @@ func (h *MediaHandler) loadImagePreparationSource(ctx context.Context, userID, m
 		return models.MediaAttachment{}, models.SocialAccount{}, err
 	}
 	var account models.SocialAccount
-	if err := h.db.NewSelect().Model(&account).Where("id = ? AND workspace_id = ? AND is_active = ?", accountID, original.WorkspaceID, true).Scan(ctx); err != nil {
+	if err := requestAccounts(ctx, h.db, &account).Where("id = ? AND workspace_id = ? AND is_active = ?", accountID, original.WorkspaceID, true).Scan(ctx); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return models.MediaAttachment{}, models.SocialAccount{}, huma.Error404NotFound("Destination account is not available in this Workspace")
 		}

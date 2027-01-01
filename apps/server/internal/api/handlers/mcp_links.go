@@ -10,6 +10,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/services/trackedlinks"
 )
 
@@ -242,7 +243,7 @@ func (h *MCPHandler) getMCPLinkReport(ctx context.Context, args map[string]any) 
 		input.Days = 30
 	}
 	// callTrackedLinkTool already required read access to this Workspace.
-	report, err := trackedlinks.Report(ctx, h.db, trackedlinks.ReportFilter{WorkspaceID: input.WorkspaceID, LinkID: input.LinkID, PublicationID: input.PostID, Days: input.Days})
+	report, err := trackedlinks.Report(ctx, h.db, trackedlinks.ReportFilter{Actor: middleware.Actor(ctx), WorkspaceID: input.WorkspaceID, LinkID: input.LinkID, PublicationID: input.PostID, Days: input.Days})
 	switch {
 	case errors.Is(err, trackedlinks.ErrNotFound):
 		return nil, huma.Error404NotFound("Link or post not found")

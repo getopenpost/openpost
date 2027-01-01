@@ -26,6 +26,8 @@ func TestHandlersRetainInstallation(t *testing.T) {
 	t.Parallel()
 	srv := newMCPTestServer(t)
 	installMCPApp(t, srv)
+	_, err := srv.db.NewInsert().Model(&models.ExternalAppAccountGrant{InstallationID: "studio", WorkspaceID: "ws-1", SocialAccountID: "account-1"}).Exec(t.Context())
+	require.NoError(t, err)
 	// Isolate the handler boundary. The REST operation allowlist also limits
 	// which installations can reach these routes in production.
 	principal := workspaceTestAuthenticator{"delegated": {UserID: "user-1", InstallationID: "studio", TokenID: "token"}}
@@ -34,7 +36,7 @@ func TestHandlersRetainInstallation(t *testing.T) {
 	NewGrowthHandler(growth.NewService(srv.db, staticGrowthTokenSource{}, nil), principal).RegisterRoutes(api)
 	NewRepostHandler(srv.db, reposts.NewService(srv.db, nil), principal).RegisterRoutes(api)
 	client := repostCredentialTestServer{echo: srv.echo, db: srv.db}
-	_, err := srv.db.ExecContext(t.Context(), "UPDATE workspace_members SET role='admin' WHERE workspace_id='ws-2'")
+	_, err = srv.db.ExecContext(t.Context(), "UPDATE workspace_members SET role='admin' WHERE workspace_id='ws-2'")
 	require.NoError(t, err)
 	get := func(t *testing.T, path string, want int) string {
 		t.Helper()

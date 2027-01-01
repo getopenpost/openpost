@@ -327,11 +327,6 @@ func (h *PublicationHandler) createPublication(api huma.API) {
 				return nil, err
 			}
 		}
-		if input.Body.CorrectsPublicationID != "" {
-			if err := h.requireExternalPublicationAccounts(ctx, input.Body.CorrectsPublicationID); err != nil {
-				return nil, err
-			}
-		}
 		userID := middleware.GetUserID(ctx)
 		if strings.TrimSpace(input.IdempotencyKey) == "" {
 			publication, err := h.publicationApplication().Create(ctx, userID, input.Body)
@@ -394,9 +389,6 @@ func (h *PublicationHandler) listPublications(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		if err := h.filterExternalPublicationPage(ctx, page.Publications); err != nil {
-			return nil, err
-		}
 		output := &PublicationListOutput{
 			TotalCount: page.TotalCount, Limit: page.Limit, Offset: page.Offset,
 			NextOffset: page.NextOffset, NextCursor: page.NextCursor, HasMore: page.HasMore,
@@ -424,9 +416,6 @@ func (h *PublicationHandler) getPublication(api huma.API) {
 	}, func(ctx context.Context, input *GetPublicationInput) (*PublicationOutput, error) {
 		resp, err := h.publicationApplication().Get(ctx, middleware.GetUserID(ctx), input.PathID)
 		if err != nil {
-			return nil, err
-		}
-		if err := h.filterExternalPublicationRenditions(ctx, &resp); err != nil {
 			return nil, err
 		}
 		return &PublicationOutput{Body: resp}, nil
@@ -470,9 +459,6 @@ func (h *PublicationHandler) listPublicationEvents(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{404},
 	}, func(ctx context.Context, input *ListPublicationEventsInput) (*PublicationEventsOutput, error) {
-		if err := h.requireExternalPublicationAccounts(ctx, input.PathID); err != nil {
-			return nil, err
-		}
 		page, err := h.publicationApplication().History(
 			ctx, middleware.GetUserID(ctx), input.PathID, input.Limit, input.Cursor,
 		)
@@ -500,9 +486,6 @@ func (h *PublicationHandler) updatePublication(api huma.API) {
 		Tags:        []string{tagPublications},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, func(ctx context.Context, input *UpdatePublicationInput) (*PublicationOutput, error) {
-		if err := h.requireExternalPublicationAccounts(ctx, input.PathID); err != nil {
-			return nil, err
-		}
 		if err := drafts.RequireExpectedRevision(input.Body.ExpectedRevision); err != nil {
 			return nil, err
 		}

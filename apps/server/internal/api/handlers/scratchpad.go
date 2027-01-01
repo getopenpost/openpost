@@ -8,6 +8,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/scratchpad"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -109,9 +110,6 @@ func (h *PublicationHandler) RegisterScratchpadRoutes(api huma.API) {
 		})
 	huma.Register(api, op("link-scratchpad-draft", http.MethodPost, "/drafts/{id}", "Link an existing draft to Scratchpad without changing the post"),
 		func(ctx context.Context, in *linkScratchpadDraftInput) (*scratchpadItemOutput, error) {
-			if err := h.requireExternalPublicationAccounts(ctx, in.ID); err != nil {
-				return nil, err
-			}
 			item, err := service.LinkDraft(ctx, actor(ctx), in.Body.WorkspaceID, scratchpad.DraftLink{
 				PublicationID: in.ID, ItemID: in.Body.ItemID, ExpectedRevision: in.Body.ExpectedRevision,
 				PlannedDate: in.Body.PlannedDate, RequireUnlinked: in.Body.RequireUnlinked,
@@ -155,6 +153,8 @@ func scratchpadError(err error) error {
 	switch {
 	case err == nil:
 		return nil
+	case errors.Is(err, externalapps.ErrAccountNotGranted):
+		return accountGrantProblem(err)
 	case errors.Is(err, scratchpad.ErrForbidden):
 		return huma.Error403Forbidden(scratchpad.ErrForbidden.Error())
 	case errors.Is(err, scratchpad.ErrNotFound):

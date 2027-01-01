@@ -190,7 +190,7 @@ func readinessBlockerCodes(blockers []providerreadiness.Blocker) []string {
 
 func (h *ProviderReadinessHandler) loadReadinessAccounts(ctx context.Context, workspaceID string) (map[string][]models.SocialAccount, error) {
 	var accounts []models.SocialAccount
-	if err := h.db.NewSelect().Model(&accounts).
+	if err := requestAccounts(ctx, h.db, &accounts).
 		Where("workspace_id = ?", workspaceID).
 		Where("is_active = ?", true).
 		Scan(ctx); err != nil {

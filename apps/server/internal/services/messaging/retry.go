@@ -9,6 +9,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/inboxchanges"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/providerwrite"
@@ -34,7 +35,8 @@ func (s *Service) RetryMessage(ctx context.Context, actor Actor, workspaceID, co
 		if !decision.Allowed {
 			return ErrAccessDenied
 		}
-		if err = tx.NewSelect().Model(&message).Where("id=? AND conversation_id=? AND workspace_id=? AND direction='outbound'", messageID, conversationID, workspaceID).Scan(txCtx); errors.Is(err, sql.ErrNoRows) {
+		if err = tx.NewSelect().Model(&message).Where("id=? AND conversation_id=? AND workspace_id=? AND direction='outbound'", messageID, conversationID, workspaceID).
+			Where("conversation_id IN (SELECT id FROM conversations AS conversation WHERE ?)", externalapps.SeesAccount(actor, "conversation.social_account_id")).Scan(txCtx); errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err

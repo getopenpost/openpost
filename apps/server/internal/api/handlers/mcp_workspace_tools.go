@@ -146,8 +146,7 @@ func (h *MCPHandler) listAccounts(ctx context.Context, userID string, args map[s
 	}
 
 	var rows []models.SocialAccount
-	err := h.db.NewSelect().
-		Model(&rows).
+	err := requestAccounts(ctx, h.db, &rows).
 		Where("workspace_id = ?", input.WorkspaceID).
 		Where("is_active = ?", true).
 		OrderExpr("platform ASC, slug ASC").

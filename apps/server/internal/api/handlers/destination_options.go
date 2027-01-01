@@ -92,11 +92,10 @@ func (h *DestinationOptionsHandler) RegisterRoutes(api huma.API) {
 		Errors:      []int{400, 403, 404, 502},
 	}, func(ctx context.Context, input *DestinationOptionsInput) (*DestinationOptionsOutput, error) {
 		var account models.SocialAccount
-		if err := h.db.NewSelect().
-			Model(&account).
+		if err := requestAccounts(ctx, h.db, &account).
 			Where("id = ? AND is_active = ?", input.AccountID, true).
 			Scan(ctx); err != nil {
-			return nil, huma.Error404NotFound("connected account not found")
+			return nil, accountNotFound(ctx, huma.Error404NotFound("connected account not found"))
 		}
 		if err := requireWorkspaceLevel(ctx, h.db, account.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
 			return nil, err
@@ -163,9 +162,6 @@ func (h *DestinationOptionsHandler) searchAccountPublishingOptions(ctx context.C
 	}
 	optionContext := map[string]string{"value": input.Context}
 	if input.Source == platform.InstagramProfessionalAccounts {
-		if err := requireExternalAccountGrants(ctx, h.db, account.WorkspaceID, []string{account.ID}); err != nil {
-			return nil, err
-		}
 		if !canDiscoverInstagramAccounts(account) {
 			return nil, huma.Error403Forbidden("Instagram account lookup requires Facebook or Unified Login with Instagram insights access")
 		}
@@ -346,11 +342,10 @@ func accountHasGrantedScope(account models.SocialAccount, required string) bool 
 
 func (h *DestinationOptionsHandler) loadDestinationAccount(ctx context.Context, accountID string) (models.SocialAccount, error) {
 	var account models.SocialAccount
-	if err := h.db.NewSelect().
-		Model(&account).
+	if err := requestAccounts(ctx, h.db, &account).
 		Where("id = ? AND is_active = ?", accountID, true).
 		Scan(ctx); err != nil {
-		return models.SocialAccount{}, huma.Error404NotFound("connected account not found")
+		return models.SocialAccount{}, accountNotFound(ctx, huma.Error404NotFound("connected account not found"))
 	}
 	if err := requireWorkspaceLevel(ctx, h.db, account.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
 		return models.SocialAccount{}, err

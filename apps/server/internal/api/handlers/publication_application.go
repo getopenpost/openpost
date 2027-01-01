@@ -188,6 +188,11 @@ func (commands publicationApplication) History(
 	if err != nil {
 		return publicationservice.HistoryPage{}, err
 	}
+	// History and validation speak about the post as a whole, so they need all
+	// of its destinations.
+	if err := requirePostGrants(ctx, commands.handler.db, publication.ID); err != nil {
+		return publicationservice.HistoryPage{}, err
+	}
 	events, nextCursor, hasMore, err := commands.handler.listPublicationHistory(ctx, publication, limit, cursor)
 	return publicationservice.HistoryPage{Events: events, NextCursor: nextCursor, HasMore: hasMore}, err
 }
@@ -631,7 +636,7 @@ func (commands publicationApplication) deleteInWorkspace(ctx context.Context, db
 			if owner != workspaceID {
 				return errPublicationNotFound
 			}
-			return requirePublicationAccountGrants(txCtx, tx, owner, publicationID)
+			return nil
 		}
 		current, err := commands.handler.loadPublicationForMutationWithPolicyTx(txCtx, tx, publicationID, true, authorize, models.PublicationStatusPublished, models.PublicationStatusFailed)
 		if err != nil {
@@ -733,6 +738,9 @@ func (commands publicationApplication) Validate(
 	defer categorizePublicationError(&err)
 	publication, err := commands.handler.loadPublication(ctx, publicationID, userID)
 	if err != nil {
+		return nil, err
+	}
+	if err := requirePostGrants(ctx, commands.handler.db, publication.ID); err != nil {
 		return nil, err
 	}
 	return commands.handler.validatePublicationByID(ctx, publication.ID)

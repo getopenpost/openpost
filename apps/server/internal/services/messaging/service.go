@@ -181,18 +181,28 @@ func (s *Service) handleSweep(ctx context.Context) error {
 		return errors.Join(sweepErr, err)
 	}
 	for _, workspaceID := range workspaces {
-		if _, err := s.refreshWorkspace(ctx, workspaceID, false); err != nil {
+		// Nobody asked for the sweep: it is the workspace's own work.
+		if _, err := s.refreshWorkspace(ctx, workspaceaccess.RecordAuthor("", workspaceID).WorkActor(), workspaceID, false); err != nil {
 			sweepErr = errors.Join(sweepErr, err)
 		}
 	}
 	return sweepErr
 }
 
+// requireAccount reports an account the actor was not given as missing.
+func requireAccount(ctx context.Context, db bun.IDB, actor Actor, workspaceID, accountID string) error {
+	err := externalapps.RequireAccounts(ctx, db, actor, workspaceID, []string{accountID})
+	if errors.Is(err, externalapps.ErrAccountNotGranted) {
+		return ErrNotFound
+	}
+	return err
+}
+
 func (s *Service) RefreshWorkspace(ctx context.Context, actor Actor, workspaceID string, force bool) (int, error) {
 	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelEdit); err != nil {
 		return 0, err
 	}
-	return s.refreshWorkspace(ctx, workspaceID, force)
+	return s.refreshWorkspace(ctx, actor, workspaceID, force)
 }
 
 // ActiveRefreshJobIDs returns the durable collection receipts a manual refresh
@@ -204,13 +214,15 @@ func (s *Service) ActiveRefreshJobIDs(ctx context.Context, actor Actor, workspac
 	ids := []string{}
 	err := s.db.NewSelect().Model((*models.Job)(nil)).Column("id").
 		Where("scope_id=? AND type=? AND status IN ('pending','processing')", workspaceID, JobTypeMessagesSync).
+		Where("?", externalapps.SeesJob(actor, "job")).
 		Order("created_at", "id").Scan(ctx, &ids)
 	return ids, err
 }
 
-func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, force bool) (int, error) {
+func (s *Service) refreshWorkspace(ctx context.Context, actor Actor, workspaceID string, force bool) (int, error) {
 	var accounts []models.SocialAccount
-	if err := s.db.NewSelect().Model(&accounts).Where("workspace_id = ? AND is_active = ?", workspaceID, true).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&accounts).Where("workspace_id = ? AND is_active = ?", workspaceID, true).
+		Where("?", externalapps.SeesAccount(actor, "social_account.id")).Scan(ctx); err != nil {
 		return 0, err
 	}
 	now := s.now()

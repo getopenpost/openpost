@@ -513,7 +513,7 @@ func (h *PublicationBuildHandler) preparePublicationBuildDestinations(
 		return nil, err
 	}
 	effectiveVoices, err := h.voices.ForWriting(ctx, voiceprofiles.ResolveInput{
-		WorkspaceID: workspaceID, AccountIDs: snapshot.AccountIDs,
+		Actor: middleware.Actor(ctx), WorkspaceID: workspaceID, AccountIDs: snapshot.AccountIDs,
 		PublicationVoiceProfileID: strings.TrimSpace(body.VoiceProfileID),
 	})
 	if err != nil {
@@ -775,7 +775,7 @@ func (h *PublicationBuildHandler) loadPublicationBuildAccounts(
 	accountIDs []string,
 ) (map[string]models.SocialAccount, error) {
 	var rows []models.SocialAccount
-	if err := h.db.NewSelect().Model(&rows).
+	if err := requestAccounts(ctx, h.db, &rows).
 		Where("workspace_id = ? AND is_active = ?", workspaceID, true).
 		Where("id IN (?)", bun.List(accountIDs)).
 		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {

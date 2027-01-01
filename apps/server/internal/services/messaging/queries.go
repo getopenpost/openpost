@@ -10,6 +10,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/inboxchanges"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationguard"
@@ -44,8 +45,8 @@ type ConversationPage struct {
 }
 
 // filter keeps the conversations the query asks for.
-func (q ConversationQuery) filter(query *bun.SelectQuery) *bun.SelectQuery {
-	query = query.Where("workspace_id = ?", q.WorkspaceID)
+func (q ConversationQuery) filter(query *bun.SelectQuery, actor Actor) *bun.SelectQuery {
+	query = query.Where("workspace_id = ?", q.WorkspaceID).Where("?", externalapps.SeesAccount(actor, "conversation.social_account_id"))
 	if q.Platform != "" {
 		query = query.Where("platform = ?", q.Platform)
 	}
@@ -77,12 +78,12 @@ func (s *Service) ListConversations(ctx context.Context, actor Actor, input Conv
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
-	total, err := input.filter(s.db.NewSelect().Model((*models.Conversation)(nil))).Count(ctx)
+	total, err := input.filter(s.db.NewSelect().Model((*models.Conversation)(nil)), actor).Count(ctx)
 	if err != nil {
 		return ConversationPage{}, err
 	}
 	items := []models.Conversation{}
-	query := input.filter(s.db.NewSelect().Model(&items))
+	query := input.filter(s.db.NewSelect().Model(&items), actor)
 	if input.Cursor != nil {
 		query = query.Where(
 			"(COALESCE(last_message_at, created_at) < ? OR (COALESCE(last_message_at, created_at) = ? AND id < ?))",
@@ -174,7 +175,8 @@ func (s *Service) ListMessages(ctx context.Context, actor Actor, input MessageQu
 	}
 	var conversation models.Conversation
 	if err := s.db.NewSelect().Model(&conversation).
-		Where("id = ? AND workspace_id = ?", input.ConversationID, input.WorkspaceID).Scan(ctx); errors.Is(err, sql.ErrNoRows) {
+		Where("id = ? AND workspace_id = ?", input.ConversationID, input.WorkspaceID).
+		Where("?", externalapps.SeesAccount(actor, "conversation.social_account_id")).Scan(ctx); errors.Is(err, sql.ErrNoRows) {
 		return MessagePage{}, ErrNotFound
 	} else if err != nil {
 		return MessagePage{}, err
@@ -238,7 +240,7 @@ func (s *Service) ListSyncStates(ctx context.Context, actor Actor, workspaceID s
 	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelRead); err != nil {
 		return nil, err
 	}
-	return s.states.list(ctx, workspaceID)
+	return s.states.list(ctx, actor, workspaceID)
 }
 
 // ConversationState changes only the fields that are set.
@@ -286,7 +288,8 @@ func (s *Service) SetConversationState(ctx context.Context, actor Actor, workspa
 		if !decision.Allowed {
 			return ErrAccessDenied
 		}
-		query := tx.NewUpdate().Model((*models.Conversation)(nil)).Where("id=? AND workspace_id=?", conversationID, workspaceID)
+		query := tx.NewUpdate().Model((*models.Conversation)(nil)).Where("id=? AND workspace_id=?", conversationID, workspaceID).
+			Where("?", externalapps.SeesAccount(actor, "conversation.social_account_id"))
 		now := s.now()
 		result, err := change.apply(query, now).Set("updated_at=?", now).Exec(txCtx)
 		if err != nil {

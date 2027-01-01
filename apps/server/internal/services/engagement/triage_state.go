@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/inboxchanges"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -68,7 +69,8 @@ func (s *Service) DismissTriage(ctx context.Context, actor Actor, workspaceID, i
 		res, err := tx.ExecContext(ctx, `UPDATE engagement_comment_triage SET ?=?,updated_at=now(),
  dismissed_at=CASE WHEN ? THEN now() WHEN NOT ? THEN NULL ELSE dismissed_at END,
  dismissed_by_user_id=CASE WHEN ? THEN ? WHEN NOT ? THEN NULL ELSE dismissed_by_user_id END
- WHERE workspace_id=? AND engagement_item_id=?`, bun.Ident(column), dismiss, dismiss, bun.Ident(other), dismiss, actor.UserID, bun.Ident(other), workspaceID, itemID)
+ WHERE workspace_id=? AND engagement_item_id=? AND ?`, bun.Ident(column), dismiss, dismiss, bun.Ident(other), dismiss, actor.UserID, bun.Ident(other), workspaceID, itemID,
+			externalapps.SeesAccount(actor, "(SELECT social_account_id FROM engagement_items WHERE id=engagement_item_id)"))
 		if err != nil {
 			return err
 		}

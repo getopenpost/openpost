@@ -29,7 +29,7 @@ func (h *MCPHandler) lookupMCPMentions(ctx context.Context, userID string, args 
 		return nil, err
 	}
 	var account models.SocialAccount
-	if err := h.db.NewSelect().Model(&account).Where("id = ? AND workspace_id = ?", input.AccountID, input.WorkspaceID).Scan(ctx); err != nil {
+	if err := requestAccounts(ctx, h.db, &account).Where("id = ? AND workspace_id = ?", input.AccountID, input.WorkspaceID).Scan(ctx); err != nil {
 		return nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "connected account not found in this workspace"}
 	}
 	handler := NewDestinationOptionsHandler(h.db, h.auth, h.providers, h.tokenSource)

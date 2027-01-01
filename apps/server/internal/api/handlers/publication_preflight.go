@@ -95,9 +95,6 @@ func (h *PublicationHandler) savedPreflightContext(ctx context.Context, input *P
 	var voiceID string
 	var saved []models.Rendition
 	if body.PublicationID != "" {
-		if err := h.requireExternalPublicationAccounts(ctx, body.PublicationID); err != nil {
-			return "", nil, err
-		}
 		post, err := h.loadPublicationForEdit(ctx, body.PublicationID, user)
 		if err != nil {
 			return "", nil, err

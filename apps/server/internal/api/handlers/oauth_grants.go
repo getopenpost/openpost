@@ -107,7 +107,7 @@ func prepareDisconnect(ctx context.Context, tx bun.Tx, account models.SocialAcco
 }
 
 func requireOtherActiveGrantDestination(ctx context.Context, db bun.IDB, account models.SocialAccount) error {
-	activeDestinations, err := db.NewSelect().Model((*models.SocialAccount)(nil)).
+	activeDestinations, err := requestAccounts(ctx, db, (*models.SocialAccount)(nil)).
 		Where("oauth_grant_id = ? AND workspace_id = ? AND is_active = ?", account.OAuthGrantID, account.WorkspaceID, true).
 		Count(ctx)
 	if err != nil {

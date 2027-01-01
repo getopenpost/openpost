@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/services/scratchpad"
 	"github.com/openpost/backend/internal/services/voiceprofiles"
 	"github.com/uptrace/bun"
@@ -140,9 +141,6 @@ func (h *MCPHandler) callScratchpadTool(ctx context.Context, userID, name string
 		result, err = service.Plan(ctx, actor, workspaceID, input.Items)
 		message = "Tentative dates saved. No posts scheduled."
 	case mcpToolLinkScratchpad:
-		if accessErr := h.publicationHandler().requireExternalPublicationAccounts(ctx, input.PostID); accessErr != nil {
-			return nil, mcpErrorFromProblem(accessErr)
-		}
 		result, err = service.LinkDraft(ctx, actor, workspaceID, scratchpad.DraftLink{PublicationID: input.PostID, ItemID: input.ItemID, ExpectedRevision: input.ExpectedRevision, PlannedDate: input.PlannedDate})
 		message = "Existing draft linked. Check planned_date before changing the plan."
 	case mcpToolDraftScratchpad:
@@ -209,6 +207,9 @@ func (h *MCPHandler) writingContext(ctx context.Context, userID string, in mcpWr
 // suggestions. Callers check Workspace edit access first.
 func loadWritingBrief(ctx context.Context, db *bun.DB, userID string, in mcpWritingInput) (mcpWritingBrief, error) {
 	brief := mcpWritingBrief{Inspiration: []mcpWritingReference{}, Gaps: []string{}}
+	if err := requireAccountGrants(ctx, db, in.WorkspaceID, in.AccountIDs); err != nil {
+		return brief, err
+	}
 	service := scratchpad.New(db)
 	actor := workspaceActor(ctx, userID)
 	refs := in.ReferenceIDs
@@ -269,11 +270,11 @@ func resolveWritingVoices(ctx context.Context, service *voiceprofiles.Service, i
 			voice.Source = voiceprofiles.ResolutionPublicationOverride
 		}
 		if err == nil {
-			voice.Profile = service.WithOwnPosts(ctx, in.WorkspaceID, nil, voice.Profile)
+			voice.Profile = service.WithOwnPosts(ctx, middleware.Actor(ctx), in.WorkspaceID, nil, voice.Profile)
 		}
 		resolved = []voiceprofiles.EffectiveProfile{voice}
 	} else {
-		resolved, err = service.ForWriting(ctx, voiceprofiles.ResolveInput{WorkspaceID: in.WorkspaceID, AccountIDs: in.AccountIDs, PublicationVoiceProfileID: in.VoiceProfileID})
+		resolved, err = service.ForWriting(ctx, voiceprofiles.ResolveInput{Actor: middleware.Actor(ctx), WorkspaceID: in.WorkspaceID, AccountIDs: in.AccountIDs, PublicationVoiceProfileID: in.VoiceProfileID})
 	}
 	if err != nil {
 		return nil, err

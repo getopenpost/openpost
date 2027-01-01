@@ -42,19 +42,19 @@ func (h *AnalyticsHandler) registerExternal(api huma.API) {
 		if err := h.requireWorkspaceAccess(ctx, in.WorkspaceID, false); err != nil {
 			return nil, err
 		}
-		return externalResult(h.service.ExternalStatus(ctx, in.WorkspaceID, in.AccountID))
+		return externalResult(h.service.ExternalStatus(ctx, middleware.Actor(ctx), in.WorkspaceID, in.AccountID))
 	})
 	huma.Register(api, op("configure-external-analytics", http.MethodPut, path, "Configure automatic tracking and available post history"), func(ctx context.Context, in *ConfigureExternalAnalyticsInput) (*ExternalAnalyticsOutput, error) {
 		if err := h.requireWorkspaceAccess(ctx, in.Body.WorkspaceID, true); err != nil {
 			return nil, err
 		}
-		return externalResult(h.service.ConfigureExternal(ctx, in.Body.WorkspaceID, in.AccountID, in.Body.ExternalAnalyticsChange))
+		return externalResult(h.service.ConfigureExternal(ctx, middleware.Actor(ctx), in.Body.WorkspaceID, in.AccountID, in.Body.ExternalAnalyticsChange))
 	})
 	huma.Register(api, op("track-external-post", http.MethodPost, path+"/track", "Verify and track a published post by URL"), func(ctx context.Context, in *TrackExternalPostInput) (*ExternalAnalyticsOutput, error) {
 		if err := h.requireWorkspaceAccess(ctx, in.Body.WorkspaceID, true); err != nil {
 			return nil, err
 		}
-		return externalResult(h.service.TrackExternal(ctx, in.Body.WorkspaceID, in.AccountID, in.Body.URL))
+		return externalResult(h.service.TrackExternal(ctx, middleware.Actor(ctx), in.Body.WorkspaceID, in.AccountID, in.Body.URL))
 	})
 }
 

@@ -115,16 +115,6 @@ func (h *ExternalCommentsHandler) readExternalCommentSettings(ctx context.Contex
 	if h.engagement == nil {
 		return nil, huma.Error503ServiceUnavailable("engagement service is unavailable")
 	}
-	accountIDs, err := filterGrantedExternalAccountIDs(ctx, h.db, workspaceID, accountIDs)
-	if err != nil {
-		return nil, err
-	}
-	if len(accountIDs) == 0 {
-		out := &ReadExternalCommentSettingsOutput{}
-		out.Body.Settings = []ExternalCommentSettingResponse{}
-		return out, nil
-	}
-
 	requestedActiveIDs, err := h.filterActiveAccountIDs(ctx, workspaceID, accountIDs)
 	if err != nil {
 		return nil, err
@@ -154,27 +144,9 @@ func (h *ExternalCommentsHandler) readExternalCommentSettings(ctx context.Contex
 	return out, nil
 }
 
-func filterGrantedExternalAccountIDs(ctx context.Context, db *bun.DB, workspaceID string, accountIDs []string) ([]string, error) {
-	granted, err := grantedExternalAccountIDs(ctx, db, workspaceID, accountIDs)
-	if err != nil {
-		return nil, err
-	}
-	if granted == nil {
-		return accountIDs, nil
-	}
-	filtered := make([]string, 0, len(accountIDs))
-	for _, id := range accountIDs {
-		if _, allowed := granted[id]; allowed {
-			filtered = append(filtered, id)
-		}
-	}
-	return filtered, nil
-}
-
 func (h *ExternalCommentsHandler) filterActiveAccountIDs(ctx context.Context, workspaceID string, accountIDs []string) ([]string, error) {
 	var activeIDs []string
-	if err := h.db.NewSelect().
-		Model((*models.SocialAccount)(nil)).
+	if err := requestAccounts(ctx, h.db, (*models.SocialAccount)(nil)).
 		Column("id").
 		Where("workspace_id = ? AND is_active = ? AND id IN (?)", workspaceID, true, bun.List(accountIDs)).
 		Scan(ctx, &activeIDs); err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -206,11 +178,11 @@ func (h *ExternalCommentsHandler) setAccountExternalComments(ctx context.Context
 	}
 
 	var account models.SocialAccount
-	err := h.db.NewSelect().Model(&account).
+	err := requestAccounts(ctx, h.db, &account).
 		Where("id = ?", accountID).
 		Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, huma.Error404NotFound("account not found")
+		return nil, accountNotFound(ctx, huma.Error404NotFound("account not found"))
 	}
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to load social account")
@@ -222,9 +194,6 @@ func (h *ExternalCommentsHandler) setAccountExternalComments(ctx context.Context
 		if errors.As(err, &problem) && problem.Code == problemWorkspaceAccessDenied {
 			return nil, huma.Error404NotFound("account not found")
 		}
-		return nil, err
-	}
-	if err := requireExternalAccountGrants(ctx, h.db, account.WorkspaceID, []string{account.ID}); err != nil {
 		return nil, err
 	}
 	if !account.IsActive {

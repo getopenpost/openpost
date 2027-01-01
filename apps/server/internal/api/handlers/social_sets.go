@@ -343,7 +343,7 @@ func requireSocialSetWorkspaceAccess(ctx context.Context, db *bun.DB, workspaceI
 
 func (h *SocialSetHandler) resolveSettings(ctx context.Context, input *ResolveSocialSetSettingsInput) (*ResolveSocialSetSettingsOutput, error) {
 	var account models.SocialAccount
-	err := h.db.NewSelect().Model(&account).
+	err := requestAccounts(ctx, h.db, &account).
 		Where("id = ? AND is_active = ?", strings.TrimSpace(input.Body.SocialAccountID), true).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, huma.Error400BadRequest("One of the accounts in this Social Set is disconnected. Reconnect it or remove it from the Social Set.")
@@ -452,7 +452,7 @@ func (h *SocialSetHandler) validateSocialSetAccounts(ctx context.Context, worksp
 		return accounts, nil
 	}
 	var rows []models.SocialAccount
-	if err := h.db.NewSelect().Model(&rows).
+	if err := requestAccounts(ctx, h.db, &rows).
 		Where("workspace_id = ?", workspaceID).
 		Where("is_active = ?", true).
 		Where("id IN (?)", bun.List(ids)).Scan(ctx); err != nil {

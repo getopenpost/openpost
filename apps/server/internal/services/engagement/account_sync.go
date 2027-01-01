@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/uptrace/bun"
@@ -56,12 +57,13 @@ func activityFeed(adapter platform.AccountActivityAdapter, feed string) (platfor
 	return platform.AccountActivitySupport{}, false
 }
 
-func (s *Service) refreshAccountActivity(ctx context.Context, workspaceID string, force bool) (int, error) {
+func (s *Service) refreshAccountActivity(ctx context.Context, actor Actor, workspaceID string, force bool) (int, error) {
 	if s.Adapters == nil && s.ConnectionFeatures == nil {
 		return 0, nil
 	}
 	var accounts []models.SocialAccount
-	if err := s.db.NewSelect().Model(&accounts).Where("workspace_id=? AND is_active=?", workspaceID, true).Order("id ASC").Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&accounts).Where("workspace_id=? AND is_active=?", workspaceID, true).
+		Where("?", externalapps.SeesAccount(actor, "social_account.id")).Order("id ASC").Scan(ctx); err != nil {
 		return 0, err
 	}
 	queued := 0

@@ -26,7 +26,7 @@ func RegisterLinkReportRoutes(api huma.API, db *bun.DB, auth middleware.Authenti
 		if err := requireWorkspaceLevel(ctx, db, in.WorkspaceID, middleware.GetUserID(ctx), workspaceEditOrRead(false)); err != nil {
 			return nil, err
 		}
-		report, err := trackedlinks.Report(ctx, db, trackedlinks.ReportFilter{WorkspaceID: in.WorkspaceID, LinkID: in.LinkID, PublicationID: in.PublicationID, Days: in.Days})
+		report, err := trackedlinks.Report(ctx, db, trackedlinks.ReportFilter{Actor: middleware.Actor(ctx), WorkspaceID: in.WorkspaceID, LinkID: in.LinkID, PublicationID: in.PublicationID, Days: in.Days})
 		switch {
 		case errors.Is(err, trackedlinks.ErrNotFound):
 			return nil, huma.Error404NotFound("Link or post not found")

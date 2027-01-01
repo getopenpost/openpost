@@ -14,8 +14,10 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
@@ -26,6 +28,9 @@ var (
 	ErrExternalLimit       = errors.New("too many pending post links")
 	errExternalChanged     = errors.New("external analytics choice changed")
 )
+
+// Actor is who asks for an account's tracking. Background work has none.
+type Actor = workspaceaccess.ActorFacts
 
 type ExternalAnalyticsChange struct {
 	AllowPaidReads bool `json:"allow_paid_reads,omitempty" doc:"Explicit consent to use the workspace X read budget. Required to enable tracking on direct X accounts."`
@@ -68,10 +73,17 @@ type externalSource struct {
 	managed connectedHistory
 }
 
-func (s *Service) externalSource(ctx context.Context, workspaceID, accountID string) (externalSource, string, error) {
+// collector is the workspace's own collection of an account's results, which
+// runs for nobody in particular.
+func collector(workspaceID string) Actor {
+	return workspaceaccess.RecordAuthor("", workspaceID).WorkActor()
+}
+
+func (s *Service) externalSource(ctx context.Context, actor Actor, workspaceID, accountID string) (externalSource, string, error) {
 	var src externalSource
 	a := &src.account
-	if err := s.db.NewSelect().Model(a).Where("id=? AND workspace_id=? AND is_active", accountID, workspaceID).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(a).Where("id=? AND workspace_id=? AND is_active", accountID, workspaceID).
+		Where("?", externalapps.SeesAccount(actor, "social_account.id")).Scan(ctx); err != nil {
 		return src, "", err
 	}
 	if a.OAuthGrantID != "" {
@@ -129,11 +141,11 @@ func (s *Service) checkExternalSource(ctx context.Context, src externalSource) (
 	return src, "", nil
 }
 
-func (s *Service) ExternalStatus(ctx context.Context, workspaceID, accountID string) (ExternalAnalyticsState, error) {
+func (s *Service) ExternalStatus(ctx context.Context, actor Actor, workspaceID, accountID string) (ExternalAnalyticsState, error) {
 	if workspaceID == "" {
 		return ExternalAnalyticsState{}, ErrExternalInput
 	}
-	src, reason, err := s.externalSource(ctx, workspaceID, accountID)
+	src, reason, err := s.externalSource(ctx, actor, workspaceID, accountID)
 	if err != nil {
 		return ExternalAnalyticsState{}, err
 	}
@@ -167,11 +179,11 @@ func (s *Service) ExternalStatus(ctx context.Context, workspaceID, accountID str
 	return st, err
 }
 
-func (s *Service) ConfigureExternal(ctx context.Context, workspaceID, accountID string, change ExternalAnalyticsChange) (ExternalAnalyticsState, error) {
+func (s *Service) ConfigureExternal(ctx context.Context, actor Actor, workspaceID, accountID string, change ExternalAnalyticsChange) (ExternalAnalyticsState, error) {
 	if !slices.Contains([]int{-1, 0, 30, 90, 365}, change.HistoryDays) || (!change.Enabled && change.Automatic) || (!change.Automatic && change.HistoryDays != 0) {
 		return ExternalAnalyticsState{}, ErrExternalInput
 	}
-	return s.changeExternal(ctx, workspaceID, accountID, change, "")
+	return s.changeExternal(ctx, actor, workspaceID, accountID, change, "")
 }
 
 // Keep only identity parameters. The submitted URL is compared with provider
@@ -199,12 +211,12 @@ func trackingURL(raw string) string {
 	return u.String()
 }
 
-func (s *Service) TrackExternal(ctx context.Context, workspaceID, accountID, raw string) (ExternalAnalyticsState, error) {
+func (s *Service) TrackExternal(ctx context.Context, actor Actor, workspaceID, accountID, raw string) (ExternalAnalyticsState, error) {
 	link := trackingURL(raw)
 	if link == "" {
 		return ExternalAnalyticsState{}, ErrExternalInput
 	}
-	return s.changeExternal(ctx, workspaceID, accountID, ExternalAnalyticsChange{Enabled: true}, link)
+	return s.changeExternal(ctx, actor, workspaceID, accountID, ExternalAnalyticsChange{Enabled: true}, link)
 }
 
 func (st ExternalAnalyticsState) allows(change ExternalAnalyticsChange, link string) bool {
@@ -214,8 +226,8 @@ func (st ExternalAnalyticsState) allows(change ExternalAnalyticsChange, link str
 	return st.Supported && (!st.UpdatesOnly || (link == "" && change.Automatic && change.HistoryDays == 0))
 }
 
-func (s *Service) changeExternal(ctx context.Context, workspaceID, accountID string, change ExternalAnalyticsChange, link string) (ExternalAnalyticsState, error) {
-	before, err := s.ExternalStatus(ctx, workspaceID, accountID)
+func (s *Service) changeExternal(ctx context.Context, actor Actor, workspaceID, accountID string, change ExternalAnalyticsChange, link string) (ExternalAnalyticsState, error) {
+	before, err := s.ExternalStatus(ctx, actor, workspaceID, accountID)
 	if err != nil {
 		return before, err
 	}
@@ -232,7 +244,7 @@ func (s *Service) changeExternal(ctx context.Context, workspaceID, accountID str
 			return err
 		}
 		var active bool
-		if err := tx.NewRaw("SELECT is_active FROM social_accounts WHERE workspace_id=? AND id=? FOR UPDATE", workspaceID, accountID).Scan(ctx, &active); err != nil {
+		if err := tx.NewRaw("SELECT is_active FROM social_accounts WHERE workspace_id=? AND id=? AND ? FOR UPDATE", workspaceID, accountID, externalapps.SeesAccount(actor, "social_accounts.id")).Scan(ctx, &active); err != nil {
 			return err
 		}
 		if !active {
@@ -276,7 +288,7 @@ func (s *Service) changeExternal(ctx context.Context, workspaceID, accountID str
 	if err != nil {
 		return before, err
 	}
-	return s.ExternalStatus(ctx, workspaceID, accountID)
+	return s.ExternalStatus(ctx, actor, workspaceID, accountID)
 }
 
 func queueExternalLink(ctx context.Context, tx bun.Tx, accountID, link string, now time.Time) error {
@@ -356,7 +368,7 @@ func (s *Service) startExternalOnConnect(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	_, reason, err := s.externalSource(ctx, workspaceID, id)
+	_, reason, err := s.externalSource(ctx, collector(workspaceID), workspaceID, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}

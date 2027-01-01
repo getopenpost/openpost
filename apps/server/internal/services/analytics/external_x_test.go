@@ -45,14 +45,14 @@ func TestExternalXRequiresBudgetAndNeverStartsOnConnect(t *testing.T) {
 	s, a, _ := externalXFixture(t)
 	for _, meter := range []*usage.Service{nil, usage.NewService(s.db)} {
 		s.SetUsage(meter)
-		state, err := s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+		state, err := s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 		require.NoError(t, err)
 		require.False(t, state.Supported)
 		require.Equal(t, "x_read_cost", state.Reason)
 	}
 	require.NoError(t, s.usage.SetProviderCostPolicy(usage.NewXProviderCostPolicy(25_000, 15_000, 200_000)))
 	require.NoError(t, s.startExternalOnConnect(ctx, a.ID))
-	state, err := s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	state, err := s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.True(t, state.Supported)
 	require.False(t, state.Enabled)
@@ -65,12 +65,12 @@ func TestExternalXReservesTimelineAndRefreshBeforeProviderCalls(t *testing.T) {
 	require.NoError(t, meter.SetProviderCostPolicy(usage.NewXProviderCostPolicy(30_000, 15_000, 200_000)))
 	s.SetUsage(meter)
 	optIn := ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30}
-	_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, optIn)
+	_, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, optIn)
 	require.ErrorIs(t, err, ErrExternalUnsupported)
-	_, err = s.TrackExternal(ctx, a.WorkspaceID, a.ID, "https://x.com/person/status/456")
+	_, err = s.TrackExternal(ctx, Actor{}, a.WorkspaceID, a.ID, "https://x.com/person/status/456")
 	require.ErrorIs(t, err, ErrExternalUnsupported)
 	optIn.AllowPaidReads = true
-	state, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, optIn)
+	state, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, optIn)
 	require.NoError(t, err)
 	require.True(t, state.Metered)
 	verifyReservation := func(units int64) {
@@ -126,7 +126,7 @@ func TestExternalXStopsIfPolicyIsRemovedDuringSync(t *testing.T) {
 	meter := usage.NewService(s.db)
 	require.NoError(t, meter.SetProviderCostPolicy(usage.NewXProviderCostPolicy(25_000, 15_000, 200_000)))
 	s.SetUsage(meter)
-	src, reason, err := s.externalSource(ctx, a.WorkspaceID, a.ID)
+	src, reason, err := s.externalSource(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.Empty(t, reason)
 	require.NoError(t, meter.SetProviderCostPolicy(usage.ProviderCostPolicy{}))
@@ -145,7 +145,7 @@ func TestExternalXUnknownTimelineRetainsExposure(t *testing.T) {
 	meter := usage.NewService(s.db)
 	require.NoError(t, meter.SetProviderCostPolicy(usage.NewXProviderCostPolicy(25_000, 15_000, 200_000)))
 	s.SetUsage(meter)
-	_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, AllowPaidReads: true})
+	_, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, AllowPaidReads: true})
 	require.NoError(t, err)
 	attempts := 0
 	x.list = func() (platform.NativePostPage, map[string]platform.AnalyticsValues, error) {

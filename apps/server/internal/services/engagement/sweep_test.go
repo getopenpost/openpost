@@ -58,7 +58,7 @@ func TestSweepStoresADisabledAccountOnceAndKeepsItsCursor(t *testing.T) {
 		return byRendition
 	}
 
-	queued, err := s.refreshWorkspace(t.Context(), "w", false)
+	queued, err := s.refreshWorkspace(t.Context(), Actor{}, "w", false)
 	require.NoError(t, err)
 	require.Zero(t, queued)
 	stored := states()
@@ -73,7 +73,7 @@ func TestSweepStoresADisabledAccountOnceAndKeepsItsCursor(t *testing.T) {
 	clock = clock.Add(sweepInterval)
 	counter := &statementCounter{}
 	s.db.AddQueryHook(counter)
-	_, err = s.refreshWorkspace(t.Context(), "w", false)
+	_, err = s.refreshWorkspace(t.Context(), Actor{}, "w", false)
 	require.NoError(t, err)
 	quiet := counter.count
 	require.Equal(t, stored, states())
@@ -81,13 +81,13 @@ func TestSweepStoresADisabledAccountOnceAndKeepsItsCursor(t *testing.T) {
 		insert(&models.Rendition{ID: id, PublicationID: "p", SocialAccountID: "a", Platform: "bluesky", TargetKey: id, ExternalID: "remote-" + id, Status: models.RenditionStatusPublished})
 	}
 	counter.count = 0
-	_, err = s.refreshWorkspace(t.Context(), "w", false)
+	_, err = s.refreshWorkspace(t.Context(), Actor{}, "w", false)
 	require.NoError(t, err)
 	require.Equal(t, quiet+1, counter.count, "one write for five new posts")
 	require.Len(t, states(), 9)
 
 	gate.enabled = true
-	queued, err = s.refreshWorkspace(t.Context(), "w", false)
+	queued, err = s.refreshWorkspace(t.Context(), Actor{}, "w", false)
 	require.NoError(t, err)
 	require.Equal(t, 9, queued)
 }
@@ -136,7 +136,7 @@ func TestRefreshWorkspaceContinuesPastSinglePostOrAccountError(t *testing.T) {
 	`)
 	require.NoError(t, err)
 
-	queued, err := s.refreshWorkspace(t.Context(), "w", false)
+	queued, err := s.refreshWorkspace(t.Context(), Actor{}, "w", false)
 	require.ErrorContains(t, err, "simulated enqueue failure")
 	require.Equal(t, 2, queued, "failing one post and one account must still queue the healthy post and healthy account activity")
 

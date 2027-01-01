@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/textsearch"
 	"github.com/uptrace/bun"
@@ -29,6 +31,45 @@ func authorize(ctx context.Context, db bun.IDB, actor workspaceaccess.ActorFacts
 		return ErrForbidden
 	}
 	return nil
+}
+
+// hidePosts removes the link to a post the actor may not see. The note itself
+// belongs to the Workspace, not to an account.
+func hidePosts(ctx context.Context, db bun.IDB, actor workspaceaccess.ActorFacts, notes []ScratchpadItem) error {
+	if actor.ExternalInstallationID == "" {
+		return nil
+	}
+	linked := make([]string, 0, len(notes))
+	for _, note := range notes {
+		if note.PublicationID != "" {
+			linked = append(linked, note.PublicationID)
+		}
+	}
+	if len(linked) == 0 {
+		return nil
+	}
+	var visible []string
+	if err := db.NewSelect().TableExpr("publications AS post").Column("id").
+		Where("post.id IN (?)", bun.List(linked)).Where("?", externalapps.SeesPost(actor, "post.id")).
+		Scan(ctx, &visible); err != nil {
+		return err
+	}
+	for i := range notes {
+		if !slices.Contains(visible, notes[i].PublicationID) {
+			notes[i].PublicationID = ""
+		}
+	}
+	return nil
+}
+
+// shown returns one note as the actor may read it.
+func shown(ctx context.Context, db bun.IDB, actor workspaceaccess.ActorFacts, note ScratchpadItem, err error) (ScratchpadItem, error) {
+	if err != nil {
+		return note, err
+	}
+	notes := []ScratchpadItem{note}
+	err = hidePosts(ctx, db, actor, notes)
+	return notes[0], err
 }
 
 func items(db bun.IDB, workspaceID string) *bun.SelectQuery {
@@ -62,14 +103,18 @@ func (s *Service) ListPlanned(ctx context.Context, actor workspaceaccess.ActorFa
 	page := Page{Items: []ScratchpadItem{}}
 	total, err := q.OrderExpr("s.updated_at DESC, s.id").Limit(int64(limit)).Offset(int64(offset)).ScanAndCount(ctx, &page.Items)
 	page.Total = int(total)
-	return page, err
+	if err != nil {
+		return page, err
+	}
+	return page, hidePosts(ctx, s.db, actor, page.Items)
 }
 
 func (s *Service) Get(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, id string) (ScratchpadItem, error) {
 	if err := authorize(ctx, s.db, actor, workspaceID); err != nil {
 		return ScratchpadItem{}, err
 	}
-	return load(ctx, s.db, workspaceID, id, false)
+	item, err := load(ctx, s.db, workspaceID, id, false)
+	return shown(ctx, s.db, actor, item, err)
 }
 
 func load(ctx context.Context, db bun.IDB, workspaceID, id string, lock bool) (ScratchpadItem, error) {
@@ -153,7 +198,7 @@ func (s *Service) save(ctx context.Context, actor workspaceaccess.ActorFacts, id
 		item, err = load(ctx, tx, in.WorkspaceID, id, false)
 		return err
 	})
-	return item, err
+	return shown(ctx, s.db, actor, item, err)
 }
 
 func replaceSources(ctx context.Context, tx bun.Tx, id string, in ScratchpadInput) error {
@@ -235,5 +280,5 @@ func (s *Service) GetMany(ctx context.Context, actor workspaceaccess.ActorFacts,
 	if len(result) != len(ids) {
 		return nil, ErrNotFound
 	}
-	return result, nil
+	return result, hidePosts(ctx, s.db, actor, result)
 }

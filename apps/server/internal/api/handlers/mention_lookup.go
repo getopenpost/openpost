@@ -35,8 +35,8 @@ func (h *DestinationOptionsHandler) registerMentionLookup(api huma.API) {
 func (h *DestinationOptionsHandler) lookupAccountMentions(ctx context.Context, input *MentionLookupInput, userID string) (*MentionLookupOutput, error) {
 	input.Query = strings.TrimSpace(input.Query)
 	var account models.SocialAccount
-	if err := h.db.NewSelect().Model(&account).Where("id = ? AND is_active = ?", input.AccountID, true).Scan(ctx); err != nil {
-		return nil, huma.Error404NotFound("connected account not found")
+	if err := requestAccounts(ctx, h.db, &account).Where("id = ? AND is_active = ?", input.AccountID, true).Scan(ctx); err != nil {
+		return nil, accountNotFound(ctx, huma.Error404NotFound("connected account not found"))
 	}
 	if err := h.authorizeMentionLookupAccount(ctx, account, userID); err != nil {
 		return nil, err
@@ -89,8 +89,5 @@ func validAccountMentionQuery(account models.SocialAccount, query string) bool {
 }
 
 func (h *DestinationOptionsHandler) authorizeMentionLookupAccount(ctx context.Context, account models.SocialAccount, userID string) error {
-	if err := requireWorkspaceLevel(ctx, h.db, account.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
-		return err
-	}
-	return requireExternalAccountGrants(ctx, h.db, account.WorkspaceID, []string{account.ID})
+	return requireWorkspaceLevel(ctx, h.db, account.WorkspaceID, userID, workspaceaccess.LevelRead)
 }

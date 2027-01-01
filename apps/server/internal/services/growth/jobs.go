@@ -95,6 +95,12 @@ func (s *Service) HandleJob(ctx context.Context, jobType, payload string) error 
 	}
 }
 
+// jobAccount loads the account of a job. authorizeJob decides whether whoever
+// queued the job may still use it, and records that as the outcome.
+func (s *Service) jobAccount(ctx context.Context, workspaceID, socialAccountID string) (models.SocialAccount, error) {
+	return s.resolveAccount(ctx, workspaceaccess.RecordAuthor("", workspaceID).WorkActor(), workspaceID, socialAccountID)
+}
+
 //nolint:gocyclo // Discovery owns state recovery, provider reads, normalization, and the atomic generation swap.
 func (s *Service) handleDiscovery(ctx context.Context, p growthDiscoveryPayload) error {
 	state, err := s.loadSyncState(ctx, p.SocialAccountID)
@@ -103,7 +109,7 @@ func (s *Service) handleDiscovery(ctx context.Context, p growthDiscoveryPayload)
 	}
 	now := s.now()
 	if state == nil {
-		acct, err := s.resolveAccount(ctx, p.WorkspaceID, p.SocialAccountID)
+		acct, err := s.jobAccount(ctx, p.WorkspaceID, p.SocialAccountID)
 		if err != nil {
 			return err
 		}
@@ -142,7 +148,7 @@ func (s *Service) handleDiscovery(ctx context.Context, p growthDiscoveryPayload)
 		}
 	}
 
-	account, err := s.resolveAccount(ctx, p.WorkspaceID, p.SocialAccountID)
+	account, err := s.jobAccount(ctx, p.WorkspaceID, p.SocialAccountID)
 	if err != nil {
 		status, code, msg := classifyGrowthError(err)
 		s.recordDiscoveryFailure(ctx, state, status, code, msg)
@@ -374,7 +380,7 @@ func (s *Service) loadFollowTargets(ctx context.Context, p growthFollowPayload) 
 	if err := s.db.NewSelect().Model(&rec).Where("id = ? AND workspace_id = ?", p.RecommendationID, p.WorkspaceID).Scan(ctx); err != nil {
 		return rec, models.SocialAccount{}, err
 	}
-	account, err := s.resolveAccount(ctx, p.WorkspaceID, rec.SocialAccountID)
+	account, err := s.jobAccount(ctx, p.WorkspaceID, rec.SocialAccountID)
 	if err != nil {
 		return rec, models.SocialAccount{}, err
 	}

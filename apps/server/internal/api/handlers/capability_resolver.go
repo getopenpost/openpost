@@ -630,8 +630,7 @@ func (h *CapabilityResolverHandler) loadResolveAccounts(ctx context.Context, acc
 		return nil, "", huma.Error400BadRequest("Select at least one social account.")
 	}
 	var accounts []models.SocialAccount
-	if err := h.db.NewSelect().
-		Model(&accounts).
+	if err := requestAccounts(ctx, h.db, &accounts).
 		Where("id IN (?)", bun.List(ids)).
 		Where("is_active = ?", true).
 		Scan(ctx); err != nil {

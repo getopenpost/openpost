@@ -609,8 +609,7 @@ func (h *PublicationHandler) loadValidationAccountsWithDB(ctx context.Context, d
 		return map[string]models.SocialAccount{}, nil
 	}
 	var accounts []models.SocialAccount
-	if err := db.NewSelect().
-		Model(&accounts).
+	if err := requestAccounts(ctx, db, &accounts).
 		Where("id IN (?)", bun.List(uniqueIDs)).
 		Where("is_active = ?", true).
 		Scan(ctx); err != nil {
@@ -798,7 +797,7 @@ func loadReadinessAccountsWithDB(
 		return map[string]models.SocialAccount{}, nil
 	}
 	var accounts []models.SocialAccount
-	query := db.NewSelect().Model(&accounts).
+	query := requestAccounts(ctx, db, &accounts).
 		Where("workspace_id = ?", workspaceID).
 		Where("is_active = ?", true).
 		Where("id IN (?)", bun.List(uniqueIDs)).

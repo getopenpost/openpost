@@ -224,9 +224,6 @@ func (h *MCPHandler) listPublications(ctx context.Context, userID string, args m
 	if err != nil {
 		return nil, publicationMutationMCPError(err, "failed to list posts")
 	}
-	if err := handler.filterExternalPublicationPage(ctx, page.Publications); err != nil {
-		return nil, publicationMutationMCPError(err, "failed to check account grants")
-	}
 	publications := make([]mcpPublicationStatus, 0, len(page.Publications))
 	for _, publication := range page.Publications {
 		publications = append(publications, mcpPublicationStatusFromResponse(publication))
@@ -254,9 +251,6 @@ func (h *MCPHandler) visiblePublication(ctx context.Context, userID, publication
 	}
 	if rpcErr := h.ensureWorkspaceAccess(ctx, userID, publication.WorkspaceID); rpcErr != nil {
 		return PublicationResponse{}, rpcErr
-	}
-	if err := handler.filterExternalPublicationRenditions(ctx, &publication); err != nil {
-		return PublicationResponse{}, publicationMutationMCPError(err, "failed to check account grants")
 	}
 	return publication, nil
 }

@@ -232,7 +232,7 @@ func (h *PostBuilderHandler) assignVoices(ctx context.Context, workspaceID strin
 	for _, destination := range destinations {
 		accountIDs = append(accountIDs, destination.AccountID)
 	}
-	resolved, err := voiceprofiles.New(h.db).ForWriting(ctx, voiceprofiles.ResolveInput{WorkspaceID: workspaceID, AccountIDs: accountIDs})
+	resolved, err := voiceprofiles.New(h.db).ForWriting(ctx, voiceprofiles.ResolveInput{Actor: middleware.Actor(ctx), WorkspaceID: workspaceID, AccountIDs: accountIDs})
 	if err != nil {
 		log.Printf("Voice resolution failed for post builder in workspace %s (%T)", workspaceID, err)
 		return
@@ -298,11 +298,11 @@ func (h *PostBuilderHandler) rewriteVoice(ctx context.Context, workspaceID, voic
 	voices := voiceprofiles.New(h.db)
 	if voiceID = strings.TrimSpace(voiceID); voiceID != "" {
 		if profile, err := voices.Get(ctx, workspaceID, voiceID); err == nil {
-			return writingVoice(voices.WithOwnPosts(ctx, workspaceID, accountIDs, profile))
+			return writingVoice(voices.WithOwnPosts(ctx, middleware.Actor(ctx), workspaceID, accountIDs, profile))
 		}
 	}
 	if len(accountIDs) > 0 {
-		resolved, err := voices.ForWriting(ctx, voiceprofiles.ResolveInput{WorkspaceID: workspaceID, AccountIDs: accountIDs})
+		resolved, err := voices.ForWriting(ctx, voiceprofiles.ResolveInput{Actor: middleware.Actor(ctx), WorkspaceID: workspaceID, AccountIDs: accountIDs})
 		if err == nil && len(resolved) > 0 {
 			shared := resolved[0].Profile
 			if !slices.ContainsFunc(resolved, func(other voiceprofiles.EffectiveProfile) bool { return other.Profile.ID != shared.ID }) {
@@ -315,7 +315,7 @@ func (h *PostBuilderHandler) rewriteVoice(ctx context.Context, workspaceID, voic
 		log.Printf("Voice resolution failed for a rewrite in workspace %s (%T)", workspaceID, err)
 		return nil
 	}
-	return writingVoice(voices.WithOwnPosts(ctx, workspaceID, accountIDs, profile))
+	return writingVoice(voices.WithOwnPosts(ctx, middleware.Actor(ctx), workspaceID, accountIDs, profile))
 }
 
 func rewriteError(err error) error {
@@ -368,7 +368,7 @@ func (h *PostBuilderHandler) loadDestinations(ctx context.Context, workspaceID s
 		return nil, huma.Error400BadRequest("Choose at least one destination account to write for.")
 	}
 	var accounts []models.SocialAccount
-	if err := h.db.NewSelect().Model(&accounts).
+	if err := requestAccounts(ctx, h.db, &accounts).
 		Column("id", "platform").
 		Where("workspace_id = ?", workspaceID).
 		Where("is_active = TRUE").

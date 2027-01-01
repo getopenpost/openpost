@@ -9,10 +9,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/uptrace/bun"
 )
 
@@ -224,8 +226,7 @@ func (h *MCPHandler) loadMCPCommentContext(ctx context.Context, userID, renditio
 		return nil, nil, nil, rpcErr
 	}
 	var account models.SocialAccount
-	if err := h.db.NewSelect().
-		Model(&account).
+	if err := requestAccounts(ctx, h.db, &account).
 		Where("id = ? AND workspace_id = ? AND is_active = ?", rendition.SocialAccountID, publication.WorkspaceID, true).
 		Scan(ctx); err != nil {
 		return nil, nil, nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "social account not found"}
@@ -296,6 +297,7 @@ func (h *MCPHandler) getPostMetrics(ctx context.Context, userID string, args map
 	var renditions []models.Rendition
 	if err := h.db.NewSelect().Model(&renditions).
 		Where("publication_id = ?", post.ID).
+		Where("?", externalapps.SeesAccount(middleware.Actor(ctx), "rendition.social_account_id")).
 		Order("created_at ASC", "id ASC").
 		Scan(ctx); err != nil && err != sql.ErrNoRows {
 		return nil, &mcpError{Code: -32603, Message: "failed to load post variants"}

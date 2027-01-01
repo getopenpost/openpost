@@ -310,7 +310,7 @@ func (h *CommentHandler) loadCommentContext(ctx context.Context, renditionID, us
 		return nil, nil, nil, err
 	}
 	var account models.SocialAccount
-	if err := h.db.NewSelect().Model(&account).Where("id = ? AND workspace_id = ? AND is_active = ?", rendition.SocialAccountID, publication.WorkspaceID, true).Scan(ctx); err != nil {
+	if err := requestAccounts(ctx, h.db, &account).Where("id = ? AND workspace_id = ? AND is_active = ?", rendition.SocialAccountID, publication.WorkspaceID, true).Scan(ctx); err != nil {
 		return nil, nil, nil, huma.Error404NotFound("social account not found")
 	}
 	return &rendition, &publication, &account, nil

@@ -124,43 +124,46 @@ func workspaceLevelProblem(ctx context.Context, db bun.IDB, workspaceID, userID 
 	return newProblem(http.StatusForbidden, problemWorkspaceAccessDenied, errWorkspaceAccessDenied)
 }
 
-// requireExternalAccountGrants enforces external application account grants
-// for the request's installation. Other credentials pass through.
-func requireExternalAccountGrants(ctx context.Context, db bun.IDB, workspaceID string, accountIDs []string) error {
-	installationID := middleware.GetInstallationID(ctx)
-	if installationID == "" {
-		return nil
+// requestAccounts is how a handler reads social accounts for a request. It
+// leaves out the accounts an application was not given, so a handler cannot
+// load one by mistake. TestHandlersReadAccountsThroughOneDoor keeps it the only
+// way in.
+func requestAccounts(ctx context.Context, db bun.IDB, model any) *bun.SelectQuery {
+	return db.NewSelect().Model(model).
+		Where("?", externalapps.SeesAccount(middleware.Actor(ctx), "social_account.id"))
+}
+
+// accountNotFound answers a request about one account requestAccounts did not
+// return. An application gets the same refusal for an account it was not given
+// and for one that does not exist, so the answer does not say which it is.
+func accountNotFound(ctx context.Context, notFound error) error {
+	if middleware.Actor(ctx).ExternalInstallationID != "" {
+		return accountGrantProblem(externalapps.ErrAccountNotGranted)
 	}
-	err := externalapps.RequireAccounts(ctx, db, installationID, workspaceID, accountIDs)
+	return notFound
+}
+
+// requireAccountGrants refuses a request that names an account the calling
+// application was not given. Other credentials pass through.
+func requireAccountGrants(ctx context.Context, db bun.IDB, workspaceID string, accountIDs []string) error {
+	return accountGrantProblem(externalapps.RequireAccounts(ctx, db, middleware.Actor(ctx), workspaceID, accountIDs))
+}
+
+// requirePostGrants refuses a change to a post with a stored destination the
+// calling application was not given. Other credentials pass through.
+func requirePostGrants(ctx context.Context, db bun.IDB, publicationID string) error {
+	return accountGrantProblem(externalapps.RequirePost(ctx, db, middleware.Actor(ctx), publicationID))
+}
+
+func accountGrantProblem(err error) error {
 	switch {
+	case err == nil:
+		return nil
 	case errors.Is(err, externalapps.ErrAccountNotGranted):
 		return newProblem(http.StatusForbidden, problemAccountNotGranted, externalapps.ErrAccountNotGranted.Error())
-	case err != nil:
+	default:
 		return newProblem(http.StatusInternalServerError, problemAccountGrantsUnverified, "failed to validate external application account grants")
 	}
-	return nil
-}
-
-// grantedExternalAccountIDs returns the accounts an external application
-// installation may see. It returns nil when the request is not from one.
-func grantedExternalAccountIDs(ctx context.Context, db bun.IDB, workspaceID string, accountIDs []string) (map[string]struct{}, error) {
-	installationID := middleware.GetInstallationID(ctx)
-	if installationID == "" {
-		return nil, nil
-	}
-	granted, err := externalapps.GrantedAccountIDs(ctx, db, installationID, workspaceID, accountIDs)
-	if err != nil {
-		return nil, newProblem(http.StatusInternalServerError, problemAccountGrantsUnverified, "failed to validate external application account grants")
-	}
-	return granted, nil
-}
-
-func socialAccountIDs(accounts []models.SocialAccount) []string {
-	ids := make([]string, 0, len(accounts))
-	for _, account := range accounts {
-		ids = append(ids, account.ID)
-	}
-	return ids
 }
 
 func workspaceEditOrRead(edit bool) workspaceaccess.Level {

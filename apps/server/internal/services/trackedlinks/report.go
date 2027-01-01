@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/externalapps"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -65,7 +67,10 @@ type LinkNetworkResult struct {
 	Clicks      *int64 `json:"clicks,omitempty"`
 }
 
+// ReportFilter says what to report and for whom. An application reads the
+// placements and network results of the accounts it was given.
 type ReportFilter struct {
+	Actor                              workspaceaccess.ActorFacts
 	WorkspaceID, LinkID, PublicationID string
 	Days                               int
 }
@@ -80,9 +85,9 @@ func Report(ctx context.Context, db *bun.DB, f ReportFilter) (TrackedLinkReport,
 	err := db.RunInTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}, func(ctx context.Context, tx bun.Tx) error {
 		var today string
 		err := tx.NewRaw(`SELECT to_char(now() AT TIME ZONE COALESCE(NULLIF(w.timezone,''),'UTC'),'YYYY-MM-DD') FROM workspaces w
-   WHERE w.id=? AND (?='' OR EXISTS (SELECT FROM publications WHERE id=? AND workspace_id=w.id))
+   WHERE w.id=? AND (?='' OR EXISTS (SELECT FROM publications WHERE id=? AND workspace_id=w.id AND ?))
     AND (?='' OR EXISTS (SELECT FROM tracked_links WHERE id=? AND workspace_id=w.id))`,
-			f.WorkspaceID, f.PublicationID, f.PublicationID, f.LinkID, f.LinkID).Scan(ctx, &today)
+			f.WorkspaceID, f.PublicationID, f.PublicationID, externalapps.SeesPost(f.Actor, "publications.id"), f.LinkID, f.LinkID).Scan(ctx, &today)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -196,8 +201,9 @@ func (out *TrackedLinkReport) related(ctx context.Context, db bun.IDB, f ReportF
    ELSE coalesce((SELECT sum(r.clicks) FROM tracked_link_rollups r WHERE r.link_id=a.link_id AND r.day BETWEEN ?::date AND ?::date
    AND r.dimension='total' AND r.published),0) END::bigint AS clicks
    FROM tracked_link_placements a JOIN publications p ON p.id=a.publication_id JOIN tracked_links l ON l.id=a.link_id
-   WHERE p.workspace_id=? AND l.workspace_id=p.workspace_id AND (?='' OR a.publication_id=?) AND (?='' OR a.link_id=?)
-   ORDER BY a.published_at DESC,a.link_id,a.rendition_id LIMIT 1000`, first, today, f.WorkspaceID, f.PublicationID, f.PublicationID, f.LinkID, f.LinkID).Scan(ctx, &out.Placements); err != nil {
+   WHERE p.workspace_id=? AND l.workspace_id=p.workspace_id AND (?='' OR a.publication_id=?) AND (?='' OR a.link_id=?) AND ?
+   ORDER BY a.published_at DESC,a.link_id,a.rendition_id LIMIT 1000`, first, today, f.WorkspaceID, f.PublicationID, f.PublicationID, f.LinkID, f.LinkID,
+			externalapps.SeesAccount(f.Actor, "a.account_id")).Scan(ctx, &out.Placements); err != nil {
 			return err
 		}
 		for _, p := range out.Placements {
@@ -225,5 +231,6 @@ func (out *TrackedLinkReport) related(ctx context.Context, db bun.IDB, f ReportF
  FROM renditions r LEFT JOIN LATERAL (
   SELECT metrics_json::jsonb AS metrics FROM analytics_rendition_snapshots WHERE rendition_id=r.id AND workspace_id=? AND publication_id=r.publication_id
   ORDER BY captured_at DESC,id DESC LIMIT 1
- ) s ON true WHERE r.publication_id=? AND r.status='published' ORDER BY r.position`, f.WorkspaceID, f.PublicationID).Scan(ctx, &out.Network)
+ ) s ON true WHERE r.publication_id=? AND r.status='published' AND ? ORDER BY r.position`, f.WorkspaceID, f.PublicationID,
+		externalapps.SeesAccount(f.Actor, "r.social_account_id")).Scan(ctx, &out.Network)
 }

@@ -71,7 +71,7 @@ func TestActiveStoriesDuringBackfillStopAtExpiry(t *testing.T) {
 		}
 		return platform.NativePostPage{}
 	}
-	_, err = s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
+	_, err = s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
 	require.NoError(t, err)
 	require.NoError(t, s.syncExternal(ctx, a.ID))
 	require.Len(t, ig.measured, 1)
@@ -92,7 +92,7 @@ func TestActiveStoriesDuringBackfillStopAtExpiry(t *testing.T) {
 	now = published.Add(24 * time.Hour)
 	require.NoError(t, s.syncExternal(ctx, a.ID))
 	require.Len(t, ig.measured, 2, "never spend reads on expired Stories")
-	state, err := s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	state, err := s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.Equal(t, 1, state.Tracked, "an expired never-measured Story cannot keep progress pending")
 	require.Equal(t, 1, state.Measured)

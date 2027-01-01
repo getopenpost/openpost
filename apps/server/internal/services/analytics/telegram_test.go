@@ -34,11 +34,11 @@ func TestChannelUpdatesTrackOnlyOptedInVerifiedDestinations(t *testing.T) {
 	require.NoError(t, err)
 	post := models.BotIngressEvent{Provider: "telegram", WorkspaceID: a.WorkspaceID, SocialAccountID: a.ID, Kind: "telegram.channel_post", SubjectReference: a.AccountID, ParentReference: "55", ProviderEventID: "102", ContentText: "new post", OccurredAt: now.Add(time.Minute), CreatedAt: now.Add(time.Minute)}
 	require.NoError(t, s.ObserveTelegramChannel(ctx, post))
-	_, err = s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: -1})
+	_, err = s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: -1})
 	require.ErrorIs(t, err, ErrExternalUnsupported)
-	_, err = s.TrackExternal(ctx, a.WorkspaceID, a.ID, "https://t.me/news/55")
+	_, err = s.TrackExternal(ctx, Actor{}, a.WorkspaceID, a.ID, "https://t.me/news/55")
 	require.ErrorIs(t, err, ErrExternalUnsupported)
-	st, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true})
+	st, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true})
 	require.NoError(t, err)
 	require.True(t, st.UpdatesOnly)
 	require.Zero(t, st.Tracked)
@@ -71,7 +71,7 @@ func TestChannelUpdatesTrackOnlyOptedInVerifiedDestinations(t *testing.T) {
 	reaction.ProviderEventID = "104"
 	reaction.MetricsJSON = `{"reactions":9}`
 	require.NoError(t, s.ObserveTelegramChannel(ctx, reaction))
-	st, err = s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	st, err = s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.Equal(t, 1, st.Tracked)
 	require.Equal(t, 1, st.Measured)
@@ -81,7 +81,7 @@ func TestChannelUpdatesTrackOnlyOptedInVerifiedDestinations(t *testing.T) {
 	var instants int
 	require.NoError(t, s.db.NewRaw("SELECT count(DISTINCT captured_at) FROM analytics_external_snapshots").Scan(ctx, &instants))
 	require.Equal(t, 2, instants)
-	_, err = s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{})
+	_, err = s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{})
 	require.NoError(t, err)
 	reaction.ProviderEventID = "107"
 	reaction.MetricsJSON = `{"reactions":9}`

@@ -6,10 +6,13 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/textsearch"
 	"github.com/uptrace/bun"
 )
@@ -47,14 +50,14 @@ func (h *PublicationHandler) listPublicationsPage(ctx context.Context, input *Li
 		return nil, err
 	}
 
-	total, err := publicationListQuery(h.db, (*models.Publication)(nil), input, ranges, reviewerID).Count(ctx)
+	total, err := publicationListQuery(h.db, (*models.Publication)(nil), input, ranges, middleware.Actor(ctx), reviewerID).Count(ctx)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to count publications")
 	}
 
 	var publications []models.Publication
 	queueOrder := !ranges.calendarOrder && input.ActivityBucket == "scheduled"
-	query := orderPublicationPage(publicationListQuery(h.db, &publications, input, ranges, reviewerID), ranges.calendarOrder, queueOrder, pageCursor)
+	query := orderPublicationPage(publicationListQuery(h.db, &publications, input, ranges, middleware.Actor(ctx), reviewerID), ranges.calendarOrder, queueOrder, pageCursor)
 	if input.Cursor == "" {
 		query = query.Offset(int64(input.Offset))
 	}
@@ -233,15 +236,20 @@ func publicationListQuery(
 	model interface{},
 	input *ListPublicationsInput,
 	ranges publicationListRange,
+	actor workspaceaccess.ActorFacts,
 	reviewerID string,
 ) *bun.SelectQuery {
 	query := db.NewSelect().
 		Model(model).
 		ModelTableExpr("publications AS publication").
-		Where("publication.workspace_id = ?", input.WorkspaceID)
+		Where("publication.workspace_id = ?", input.WorkspaceID).
+		Where("?", externalapps.SeesPost(actor, "publication.id"))
 	if reviewerID != "" {
 		query = publicationauth.ScopeToReviewer(query, "publication.id", reviewerID)
 	}
+	// Filters look only at destinations the caller may see, so a match never
+	// tells an application about the others.
+	visible := externalapps.SeesAccount(actor, "rendition.social_account_id")
 	if input.ActivityBucket != "" {
 		query = publicationActivityBucketQuery(query, input.ActivityBucket)
 	} else if input.Status != "" {
@@ -251,16 +259,16 @@ func publicationListQuery(
 		query = query.Where("publication.content_profile = ?", input.ContentProfile)
 	}
 	if platform := strings.TrimSpace(input.Platform); platform != "" {
-		query = query.Where("EXISTS (SELECT 1 FROM renditions AS rendition WHERE rendition.publication_id = publication.id AND rendition.platform = ?)", platform)
+		query = query.Where("EXISTS (SELECT 1 FROM renditions AS rendition WHERE rendition.publication_id = publication.id AND rendition.platform = ? AND ?)", platform, visible)
 	}
 	if input.AccountID != "" {
-		query = query.Where("EXISTS (SELECT 1 FROM renditions AS rendition WHERE rendition.publication_id = publication.id AND rendition.social_account_id = ?)", input.AccountID)
+		query = query.Where("EXISTS (SELECT 1 FROM renditions AS rendition WHERE rendition.publication_id = publication.id AND rendition.social_account_id = ? AND ?)", input.AccountID, visible)
 	}
 	if input.RenditionID != "" {
-		query = query.Where("publication.id = (SELECT rendition.publication_id FROM renditions AS rendition WHERE rendition.id = ?)", input.RenditionID)
+		query = query.Where("publication.id = (SELECT rendition.publication_id FROM renditions AS rendition WHERE rendition.id = ? AND ?)", input.RenditionID, visible)
 	}
 	if search := strings.TrimSpace(input.Search); search != "" {
-		query = query.Where(textsearch.Posts("publication.id"), input.WorkspaceID, search, search, search)
+		query = query.Where(textsearch.Posts("publication.id"), input.WorkspaceID, search, search, search, visible)
 	}
 	if !ranges.createdFrom.IsZero() {
 		query = query.Where("publication.created_at >= ?", ranges.createdFrom)
@@ -312,7 +320,8 @@ func (h *PublicationHandler) countActivityBuckets(ctx context.Context, workspace
 	var counts publicationservice.ListCounts
 	query := h.db.NewSelect().
 		TableExpr("publications AS publication").
-		Where("publication.workspace_id = ?", workspaceID)
+		Where("publication.workspace_id = ?", workspaceID).
+		Where("?", externalapps.SeesPost(middleware.Actor(ctx), "publication.id"))
 	for bucket, condition := range publicationBucketSQL {
 		query = query.ColumnExpr("COUNT(*) FILTER (WHERE "+condition+") AS ?", bun.Ident(bucket))
 	}

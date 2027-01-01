@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
@@ -149,13 +150,13 @@ func (h *JobHandler) listJobs(ctx context.Context, input *ListJobsInput) (*ListJ
 	// total, so they skip the count.
 	var total int64
 	if pageCursor == nil {
-		if total, err = h.listJobsQuery((*models.Job)(nil), input, allowedWorkspaces, browserAdmin, runFrom, runBefore).Count(ctx); err != nil {
+		if total, err = h.listJobsQuery(ctx, (*models.Job)(nil), input, allowedWorkspaces, browserAdmin, runFrom, runBefore).Count(ctx); err != nil {
 			return nil, huma.Error500InternalServerError("failed to count jobs")
 		}
 	}
 
 	var jobs []models.Job
-	query := h.listJobsQuery(&jobs, input, allowedWorkspaces, browserAdmin, runFrom, runBefore).
+	query := h.listJobsQuery(ctx, &jobs, input, allowedWorkspaces, browserAdmin, runFrom, runBefore).
 		Order("job.run_at DESC", "job.id DESC")
 	cursorHasMore, err := scanJobsPage(ctx, query, &jobs, pageCursor, input.Offset, limit)
 	if err != nil {
@@ -312,7 +313,8 @@ func jobPublicationID(job models.Job) string {
 
 func (h *JobHandler) getWorkspaceScopedJob(ctx context.Context, jobID string) (models.Job, string, error) {
 	var job models.Job
-	if err := h.db.NewSelect().Model(&job).Where("id = ?", jobID).Scan(ctx); err != nil {
+	if err := h.db.NewSelect().Model(&job).Where("id = ?", jobID).
+		Where("?", externalapps.SeesJob(middleware.Actor(ctx), "job")).Scan(ctx); err != nil {
 		return models.Job{}, "", err
 	}
 
@@ -333,6 +335,7 @@ func (h *JobHandler) getWorkspaceScopedJob(ctx context.Context, jobID string) (m
 }
 
 func (h *JobHandler) listJobsQuery(
+	ctx context.Context,
 	model interface{},
 	input *ListJobsInput,
 	allowedWorkspaces map[string]bool,
@@ -340,7 +343,8 @@ func (h *JobHandler) listJobsQuery(
 	runFrom time.Time,
 	runBefore time.Time,
 ) *bun.SelectQuery {
-	query := h.db.NewSelect().Model(model).ModelTableExpr("jobs AS job")
+	query := h.db.NewSelect().Model(model).ModelTableExpr("jobs AS job").
+		Where("?", externalapps.SeesJob(middleware.Actor(ctx), "job"))
 
 	if input.Status != "" {
 		query = query.Where("job.status = ?", input.Status)

@@ -126,7 +126,6 @@ func TestExternalApplicationPublicationActionsRequireEveryDestinationGrant(t *te
 	t.Parallel()
 	db := testdb.New(t)
 	ctx := context.WithValue(t.Context(), middleware.InstallationIDKey, "installation-1")
-	handler := NewPublicationHandler(db, nil, nil)
 	seedFKWorkspace(t, db, "workspace-1", "", "user-1")
 	seedFKInstallation(t, db)
 	seedHandlerAccount(t, db, "account-1", "x")
@@ -143,18 +142,18 @@ func TestExternalApplicationPublicationActionsRequireEveryDestinationGrant(t *te
 	_, err = db.NewInsert().Model(&models.ExternalAppAccountGrant{InstallationID: "installation-1", WorkspaceID: "workspace-1", SocialAccountID: "account-1"}).Exec(ctx)
 	require.NoError(t, err)
 
-	err = handler.requireExternalPublicationAccounts(ctx, "publication-1")
+	err = requirePostGrants(ctx, db, "publication-1")
 	require.Error(t, err)
 
 	_, err = db.NewInsert().Model(&models.ExternalAppAccountGrant{InstallationID: "installation-1", WorkspaceID: "workspace-1", SocialAccountID: "account-2"}).Exec(ctx)
 	require.NoError(t, err)
-	require.NoError(t, handler.requireExternalPublicationAccounts(ctx, "publication-1"))
+	require.NoError(t, requirePostGrants(ctx, db, "publication-1"))
 
 	// Account grants stop counting once the workspace grant is revoked.
 	_, err = db.NewUpdate().Model((*models.ExternalAppWorkspaceGrant)(nil)).Set("revoked_at = ?", time.Now().UTC()).
 		Where("installation_id = ? AND workspace_id = ?", "installation-1", "workspace-1").Exec(ctx)
 	require.NoError(t, err)
-	err = handler.requireExternalPublicationAccounts(ctx, "publication-1")
+	err = requirePostGrants(ctx, db, "publication-1")
 	var problem *ErrorModel
 	require.ErrorAs(t, err, &problem)
 	require.Equal(t, problemAccountNotGranted, problem.Code)

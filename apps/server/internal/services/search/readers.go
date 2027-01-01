@@ -9,6 +9,7 @@ import (
 
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/services/dataretention"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/textsearch"
@@ -31,12 +32,13 @@ func (s *Service) posts(ctx context.Context, access Access, query Query) ([]cand
 		q := s.db.NewSelect().TableExpr("publications AS publication").
 			ColumnExpr("publication.id, publication.title, publication.source_text, publication.status, "+postTimeSQL+" AS at").
 			Where("publication.workspace_id = ?", query.WorkspaceID).
+			Where("?", externalapps.SeesPost(access.Actor, "publication.id")).
 			Where(match, args...)
 		if access.ReviewerID != "" {
 			q = publicationauth.ScopeToReviewer(q, "publication.id", access.ReviewerID)
 		}
 		if query.Platform != "" {
-			q = q.Where("EXISTS (SELECT 1 FROM renditions AS rendition WHERE rendition.publication_id = publication.id AND rendition.platform = ?)", query.Platform)
+			q = q.Where("EXISTS (SELECT 1 FROM renditions AS rendition WHERE rendition.publication_id = publication.id AND rendition.platform = ? AND ?)", query.Platform, externalapps.SeesAccount(access.Actor, "rendition.social_account_id"))
 		}
 		var page []postRow
 		if err := between(q, postTimeSQL, query).Scan(ctx, &page); err != nil {
@@ -55,7 +57,7 @@ func (s *Service) posts(ctx context.Context, access Access, query Query) ([]cand
 	// Later parts and versions are looked up only when the main text leaves room.
 	// For a word in thousands of posts they would add time and no better answer.
 	if len(rows) <= CandidateLimit {
-		if err := read(textsearch.PostParts("publication.id"), query.Text, query.Text); err != nil {
+		if err := read(textsearch.PostParts("publication.id"), query.Text, query.Text, externalapps.SeesAccount(access.Actor, "rendition.social_account_id")); err != nil {
 			return nil, err
 		}
 	}
@@ -84,7 +86,7 @@ func (s *Service) describePosts(ctx context.Context, access Access, rows []postR
 	for index, row := range rows {
 		ids[index] = row.ID
 	}
-	parts, err := s.postParts(ctx, `SELECT publication_id, position, title, body, description FROM publication_segments WHERE publication_id IN (?) ORDER BY publication_id, position`, ids)
+	parts, err := s.postParts(ctx, `SELECT publication_id, position, title, body, description FROM publication_segments WHERE publication_id IN (?) ORDER BY publication_id, position`, bun.List(ids))
 	if err != nil {
 		return nil, err
 	}
@@ -92,17 +94,17 @@ func (s *Service) describePosts(ctx context.Context, access Access, rows []postR
 		FROM renditions AS rendition JOIN (
 			SELECT rendition_id, position, title, body, description, `+textsearch.FirstComment+` AS comment FROM rendition_segments WHERE `+textsearch.OwnVersion+`
 		) AS segment ON segment.rendition_id = rendition.id
-		WHERE rendition.publication_id IN (?) ORDER BY rendition.position, segment.position`, ids)
+		WHERE rendition.publication_id IN (?) AND ? ORDER BY rendition.position, segment.position`, bun.List(ids), externalapps.SeesAccount(access.Actor, "rendition.social_account_id"))
 	if err != nil {
 		return nil, err
 	}
-	networks, err := s.postParts(ctx, `SELECT publication_id, id AS rendition_id, platform, social_account_id FROM renditions WHERE publication_id IN (?) ORDER BY position, id`, ids)
+	networks, err := s.postParts(ctx, `SELECT publication_id, id AS rendition_id, platform, social_account_id FROM renditions WHERE publication_id IN (?) AND ? ORDER BY position, id`, bun.List(ids), externalapps.SeesAccount(access.Actor, "social_account_id"))
 	if err != nil {
 		return nil, err
 	}
 	pictures, err := s.postParts(ctx, `SELECT DISTINCT ON (segment.publication_id) segment.publication_id, media.id AS media_id, media.dominant_type AS media_type
 		FROM publication_segments AS segment JOIN publication_segment_media AS attached ON attached.segment_id = segment.id JOIN media_attachments AS media ON media.id = attached.media_id
-		WHERE segment.publication_id IN (?) AND media.dominant_type IN ('image', 'video') ORDER BY segment.publication_id, segment.position, attached.display_order`, ids)
+		WHERE segment.publication_id IN (?) AND media.dominant_type IN ('image', 'video') ORDER BY segment.publication_id, segment.position, attached.display_order`, bun.List(ids))
 	if err != nil {
 		return nil, err
 	}
@@ -110,14 +112,9 @@ func (s *Service) describePosts(ctx context.Context, access Access, rows []postR
 	for _, row := range rows {
 		post := describePost(row, parts[row.ID])
 		for _, part := range versions[row.ID] {
-			if access.allows(part.AccountID) {
-				post.fields = append(post.fields, field{text: join(part.Title, part.Body, part.Description, part.Comment), place: PlaceVersion, version: part.Platform, weight: 0.95})
-			}
+			post.fields = append(post.fields, field{text: join(part.Title, part.Body, part.Description, part.Comment), place: PlaceVersion, version: part.Platform, weight: 0.95})
 		}
 		for _, part := range networks[row.ID] {
-			if !access.allows(part.AccountID) {
-				continue
-			}
 			post.renditions[part.RenditionID] = row.ID
 			if !slices.Contains(post.Platforms, part.Platform) {
 				post.Platforms = append(post.Platforms, part.Platform)
@@ -154,9 +151,9 @@ func describePost(row postRow, parts []partRow) candidate {
 	return post
 }
 
-func (s *Service) postParts(ctx context.Context, query string, ids []string) (map[string][]partRow, error) {
+func (s *Service) postParts(ctx context.Context, query string, args ...any) (map[string][]partRow, error) {
 	var rows []partRow
-	if err := s.db.NewRaw(query, bun.List(ids)).Scan(ctx, &rows); err != nil {
+	if err := s.db.NewRaw(query, args...).Scan(ctx, &rows); err != nil {
 		return nil, err
 	}
 	byPost := map[string][]partRow{}
@@ -214,9 +211,7 @@ func (s *Service) messages(ctx context.Context, access Access, query Query) ([]c
 		if query.Platform != "" {
 			q = q.Where(source.platform+" = ?", query.Platform)
 		}
-		if access.Accounts != nil {
-			q = q.Where(source.account+" IN (?)", bun.List(grantedIDs(access)))
-		}
+		q = q.Where("?", externalapps.SeesAccount(access.Actor, source.account))
 		var rows []messageRow
 		if err := between(q, source.time, query).Scan(ctx, &rows); err != nil {
 			return nil, err
@@ -394,9 +389,7 @@ func (s *Service) accounts(ctx context.Context, access Access, query Query) ([]c
 	if query.Platform != "" {
 		q = q.Where("account.platform = ?", query.Platform)
 	}
-	if access.Accounts != nil {
-		q = q.Where("account.id IN (?)", bun.List(grantedIDs(access)))
-	}
+	q = q.Where("?", externalapps.SeesAccount(access.Actor, "account.id"))
 	if err := q.OrderExpr("account.created_at DESC").Limit(CandidateLimit).Scan(ctx, &rows); err != nil {
 		return nil, err
 	}

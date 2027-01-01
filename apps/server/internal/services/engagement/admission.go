@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -23,7 +24,8 @@ var ErrOperationConflict = errors.New("this reply was already sent. Reload the i
 
 func (s *Service) QueueEngagementActionReceipt(ctx context.Context, actor Actor, itemID, action, message, operationID string) (string, error) {
 	var item models.EngagementItem
-	if err := s.db.NewSelect().Model(&item).Where("id=?", itemID).Scan(ctx); errors.Is(err, sql.ErrNoRows) {
+	if err := s.db.NewSelect().Model(&item).Where("id=?", itemID).
+		Where("?", externalapps.SeesAccount(actor, "engagement_item.social_account_id")).Scan(ctx); errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	} else if err != nil {
 		return "", err
@@ -61,6 +63,9 @@ func (s *Service) queueEngagementActionWithDB(ctx context.Context, tx bun.Tx, ac
 	}
 	if !decision.Allowed {
 		return "", ErrAccessDenied
+	}
+	if err := requireAccount(ctx, tx, actor, item.WorkspaceID, item.SocialAccountID); err != nil {
+		return "", err
 	}
 	if storedID, found, err := engagementOperationReceipt(ctx, tx, actor, item, operationID, bodyHash); found || err != nil {
 		return storedID, err

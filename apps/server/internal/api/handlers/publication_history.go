@@ -531,7 +531,7 @@ func (h *PublicationHandler) loadHistoryAccounts(
 		return map[string]models.SocialAccount{}, nil
 	}
 	var rows []models.SocialAccount
-	if err := h.db.NewSelect().Model(&rows).
+	if err := requestAccounts(ctx, h.db, &rows).
 		Where("workspace_id = ?", workspaceID).
 		Where("id IN (?)", bun.List(ids)).Scan(ctx); err != nil {
 		return nil, err

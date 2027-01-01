@@ -6,6 +6,8 @@ package voiceprofiles
 import (
 	"errors"
 	"time"
+
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
 const DefinitionSchemaVersion = 1
@@ -119,6 +121,8 @@ type EffectiveProfile struct {
 }
 
 type ResolveInput struct {
+	// Actor limits the examples taken from published posts to posts it may see.
+	Actor                     workspaceaccess.ActorFacts
 	WorkspaceID               string
 	AccountIDs                []string
 	PublicationVoiceProfileID string

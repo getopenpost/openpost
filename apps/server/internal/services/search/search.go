@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/textsearch"
 	"github.com/uptrace/bun"
 	"golang.org/x/sync/errgroup"
@@ -64,14 +65,8 @@ type Access struct {
 	ReviewerID string
 	// Edit includes working notes, which belong to editors.
 	Edit bool
-	// Accounts confines an external application to the accounts it was granted.
-	// Nil means every account.
-	Accounts map[string]struct{}
-}
-
-func (access Access) allows(accountID string) bool {
-	_, granted := access.Accounts[accountID]
-	return granted || access.Accounts == nil
+	// Actor confines an external application to the accounts it was given.
+	Actor workspaceaccess.ActorFacts
 }
 
 type Query struct {
@@ -279,7 +274,7 @@ func readable(access Access, query Query, kind Kind) bool {
 	}
 	switch kind {
 	case KindNote:
-		return access.Edit && access.Accounts == nil && query.Platform == ""
+		return access.Edit && access.Actor.ExternalInstallationID == "" && query.Platform == ""
 	case KindLink, KindMedia:
 		return query.Platform == ""
 	case KindAccount:
@@ -384,12 +379,4 @@ func between(q *bun.SelectQuery, column string, query Query) *bun.SelectQuery {
 		q = q.Where(column+" < ?", query.Before.UTC())
 	}
 	return q.OrderExpr(column + " DESC").Limit(CandidateLimit + 1)
-}
-
-func grantedIDs(access Access) []string {
-	ids := make([]string, 0, len(access.Accounts))
-	for id := range access.Accounts {
-		ids = append(ids, id)
-	}
-	return append(ids, "")
 }

@@ -390,7 +390,7 @@ func (a workflowActions) linkReport(ctx context.Context, input workflows.EffectR
 			return nil, errors.New("choose 7, 30, 90 or 365 days")
 		}
 	}
-	report, err := trackedlinks.Report(ctx, a.publications.db, trackedlinks.ReportFilter{WorkspaceID: input.Authority.WorkspaceID, LinkID: workflowText(input.Inputs, "link_id"), PublicationID: workflowText(input.Inputs, "publication_id"), Days: days})
+	report, err := trackedlinks.Report(ctx, a.publications.db, trackedlinks.ReportFilter{Actor: middleware.Actor(ctx), WorkspaceID: input.Authority.WorkspaceID, LinkID: workflowText(input.Inputs, "link_id"), PublicationID: workflowText(input.Inputs, "publication_id"), Days: days})
 	switch {
 	case errors.Is(err, trackedlinks.ErrNotFound):
 		return nil, errors.New("link or post not found")

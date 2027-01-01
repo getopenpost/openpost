@@ -35,13 +35,15 @@ const FirstComment = "coalesce(settings_json ->> 'first_comment', '')"
 const OwnVersion = "(body_override IS NOT NULL OR title_override IS NOT NULL OR description_override IS NOT NULL OR source_overrides_json <> '[]' OR settings_json ->> 'first_comment' IS NOT NULL)"
 
 // PostParts matches publications by a later thread part or by the text of one
-// network. id is the publication id expression. Bind the search term twice.
+// network. id is the publication id expression. Bind the search term twice, then
+// the condition on rendition.social_account_id that says whose text may match.
 func PostParts(id string) string {
 	return id + " IN (" + postPartIDs() + ")"
 }
 
 // Posts matches publications by their main text or any part of them. id is the
-// publication id expression. Bind the workspace, then the term three times.
+// publication id expression. Bind the workspace, then the term three times, then
+// the condition on rendition.social_account_id that says whose text may match.
 func Posts(id string) string {
 	return id + " IN (SELECT id FROM publications WHERE workspace_id = ? AND " + Matches(PostText) + " UNION ALL " + postPartIDs() + ")"
 }
@@ -50,7 +52,7 @@ func postPartIDs() string {
 	return `SELECT publication_id FROM publication_segments WHERE ` + Matches(SegmentText) + `
 		UNION ALL
 		SELECT rendition.publication_id FROM renditions AS rendition WHERE rendition.id IN (
-			SELECT rendition_id FROM rendition_segments WHERE ` + OwnVersion + ` AND ` + Matches(VersionText) + `)`
+			SELECT rendition_id FROM rendition_segments WHERE ` + OwnVersion + ` AND ` + Matches(VersionText) + `) AND ?`
 }
 
 // Library matches files by their description, name or tag, and by letters in

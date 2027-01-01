@@ -33,7 +33,7 @@ func (s *Service) MarkAllRead(ctx context.Context, actor Actor, input Query) (in
 		}
 		matching := tx.NewSelect().Model((*models.EngagementItem)(nil)).Column("id").Where("workspace_id = ?", input.WorkspaceID)
 		input.UnreadOnly = true
-		matching = engagementFilters(matching, input)
+		matching = engagementFilters(matching, actor, input)
 		if err := tx.NewUpdate().Model((*models.EngagementItem)(nil)).
 			Set("read_at = ?", s.now()).Where("workspace_id = ? AND read_at IS NULL", input.WorkspaceID).
 			Where("id IN (?)", matching).Returning("id, deleted_at").Scan(ctx, &changed); err != nil {

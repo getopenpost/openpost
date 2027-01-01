@@ -114,9 +114,9 @@ func TestMCPContentWeekRespectsAccountGrants(t *testing.T) {
 		t.Helper()
 		return mcpStructuredContent(t, mcpCallOperation(t, srv, token, name, name, args))
 	}
-	failedPost := func(account string) string {
+	failedPost := func(accounts ...string) string {
 		t.Helper()
-		created := call("full", "create_post", map[string]any{"workspace_id": "ws-1", "content_profile": "short_text", "source_text": "Release", "social_account_ids": []string{account}})
+		created := call("full", "create_post", map[string]any{"workspace_id": "ws-1", "content_profile": "short_text", "source_text": "Release", "social_account_ids": accounts})
 		id := created["post"].(map[string]any)["id"].(string)
 		_, err := srv.db.NewUpdate().Model((*models.Publication)(nil)).Set("status = ?", models.PublicationStatusFailed).Set("scheduled_at = ?", time.Date(2027, 1, 6, 12, 0, 0, 0, time.UTC)).Where("id = ?", id).Exec(ctx)
 		require.NoError(t, err)
@@ -132,17 +132,15 @@ func TestMCPContentWeekRespectsAccountGrants(t *testing.T) {
 		return posts[0].(map[string]any)
 	}
 	require.EqualValues(t, 1, week("full")["failed_variant_count"])
-	require.NotContains(t, week("limited"), "failed_variant_count")
-	list := call("limited", "list_posts", map[string]any{"workspace_id": "ws-1"})["posts"].([]any)
-	require.Len(t, list, 1)
-	require.EqualValues(t, 0, list[0].(map[string]any)["failed_variant_count"])
-	post := call("limited", "get_post", map[string]any{"post_id": id, "detail": "summary"})["post"].(map[string]any)
-	require.EqualValues(t, 0, post["failed_variant_count"])
+	require.Empty(t, call("limited", "get_content_week", map[string]any{"workspace_id": "ws-1", "start_date": "2027-01-04"})["failed"])
+	require.Empty(t, call("limited", "list_posts", map[string]any{"workspace_id": "ws-1"})["posts"])
+	code, _ := mcpToolFailure(t, mcpCallOperation(t, srv, "limited", "get_post", "get_post", map[string]any{"post_id": id, "detail": "summary"}))
+	require.Equal(t, problemNotFound, code)
 	_, err = srv.db.NewInsert().Model(&models.ExternalAppAccountGrant{InstallationID: "installation-1", WorkspaceID: "ws-1", SocialAccountID: "account-1"}).Exec(ctx)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, week("limited")["failed_variant_count"])
 
-	// More posts must not trigger more lookups, even for a mix of allowed and hidden accounts.
+	// More posts must not trigger more lookups, even when some go to hidden accounts, and a shared post counts only its visible ones.
 	hook := &countingQueryHook{}
 	srv.db.AddQueryHook(hook)
 	read := func(name string, count int) (map[string]any, int32) {
@@ -167,12 +165,14 @@ func TestMCPContentWeekRespectsAccountGrants(t *testing.T) {
 	_, oneList := read("list_posts", 1)
 	_, oneWeek := read("get_content_week", 1)
 	seedAccount(t, srv.db, "second", "ws-1", "")
-	hidden := failedPost("second")
+	failedPost("second")
+	shared := failedPost("account-1", "second")
 	visible := failedPost("account-1")
 	listFailures, manyList := read("list_posts", 3)
 	weekFailures, manyWeek := read("get_content_week", 3)
-	require.Equal(t, map[string]any{id: float64(1), visible: float64(1), hidden: float64(0)}, listFailures)
-	require.Equal(t, map[string]any{id: float64(1), visible: float64(1), hidden: nil}, weekFailures)
+	want := map[string]any{id: float64(1), visible: float64(1), shared: float64(1)}
+	require.Equal(t, want, listFailures)
+	require.Equal(t, want, weekFailures)
 	require.Equal(t, []int32{oneList, oneWeek}, []int32{manyList, manyWeek}, "list and week queries must stay constant")
 }
 
@@ -191,7 +191,7 @@ func TestMCPPostReceiptSurvivesAccountGrantReadFailure(t *testing.T) {
 	require.NoError(t, err)
 	_, readErr := srv.handler.getPublication(ctx, "user-1", map[string]any{"post_id": id})
 	require.NotNil(t, readErr)
-	require.Equal(t, "failed to check account grants", readErr.Message)
+	require.Equal(t, "post not found or unavailable", readErr.Message)
 	_, validationErr := srv.handler.mcpPostResult(ctx, "user-1", id, "Post publish validated", "", map[string]any{"dry_run": true})
 	require.NotNil(t, validationErr)
 	for _, job := range []string{"", "job-42"} {

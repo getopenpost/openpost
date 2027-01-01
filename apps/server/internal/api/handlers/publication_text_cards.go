@@ -60,8 +60,8 @@ func (h *PublicationHandler) renderTextCardPreview(ctx context.Context, input *P
 
 func (h *PublicationHandler) previewTextCardForUser(ctx context.Context, userID string, input *PreviewTextCardInput) (*PreviewTextCardOutput, error) {
 	var account models.SocialAccount
-	if err := h.db.NewSelect().Model(&account).Where("id = ?", input.Body.SocialAccountID).Scan(ctx); err != nil {
-		return nil, huma.Error404NotFound("Account not found")
+	if err := requestAccounts(ctx, h.db, &account).Where("id = ?", input.Body.SocialAccountID).Scan(ctx); err != nil {
+		return nil, accountNotFound(ctx, huma.Error404NotFound("Account not found"))
 	}
 	if err := requireWorkspaceLevel(ctx, h.db, account.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 		return nil, err

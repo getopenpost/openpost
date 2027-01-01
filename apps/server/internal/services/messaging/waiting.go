@@ -7,6 +7,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
@@ -32,7 +33,8 @@ func (s *Service) ListWaiting(ctx context.Context, actor Actor, workspaceID stri
 		return nil, 0, err
 	}
 	conversations := []models.Conversation{}
-	query := WaitingConversations(s.db.NewSelect().Model(&conversations).Where("conversation.workspace_id = ?", workspaceID), s.now())
+	query := WaitingConversations(s.db.NewSelect().Model(&conversations).Where("conversation.workspace_id = ?", workspaceID).
+		Where("?", externalapps.SeesAccount(actor, "conversation.social_account_id")), s.now())
 	total, err := query.Clone().Count(ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("count waiting conversations: %w", err)

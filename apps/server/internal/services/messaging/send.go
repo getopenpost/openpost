@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/inboxchanges"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationguard"
@@ -31,7 +32,8 @@ func (s *Service) QueueMessage(ctx context.Context, actor Actor, conversationID,
 		return nil, fmt.Errorf("message is required")
 	}
 	var conversation models.Conversation
-	if err := s.db.NewSelect().Model(&conversation).Where("id = ?", strings.TrimSpace(conversationID)).Scan(ctx); errors.Is(err, sql.ErrNoRows) {
+	if err := s.db.NewSelect().Model(&conversation).Where("id = ?", strings.TrimSpace(conversationID)).
+		Where("?", externalapps.SeesAccount(actor, "conversation.social_account_id")).Scan(ctx); errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	} else if err != nil {
 		return nil, err
@@ -62,6 +64,9 @@ func (s *Service) queueMessageReceipt(ctx context.Context, tx bun.Tx, actor Acto
 	}
 	if !decision.Allowed {
 		return nil, ErrAccessDenied
+	}
+	if err := requireAccount(ctx, tx, actor, conversation.WorkspaceID, conversation.SocialAccountID); err != nil {
+		return nil, err
 	}
 	operationID := ""
 	if len(operationIDs) > 0 {

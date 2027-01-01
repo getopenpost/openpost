@@ -8,6 +8,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/inboxchanges"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -20,7 +21,8 @@ func (s *Service) QueueHistory(ctx context.Context, actor Actor, workspaceID, co
 		return err
 	}
 	var c models.Conversation
-	if err := s.db.NewSelect().Model(&c).Where("id=? AND workspace_id=?", conversationID, workspaceID).Scan(ctx); errors.Is(err, sql.ErrNoRows) {
+	if err := s.db.NewSelect().Model(&c).Where("id=? AND workspace_id=?", conversationID, workspaceID).
+		Where("?", externalapps.SeesAccount(actor, "conversation.social_account_id")).Scan(ctx); errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	} else if err != nil {
 		return err

@@ -39,14 +39,8 @@ func (h *PublicationHandler) failureDismissal(api huma.API) {
 			Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 			Errors:      []int{403, 404, 409},
 		}, func(ctx context.Context, input *FailureDismissalInput) (*FailureDismissalOutput, error) {
-			if err := h.requireExternalPublicationAccounts(ctx, input.PathID); err != nil {
-				return nil, err
-			}
-			publication, err := h.loadPublication(ctx, input.PathID, middleware.GetUserID(ctx))
+			publication, err := h.loadPublicationAtLevel(ctx, input.PathID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit)
 			if err != nil {
-				return nil, err
-			}
-			if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
 				return nil, err
 			}
 			if publication.Status != models.PublicationStatusFailed {
@@ -91,9 +85,6 @@ func (h *PublicationHandler) validatePublication(api huma.API) {
 		Tags:        []string{tagPublications},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, func(ctx context.Context, input *PublicationActionInput) (*PublicationValidationOutput, error) {
-		if err := h.requireExternalPublicationAccounts(ctx, input.PathID); err != nil {
-			return nil, err
-		}
 		issues, err := h.publicationApplication().Validate(ctx, middleware.GetUserID(ctx), input.PathID)
 		if err != nil {
 			return nil, err
@@ -115,9 +106,6 @@ func (h *PublicationHandler) schedulePublication(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, func(ctx context.Context, input *PublicationMutationActionInput) (*ActionOutput, error) {
 		if err := drafts.RequireExpectedRevision(input.Body.ExpectedRevision); err != nil {
-			return nil, err
-		}
-		if err := h.requireExternalPublicationAccounts(ctx, input.PathID); err != nil {
 			return nil, err
 		}
 		userID := middleware.GetUserID(ctx)
@@ -236,9 +224,6 @@ func (h *PublicationHandler) cancelPublication(api huma.API) {
 		if err := drafts.RequireExpectedRevision(input.Body.ExpectedRevision); err != nil {
 			return nil, err
 		}
-		if err := h.requireExternalPublicationAccounts(ctx, input.PathID); err != nil {
-			return nil, err
-		}
 		userID := middleware.GetUserID(ctx)
 		var cancelled PublicationResponse
 		var err error
@@ -273,9 +258,6 @@ func (h *PublicationHandler) publishNow(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, func(ctx context.Context, input *PublicationMutationActionInput) (*ActionOutput, error) {
 		if err := drafts.RequireExpectedRevision(input.Body.ExpectedRevision); err != nil {
-			return nil, err
-		}
-		if err := h.requireExternalPublicationAccounts(ctx, input.PathID); err != nil {
 			return nil, err
 		}
 		userID := middleware.GetUserID(ctx)
@@ -374,9 +356,6 @@ func (h *PublicationHandler) retryRendition(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 403, 404, 409},
 	}, func(ctx context.Context, input *RetryRenditionInput) (*ActionOutput, error) {
-		if err := h.requireExternalPublicationAccounts(ctx, input.PathID); err != nil {
-			return nil, err
-		}
 		jobID, err := h.publicationApplication().RetryRendition(ctx, middleware.GetUserID(ctx), input.PathID, input.AccountID, input.TargetKey)
 		if err != nil {
 			return nil, publicationMutationHTTPError(err, "failed to queue destination retry")
@@ -396,9 +375,6 @@ func (h *PublicationHandler) retryFailedRenditions(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 403, 404, 409},
 	}, func(ctx context.Context, input *RetryFailedRenditionsInput) (*ActionOutput, error) {
-		if err := h.requireExternalPublicationAccounts(ctx, input.PathID); err != nil {
-			return nil, err
-		}
 		var jobID string
 		var err error
 		if strings.TrimSpace(input.IdempotencyKey) != "" {
@@ -431,9 +407,6 @@ func (h *PublicationHandler) replyToRendition(api huma.API) {
 	}, func(ctx context.Context, input *ReplyInput) (*ActionOutput, error) {
 		rendition, publication, err := h.loadRenditionWithPublicationForEdit(ctx, input.PathID, middleware.GetUserID(ctx))
 		if err != nil {
-			return nil, err
-		}
-		if err := h.requireExternalPublicationAccounts(ctx, publication.ID); err != nil {
 			return nil, err
 		}
 		runAt := time.Now().UTC()

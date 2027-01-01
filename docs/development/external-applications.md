@@ -48,6 +48,19 @@ One installation owns one refresh-token family and separate workspace grants. Ac
 
 Unknown operations fail closed. Provider connection routes, account removal, billing, identity, administration, and arbitrary REST routes are never implied by these scopes.
 
+## What an application sees
+
+An application works with the accounts it was given, whichever surface it uses:
+
+- It sees a post that has no destination yet, or at least one destination on a granted account. Other posts are left out of lists, totals, counts and search, and answer "not found". The destinations it was not given stay hidden in the posts it does see.
+- Changing, scheduling, checking or publishing a post, and reading its history, needs every stored destination of that post, including ones the request omits or removes. Anything less answers `403` with `account_not_granted`. The check runs again in the transaction that makes the change, and before the answer to a repeated request is returned.
+- Comments, conversations, analytics, Growth suggestions, link placements and background jobs are limited to the granted accounts. A job that names no account or post is not listed.
+- Notes, media, tracked links and other material of the workspace are not tied to an account and stay available under the application's scopes. A note does not name a linked post the application cannot see.
+
+`services/externalapps/account_grants.go` is the only place that decides this. `SeesAccount`, `SeesPost` and `SeesJob` are conditions for the query that reads. `RequireAccounts` and `RequirePost` refuse a change. `SeesEvent` answers for webhooks. Services take the actor of the request, and handlers read accounts through `requestAccounts`. People, browser sessions and manual API tokens hold no installation, so none of this applies to them.
+
+Every MCP tool and every REST operation an application may call has an entry in `handlers/external_app_reach_test.go`. Add one with each new tool or delegated operation: a call aimed at an account the application was not given, or one line on why the tool touches no account. A missing entry fails the test.
+
 ## Signed webhooks
 
 Create a subscription with `POST /api/v1/external-webhooks`. Choose one granted workspace, an HTTPS endpoint, and lifecycle event types. OpenPost returns the signing secret once.

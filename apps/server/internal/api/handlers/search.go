@@ -91,18 +91,9 @@ func (h searchHandler) access(ctx context.Context, workspaceID, userID string) (
 	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceaccess.LevelRead); err != nil {
 		return search.Access{}, err
 	}
-	access := search.Access{}
+	access := search.Access{Actor: middleware.Actor(ctx)}
 	if access.Edit, err = workspaceEditAllowed(ctx, h.db, workspaceID, userID); err != nil {
 		return search.Access{}, huma.Error500InternalServerError(errValidateWorkspaceAccess)
-	}
-	if middleware.GetInstallationID(ctx) != "" {
-		var accountIDs []string
-		if err := h.db.NewSelect().Table("social_accounts").Column("id").Where("workspace_id = ?", workspaceID).Scan(ctx, &accountIDs); err != nil {
-			return search.Access{}, huma.Error500InternalServerError("could not read account grants")
-		}
-		if access.Accounts, err = grantedExternalAccountIDs(ctx, h.db, workspaceID, accountIDs); err != nil {
-			return search.Access{}, err
-		}
 	}
 	return access, nil
 }

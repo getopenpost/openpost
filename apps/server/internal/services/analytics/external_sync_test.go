@@ -49,7 +49,7 @@ func TestExternalHistoryCollectsOnlyVerifiedMissingPosts(t *testing.T) {
 		require.Equal(t, a.AccountID, r.AccountID)
 		return platform.NativePostPage{Items: []platform.NativePostItem{historyItem("old", at), historyItem("old", at), historyItem("ours", at), historyItem("ancient", at.AddDate(-2, 0, 0))}}
 	}
-	state, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 90})
+	state, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 90})
 	require.NoError(t, err)
 	require.True(t, state.Enabled)
 	var jobs []models.Job
@@ -78,7 +78,7 @@ func TestExternalProgressAndSweepExcludeLateDelivery(t *testing.T) {
 	h.page = func(platform.NativePostRequest) platform.NativePostPage {
 		return platform.NativePostPage{Items: []platform.NativePostItem{historyItem("late", now.Add(-time.Hour))}}
 	}
-	_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
+	_, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
 	require.NoError(t, err)
 	require.NoError(t, s.syncExternal(ctx, a.ID))
 	require.Equal(t, 1, h.contentCalls)
@@ -98,7 +98,7 @@ func TestExternalProgressAndSweepExcludeLateDelivery(t *testing.T) {
 	now = now.Add(7 * time.Hour)
 	queued, err := s.enqueueExternal(ctx, a.WorkspaceID, now, false)
 	require.NoError(t, err)
-	state, err := s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	state, err := s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.Zero(t, queued)
 	require.Zero(t, state.Tracked)
@@ -108,18 +108,18 @@ func TestExternalProgressAndSweepExcludeLateDelivery(t *testing.T) {
 func TestExternalOptOutFencesInFlightDiscovery(t *testing.T) {
 	ctx := t.Context()
 	s, a, h := historyFixture(t)
-	_, err := s.ConfigureExternal(ctx, "other", a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true})
+	_, err := s.ConfigureExternal(ctx, Actor{}, "other", a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true})
 	require.Error(t, err)
-	_, err = s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
+	_, err = s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
 	require.NoError(t, err)
 	h.page = func(platform.NativePostRequest) platform.NativePostPage {
-		_, err = s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{})
+		_, err = s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{})
 		require.NoError(t, err)
 		return platform.NativePostPage{Items: []platform.NativePostItem{historyItem("late", time.Now().Add(-time.Hour))}}
 	}
 	require.NoError(t, s.syncExternal(ctx, a.ID))
 	require.Zero(t, h.contentCalls)
-	state, err := s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	state, err := s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.False(t, state.Enabled)
 	require.Zero(t, state.Tracked)
@@ -148,11 +148,11 @@ func TestExternalBackfillRetainsCursorAcrossRepeatSavesAndBudget(t *testing.T) {
 		return platform.NativePostPage{Items: []platform.NativePostItem{historyItem("old", now.AddDate(-2, 0, 0))}}
 	}
 	choice := ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: -1}
-	_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, choice)
+	_, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, choice)
 	require.NoError(t, err)
 	require.NoError(t, s.syncExternal(ctx, a.ID))
 	now = now.Add(16 * time.Minute)
-	state, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, choice)
+	state, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, choice)
 	require.NoError(t, err)
 	require.Equal(t, "partial", state.Status)
 	_, err = s.db.ExecContext(ctx, "UPDATE analytics_external_settings SET pages_used=32")
@@ -161,13 +161,13 @@ func TestExternalBackfillRetainsCursorAcrossRepeatSavesAndBudget(t *testing.T) {
 	now = now.Add(sweepInterval)
 	require.NoError(t, s.syncExternal(ctx, a.ID))
 	require.Equal(t, 1, calls)
-	state, err = s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	state, err = s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.Equal(t, "cost_limited", state.Status)
 	require.Equal(t, 17, state.Measured, "a listing limit must leave the remaining measurements available")
 	now = now.Add(24 * time.Hour)
 	require.NoError(t, s.syncExternal(ctx, a.ID))
-	state, err = s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	state, err = s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.Equal(t, "complete", state.Status)
 	require.Equal(t, 18, state.Measured)
@@ -179,7 +179,7 @@ func TestExternalMeasurementLimitAllowsRemainingPages(t *testing.T) {
 	s, a, h := historyFixture(t)
 	now := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
-	_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
+	_, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
 	require.NoError(t, err)
 	_, err = s.db.ExecContext(ctx, "UPDATE analytics_external_settings SET budget_day='2026-01-01',reads_used=99")
 	require.NoError(t, err)
@@ -194,7 +194,7 @@ func TestExternalMeasurementLimitAllowsRemainingPages(t *testing.T) {
 	require.NoError(t, s.syncExternal(ctx, a.ID))
 	now = now.Add(sweepInterval)
 	require.NoError(t, s.syncExternal(ctx, a.ID))
-	st, err := s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	st, err := s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.Equal(t, 3, st.Tracked)
 	require.Equal(t, "cost_limited", st.Status)
@@ -204,7 +204,7 @@ func TestExternalMeasurementLimitAllowsRemainingPages(t *testing.T) {
 	now = time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
 
 	require.NoError(t, s.syncExternal(ctx, a.ID))
-	st, err = s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	st, err = s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.Equal(t, 3, st.Measured)
 	require.Equal(t, "complete", st.Status)
@@ -215,11 +215,11 @@ func TestExternalSettingsKeepActiveBackoffVisible(t *testing.T) {
 	s, a, h := historyFixture(t)
 	now := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
-	_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true})
+	_, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true})
 	require.NoError(t, err)
 	_, err = s.db.ExecContext(ctx, "UPDATE analytics_external_settings SET status='cost_limited',budget_day='2026-01-01',pages_used=32,reads_used=100,retry_at='2026-01-02T00:00:00Z'")
 	require.NoError(t, err)
-	st, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
+	st, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
 	require.NoError(t, err)
 	require.Equal(t, "cost_limited", st.Status)
 	require.NoError(t, s.syncExternal(ctx, a.ID))
@@ -233,15 +233,15 @@ func TestExternalLinkChecksOnlyTheConnectedAccountsListing(t *testing.T) {
 	platformtest.Add(&s.Adapters, "youtube", h)
 	_, err := s.db.NewUpdate().Model(&a).Column("platform").WherePK().Exec(ctx)
 	require.NoError(t, err)
-	_, err = s.TrackExternal(ctx, a.WorkspaceID, a.ID, "http://127.0.0.1/secret")
+	_, err = s.TrackExternal(ctx, Actor{}, a.WorkspaceID, a.ID, "http://127.0.0.1/secret")
 	require.ErrorIs(t, err, ErrExternalInput)
 	link := "https://youtu.be/H3lloWoRld1"
-	state, err := s.TrackExternal(ctx, a.WorkspaceID, a.ID, link+"?token=secret#fragment")
+	state, err := s.TrackExternal(ctx, Actor{}, a.WorkspaceID, a.ID, link+"?token=secret#fragment")
 	require.NoError(t, err)
 	require.False(t, state.Automatic)
 	require.Len(t, state.Links, 1)
 	require.Equal(t, weblink.Link(link), state.Links[0].URL)
-	_, err = s.TrackExternal(ctx, a.WorkspaceID, a.ID, "https://other.example/posts/H3lloWoRld1")
+	_, err = s.TrackExternal(ctx, Actor{}, a.WorkspaceID, a.ID, "https://other.example/posts/H3lloWoRld1")
 	require.NoError(t, err)
 	h.page = func(req platform.NativePostRequest) platform.NativePostPage {
 		require.Equal(t, a.AccountID, req.AccountID)
@@ -249,13 +249,13 @@ func TestExternalLinkChecksOnlyTheConnectedAccountsListing(t *testing.T) {
 		return platform.NativePostPage{Items: []platform.NativePostItem{historyItem("unrelated", at), historyItem("H3lloWoRld1", at)}}
 	}
 	require.NoError(t, s.syncExternal(ctx, a.ID))
-	state, err = s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	state, err = s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.Equal(t, 1, state.Measured)
 	require.Equal(t, 1, state.Tracked)
 	_, err = s.db.ExecContext(ctx, "INSERT INTO analytics_external_links (id,social_account_id,url,status) VALUES ('hostile',?,'javascript:alert(1)','not_found')", a.ID)
 	require.NoError(t, err)
-	withHostile, err := s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	withHostile, err := s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.Len(t, withHostile.Links, 3)
 	for _, tracked := range withHostile.Links {
@@ -283,7 +283,7 @@ func TestExternalYouTubeRefreshesSelectedMetadataWithoutWideningWindow(t *testin
 		}
 		return platform.NativePostPage{Items: items}
 	}
-	_, err = s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
+	_, err = s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
 	require.NoError(t, err)
 	require.NoError(t, s.syncExternal(ctx, a.ID))
 	now = now.Add(16 * 24 * time.Hour)
@@ -303,14 +303,14 @@ func TestExternalRateLimitStopsRunAndKeepsLastMetrics(t *testing.T) {
 	h.page = func(platform.NativePostRequest) platform.NativePostPage {
 		return platform.NativePostPage{Items: []platform.NativePostItem{historyItem("one", at), historyItem("two", at)}}
 	}
-	_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
+	_, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
 	require.NoError(t, err)
 	require.NoError(t, s.syncExternal(ctx, a.ID))
 	h.contentErr = &platform.AnalyticsError{Status: platform.AnalyticsStatusRateLimited, RetryAfter: 2 * time.Hour}
 	now = now.Add(7 * time.Hour)
 	require.NoError(t, s.syncExternal(ctx, a.ID))
 	require.Equal(t, 3, h.contentCalls)
-	st, err := s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	st, err := s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.Equal(t, "rate_limited", st.Status)
 	require.Equal(t, 2, st.Measured)
@@ -321,7 +321,7 @@ func TestExternalRateLimitStopsRunAndKeepsLastMetrics(t *testing.T) {
 	h.contentErr = nil
 	require.NoError(t, s.syncExternal(ctx, a.ID))
 	require.Equal(t, 5, h.contentCalls)
-	st, err = s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	st, err = s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.Equal(t, "complete", st.Status)
 }
@@ -335,11 +335,11 @@ func TestExternalLinkKeepsPaginationFilterUntilTheEnd(t *testing.T) {
 	require.NoError(t, err)
 	now := time.Now().UTC().Truncate(time.Second)
 	s.now = func() time.Time { return now }
-	_, err = s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
+	_, err = s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
 	require.NoError(t, err)
 	post := historyItem("17891234567890123", now.AddDate(-1, 0, 0))
 	post.ExternalURL = "https://www.threads.net/@person/post/CHu4Lk5q9tU"
-	_, err = s.TrackExternal(ctx, a.WorkspaceID, a.ID, string(post.ExternalURL))
+	_, err = s.TrackExternal(ctx, Actor{}, a.WorkspaceID, a.ID, string(post.ExternalURL))
 	require.NoError(t, err)
 	h.page = func(req platform.NativePostRequest) platform.NativePostPage {
 		require.Zero(t, req.PublishedAfter, "same filters required on continuation pages")
@@ -351,7 +351,7 @@ func TestExternalLinkKeepsPaginationFilterUntilTheEnd(t *testing.T) {
 	require.NoError(t, s.syncExternal(ctx, a.ID))
 	now = now.Add(sweepInterval)
 	require.NoError(t, s.syncExternal(ctx, a.ID))
-	state, err := s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	state, err := s.ExternalStatus(ctx, Actor{}, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.Equal(t, 1, state.Tracked)
 	require.Equal(t, "complete", state.Status)
@@ -401,10 +401,10 @@ func TestExternalHistoryAfterChangingConnection(t *testing.T) {
 			h.page = func(platform.NativePostRequest) platform.NativePostPage {
 				return platform.NativePostPage{Items: []platform.NativePostItem{historyItem("remote-reply", at), historyItem("different", at)}}
 			}
-			_, err = s.ConfigureExternal(ctx, previous.WorkspaceID, network, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
+			_, err = s.ConfigureExternal(ctx, Actor{}, previous.WorkspaceID, network, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
 			require.NoError(t, err)
 			require.NoError(t, s.syncExternal(ctx, network))
-			st, err := s.ExternalStatus(ctx, previous.WorkspaceID, network)
+			st, err := s.ExternalStatus(ctx, Actor{}, previous.WorkspaceID, network)
 			require.NoError(t, err)
 			overview, err := s.OverviewWithOptions(ctx, previous.WorkspaceID, 7, OverviewOptions{})
 			require.NoError(t, err)

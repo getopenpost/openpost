@@ -311,9 +311,6 @@ func (h *TodayHandler) hydratePosts(ctx context.Context, workspaceID string, gro
 	if err != nil {
 		return nil, err
 	}
-	if err := h.publications.filterExternalPublicationPage(ctx, page); err != nil {
-		return nil, err
-	}
 	if err := attachHeadlineMetrics(ctx, h.db, workspaceID, page); err != nil {
 		return nil, err
 	}

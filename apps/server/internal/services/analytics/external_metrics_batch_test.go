@@ -44,7 +44,7 @@ func TestExternalBatchUsesOneReadPerRequestAndMatchesByID(t *testing.T) {
 		require.Equal(t, []string{"gone", "fourth"}, ids)
 		return map[string]platform.AnalyticsValues{"fourth": {"likes": 17}}, nil
 	}})
-	_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
+	_, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
 	require.NoError(t, err)
 	require.NoError(t, s.syncExternal(ctx, a.ID))
 	require.Equal(t, 2, calls)
@@ -71,11 +71,11 @@ func TestExternalBatchHonorsBackoffAndFencesResponses(t *testing.T) {
 		if calls == 1 {
 			return nil, platform.NewAnalyticsError(platform.AnalyticsStatusRateLimited, "slow_down")
 		}
-		_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{})
+		_, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{})
 		require.NoError(t, err)
 		return map[string]platform.AnalyticsValues{ids[0]: {"likes": 33}}, nil
 	}})
-	_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
+	_, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
 	require.NoError(t, err)
 	require.NoError(t, s.syncExternal(ctx, a.ID))
 	now = now.Add(time.Minute)
@@ -104,7 +104,7 @@ func TestExternalRejectedBatchFallsBackWithinRequestBudget(t *testing.T) {
 	platformtest.Add(&s.Adapters, "test", &batchHistoryAdapter{h, func([]string) (map[string]platform.AnalyticsValues, error) {
 		return nil, platform.NewAnalyticsError(platform.AnalyticsStatusNotFound, "one_video_missing")
 	}})
-	_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
+	_, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
 	require.NoError(t, err)
 	require.NoError(t, s.syncExternal(ctx, a.ID))
 	var reads, measured int
@@ -119,7 +119,7 @@ func TestExternalRecentMeasurementsPrecedeBacklog(t *testing.T) {
 	s, a, h := historyFixture(t)
 	now := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
-	_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
+	_, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
 	require.NoError(t, err)
 	// A full job of overdue history should leave room for a new post and a
 	// final reading for a Story before it expires.

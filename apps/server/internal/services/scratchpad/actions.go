@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
@@ -58,7 +59,7 @@ func (s *Service) Plan(ctx context.Context, actor workspaceaccess.ActorFacts, wo
 	if err != nil {
 		return Page{}, err
 	}
-	return page, nil
+	return page, hidePosts(ctx, s.db, actor, page.Items)
 }
 
 // Draft serializes the handoff with edits. The writer sees only approved copy
@@ -93,7 +94,7 @@ func (s *Service) Draft(ctx context.Context, actor workspaceaccess.ActorFacts, w
 	if err != nil {
 		return ScratchpadItem{}, err
 	}
-	return item, nil
+	return shown(ctx, s.db, actor, item, nil)
 }
 
 type DraftLink struct {
@@ -133,6 +134,9 @@ func (s *Service) LinkDraft(ctx context.Context, actor workspaceaccess.ActorFact
 		if err != nil {
 			return err
 		}
+		if err := externalapps.RequirePost(ctx, tx, actor, id); err != nil {
+			return err
+		}
 		if link.ItemID != "" {
 			item, err = attachDraft(ctx, tx, workspaceID, link)
 			return err
@@ -155,7 +159,7 @@ func (s *Service) LinkDraft(ctx context.Context, actor workspaceaccess.ActorFact
 		}
 		return items(tx, workspaceID).Where("s.publication_id=?", id).Scan(ctx, &item)
 	})
-	return item, err
+	return shown(ctx, s.db, actor, item, err)
 }
 
 // The caller holds the publication lock. An alternative selected from the

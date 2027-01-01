@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/weblink"
@@ -82,14 +83,15 @@ func (s *Service) authorize(ctx context.Context, workspaceID string, actor works
 	return decision, nil
 }
 
-func (s *Service) resolveAccount(ctx context.Context, workspaceID, socialAccountID string) (models.SocialAccount, error) {
+func (s *Service) resolveAccount(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, socialAccountID string) (models.SocialAccount, error) {
 	workspaceID = strings.TrimSpace(workspaceID)
 	socialAccountID = strings.TrimSpace(socialAccountID)
 	if workspaceID == "" || socialAccountID == "" {
 		return models.SocialAccount{}, ErrInvalid
 	}
 	var acct models.SocialAccount
-	if err := s.db.NewSelect().Model(&acct).Where("id = ? AND workspace_id = ?", socialAccountID, workspaceID).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&acct).Where("id = ? AND workspace_id = ?", socialAccountID, workspaceID).
+		Where("?", externalapps.SeesAccount(actor, "social_account.id")).Scan(ctx); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return models.SocialAccount{}, ErrNotFound
 		}
@@ -149,7 +151,7 @@ func (s *Service) QueueRefresh(ctx context.Context, actor workspaceaccess.ActorF
 	if err != nil {
 		return "", err
 	}
-	acct, err := s.prepareRefreshAccount(ctx, workspaceID, socialAccountID)
+	acct, err := s.prepareRefreshAccount(ctx, actor, workspaceID, socialAccountID)
 	if err != nil {
 		return "", err
 	}
@@ -171,8 +173,8 @@ func (s *Service) QueueRefresh(ctx context.Context, actor workspaceaccess.ActorF
 	return jobID, nil
 }
 
-func (s *Service) prepareRefreshAccount(ctx context.Context, workspaceID, socialAccountID string) (models.SocialAccount, error) {
-	acct, err := s.resolveAccount(ctx, workspaceID, socialAccountID)
+func (s *Service) prepareRefreshAccount(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, socialAccountID string) (models.SocialAccount, error) {
+	acct, err := s.resolveAccount(ctx, actor, workspaceID, socialAccountID)
 	if err != nil {
 		return models.SocialAccount{}, err
 	}
@@ -320,7 +322,8 @@ func (s *Service) List(ctx context.Context, actor workspaceaccess.ActorFacts, wo
 	}
 	// Exact workspace/account ownership check
 	var acct models.SocialAccount
-	if err := s.db.NewSelect().Model(&acct).Where("id = ? AND workspace_id = ?", socialAccountID, workspaceID).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&acct).Where("id = ? AND workspace_id = ?", socialAccountID, workspaceID).
+		Where("?", externalapps.SeesAccount(actor, "social_account.id")).Scan(ctx); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ListResult{}, ErrNotFound
 		}
@@ -462,7 +465,8 @@ func (s *Service) Dismiss(ctx context.Context, actor workspaceaccess.ActorFacts,
 		return err
 	}
 	var rec models.GrowthRecommendation
-	if err := s.db.NewSelect().Model(&rec).Where("id = ? AND workspace_id = ?", recommendationID, workspaceID).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&rec).Where("id = ? AND workspace_id = ?", recommendationID, workspaceID).
+		Where("?", externalapps.SeesAccount(actor, "growth_recommendation.social_account_id")).Scan(ctx); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -507,7 +511,8 @@ func (s *Service) QueueFollow(ctx context.Context, actor workspaceaccess.ActorFa
 		return "", err
 	}
 	var rec models.GrowthRecommendation
-	if err := s.db.NewSelect().Model(&rec).Where("id = ? AND workspace_id = ?", recommendationID, workspaceID).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&rec).Where("id = ? AND workspace_id = ?", recommendationID, workspaceID).
+		Where("?", externalapps.SeesAccount(actor, "growth_recommendation.social_account_id")).Scan(ctx); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", ErrNotFound
 		}

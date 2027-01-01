@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 
+	"github.com/openpost/backend/internal/services/externalapps"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -29,7 +31,7 @@ func (s *Service) ForWriting(ctx context.Context, input ResolveInput) ([]Effecti
 			continue
 		}
 		if !loaded {
-			posts, loaded = s.ownPosts(ctx, input.WorkspaceID, input.AccountIDs), true
+			posts, loaded = s.ownPosts(ctx, input.Actor, input.WorkspaceID, input.AccountIDs), true
 		}
 		resolved[index].Profile.Definition.Examples = posts
 	}
@@ -37,9 +39,9 @@ func (s *Service) ForWriting(ctx context.Context, input ResolveInput) ([]Effecti
 }
 
 // WithOwnPosts does the same for one profile chosen without accounts.
-func (s *Service) WithOwnPosts(ctx context.Context, workspaceID string, accountIDs []string, profile Profile) Profile {
+func (s *Service) WithOwnPosts(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID string, accountIDs []string, profile Profile) Profile {
 	if len(profile.Definition.Examples) == 0 {
-		profile.Definition.Examples = s.ownPosts(ctx, workspaceID, accountIDs)
+		profile.Definition.Examples = s.ownPosts(ctx, actor, workspaceID, accountIDs)
 	}
 	return profile
 }
@@ -47,7 +49,7 @@ func (s *Service) WithOwnPosts(ctx context.Context, workspaceID string, accountI
 // ownPosts returns recent published posts the author wrote themselves, the
 // chosen accounts' first. Posts OpenPost wrote would teach the model its own
 // habits. Examples only help, so a failed read means none.
-func (s *Service) ownPosts(ctx context.Context, workspaceID string, accountIDs []string) []Example {
+func (s *Service) ownPosts(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID string, accountIDs []string) []Example {
 	if s == nil || s.db == nil {
 		return nil
 	}
@@ -63,17 +65,17 @@ func (s *Service) ownPosts(ctx context.Context, workspaceID string, accountIDs [
 			JOIN publication_segments AS segment ON segment.publication_id = post.id AND segment.position = 0
 			WHERE post.workspace_id = ? AND post.status = 'published' AND post.creation_source <> 'autopost'
 				AND char_length(segment.body) BETWEEN ? AND ?
-				AND NOT EXISTS (SELECT 1 FROM publication_builds WHERE publication_id = post.id)
+				AND NOT EXISTS (SELECT 1 FROM publication_builds WHERE publication_id = post.id) AND ?
 			UNION ALL
 			SELECT text, platform, published_at, social_account_id IN (?) AS chosen
 			FROM imported_posts
 			WHERE workspace_id = ? AND origin = 'external' AND provider_parent_id = ''
-				AND char_length(text) BETWEEN ? AND ?
+				AND char_length(text) BETWEEN ? AND ? AND ?
 		) AS own
 		ORDER BY chosen DESC, published_at DESC
 		LIMIT ?`,
-		bun.List(accountIDs), workspaceID, ownPostMinCharacters, ownPostMaxCharacters,
-		bun.List(accountIDs), workspaceID, ownPostMinCharacters, ownPostMaxCharacters,
+		bun.List(accountIDs), workspaceID, ownPostMinCharacters, ownPostMaxCharacters, externalapps.SeesPost(actor, "post.id"),
+		bun.List(accountIDs), workspaceID, ownPostMinCharacters, ownPostMaxCharacters, externalapps.SeesAccount(actor, "imported_posts.social_account_id"),
 		ownPostCandidates,
 	).Scan(ctx, &rows)
 	if err != nil {

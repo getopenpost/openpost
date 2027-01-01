@@ -454,7 +454,7 @@ func (h *AccountLifecycleHandler) loadExportPersonalWorkspaceData(ctx context.Co
 	if len(personalWorkspaceIDs) == 0 {
 		return nil
 	}
-	if err := h.db.NewSelect().Model((*models.SocialAccount)(nil)).
+	if err := requestAccounts(ctx, h.db, (*models.SocialAccount)(nil)).
 		Column("id", "workspace_id", "platform", "account_id", "account_username", "instance_url", "is_active", "granted_scopes", "created_at").
 		Where("workspace_id IN (?)", bun.List(personalWorkspaceIDs)).Order("created_at ASC").Scan(ctx, &exported.SocialAccounts); !isNoRowsOrNil(err) {
 		return err

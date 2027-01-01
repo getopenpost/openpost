@@ -9,6 +9,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/pgnotify"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/inboxchanges"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -39,7 +40,8 @@ func (s *Service) Heartbeat(ctx context.Context, actor Actor, input Activity) er
 	accountID := ""
 	if input.View == "conversation" {
 		var conversation models.Conversation
-		if err := s.db.NewSelect().Model(&conversation).Where("id=? AND workspace_id=?", input.ConversationID, input.WorkspaceID).Scan(ctx); errors.Is(err, sql.ErrNoRows) {
+		if err := s.db.NewSelect().Model(&conversation).Where("id=? AND workspace_id=?", input.ConversationID, input.WorkspaceID).
+			Where("?", externalapps.SeesAccount(actor, "conversation.social_account_id")).Scan(ctx); errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
@@ -118,12 +120,14 @@ func (s *Service) Changes(ctx context.Context, actor Actor, workspaceID, cursor 
 		}
 	}
 	if len(messageIDs) > 0 {
-		if err = s.db.NewSelect().Model(&result.Messages).Where("workspace_id=? AND id IN (?)", workspaceID, bun.List(messageIDs)).Scan(ctx); err != nil {
+		if err = s.db.NewSelect().Model(&result.Messages).Where("workspace_id=? AND id IN (?)", workspaceID, bun.List(messageIDs)).
+			Where("conversation_id IN (SELECT id FROM conversations AS conversation WHERE ?)", externalapps.SeesAccount(actor, "conversation.social_account_id")).Scan(ctx); err != nil {
 			return result, err
 		}
 	}
 	if len(conversationIDs) > 0 {
-		if err = s.db.NewSelect().Model(&result.Conversations).Where("workspace_id=? AND id IN (?)", workspaceID, bun.List(conversationIDs)).Scan(ctx); err != nil {
+		if err = s.db.NewSelect().Model(&result.Conversations).Where("workspace_id=? AND id IN (?)", workspaceID, bun.List(conversationIDs)).
+			Where("?", externalapps.SeesAccount(actor, "conversation.social_account_id")).Scan(ctx); err != nil {
 			return result, err
 		}
 	}
@@ -143,11 +147,13 @@ func (s *Service) Summary(ctx context.Context, actor Actor, workspaceID string) 
 	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelRead); err != nil {
 		return result, err
 	}
-	conversations, err := s.db.NewSelect().Model((*models.Conversation)(nil)).Where("workspace_id=? AND archived_at IS NULL AND unread_count>0", workspaceID).Count(ctx)
+	conversations, err := s.db.NewSelect().Model((*models.Conversation)(nil)).Where("workspace_id=? AND archived_at IS NULL AND unread_count>0", workspaceID).
+		Where("?", externalapps.SeesAccount(actor, "conversation.social_account_id")).Count(ctx)
 	if err != nil {
 		return result, err
 	}
-	comments, err := s.db.NewSelect().Model((*models.EngagementItem)(nil)).Where("workspace_id=? AND archived_at IS NULL AND read_at IS NULL AND deleted_at IS NULL AND is_ours=?", workspaceID, false).Count(ctx)
+	comments, err := s.db.NewSelect().Model((*models.EngagementItem)(nil)).Where("workspace_id=? AND archived_at IS NULL AND read_at IS NULL AND deleted_at IS NULL AND is_ours=?", workspaceID, false).
+		Where("?", externalapps.SeesAccount(actor, "engagement_item.social_account_id")).Count(ctx)
 	result.UnreadConversations, result.UnreadComments = int(conversations), int(comments)
 	return result, err
 }

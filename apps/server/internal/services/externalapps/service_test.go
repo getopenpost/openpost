@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/delegatedaccess"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -68,12 +69,12 @@ func TestPublicClientAuthorizesSelectedCurrentWorkspacesAndRotatesRefreshTokens(
 	allowed, err = delegatedaccess.WorkspaceAllowed(ctx, db, authorized.InstallationID, "admin-1", "ws-empty")
 	require.NoError(t, err)
 	require.True(t, allowed)
-	require.NoError(t, RequireAccounts(ctx, db, authorized.InstallationID, "ws-1", []string{"account-1"}))
-	require.ErrorIs(t, RequireAccounts(ctx, db, authorized.InstallationID, "ws-1", []string{"account-2"}), ErrAccountNotGranted)
-	require.NoError(t, RequireAccounts(ctx, db, authorized.InstallationID, "ws-2", []string{"account-2"}))
+	require.NoError(t, RequireAccounts(ctx, db, workspaceaccess.ActorFacts{ExternalInstallationID: authorized.InstallationID}, "ws-1", []string{"account-1"}))
+	require.ErrorIs(t, RequireAccounts(ctx, db, workspaceaccess.ActorFacts{ExternalInstallationID: authorized.InstallationID}, "ws-1", []string{"account-2"}), ErrAccountNotGranted)
+	require.NoError(t, RequireAccounts(ctx, db, workspaceaccess.ActorFacts{ExternalInstallationID: authorized.InstallationID}, "ws-2", []string{"account-2"}))
 	_, err = db.NewUpdate().Model((*models.SocialAccount)(nil)).Set("is_active = ?", true).Where("id = ?", "account-inactive").Exec(ctx)
 	require.NoError(t, err)
-	require.ErrorIs(t, RequireAccounts(ctx, db, authorized.InstallationID, "ws-2", []string{"account-inactive"}), ErrAccountNotGranted, "all current accounts must be the exact active snapshot approved at consent")
+	require.ErrorIs(t, RequireAccounts(ctx, db, workspaceaccess.ActorFacts{ExternalInstallationID: authorized.InstallationID}, "ws-2", []string{"account-inactive"}), ErrAccountNotGranted, "all current accounts must be the exact active snapshot approved at consent")
 
 	rotated, err := service.Refresh(ctx, RefreshInput{ClientID: registered.Application.ClientID, RefreshToken: tokens.RefreshToken})
 	require.NoError(t, err)

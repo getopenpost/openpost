@@ -35,7 +35,7 @@ func (s *Service) syncExternal(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	src, reason, err := s.externalSource(ctx, r.WorkspaceID, id)
+	src, reason, err := s.externalSource(ctx, collector(r.WorkspaceID), r.WorkspaceID, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}

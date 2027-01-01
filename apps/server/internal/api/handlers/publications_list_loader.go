@@ -9,7 +9,9 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
 	renditionservice "github.com/openpost/backend/internal/services/renditions"
@@ -173,8 +175,7 @@ func (h *PublicationHandler) loadRenditionAccounts(
 		accountIDs = append(accountIDs, accountID)
 	}
 	var accounts []models.SocialAccount
-	if err := db.NewSelect().
-		Model(&accounts).
+	if err := requestAccounts(ctx, db, &accounts).
 		Column("id", "workspace_id", "platform", "slug", "alias", "account_username", "account_avatar_url", "instance_url").
 		Where("workspace_id IN (?)", bun.List(workspaceIDs)).
 		Where("id IN (?)", bun.List(accountIDs)).
@@ -268,6 +269,7 @@ func (h *PublicationHandler) loadPublicationListRenditions(
 	if err := db.NewSelect().
 		Model(&renditions).
 		Where("publication_id IN (?)", bun.List(publicationIDs)).
+		Where("?", externalapps.SeesAccount(middleware.Actor(ctx), "rendition.social_account_id")).
 		Order("publication_id ASC", "position ASC", "id ASC").
 		Scan(ctx); err != nil {
 		return nil, nil, nil, huma.Error500InternalServerError("failed to load renditions")
@@ -345,6 +347,7 @@ func (h *PublicationHandler) loadPublicationListRenditionSegments(
 		Model(&segments).
 		Join("JOIN renditions AS r ON r.id = rendition_segment.rendition_id").
 		Where("r.publication_id IN (?)", bun.List(publicationIDs)).
+		Where("?", externalapps.SeesAccount(middleware.Actor(ctx), "r.social_account_id")).
 		Order("rendition_segment.rendition_id ASC", "rendition_segment.position ASC").
 		Scan(ctx); err != nil {
 		return nil, nil, huma.Error500InternalServerError("failed to load rendition segments")

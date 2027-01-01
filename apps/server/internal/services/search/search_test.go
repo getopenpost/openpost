@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -40,6 +41,16 @@ func (f *fixture) exec(query string, args ...any) {
 	f.t.Helper()
 	_, err := f.db.NewRaw(query, args...).Exec(f.t.Context())
 	require.NoError(f.t, err)
+}
+
+// application installs an application that was given one account of "ws".
+func (f *fixture) application(accountID string) workspaceaccess.ActorFacts {
+	f.t.Helper()
+	f.exec(`INSERT INTO external_applications (id, client_id, name, client_type, allowed_scopes) VALUES ('app', 'app', 'App', 'public', 'mcp:read')`)
+	f.exec(`INSERT INTO external_app_installations (id, application_id, sponsor_user_id, scopes, token_family_id) VALUES ('installed', 'app', 'user', 'mcp:read', 'family')`)
+	f.exec(`INSERT INTO external_app_workspace_grants (installation_id, workspace_id) VALUES ('installed', 'ws')`)
+	f.exec(`INSERT INTO external_app_account_grants (installation_id, workspace_id, social_account_id) VALUES ('installed', 'ws', ?)`, accountID)
+	return workspaceaccess.ActorFacts{UserID: "user", ExternalInstallationID: "installed"}
 }
 
 // post saves a published post whose text parts are its thread.
@@ -129,7 +140,7 @@ func TestPostsMatchByThreadPartsAndByEachNetworksOwnText(t *testing.T) {
 	require.Equal(t, PlaceVersion, results[0].Place, "the first comment belongs to the version it goes under")
 
 	// An application granted only the X account does not learn what LinkedIn got.
-	f.access.Accounts = map[string]struct{}{"ws-x": {}}
+	f.access.Actor = f.application("ws-x")
 	require.Empty(t, f.ids(Query{Text: "recipe"}))
 	require.Equal(t, []string{"thread"}, f.ids(Query{Text: "celadon"}))
 	found := f.search(Query{Text: "cups"}).Groups[0].Results[0]
@@ -175,7 +186,7 @@ func TestEveryKindIsFoundAndOtherWorkspacesNeverAre(t *testing.T) {
 	f.access.Edit = false
 	require.NotContains(t, f.ids(Query{Text: "celadon"}), "ws-note")
 	// An application sees only its accounts, and no notes at all.
-	f.access = Access{Edit: true, Accounts: map[string]struct{}{"ws-linkedin": {}}}
+	f.access = Access{Edit: true, Actor: f.application("ws-linkedin")}
 	require.Empty(t, f.ids(Query{Text: "celadon", Kinds: []Kind{KindMessage, KindNote}}))
 	require.Equal(t, []string{"ws-linkedin"}, f.ids(Query{Text: "tejo"}))
 }

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -46,14 +45,6 @@ func (h *OAuthHandler) ListAccounts(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		if granted, grantErr := grantedExternalAccountIDs(ctx, h.db, input.WorkspaceID, socialAccountIDs(accounts)); grantErr != nil {
-			return nil, grantErr
-		} else if granted != nil {
-			accounts = slices.DeleteFunc(accounts, func(account models.SocialAccount) bool {
-				_, ok := granted[account.ID]
-				return !ok
-			})
-		}
 		grantCounts := countGrantDestinations(accounts)
 		supported, enabled := h.resolveListMessaging(ctx, input.WorkspaceID, userID, accounts)
 		response := buildListResponses(accounts, grantCounts, supported, enabled, h.disableLinkedInThreadReplies)
@@ -77,7 +68,7 @@ func (h *OAuthHandler) ListAccounts(api huma.API) {
 
 func (h *OAuthHandler) listWorkspaceAccounts(ctx context.Context, workspaceID string) ([]models.SocialAccount, error) {
 	var accounts []models.SocialAccount
-	err := h.db.NewSelect().Model(&accounts).Where("workspace_id = ?", workspaceID).Where("is_active = ?", true).Order("created_at DESC").Scan(ctx)
+	err := requestAccounts(ctx, h.db, &accounts).Where("workspace_id = ?", workspaceID).Where("is_active = ?", true).Order("created_at DESC").Scan(ctx)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to list accounts")
 	}
@@ -410,7 +401,7 @@ func (h *OAuthHandler) handleLegacyMessagingUpdate(ctx context.Context, account 
 
 func (h *OAuthHandler) ensureSlugAvailable(ctx context.Context, workspaceID, accountID, slug string) error {
 	var existing models.SocialAccount
-	err := h.db.NewSelect().Model(&existing).Where("workspace_id = ?", workspaceID).Where("slug = ?", slug).Where("id != ?", accountID).Where("is_active = ?", true).Scan(ctx)
+	err := requestAccounts(ctx, h.db, &existing).Where("workspace_id = ?", workspaceID).Where("slug = ?", slug).Where("id != ?", accountID).Where("is_active = ?", true).Scan(ctx)
 	if err == nil {
 		return huma.Error409Conflict("Another account in this workspace already uses this short name. Choose a different one.")
 	}
@@ -433,7 +424,7 @@ func (h *OAuthHandler) updateAccountIdentity(ctx context.Context, accountID, slu
 
 func (h *OAuthHandler) fetchUpdatedAccount(ctx context.Context, accountID string) (models.SocialAccount, error) {
 	var account models.SocialAccount
-	if err := h.db.NewSelect().Model(&account).Where("id = ?", accountID).Scan(ctx); err != nil {
+	if err := requestAccounts(ctx, h.db, &account).Where("id = ?", accountID).Scan(ctx); err != nil {
 		return account, huma.Error500InternalServerError("failed to fetch account")
 	}
 	return account, nil
@@ -459,8 +450,7 @@ func (h *OAuthHandler) enrichResponseMessaging(ctx context.Context, account mode
 
 func (h *OAuthHandler) getAccessibleAccount(ctx context.Context, accountID, userID string) (models.SocialAccount, error) {
 	var account models.SocialAccount
-	err := h.db.NewSelect().
-		Model(&account).
+	err := requestAccounts(ctx, h.db, &account).
 		Where("id = ?", accountID).
 		Scan(ctx)
 	if err != nil {

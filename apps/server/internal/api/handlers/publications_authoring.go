@@ -32,9 +32,6 @@ func (h *PublicationHandler) deleteRendition(api huma.API) {
 		if err := drafts.RequireExpectedRevision(input.ExpectedRevision); err != nil {
 			return nil, err
 		}
-		if err := h.requireExternalPublicationAccounts(ctx, input.PathID); err != nil {
-			return nil, err
-		}
 		response, err := h.publicationApplication().RemoveVariant(ctx, middleware.GetUserID(ctx), input.PathID, input.ExpectedRevision, input.AccountID, input.TargetKey)
 		if err != nil {
 			return nil, publicationMutationHTTPError(err, "failed to delete publication destination")
@@ -54,9 +51,6 @@ func (h *PublicationHandler) upsertRenditions(api huma.API) {
 		Tags:        []string{tagPublications},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, func(ctx context.Context, input *UpsertRenditionsInput) (*PublicationOutput, error) {
-		if err := h.requireExternalPublicationAccounts(ctx, input.PathID); err != nil {
-			return nil, err
-		}
 		if err := drafts.RequireExpectedRevision(input.Body.ExpectedRevision); err != nil {
 			return nil, err
 		}

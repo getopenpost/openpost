@@ -116,7 +116,7 @@ func (h trackedLinkHandler) list(ctx context.Context, input *TrackedLinkListInpu
 	if err != nil {
 		return nil, huma.Error500InternalServerError(errValidateWorkspaceAccess)
 	}
-	library, err := h.service.Library(ctx, input.WorkspaceID, trackedlinks.ListOptions{Query: input.Query, Origin: input.Origin, Limit: input.Limit, Offset: input.Offset}, administer)
+	library, err := h.service.Library(ctx, input.WorkspaceID, trackedlinks.ListOptions{Actor: middleware.Actor(ctx), Query: input.Query, Origin: input.Origin, Limit: input.Limit, Offset: input.Offset}, administer)
 	if err != nil {
 		return nil, trackedLinkError(err, "could not load tracked links")
 	}

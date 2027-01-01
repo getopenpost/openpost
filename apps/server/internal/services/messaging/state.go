@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/uptrace/bun"
 )
 
@@ -14,7 +15,7 @@ type stateRepository interface {
 	load(context.Context, string) (*models.MessagingSyncState, error)
 	due(context.Context, string, time.Time) bool
 	record(context.Context, syncStateUpdate) error
-	list(context.Context, string) ([]models.MessagingSyncState, error)
+	list(context.Context, Actor, string) ([]models.MessagingSyncState, error)
 }
 
 type syncStateStatus string
@@ -61,10 +62,11 @@ func (r bunStateRepository) due(ctx context.Context, accountID string, now time.
 	return err == nil && (state == nil || state.NextSyncAt.IsZero() || !state.NextSyncAt.After(now))
 }
 
-func (r bunStateRepository) list(ctx context.Context, workspaceID string) ([]models.MessagingSyncState, error) {
+func (r bunStateRepository) list(ctx context.Context, actor Actor, workspaceID string) ([]models.MessagingSyncState, error) {
 	states := []models.MessagingSyncState{}
 	err := r.db.NewSelect().Model(&states).
 		Where("workspace_id = ?", workspaceID).
+		Where("?", externalapps.SeesAccount(actor, "messaging_sync_state.social_account_id")).
 		Order("platform ASC", "social_account_id ASC").Scan(ctx)
 	return states, err
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/platform/zernio"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/ownpostidentity"
 	"github.com/openpost/backend/internal/services/providerwrite"
@@ -446,12 +447,13 @@ WHERE zernio_comment_read_budgets.requests_used + EXCLUDED.requests_used <= ?
 	return rows > 0, nil
 }
 
-func (s *Service) refreshExternalComments(ctx context.Context, workspaceID string, force bool) (int, error) {
+func (s *Service) refreshExternalComments(ctx context.Context, actor Actor, workspaceID string, force bool) (int, error) {
 	var accounts []models.SocialAccount
 	if err := s.db.NewSelect().
 		Model(&accounts).
 		Join("JOIN account_external_comment_settings AS ecs ON ecs.social_account_id = social_account.id").
 		Where("social_account.workspace_id = ? AND social_account.is_active = ? AND ecs.enabled = ?", workspaceID, true, true).
+		Where("?", externalapps.SeesAccount(actor, "social_account.id")).
 		Order("social_account.id ASC").
 		Scan(ctx); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

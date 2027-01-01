@@ -69,11 +69,11 @@ func (h *MCPHandler) callExternalAnalyticsTool(ctx context.Context, userID, name
 	)
 	switch name {
 	case mcpToolExternalTrack:
-		state, err = h.analytics.TrackExternal(ctx, workspaceID, input.AccountID, input.URL)
+		state, err = h.analytics.TrackExternal(ctx, workspaceActor(ctx, userID), workspaceID, input.AccountID, input.URL)
 	case mcpToolExternalConfigure:
-		state, err = h.analytics.ConfigureExternal(ctx, workspaceID, input.AccountID, input.ExternalAnalyticsChange)
+		state, err = h.analytics.ConfigureExternal(ctx, workspaceActor(ctx, userID), workspaceID, input.AccountID, input.ExternalAnalyticsChange)
 	default:
-		state, err = h.analytics.ExternalStatus(ctx, workspaceID, input.AccountID)
+		state, err = h.analytics.ExternalStatus(ctx, workspaceActor(ctx, userID), workspaceID, input.AccountID)
 	}
 	out, err := externalResult(state, err)
 	if err != nil {

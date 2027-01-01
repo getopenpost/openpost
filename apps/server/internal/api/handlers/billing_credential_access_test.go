@@ -107,6 +107,85 @@ func TestGetBillingStatusRequiresOrganizationLevelCredentialAccess(t *testing.T)
 	require.NotContains(t, mixedScope.Body.String(), `"plan_id":"agency"`)
 }
 
+func TestCheckoutAttemptRoutesRecheckOrganizationBillingManagement(t *testing.T) {
+	t.Parallel()
+
+	authenticator := workspaceTestAuthenticator{
+		"browser-token": {UserID: "user-1", Email: "user@example.com", SessionID: "browser-session"},
+		"bound-token": {
+			UserID: "user-1", Email: "user@example.com",
+			Scope: apitokens.ScopeCLI, TokenID: billingCredentialBoundTokenID,
+			WorkspaceID: billingCredentialWorkspaceID,
+		},
+	}
+	db := testdb.New(t)
+	seedBillingCredentialFixture(t, db)
+	now := time.Now().UTC().Truncate(time.Second)
+
+	service := billing.NewService(db, "", billing.PaddleConfig{
+		Environment: "sandbox",
+		ClientToken: "test_client_token",
+		AppURL:      "https://app.openpost.test",
+		Plans: billing.DefaultPlanCatalog(
+			billing.PaddlePriceIDs{Monthly: "pri_founder_monthly"},
+			billing.PaddlePriceIDs{Monthly: "pri_team_monthly"},
+			billing.PaddlePriceIDs{Monthly: "pri_agency_monthly"},
+		),
+	})
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
+	handler := NewBillingHandler(service, db, authenticator)
+	handler.SetUsage(usageservice.NewService(db))
+	handler.RegisterAPIRoutes(api)
+
+	_, err := db.NewInsert().Model(&models.BillingCheckoutAttempt{
+		CheckoutAttemptID: "chkat_resume_guard",
+		OrganizationID:    billingCredentialOrganizationID,
+		WorkspaceID:       billingCredentialWorkspaceID,
+		UserID:            "user-1",
+		Provider:          billing.ProviderPaddle,
+		ProviderPriceID:   "pri_team_monthly",
+		PlanID:            "team",
+		BillingPeriod:     "monthly",
+		ReturnPath:        "/settings?tab=billing",
+		Status:            "created",
+		CreatedAt:         now,
+		UpdatedAt:         now,
+	}).Exec(t.Context())
+	require.NoError(t, err)
+
+	call := func(path, token string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// Owner with browser session can resume and poll checkout return.
+	require.Equal(t, http.StatusOK, call("/api/v1/billing/checkout/chkat_resume_guard", "browser-token").Code)
+	require.Equal(t, http.StatusOK, call("/api/v1/billing/checkout/chkat_resume_guard/return", "browser-token").Code)
+
+	// Workspace-bound token cannot resume or consume checkout return.
+	boundResume := call("/api/v1/billing/checkout/chkat_resume_guard", "bound-token")
+	require.Equal(t, http.StatusForbidden, boundResume.Code, boundResume.Body.String())
+	boundReturn := call("/api/v1/billing/checkout/chkat_resume_guard/return", "bound-token")
+	require.Equal(t, http.StatusForbidden, boundReturn.Code, boundReturn.Body.String())
+
+	// Demote user-1 from organization owner to member; neither route may succeed anymore.
+	_, err = db.NewUpdate().Model((*models.OrganizationMember)(nil)).
+		Set("role = ?", models.OrganizationRoleMember).
+		Where("organization_id = ? AND user_id = ?", billingCredentialOrganizationID, "user-1").
+		Exec(t.Context())
+	require.NoError(t, err)
+
+	demotedResume := call("/api/v1/billing/checkout/chkat_resume_guard", "browser-token")
+	require.Equal(t, http.StatusForbidden, demotedResume.Code, demotedResume.Body.String())
+	demotedReturn := call("/api/v1/billing/checkout/chkat_resume_guard/return", "browser-token")
+	require.Equal(t, http.StatusForbidden, demotedReturn.Code, demotedReturn.Body.String())
+}
+
 func newBillingCredentialTestServer(
 	t *testing.T,
 	authenticator workspaceTestAuthenticator,

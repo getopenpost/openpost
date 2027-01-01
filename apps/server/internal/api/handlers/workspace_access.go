@@ -186,6 +186,9 @@ func workspaceAdminAllowed(ctx context.Context, db bun.IDB, workspaceID, userID 
 }
 
 func organizationSSOAllowed(ctx context.Context, db bun.IDB, organizationID, userID string) (bool, error) {
+	if strings.TrimSpace(middleware.GetWorkspaceID(ctx)) != "" {
+		return false, nil
+	}
 	decision, err := identity.EvaluateOrganizationAccess(
 		ctx, db, organizationID, userID, middleware.GetSessionID(ctx), middleware.GetTokenID(ctx),
 	)
@@ -196,6 +199,9 @@ func organizationSSOAllowed(ctx context.Context, db bun.IDB, organizationID, use
 }
 
 func requireOrganizationSSO(ctx context.Context, db bun.IDB, organizationID, userID string) error {
+	if err := requireUnscopedOrganizationCredential(ctx); err != nil {
+		return err
+	}
 	allowed, err := organizationSSOAllowed(ctx, db, organizationID, userID)
 	if err != nil {
 		return err

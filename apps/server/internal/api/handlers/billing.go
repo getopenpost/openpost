@@ -97,6 +97,7 @@ func (h *BillingHandler) RegisterAPIRoutes(api huma.API) {
 		Summary:     "Confirm the first workspace and purchase",
 		Description: "Creates the signed-in Owner's first Workspace and one checkout attempt bound to the confirmed purchase choice. Exact retries resume the same attempt.",
 		Tags:        []string{"Billing"},
+		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 403, 409, 501},
 	}, h.confirmFirstWorkspacePurchase)
@@ -136,10 +137,10 @@ func (h *BillingHandler) RegisterAPIRoutes(api huma.API) {
 		Method:      http.MethodGet,
 		Path:        "/billing/checkout/{attempt_id}",
 		Summary:     "Resume a billing checkout",
-		Description: "Returns the browser-safe checkout configuration only when the attempt belongs to the signed-in user.",
+		Description: "Returns the browser-safe checkout configuration only when the attempt belongs to the signed-in user and the caller may still manage billing for its organization.",
 		Tags:        []string{"Billing"},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{404, 501},
+		Errors:      []int{403, 404, 501},
 	}, h.resumeCheckout)
 
 	huma.Register(api, huma.Operation{
@@ -149,7 +150,7 @@ func (h *BillingHandler) RegisterAPIRoutes(api huma.API) {
 		Summary:     "Confirm and consume a billing checkout return",
 		Tags:        []string{"Billing"},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{404, 500},
+		Errors:      []int{403, 404, 500},
 	}, h.consumeCheckoutReturn)
 
 	huma.Register(api, huma.Operation{
@@ -685,6 +686,9 @@ func (h *BillingHandler) resumeCheckout(ctx context.Context, input *ResumeBillin
 		return nil, err
 	}
 	userID := middleware.GetUserID(ctx)
+	if err := h.authorizeCheckoutAttempt(ctx, input.AttemptID, userID); err != nil {
+		return nil, err
+	}
 	email, err := h.userEmail(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -708,20 +712,8 @@ func (h *BillingHandler) createCheckout(ctx context.Context, input *CreateBillin
 	if err := h.ensureReady(); err != nil {
 		return nil, err
 	}
-	organizationID, workspaceID, err := h.resolveBillingScope(ctx, input.Body.OrganizationID, input.Body.WorkspaceID, userID)
+	organizationID, workspaceID, err := h.authorizeBillingManagementScope(ctx, input.Body.OrganizationID, input.Body.WorkspaceID, userID)
 	if err != nil {
-		return nil, err
-	}
-	if workspaceID != "" {
-		allowed, accessErr := workspaceAdminAllowed(ctx, h.db, workspaceID, userID)
-		if accessErr != nil {
-			return nil, huma.Error500InternalServerError("failed to check workspace admin access")
-		}
-		if !allowed {
-			return nil, huma.Error403Forbidden("workspace admin role required")
-		}
-	}
-	if err := h.checkOrganizationAccess(ctx, organizationID, userID, true); err != nil {
 		return nil, err
 	}
 	email, err := h.userEmail(ctx, userID)
@@ -763,7 +755,11 @@ func (h *BillingHandler) consumeCheckoutReturn(ctx context.Context, input *Consu
 	if err := h.ensureReady(); err != nil {
 		return nil, err
 	}
-	result, err := h.billing.ConsumeCheckoutReturn(ctx, input.AttemptID, middleware.GetUserID(ctx))
+	userID := middleware.GetUserID(ctx)
+	if err := h.authorizeCheckoutAttempt(ctx, input.AttemptID, userID); err != nil {
+		return nil, err
+	}
+	result, err := h.billing.ConsumeCheckoutReturn(ctx, input.AttemptID, userID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, huma.Error404NotFound("checkout attempt not found")
 	}
@@ -775,6 +771,55 @@ func (h *BillingHandler) consumeCheckoutReturn(ctx context.Context, input *Consu
 	output.Body.ReturnPath = result.ReturnPath
 	output.Body.Consumed = result.Consumed
 	return output, nil
+}
+
+func (h *BillingHandler) authorizeBillingManagementScope(
+	ctx context.Context,
+	requestedOrganizationID string,
+	requestedWorkspaceID string,
+	userID string,
+) (string, string, error) {
+	organizationID, workspaceID, err := h.resolveBillingScope(ctx, requestedOrganizationID, requestedWorkspaceID, userID)
+	if err != nil {
+		return "", "", err
+	}
+	if workspaceID != "" {
+		allowed, accessErr := workspaceAdminAllowed(ctx, h.db, workspaceID, userID)
+		if accessErr != nil {
+			return "", "", huma.Error500InternalServerError("failed to check workspace admin access")
+		}
+		if !allowed {
+			return "", "", huma.Error403Forbidden("workspace admin role required")
+		}
+	}
+	if err := h.checkOrganizationAccess(ctx, organizationID, userID, true); err != nil {
+		return "", "", err
+	}
+	return organizationID, workspaceID, nil
+}
+
+func (h *BillingHandler) authorizeCheckoutAttempt(ctx context.Context, attemptID, userID string) error {
+	if err := requireUnscopedOrganizationCredential(ctx); err != nil {
+		return err
+	}
+	attemptID = strings.TrimSpace(attemptID)
+	if attemptID == "" {
+		return huma.Error404NotFound("checkout attempt not found")
+	}
+	var attempt models.BillingCheckoutAttempt
+	err := h.db.NewSelect().
+		Model(&attempt).
+		Column("organization_id", "workspace_id").
+		Where("checkout_attempt_id = ? AND user_id = ?", attemptID, userID).
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return huma.Error404NotFound("checkout attempt not found")
+	}
+	if err != nil {
+		return huma.Error500InternalServerError("failed to load checkout attempt")
+	}
+	_, _, err = h.authorizeBillingManagementScope(ctx, attempt.OrganizationID, attempt.WorkspaceID, userID)
+	return err
 }
 
 type CreateBillingPortalInput struct {
@@ -790,20 +835,8 @@ func (h *BillingHandler) createPortalSession(ctx context.Context, input *CreateB
 	if err := h.ensureReady(); err != nil {
 		return nil, err
 	}
-	organizationID, workspaceID, err := h.resolveBillingScope(ctx, input.Body.OrganizationID, input.Body.WorkspaceID, userID)
+	organizationID, _, err := h.authorizeBillingManagementScope(ctx, input.Body.OrganizationID, input.Body.WorkspaceID, userID)
 	if err != nil {
-		return nil, err
-	}
-	if workspaceID != "" {
-		allowed, accessErr := workspaceAdminAllowed(ctx, h.db, workspaceID, userID)
-		if accessErr != nil {
-			return nil, huma.Error500InternalServerError("failed to check workspace admin access")
-		}
-		if !allowed {
-			return nil, huma.Error403Forbidden("workspace admin role required")
-		}
-	}
-	if err := h.checkOrganizationAccess(ctx, organizationID, userID, true); err != nil {
 		return nil, err
 	}
 

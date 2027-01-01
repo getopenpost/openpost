@@ -696,8 +696,11 @@ func providerRedirectURI(cfg *Config, provider string) string {
 	return redirects[provider]
 }
 
+// buildCORSOrigins lists the origins that may call the API with credentials:
+// the app itself and what the operator added. Nothing is trusted by default,
+// because any program on a person's computer can answer on localhost.
 func buildCORSOrigins(edition, frontendURL, extraRaw string) []string {
-	origins := make([]string, 0, 6)
+	origins := make([]string, 0, 3)
 	addOrigin := func(origin string) {
 		origin = strings.TrimRight(strings.TrimSpace(origin), "/")
 		if origin == "" {
@@ -715,11 +718,6 @@ func buildCORSOrigins(edition, frontendURL, extraRaw string) []string {
 	if edition == EditionCloud && frontendURL == "https://app.openpo.st" {
 		// The hosted marketing site reads the cached public GitHub count from the app API.
 		addOrigin("https://openpo.st")
-	}
-	if edition != EditionCloud {
-		addOrigin("http://localhost:5173")
-		addOrigin("http://localhost")
-		addOrigin("https://localhost")
 	}
 	for _, origin := range strings.Split(extraRaw, ",") {
 		addOrigin(origin)

@@ -207,6 +207,18 @@ func TestUploadURLDefaultsToThePublicURLAndMustBeAnOrigin(t *testing.T) {
 	}
 }
 
+func TestOnlyTheAppAndConfiguredOriginsMayCallTheAPI(t *testing.T) {
+	t.Setenv("OPENPOST_APP_URL", "https://social.example.com")
+	require.Equal(t, []string{"https://social.example.com"}, Load().CORSOrigins)
+
+	t.Setenv("OPENPOST_EXTRA_CORS_ORIGINS", "https://admin.example.com/, http://localhost:5173")
+	require.Equal(t,
+		[]string{"https://social.example.com", "https://admin.example.com", "http://localhost:5173"},
+		Load().CORSOrigins,
+		"a local address is allowed once the operator asks for it",
+	)
+}
+
 func TestManagedEditionRejectsAllowedPrivateNetworks(t *testing.T) {
 	cfg := &Config{Edition: EditionCloud, AllowedPrivateCIDRs: []string{"10.7.7.0/24"}}
 

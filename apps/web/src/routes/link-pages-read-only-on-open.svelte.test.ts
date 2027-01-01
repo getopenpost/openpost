@@ -1,41 +1,163 @@
 /**
- * Guard against state changes on page load for routes reached by link.
+ * Guard against state changes on page load across every route in `src/routes`.
  *
- * Opening a link proves nothing about who sent it. Each route mounted here may
- * read and render details, and must wait for an explicit click before mutating
- * server state.
+ * Opening a link proves nothing about who sent it. Every `+page.svelte` route
+ * in this directory must appear in exactly one of two places below:
+ * 1. `MOUNTED_ROUTES`: loaded (including any `+page.ts` `load`) and mounted
+ *    under fake timers advanced 60 seconds, asserting the exact API calls made.
+ * 2. `EXEMPT_ROUTE_GROUPS`: explicitly exempt with a plain, truthful reason.
  *
- * Routes intentionally omitted:
- * - `/accounts/callback` and `/oauth/x-messaging`: OAuth return endpoints that
- *   finish a provider redirect started from the signed-in browser tab.
- * - `/impersonate`: consumes a single-use support code in a signed-out private
- *   window and refuses already-signed-in sessions.
+ * Notes on OAuth callbacks:
+ * - `/accounts/callback` is tied to the signed-in user, not to the browser tab;
+ *   it auto-completes when the provider returned a single account.
+ * - `/accounts` finishes a Zernio connection tied to the signed-in person and
+ *   their session.
+ * - `/oauth/x-messaging` finishes an X messaging callback bound to the browser
+ *   tab's `sessionStorage` state.
  */
 import { page } from '$app/state';
+import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-svelte';
-import { QueryClient } from '@tanstack/svelte-query';
 import { client, type Workspace } from '#lib/api/client.ts';
 import { auth } from '#lib/stores/auth.ts';
+import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 import { queryClient } from '#lib/query/client.ts';
 import { userProfileDefaults } from '#lib/test-fixtures/user-profile.ts';
-import CLIAuthorizePage from './cli/authorize/cli-authorize-page.svelte';
-import InvitePage from './invite/invite-page.svelte';
-import OwnershipTransferPage from './ownership-transfer/+page.svelte';
-import OAuthAuthorizePage from './oauth/authorize/oauth-authorize-page.svelte';
-import ConnectPage from './connect/+page.svelte';
-import ApprovePage from './approve/+page.svelte';
-import DraftImportPage from './draft-import/+page.svelte';
-import ResetPasswordPage from './reset-password/+page.svelte';
-import VerifyEmailPage from './verify-email/+page.svelte';
 
-// These routes accept a bearer token or callback state in a POST body solely
-// so secrets stay out of URLs and logs; their handlers perform reads only.
-const READ_ONLY_SECRET_IN_BODY_POSTS = new Set([
-	'/connection-links/preview',
-	'/connection-links/review',
-	'/review-links/open'
-]);
+type PageModule = { default: Component };
+type LoadResult = void | Record<string, string | number | boolean | null | undefined>;
+type LoadModule = {
+	load?: (event: {
+		url: URL;
+		params: Record<string, string>;
+		fetch: typeof fetch;
+	}) => LoadResult | Promise<LoadResult>;
+};
+
+const ALL_PAGE_MODULES = import.meta.glob<PageModule>(['./+page.svelte', './**/+page.svelte']);
+const ALL_LOAD_MODULES = import.meta.glob<LoadModule>(['./+page.ts', './**/+page.ts']);
+
+const MOUNTED_ROUTES = [
+	'./cli/authorize/+page.svelte',
+	'./invite/+page.svelte',
+	'./ownership-transfer/+page.svelte',
+	'./oauth/authorize/+page.svelte',
+	'./connect/+page.svelte',
+	'./approve/+page.svelte',
+	'./draft-import/+page.svelte',
+	'./reset-password/+page.svelte',
+	'./verify-email/+page.svelte'
+] as const;
+
+type MountedRoute = (typeof MOUNTED_ROUTES)[number];
+
+interface ExemptRouteGroup {
+	reason: string;
+	routes: readonly string[];
+}
+
+const EXEMPT_ROUTE_GROUPS: readonly ExemptRouteGroup[] = [
+	{
+		reason:
+			'finishes a network OAuth selection tied to the signed-in user (not the browser tab); auto-completes when only one account was returned',
+		routes: ['./accounts/callback/+page.svelte']
+	},
+	{
+		reason: 'finishes a Zernio connection that is tied to the signed-in person and their session',
+		routes: ['./accounts/+page.svelte']
+	},
+	{
+		reason:
+			'OAuth callback bound to browser storage; waits for form submit or consumes tab-scoped sessionStorage state',
+		routes: [
+			'./accounts/mastodon/callback/+page.svelte',
+			'./accounts/pixelfed/callback/+page.svelte',
+			'./oauth/x-messaging/+page.svelte'
+		]
+	},
+	{
+		reason:
+			'consumes a single-use support impersonation code in a signed-out private window and refuses signed-in sessions',
+		routes: ['./impersonate/+page.svelte']
+	},
+	{
+		reason:
+			'creates a design when opened with ?preset=, ?template=, or ?source_media= (intentional creation entry point)',
+		routes: ['./image-editor/new/+page.svelte']
+	},
+	{
+		reason:
+			'creates a video project on open, or converts a legacy Quick Cut project once when ?project= is set',
+		routes: ['./video-editor/new/+page.svelte', './quick-cut/+page.svelte']
+	},
+	{
+		reason:
+			'makes the server read the public page named in ?site= for onboarding preview, and saves nothing until confirmed',
+		routes: ['./onboarding/website/+page.svelte']
+	},
+	{
+		reason:
+			'creates or loads a Paddle checkout session for the signed-in organization; payment still requires submitting the form',
+		routes: ['./checkout/+page.svelte']
+	},
+	{
+		reason: 'opens stored work; a link only chooses what is shown',
+		routes: [
+			'./+page.svelte',
+			'./analytics/+page.svelte',
+			'./analytics/links/+page.svelte',
+			'./analytics/links/[id]/+page.svelte',
+			'./analytics/links/clicks/+page.svelte',
+			'./analytics/week/+page.svelte',
+			'./calendar/+page.svelte',
+			'./grow/+page.svelte',
+			'./ideas/+page.svelte',
+			'./image-editor/+page.svelte',
+			'./image-editor/[id]/+page.svelte',
+			'./inbox/engagement/+page.svelte',
+			'./inbox/messages/+page.svelte',
+			'./inbox/notifications/+page.svelte',
+			'./inbox/regulars/+page.svelte',
+			'./media/+page.svelte',
+			'./prompts/+page.svelte',
+			'./publications/+page.svelte',
+			'./publications/[id]/+page.svelte',
+			'./record/+page.svelte',
+			'./review/+page.svelte',
+			'./search/+page.svelte',
+			'./settings/+page.svelte',
+			'./studio/+page.svelte',
+			'./templates/+page.svelte',
+			'./templates/[id]/+page.svelte',
+			'./today/+page.svelte',
+			'./video-editor/+page.svelte',
+			'./video-editor/[id]/+page.svelte',
+			'./voice-profiles/+page.svelte',
+			'./workflows/+page.svelte',
+			'./workflows/[id]/+page.svelte',
+			'./workflows/connections/+page.svelte',
+			'./workflows/reposts/+page.svelte'
+		]
+	},
+	{
+		reason: 'auth entry, onboarding form, or read-only public/preview page with no write on open',
+		routes: [
+			'./account-deleted/+page.svelte',
+			'./forgot-password/+page.svelte',
+			'./legal-acceptance/+page.svelte',
+			'./login/+page.svelte',
+			'./onboarding/+page.svelte',
+			'./preview/+page.svelte',
+			'./register/+page.svelte',
+			'./u/[username]/+page.svelte'
+		]
+	},
+	{
+		reason: 'redirect-only route handled in +page.ts; no page body or network calls',
+		routes: ['./themes/[...theme]/+page.svelte']
+	}
+];
 
 const signedInUser = {
 	...userProfileDefaults,
@@ -71,11 +193,13 @@ const adminWorkspace: Workspace = {
 };
 
 type RecordedCall = { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string };
+type RecordedFetch = { method: string; url: string };
 
 function createRecorder() {
 	const calls: RecordedCall[] = [];
+	const fetchCalls: RecordedFetch[] = [];
 
-	const getMock = vi.spyOn(client, 'GET').mockImplementation(async (path: string) => {
+	vi.spyOn(client, 'GET').mockImplementation(async (path: string) => {
 		calls.push({ method: 'GET', path });
 		if (path === '/cli/auth/session') {
 			return {
@@ -133,7 +257,7 @@ function createRecorder() {
 		};
 	});
 
-	const postMock = vi.spyOn(client, 'POST').mockImplementation(async (path: string) => {
+	vi.spyOn(client, 'POST').mockImplementation(async (path: string) => {
 		calls.push({ method: 'POST', path });
 		if (path === '/connection-links/preview') {
 			return {
@@ -181,16 +305,13 @@ function createRecorder() {
 		return { data: {}, response: new Response() };
 	});
 
-	const recordWrite = (method: 'PUT' | 'PATCH' | 'DELETE') =>
+	for (const method of ['PUT', 'PATCH', 'DELETE'] as const) {
 		vi.spyOn(client, method).mockImplementation(async (path: string) => {
 			calls.push({ method, path });
 			return { data: {}, response: new Response() };
 		});
-	recordWrite('PUT');
-	recordWrite('PATCH');
-	recordWrite('DELETE');
+	}
 
-	const fetchCalls: Array<{ method: string; url: string }> = [];
 	const realFetch = globalThis.fetch.bind(globalThis);
 	vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
 		const url = input instanceof Request ? input.url : String(input);
@@ -204,30 +325,71 @@ function createRecorder() {
 		return realFetch(input, init);
 	});
 
-	function unexpectedMutations() {
-		const clientMutations = calls.filter(
-			(call) =>
-				call.method !== 'GET' &&
-				!(call.method === 'POST' && READ_ONLY_SECRET_IN_BODY_POSTS.has(call.path))
-		);
-		const rawFetchMutations = fetchCalls.filter(
-			(call) => call.method !== 'GET' && call.method !== 'HEAD'
-		);
-		return [...clientMutations, ...rawFetchMutations];
+	return {
+		allCalls: () => [...calls],
+		fetchCalls: () => [...fetchCalls],
+		clear: () => {
+			calls.length = 0;
+			fetchCalls.length = 0;
+		}
+	};
+}
+
+async function openRoute(route: MountedRoute, url: URL, params: Record<string, string> = {}) {
+	vi.spyOn(page, 'url', 'get').mockReturnValue(url);
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+	const loadKey = route.replace(/\+page\.svelte$/, '+page.ts');
+	const loadModule = ALL_LOAD_MODULES[loadKey];
+	if (loadModule) {
+		const loaded = await loadModule();
+		if (loaded.load) {
+			await loaded.load({ url, params, fetch: globalThis.fetch });
+		}
 	}
-
-	return { calls, getMock, postMock, unexpectedMutations };
+	const pageModule = await ALL_PAGE_MODULES[route]();
+	const screen = await render(pageModule.default);
+	await vi.advanceTimersByTimeAsync(0);
+	await vi.advanceTimersByTimeAsync(60_000);
+	vi.useRealTimers();
+	return screen;
 }
 
-async function settle() {
-	await new Promise((resolve) => setTimeout(resolve, 25));
-}
+describe('route inventory coverage', () => {
+	it('classifies every +page.svelte route in src/routes exactly once with no stale entries', () => {
+		const discovered = Object.keys(ALL_PAGE_MODULES).sort();
+		const discoveredSet = new Set(discovered);
+		const seen = new Map<string, string>();
+		const duplicates: string[] = [];
+
+		for (const route of MOUNTED_ROUTES) {
+			if (seen.has(route)) duplicates.push(route);
+			seen.set(route, 'mounted');
+		}
+		for (const group of EXEMPT_ROUTE_GROUPS) {
+			expect(group.reason.trim().length).toBeGreaterThan(0);
+			for (const route of group.routes) {
+				if (seen.has(route)) duplicates.push(route);
+				seen.set(route, group.reason);
+			}
+		}
+
+		const unclassified = discovered.filter((route) => !seen.has(route));
+		const stale = [...seen.keys()].filter((route) => !discoveredSet.has(route)).sort();
+
+		expect(duplicates).toEqual([]);
+		expect(unclassified).toEqual([]);
+		expect(stale).toEqual([]);
+	});
+});
 
 describe('link-reached pages stay read-only until a click', () => {
 	let recorder: ReturnType<typeof createRecorder>;
 	const originalPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+	const savedCurrentWorkspace = workspaceCtx.currentWorkspace;
+	const savedWorkspaces = workspaceCtx.workspaces;
 
 	beforeEach(() => {
+		vi.useRealTimers();
 		vi.restoreAllMocks();
 		queryClient.clear();
 		sessionStorage.clear();
@@ -235,12 +397,17 @@ describe('link-reached pages stay read-only until a click', () => {
 		delete window.openPostReviewLink;
 		auth.clearLocal();
 		auth.setUser(signedInUser);
+		workspaceCtx.currentWorkspace = adminWorkspace;
+		workspaceCtx.workspaces = [adminWorkspace];
 		recorder = createRecorder();
 	});
 
 	afterEach(() => {
+		vi.useRealTimers();
 		cleanup();
 		auth.clearLocal();
+		workspaceCtx.currentWorkspace = savedCurrentWorkspace;
+		workspaceCtx.workspaces = savedWorkspaces;
 		sessionStorage.clear();
 		delete window.openPostConnection;
 		delete window.openPostReviewLink;
@@ -248,67 +415,63 @@ describe('link-reached pages stay read-only until a click', () => {
 		vi.restoreAllMocks();
 	});
 
-	it('device pairing (/cli/authorize) reads session details without approving or denying', async () => {
-		const screen = await render(CLIAuthorizePage, {
-			dependencies: {
-				page: { url: new URL('http://localhost/cli/authorize?user_code=WXYZ-2345') },
-				auth,
-				workspace: { currentWorkspace: adminWorkspace, workspaces: [adminWorkspace] },
-				get: client.GET,
-				post: client.POST,
-				navigate: vi.fn()
-			}
-		});
-		await expect.element(screen.getByTestId('cli-authorize-code')).toHaveTextContent('WXYZ-2345');
-		await settle();
-		expect(recorder.unexpectedMutations()).toEqual([]);
+	it('device pairing (/cli/authorize) only reads session details when a code is linked and reads nothing without one', async () => {
+		const withCode = await openRoute(
+			'./cli/authorize/+page.svelte',
+			new URL('http://localhost/cli/authorize?user_code=WXYZ-2345')
+		);
+		expect(recorder.allCalls()).toEqual([{ method: 'GET', path: '/cli/auth/session' }]);
+		expect(recorder.fetchCalls()).toEqual([]);
+		await expect.element(withCode.getByTestId('cli-authorize-code')).toHaveTextContent('WXYZ-2345');
+		withCode.unmount();
+
+		recorder.clear();
+		const withoutCode = await openRoute(
+			'./cli/authorize/+page.svelte',
+			new URL('http://localhost/cli/authorize')
+		);
+		expect(recorder.allCalls()).toEqual([]);
+		expect(recorder.fetchCalls()).toEqual([]);
+		await expect.element(withoutCode.getByLabelText('Device code')).toBeVisible();
 	});
 
-	it('workspace invitation by token (/invite?token=) previews without joining', async () => {
-		const screen = await render(InvitePage, {
-			dependencies: {
-				page: { url: new URL('http://localhost/invite?token=confirm-token-0001') },
-				auth,
-				workspace: { workspaces: [], loadWorkspaces: vi.fn() },
-				get: client.GET,
-				post: client.POST,
-				navigate: vi.fn(),
-				cache: queryClient
-			}
-		});
-		await expect.element(screen.getByRole('button', { name: 'Join workspace' })).toBeVisible();
-		await settle();
-		expect(recorder.unexpectedMutations()).toEqual([]);
+	it('workspace invitation (/invite) only previews by token or ID without joining', async () => {
+		const byToken = await openRoute(
+			'./invite/+page.svelte',
+			new URL('http://localhost/invite?token=confirm-token-0001')
+		);
+		expect(recorder.allCalls()).toEqual([
+			{ method: 'GET', path: '/workspace-invitations/preview' }
+		]);
+		expect(recorder.fetchCalls()).toEqual([]);
+		await expect.element(byToken.getByRole('button', { name: 'Join workspace' })).toBeVisible();
+		byToken.unmount();
+
+		recorder.clear();
+		const byID = await openRoute(
+			'./invite/+page.svelte',
+			new URL('http://localhost/invite?id=invite-id-1')
+		);
+		expect(recorder.allCalls()).toEqual([
+			{ method: 'GET', path: '/workspace-invitations/{id}/preview' }
+		]);
+		expect(recorder.fetchCalls()).toEqual([]);
+		await expect.element(byID.getByRole('button', { name: 'Join workspace' })).toBeVisible();
 	});
 
-	it('workspace invitation by ID (/invite?id=) previews without joining', async () => {
-		const screen = await render(InvitePage, {
-			dependencies: {
-				page: { url: new URL('http://localhost/invite?id=invite-id-1') },
-				auth,
-				workspace: { workspaces: [], loadWorkspaces: vi.fn() },
-				get: client.GET,
-				post: client.POST,
-				navigate: vi.fn(),
-				cache: queryClient
-			}
-		});
-		await expect.element(screen.getByRole('button', { name: 'Join workspace' })).toBeVisible();
-		await settle();
-		expect(recorder.unexpectedMutations()).toEqual([]);
-	});
-
-	it('ownership transfer (/ownership-transfer) resolves details without accepting or declining', async () => {
-		vi.spyOn(page, 'url', 'get').mockReturnValue(
+	it('ownership transfer (/ownership-transfer) only resolves transfer details', async () => {
+		const screen = await openRoute(
+			'./ownership-transfer/+page.svelte',
 			new URL('http://localhost/ownership-transfer?id=transfer-1')
 		);
-		const screen = await render(OwnershipTransferPage);
+		expect(recorder.allCalls()).toEqual([
+			{ method: 'GET', path: '/organization-ownership-transfers/resolve' }
+		]);
+		expect(recorder.fetchCalls()).toEqual([]);
 		await expect.element(screen.getByRole('button', { name: 'Accept ownership' })).toBeVisible();
-		await settle();
-		expect(recorder.unexpectedMutations()).toEqual([]);
 	});
 
-	it('OAuth authorization (/oauth/authorize) loads app consent without granting access', async () => {
+	it('OAuth authorization (/oauth/authorize) only loads external app details and accounts', async () => {
 		const url = new URL('http://localhost/oauth/authorize');
 		url.search = new URLSearchParams({
 			response_type: 'code',
@@ -319,68 +482,71 @@ describe('link-reached pages stay read-only until a click', () => {
 			code_challenge: 'challenge-1',
 			code_challenge_method: 'S256'
 		}).toString();
-		const screen = await render(OAuthAuthorizePage, {
-			dependencies: {
-				page: { url },
-				auth,
-				workspace: { currentWorkspace: adminWorkspace, workspaces: [adminWorkspace] },
-				get: client.GET,
-				post: client.POST,
-				cache: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
-				navigate: vi.fn()
-			}
-		});
+		const screen = await openRoute('./oauth/authorize/+page.svelte', url);
+		expect(recorder.allCalls()).toEqual([
+			{ method: 'GET', path: '/external-applications/oauth/request' },
+			{ method: 'GET', path: '/accounts' }
+		]);
+		expect(recorder.fetchCalls()).toEqual([]);
 		await expect.element(screen.getByText('Partner Tool', { exact: true })).toBeVisible();
-		await settle();
-		expect(recorder.unexpectedMutations()).toEqual([]);
 	});
 
-	it('client connection (/connect) previews and reviews without starting or confirming', async () => {
+	it('client connection (/connect) only sends secret-in-body preview or review reads', async () => {
 		window.openPostConnection = { token: 'a'.repeat(64) };
-		const previewScreen = await render(ConnectPage);
+		const previewScreen = await openRoute(
+			'./connect/+page.svelte',
+			new URL('http://localhost/connect')
+		);
+		expect(recorder.allCalls()).toEqual([{ method: 'POST', path: '/connection-links/preview' }]);
+		expect(recorder.fetchCalls()).toEqual([]);
 		await expect.element(previewScreen.getByRole('button', { name: 'Bluesky' })).toBeVisible();
-		await settle();
-		expect(recorder.unexpectedMutations()).toEqual([]);
 		previewScreen.unmount();
 
+		recorder.clear();
 		sessionStorage.setItem('openpost:client-connection', 'browser-1');
 		window.openPostConnection = { state: '00000000-0000-4000-8000-000000000001' };
-		const reviewScreen = await render(ConnectPage);
+		const reviewScreen = await openRoute(
+			'./connect/+page.svelte',
+			new URL('http://localhost/connect')
+		);
+		expect(recorder.allCalls()).toEqual([{ method: 'POST', path: '/connection-links/review' }]);
+		expect(recorder.fetchCalls()).toEqual([]);
 		await expect.element(reviewScreen.getByText('@launch.bsky.social')).toBeVisible();
-		await settle();
-		expect(recorder.unexpectedMutations()).toEqual([]);
 	});
 
-	it('review links (/approve) open posts for review without recording a decision', async () => {
+	it('review links (/approve) only open posts for reading without recording a decision', async () => {
 		window.openPostReviewLink = 'b'.repeat(64);
-		const screen = await render(ApprovePage);
+		const screen = await openRoute('./approve/+page.svelte', new URL('http://localhost/approve'));
+		expect(recorder.allCalls()).toEqual([{ method: 'POST', path: '/review-links/open' }]);
+		expect(recorder.fetchCalls()).toEqual([]);
 		await expect.element(screen.getByRole('heading', { name: /Launch/ })).toBeVisible();
-		await settle();
-		expect(recorder.unexpectedMutations()).toEqual([]);
 	});
 
-	it('draft import (/draft-import) makes no server write while opening', async () => {
-		vi.spyOn(page, 'url', 'get').mockReturnValue(
+	it('draft import (/draft-import) makes no API call while opening', async () => {
+		await openRoute(
+			'./draft-import/+page.svelte',
 			new URL('http://localhost/draft-import?token=00000000-0000-4000-8000-000000000002')
 		);
-		await render(DraftImportPage);
-		await settle();
-		expect(recorder.unexpectedMutations()).toEqual([]);
+		expect(recorder.allCalls()).toEqual([]);
+		expect(recorder.fetchCalls()).toEqual([]);
 	});
 
-	it('password reset (/reset-password) waits for form submission', async () => {
+	it('password reset (/reset-password) makes no API call while opening', async () => {
 		window.history.replaceState(window.history.state, '', '/reset-password#token=reset-token-1');
-		await render(ResetPasswordPage);
-		await settle();
-		expect(recorder.unexpectedMutations()).toEqual([]);
+		await openRoute(
+			'./reset-password/+page.svelte',
+			new URL('http://localhost/reset-password#token=reset-token-1')
+		);
+		expect(recorder.allCalls()).toEqual([]);
+		expect(recorder.fetchCalls()).toEqual([]);
 	});
 
-	it('email verification (/verify-email) waits for code submission', async () => {
-		vi.spyOn(page, 'url', 'get').mockReturnValue(
+	it('email verification (/verify-email) makes no API call while opening', async () => {
+		await openRoute(
+			'./verify-email/+page.svelte',
 			new URL('http://localhost/verify-email?challenge=ch-1&email=person@example.com')
 		);
-		await render(VerifyEmailPage);
-		await settle();
-		expect(recorder.unexpectedMutations()).toEqual([]);
+		expect(recorder.allCalls()).toEqual([]);
+		expect(recorder.fetchCalls()).toEqual([]);
 	});
 });

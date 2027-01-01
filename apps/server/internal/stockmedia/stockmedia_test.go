@@ -177,7 +177,7 @@ func TestPixabaySearchRedactsKeyAndPreservesCancellation(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 
 	timeoutClient := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, context.DeadlineExceeded })}
-	_, err = NewPixabay("pixabay-secret", timeoutClient).Search(t.Context(), SearchQuery{Query: "desk", Kind: "photo"})
+	_, err = NewPixabay("pixabay-secret", timeoutClient, unlimited).Search(t.Context(), SearchQuery{Query: "desk", Kind: "photo"})
 	require.ErrorIs(t, err, ErrUnavailable)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	var netErr net.Error

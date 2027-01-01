@@ -92,9 +92,9 @@ func (s *Service) Changes(ctx context.Context, actor Actor, workspaceID, cursor 
 	if err != nil {
 		return InboxChangePage{}, err
 	}
-	authority := actor.WorkSnapshot(workspaceID, decision, s.now())
+	authority := actor.CredentialSnapshot(workspaceID, decision, s.now())
 	recheck := func(ctx context.Context) error {
-		decision, err := workspaceaccess.NewAuthorizer(s.db).AuthorizeStored(ctx, authority, workspaceaccess.LevelRead)
+		_, decision, err := workspaceaccess.NewAuthorizer(s.db).Restore(ctx, authority, workspaceaccess.LevelRead)
 		if err != nil {
 			return err
 		}

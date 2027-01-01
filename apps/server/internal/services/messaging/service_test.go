@@ -188,6 +188,9 @@ func TestListedConversationsSayWhoSpokeLast(t *testing.T) {
 func TestInboxEventsReplayDeleteAndAuthorization(t *testing.T) {
 	t.Parallel()
 	s, db, account, actor := messagingFixture(t)
+	actor.SessionID = "inbox"
+	_, err := db.NewInsert().Model(&models.UserSession{ID: actor.SessionID, UserID: actor.UserID, ExpiresAt: time.Now().Add(time.Hour)}).Exec(t.Context())
+	require.NoError(t, err)
 	initial, err := s.Changes(t.Context(), actor, "workspace", "", 0)
 	require.NoError(t, err)
 	batch := platform.FetchMessageEventsResult{NextCursor: "revision-1", Conversations: []platform.ProviderConversation{{ID: "remote-thread", LastMessageAt: s.now(), LastRemoteMessageID: "inbound-1", LastMessagePreview: "private body", Messages: []platform.ProviderMessage{{ID: "inbound-1", Direction: "inbound", Body: "private body", RemoteCreatedAt: s.now()}}}}}

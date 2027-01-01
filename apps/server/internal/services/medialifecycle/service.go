@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediastore"
+	"github.com/openpost/backend/internal/services/videoprojects"
 	"github.com/openpost/backend/internal/settingx"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
@@ -533,10 +534,7 @@ func sweepLifecycleBatch(
 }
 
 func pruneExpiredVideoProjectState(ctx context.Context, tx bun.Tx, workspaceID string, now time.Time) error {
-	if _, err := tx.NewDelete().Model((*models.VideoProjectRevision)(nil)).
-		Where(`project_id IN (SELECT id FROM video_projects WHERE workspace_id = ?)`, workspaceID).
-		Where("expires_at IS NOT NULL AND expires_at <= ?", now).
-		Exec(ctx); err != nil {
+	if err := videoprojects.PruneExpiredRevisions(ctx, tx, workspaceID, now); err != nil {
 		return fmt.Errorf("delete expired video project revisions: %w", err)
 	}
 

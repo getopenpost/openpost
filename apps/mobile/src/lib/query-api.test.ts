@@ -80,6 +80,36 @@ test("sends the normalized multi-account selection with pagination", async () =>
   expect(url.searchParams.get("workspace_id")).toBe("workspace-a");
 });
 
+test("keeps older cloud projects searchable across summary pages", async () => {
+  const requests: URL[] = [];
+  const transport = createClient<paths>({
+    baseUrl: "https://review.invalid/api/v1",
+    fetch: async (request) => {
+      const url = new URL(request.url);
+      requests.push(url);
+      return url.searchParams.has("cursor")
+        ? Response.json([{ id: "older" }])
+        : Response.json([{ id: "latest" }], { headers: { "X-Next-Cursor": "more+/=" } });
+    },
+  });
+  const api = createMobileQueryAPI(() => transport);
+  const projects = await api.listVideoProjectSummaries(
+    "studio",
+    false,
+    new AbortController().signal,
+  );
+  expect(projects.map((project) => project.id)).toEqual(["latest", "older"]);
+  expect(requests.map((url) => url.pathname)).toEqual([
+    "/api/v1/video-project-summaries",
+    "/api/v1/video-project-summaries",
+  ]);
+  expect(Object.fromEntries(requests[1].searchParams)).toEqual({
+    workspace_id: "studio",
+    include_trash: "false",
+    cursor: "more+/=",
+  });
+});
+
 test.each([200, 404, 403, 503])(
   "browses project summaries with compatible server status %i",
   async (status) => {

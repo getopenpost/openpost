@@ -1,5 +1,6 @@
 import {
   createOpenPostQueryError,
+  collectVideoProjectSummaries,
   scratchpadQueryOptions,
   type OpenPostQueryAPI,
   type AppBrandingQueryAPI,
@@ -227,24 +228,31 @@ export function createMobileQueryAPI(getTransport: () => QueryTransport): Mobile
       );
     },
     listVideoProjectSummaries(workspaceId, includeTrash, abortSignal) {
-      return queryData(abortSignal, "Could not load Video Projects", async (signal) => {
-        const transport = getTransport();
-        const options = {
-          signal,
-          params: { query: { workspace_id: workspaceId, include_trash: includeTrash } },
-        };
-        const summaries = await transport.GET("/video-project-summaries", options);
-        if (summaries.response.status !== 404) return summaries;
-        // Native clients may connect to self-hosted servers predating summary reads.
-        const legacy = await transport.GET("/video-projects", options);
-        return {
-          ...legacy,
-          data: legacy.data?.map(({ document, ...metadata }) => ({
-            ...metadata,
-            schema_family: typeof document?.schemaFamily === "string" ? document.schemaFamily : "",
-          })),
-        };
-      });
+      const transport = getTransport();
+      return collectVideoProjectSummaries((cursor) =>
+        queryGET(abortSignal, "Could not load Video Projects", async (signal) => {
+          const options = {
+            signal,
+            params: { query: { workspace_id: workspaceId, include_trash: includeTrash, cursor } },
+          };
+          const summaries = await transport.GET("/video-project-summaries", options);
+          if (cursor || summaries.response.status !== 404) return summaries;
+          // Native clients may connect to self-hosted servers predating summary reads.
+          const legacy = await transport.GET("/video-projects", options);
+          return {
+            ...legacy,
+            data: legacy.data?.map((row) => {
+              if (!("document" in row)) return row;
+              const { document, ...metadata } = row;
+              const family =
+                document && typeof document === "object" && "schemaFamily" in document
+                  ? document.schemaFamily
+                  : "";
+              return { ...metadata, schema_family: typeof family === "string" ? family : "" };
+            }),
+          };
+        }),
+      );
     },
   };
 }

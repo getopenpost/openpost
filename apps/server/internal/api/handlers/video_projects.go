@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -57,7 +58,8 @@ type VideoProjectSummaryResponse struct {
 }
 
 type VideoProjectSummaryListOutput struct {
-	Body []VideoProjectSummaryResponse
+	NextCursor string `header:"X-Next-Cursor" doc:"Pass as cursor to read the next 50 projects"`
+	Body       []VideoProjectSummaryResponse
 }
 
 type CreateVideoProjectInput struct {
@@ -72,6 +74,7 @@ type CreateVideoProjectInput struct {
 }
 
 type ListVideoProjectsInput struct {
+	Cursor       string `query:"cursor" maxLength:"1024"`
 	WorkspaceID  string `query:"workspace_id" required:"true" doc:"Workspace ID"`
 	IncludeTrash bool   `query:"include_trash" doc:"Include projects in Trash"`
 }
@@ -79,6 +82,29 @@ type ListVideoProjectsInput struct {
 type GetVideoProjectInput struct {
 	PathID      string `path:"id" doc:"Video project ID"`
 	WorkspaceID string `query:"workspace_id" required:"true" doc:"Workspace ID"`
+}
+
+type ListVideoProjectHistoryInput struct {
+	GetVideoProjectInput
+	Cursor string `query:"cursor" maxLength:"1024"`
+}
+
+type GetVideoProjectRevisionInput struct {
+	GetVideoProjectInput
+	Revision int64 `path:"revision" minimum:"1"`
+}
+
+type GetVideoProjectConflictInput struct {
+	GetVideoProjectInput
+	ConflictID string `path:"conflict_id"`
+}
+
+type VideoProjectHistoryDocument struct {
+	Document videoProjectDocument `json:"document"`
+}
+
+type VideoProjectHistoryOutput struct {
+	Body VideoProjectHistoryDocument
 }
 
 type VideoProjectMutationOperationInput struct {
@@ -109,24 +135,20 @@ type VideoProjectMutationResponse struct {
 }
 
 type VideoProjectConflictResponse struct {
-	ID             string               `json:"id"`
-	Name           string               `json:"name"`
-	BaseRevision   int64                `json:"base_revision"`
-	HeadRevision   int64                `json:"head_revision"`
-	MutationID     string               `json:"mutation_id"`
-	Document       videoProjectDocument `json:"document"`
-	OverlapTargets []string             `json:"overlap_targets"`
-	AuthorUserID   string               `json:"author_user_id"`
-	DeviceID       string               `json:"device_id,omitempty"`
-	CreatedAt      string               `json:"created_at"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	BaseRevision int64  `json:"base_revision"`
+	HeadRevision int64  `json:"head_revision"`
+	MutationID   string `json:"mutation_id"`
+	AuthorUserID string `json:"author_user_id"`
+	DeviceID     string `json:"device_id,omitempty"`
+	CreatedAt    string `json:"created_at"`
 }
 
 type VideoProjectRevisionResponse struct {
 	Revision             int64                            `json:"revision"`
 	ParentRevision       int64                            `json:"parent_revision"`
 	Kind                 string                           `json:"kind"`
-	Document             videoProjectDocument             `json:"document"`
-	TouchedTargets       []string                         `json:"touched_targets"`
 	AuthorUserID         string                           `json:"author_user_id"`
 	DeviceID             string                           `json:"device_id,omitempty"`
 	MutationID           string                           `json:"mutation_id,omitempty"`
@@ -254,20 +276,18 @@ type VideoProjectOutput struct {
 	Body VideoProjectResponse
 }
 
-type VideoProjectListOutput struct {
-	Body []VideoProjectResponse
-}
-
 type VideoProjectMutationOutput struct {
 	Body VideoProjectMutationResponse
 }
 
 type VideoProjectConflictListOutput struct {
-	Body []VideoProjectConflictResponse
+	NextCursor string `header:"X-Next-Cursor" doc:"Pass as cursor to read the next 50 entries"`
+	Body       []VideoProjectConflictResponse
 }
 
 type VideoProjectRevisionListOutput struct {
-	Body []VideoProjectRevisionResponse
+	NextCursor string `header:"X-Next-Cursor" doc:"Pass as cursor to read the next 50 entries"`
+	Body       []VideoProjectRevisionResponse
 }
 
 type VideoProjectCheckpointOutput struct {
@@ -292,13 +312,13 @@ func (h *VideoProjectHandler) RegisterRoutes(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-video-projects", Method: http.MethodGet, Path: videoProjectsPath,
 		Summary: "List Cloud Video Projects", Tags: []string{"Video Projects"},
-		Middlewares: auth, Errors: []int{403},
+		Middlewares: auth, Errors: []int{400, 403},
 	}, h.list)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-video-project-summaries", Method: http.MethodGet, Path: "/video-project-summaries",
 		Summary: "List Cloud Video Project summaries", Description: "Project metadata for browsing, without the authored editing documents. Load a project by ID when opening it.",
-		Tags: []string{"Video Projects"}, Middlewares: auth, Errors: []int{403},
-	}, h.listSummaries)
+		Tags: []string{"Video Projects"}, Middlewares: auth, Errors: []int{400, 403},
+	}, h.list)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-video-project", Method: http.MethodGet, Path: videoProjectsPath + "/{id}",
 		Summary: "Get a Cloud Video Project", Tags: []string{"Video Projects"},
@@ -312,8 +332,13 @@ func (h *VideoProjectHandler) RegisterRoutes(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-video-project-conflicts", Method: http.MethodGet, Path: videoProjectsPath + "/{id}/conflicts",
 		Summary: "List unresolved Video Project conflict branches", Tags: []string{"Video Projects"},
-		Middlewares: auth, Errors: []int{403, 404},
+		Middlewares: auth, Errors: []int{400, 403, 404},
 	}, h.listConflicts)
+	huma.Register(api, huma.Operation{
+		OperationID: "get-video-project-conflict", Method: http.MethodGet, Path: videoProjectsPath + "/{id}/conflicts/{conflict_id}",
+		Summary: "Get a Video Project conflict document", Tags: []string{"Video Projects"},
+		Middlewares: auth, Errors: []int{403, 404},
+	}, h.getConflict)
 	huma.Register(api, huma.Operation{
 		OperationID: "resolve-video-project-conflict", Method: http.MethodPost, Path: videoProjectsPath + "/{id}/conflicts/{conflict_id}/resolve",
 		Summary: "Resolve a Video Project conflict branch", Description: "Keep the current head or promote the preserved conflict branch as a new head revision.",
@@ -322,8 +347,13 @@ func (h *VideoProjectHandler) RegisterRoutes(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-video-project-revisions", Method: http.MethodGet, Path: videoProjectsPath + "/{id}/revisions",
 		Summary: "List Video Project revision history", Tags: []string{"Video Projects"},
-		Middlewares: auth, Errors: []int{403, 404},
+		Middlewares: auth, Errors: []int{400, 403, 404},
 	}, h.listRevisions)
+	huma.Register(api, huma.Operation{
+		OperationID: "get-video-project-revision", Method: http.MethodGet, Path: videoProjectsPath + "/{id}/revisions/{revision}",
+		Summary: "Get a Video Project revision document", Tags: []string{"Video Projects"},
+		Middlewares: auth, Errors: []int{403, 404},
+	}, h.getRevision)
 	huma.Register(api, huma.Operation{
 		OperationID: "create-video-project-checkpoint", Method: http.MethodPost, Path: videoProjectsPath + "/{id}/checkpoints",
 		Summary: "Create a named Video Project checkpoint", Tags: []string{"Video Projects"},
@@ -397,32 +427,25 @@ func (h *VideoProjectHandler) create(ctx context.Context, input *CreateVideoProj
 	return &VideoProjectOutput{Body: response}, nil
 }
 
-func (h *VideoProjectHandler) list(ctx context.Context, input *ListVideoProjectsInput) (*VideoProjectListOutput, error) {
-	projects, err := h.service.List(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), input.WorkspaceID, input.IncludeTrash)
+func (h *VideoProjectHandler) list(ctx context.Context, input *ListVideoProjectsInput) (*VideoProjectSummaryListOutput, error) {
+	cursor, err := decodeEditorRevisionCursor(input.Cursor)
+	if err != nil {
+		return nil, huma.Error400BadRequest("Invalid project cursor")
+	}
+	projects, err := h.service.List(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), input.WorkspaceID, input.IncludeTrash, cursor.CreatedAt, cursor.ID)
 	if err != nil {
 		return nil, videoProjectError(err, "list")
 	}
-	responses := make([]VideoProjectResponse, 0, len(projects))
+	out := &VideoProjectSummaryListOutput{Body: make([]VideoProjectSummaryResponse, 0, len(projects))}
+	if len(projects) > videoprojects.PageSize {
+		projects = projects[:videoprojects.PageSize]
+		last := projects[len(projects)-1]
+		out.NextCursor = encodeEditorRevisionCursor(last.UpdatedAt, last.ID)
+	}
 	for i := range projects {
-		response, err := videoProjectResponse(&projects[i])
-		if err != nil {
-			return nil, err
-		}
-		responses = append(responses, response)
+		out.Body = append(out.Body, VideoProjectSummaryResponse{VideoProjectMetadata: videoProjectMetadata(&projects[i]), SchemaFamily: projects[i].SchemaFamily})
 	}
-	return &VideoProjectListOutput{Body: responses}, nil
-}
-
-func (h *VideoProjectHandler) listSummaries(ctx context.Context, input *ListVideoProjectsInput) (*VideoProjectSummaryListOutput, error) {
-	projects, err := h.service.ListSummaries(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), input.WorkspaceID, input.IncludeTrash)
-	if err != nil {
-		return nil, videoProjectError(err, "list")
-	}
-	responses := make([]VideoProjectSummaryResponse, 0, len(projects))
-	for i := range projects {
-		responses = append(responses, VideoProjectSummaryResponse{VideoProjectMetadata: videoProjectMetadata(&projects[i].VideoProject), SchemaFamily: projects[i].SchemaFamily})
-	}
-	return &VideoProjectSummaryListOutput{Body: responses}, nil
+	return out, nil
 }
 
 func (h *VideoProjectHandler) get(ctx context.Context, input *GetVideoProjectInput) (*VideoProjectOutput, error) {
@@ -471,25 +494,48 @@ func (h *VideoProjectHandler) applyMutation(ctx context.Context, input *ApplyVid
 	}}, nil
 }
 
-func (h *VideoProjectHandler) listConflicts(ctx context.Context, input *GetVideoProjectInput) (*VideoProjectConflictListOutput, error) {
-	conflicts, err := h.service.ListConflicts(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), input.WorkspaceID, input.PathID)
+func (h *VideoProjectHandler) listConflicts(ctx context.Context, input *ListVideoProjectHistoryInput) (*VideoProjectConflictListOutput, error) {
+	cursor, err := decodeEditorRevisionCursor(input.Cursor)
+	if err != nil {
+		return nil, huma.Error400BadRequest("Invalid conflict cursor")
+	}
+	conflicts, err := h.service.ListConflicts(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), input.WorkspaceID, input.PathID, cursor.CreatedAt, cursor.ID)
 	if err != nil {
 		return nil, videoProjectError(err, "list conflicts")
 	}
-	responses := make([]VideoProjectConflictResponse, 0, len(conflicts))
+	out := &VideoProjectConflictListOutput{Body: make([]VideoProjectConflictResponse, 0, len(conflicts))}
+	if len(conflicts) > videoprojects.PageSize {
+		conflicts = conflicts[:videoprojects.PageSize]
+		last := conflicts[len(conflicts)-1]
+		out.NextCursor = encodeEditorRevisionCursor(last.CreatedAt, last.ID)
+	}
 	for _, conflict := range conflicts {
-		document := videoProjectDocument{RawMessage: conflict.Document}
-		if !document.valid() {
-			return nil, huma.Error500InternalServerError("Stored project conflict is invalid")
-		}
-		responses = append(responses, VideoProjectConflictResponse{
-			ID: conflict.ID, Name: conflict.Name, BaseRevision: conflict.BaseRevision,
-			HeadRevision: conflict.HeadRevision, MutationID: conflict.MutationID, Document: document,
-			OverlapTargets: conflict.OverlapTargets, AuthorUserID: conflict.AuthorUserID,
-			DeviceID: conflict.DeviceID, CreatedAt: conflict.CreatedAt.UTC().Format(time.RFC3339Nano),
+		out.Body = append(out.Body, VideoProjectConflictResponse{
+			ID: conflict.ID, Name: conflict.Name, BaseRevision: conflict.BaseRevision, HeadRevision: conflict.HeadRevision,
+			MutationID: conflict.MutationID, AuthorUserID: conflict.AuthorUserID, DeviceID: conflict.DeviceID,
+			CreatedAt: conflict.CreatedAt.UTC().Format(time.RFC3339Nano),
 		})
 	}
-	return &VideoProjectConflictListOutput{Body: responses}, nil
+	return out, nil
+}
+
+func (h *VideoProjectHandler) getConflict(ctx context.Context, input *GetVideoProjectConflictInput) (*VideoProjectHistoryOutput, error) {
+	return historyDocument(h.service.ConflictDocument(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), input.WorkspaceID, input.PathID, input.ConflictID))
+}
+
+func (h *VideoProjectHandler) getRevision(ctx context.Context, input *GetVideoProjectRevisionInput) (*VideoProjectHistoryOutput, error) {
+	return historyDocument(h.service.RevisionDocument(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), input.WorkspaceID, input.PathID, input.Revision))
+}
+
+func historyDocument(raw json.RawMessage, err error) (*VideoProjectHistoryOutput, error) {
+	if err != nil {
+		return nil, videoProjectError(err, "load history")
+	}
+	document := videoProjectDocument{RawMessage: raw}
+	if !document.valid() {
+		return nil, huma.Error500InternalServerError("Stored project document is invalid")
+	}
+	return &VideoProjectHistoryOutput{Body: VideoProjectHistoryDocument{Document: document}}, nil
 }
 
 func (h *VideoProjectHandler) resolveConflict(ctx context.Context, input *ResolveVideoProjectConflictInput) (*VideoProjectOutput, error) {
@@ -507,26 +553,35 @@ func (h *VideoProjectHandler) resolveConflict(ctx context.Context, input *Resolv
 	return &VideoProjectOutput{Body: response}, nil
 }
 
-func (h *VideoProjectHandler) listRevisions(ctx context.Context, input *GetVideoProjectInput) (*VideoProjectRevisionListOutput, error) {
-	revisions, err := h.service.ListRevisions(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), input.WorkspaceID, input.PathID)
+func (h *VideoProjectHandler) listRevisions(ctx context.Context, input *ListVideoProjectHistoryInput) (*VideoProjectRevisionListOutput, error) {
+	var before int64
+	if input.Cursor != "" {
+		n, err := strconv.ParseInt(input.Cursor, 10, 64)
+		if err != nil || n <= 0 {
+			return nil, huma.Error400BadRequest("Invalid revision cursor")
+		}
+		before = n
+	}
+	revisions, err := h.service.ListRevisions(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), input.WorkspaceID, input.PathID, before)
 	if err != nil {
 		return nil, videoProjectError(err, "list revisions")
 	}
-	responses := make([]VideoProjectRevisionResponse, 0, len(revisions))
+	out := &VideoProjectRevisionListOutput{Body: make([]VideoProjectRevisionResponse, 0, len(revisions))}
+	if len(revisions) > videoprojects.PageSize {
+		revisions = revisions[:videoprojects.PageSize]
+		out.NextCursor = strconv.FormatInt(revisions[len(revisions)-1].Revision, 10)
+	}
 	for _, revision := range revisions {
-		document := videoProjectDocument{RawMessage: revision.Document}
-		if !document.valid() {
-			return nil, huma.Error500InternalServerError("Stored project revision is invalid")
-		}
 		response := VideoProjectRevisionResponse{
 			Revision: revision.Revision, ParentRevision: revision.ParentRevision, Kind: revision.Kind,
-			Document: document, TouchedTargets: revision.TouchedTargets, AuthorUserID: revision.AuthorUserID,
-			DeviceID: revision.DeviceID, MutationID: revision.MutationID, RestoredFromRevision: revision.RestoredFrom,
+			AuthorUserID: revision.AuthorUserID,
+			DeviceID:     revision.DeviceID, MutationID: revision.MutationID, RestoredFromRevision: revision.RestoredFrom,
 			CreatedAt:       revision.CreatedAt.UTC().Format(time.RFC3339Nano),
-			CheckpointNames: revision.CheckpointNames,
+			CheckpointNames: make([]string, 0, len(revision.Checkpoints)),
 			Checkpoints:     make([]VideoProjectCheckpointResponse, 0, len(revision.Checkpoints)),
 		}
 		for _, checkpoint := range revision.Checkpoints {
+			response.CheckpointNames = append(response.CheckpointNames, checkpoint.Name)
 			response.Checkpoints = append(response.Checkpoints, VideoProjectCheckpointResponse{
 				ID: checkpoint.ID, Name: checkpoint.Name, Revision: checkpoint.Revision,
 				CreatedByUserID: checkpoint.CreatedByUserID,
@@ -536,9 +591,9 @@ func (h *VideoProjectHandler) listRevisions(ctx context.Context, input *GetVideo
 		if !revision.ExpiresAt.IsZero() {
 			response.ExpiresAt = revision.ExpiresAt.UTC().Format(time.RFC3339Nano)
 		}
-		responses = append(responses, response)
+		out.Body = append(out.Body, response)
 	}
-	return &VideoProjectRevisionListOutput{Body: responses}, nil
+	return out, nil
 }
 
 func (h *VideoProjectHandler) createCheckpoint(ctx context.Context, input *CreateVideoProjectCheckpointInput) (*VideoProjectCheckpointOutput, error) {
@@ -688,10 +743,15 @@ func videoProjectResponse(project *models.VideoProject) (VideoProjectResponse, e
 	if !document.valid() {
 		return VideoProjectResponse{}, huma.Error500InternalServerError("Stored project document is invalid")
 	}
-	return VideoProjectResponse{VideoProjectMetadata: videoProjectMetadata(project), Document: document}, nil
+	return VideoProjectResponse{VideoProjectMetadata: videoProjectMetadata(&videoprojects.ProjectSummary{
+		ID: project.ID, WorkspaceID: project.WorkspaceID, Name: project.Name, HeadRevision: project.HeadRevision,
+		SyncStatus: project.SyncStatus, AttentionReason: project.AttentionReason, PreviewObjectKey: project.PreviewObjectKey,
+		CreatedByUserID: project.CreatedByUserID, UpdatedByUserID: project.UpdatedByUserID, CreatedAt: project.CreatedAt, UpdatedAt: project.UpdatedAt,
+		TrashedAt: project.TrashedAt, RetentionExpiresAt: project.RetentionExpiresAt,
+	}), Document: document}, nil
 }
 
-func videoProjectMetadata(project *models.VideoProject) VideoProjectMetadata {
+func videoProjectMetadata(project *videoprojects.ProjectSummary) VideoProjectMetadata {
 	response := VideoProjectMetadata{
 		ID: project.ID, WorkspaceID: project.WorkspaceID, Name: project.Name,
 		HeadRevision: project.HeadRevision, SyncStatus: project.SyncStatus,

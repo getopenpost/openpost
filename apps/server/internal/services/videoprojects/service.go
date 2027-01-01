@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -107,20 +108,6 @@ type MutationResult struct {
 	Project        *models.VideoProject
 }
 
-type Conflict struct {
-	models.VideoProjectConflict
-	Document       json.RawMessage
-	OverlapTargets []string
-}
-
-type Revision struct {
-	models.VideoProjectRevision
-	Document        json.RawMessage
-	TouchedTargets  []string
-	CheckpointNames []string
-	Checkpoints     []models.VideoProjectCheckpoint
-}
-
 func (s *Service) ReserveAsset(ctx context.Context, actor workspaceaccess.ActorFacts, input ReserveAssetInput) (*models.ProjectAsset, error) {
 	input, preparation, err := normalizeReserveAssetInput(input)
 	if err != nil {
@@ -209,11 +196,8 @@ func (s *Service) BeginAssetUpload(ctx context.Context, actor workspaceaccess.Ac
 }
 
 func (s *Service) ListAssets(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, projectID string) ([]models.ProjectAsset, error) {
-	project, err := loadProject(ctx, s.db, strings.TrimSpace(workspaceID), strings.TrimSpace(projectID), false)
+	project, err := s.readProject(ctx, actor, workspaceID, projectID)
 	if err != nil {
-		return nil, err
-	}
-	if err := authorize(ctx, s.db, actor, project.WorkspaceID, workspaceaccess.LevelRead); err != nil {
 		return nil, err
 	}
 	var assets []models.ProjectAsset
@@ -458,7 +442,7 @@ func (s *Service) CreateCheckpoint(ctx context.Context, actor workspaceaccess.Ac
 	}
 	var checkpoint *models.VideoProjectCheckpoint
 	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		project, err := loadProject(txCtx, tx, workspaceID, projectID, false)
+		project, err := lockProject(txCtx, tx, workspaceID, projectID)
 		if err != nil {
 			return err
 		}
@@ -492,7 +476,7 @@ func (s *Service) DeleteCheckpoint(ctx context.Context, actor workspaceaccess.Ac
 		return ErrInvalid
 	}
 	return s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		project, err := loadProject(txCtx, tx, workspaceID, projectID, false)
+		project, err := lockProject(txCtx, tx, workspaceID, projectID)
 		if err != nil {
 			return err
 		}
@@ -525,7 +509,10 @@ func (s *Service) DeleteCheckpoint(ctx context.Context, actor workspaceaccess.Ac
 			Set("expires_at = ?", now.Add(AutosaveRetention)).
 			Where("project_id = ? AND revision = ? AND expires_at IS NULL", project.ID, checkpoint.Revision).
 			Exec(txCtx)
-		return err
+		if err != nil {
+			return err
+		}
+		return trimHistory(txCtx, tx, project.ID, maxHistoryBytes)
 	})
 }
 
@@ -545,7 +532,7 @@ func (s *Service) RestoreRevision(ctx context.Context, actor workspaceaccess.Act
 		if err := authorize(txCtx, tx, actor, project.WorkspaceID, workspaceaccess.LevelEdit); err != nil {
 			return err
 		}
-		document, err := loadRevisionDocument(txCtx, tx, project.ID, revision, s.now().UTC())
+		document, err := loadRevisionDocument(txCtx, tx, project.ID, revision, project.HeadRevision, s.now().UTC())
 		if err != nil {
 			return err
 		}
@@ -582,7 +569,7 @@ func (s *Service) RestoreRevision(ctx context.Context, actor workspaceaccess.Act
 			AuthorUserID: actor.UserID, DeviceID: deviceID, RestoredFrom: revision,
 			CreatedAt: now, ExpiresAt: now.Add(AutosaveRetention),
 		}
-		if _, err := tx.NewInsert().Model(revisionRow).Exec(txCtx); err != nil {
+		if err := saveRevision(txCtx, tx, revisionRow); err != nil {
 			return err
 		}
 		project.HeadRevision = nextRevision
@@ -722,8 +709,7 @@ func (s *Service) Create(ctx context.Context, actor workspaceaccess.ActorFacts, 
 				return err
 			}
 		}
-		_, err := tx.NewInsert().Model(revision).Exec(txCtx)
-		return err
+		return saveRevision(txCtx, tx, revision)
 	})
 	if err != nil {
 		if errors.Is(err, ErrForbidden) {
@@ -770,64 +756,6 @@ func (s *Service) Get(ctx context.Context, actor workspaceaccess.ActorFacts, wor
 	return project, nil
 }
 
-func (s *Service) projectListQuery(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID string, includeTrash bool) (*bun.SelectQuery, error) {
-	workspaceID = strings.TrimSpace(workspaceID)
-	if err := authorize(ctx, s.db, actor, workspaceID, workspaceaccess.LevelRead); err != nil {
-		return nil, err
-	}
-	query := s.db.NewSelect().Where("workspace_id = ?", workspaceID)
-	if !includeTrash {
-		query = query.Where("trashed_at IS NULL")
-	}
-	return query.OrderExpr("updated_at DESC, id ASC"), nil
-}
-
-func (s *Service) List(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID string, includeTrash bool) ([]models.VideoProject, error) {
-	query, err := s.projectListQuery(ctx, actor, workspaceID, includeTrash)
-	if err != nil {
-		return nil, err
-	}
-	projects := []models.VideoProject{}
-	if err := query.Model(&projects).Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("list video projects: %w", err)
-	}
-	return projects, nil
-}
-
-type ProjectSummary struct {
-	models.VideoProject
-	SchemaFamily string
-}
-
-func (s *Service) ListSummaries(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID string, includeTrash bool) ([]ProjectSummary, error) {
-	query, err := s.projectListQuery(ctx, actor, workspaceID, includeTrash)
-	if err != nil {
-		return nil, err
-	}
-	// Only the family crosses the database connection.
-	var rows []struct {
-		models.VideoProject
-		FamilyJSON string
-	}
-	err = query.Model((*models.VideoProject)(nil)).ExcludeColumn("document_json").
-		ColumnExpr("document_json -> 'schemaFamily' AS family_json").Scan(ctx, &rows)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("list video project summaries: %w", err)
-	}
-	summaries := make([]ProjectSummary, 0, len(rows))
-	for i := range rows {
-		summaries = append(summaries, ProjectSummary{VideoProject: rows[i].VideoProject, SchemaFamily: decodeDocumentFamily([]byte(rows[i].FamilyJSON))})
-	}
-	return summaries, nil
-}
-
-func decodeDocumentFamily(raw []byte) string {
-	var family string
-	// Missing, null and non-string families match legacy client classification.
-	_ = json.Unmarshal(raw, &family)
-	return family
-}
-
 func (s *Service) ApplyMutation(ctx context.Context, actor workspaceaccess.ActorFacts, input ApplyMutationInput) (*MutationResult, error) {
 	input.WorkspaceID = strings.TrimSpace(input.WorkspaceID)
 	input.ProjectID = strings.TrimSpace(input.ProjectID)
@@ -853,7 +781,7 @@ func (s *Service) ApplyMutation(ctx context.Context, actor workspaceaccess.Actor
 }
 
 func (s *Service) applyMutation(ctx context.Context, tx bun.Tx, actor workspaceaccess.ActorFacts, input ApplyMutationInput, targets []string) (*MutationResult, error) {
-	project, err := loadProject(ctx, tx, input.WorkspaceID, input.ProjectID, false)
+	project, err := lockProject(ctx, tx, input.WorkspaceID, input.ProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -871,7 +799,7 @@ func (s *Service) applyMutation(ctx context.Context, tx bun.Tx, actor workspacea
 	if input.BaseRevision > project.HeadRevision {
 		return nil, ErrInvalid
 	}
-	overlaps, err := overlappingTargets(ctx, tx, project.ID, input.BaseRevision, targets)
+	overlaps, err := overlappingTargets(ctx, tx, project.ID, input.BaseRevision, project.HeadRevision, targets)
 	if err != nil {
 		return nil, err
 	}
@@ -882,7 +810,10 @@ func (s *Service) applyMutation(ctx context.Context, tx bun.Tx, actor workspacea
 }
 
 func (s *Service) createMutationConflict(ctx context.Context, tx bun.Tx, actor workspaceaccess.ActorFacts, input ApplyMutationInput, project *models.VideoProject, overlaps []string) (*MutationResult, error) {
-	baseDocument, err := loadRevisionDocument(ctx, tx, project.ID, input.BaseRevision, s.now().UTC())
+	baseDocument, err := loadRevisionDocument(ctx, tx, project.ID, input.BaseRevision, project.HeadRevision, s.now().UTC())
+	if errors.Is(err, ErrNotFound) {
+		return nil, ErrRevisionChanged
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -946,7 +877,7 @@ func (s *Service) applyMutationToHead(ctx context.Context, tx bun.Tx, actor work
 		AuthorUserID: actor.UserID, DeviceID: input.DeviceID, MutationID: input.MutationID,
 		CreatedAt: now, ExpiresAt: now.Add(AutosaveRetention),
 	}
-	if _, err := tx.NewInsert().Model(revision).Exec(ctx); err != nil {
+	if err := saveRevision(ctx, tx, revision); err != nil {
 		return nil, err
 	}
 	mutation := &models.VideoProjectMutation{ProjectID: project.ID, MutationID: input.MutationID, Outcome: MutationApplied, Revision: nextRevision, CreatedAt: now}
@@ -961,26 +892,6 @@ func (s *Service) applyMutationToHead(ctx context.Context, tx bun.Tx, actor work
 	project.UpdatedByUserID = actor.UserID
 	project.UpdatedAt = now
 	return &MutationResult{Outcome: MutationApplied, Revision: nextRevision, Project: project}, nil
-}
-
-func (s *Service) ListConflicts(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, projectID string) ([]Conflict, error) {
-	project, err := s.Get(ctx, actor, workspaceID, projectID)
-	if err != nil {
-		return nil, err
-	}
-	rows := []models.VideoProjectConflict{}
-	if err := s.db.NewSelect().Model(&rows).Where("project_id = ? AND resolved_at IS NULL", project.ID).OrderExpr("created_at DESC").Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
-	}
-	out := make([]Conflict, 0, len(rows))
-	for _, row := range rows {
-		var overlap []string
-		if err := json.Unmarshal([]byte(row.OverlapTargetsJSON), &overlap); err != nil {
-			return nil, err
-		}
-		out = append(out, Conflict{VideoProjectConflict: row, Document: json.RawMessage(row.DocumentJSON), OverlapTargets: overlap})
-	}
-	return out, nil
 }
 
 func (s *Service) ResolveConflict(ctx context.Context, actor workspaceaccess.ActorFacts, input ResolveConflictInput) (*models.VideoProject, error) {
@@ -1007,7 +918,7 @@ func (s *Service) ResolveConflict(ctx context.Context, actor workspaceaccess.Act
 }
 
 func (s *Service) resolveConflict(ctx context.Context, tx bun.Tx, actor workspaceaccess.ActorFacts, input ResolveConflictInput) (*models.VideoProject, error) {
-	project, err := loadProject(ctx, tx, input.WorkspaceID, input.ProjectID, false)
+	project, err := lockProject(ctx, tx, input.WorkspaceID, input.ProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -1019,11 +930,6 @@ func (s *Service) resolveConflict(ctx context.Context, tx bun.Tx, actor workspac
 		return nil, err
 	}
 	now := s.now().UTC()
-	if input.Resolution == ConflictUseBranch {
-		if err := s.useConflictBranch(ctx, tx, actor, input.DeviceID, project, conflict, now); err != nil {
-			return nil, err
-		}
-	}
 	updated, err := tx.NewUpdate().Model((*models.VideoProjectConflict)(nil)).
 		Set("resolved_at = ?", now).
 		Where("id = ? AND project_id = ? AND resolved_at IS NULL", conflict.ID, project.ID).
@@ -1038,7 +944,13 @@ func (s *Service) resolveConflict(ctx context.Context, tx bun.Tx, actor workspac
 	if rows != 1 {
 		return nil, ErrRevisionChanged
 	}
-	return project, nil
+	// Unpin both revisions before enforcing the budget for the new head.
+	if input.Resolution == ConflictUseBranch {
+		err = s.useConflictBranch(ctx, tx, actor, input.DeviceID, project, conflict, now)
+	} else {
+		err = trimHistory(ctx, tx, project.ID, maxHistoryBytes)
+	}
+	return project, err
 }
 
 func loadOpenConflict(ctx context.Context, db bun.IDB, projectID, conflictID string) (*models.VideoProjectConflict, error) {
@@ -1087,7 +999,7 @@ func (s *Service) useConflictBranch(ctx context.Context, tx bun.Tx, actor worksp
 		AuthorUserID: actor.UserID, DeviceID: deviceID,
 		CreatedAt: now, ExpiresAt: now.Add(AutosaveRetention),
 	}
-	if _, err := tx.NewInsert().Model(revision).Exec(ctx); err != nil {
+	if err := saveRevision(ctx, tx, revision); err != nil {
 		return err
 	}
 	project.HeadRevision = nextRevision
@@ -1096,45 +1008,6 @@ func (s *Service) useConflictBranch(ctx context.Context, tx bun.Tx, actor worksp
 	project.UpdatedByUserID = actor.UserID
 	project.UpdatedAt = now
 	return nil
-}
-
-func (s *Service) ListRevisions(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, projectID string) ([]Revision, error) {
-	project, err := s.Get(ctx, actor, workspaceID, projectID)
-	if err != nil {
-		return nil, err
-	}
-	rows := []models.VideoProjectRevision{}
-	if err := s.db.NewSelect().Model(&rows).
-		Where("project_id = ? AND (expires_at IS NULL OR expires_at > ?)", project.ID, s.now().UTC()).
-		OrderExpr("revision DESC").Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
-	}
-	checkpoints := []models.VideoProjectCheckpoint{}
-	if err := s.db.NewSelect().Model(&checkpoints).
-		Where("project_id = ? AND deleted_at IS NULL", project.ID).
-		OrderExpr("created_at ASC").Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
-	}
-	checkpointNames := make(map[int64][]string, len(checkpoints))
-	checkpointsByRevision := make(map[int64][]models.VideoProjectCheckpoint, len(checkpoints))
-	for _, checkpoint := range checkpoints {
-		checkpointNames[checkpoint.Revision] = append(checkpointNames[checkpoint.Revision], checkpoint.Name)
-		checkpointsByRevision[checkpoint.Revision] = append(checkpointsByRevision[checkpoint.Revision], checkpoint)
-	}
-	out := make([]Revision, 0, len(rows))
-	for _, row := range rows {
-		var targets []string
-		if err := json.Unmarshal([]byte(row.TouchedTargetsJSON), &targets); err != nil {
-			return nil, err
-		}
-		out = append(out, Revision{
-			VideoProjectRevision: row, Document: json.RawMessage(row.DocumentJSON),
-			TouchedTargets:  targets,
-			CheckpointNames: append([]string{}, checkpointNames[row.Revision]...),
-			Checkpoints:     append([]models.VideoProjectCheckpoint{}, checkpointsByRevision[row.Revision]...),
-		})
-	}
-	return out, nil
 }
 
 func documentProjectName(raw json.RawMessage, fallback string) string {
@@ -1324,28 +1197,40 @@ func pointerParts(pointer string) ([]string, error) {
 	return parts, nil
 }
 
-func overlappingTargets(ctx context.Context, db bun.IDB, projectID string, baseRevision int64, incoming []string) ([]string, error) {
-	rows := []models.VideoProjectRevision{}
-	if err := db.NewSelect().Model(&rows).Column("touched_targets_json").Where("project_id = ? AND revision > ?", projectID, baseRevision).Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
-	}
-	changed := map[string]struct{}{}
-	for _, row := range rows {
-		var targets []string
-		if err := json.Unmarshal([]byte(row.TouchedTargetsJSON), &targets); err != nil {
+func overlappingTargets(ctx context.Context, db bun.IDB, projectID string, baseRevision, head int64, incoming []string) ([]string, error) {
+	// A stale client can span many checkpoints. Bound each read and retain
+	// only matches for this request, not the full project target history.
+	matched := make(map[string]bool)
+	for baseRevision < head {
+		end := baseRevision + min(head-baseRevision, PageSize)
+		var rows []string
+		if err := db.NewSelect().Model((*models.VideoProjectRevision)(nil)).Column("touched_targets_json").
+			Where("project_id = ? AND revision > ? AND revision <= ?", projectID, baseRevision, end).
+			Limit(PageSize).Scan(ctx, &rows); err != nil {
 			return nil, err
 		}
-		for _, target := range targets {
-			changed[target] = struct{}{}
+		// A gap cannot prove that the edits are disjoint. Preserve the branch
+		// if its base still exists, or leave the edit pending on the device.
+		if int64(len(rows)) != end-baseRevision {
+			return incoming, nil
 		}
-	}
-	overlaps := []string{}
-	for _, target := range incoming {
-		for changedTarget := range changed {
-			if mutationTargetsOverlap(target, changedTarget) {
-				overlaps = append(overlaps, target)
-				break
+		for _, row := range rows {
+			var targets []string
+			if err := json.Unmarshal([]byte(row), &targets); err != nil {
+				return nil, err
 			}
+			for _, target := range incoming {
+				if !matched[target] {
+					matched[target] = slices.ContainsFunc(targets, func(changed string) bool { return mutationTargetsOverlap(target, changed) })
+				}
+			}
+		}
+		baseRevision = end
+	}
+	overlaps := make([]string, 0, len(incoming))
+	for _, target := range incoming {
+		if matched[target] {
+			overlaps = append(overlaps, target)
 		}
 	}
 	return overlaps, nil
@@ -1407,7 +1292,7 @@ func loadMutationReplay(ctx context.Context, db bun.IDB, projectID, mutationID s
 	result := &MutationResult{Outcome: mutation.Outcome, Revision: mutation.Revision, ConflictID: mutation.ConflictID}
 	if mutation.ConflictID != "" {
 		var conflict models.VideoProjectConflict
-		if err := db.NewSelect().Model(&conflict).Where("id = ?", mutation.ConflictID).Scan(ctx); err != nil {
+		if err := db.NewSelect().Model(&conflict).Column("name", "head_revision", "overlap_targets_json").Where("id = ?", mutation.ConflictID).Scan(ctx); err != nil {
 			return nil, false, err
 		}
 		result.Revision = conflict.HeadRevision
@@ -1419,13 +1304,13 @@ func loadMutationReplay(ctx context.Context, db bun.IDB, projectID, mutationID s
 	return result, true, nil
 }
 
-func loadRevisionDocument(ctx context.Context, db bun.IDB, projectID string, revision int64, now time.Time) (json.RawMessage, error) {
+func loadRevisionDocument(ctx context.Context, db bun.IDB, projectID string, revision, head int64, now time.Time) (json.RawMessage, error) {
 	var row models.VideoProjectRevision
 	if err := db.NewSelect().Model(&row).Column("document_json").
-		Where("project_id = ? AND revision = ? AND (expires_at IS NULL OR expires_at > ?)", projectID, revision, now).
+		Where("project_id = ? AND revision = ? AND (expires_at IS NULL OR expires_at > ? OR revision = ?)", projectID, revision, now, head).
 		Scan(ctx); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrInvalid
+			return nil, ErrNotFound
 		}
 		return nil, err
 	}
@@ -1455,9 +1340,18 @@ func projectSyncState(ctx context.Context, db bun.IDB, projectID string) (string
 	return status, attention, nil
 }
 
+// Serialize new checkpoint and conflict references with pruning on head changes.
+func lockProject(ctx context.Context, tx bun.Tx, workspaceID, projectID string) (*models.VideoProject, error) {
+	return selectProject(ctx, tx.NewSelect().For("NO KEY UPDATE"), workspaceID, projectID, false)
+}
+
 func loadProject(ctx context.Context, db bun.IDB, workspaceID, projectID string, includeTrash bool) (*models.VideoProject, error) {
+	return selectProject(ctx, db.NewSelect(), workspaceID, projectID, includeTrash)
+}
+
+func selectProject(ctx context.Context, query *bun.SelectQuery, workspaceID, projectID string, includeTrash bool) (*models.VideoProject, error) {
 	var project models.VideoProject
-	query := db.NewSelect().Model(&project).Where("id = ? AND workspace_id = ?", projectID, workspaceID)
+	query = query.Model(&project).Where("id = ? AND workspace_id = ?", projectID, workspaceID)
 	if !includeTrash {
 		query = query.Where("trashed_at IS NULL")
 	}

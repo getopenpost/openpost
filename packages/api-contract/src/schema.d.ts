@@ -7573,6 +7573,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/video-projects/{id}/conflicts/{conflict_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a Video Project conflict document */
+        get: operations["get-video-project-conflict"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/video-projects/{id}/conflicts/{conflict_id}/resolve": {
         parameters: {
             query?: never;
@@ -7656,6 +7673,23 @@ export interface paths {
         };
         /** List Video Project revision history */
         get: operations["list-video-project-revisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/video-projects/{id}/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a Video Project revision document */
+        get: operations["get-video-project-revision"];
         put?: never;
         post?: never;
         delete?: never;
@@ -22478,15 +22512,22 @@ export interface components {
             base_revision: number;
             created_at: string;
             device_id?: string;
-            document: {
-                [key: string]: unknown;
-            };
             /** Format: int64 */
             head_revision: number;
             id: string;
             mutation_id: string;
             name: string;
-            overlap_targets: string[] | null;
+        };
+        VideoProjectHistoryDocument: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/VideoProjectHistoryDocument.json
+             */
+            readonly $schema?: string;
+            document: {
+                [key: string]: unknown;
+            };
         };
         VideoProjectMutationOperationInput: {
             /**
@@ -22549,9 +22590,6 @@ export interface components {
             checkpoints: components["schemas"]["VideoProjectCheckpointResponse"][] | null;
             created_at: string;
             device_id?: string;
-            document: {
-                [key: string]: unknown;
-            };
             expires_at?: string;
             kind: string;
             mutation_id?: string;
@@ -22561,7 +22599,6 @@ export interface components {
             restored_from_revision?: number;
             /** Format: int64 */
             revision: number;
-            touched_targets: string[] | null;
         };
         VideoProjectSummaryResponse: {
             attention_reason?: string;
@@ -54817,6 +54854,7 @@ export interface operations {
     "list-video-project-summaries": {
         parameters: {
             query: {
+                cursor?: string;
                 /** @description Workspace ID */
                 workspace_id: string;
                 /** @description Include projects in Trash */
@@ -54831,10 +54869,20 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Next-Cursor"?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["VideoProjectSummaryResponse"][] | null;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
             /** @description Forbidden */
@@ -54869,6 +54917,7 @@ export interface operations {
     "list-video-projects": {
         parameters: {
             query: {
+                cursor?: string;
                 /** @description Workspace ID */
                 workspace_id: string;
                 /** @description Include projects in Trash */
@@ -54883,10 +54932,20 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Next-Cursor"?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["VideoProjectResponse"][] | null;
+                    "application/json": components["schemas"]["VideoProjectSummaryResponse"][] | null;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
             /** @description Forbidden */
@@ -55498,6 +55557,7 @@ export interface operations {
             query: {
                 /** @description Workspace ID */
                 workspace_id: string;
+                cursor?: string;
             };
             header?: never;
             path: {
@@ -55511,10 +55571,83 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Next-Cursor"?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["VideoProjectConflictResponse"][] | null;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-video-project-conflict": {
+        parameters: {
+            query: {
+                /** @description Workspace ID */
+                workspace_id: string;
+            };
+            header?: never;
+            path: {
+                /** @description Video project ID */
+                id: string;
+                conflict_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoProjectHistoryDocument"];
                 };
             };
             /** @description Forbidden */
@@ -55877,6 +56010,7 @@ export interface operations {
             query: {
                 /** @description Workspace ID */
                 workspace_id: string;
+                cursor?: string;
             };
             header?: never;
             path: {
@@ -55890,10 +56024,83 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Next-Cursor"?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["VideoProjectRevisionResponse"][] | null;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-video-project-revision": {
+        parameters: {
+            query: {
+                /** @description Workspace ID */
+                workspace_id: string;
+            };
+            header?: never;
+            path: {
+                /** @description Video project ID */
+                id: string;
+                revision: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoProjectHistoryDocument"];
                 };
             };
             /** @description Forbidden */

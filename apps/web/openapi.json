@@ -33313,10 +33313,6 @@
 					"device_id": {
 						"type": "string"
 					},
-					"document": {
-						"additionalProperties": {},
-						"type": "object"
-					},
 					"head_revision": {
 						"format": "int64",
 						"type": "integer"
@@ -33329,12 +33325,6 @@
 					},
 					"name": {
 						"type": "string"
-					},
-					"overlap_targets": {
-						"items": {
-							"type": "string"
-						},
-						"type": ["array", "null"]
 					}
 				},
 				"required": [
@@ -33343,11 +33333,27 @@
 					"base_revision",
 					"head_revision",
 					"mutation_id",
-					"document",
-					"overlap_targets",
 					"author_user_id",
 					"created_at"
 				],
+				"type": "object"
+			},
+			"VideoProjectHistoryDocument": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/VideoProjectHistoryDocument.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"document": {
+						"additionalProperties": {},
+						"type": "object"
+					}
+				},
+				"required": ["document"],
 				"type": "object"
 			},
 			"VideoProjectMutationOperationInput": {
@@ -33506,10 +33512,6 @@
 					"device_id": {
 						"type": "string"
 					},
-					"document": {
-						"additionalProperties": {},
-						"type": "object"
-					},
 					"expires_at": {
 						"type": "string"
 					},
@@ -33530,20 +33532,12 @@
 					"revision": {
 						"format": "int64",
 						"type": "integer"
-					},
-					"touched_targets": {
-						"items": {
-							"type": "string"
-						},
-						"type": ["array", "null"]
 					}
 				},
 				"required": [
 					"revision",
 					"parent_revision",
 					"kind",
-					"document",
-					"touched_targets",
 					"author_user_id",
 					"created_at",
 					"checkpoint_names",
@@ -77383,6 +77377,15 @@
 				"operationId": "list-video-project-summaries",
 				"parameters": [
 					{
+						"explode": false,
+						"in": "query",
+						"name": "cursor",
+						"schema": {
+							"maxLength": 1024,
+							"type": "string"
+						}
+					},
+					{
 						"description": "Workspace ID",
 						"explode": false,
 						"in": "query",
@@ -77416,7 +77419,25 @@
 								}
 							}
 						},
-						"description": "OK"
+						"description": "OK",
+						"headers": {
+							"X-Next-Cursor": {
+								"schema": {
+									"description": "Pass as cursor to read the next 50 projects",
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
 					},
 					"403": {
 						"content": {
@@ -77458,6 +77479,15 @@
 				"operationId": "list-video-projects",
 				"parameters": [
 					{
+						"explode": false,
+						"in": "query",
+						"name": "cursor",
+						"schema": {
+							"maxLength": 1024,
+							"type": "string"
+						}
+					},
+					{
 						"description": "Workspace ID",
 						"explode": false,
 						"in": "query",
@@ -77485,13 +77515,31 @@
 							"application/json": {
 								"schema": {
 									"items": {
-										"$ref": "#/components/schemas/VideoProjectResponse"
+										"$ref": "#/components/schemas/VideoProjectSummaryResponse"
 									},
 									"type": ["array", "null"]
 								}
 							}
 						},
-						"description": "OK"
+						"description": "OK",
+						"headers": {
+							"X-Next-Cursor": {
+								"schema": {
+									"description": "Pass as cursor to read the next 50 projects",
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
 					},
 					"403": {
 						"content": {
@@ -78303,6 +78351,15 @@
 							"description": "Workspace ID",
 							"type": "string"
 						}
+					},
+					{
+						"explode": false,
+						"in": "query",
+						"name": "cursor",
+						"schema": {
+							"maxLength": 1024,
+							"type": "string"
+						}
 					}
 				],
 				"responses": {
@@ -78314,6 +78371,114 @@
 										"$ref": "#/components/schemas/VideoProjectConflictResponse"
 									},
 									"type": ["array", "null"]
+								}
+							}
+						},
+						"description": "OK",
+						"headers": {
+							"X-Next-Cursor": {
+								"schema": {
+									"description": "Pass as cursor to read the next 50 entries",
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "List unresolved Video Project conflict branches",
+				"tags": ["Video Projects"]
+			}
+		},
+		"/video-projects/{id}/conflicts/{conflict_id}": {
+			"get": {
+				"operationId": "get-video-project-conflict",
+				"parameters": [
+					{
+						"description": "Video project ID",
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"description": "Video project ID",
+							"type": "string"
+						}
+					},
+					{
+						"description": "Workspace ID",
+						"explode": false,
+						"in": "query",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"description": "Workspace ID",
+							"type": "string"
+						}
+					},
+					{
+						"in": "path",
+						"name": "conflict_id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VideoProjectHistoryDocument"
 								}
 							}
 						},
@@ -78360,7 +78525,7 @@
 						"description": "Internal Server Error"
 					}
 				},
-				"summary": "List unresolved Video Project conflict branches",
+				"summary": "Get a Video Project conflict document",
 				"tags": ["Video Projects"]
 			}
 		},
@@ -78794,6 +78959,15 @@
 							"description": "Workspace ID",
 							"type": "string"
 						}
+					},
+					{
+						"explode": false,
+						"in": "query",
+						"name": "cursor",
+						"schema": {
+							"maxLength": 1024,
+							"type": "string"
+						}
 					}
 				],
 				"responses": {
@@ -78805,6 +78979,116 @@
 										"$ref": "#/components/schemas/VideoProjectRevisionResponse"
 									},
 									"type": ["array", "null"]
+								}
+							}
+						},
+						"description": "OK",
+						"headers": {
+							"X-Next-Cursor": {
+								"schema": {
+									"description": "Pass as cursor to read the next 50 entries",
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "List Video Project revision history",
+				"tags": ["Video Projects"]
+			}
+		},
+		"/video-projects/{id}/revisions/{revision}": {
+			"get": {
+				"operationId": "get-video-project-revision",
+				"parameters": [
+					{
+						"description": "Video project ID",
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"description": "Video project ID",
+							"type": "string"
+						}
+					},
+					{
+						"description": "Workspace ID",
+						"explode": false,
+						"in": "query",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"description": "Workspace ID",
+							"type": "string"
+						}
+					},
+					{
+						"in": "path",
+						"name": "revision",
+						"required": true,
+						"schema": {
+							"format": "int64",
+							"minimum": 1,
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VideoProjectHistoryDocument"
 								}
 							}
 						},
@@ -78851,7 +79135,7 @@
 						"description": "Internal Server Error"
 					}
 				},
-				"summary": "List Video Project revision history",
+				"summary": "Get a Video Project revision document",
 				"tags": ["Video Projects"]
 			}
 		},

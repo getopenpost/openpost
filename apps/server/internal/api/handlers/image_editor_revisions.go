@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,6 +23,17 @@ import (
 	"github.com/uptrace/bun"
 )
 
+type imageRevisionMetadata struct {
+	bun.BaseModel `bun:"table:design_revisions"`
+	ID            string
+	Revision      int
+	Kind          string
+	Name          string
+	CreatedByID   string
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
+}
+
 func (h *ImageEditorHandler) listRevisions(ctx context.Context, input *ListImageEditorRevisionsInput) (*ListImageEditorRevisionsOutput, error) {
 	if err := h.ensureEnabled(); err != nil {
 		return nil, err
@@ -33,7 +45,7 @@ func (h *ImageEditorHandler) listRevisions(ctx context.Context, input *ListImage
 	if _, err := h.requireAccess(ctx, document.WorkspaceID, false); err != nil {
 		return nil, err
 	}
-	var revisions []models.DesignRevision
+	var revisions []imageRevisionMetadata
 	cursor, err := decodeEditorRevisionCursor(input.Cursor)
 	if err != nil {
 		return nil, huma.Error400BadRequest("invalid OpenPost Image Editor revision cursor")
@@ -73,8 +85,7 @@ func (h *ImageEditorHandler) listRevisions(ctx context.Context, input *ListImage
 	out.Body.NextCursor = nextCursor
 	out.Body.Revisions = make([]ImageEditorRevisionSummary, 0, len(revisions))
 	for _, revision := range revisions {
-		out.Body.Revisions = append(out.Body.Revisions, imageRevisionSummary(
-			revision,
+		out.Body.Revisions = append(out.Body.Revisions, revision.summary(
 			editorRevisionActor(actors, revision.CreatedByID, currentUserID),
 		))
 	}
@@ -157,7 +168,7 @@ func (h *ImageEditorHandler) deleteRevision(ctx context.Context, input *DeleteIm
 	err = h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		var revision models.DesignRevision
 		// FOR UPDATE: this transaction deletes the checkpoint.
-		query := tx.NewSelect().Model(&revision).Where("id = ? AND design_document_id = ?", input.RevisionID, document.ID).For("UPDATE")
+		query := tx.NewSelect().Model(&revision).Column("id", "kind").Where("id = ? AND design_document_id = ?", input.RevisionID, document.ID).For("UPDATE")
 		if err := query.Scan(txCtx); errors.Is(err, sql.ErrNoRows) {
 			return huma.Error404NotFound("OpenPost Image Editor checkpoint not found")
 		} else if err != nil {
@@ -541,20 +552,16 @@ func (h *ImageEditorHandler) maybeStoreRecoveryRevision(
 		Scan(ctx, &expiredIDs); err != nil {
 		return err
 	}
-	var stale []models.DesignRevision
-	if err := tx.NewSelect().Model(&stale).
+	var stale []string
+	if err := tx.NewSelect().Model((*models.DesignRevision)(nil)).Column("id").
 		Where("design_document_id = ? AND kind = ?", document.ID, "autosave").
 		OrderExpr("created_at DESC").
 		Limit(1000).
 		Offset(20).
-		Scan(ctx); err != nil {
+		Scan(ctx, &stale); err != nil {
 		return err
 	}
-	ids := append([]string(nil), expiredIDs...)
-	for _, item := range stale {
-		ids = append(ids, item.ID)
-	}
-	ids = uniqueImageEditorStringsInOrder(ids)
+	ids := uniqueImageEditorStringsInOrder(slices.Concat(expiredIDs, stale))
 	if len(ids) > 0 {
 		if _, err := tx.NewDelete().Model((*models.DesignRevision)(nil)).Where("id IN (?)", bun.List(ids)).Exec(ctx); err != nil {
 			return err
@@ -655,6 +662,13 @@ func imageRevisionSummary(
 	revision models.DesignRevision,
 	actor EditorRevisionActor,
 ) ImageEditorRevisionSummary {
+	return imageRevisionMetadata{
+		ID: revision.ID, Revision: revision.Revision, Kind: revision.Kind,
+		Name: revision.Name, CreatedAt: revision.CreatedAt, ExpiresAt: revision.ExpiresAt,
+	}.summary(actor)
+}
+
+func (revision imageRevisionMetadata) summary(actor EditorRevisionActor) ImageEditorRevisionSummary {
 	summary := ImageEditorRevisionSummary{
 		ID:        revision.ID,
 		Revision:  revision.Revision,

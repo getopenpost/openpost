@@ -9,17 +9,34 @@ export type VideoProjectRevision = components["schemas"]["VideoProjectRevisionRe
 export type VideoProjectConflict = components["schemas"]["VideoProjectConflictResponse"];
 export type VideoProjectAsset = components["schemas"]["ProjectAssetResponse"];
 
+export interface VideoHistoryPage<T> {
+  items: T[];
+  nextCursor: string;
+}
+
+// Project pickers search the whole workspace locally, including older projects.
+export async function collectVideoProjectSummaries(
+  read: (cursor?: string) => Promise<{ data: VideoProjectSummary[]; response: Response }>,
+): Promise<VideoProjectSummary[]> {
+  const projects = new Map<string, VideoProjectSummary>();
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  do {
+    const { data, response } = await read(cursor);
+    for (const project of data) projects.set(project.id, project);
+    cursor = response.headers.get("X-Next-Cursor") || undefined;
+    if (cursor && seen.has(cursor)) throw new Error("Repeated video project cursor");
+    if (cursor) seen.add(cursor);
+  } while (cursor);
+  return [...projects.values()];
+}
+
 export interface VideoProjectQueryAPI {
   listVideoProjectSummaries(
     workspaceId: string,
     includeTrash: boolean,
     signal: AbortSignal,
   ): Promise<VideoProjectSummary[]>;
-  listVideoProjects(
-    workspaceId: string,
-    includeTrash: boolean,
-    signal: AbortSignal,
-  ): Promise<VideoProject[]>;
   getVideoProject(
     workspaceId: string,
     projectId: string,
@@ -29,12 +46,14 @@ export interface VideoProjectQueryAPI {
     workspaceId: string,
     projectId: string,
     signal: AbortSignal,
-  ): Promise<VideoProjectRevision[]>;
+    cursor: string,
+  ): Promise<VideoHistoryPage<VideoProjectRevision>>;
   listVideoProjectConflicts(
     workspaceId: string,
     projectId: string,
     signal: AbortSignal,
-  ): Promise<VideoProjectConflict[]>;
+    cursor: string,
+  ): Promise<VideoHistoryPage<VideoProjectConflict>>;
   listVideoProjectAssets(
     workspaceId: string,
     projectId: string,
@@ -93,14 +112,15 @@ export function videoProjectRevisionsQueryOptions(
   api: Pick<VideoProjectQueryAPI, "listVideoProjectRevisions">,
   workspaceId: string,
   projectId: string,
+  cursor = "",
 ) {
-  const queryKey = videoProjectQueryKeys.revisions(workspaceId, projectId);
+  const queryKey = [...videoProjectQueryKeys.revisions(workspaceId, projectId), cursor] as const;
   return {
     ...openPostQueryPolicy(queryStaleTime),
     queryKey,
     enabled: Boolean(workspaceId && projectId),
     queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
-      api.listVideoProjectRevisions(workspaceId, projectId, signal),
+      api.listVideoProjectRevisions(workspaceId, projectId, signal, cursor),
   };
 }
 
@@ -108,14 +128,15 @@ export function videoProjectConflictsQueryOptions(
   api: Pick<VideoProjectQueryAPI, "listVideoProjectConflicts">,
   workspaceId: string,
   projectId: string,
+  cursor = "",
 ) {
-  const queryKey = videoProjectQueryKeys.conflicts(workspaceId, projectId);
+  const queryKey = [...videoProjectQueryKeys.conflicts(workspaceId, projectId), cursor] as const;
   return {
     ...openPostQueryPolicy(queryStaleTime),
     queryKey,
     enabled: Boolean(workspaceId && projectId),
     queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
-      api.listVideoProjectConflicts(workspaceId, projectId, signal),
+      api.listVideoProjectConflicts(workspaceId, projectId, signal, cursor),
   };
 }
 

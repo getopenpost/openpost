@@ -77,7 +77,7 @@
 		{/if}
 		<div>
 			<dt class="text-xs text-muted-foreground">{m.video_editor_project_canvas()}</dt>
-			<dd>{document.metadata.width} × {document.metadata.height}</dd>
+			<dd><bdi dir="ltr">{document.metadata.width} × {document.metadata.height}</bdi></dd>
 		</div>
 		<div>
 			<dt class="text-xs text-muted-foreground">{m.video_editor_media_info_frame_rate()}</dt>

@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { captureTelemetryEvent } from '@openpost/telemetry';
 import { isAudioCodecSupported } from '../media/audio-codec-support';
 import { isProResCodec } from '../media/prores-decoder';
@@ -19,11 +20,13 @@ import {
 	videoProjectDetailQueryOptions,
 	videoProjectSummariesQueryOptions,
 	videoProjectQueryKeys,
-	videoProjectRevisionsQueryOptions
+	videoProjectRevisionsQueryOptions,
+	type VideoHistoryPage
 } from '@openpost/query-catalog';
 import { z } from 'zod';
 import { browser } from '$app/env';
 import { client, type Workspace } from '#lib/api/client.ts';
+import { queryGET } from '#lib/query/transport.ts';
 import { queryClient } from '#lib/query/client.ts';
 import { mediaQueryAPI } from '#lib/query/media.ts';
 import { videoProjectQueryAPI } from '#lib/query/video-projects.ts';
@@ -85,22 +88,19 @@ export interface CloudVideoProjectSummary extends Omit<CloudVideoProject<object>
 	schemaFamily: string;
 }
 
-export interface CloudVideoProjectRevision<TDocument extends object> {
+export interface CloudVideoProjectRevision {
 	revision: number;
 	parentRevision: number;
 	kind: string;
-	document: TDocument;
 	createdAt: string;
 	expiresAt: string;
 	checkpointNames: string[];
 	checkpoints: Array<{ id: string; name: string }>;
 }
 
-export interface CloudVideoProjectConflict<TDocument extends object> {
+export interface CloudVideoProjectConflict {
 	id: string;
 	name: string;
-	document: TDocument;
-	overlapTargets: string[];
 	createdAt: string;
 	deviceId: string;
 	baseRevision: number;
@@ -324,28 +324,36 @@ export class CloudVideoProjectRepository<TDocument extends object> {
 		project.document = portable;
 	}
 
-	async listRevisions(id: string): Promise<CloudVideoProjectRevision<TDocument>[]> {
+	async listRevisions(
+		id: string,
+		cursor = ''
+	): Promise<VideoHistoryPage<CloudVideoProjectRevision>> {
 		const data = await queryClient.query(
-			videoProjectRevisionsQueryOptions(videoProjectQueryAPI, this.workspaceId, id)
+			videoProjectRevisionsQueryOptions(videoProjectQueryAPI, this.workspaceId, id, cursor)
 		);
-		return data.map((revision) => ({
-			revision: revision.revision,
-			parentRevision: revision.parent_revision,
-			kind: revision.kind,
-			document: documentFromAPI<TDocument>(revision.document),
-			createdAt: revision.created_at,
-			expiresAt: revision.expires_at ?? '',
-			checkpointNames: revision.checkpoint_names ?? [],
-			checkpoints: (revision.checkpoints ?? []).map((checkpoint) => ({
-				id: checkpoint.id,
-				name: checkpoint.name
+		return {
+			nextCursor: data.nextCursor,
+			items: data.items.map((revision) => ({
+				revision: revision.revision,
+				parentRevision: revision.parent_revision,
+				kind: revision.kind,
+				createdAt: revision.created_at,
+				expiresAt: revision.expires_at ?? '',
+				checkpointNames: revision.checkpoint_names ?? [],
+				checkpoints: (revision.checkpoints ?? []).map((checkpoint) => ({
+					id: checkpoint.id,
+					name: checkpoint.name
+				}))
 			}))
-		}));
+		};
 	}
 
-	async listConflicts(id: string): Promise<CloudVideoProjectConflict<TDocument>[]> {
+	async listConflicts(
+		id: string,
+		cursor = ''
+	): Promise<VideoHistoryPage<CloudVideoProjectConflict>> {
 		const data = await queryClient.query(
-			videoProjectConflictsQueryOptions(videoProjectQueryAPI, this.workspaceId, id)
+			videoProjectConflictsQueryOptions(videoProjectQueryAPI, this.workspaceId, id, cursor)
 		);
 		let storedDeviceId: string | null;
 		try {
@@ -353,22 +361,48 @@ export class CloudVideoProjectRepository<TDocument extends object> {
 		} catch {
 			storedDeviceId = null;
 		}
-		return data.map((conflict) => ({
-			id: conflict.id,
-			name: conflict.name,
-			deviceId: conflict.device_id ?? '',
-			baseRevision: conflict.base_revision,
-			headRevision: conflict.head_revision,
-			origin:
-				!conflict.device_id || !storedDeviceId
-					? 'unknown'
-					: conflict.device_id === storedDeviceId
-						? 'this_browser'
-						: 'other_device',
-			document: documentFromAPI<TDocument>(conflict.document),
-			overlapTargets: conflict.overlap_targets ?? [],
-			createdAt: conflict.created_at
-		}));
+		return {
+			nextCursor: data.nextCursor,
+			items: data.items.map((conflict) => ({
+				id: conflict.id,
+				name: conflict.name,
+				deviceId: conflict.device_id ?? '',
+				baseRevision: conflict.base_revision,
+				headRevision: conflict.head_revision,
+				origin:
+					!conflict.device_id || !storedDeviceId
+						? 'unknown'
+						: conflict.device_id === storedDeviceId
+							? 'this_browser'
+							: 'other_device',
+				createdAt: conflict.created_at
+			}))
+		};
+	}
+
+	// Keep only the open comparison in memory. A query cache entry per inspected
+	// revision would retain every timeline the user had opened.
+	async historyDocument(
+		id: string,
+		entry: number | string,
+		signal: AbortSignal
+	): Promise<TDocument> {
+		const query = { workspace_id: this.workspaceId };
+		const { data } = await queryGET({
+			signal,
+			fallback: m.video_editor_history_failed(),
+			request: (signal) =>
+				typeof entry === 'number'
+					? client.GET('/video-projects/{id}/revisions/{revision}', {
+							params: { path: { id, revision: entry }, query },
+							signal
+						})
+					: client.GET('/video-projects/{id}/conflicts/{conflict_id}', {
+							params: { path: { id, conflict_id: entry }, query },
+							signal
+						})
+		});
+		return documentFromAPI<TDocument>(data.document);
 	}
 
 	async createCheckpoint(id: string, name: string): Promise<void> {

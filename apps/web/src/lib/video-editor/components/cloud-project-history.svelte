@@ -30,39 +30,74 @@
 		onreload: () => Promise<void>;
 	} = $props();
 
-	let revisions = $state<CloudVideoProjectRevision<Project>[]>([]);
-	let conflicts = $state<CloudVideoProjectConflict<Project>[]>([]);
+	let revisions = $state<CloudVideoProjectRevision[]>([]);
+	let conflicts = $state<CloudVideoProjectConflict[]>([]);
 	let checkpointName = $state('');
 	let loading = $state(false);
 	let working = $state(false);
 	let error = $state('');
-	let inspectedRevision = $state<number | null>(null);
+	let revisionCursor = $state('');
+	let conflictCursor = $state('');
+	let inspected = $state<number | string | null>(null);
+	let comparison = $state.raw<Promise<[Project, Project]> | null>(null);
+	const head = $derived(revisions[0]?.revision);
+	let generation = 0;
 
 	$effect(() => {
-		if (!open) {
-			inspectedRevision = null;
+		if (!open || !projectId || !workspaceId) return;
+		void load();
+		return () => {
+			generation++;
+			inspected = null;
+			revisions = [];
+			conflicts = [];
+			revisionCursor = '';
+			conflictCursor = '';
+		};
+	});
+
+	$effect(() => {
+		if (!open || inspected === null || !head) {
+			comparison = null;
 			return;
 		}
-		if (!projectId || !workspaceId) return;
-		void load();
+		const controller = new AbortController();
+		const repo = repository();
+		const current = repo.historyDocument(projectId, head, controller.signal);
+		const selected =
+			inspected === head ? current : repo.historyDocument(projectId, inspected, controller.signal);
+		comparison = Promise.all([current, selected]);
+		return () => controller.abort();
 	});
 
 	function repository(): CloudVideoProjectRepository<Project> {
 		return new CloudVideoProjectRepository<Project>(workspaceId);
 	}
 
-	async function load(): Promise<void> {
+	async function load(more?: 'revisions' | 'conflicts'): Promise<void> {
+		const request = ++generation;
+		if (!more) inspected = null;
 		loading = true;
 		error = '';
+		const repo = repository();
 		try {
-			[revisions, conflicts] = await Promise.all([
-				repository().listRevisions(projectId),
-				repository().listConflicts(projectId)
+			const [history, branches] = await Promise.all([
+				more === 'conflicts' ? null : repo.listRevisions(projectId, more ? revisionCursor : ''),
+				more === 'revisions' ? null : repo.listConflicts(projectId, more ? conflictCursor : '')
 			]);
+			if (request !== generation) return;
+			if (history) {
+				revisions = more ? [...revisions, ...history.items] : history.items;
+				revisionCursor = history.nextCursor;
+			}
+			if (branches) {
+				conflicts = more ? [...conflicts, ...branches.items] : branches.items;
+				conflictCursor = branches.nextCursor;
+			}
 		} catch {
-			error = m.video_editor_history_failed();
+			if (request === generation) error = m.video_editor_history_failed();
 		} finally {
-			loading = false;
+			if (request === generation) loading = false;
 		}
 	}
 
@@ -141,24 +176,31 @@
 		}
 	}
 
-	async function saveConflictCopy(conflict: CloudVideoProjectConflict<Project>): Promise<void> {
+	async function saveConflictCopy(conflict: CloudVideoProjectConflict): Promise<void> {
 		if (working) return;
 		working = true;
 		error = '';
 		try {
-			const copyName = m.image_editor_layer_copy_name({ name: conflict.document.name });
-			const copy = await repository().create(
+			const repo = repository();
+			const sourceProjectId = projectId;
+			const document = await repo.historyDocument(
+				sourceProjectId,
+				conflict.id,
+				new AbortController().signal
+			);
+			const copyName = m.image_editor_layer_copy_name({ name: document.name });
+			const copy = await repo.create(
 				copyName,
 				{
-					...conflict.document,
+					...document,
 					id: crypto.randomUUID(),
 					name: copyName,
 					createdAt: Date.now(),
 					updatedAt: Date.now()
 				},
-				{ sourceProjectId: projectId }
+				{ sourceProjectId }
 			);
-			await repository().resolveConflict(projectId, conflict.id, 'keep_current');
+			await repo.resolveConflict(sourceProjectId, conflict.id, 'keep_current');
 			await onreload();
 			open = false;
 			await goto(resolveAppPath(`/video-editor/${copy.id}?storage=cloud`));
@@ -172,13 +214,47 @@
 		}
 	}
 
-	function revisionLabel(revision: CloudVideoProjectRevision<Project>): string {
+	function reveal(node: HTMLElement): void {
+		node.scrollIntoView({ block: 'nearest' });
+	}
+
+	function revisionLabel(revision: CloudVideoProjectRevision): string {
 		return (
 			revision.checkpointNames.join(', ') ||
 			m.video_editor_history_autosave({ revision: String(revision.revision) })
 		);
 	}
 </script>
+
+{#snippet details(entry: number | string)}
+	<Button
+		size="sm"
+		variant="ghost"
+		aria-expanded={inspected === entry}
+		onclick={() => (inspected = inspected === entry ? null : entry)}>{m.common_details()}</Button
+	>
+{/snippet}
+
+{#snippet preview(entry: number | string, deviceId = '')}
+	{#if inspected === entry}
+		<div class="mt-2">
+			{#if deviceId}<p class="font-mono text-xs break-all">{deviceId}</p>{/if}
+			{#if comparison}
+				{#await comparison}
+					<SectionLoading rows={2} height="h-8" />
+				{:then [current, document]}
+					<div {@attach reveal}>
+						<CloudRevisionDetails {current} {document} />
+					</div>
+				{:catch}
+					<div {@attach reveal}>
+						<InlineNotice tone="error" message={m.video_editor_history_failed()} />
+					</div>
+				{/await}
+			{/if}
+		</div>
+	{/if}
+{/snippet}
 
 <Dialog.Root bind:open>
 	<Dialog.Content class="video-editor-theme flex max-h-[min(38rem,90dvh)] flex-col sm:max-w-xl">
@@ -188,10 +264,10 @@
 		</Dialog.Header>
 
 		<div class="-mx-1 min-h-0 flex-1 space-y-5 overflow-y-auto px-1 py-2">
-			<div class="flex gap-2">
+			<div class="flex flex-wrap gap-2">
 				<Input
 					size="sm"
-					class="min-w-0 flex-1"
+					class="min-w-0 flex-[1_1_10rem]"
 					bind:value={checkpointName}
 					placeholder={m.video_editor_checkpoint_placeholder()}
 					aria-label={m.common_checkpoint_name()}
@@ -201,6 +277,7 @@
 				/>
 				<Button
 					variant="outline"
+					multiline
 					disabled={working || !checkpointName.trim()}
 					onclick={() => void createCheckpoint()}
 				>
@@ -209,7 +286,9 @@
 			</div>
 
 			{#if error}
-				<InlineNotice tone="error" message={error} />
+				<div {@attach reveal}>
+					<InlineNotice tone="error" message={error} />
+				</div>
 			{/if}
 
 			{#if conflicts.length > 0}
@@ -220,8 +299,7 @@
 					<p class="text-xs text-muted-foreground">{m.video_editor_conflict_preserved()}</p>
 					{#each conflicts as conflict (conflict.id)}
 						<div class="rounded-lg border p-3">
-							<p class="text-sm font-medium break-words">{conflict.document.name}</p>
-							<p class="text-xs text-muted-foreground">
+							<p class="text-sm font-medium break-words">
 								{m.video_editor_conflict_saved_revision({
 									revision: String(conflict.headRevision)
 								})}
@@ -234,19 +312,8 @@
 									<code>{conflict.deviceId.slice(0, 8)}</code>
 								</p>
 							{/if}
-							<details class="mt-2 text-sm">
-								<summary
-									class="cursor-pointer rounded-sm py-1 focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-11"
-									>{m.common_details()}</summary
-								>
-								{#if conflict.deviceId}<p class="font-mono text-xs break-all">
-										{conflict.deviceId}
-									</p>{/if}
-								{#if revisions[0]}<CloudRevisionDetails
-										current={revisions[0].document}
-										document={conflict.document}
-									/>{/if}
-							</details>
+							{@render details(conflict.id)}
+							{@render preview(conflict.id, conflict.deviceId)}
 							<p class="mt-1 text-xs text-muted-foreground">
 								{formatRecordTime(conflict.createdAt)}
 							</p>
@@ -257,6 +324,7 @@
 								<Button
 									size="sm"
 									variant="outline"
+									multiline
 									onclick={() => void saveConflictCopy(conflict)}
 									disabled={working}
 								>
@@ -265,6 +333,7 @@
 								<Button
 									size="sm"
 									variant="ghost"
+									multiline
 									onclick={() => void keepCurrent(conflict.id)}
 									disabled={working}
 								>
@@ -273,6 +342,15 @@
 							</div>
 						</div>
 					{/each}
+					{#if conflictCursor}
+						<Button
+							variant="outline"
+							disabled={loading || working}
+							onclick={() => void load('conflicts')}
+						>
+							{m.common_load_more()}
+						</Button>
+					{/if}
 				</section>
 			{/if}
 
@@ -295,11 +373,12 @@
 											{formatRecordTime(revision.createdAt)}
 										</p>
 									</div>
-									<div class="flex flex-wrap justify-end gap-1">
+									<div class="flex min-w-0 flex-wrap justify-end gap-1">
 										{#each revision.checkpoints as checkpoint (checkpoint.id)}
 											<Button
 												size="sm"
 												variant="ghost"
+												multiline
 												aria-label={`${m.common_delete()} ${checkpoint.name}`}
 												disabled={working}
 												onclick={() => void deleteCheckpoint(checkpoint.id)}
@@ -308,15 +387,7 @@
 												{#if revision.checkpoints.length > 1}{checkpoint.name}{/if}
 											</Button>
 										{/each}
-										<Button
-											size="sm"
-											variant="ghost"
-											aria-expanded={inspectedRevision === revision.revision}
-											onclick={() =>
-												(inspectedRevision =
-													inspectedRevision === revision.revision ? null : revision.revision)}
-											>{m.common_details()}</Button
-										>
+										{@render details(revision.revision)}
 										{#if index > 0}
 											<Button
 												size="sm"
@@ -329,17 +400,20 @@
 										{/if}
 									</div>
 								</div>
-								{#if inspectedRevision === revision.revision && revisions[0]}
-									<div class="mt-2">
-										<CloudRevisionDetails
-											current={revisions[0].document}
-											document={revision.document}
-										/>
-									</div>
-								{/if}
+								{@render preview(revision.revision)}
 							</li>
 						{/each}
 					</ul>
+					{#if revisionCursor}
+						<Button
+							class="mt-2"
+							variant="outline"
+							disabled={loading || working}
+							onclick={() => void load('revisions')}
+						>
+							{m.common_load_more()}
+						</Button>
+					{/if}
 				{/if}
 			</section>
 		</div>

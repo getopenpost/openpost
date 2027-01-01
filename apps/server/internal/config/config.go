@@ -18,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/legalpolicy"
 	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/providerlimits"
 )
 
 type MastodonServerConfig struct {
@@ -106,6 +107,9 @@ type Config struct {
 	StockMediaEnabled                        bool
 	PexelsAPIKey                             string
 	UnsplashAccessKey                        string
+	PexelsRequestsPerHour                    int
+	PexelsRequestsPerMonth                   int
+	UnsplashRequestsPerHour                  int
 	PixabayAPIKey                            string
 	OwnerPostHogSecret                       string
 	OwnerUserID                              string
@@ -350,6 +354,9 @@ func Load() *Config {
 		StockMediaEnabled:            getEnvBoolWithAliases(false, "OPENPOST_STOCK_MEDIA_ENABLED"),
 		PexelsAPIKey:                 strings.TrimSpace(getEnvDefault("OPENPOST_PEXELS_API_KEY", "")),
 		UnsplashAccessKey:            strings.TrimSpace(getEnvDefault("OPENPOST_UNSPLASH_ACCESS_KEY", "")),
+		PexelsRequestsPerHour:        getEnvInt("OPENPOST_PEXELS_REQUESTS_PER_HOUR", providerlimits.PexelsRequestsPerHour),
+		PexelsRequestsPerMonth:       getEnvInt("OPENPOST_PEXELS_REQUESTS_PER_MONTH", providerlimits.PexelsRequestsPerMonth),
+		UnsplashRequestsPerHour:      getEnvInt("OPENPOST_UNSPLASH_REQUESTS_PER_HOUR", providerlimits.UnsplashRequestsPerHour),
 		PixabayAPIKey:                strings.TrimSpace(getEnvDefault("OPENPOST_PIXABAY_API_KEY", "")),
 		OwnerPostHogSecret:           strings.TrimSpace(getEnvDefault("OPENPOST_OWNER_POSTHOG_SECRET", "")),
 		OwnerUserID:                  strings.TrimSpace(getEnvDefault("OPENPOST_OWNER_USER_ID", "")),

@@ -34,8 +34,14 @@ func (s *countingStock) RoundTrip(req *http.Request) (*http.Response, error) {
 // stockServer is one web replica behind a proxy at 10.0.0.2.
 func stockServer(t *testing.T, db *bun.DB, provider *countingStock) *echo.Echo {
 	t.Helper()
-	handler := NewStockMediaHandler(db, true, "", "", "")
-	handler.adapters["pexels"] = stockmedia.NewPexels("key", &http.Client{Transport: provider}, handler.spend)
+	return stockServerWithin(t, db, provider, StockRequestLimits{})
+}
+
+func stockServerWithin(t *testing.T, db *bun.DB, provider *countingStock, limits StockRequestLimits) *echo.Echo {
+	t.Helper()
+	handler := NewStockMediaHandler(db, true, "", "", "", StockRequestLimits{})
+	handler.adapters["pexels"] = stockmedia.NewPexels("key", &http.Client{Transport: provider}, handler.spend, stockmedia.PexelsLimits{PerHour: limits.PexelsPerHour, PerMonth: limits.PexelsPerMonth})
+	handler.adapters["unsplash"] = stockmedia.NewUnsplash("key", &http.Client{Transport: provider}, handler.spend, limits.UnsplashPerHour)
 	e := echo.New()
 	middleware.UseTrustedProxies(e, []string{"10.0.0.0/24"})
 	handler.RegisterRoutes(humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0")))
@@ -86,6 +92,31 @@ func TestStockMediaLimitIgnoresAnAddressTheVisitorChose(t *testing.T) {
 	require.Equal(t, http.StatusTooManyRequests, status)
 }
 
+// Unsplash gives a new key 50 requests an hour.
+func TestOneVisitorCannotUseUpASmallStockKey(t *testing.T) {
+	provider := &countingStock{}
+	e := stockServer(t, testdb.New(t), provider)
+	search := func(visitor string, query int) int {
+		t.Helper()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, fmt.Sprintf("/api/v1/stock-media/search?provider=unsplash&query=q%d", query), nil)
+		req.RemoteAddr = visitor + ":443"
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for query := range 55 {
+		search("203.0.113.7", query)
+	}
+	require.Less(t, provider.calls.Load(), int64(50))
+	require.Equal(t, http.StatusOK, search("198.51.100.4", 100), "another visitor still has room")
+	for visitor := range 20 {
+		for query := range 10 {
+			search(fmt.Sprintf("192.0.2.%d", visitor), 1000+visitor*10+query)
+		}
+	}
+	require.LessOrEqual(t, provider.calls.Load(), int64(50), "everybody together stays inside the key's limit")
+}
+
 func TestStockProviderBudgetStopsCallsOnEveryReplica(t *testing.T) {
 	db, provider := testdb.New(t), &countingStock{}
 	replicas := []*echo.Echo{stockServer(t, db, provider), stockServer(t, db, provider)}
@@ -104,4 +135,16 @@ func TestStockProviderBudgetStopsCallsOnEveryReplica(t *testing.T) {
 	require.LessOrEqual(t, provider.calls.Load(), int64(200))
 	require.Positive(t, refused)
 	require.Equal(t, http.StatusOK, stockRequest(t, replicas[1], "192.0.2.2", "", "cached"), "saved results cost the provider nothing")
+}
+
+func TestPexelsMonthLimitHoldsWhenTheHourHasRoom(t *testing.T) {
+	provider := &countingStock{}
+	e := stockServerWithin(t, testdb.New(t), provider, StockRequestLimits{PexelsPerHour: 200, PexelsPerMonth: 20})
+	status := http.StatusOK
+	for visitor := range 30 {
+		status = stockRequest(t, e, fmt.Sprintf("203.0.113.%d", visitor), "", fmt.Sprintf("q%d", visitor))
+	}
+	require.Equal(t, http.StatusTooManyRequests, status)
+	require.LessOrEqual(t, provider.calls.Load(), int64(20))
+	require.Greater(t, provider.calls.Load(), int64(10))
 }

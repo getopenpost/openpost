@@ -34,12 +34,19 @@ type StockMediaHandler struct {
 	now      func() time.Time
 }
 
+// StockRequestLimits is what the operator's keys are granted. Zero means the
+// default that the provider publishes.
+type StockRequestLimits struct {
+	PexelsPerHour, PexelsPerMonth, UnsplashPerHour int
+}
+
 func NewStockMediaHandler(
 	db *bun.DB,
 	enabled bool,
 	pexelsKey string,
 	unsplashKey string,
 	pixabayKey string,
+	limits StockRequestLimits,
 ) *StockMediaHandler {
 	h := &StockMediaHandler{
 		db: db, enabled: enabled, limiter: ratelimit.NewShared(db),
@@ -48,10 +55,10 @@ func NewStockMediaHandler(
 	adapters := make(map[string]stockmedia.Adapter)
 	if enabled {
 		if strings.TrimSpace(pexelsKey) != "" {
-			adapters["pexels"] = stockmedia.NewPexels(pexelsKey, nil, h.spend)
+			adapters["pexels"] = stockmedia.NewPexels(pexelsKey, nil, h.spend, stockmedia.PexelsLimits{PerHour: limits.PexelsPerHour, PerMonth: limits.PexelsPerMonth})
 		}
 		if strings.TrimSpace(unsplashKey) != "" {
-			adapters["unsplash"] = stockmedia.NewUnsplash(unsplashKey, nil, h.spend)
+			adapters["unsplash"] = stockmedia.NewUnsplash(unsplashKey, nil, h.spend, limits.UnsplashPerHour)
 		}
 		if strings.TrimSpace(pixabayKey) != "" {
 			adapters["pixabay"] = stockmedia.NewPixabay(pixabayKey, nil, h.spend)
@@ -235,8 +242,8 @@ func (h *StockMediaHandler) allow(ctx context.Context, action string, limit int)
 
 // spend pays for one request to a stock provider. Adapters call it after the
 // search cache and before the request, so saved results stay free.
-func (h *StockMediaHandler) spend(ctx context.Context, budget ratelimit.Budget) bool {
-	return h.limiter.Spend(budget, middleware.NetworkCaller(ctx))
+func (h *StockMediaHandler) spend(ctx context.Context, budgets ...ratelimit.Budget) bool {
+	return h.limiter.Spend(middleware.NetworkCaller(ctx), budgets...)
 }
 
 func (h *StockMediaHandler) cachedSearch(

@@ -76,7 +76,7 @@ func (h *WebsiteStartHandler) read(ctx context.Context, input *ReadWebsiteInput)
 	if h.reader == nil {
 		return nil, huma.Error503ServiceUnavailable("Website reading is unavailable")
 	}
-	if !h.limiter.Spend(websiteReadBudget, ratelimit.Workspace(input.Body.WorkspaceID)) {
+	if !h.limiter.Spend(ratelimit.Workspace(input.Body.WorkspaceID), websiteReadBudget) {
 		return nil, huma.Error429TooManyRequests(websiteReadRateMessage)
 	}
 	return &huma.StreamResponse{Body: func(response huma.Context) {

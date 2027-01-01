@@ -1249,6 +1249,9 @@ func main() {
 			StockMediaEnabled:            cfg.StockMediaEnabled,
 			PexelsAPIKey:                 cfg.PexelsAPIKey,
 			UnsplashAccessKey:            cfg.UnsplashAccessKey,
+			StockRequestLimits: handlers.StockRequestLimits{
+				PexelsPerHour: cfg.PexelsRequestsPerHour, PexelsPerMonth: cfg.PexelsRequestsPerMonth, UnsplashPerHour: cfg.UnsplashRequestsPerHour,
+			},
 			PixabayAPIKey:                cfg.PixabayAPIKey,
 			FeedbackService:              feedbackService,
 			IdentityService:              identityService,

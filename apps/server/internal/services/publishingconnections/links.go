@@ -198,7 +198,7 @@ func (s Service) spendLink(l clientLink, network string) error {
 		owner = "instance"
 	}
 	budget := ratelimit.Budget{Name: "connection-link-calls/" + owner, Total: linkCallsPerMinute, PerCaller: linkCallsPerMinuteOne, Window: time.Minute}
-	if !s.LinkLimiter.Spend(budget, ratelimit.Grant(l.ID)) {
+	if !s.LinkLimiter.Spend(ratelimit.Grant(l.ID), budget) {
 		return ErrLinkBusy
 	}
 	return nil

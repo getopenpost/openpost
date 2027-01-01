@@ -103,18 +103,32 @@ func (e *HTTPError) Error() string {
 
 // Spend takes one request from a provider's budget on behalf of whoever ctx
 // belongs to, and reports whether it may be made.
-type Spend func(context.Context, ratelimit.Budget) bool
+type Spend func(context.Context, ...ratelimit.Budget) bool
+
+// minRequestLimit is the smallest limit that still leaves every caller a share.
+const minRequestLimit = 10
+
+// keyBudget turns what a provider grants one key into what OpenPost spends. It
+// keeps a tenth back, and one caller gets one part in shares of the rest. A
+// limit too small to divide falls back to the provider's published default.
+func keyBudget(name string, limit, published int, window time.Duration, shares int) ratelimit.Budget {
+	if limit < minRequestLimit {
+		limit = published
+	}
+	total := limit - limit/10
+	return ratelimit.Budget{Name: name, Total: total, PerCaller: max(1, total/shares), Window: window}
+}
 
 // apiClient is the only way an adapter reaches its provider, so every request
 // that counts against the operator's key is paid for before it is sent.
 type apiClient struct {
-	http   *http.Client
-	budget ratelimit.Budget
-	spend  Spend
+	http    *http.Client
+	spend   Spend
+	budgets []ratelimit.Budget
 }
 
 func (c *apiClient) do(ctx context.Context, req *http.Request) (*http.Response, error) {
-	if c.spend == nil || !c.spend(ctx, c.budget) {
+	if c.spend == nil || !c.spend(ctx, c.budgets...) {
 		return nil, ErrRateLimited
 	}
 	resp, err := c.http.Do(req.WithContext(ctx))
@@ -153,8 +167,8 @@ func requestJSON(ctx context.Context, client *apiClient, req *http.Request, dest
 var stockURLPolicy = netguard.URLPolicy{Label: "stock provider", AllowedSchemes: []string{"https"}}
 var stockTransport = netguard.NewTransport(stockURLPolicy)
 
-func newAPIClient(base *http.Client, budget ratelimit.Budget, spend Spend) *apiClient {
-	return &apiClient{http: providerHTTPClient(base), budget: budget, spend: spend}
+func newAPIClient(base *http.Client, spend Spend, budgets ...ratelimit.Budget) *apiClient {
+	return &apiClient{http: providerHTTPClient(base), spend: spend, budgets: budgets}
 }
 
 func providerHTTPClient(base *http.Client) *http.Client {

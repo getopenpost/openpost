@@ -51,7 +51,7 @@ func TestACallerWithoutAnIdentityIsRefused(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			require.False(t, New().Allow(Per("any", 5, time.Minute), caller))
-			require.False(t, New().Spend(Budget{Name: "any", Total: 5, PerCaller: 1, Window: time.Minute}, caller))
+			require.False(t, New().Spend(caller, Budget{Name: "any", Total: 5, PerCaller: 1, Window: time.Minute}))
 		})
 	}
 	var missing *Limiter
@@ -81,7 +81,7 @@ func TestOneCallerCannotUseUpASharedBudget(t *testing.T) {
 	budget := Budget{Name: "provider", Total: 5, PerCaller: 3, Window: time.Minute}
 	spent := func(caller Caller) (count int) {
 		for range 10 {
-			if limiter.Spend(budget, caller) {
+			if limiter.Spend(caller, budget) {
 				count++
 			}
 		}
@@ -90,5 +90,18 @@ func TestOneCallerCannotUseUpASharedBudget(t *testing.T) {
 	require.Equal(t, 3, spent(User("first")))
 	require.Equal(t, 2, spent(User("second")), "the rest of the budget is still there")
 	require.Zero(t, spent(User("third")))
-	require.False(t, New().Spend(Budget{Name: "greedy", Total: 5, PerCaller: 5, Window: time.Minute}, User("first")))
+	require.False(t, New().Spend(User("first"), Budget{Name: "greedy", Total: 5, PerCaller: 5, Window: time.Minute}))
+}
+
+func TestSpendingFromTwoBudgetsNeedsRoomInBoth(t *testing.T) {
+	limiter := New()
+	hour := Budget{Name: "key-hour", Total: 4, PerCaller: 3, Window: time.Hour}
+	month := Budget{Name: "key-month", Total: 10, PerCaller: 2, Window: 24 * time.Hour}
+	for _, allowed := range []bool{true, true, false, false} {
+		require.Equal(t, allowed, limiter.Spend(User("first"), hour, month))
+	}
+	require.True(t, limiter.Spend(User("second"), hour, month), "a refused request takes nothing from the others")
+	require.True(t, limiter.Spend(User("second"), hour, month))
+	require.False(t, limiter.Spend(User("third"), hour, month), "the hour is used up")
+	require.False(t, limiter.Spend(User("fourth")))
 }

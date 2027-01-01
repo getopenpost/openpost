@@ -57,7 +57,7 @@ func (h *LinkPreviewHandler) RegisterRoutes(api huma.API) {
 		if err := platform.ValidateLinkURL(ctx, input.URL); err != nil {
 			return nil, huma.Error422UnprocessableEntity("url must be a public http or https URL")
 		}
-		if !h.limiter.Spend(linkPreviewBudget, middleware.UserCaller(ctx)) {
+		if !h.limiter.Spend(middleware.UserCaller(ctx), linkPreviewBudget) {
 			return nil, huma.Error429TooManyRequests("too many link previews; try again in a minute")
 		}
 		out := &LinkPreviewOutput{Body: LinkPreviewBody{URL: input.URL}}

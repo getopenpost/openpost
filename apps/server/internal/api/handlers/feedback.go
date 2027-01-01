@@ -139,7 +139,7 @@ func RegisterFeedbackReceiver(api huma.API, service *feedback.Service, limiter *
 		MaxBodyBytes:  maxFeedbackRequestBytes,
 		Middlewares: huma.Middlewares{
 			func(ctx huma.Context, next func(huma.Context)) {
-				if !limiter.Spend(feedbackBudget, middleware.NetworkCaller(ctx.Context())) {
+				if !limiter.Spend(middleware.NetworkCaller(ctx.Context()), feedbackBudget) {
 					_ = huma.WriteErr(api, ctx, http.StatusTooManyRequests, "feedback limit reached")
 					return
 				}

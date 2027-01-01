@@ -109,14 +109,21 @@ func (l *Limiter) Allow(rule Rule, caller Caller) bool {
 	return l.count(rule.Name+"\x00"+caller.kind+"\x00"+caller.id, rule.Limit, rule.Window)
 }
 
-// Spend takes one unit of a shared budget for caller. The caller's own part is
-// checked first, so a caller who is over it takes nothing more from the others.
-func (l *Limiter) Spend(budget Budget, caller Caller) bool {
-	if budget.PerCaller >= budget.Total {
-		return false
+// Spend takes one unit for caller from every budget given, such as the hour and
+// the month of one key. The caller's own parts are checked first, so a caller
+// who is over any of them takes nothing more from the others.
+func (l *Limiter) Spend(caller Caller, budgets ...Budget) bool {
+	for _, budget := range budgets {
+		if budget.PerCaller >= budget.Total || !l.Allow(Per(budget.Name, budget.PerCaller, budget.Window), caller) {
+			return false
+		}
 	}
-	return l.Allow(Per(budget.Name, budget.PerCaller, budget.Window), caller) &&
-		l.Allow(Per(budget.Name, budget.Total, budget.Window), everybody)
+	for _, budget := range budgets {
+		if !l.Allow(Per(budget.Name, budget.Total, budget.Window), everybody) {
+			return false
+		}
+	}
+	return len(budgets) > 0
 }
 
 func (l *Limiter) count(key string, limit int, window time.Duration) bool {

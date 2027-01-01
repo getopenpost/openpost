@@ -137,6 +137,7 @@ type RouteDeps struct {
 	StockMediaEnabled            bool
 	PexelsAPIKey                 string
 	UnsplashAccessKey            string
+	StockRequestLimits           handlers.StockRequestLimits
 	PixabayAPIKey                string
 	FeedbackService              *feedback.Service
 	WaitlistService              *waitlist.Service
@@ -218,6 +219,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 		deps.PexelsAPIKey,
 		deps.UnsplashAccessKey,
 		deps.PixabayAPIKey,
+		deps.StockRequestLimits,
 	)
 	stockMediaHandler.RegisterRoutes(api)
 

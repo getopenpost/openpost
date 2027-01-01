@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openpost/backend/internal/services/ratelimit"
+	"github.com/openpost/backend/internal/providerlimits"
 )
 
 const (
@@ -17,17 +17,22 @@ const (
 	pexelsLicenseURL  = "https://www.pexels.com/license/"
 )
 
-// Pexels allows 200 requests an hour for one key.
-// https://www.pexels.com/api/documentation/ (checked 2027-01-01)
-var pexelsBudget = ratelimit.Budget{Name: "stock-pexels", Total: 190, PerCaller: 60, Window: time.Hour}
+// pexelsMonth is the longest month. Pexels counts an hour and a month.
+const pexelsMonth = 31 * 24 * time.Hour
+
+// PexelsLimits is what Pexels grants the key. Zero means its default.
+type PexelsLimits struct{ PerHour, PerMonth int }
 
 type PexelsAdapter struct {
 	key    string
 	client *apiClient
 }
 
-func NewPexels(key string, client *http.Client, spend Spend) *PexelsAdapter {
-	return &PexelsAdapter{key: strings.TrimSpace(key), client: newAPIClient(client, pexelsBudget, spend)}
+func NewPexels(key string, client *http.Client, spend Spend, limits PexelsLimits) *PexelsAdapter {
+	return &PexelsAdapter{key: strings.TrimSpace(key), client: newAPIClient(client, spend,
+		keyBudget("stock-pexels", limits.PerHour, providerlimits.PexelsRequestsPerHour, time.Hour, 3),
+		keyBudget("stock-pexels-month", limits.PerMonth, providerlimits.PexelsRequestsPerMonth, pexelsMonth, 10),
+	)}
 }
 
 func (a *PexelsAdapter) Key() string { return "pexels" }

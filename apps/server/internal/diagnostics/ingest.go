@@ -159,7 +159,7 @@ func (in *Ingester) Accept(ctx context.Context, submission Submission) error {
 // that completes the evidence is announced, once.
 func (in *Ingester) acceptUnverified(ctx context.Context, report Report, client netip.Addr) error {
 	network := reportingNetwork(client)
-	if !in.unverified.Spend(unverifiedBudget, ratelimit.NetworkPrefix(network)) {
+	if !in.unverified.Spend(ratelimit.NetworkPrefix(network), unverifiedBudget) {
 		return ErrIngestQuota
 	}
 	if in.config.DB == nil {

@@ -19,7 +19,7 @@ func (fn roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error)
 	return fn(request)
 }
 
-func unlimited(context.Context, ratelimit.Budget) bool { return true }
+func unlimited(context.Context, ...ratelimit.Budget) bool { return true }
 
 func response(body string) *http.Response {
 	return &http.Response{
@@ -57,7 +57,7 @@ func TestPexelsNormalizesPhotoAndKeepsCredentialServerSide(t *testing.T) {
 			}]
 		}`), nil
 	})}
-	adapter := NewPexels("pexels-secret", client, unlimited)
+	adapter := NewPexels("pexels-secret", client, unlimited, PexelsLimits{})
 
 	page, err := adapter.Search(context.Background(), SearchQuery{
 		Query: "desk", Kind: "photo", Orientation: "portrait", Size: "large", Color: "blue", Locale: "pt-BR",
@@ -95,7 +95,7 @@ func TestUnsplashSelectionTracksDownloadBeforeResolve(t *testing.T) {
 			"user":{"name":"A Creator","links":{"html":"https://unsplash.com/@creator"}}
 		}`), nil
 	})}
-	adapter := NewUnsplash("unsplash-secret", client, unlimited)
+	adapter := NewUnsplash("unsplash-secret", client, unlimited, 0)
 
 	require.NoError(t, adapter.TrackSelection(context.Background(), "abc"))
 	resolved, err := adapter.Resolve(context.Background(), "abc")
@@ -136,7 +136,7 @@ func TestPixabayResolveReturnsTheOriginalPhoto(t *testing.T) {
 func TestStockSearchBoundsMetadata(t *testing.T) {
 	body := strings.Repeat(" ", (4<<20)+1) + "{}"
 	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return response(body), nil })}
-	for _, adapter := range []Adapter{NewPexels("key", client, unlimited), NewPixabay("key", client, unlimited), NewUnsplash("key", client, unlimited)} {
+	for _, adapter := range []Adapter{NewPexels("key", client, unlimited, PexelsLimits{}), NewPixabay("key", client, unlimited), NewUnsplash("key", client, unlimited, 0)} {
 		t.Run(adapter.Key(), func(t *testing.T) {
 			_, err := adapter.Search(t.Context(), SearchQuery{Query: "desk", Kind: "photo"})
 			require.ErrorIs(t, err, ErrUnavailable)
@@ -150,7 +150,7 @@ func TestUnsplashSelectionKeepsCredentialsOnAPIOrigin(t *testing.T) {
 		hosts = append(hosts, r.URL.Host)
 		return response(`{"links":{"download_location":"https://other.example/photos/id/download"}}`), nil
 	})}
-	err := NewUnsplash("key", client, unlimited).TrackSelection(t.Context(), "id")
+	err := NewUnsplash("key", client, unlimited, 0).TrackSelection(t.Context(), "id")
 	require.Error(t, err)
 	require.Equal(t, []string{"api.unsplash.com"}, hosts)
 }
@@ -164,7 +164,7 @@ func TestStockSearchRejectsCrossOriginRedirect(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 302, Header: http.Header{"Location": {"https://other.example/search"}}, Body: http.NoBody, Request: r}, nil
 	})}
-	_, err := NewPexels("key", client, unlimited).Search(t.Context(), SearchQuery{Query: "desk", Kind: "photo"})
+	_, err := NewPexels("key", client, unlimited, PexelsLimits{}).Search(t.Context(), SearchQuery{Query: "desk", Kind: "photo"})
 	require.Error(t, err)
 	require.Equal(t, 1, calls)
 }
@@ -191,25 +191,49 @@ func TestAdaptersSendNothingWithoutABudget(t *testing.T) {
 		t.Fatal("a refused request must not reach the provider")
 		return nil, nil
 	})}
-	for _, spend := range []Spend{nil, func(context.Context, ratelimit.Budget) bool { return false }} {
-		for _, adapter := range []Adapter{NewPexels("key", client, spend), NewUnsplash("key", client, spend), NewPixabay("key", client, spend)} {
+	for _, spend := range []Spend{nil, func(context.Context, ...ratelimit.Budget) bool { return false }} {
+		for _, adapter := range []Adapter{NewPexels("key", client, spend, PexelsLimits{}), NewUnsplash("key", client, spend, 0), NewPixabay("key", client, spend)} {
 			_, err := adapter.Search(t.Context(), SearchQuery{Query: "desk", Kind: "photo", Page: 1, PerPage: 1})
 			require.ErrorIs(t, err, ErrRateLimited, adapter.Key())
 			_, err = adapter.Resolve(t.Context(), "photo:1")
 			require.ErrorIs(t, err, ErrRateLimited, adapter.Key())
 		}
-		require.ErrorIs(t, NewUnsplash("key", client, spend).TrackSelection(t.Context(), "1"), ErrRateLimited)
+		require.ErrorIs(t, NewUnsplash("key", client, spend, 0).TrackSelection(t.Context(), "1"), ErrRateLimited)
 	}
 }
 
 func TestBudgetsStayInsideEachProvidersPublishedLimit(t *testing.T) {
-	for _, tc := range []struct {
-		budget    ratelimit.Budget
-		published int
-		window    time.Duration
-	}{{pexelsBudget, 200, time.Hour}, {unsplashBudget, 1000, time.Hour}, {pixabayBudget, 100, time.Minute}} {
-		require.Less(t, tc.budget.Total, tc.published, tc.budget.Name)
-		require.LessOrEqual(t, tc.budget.PerCaller, tc.budget.Total/2, tc.budget.Name)
-		require.Equal(t, tc.window, tc.budget.Window, tc.budget.Name)
+	const month = 31 * 24 * time.Hour
+	type published struct {
+		requests int
+		window   time.Duration
+	}
+	pexels, unsplash := NewPexels("key", nil, nil, PexelsLimits{}), NewUnsplash("key", nil, nil, 0)
+	raised := NewPexels("key", nil, nil, PexelsLimits{PerHour: 2000, PerMonth: 300_000})
+	for name, tc := range map[string]struct {
+		client *apiClient
+		limits []published
+	}{
+		"pexels":            {pexels.client, []published{{200, time.Hour}, {20_000, month}}},
+		"unsplash":          {unsplash.client, []published{{50, time.Hour}}},
+		"pixabay":           {NewPixabay("key", nil, nil).client, []published{{100, time.Minute}}},
+		"pexels, raised":    {raised.client, []published{{2000, time.Hour}, {300_000, month}}},
+		"unsplash, raised":  {NewUnsplash("key", nil, nil, 1000).client, []published{{1000, time.Hour}}},
+		"unsplash, too low": {NewUnsplash("key", nil, nil, 3).client, []published{{50, time.Hour}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.Len(t, tc.client.budgets, len(tc.limits))
+			names := map[string]bool{}
+			for i, limit := range tc.limits {
+				budget := tc.client.budgets[i]
+				names[budget.Name] = true
+				require.Equal(t, limit.window, budget.Window)
+				require.Less(t, budget.Total, limit.requests)
+				require.Greater(t, budget.Total, limit.requests*3/4, "most of the grant is used")
+				require.LessOrEqual(t, budget.PerCaller, budget.Total/3, "one caller leaves most of it to the others")
+				require.Positive(t, budget.PerCaller)
+			}
+			require.Len(t, names, len(tc.limits), "each window counts for itself")
+		})
 	}
 }

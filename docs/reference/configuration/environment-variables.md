@@ -123,6 +123,9 @@ Bootstrap and data-plane settings stay deployment-only because OpenPost needs th
 | `OPENPOST_PEXELS_API_KEY` | No | empty | Server-only Pexels API key for photo and video search. |
 | `OPENPOST_UNSPLASH_ACCESS_KEY` | No | empty | Server-only Unsplash access key for photo search and required selection tracking. |
 | `OPENPOST_PIXABAY_API_KEY` | No | empty | Server-only Pixabay API key for image and video search. |
+| `OPENPOST_PEXELS_REQUESTS_PER_HOUR` | No | `200` | Requests an hour that Pexels allows your key. OpenPost uses up to nine tenths, and one visitor up to a third of that. |
+| `OPENPOST_PEXELS_REQUESTS_PER_MONTH` | No | `20000` | Requests a month that Pexels allows your key. OpenPost uses up to nine tenths, and one visitor up to a tenth of that. |
+| `OPENPOST_UNSPLASH_REQUESTS_PER_HOUR` | No | `50` | Requests an hour that Unsplash allows your key. A new key gets 50, and an approved one usually 1,000. OpenPost uses up to nine tenths, and one visitor up to a third of that. |
 | `OPENPOST_DIRECT_OPENAI` | No | `false` | Use OpenAI directly for writing, image captions, editor chat, decisions, web research and image generation. Uses GPT-6 Luna and GPT Image 2.5. Remove saved model, provider and retention overrides and leave the gateway URL empty. |
 | `OPENAI_API_KEY` | Direct mode | empty | Server-only OpenAI project key. Supports `OPENAI_API_KEY_FILE`. Set on web and worker roles. Requests use the global endpoint. |
 | `OPENPOST_AI_API_KEY` | No | empty | Server-only OpenRouter or custom-gateway key that enables AI post building, meme suggestions, and automatic image alt text. Supports `OPENPOST_AI_API_KEY_FILE`. Takes precedence over the legacy `OPENROUTER_API_KEY` and `OPENROUTER_API_KEY_FILE` fallbacks. |

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openpost/backend/internal/services/ratelimit"
+	"github.com/openpost/backend/internal/providerlimits"
 )
 
 const (
@@ -17,18 +17,17 @@ const (
 	unsplashLicenseURL  = "https://unsplash.com/license"
 )
 
-// Unsplash allows an approved key 1,000 requests an hour. A demo key gets 50,
-// which Unsplash enforces itself.
-// https://unsplash.com/documentation#rate-limiting (checked 2027-01-01)
-var unsplashBudget = ratelimit.Budget{Name: "stock-unsplash", Total: 950, PerCaller: 90, Window: time.Hour}
-
 type UnsplashAdapter struct {
 	key    string
 	client *apiClient
 }
 
-func NewUnsplash(key string, client *http.Client, spend Spend) *UnsplashAdapter {
-	return &UnsplashAdapter{key: strings.TrimSpace(key), client: newAPIClient(client, unsplashBudget, spend)}
+// NewUnsplash takes the requests an hour that Unsplash grants the key. Zero
+// means its default.
+func NewUnsplash(key string, client *http.Client, spend Spend, perHour int) *UnsplashAdapter {
+	return &UnsplashAdapter{key: strings.TrimSpace(key), client: newAPIClient(client, spend,
+		keyBudget("stock-unsplash", perHour, providerlimits.UnsplashRequestsPerHour, time.Hour, 3),
+	)}
 }
 
 func (a *UnsplashAdapter) Key() string { return "unsplash" }

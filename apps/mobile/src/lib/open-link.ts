@@ -8,11 +8,11 @@ import { Linking } from "react-native";
  * rejects raw navigation anywhere else.
  */
 export function webAddress(address: string | null | undefined): string | undefined {
-  if (!address) return undefined;
+  const whole = address?.trim();
+  if (!whole || !/^https?:\/\//i.test(whole)) return undefined;
   try {
-    const { protocol, username, password } = new URL(address);
-    if ((protocol !== "https:" && protocol !== "http:") || username || password) return undefined;
-    return address;
+    const { hostname, username, password } = new URL(whole);
+    return hostname && !username && !password ? whole : undefined;
   } catch {
     return undefined;
   }

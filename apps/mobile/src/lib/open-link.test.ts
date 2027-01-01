@@ -23,6 +23,10 @@ test("only whole web addresses leave the app", async () => {
     "//evil.example",
     "https://user:password@example.com/",
     "example.com",
+    "https:example.com",
+    "https:/example.com",
+    "https://",
+    "//:",
     "",
   ]) {
     expect(webAddress(address)).toBeUndefined();
@@ -33,6 +37,7 @@ test("only whole web addresses leave the app", async () => {
   expect(openBrowserAsync).not.toHaveBeenCalled();
 
   await openLink("https://example.com/post/1");
+  expect(webAddress(" https://example.com/post\n")).toBe("https://example.com/post");
   await openInApp("http://192.168.1.10:8080/settings");
   expect(openURL).toHaveBeenCalledWith("https://example.com/post/1");
   expect(openBrowserAsync).toHaveBeenCalledWith("http://192.168.1.10:8080/settings");

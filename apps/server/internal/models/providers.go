@@ -462,6 +462,8 @@ type TelegramConnection struct {
 	ChatType              string    `bun:"chat_type,notnull" json:"chat_type"`
 	ConnectedByActor      string    `bun:"connected_by_actor,notnull,default:''" json:"connected_by_actor,omitempty"`
 	ConnectedByKind       string    `bun:"connected_by_kind,notnull,default:''" json:"connected_by_kind,omitempty"`
+	DisconnectedAt        time.Time `bun:"disconnected_at,nullzero" json:"disconnected_at,omitempty"`
+	PreviousChatID        string    `bun:"previous_chat_id,notnull,default:''" json:"previous_chat_id,omitempty"`
 	InstalledAt           time.Time `bun:"installed_at,notnull" json:"installed_at"`
 	CoverageStartedAt     time.Time `bun:"coverage_started_at,notnull" json:"coverage_started_at"`
 	CoverageKind          string    `bun:"coverage_kind,notnull" json:"coverage_kind"`

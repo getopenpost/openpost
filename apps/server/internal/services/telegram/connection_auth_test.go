@@ -26,12 +26,16 @@ type fakeBotAPIState struct {
 	botID            int64
 	botUsername      string
 	chats            map[string]string
+	chatErrors       map[string]string
 	members          map[string]map[int64]string
+	admins           map[string][]string
 	sentReplies      []map[string]any
 	failMethod       string
 	failStatus       int
 	hangMethod       string
+	getChatCnt       int
 	getChatMemberCnt int
+	getChatAdminsCnt int
 }
 
 func newFakeBotAPIServer(t *testing.T, state *fakeBotAPIState) *httptest.Server {
@@ -83,8 +87,15 @@ func newFakeBotAPIServer(t *testing.T, state *fakeBotAPIState) *httptest.Server 
 			}
 			require.NoError(t, json.NewDecoder(r.Body).Decode(&req))
 			state.mu.Lock()
+			state.getChatCnt++
+			errRaw, hasErr := state.chatErrors[req.ChatID]
 			raw, ok := state.chats[req.ChatID]
 			state.mu.Unlock()
+			if hasErr {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = io.WriteString(w, errRaw)
+				return
+			}
 			if !ok {
 				w.WriteHeader(http.StatusBadRequest)
 				_, _ = io.WriteString(w, `{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}`)
@@ -107,6 +118,30 @@ func newFakeBotAPIServer(t *testing.T, state *fakeBotAPIState) *httptest.Server 
 				return
 			}
 			_, _ = fmt.Fprintf(w, `{"ok":true,"result":%s}`, raw)
+		case "getChatAdministrators":
+			var req struct {
+				ChatID string `json:"chat_id"`
+			}
+			require.NoError(t, json.NewDecoder(r.Body).Decode(&req))
+			state.mu.Lock()
+			state.getChatAdminsCnt++
+			explicit, hasExplicit := state.admins[req.ChatID]
+			membersMap := state.members[req.ChatID]
+			var items []string
+			if hasExplicit {
+				items = append(items, explicit...)
+			} else {
+				for _, raw := range membersMap {
+					var probe struct {
+						Status string `json:"status"`
+					}
+					if json.Unmarshal([]byte(raw), &probe) == nil && (probe.Status == "creator" || probe.Status == "administrator") {
+						items = append(items, raw)
+					}
+				}
+			}
+			state.mu.Unlock()
+			_, _ = fmt.Fprintf(w, `{"ok":true,"result":[%s]}`, strings.Join(items, ","))
 		case "sendMessage":
 			var req map[string]any
 			require.NoError(t, json.NewDecoder(r.Body).Decode(&req))
@@ -513,7 +548,7 @@ func TestTelegramBotAPIErrorAndTimeoutRefuseWithoutConsumingAndAllowRetry(t *tes
 		members: map[string]map[int64]string{
 			chatID: {testBotID: testAdminBotJSON, 5002: testAdminUserJSON},
 		},
-		failMethod: "getChatMember",
+		failMethod: "getChatAdministrators",
 		failStatus: http.StatusBadGateway,
 	}
 	db, _, ingress, e, server := setupTelegramConnectionTest(t, state)
@@ -539,7 +574,7 @@ func TestTelegramBotAPIErrorAndTimeoutRefuseWithoutConsumingAndAllowRetry(t *tes
 	// Bot API timeout: returns 503 for retry, does not consume nonce.
 	state.mu.Lock()
 	state.failMethod = ""
-	state.hangMethod = "getChatMember"
+	state.hangMethod = "getChatAdministrators"
 	state.mu.Unlock()
 	timeoutCtx, cancel := context.WithTimeout(ctx, 40*time.Millisecond)
 	defer cancel()
@@ -602,7 +637,7 @@ func TestTelegramProcessRechecksAdminBeforeSavingConnection(t *testing.T) {
 	require.Zero(t, connections, "a sender demoted before processing must not connect the chat")
 
 	// Direct saveConnection also refuses an unsealed zero-value proof.
-	err = service.saveConnection(ctx, "ws-1", Chat{ID: -100999111, Type: "supergroup", Title: "Demoted Group"}, botingress.VerifiedDestinationAdmin{}, time.Now().UTC(), time.Now().UTC())
+	err = service.saveConnection(ctx, "ws-1", Chat{ID: -100999111, Type: "supergroup", Title: "Demoted Group"}, botingress.VerifiedDestinationAdmin{}, time.Now().UTC(), time.Now().UTC(), time.Now().UTC())
 	require.ErrorIs(t, err, ErrNotChatAdmin)
 }
 
@@ -728,20 +763,26 @@ func TestTelegramWebhookBoundsBodySizeAndLimitsProbingPerChat(t *testing.T) {
 	oversized := strings.Repeat("a", botingress.MaxEventBodyBytes+1)
 	require.Equal(t, http.StatusRequestEntityTooLarge, postWebhookUpdate(t, e, oversized))
 
-	// Two failed attempts from a non-admin exhaust the chat's attempt budget;
-	// the third attempt is blocked before calling getChatMember again.
+	// Issue a valid unused code so attempts reach the per-sender limiter.
+	issued, err := ingress.IssueNonce(t.Context(), botingress.IssueNonceInput{
+		Provider: "telegram", WorkspaceID: "ws-1", CreatedByUserID: "user-1", ExpectedSubjectReference: chatID,
+	})
+	require.NoError(t, err)
+
+	// Two failed attempts from a non-admin exhaust that sender's attempt budget;
+	// the third attempt is blocked before calling getChatAdministrators again.
 	for i := range 3 {
 		body := fmt.Sprintf(
-			`{"update_id":%d,"message":{"message_id":%d,"date":1750000000,"from":{"id":5001,"is_bot":false,"first_name":"Member"},"chat":{"id":%s,"type":"supergroup","title":"Rate Limited"},"text":"/connect opbn1.probe.sig"}}`,
-			800+i, 80+i, chatID,
+			`{"update_id":%d,"message":{"message_id":%d,"date":1750000000,"from":{"id":5001,"is_bot":false,"first_name":"Member"},"chat":{"id":%s,"type":"supergroup","title":"Rate Limited"},"text":"/connect %s"}}`,
+			800+i, 80+i, chatID, issued.Credential,
 		)
 		require.Equal(t, http.StatusOK, postWebhookUpdate(t, e, body))
 	}
 	state.mu.Lock()
-	memberChecks := state.getChatMemberCnt
+	adminChecks := state.getChatAdminsCnt
 	replies := len(state.sentReplies)
 	state.mu.Unlock()
-	require.Equal(t, 2, memberChecks)
+	require.Equal(t, 2, adminChecks)
 	require.Equal(t, 2, replies)
 	_ = db
 }

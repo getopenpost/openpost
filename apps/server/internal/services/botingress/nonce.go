@@ -115,12 +115,36 @@ func (s *Service) IssueNonce(ctx context.Context, input IssueNonceInput) (Issued
 	return IssuedNonce{ID: row.ID, Credential: credential, ExpiresAt: expiresAt}, nil
 }
 
+func (s *Service) checkUnusedNonce(ctx context.Context, claims credentialClaims, now time.Time, subjectReference string) error {
+	subjectReference = strings.TrimSpace(subjectReference)
+	var row models.BotConnectionNonce
+	err := s.db.NewSelect().Model(&row).Where("id = ?", claims.ID).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrInvalidNonce
+	}
+	if err != nil {
+		return ErrIngressUnavailable
+	}
+	if row.Provider != claims.Provider || !hmac.Equal([]byte(row.NonceHash), []byte(hashNonce(claims.Nonce))) {
+		return ErrInvalidNonce
+	}
+	if row.ExpectedSubjectReference != "" && row.ExpectedSubjectReference != subjectReference {
+		return ErrInvalidEvent
+	}
+	if !row.ExpiresAt.After(now) {
+		return ErrNonceExpired
+	}
+	if !row.ConsumedAt.IsZero() {
+		return ErrNonceConsumed
+	}
+	return nil
+}
+
 func (s *Service) consumeClaims(ctx context.Context, db bun.IDB, claims credentialClaims, now time.Time, subjectReference string) (*models.BotConnectionNonce, error) {
 	subjectReference = strings.TrimSpace(subjectReference)
 	var row models.BotConnectionNonce
 	err := db.NewUpdate().Model(&row).
 		Set("consumed_at = ?", now).
-		Set("expected_subject_reference = ?", subjectReference).
 		Where("id = ? AND provider = ? AND nonce_hash = ?", claims.ID, claims.Provider, hashNonce(claims.Nonce)).
 		Where("consumed_at IS NULL AND expires_at > ?", now).
 		Where("(expected_subject_reference = '' OR expected_subject_reference = ?)", subjectReference).

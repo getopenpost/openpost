@@ -34,6 +34,7 @@ type BotAPI interface {
 	GetMe(context.Context) (User, error)
 	GetChat(context.Context, string) (Chat, error)
 	GetChatMember(context.Context, string, int64) (ChatMember, error)
+	GetChatAdministrators(context.Context, string) ([]ChatMember, error)
 	SetWebhook(context.Context, SetWebhookRequest) error
 }
 
@@ -169,6 +170,14 @@ func (api *HTTPBotAPI) GetChatMember(ctx context.Context, chatID string, userID 
 	return member, nil
 }
 
+func (api *HTTPBotAPI) GetChatAdministrators(ctx context.Context, chatID string) ([]ChatMember, error) {
+	var admins []ChatMember
+	if err := api.call(ctx, "getChatAdministrators", map[string]string{"chat_id": chatID}, &admins); err != nil {
+		return nil, err
+	}
+	return admins, nil
+}
+
 func (api *HTTPBotAPI) GetChatMemberCount(ctx context.Context, chatID string) (int64, error) {
 	var count int64
 	if err := api.call(ctx, "getChatMemberCount", map[string]string{"chat_id": chatID}, &count); err != nil {
@@ -235,9 +244,14 @@ func (api *HTTPBotAPI) Send(ctx context.Context, request OutboundRequest) ([]Mes
 	return []Message{message}, nil
 }
 
+type botAPIParameters struct {
+	MigrateToChatID int64 `json:"migrate_to_chat_id"`
+}
+
 type botAPIEnvelope struct {
-	OK     bool            `json:"ok"`
-	Result json.RawMessage `json:"result"`
+	OK         bool             `json:"ok"`
+	Result     json.RawMessage  `json:"result"`
+	Parameters botAPIParameters `json:"parameters"`
 }
 
 //nolint:gocyclo // Every provider transport failure collapses into one credential-safe error boundary.
@@ -267,6 +281,10 @@ func (api *HTTPBotAPI) call(ctx context.Context, method string, input, output an
 		return ErrProviderUnavailable
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		var envelope botAPIEnvelope
+		if json.Unmarshal(body, &envelope) == nil && envelope.Parameters.MigrateToChatID != 0 {
+			return ErrChatIdentityMismatch
+		}
 		return platform.NewHTTPError(response.StatusCode, response.Header, body)
 	}
 	var envelope botAPIEnvelope
@@ -346,6 +364,10 @@ func (api *HTTPBotAPI) callMultipart(ctx context.Context, method string, fields 
 		return ErrProviderUnavailable
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		var envelope botAPIEnvelope
+		if json.Unmarshal(body, &envelope) == nil && envelope.Parameters.MigrateToChatID != 0 {
+			return ErrChatIdentityMismatch
+		}
 		return platform.NewHTTPError(response.StatusCode, response.Header, body)
 	}
 	var envelope botAPIEnvelope

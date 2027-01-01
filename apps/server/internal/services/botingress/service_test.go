@@ -5,9 +5,12 @@ import (
 	"crypto/subtle"
 	"fmt"
 	"net/http"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -23,6 +26,58 @@ func openBotIngressTestDB(t *testing.T, url string) *bun.DB {
 	t.Helper()
 	return testdb.Open(t, url)
 }
+
+type stubConnectionProcessor struct {
+	mu           sync.Mutex
+	verifyFn     func(context.Context, DestinationAdminCheckRequest) (DestinationAdminCheckResult, error)
+	processFn    func(context.Context, models.BotIngressEvent, VerifiedDestinationAdmin) error
+	verifyCalls  int
+	processCalls int
+	lastProof    VerifiedDestinationAdmin
+}
+
+func (p *stubConnectionProcessor) Process(context.Context, models.BotIngressEvent) error { return nil }
+
+func (p *stubConnectionProcessor) VerifyDestinationAdmin(ctx context.Context, req DestinationAdminCheckRequest) (DestinationAdminCheckResult, error) {
+	p.mu.Lock()
+	p.verifyCalls++
+	fn := p.verifyFn
+	p.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, req)
+	}
+	return DestinationAdminCheckResult{
+		Authorized: true, SubjectReference: req.SubjectReference, ActorReference: req.ActorReference, ActorKind: req.ActorKind,
+	}, nil
+}
+
+func (p *stubConnectionProcessor) ProcessConnection(ctx context.Context, event models.BotIngressEvent, admin VerifiedDestinationAdmin) error {
+	p.mu.Lock()
+	p.processCalls++
+	p.lastProof = admin
+	fn := p.processFn
+	p.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, event, admin)
+	}
+	return nil
+}
+
+type plainProcessor struct{}
+
+func (plainProcessor) Process(context.Context, models.BotIngressEvent) error { return nil }
+
+type recoverableTestError struct{ code string }
+
+func (e recoverableTestError) Error() string       { return e.code }
+func (e recoverableTestError) SafeCode() string    { return e.code }
+func (e recoverableTestError) Terminal() bool      { return true }
+func (e recoverableTestError) ReleasesNonce() bool { return true }
+
+type transientTestError struct{ code string }
+
+func (e transientTestError) Error() string    { return e.code }
+func (e transientTestError) SafeCode() string { return e.code }
 
 func newBotIngressServices(t *testing.T) (*Service, *Service, time.Time) {
 	t.Helper()
@@ -42,6 +97,8 @@ func newBotIngressServices(t *testing.T) (*Service, *Service, time.Time) {
 	second := New(secondDB, []byte(testSigningKey))
 	first.SetNowForTest(func() time.Time { return now })
 	second.SetNowForTest(func() time.Time { return now })
+	require.NoError(t, first.RegisterProcessor("telegram", &stubConnectionProcessor{}))
+	require.NoError(t, second.RegisterProcessor("telegram", &stubConnectionProcessor{}))
 	return first, second, now
 }
 
@@ -61,16 +118,10 @@ func (normalize normalizeFunc) Normalize(body []byte) (NormalizedEvent, error) {
 	return normalize(body)
 }
 
-type adminCheckFunc func(context.Context, DestinationAdminCheckRequest) (DestinationAdminCheckResult, error)
-
-func (fn adminCheckFunc) VerifyDestinationAdmin(ctx context.Context, req DestinationAdminCheckRequest) (DestinationAdminCheckResult, error) {
-	return fn(ctx, req)
-}
-
-func testConnectionEvent(credential, providerEventID, chatID, actorID string, occurredAt time.Time) NormalizedEvent {
+func testConnectionEvent(credential, providerEventID, actorID string, occurredAt time.Time) NormalizedEvent {
 	return NormalizedEvent{
 		ProviderEventID: providerEventID, Kind: "connection.requested",
-		WorkspaceID: "workspace-1", SubjectReference: chatID,
+		WorkspaceID: "workspace-1", SubjectReference: "chat-42",
 		ActorReference: actorID, ActorKind: "user",
 		OccurredAt: occurredAt, ConnectionCredential: credential,
 	}
@@ -85,28 +136,14 @@ func testAcceptRequest(event NormalizedEvent) AcceptRequest {
 	}
 }
 
-func redeemVerifiedCredential(t *testing.T, service *Service, credential, providerEventID string, occurredAt time.Time) (AcceptResult, error) {
-	t.Helper()
-	event := testConnectionEvent(credential, providerEventID, "chat-42", "tg-admin-7", occurredAt)
-	proof, err := service.VerifyDestinationAdmin(t.Context(), "telegram", event, adminCheckFunc(func(_ context.Context, req DestinationAdminCheckRequest) (DestinationAdminCheckResult, error) {
-		return DestinationAdminCheckResult{
-			Authorized: true, SubjectReference: req.SubjectReference, ActorReference: req.ActorReference, ActorKind: req.ActorKind,
-		}, nil
-	}))
-	if err != nil {
-		return AcceptResult{}, err
-	}
-	return service.RedeemConnection(t.Context(), testAcceptRequest(event), proof)
-}
-
 func TestAcceptRejectsExpiredReplayedAndForeignSignedConnectionCredentials(t *testing.T) {
 	web, worker, now := newBotIngressServices(t)
 	ctx := t.Context()
 
-	// Control: a fresh credential is redeemed exactly once with verified admin
-	// proof, consuming it on the other database handle and storing the actor.
+	// Control: a fresh credential is redeemed once through the registered
+	// ConnectionProcessor, consuming it on the other database handle.
 	issued := issueTestNonce(t, web)
-	first, err := redeemVerifiedCredential(t, worker, issued.Credential, "provider-connect-1", now)
+	first, err := worker.RedeemConnection(ctx, testAcceptRequest(testConnectionEvent(issued.Credential, "provider-connect-1", "tg-admin-7", now)))
 	require.NoError(t, err)
 	require.False(t, first.Duplicate)
 	var consumed models.BotConnectionNonce
@@ -120,7 +157,7 @@ func TestAcceptRejectsExpiredReplayedAndForeignSignedConnectionCredentials(t *te
 
 	// Replay: a different provider event carrying the consumed credential is
 	// rejected and persists nothing, so event dedupe cannot mask the rejection.
-	_, err = redeemVerifiedCredential(t, web, issued.Credential, "provider-connect-2", now)
+	_, err = web.RedeemConnection(ctx, testAcceptRequest(testConnectionEvent(issued.Credential, "provider-connect-2", "tg-admin-7", now)))
 	require.ErrorIs(t, err, ErrNonceConsumed)
 	replayed, err := web.db.NewSelect().Model((*models.BotIngressEvent)(nil)).
 		Where("provider = ? AND provider_event_id = ?", "telegram", "provider-connect-2").Count(ctx)
@@ -130,14 +167,15 @@ func TestAcceptRejectsExpiredReplayedAndForeignSignedConnectionCredentials(t *te
 	// Expiry: the same credential is rejected once its signed lifetime ends.
 	expired := issueTestNonce(t, web)
 	worker.SetNowForTest(func() time.Time { return now.Add(ConnectionNonceTTL + time.Second) })
-	_, err = redeemVerifiedCredential(t, worker, expired.Credential, "provider-connect-3", now.Add(ConnectionNonceTTL+time.Second))
+	_, err = worker.RedeemConnection(ctx, testAcceptRequest(testConnectionEvent(expired.Credential, "provider-connect-3", "tg-admin-7", now.Add(ConnectionNonceTTL+time.Second))))
 	require.ErrorIs(t, err, ErrNonceExpired)
 
 	// Foreign signing key: the credential is not authenticatable and neither the
 	// error nor the stored row may echo signing or credential material.
 	foreign := New(worker.db, []byte("different-private-key"))
 	foreign.SetNowForTest(func() time.Time { return now })
-	_, err = redeemVerifiedCredential(t, foreign, expired.Credential, "provider-connect-4", now)
+	require.NoError(t, foreign.RegisterProcessor("telegram", &stubConnectionProcessor{}))
+	_, err = foreign.RedeemConnection(ctx, testAcceptRequest(testConnectionEvent(expired.Credential, "provider-connect-4", "tg-admin-7", now)))
 	require.ErrorIs(t, err, ErrInvalidNonce)
 	require.NotContains(t, err.Error(), testSigningKey)
 	require.NotContains(t, err.Error(), expired.Credential)
@@ -147,87 +185,172 @@ func TestAcceptRejectsExpiredReplayedAndForeignSignedConnectionCredentials(t *te
 	require.NotContains(t, fmt.Sprintf("%+v", consumed), testSigningKey)
 }
 
-func TestConnectionCredentialCannotBeRedeemedWithoutVerifiedDestinationAdmin(t *testing.T) {
+func TestConnectionRedemptionRequiresRegisteredProviderAndSealedProof(t *testing.T) {
 	web, worker, now := newBotIngressServices(t)
 	ctx := t.Context()
 	issued := issueTestNonce(t, web)
 
 	// Accept refuses any event that carries a connection credential.
-	event := testConnectionEvent(issued.Credential, "evt-accept", "chat-42", "tg-member-1", now)
+	event := testConnectionEvent(issued.Credential, "evt-accept", "tg-member-1", now)
 	_, err := worker.Accept(ctx, testAcceptRequest(event))
 	require.ErrorIs(t, err, ErrAdminProofRequired)
 
-	// RedeemConnection refuses a zero-value (unsealed) VerifiedDestinationAdmin.
-	_, err = worker.RedeemConnection(ctx, testAcceptRequest(event), VerifiedDestinationAdmin{})
-	require.ErrorIs(t, err, ErrAdminProofRequired)
+	// A provider with no ConnectionProcessor registered cannot redeem codes.
+	require.NoError(t, worker.RegisterProcessor("telegram", plainProcessor{}))
+	_, err = worker.RedeemConnection(ctx, testAcceptRequest(event))
+	require.ErrorIs(t, err, ErrProcessorMissing)
 
-	// RedeemConnection refuses a proof verified for a different chat or event.
-	otherEvent := testConnectionEvent(issued.Credential, "evt-other", "chat-99", "tg-admin-7", now)
-	otherProof, err := worker.VerifyDestinationAdmin(ctx, "telegram", otherEvent, adminCheckFunc(func(_ context.Context, req DestinationAdminCheckRequest) (DestinationAdminCheckResult, error) {
-		return DestinationAdminCheckResult{
-			Authorized: true, SubjectReference: req.SubjectReference, ActorReference: req.ActorReference, ActorKind: req.ActorKind,
-		}, nil
-	}))
-	require.NoError(t, err)
-	_, err = worker.RedeemConnection(ctx, testAcceptRequest(event), otherProof)
-	require.ErrorIs(t, err, ErrAdminProofRequired)
+	// A registered ConnectionProcessor denying admin authorization leaves the nonce unconsumed.
+	stub := &stubConnectionProcessor{
+		verifyFn: func(_ context.Context, req DestinationAdminCheckRequest) (DestinationAdminCheckResult, error) {
+			return DestinationAdminCheckResult{
+				Authorized:       req.ActorReference == "tg-admin-7",
+				SubjectReference: req.SubjectReference, ActorReference: req.ActorReference, ActorKind: req.ActorKind,
+				Detail: "verified-chat-meta",
+			}, nil
+		},
+	}
+	require.NoError(t, worker.RegisterProcessor("telegram", stub))
 
-	// Failed admin verification returns ErrNotDestinationAdmin and leaves the nonce unconsumed.
-	_, err = worker.VerifyDestinationAdmin(ctx, "telegram", event, adminCheckFunc(func(_ context.Context, req DestinationAdminCheckRequest) (DestinationAdminCheckResult, error) {
-		return DestinationAdminCheckResult{Authorized: false, SubjectReference: req.SubjectReference, ActorReference: req.ActorReference, ActorKind: req.ActorKind}, nil
-	}))
+	_, err = worker.RedeemConnection(ctx, testAcceptRequest(event))
 	require.ErrorIs(t, err, ErrNotDestinationAdmin)
-
 	var nonce models.BotConnectionNonce
 	require.NoError(t, web.db.NewSelect().Model(&nonce).Where("id = ?", issued.ID).Scan(ctx))
-	require.True(t, nonce.ConsumedAt.IsZero(), "refused redemption attempts must leave the nonce usable")
+	require.True(t, nonce.ConsumedAt.IsZero(), "refused redemption must leave the nonce usable")
 
-	// Control: a real verified admin for the matching chat and event succeeds.
-	validEvent := testConnectionEvent(issued.Credential, "evt-valid", "chat-42", "tg-admin-7", now)
-	validProof, err := worker.VerifyDestinationAdmin(ctx, "telegram", validEvent, adminCheckFunc(func(_ context.Context, req DestinationAdminCheckRequest) (DestinationAdminCheckResult, error) {
-		return DestinationAdminCheckResult{
-			Authorized: true, SubjectReference: req.SubjectReference, ActorReference: req.ActorReference, ActorKind: req.ActorKind,
-		}, nil
-	}))
+	// Control: verified admin redeems and HandleJob verifies again before handing the sealed proof to ProcessConnection.
+	adminEvent := testConnectionEvent(issued.Credential, "evt-valid", "tg-admin-7", now)
+	accepted, err := worker.RedeemConnection(ctx, testAcceptRequest(adminEvent))
 	require.NoError(t, err)
-	_, err = worker.RedeemConnection(ctx, testAcceptRequest(validEvent), validProof)
+
+	payload, err := jobregistry.EncodeBotIngressPayload(jobregistry.BotIngressPayload{EventID: accepted.EventID, WorkspaceID: "workspace-1"})
 	require.NoError(t, err)
+	require.NoError(t, worker.HandleJob(ctx, jobregistry.TypeBotIngress, payload))
+
+	require.Equal(t, 3, stub.verifyCalls) // 1 denied + 1 intake + 1 job re-check
+	require.Equal(t, 1, stub.processCalls)
+	require.True(t, stub.lastProof.Valid())
+	require.Equal(t, "tg-admin-7", stub.lastProof.ActorReference())
+	require.Equal(t, "verified-chat-meta", stub.lastProof.Detail())
 }
 
-func TestPerDestinationConnectionAttemptLimitStopsProbing(t *testing.T) {
+func TestWrongOrUsedCodeCostsNoProviderCallAndRateLimitIsPerSender(t *testing.T) {
 	web, worker, now := newBotIngressServices(t)
 	ctx := t.Context()
-	worker.SetConnectionAttemptLimitForTest(3, 15*time.Minute)
+	worker.SetConnectionAttemptLimitForTest(2, 15*time.Minute)
 
-	providerCalls := 0
-	deny := adminCheckFunc(func(_ context.Context, req DestinationAdminCheckRequest) (DestinationAdminCheckResult, error) {
-		providerCalls++
-		return DestinationAdminCheckResult{Authorized: false, SubjectReference: req.SubjectReference, ActorReference: req.ActorReference, ActorKind: req.ActorKind}, nil
-	})
-	for i := range 3 {
-		event := testConnectionEvent("opbn1.bad.sig", fmt.Sprintf("evt-%d", i), "chat-probe", "tg-member-1", now)
-		_, err := worker.VerifyDestinationAdmin(ctx, "telegram", event, deny)
+	stub := &stubConnectionProcessor{
+		verifyFn: func(_ context.Context, req DestinationAdminCheckRequest) (DestinationAdminCheckResult, error) {
+			return DestinationAdminCheckResult{
+				Authorized:       req.ActorReference == "tg-admin-7",
+				SubjectReference: req.SubjectReference, ActorReference: req.ActorReference, ActorKind: req.ActorKind,
+			}, nil
+		},
+	}
+	require.NoError(t, worker.RegisterProcessor("telegram", stub))
+
+	// Bad signature and unknown/used code must make zero provider calls.
+	_, err := worker.RedeemConnection(ctx, testAcceptRequest(testConnectionEvent("opbn1.bad.sig", "evt-bad", "tg-member-1", now)))
+	require.ErrorIs(t, err, ErrInvalidNonce)
+	require.Zero(t, stub.verifyCalls)
+
+	issued := issueTestNonce(t, web)
+	// Member exhausts their own per-sender attempt limit (2 attempts).
+	for i := range 2 {
+		_, err = worker.RedeemConnection(ctx, testAcceptRequest(testConnectionEvent(issued.Credential, fmt.Sprintf("evt-m-%d", i), "tg-member-1", now)))
 		require.ErrorIs(t, err, ErrNotDestinationAdmin)
 	}
-	require.Equal(t, 3, providerCalls)
+	require.Equal(t, 2, stub.verifyCalls)
 
-	// Fourth attempt in the same window is blocked before calling the provider.
-	blockedEvent := testConnectionEvent("opbn1.bad.sig", "evt-blocked", "chat-probe", "tg-admin-7", now)
-	_, err := worker.VerifyDestinationAdmin(ctx, "telegram", blockedEvent, deny)
+	// Member's 3rd attempt is rate-limited before calling the provider.
+	_, err = worker.RedeemConnection(ctx, testAcceptRequest(testConnectionEvent(issued.Credential, "evt-m-blocked", "tg-member-1", now)))
 	require.ErrorIs(t, err, ErrTooManyAttempts)
-	require.Equal(t, 3, providerCalls)
+	require.Equal(t, 2, stub.verifyCalls)
 
-	// Once the window expires, legitimate redemption works again.
-	issued := issueTestNonce(t, web)
-	later := now.Add(16 * time.Minute)
-	worker.SetNowForTest(func() time.Time { return later })
-	resumedEvent := testConnectionEvent(issued.Credential, "evt-resumed", "chat-probe", "tg-admin-7", later)
-	proof, err := worker.VerifyDestinationAdmin(ctx, "telegram", resumedEvent, adminCheckFunc(func(_ context.Context, req DestinationAdminCheckRequest) (DestinationAdminCheckResult, error) {
-		return DestinationAdminCheckResult{Authorized: true, SubjectReference: req.SubjectReference, ActorReference: req.ActorReference, ActorKind: req.ActorKind}, nil
-	}))
+	// Another sender (admin) in the same chat is NOT blocked by the member's failures.
+	_, err = worker.RedeemConnection(ctx, testAcceptRequest(testConnectionEvent(issued.Credential, "evt-admin", "tg-admin-7", now)))
 	require.NoError(t, err)
-	_, err = worker.RedeemConnection(ctx, testAcceptRequest(resumedEvent), proof)
-	require.ErrorIs(t, err, ErrNonceExpired) // issued at `now`, expired by `later`
+	require.Equal(t, 3, stub.verifyCalls)
+
+	// Now the code is used: another attempt with the used code costs zero provider calls.
+	_, err = worker.RedeemConnection(ctx, testAcceptRequest(testConnectionEvent(issued.Credential, "evt-used", "tg-admin-7", now)))
+	require.ErrorIs(t, err, ErrNonceConsumed)
+	require.Equal(t, 3, stub.verifyCalls)
+}
+
+func TestRecoverableRefusalReleasesNonceWhileTransientKeepsItReserved(t *testing.T) {
+	web, worker, now := newBotIngressServices(t)
+	ctx := t.Context()
+
+	var failErr error = transientTestError{code: "provider_unavailable"}
+	stub := &stubConnectionProcessor{
+		processFn: func(context.Context, models.BotIngressEvent, VerifiedDestinationAdmin) error {
+			return failErr
+		},
+	}
+	require.NoError(t, worker.RegisterProcessor("telegram", stub))
+
+	issued := issueTestNonce(t, web)
+	accepted, err := worker.RedeemConnection(ctx, testAcceptRequest(testConnectionEvent(issued.Credential, "evt-1", "tg-admin-7", now)))
+	require.NoError(t, err)
+	payload, err := jobregistry.EncodeBotIngressPayload(jobregistry.BotIngressPayload{EventID: accepted.EventID, WorkspaceID: "workspace-1"})
+	require.NoError(t, err)
+
+	// Transient provider failure keeps the code reserved for the retry.
+	require.Error(t, worker.HandleJob(ctx, jobregistry.TypeBotIngress, payload))
+	var nonce models.BotConnectionNonce
+	require.NoError(t, web.db.NewSelect().Model(&nonce).Where("id = ?", issued.ID).Scan(ctx))
+	require.False(t, nonce.ConsumedAt.IsZero(), "transient error must keep the nonce reserved")
+
+	// Recoverable refusal releases the code back and seals the refused event.
+	failErr = recoverableTestError{code: "bot_missing"}
+	require.Error(t, worker.HandleJob(ctx, jobregistry.TypeBotIngress, payload))
+	require.NoError(t, web.db.NewSelect().Model(&nonce).Where("id = ?", issued.ID).Scan(ctx))
+	require.True(t, nonce.ConsumedAt.IsZero(), "recoverable refusal must release the nonce")
+
+	// After the issue is fixed, the same code succeeds on a new event.
+	failErr = nil
+	retryAccepted, err := worker.RedeemConnection(ctx, testAcceptRequest(testConnectionEvent(issued.Credential, "evt-2", "tg-admin-7", now)))
+	require.NoError(t, err)
+	retryPayload, err := jobregistry.EncodeBotIngressPayload(jobregistry.BotIngressPayload{EventID: retryAccepted.EventID, WorkspaceID: "workspace-1"})
+	require.NoError(t, err)
+	require.NoError(t, worker.HandleJob(ctx, jobregistry.TypeBotIngress, retryPayload))
+
+	require.NoError(t, web.db.NewSelect().Model(&nonce).Where("id = ?", issued.ID).Scan(ctx))
+	require.False(t, nonce.ConsumedAt.IsZero())
+}
+
+func TestSimultaneousRedemptionsProduceExactlyOneClaim(t *testing.T) {
+	web, worker, now := newBotIngressServices(t)
+	ctx := t.Context()
+	issued := issueTestNonce(t, web)
+
+	const callers = 4
+	start := make(chan struct{})
+	var succeeded atomic.Int32
+	var consumed atomic.Int32
+	var wg sync.WaitGroup
+	for i := range callers {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			<-start
+			_, err := worker.RedeemConnection(ctx, testAcceptRequest(testConnectionEvent(
+				issued.Credential, fmt.Sprintf("evt-race-%d", idx), fmt.Sprintf("tg-admin-%d", idx), now,
+			)))
+			switch err {
+			case nil:
+				succeeded.Add(1)
+			case ErrNonceConsumed:
+				consumed.Add(1)
+			}
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	require.Equal(t, int32(1), succeeded.Load(), "simultaneous redemptions must yield exactly one winner")
+	require.Equal(t, int32(callers-1), consumed.Load(), "losers must see ErrNonceConsumed")
 }
 
 type bodyCheckingVerifier struct {

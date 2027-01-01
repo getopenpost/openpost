@@ -173,7 +173,7 @@ func persistAccountGrantRevocation(ctx context.Context, db bun.IDB, account mode
 	}
 	var err error
 	if account.OAuthGrantID == "" {
-		err = revokeLegacyAccountGrant(ctx, db, account)
+		err = revokeLegacyAccountGrant(ctx, db, account, now)
 	} else {
 		err = revokeSharedAccountGrant(ctx, db, account, userID, now)
 	}
@@ -200,7 +200,7 @@ func (h *OAuthHandler) cleanupRevokedYouTubeData(ctx context.Context, account mo
 	}
 }
 
-func revokeLegacyAccountGrant(ctx context.Context, db bun.IDB, account models.SocialAccount) error {
+func revokeLegacyAccountGrant(ctx context.Context, db bun.IDB, account models.SocialAccount, now time.Time) error {
 	_, err := db.NewUpdate().Model((*models.SocialAccount)(nil)).
 		Set("is_active = ?", false).
 		Set("access_token_encrypted = ?", []byte{}).
@@ -211,6 +211,14 @@ func revokeLegacyAccountGrant(ctx context.Context, db bun.IDB, account models.So
 		Exec(ctx)
 	if err != nil {
 		return err
+	}
+	if account.Platform == "telegram" {
+		if _, err := db.NewUpdate().Model((*models.TelegramConnection)(nil)).
+			Set("disconnected_at = ?", now).
+			Where("social_account_id = ?", account.ID).
+			Exec(ctx); err != nil {
+			return err
+		}
 	}
 	return oauth2messaging.EndAccounts(ctx, db, account.ID)
 }

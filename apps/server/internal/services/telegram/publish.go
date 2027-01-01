@@ -69,7 +69,7 @@ func (service *Service) ValidatePublishingTarget(ctx context.Context, _ string, 
 	}
 	chatID := strings.TrimSpace(stringValue(settings, "chat_id"))
 	accountID = strings.TrimSpace(accountID)
-	if chatID == "" || accountID == "" || chatID != accountID {
+	if chatID == "" || accountID == "" {
 		return ErrChatIdentityMismatch
 	}
 	var connection models.TelegramConnection
@@ -78,6 +78,9 @@ func (service *Service) ValidatePublishingTarget(ctx context.Context, _ string, 
 			return ErrChatIdentityMismatch
 		}
 		return ErrPersistenceFailed
+	}
+	if chatID != accountID && (connection.PreviousChatID == "" || chatID != connection.PreviousChatID) {
+		return ErrChatIdentityMismatch
 	}
 	bot, err := service.api.GetMe(ctx)
 	if err != nil || bot.ID == 0 {

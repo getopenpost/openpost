@@ -3,9 +3,7 @@ package botingress
 import (
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
-	"errors"
 	"strings"
 	"time"
 )
@@ -13,7 +11,6 @@ import (
 const (
 	DefaultConnectionAttemptLimit  = 10
 	DefaultConnectionAttemptWindow = 15 * time.Minute
-	adminProofMaxAge               = 2 * time.Minute
 )
 
 // DestinationAdminCheck is implemented by a bot provider to verify directly
@@ -25,7 +22,6 @@ type DestinationAdminCheck interface {
 
 type DestinationAdminCheckRequest struct {
 	Provider         string
-	ProviderEventID  string
 	SubjectReference string
 	ParentReference  string
 	ActorReference   string
@@ -37,19 +33,22 @@ type DestinationAdminCheckResult struct {
 	SubjectReference string
 	ActorReference   string
 	ActorKind        string
+	// Detail carries optional provider-specific destination metadata (such as
+	// the verified chat object) from VerifyDestinationAdmin into
+	// ProcessConnection so the provider does not need to fetch it twice.
+	Detail any
 }
 
-// VerifiedDestinationAdmin proves that a provider check confirmed the acting
-// person administers a specific destination. Every field is unexported so no
-// caller outside botingress can assemble a valid proof without running a
-// DestinationAdminCheck through VerifyDestinationAdmin.
+// VerifiedDestinationAdmin proves that the registered provider's live
+// administrator check confirmed the acting person administers a specific
+// destination. Every field is unexported and only botingress constructs sealed
+// proofs from a registered ConnectionProcessor.
 type VerifiedDestinationAdmin struct {
 	provider         string
-	providerEventID  string
 	subjectReference string
 	actorReference   string
 	actorKind        string
-	verifiedAt       time.Time
+	detail           any
 	sealed           bool
 }
 
@@ -58,88 +57,29 @@ func (v VerifiedDestinationAdmin) Valid() bool {
 		validProvider(v.provider) &&
 		validReference(v.subjectReference, 500, true) &&
 		validReference(v.actorReference, 200, true) &&
-		validKind(v.actorKind) &&
-		!v.verifiedAt.IsZero()
+		validKind(v.actorKind)
 }
 
 func (v VerifiedDestinationAdmin) Provider() string         { return v.provider }
-func (v VerifiedDestinationAdmin) ProviderEventID() string  { return v.providerEventID }
 func (v VerifiedDestinationAdmin) SubjectReference() string { return v.subjectReference }
 func (v VerifiedDestinationAdmin) ActorReference() string   { return v.actorReference }
 func (v VerifiedDestinationAdmin) ActorKind() string        { return v.actorKind }
-func (v VerifiedDestinationAdmin) VerifiedAt() time.Time    { return v.verifiedAt }
+func (v VerifiedDestinationAdmin) Detail() any              { return v.detail }
 
-// VerifyDestinationAdmin runs a provider's live administrator check and seals
-// the result into a VerifiedDestinationAdmin proof.
-func VerifyDestinationAdmin(
+func (s *Service) verifyRegisteredAdmin(
 	ctx context.Context,
+	check DestinationAdminCheck,
 	req DestinationAdminCheckRequest,
-	check DestinationAdminCheck,
-) (VerifiedDestinationAdmin, error) {
-	return verifyDestinationAdminAt(ctx, req, check, time.Now().UTC())
-}
-
-// VerifyDestinationAdmin enforces the per-destination attempt limit before
-// running the provider's administrator check, recording failed authorization
-// attempts so a chat cannot probe connection codes or flood provider checks.
-func (s *Service) VerifyDestinationAdmin(
-	ctx context.Context,
-	provider string,
-	event NormalizedEvent,
-	check DestinationAdminCheck,
-) (VerifiedDestinationAdmin, error) {
-	if s == nil || s.db == nil {
-		return VerifiedDestinationAdmin{}, ErrIngressUnavailable
-	}
-	provider = normalizeProvider(provider)
-	event = normalizeEvent(event)
-	now := s.now().UTC()
-	if !validProvider(provider) || !validReference(event.SubjectReference, 500, true) {
-		return VerifiedDestinationAdmin{}, ErrInvalidEvent
-	}
-	blocked, err := s.connectionAttemptsBlocked(ctx, provider, event.SubjectReference, now)
-	if err != nil {
-		return VerifiedDestinationAdmin{}, ErrIngressUnavailable
-	}
-	if blocked {
-		return VerifiedDestinationAdmin{}, ErrTooManyAttempts
-	}
-
-	req := DestinationAdminCheckRequest{
-		Provider:         provider,
-		ProviderEventID:  event.ProviderEventID,
-		SubjectReference: event.SubjectReference,
-		ParentReference:  event.ParentReference,
-		ActorReference:   event.ActorReference,
-		ActorKind:        event.ActorKind,
-	}
-	proof, err := verifyDestinationAdminAt(ctx, req, check, now)
-	if err != nil {
-		if isAdminAuthorizationFailure(err) {
-			_ = s.recordConnectionAttempt(ctx, provider, event.SubjectReference, now)
-		}
-		return VerifiedDestinationAdmin{}, err
-	}
-	return proof, nil
-}
-
-func verifyDestinationAdminAt(
-	ctx context.Context,
-	req DestinationAdminCheckRequest,
-	check DestinationAdminCheck,
-	now time.Time,
 ) (VerifiedDestinationAdmin, error) {
 	if check == nil {
-		return VerifiedDestinationAdmin{}, ErrAdminProofRequired
+		return VerifiedDestinationAdmin{}, ErrProcessorMissing
 	}
 	req.Provider = normalizeProvider(req.Provider)
-	req.ProviderEventID = strings.TrimSpace(req.ProviderEventID)
 	req.SubjectReference = strings.TrimSpace(req.SubjectReference)
 	req.ParentReference = strings.TrimSpace(req.ParentReference)
 	req.ActorReference = strings.TrimSpace(req.ActorReference)
 	req.ActorKind = strings.ToLower(strings.TrimSpace(req.ActorKind))
 	if !validProvider(req.Provider) ||
-		!validReference(req.ProviderEventID, 200, false) ||
 		!validReference(req.SubjectReference, 500, true) ||
 		!validReference(req.ParentReference, 500, false) {
 		return VerifiedDestinationAdmin{}, ErrInvalidEvent
@@ -161,25 +101,12 @@ func verifyDestinationAdminAt(
 	}
 	return VerifiedDestinationAdmin{
 		provider:         req.Provider,
-		providerEventID:  req.ProviderEventID,
 		subjectReference: subject,
 		actorReference:   actor,
 		actorKind:        actorKind,
-		verifiedAt:       now.UTC(),
+		detail:           result.Detail,
 		sealed:           true,
 	}, nil
-}
-
-func isAdminAuthorizationFailure(err error) bool {
-	if errors.Is(err, ErrNotDestinationAdmin) || errors.Is(err, ErrAdminProofRequired) {
-		return true
-	}
-	var coded safeCodedError
-	if errors.As(err, &coded) {
-		code := strings.TrimSpace(coded.SafeCode())
-		return strings.HasSuffix(code, "_not_chat_admin") || strings.HasSuffix(code, "_unsupported_chat")
-	}
-	return false
 }
 
 func (s *Service) SetConnectionAttemptLimitForTest(limit int, window time.Duration) {
@@ -203,43 +130,19 @@ func (s *Service) connectionAttemptConfig() (int, time.Duration) {
 	return limit, window
 }
 
-func connectionAttemptKeyHash(provider, subjectReference string) string {
-	digest := sha256.Sum256([]byte("botingress:connect:" + provider + ":" + subjectReference))
+// connectionAttemptKeyHash scopes rate limiting to (provider, chat, sender)
+// so one sender's failures can never lock out an administrator in the same chat.
+func connectionAttemptKeyHash(provider, subjectReference, actorReference string) string {
+	digest := sha256.Sum256([]byte("botingress:connect:" + provider + "\x00" + subjectReference + "\x00" + actorReference))
 	return hex.EncodeToString(digest[:])
 }
 
-func (s *Service) connectionAttemptsBlocked(ctx context.Context, provider, subjectReference string, now time.Time) (bool, error) {
-	if s.db == nil {
-		return true, ErrIngressUnavailable
-	}
-	limit, _ := s.connectionAttemptConfig()
-	hashed := connectionAttemptKeyHash(provider, subjectReference)
-	var row struct {
-		ExpiresAt int64 `bun:"expires_at"`
-		Attempts  int   `bun:"attempts"`
-	}
-	err := s.db.NewRaw(
-		`SELECT expires_at, attempts FROM auth_rate_limits WHERE key_hash = ?`,
-		hashed,
-	).Scan(ctx, &row)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return true, err
-	}
-	if row.ExpiresAt <= now.UnixMilli() {
-		return false, nil
-	}
-	return row.Attempts >= limit, nil
-}
-
-func (s *Service) recordConnectionAttempt(ctx context.Context, provider, subjectReference string, now time.Time) error {
+func (s *Service) recordConnectionAttempt(ctx context.Context, provider, subjectReference, actorReference string, now time.Time) error {
 	if s.db == nil {
 		return ErrIngressUnavailable
 	}
 	limit, window := s.connectionAttemptConfig()
-	hashed := connectionAttemptKeyHash(provider, subjectReference)
+	hashed := connectionAttemptKeyHash(provider, subjectReference, actorReference)
 	nowMS := now.UnixMilli()
 	expiresMS := now.Add(window).UnixMilli()
 	result, err := s.db.NewRaw(`INSERT INTO auth_rate_limits (key_hash, expires_at, attempts) VALUES (?, ?, 1)
@@ -260,23 +163,4 @@ WHERE auth_rate_limits.expires_at <= ? OR auth_rate_limits.attempts < ?`,
 		return ErrTooManyAttempts
 	}
 	return nil
-}
-
-func (v VerifiedDestinationAdmin) matchesEvent(provider string, event NormalizedEvent, now time.Time) bool {
-	if !v.Valid() {
-		return false
-	}
-	if v.provider != provider || v.subjectReference != event.SubjectReference {
-		return false
-	}
-	if event.ActorReference != "" && v.actorReference != event.ActorReference {
-		return false
-	}
-	if v.providerEventID != "" && v.providerEventID != event.ProviderEventID {
-		return false
-	}
-	if v.verifiedAt.After(now.Add(time.Minute)) || now.Sub(v.verifiedAt) > adminProofMaxAge {
-		return false
-	}
-	return true
 }

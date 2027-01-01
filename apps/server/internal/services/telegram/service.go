@@ -30,7 +30,6 @@ const (
 	CoverageDescription       = "Channel posts are observed since bot installation; Telegram does not provide history backfill."
 
 	replyOnlyAdminsCanConnect = "Only a chat administrator can connect this group to OpenPost."
-	replyInvalidOrExpiredCode = "This connection code is invalid, expired, or meant for another chat. Generate a new code in OpenPost and try again."
 )
 
 var slugUnsafe = regexp.MustCompile(`[^a-z0-9]+`)
@@ -168,18 +167,13 @@ func (service *Service) handleConnectionWebhook(
 	acceptReq botingress.AcceptRequest,
 	normalized botingress.NormalizedEvent,
 ) error {
-	admin, err := ingress.VerifyDestinationAdmin(ctx, "telegram", normalized, service)
+	_, err := ingress.RedeemConnection(ctx, acceptReq)
 	if err != nil {
+		// Reply only when a valid, unused code was rejected because the sender
+		// is not an administrator. Invalid, expired, or used codes must never
+		// trigger a Telegram API call.
 		if errors.Is(err, botingress.ErrNotDestinationAdmin) || errors.Is(err, ErrNotChatAdmin) {
 			service.replyToGroupConnectionFailure(ctx, normalized, replyOnlyAdminsCanConnect)
-		}
-		return err
-	}
-	_, err = ingress.RedeemConnection(ctx, acceptReq, admin)
-	if err != nil {
-		if errors.Is(err, botingress.ErrInvalidNonce) || errors.Is(err, botingress.ErrNonceExpired) ||
-			errors.Is(err, botingress.ErrNonceConsumed) || errors.Is(err, botingress.ErrInvalidEvent) {
-			service.replyToGroupConnectionFailure(ctx, normalized, replyInvalidOrExpiredCode)
 		}
 		return err
 	}
@@ -206,12 +200,15 @@ func (service *Service) replyToGroupConnectionFailure(ctx context.Context, event
 // acting sender administers the destination chat.
 //
 // Authority rules follow the official Telegram Bot API specification
-// (https://core.telegram.org/bots/api#chatmemberadministrator,
+// (https://core.telegram.org/bots/api#getchatadministrators,
+// https://core.telegram.org/bots/api#chatmemberadministrator,
 // https://core.telegram.org/bots/api#chatmemberowner,
 // https://core.telegram.org/bots/api#message, checked 2026-04):
-//   - Groups and supergroups (named sender): getChatMember(chat, user_id) must
-//     report status "creator" or status "administrator" with can_manage_chat
-//     (implied by any administrator privilege in Telegram).
+//   - Groups and supergroups (named sender): getChatAdministrators(chat) works
+//     even when the bot is an ordinary group member (whereas getChatMember for
+//     other users is only guaranteed when the bot is an administrator). The
+//     sender must appear with status "creator" or status "administrator" with
+//     can_manage_chat (implied by any administrator privilege in Telegram).
 //   - Groups and supergroups (anonymous admin): Telegram only emits
 //     sender_chat.id == chat.id for anonymous administrators; getChat confirms
 //     the chat identity and group/supergroup type.
@@ -234,6 +231,9 @@ func (service *Service) VerifyDestinationAdmin(
 	chatType := strings.ToLower(strings.TrimSpace(req.ParentReference))
 	chat, err := service.api.GetChat(ctx, chatID)
 	if err != nil {
+		if errors.Is(err, ErrChatIdentityMismatch) {
+			return botingress.DestinationAdminCheckResult{}, ErrChatIdentityMismatch
+		}
 		return botingress.DestinationAdminCheckResult{}, ErrProviderUnavailable
 	}
 	chat.Type = strings.ToLower(strings.TrimSpace(chat.Type))
@@ -242,40 +242,50 @@ func (service *Service) VerifyDestinationAdmin(
 	}
 	switch req.ActorKind {
 	case ActorKindUser:
-		return service.verifyUserDestinationAdmin(ctx, chatID, chat.Type, req.ActorReference)
+		return service.verifyUserDestinationAdmin(ctx, chatID, chat, req.ActorReference)
 	case ActorKindAnonymousAdmin:
-		return verifyChatScopedAdmin(chatID, req.ActorReference, ActorKindAnonymousAdmin, "anonymous:"+chatID, chat.Type == "group" || chat.Type == "supergroup")
+		return verifyChatScopedAdmin(chatID, chat, req.ActorReference, ActorKindAnonymousAdmin, "anonymous:"+chatID, chat.Type == "group" || chat.Type == "supergroup")
 	case ActorKindChannelPost:
-		return verifyChatScopedAdmin(chatID, req.ActorReference, ActorKindChannelPost, "channel:"+chatID, chat.Type == "channel")
+		return verifyChatScopedAdmin(chatID, chat, req.ActorReference, ActorKindChannelPost, "channel:"+chatID, chat.Type == "channel")
 	default:
 		return botingress.DestinationAdminCheckResult{}, ErrNotChatAdmin
 	}
 }
 
-func (service *Service) verifyUserDestinationAdmin(ctx context.Context, chatID, chatType, actorRef string) (botingress.DestinationAdminCheckResult, error) {
-	if chatType != "group" && chatType != "supergroup" && chatType != "channel" {
+func (service *Service) verifyUserDestinationAdmin(ctx context.Context, chatID string, chat Chat, actorRef string) (botingress.DestinationAdminCheckResult, error) {
+	if chat.Type != "group" && chat.Type != "supergroup" && chat.Type != "channel" {
 		return botingress.DestinationAdminCheckResult{}, ErrUnsupportedChat
 	}
 	userID, parseErr := strconv.ParseInt(strings.TrimSpace(actorRef), 10, 64)
 	if parseErr != nil || userID <= 0 {
 		return botingress.DestinationAdminCheckResult{}, ErrNotChatAdmin
 	}
-	member, err := service.api.GetChatMember(ctx, chatID, userID)
+	admins, err := service.api.GetChatAdministrators(ctx, chatID)
 	if err != nil {
+		if errors.Is(err, ErrChatIdentityMismatch) {
+			return botingress.DestinationAdminCheckResult{}, ErrChatIdentityMismatch
+		}
 		return botingress.DestinationAdminCheckResult{}, ErrProviderUnavailable
 	}
-	if err := verifySenderAdministrator(chatType, userID, member); err != nil {
-		return botingress.DestinationAdminCheckResult{}, err
+	for _, member := range admins {
+		if member.User == nil || member.User.ID != userID {
+			continue
+		}
+		if err := verifySenderAdministrator(chat.Type, userID, member); err != nil {
+			return botingress.DestinationAdminCheckResult{}, err
+		}
+		return botingress.DestinationAdminCheckResult{
+			Authorized:       true,
+			SubjectReference: chatID,
+			ActorReference:   strconv.FormatInt(userID, 10),
+			ActorKind:        ActorKindUser,
+			Detail:           chat,
+		}, nil
 	}
-	return botingress.DestinationAdminCheckResult{
-		Authorized:       true,
-		SubjectReference: chatID,
-		ActorReference:   strconv.FormatInt(userID, 10),
-		ActorKind:        ActorKindUser,
-	}, nil
+	return botingress.DestinationAdminCheckResult{}, ErrNotChatAdmin
 }
 
-func verifyChatScopedAdmin(chatID, actorRef, actorKind, expectedActor string, chatSupported bool) (botingress.DestinationAdminCheckResult, error) {
+func verifyChatScopedAdmin(chatID string, chat Chat, actorRef, actorKind, expectedActor string, chatSupported bool) (botingress.DestinationAdminCheckResult, error) {
 	if !chatSupported {
 		return botingress.DestinationAdminCheckResult{}, ErrUnsupportedChat
 	}
@@ -287,6 +297,7 @@ func verifyChatScopedAdmin(chatID, actorRef, actorKind, expectedActor string, ch
 		SubjectReference: chatID,
 		ActorReference:   expectedActor,
 		ActorKind:        actorKind,
+		Detail:           chat,
 	}, nil
 }
 
@@ -370,7 +381,9 @@ func (service *Service) shouldAcceptEvent(ctx context.Context, event *botingress
 	return false, ErrProviderUnavailable
 }
 
-//nolint:gocyclo // Identity, admin re-check, membership, and destination permission checks remain one pre-persistence boundary.
+// Process handles non-connection Telegram ingress events. Connection requests
+// are routed exclusively through ProcessConnection after botingress verifies
+// the acting destination administrator.
 func (service *Service) Process(ctx context.Context, event models.BotIngressEvent) error {
 	if !service.Available() || event.Provider != "telegram" {
 		return ErrInvalidUpdate
@@ -391,58 +404,61 @@ func (service *Service) Process(ctx context.Context, event models.BotIngressEven
 			return nil
 		}
 		return service.channelObserver.ObserveTelegramChannel(ctx, event)
-	case "telegram.connection_requested":
-		if event.WorkspaceID == "" || event.ConnectionNonceID == "" || event.ActorReference == "" || event.ActorKind == "" {
-			return ErrInvalidUpdate
-		}
-		if !service.OperationReady(ctx, providerreadiness.OperationConnect) {
-			return ErrProviderUnavailable
-		}
 	default:
 		return ErrInvalidUpdate
+	}
+}
+
+// ProcessConnection finalizes a verified Telegram connection using the sealed
+// administrator proof produced by botingress.
+//
+//nolint:gocyclo // Bot permission check and connection persistence share one fail-closed boundary.
+func (service *Service) ProcessConnection(ctx context.Context, event models.BotIngressEvent, admin botingress.VerifiedDestinationAdmin) error {
+	if !service.Available() || event.Provider != "telegram" || event.Kind != "telegram.connection_requested" {
+		return ErrInvalidUpdate
+	}
+	if event.WorkspaceID == "" || event.ConnectionNonceID == "" {
+		return ErrInvalidUpdate
+	}
+	if !service.OperationReady(ctx, providerreadiness.OperationConnect) {
+		return ErrProviderUnavailable
 	}
 	chatID := strings.TrimSpace(event.SubjectReference)
 	parsedChatID, err := strconv.ParseInt(chatID, 10, 64)
 	if err != nil || parsedChatID == 0 {
 		return ErrInvalidUpdate
 	}
-	// Re-verify administrator authority right before saving the connection,
-	// so a sender demoted after webhook delivery cannot claim the chat.
-	admin, err := botingress.VerifyDestinationAdmin(ctx, botingress.DestinationAdminCheckRequest{
-		Provider:         event.Provider,
-		ProviderEventID:  event.ProviderEventID,
-		SubjectReference: chatID,
-		ParentReference:  event.ParentReference,
-		ActorReference:   event.ActorReference,
-		ActorKind:        event.ActorKind,
-	}, service)
-	if err != nil {
-		if errors.Is(err, botingress.ErrNotDestinationAdmin) || errors.Is(err, ErrNotChatAdmin) {
-			service.replyToGroupConnectionFailure(ctx, botingress.NormalizedEvent{
-				SubjectReference: chatID, ParentReference: event.ParentReference,
-			}, replyOnlyAdminsCanConnect)
-			return ErrNotChatAdmin
-		}
-		return err
+	if !admin.Valid() || admin.Provider() != "telegram" || admin.SubjectReference() != chatID {
+		return ErrNotChatAdmin
 	}
 
-	bot, err := service.api.GetMe(ctx)
-	if err != nil || bot.ID == 0 {
-		return ErrProviderUnavailable
+	chat, ok := admin.Detail().(Chat)
+	if !ok || chat.ID != parsedChatID {
+		chat, err = service.api.GetChat(ctx, chatID)
+		if err != nil {
+			if errors.Is(err, ErrChatIdentityMismatch) {
+				return ErrChatIdentityMismatch
+			}
+			return ErrProviderUnavailable
+		}
+		chat.Type = strings.ToLower(strings.TrimSpace(chat.Type))
 	}
-	chat, err := service.api.GetChat(ctx, chatID)
-	if err != nil {
-		return ErrProviderUnavailable
-	}
-	chat.Type = strings.ToLower(strings.TrimSpace(chat.Type))
 	if chat.ID != parsedChatID || chat.Type != event.ParentReference {
 		return ErrChatIdentityMismatch
 	}
 	if chat.Type != "channel" && chat.Type != "group" && chat.Type != "supergroup" {
 		return ErrUnsupportedChat
 	}
+
+	bot, err := service.api.GetMe(ctx)
+	if err != nil || bot.ID == 0 {
+		return ErrProviderUnavailable
+	}
 	member, err := service.api.GetChatMember(ctx, chatID, bot.ID)
 	if err != nil {
+		if errors.Is(err, ErrChatIdentityMismatch) {
+			return ErrChatIdentityMismatch
+		}
 		return ErrProviderUnavailable
 	}
 	if err := verifyDestinationPermissions(chat, member); err != nil {
@@ -454,13 +470,17 @@ func (service *Service) Process(ctx context.Context, event models.BotIngressEven
 	if installedAt.IsZero() || installedAt.After(now) {
 		installedAt = now
 	}
+	receivedAt := event.CreatedAt.UTC()
+	if receivedAt.IsZero() {
+		receivedAt = installedAt
+	}
 	installedAt = service.coverageStart(ctx, chatID, chat.Type, installedAt)
-	return service.saveConnection(ctx, event.WorkspaceID, chat, admin, installedAt, now)
+	return service.saveConnection(ctx, event.WorkspaceID, chat, admin, installedAt, receivedAt, now)
 }
 
 // migrateChat updates an active group connection when Telegram upgrades the
 // group to a supergroup with a new chat ID, keeping the workspace's ownership
-// intact so the upgraded chat cannot be claimed elsewhere.
+// intact and recording the previous chat ID so scheduled posts keep working.
 //
 //nolint:gocyclo // Migration identity, bot permission check, and atomic table updates form one boundary.
 func (service *Service) migrateChat(ctx context.Context, event models.BotIngressEvent) error {
@@ -542,6 +562,7 @@ func (service *Service) migrateChat(ctx context.Context, event models.BotIngress
 		}
 		if _, err := tx.NewUpdate().Model((*models.TelegramConnection)(nil)).
 			Set("chat_id = ?", newChatID).
+			Set("previous_chat_id = ?", oldChatID).
 			Set("chat_type = 'supergroup'").
 			Set("permissions_verified_at = ?", now).
 			Where("social_account_id = ? AND workspace_id = ? AND chat_id = ?", account.ID, event.WorkspaceID, oldChatID).
@@ -672,23 +693,30 @@ func verifyDestinationPermissions(chat Chat, member ChatMember) error {
 	return nil
 }
 
-func ensureConnectionOwnership(ctx context.Context, tx bun.Tx, workspaceID, chatID string) error {
+func ensureConnectionOwnership(ctx context.Context, tx bun.Tx, workspaceID, chatID string, receivedAt time.Time) error {
 	var owner struct {
-		SocialAccountID string `bun:"social_account_id"`
-		WorkspaceID     string `bun:"workspace_id"`
-		IsActive        bool   `bun:"is_active"`
+		SocialAccountID string    `bun:"social_account_id"`
+		WorkspaceID     string    `bun:"workspace_id"`
+		IsActive        bool      `bun:"is_active"`
+		DisconnectedAt  time.Time `bun:"disconnected_at"`
 	}
 	err := tx.NewSelect().
 		TableExpr("telegram_connections AS tc").
-		Column("tc.social_account_id", "tc.workspace_id", "sa.is_active").
+		Column("tc.social_account_id", "tc.workspace_id", "tc.disconnected_at", "sa.is_active").
 		Join("JOIN social_accounts AS sa ON sa.id = tc.social_account_id").
 		Where("tc.chat_id = ?", chatID).
+		For("UPDATE").
 		Scan(ctx, &owner)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return ErrPersistenceFailed
+	}
+	// Refuse any queued /connect command received at or before a disconnect so
+	// an older command can never undo a workspace disconnect.
+	if !owner.DisconnectedAt.IsZero() && !receivedAt.After(owner.DisconnectedAt) {
+		return ErrConnectionSuperseded
 	}
 	if owner.WorkspaceID == workspaceID {
 		return nil
@@ -710,14 +738,14 @@ func (service *Service) saveConnection(
 	workspaceID string,
 	chat Chat,
 	admin botingress.VerifiedDestinationAdmin,
-	installedAt, now time.Time,
+	installedAt, receivedAt, now time.Time,
 ) error {
 	chatID := strconv.FormatInt(chat.ID, 10)
 	if !admin.Valid() || admin.Provider() != "telegram" || admin.SubjectReference() != chatID {
 		return ErrNotChatAdmin
 	}
 	return service.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		if err := ensureConnectionOwnership(txCtx, tx, workspaceID, chatID); err != nil {
+		if err := ensureConnectionOwnership(txCtx, tx, workspaceID, chatID, receivedAt); err != nil {
 			return err
 		}
 
@@ -782,6 +810,7 @@ func (service *Service) saveConnection(
 			Set("chat_type = EXCLUDED.chat_type").
 			Set("connected_by_actor = EXCLUDED.connected_by_actor").
 			Set("connected_by_kind = EXCLUDED.connected_by_kind").
+			Set("disconnected_at = NULL").
 			Set("installed_at = EXCLUDED.installed_at").
 			Set("coverage_started_at = EXCLUDED.coverage_started_at").
 			Set("coverage_kind = EXCLUDED.coverage_kind").

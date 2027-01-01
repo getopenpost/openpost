@@ -125,6 +125,7 @@ type ProviderRuntime struct {
 	Verifier   *oidc.IDTokenVerifier
 	OAuth2     oauth2.Config
 	HTTPClient *http.Client
+	userInfo   weblink.Target
 	endSession weblink.Target
 }
 
@@ -588,7 +589,7 @@ func (s *Service) normalizedIdentity(
 		return VerifiedIdentity{}, errors.New("oidc auth_time is in the future")
 	}
 	if provider.UseUserInfo {
-		userInfo, err := runtime.Provider.UserInfo(ctx, oauth2.StaticTokenSource(token))
+		userInfo, err := runtime.fetchUserInfo(ctx, token)
 		if err != nil {
 			return VerifiedIdentity{}, fmt.Errorf("oidc userinfo request failed: %w", netguard.SanitizeError(err))
 		}
@@ -1252,6 +1253,7 @@ func (s *Service) runtime(ctx context.Context, provider models.IdentityProvider)
 			Endpoint:     endpoints.oauth2,
 			Scopes:       normalizeScopes(strings.Fields(provider.Scopes)),
 		},
+		userInfo:   endpoints.userInfo,
 		endSession: endpoints.endSession,
 	}
 	s.mu.Lock()

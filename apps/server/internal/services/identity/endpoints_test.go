@@ -47,14 +47,17 @@ func TestProviderEndpointsAreCheckedBeforeUse(t *testing.T) {
 	secret, err := service.encryptor.Encrypt("secret")
 	require.NoError(t, err)
 
+	hostileUserInfo := map[string]string{"userinfo_endpoint": "https://a:b@id.example/userinfo"}
 	for _, test := range []struct {
 		name, source string
 		secure       bool
+		userInfo     bool
 		overrides    map[string]string
 		refused      string
+		noLogout     bool
 	}{
-		{name: "organization", source: "database", secure: true},
-		{name: "organization without optional entries", source: "database", secure: true, overrides: map[string]string{"userinfo_endpoint": "", "end_session_endpoint": ""}},
+		{name: "organization", source: "database", secure: true, userInfo: true},
+		{name: "organization without optional entries", source: "database", secure: true, overrides: map[string]string{"userinfo_endpoint": "", "end_session_endpoint": ""}, noLogout: true},
 		{name: "operator over http", source: "environment"},
 		{name: "organization over http", source: "database", refused: "authorization_endpoint"},
 		{name: "script", source: "database", secure: true, overrides: map[string]string{"authorization_endpoint": "javascript:alert(1)//"}, refused: "authorization_endpoint"},
@@ -62,15 +65,17 @@ func TestProviderEndpointsAreCheckedBeforeUse(t *testing.T) {
 		{name: "http token", source: "database", secure: true, overrides: map[string]string{"token_endpoint": "http://id.example/token"}, refused: "token_endpoint"},
 		{name: "missing token", source: "database", secure: true, overrides: map[string]string{"token_endpoint": ""}, refused: "token_endpoint"},
 		{name: "relative keys", source: "database", secure: true, overrides: map[string]string{"jwks_uri": "/jwks"}, refused: "jwks_uri"},
-		{name: "credentials in user info", source: "database", secure: true, overrides: map[string]string{"userinfo_endpoint": "https://a:b@id.example/userinfo"}, refused: "userinfo_endpoint"},
-		{name: "fragment in logout", source: "database", secure: true, overrides: map[string]string{"end_session_endpoint": "https://id.example/logout#part"}, refused: "end_session_endpoint"},
-		{name: "data logout", source: "database", secure: true, overrides: map[string]string{"end_session_endpoint": "data:text/html,x"}, refused: "end_session_endpoint"},
+		{name: "credentials in user info", source: "database", secure: true, userInfo: true, overrides: hostileUserInfo, refused: "userinfo_endpoint"},
+		{name: "missing user info", source: "database", secure: true, userInfo: true, overrides: map[string]string{"userinfo_endpoint": ""}, refused: "userinfo_endpoint"},
+		{name: "unused user info", source: "database", secure: true, overrides: hostileUserInfo},
+		{name: "fragment in logout", source: "database", secure: true, overrides: map[string]string{"end_session_endpoint": "https://id.example/logout#part"}, noLogout: true},
+		{name: "data logout", source: "database", secure: true, overrides: map[string]string{"end_session_endpoint": "data:text/html,x"}, noLogout: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			issuer := metadataIssuer(t, test.secure, test.overrides)
 			provider := models.IdentityProvider{
-				ID: test.name, Source: test.source, Issuer: issuer.URL, ClientID: "client", ClientSecretEnc: secret, Scopes: "openid",
+				ID: test.name, Source: test.source, Issuer: issuer.URL, ClientID: "client", ClientSecretEnc: secret, Scopes: "openid", UseUserInfo: test.userInfo,
 			}
 			service.SetHTTPClient(provider.ID, issuer.Client())
 
@@ -93,9 +98,22 @@ func TestProviderEndpointsAreCheckedBeforeUse(t *testing.T) {
 			require.True(t, cached)
 			require.Equal(t, issuer.URL+"/authorize", runtime.OAuth2.Endpoint.AuthURL)
 			require.Equal(t, issuer.URL+"/token", runtime.OAuth2.Endpoint.TokenURL)
-			require.Equal(t, test.overrides != nil, runtime.endSession.IsZero())
+			require.Equal(t, test.noLogout, runtime.endSession.IsZero())
 		})
 	}
+}
+
+func TestProviderEndpointsAreUsedAsChecked(t *testing.T) {
+	t.Parallel()
+	issuer := metadataIssuer(t, true, map[string]string{
+		"authorization_endpoint": " https://id.example/authorize\n", "token_endpoint": "\thttps://id.example/token ",
+	})
+	service := NewService(testdb.New(t), servicecrypto.NewTokenEncryptor("endpoint-test-key"), Config{PublicURL: "https://openpost.example"})
+	service.SetHTTPClient("spaces", issuer.Client())
+	runtime, err := service.runtime(t.Context(), models.IdentityProvider{ID: "spaces", Source: "environment", Issuer: issuer.URL, ClientID: "client", Scopes: "openid"})
+	require.NoError(t, err)
+	require.Equal(t, "https://id.example/authorize", runtime.OAuth2.Endpoint.AuthURL)
+	require.Equal(t, "https://id.example/token", runtime.OAuth2.Endpoint.TokenURL)
 }
 
 func TestLogoutUsesTheCheckedEndpoint(t *testing.T) {

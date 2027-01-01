@@ -412,7 +412,7 @@ func buildCatalog() []Capability {
 		MinVideoAspectRatio: xMinVideoAspectRatio, MaxVideoAspectRatio: xMaxVideoAspectRatio,
 		MaxSizeBytes: providerlimits.XPostVideoMaxBytes, MaxDurationSeconds: providerlimits.XPostVideoMaxDurationSeconds,
 	}
-	mastodonVideo := MediaConstraint{MinCount: 1, MaxCount: 1, AllowedMIMEs: []string{"video/mp4", "video/quicktime", "video/webm"}, MaxSizeBytes: 99 * 1024 * 1024}
+	mastodonVideo := MediaConstraint{MinCount: 1, MaxCount: 1, AllowedMIMEs: []string{"video/mp4", "video/quicktime", "video/webm"}, MaxSizeBytes: providerlimits.MastodonMaxVideoBytes}
 	linkedinVideo := MediaConstraint{MinCount: 1, MaxCount: 1, AllowedMIMEs: []string{"video/mp4"}, MaxSizeBytes: 500 * 1024 * 1024, MaxDurationSeconds: 30 * 60}
 	tiktokVideo := MediaConstraint{MinCount: 1, MaxCount: 1, AllowedMIMEs: []string{"video/mp4", "video/quicktime", "video/webm"}, MaxSizeBytes: providerlimits.TikTokVideoMaxBytes, MaxDurationSeconds: providerlimits.TikTokVideoMaxDurationSeconds, AspectRatios: []string{"9:16", "1:1"}}
 	tiktokVideo.RequiresPublicURL = true
@@ -1386,28 +1386,57 @@ func ApplyAccountConstraints(resolved *ResolvedCapability, input AccountConstrai
 }
 
 func applyResolvedConstraintValues(resolved *ResolvedCapability, constraints map[string]any) {
+	ceilings := providerlimits.RemoteConstraintLimitsFor(resolved.Provider)
 	if value, ok := constraintInt64(constraints["max_image_size_bytes"]); ok && value > 0 {
-		resolved.Media.MaxImageSizeBytes = value
+		clamped := clampRemoteLimit(value, ceilings.MaxImageSizeBytes)
+		resolved.Media.MaxImageSizeBytes = clamped
+		setActiveConstraint(resolved, "max_image_size_bytes", clamped)
 	}
 	if value, ok := constraintInt64(constraints["max_image_pixels"]); ok && value > 0 {
-		resolved.Media.MaxPixels = value
+		clamped := clampRemoteLimit(value, ceilings.MaxImagePixels)
+		resolved.Media.MaxPixels = clamped
+		setActiveConstraint(resolved, "max_image_pixels", clamped)
 	}
 	if value, ok := constraintInt(constraints["text_limit"]); ok && value > 0 {
-		resolved.TextLimit = value
+		clamped := clampRemoteLimit(value, ceilings.MaxTextLimit)
+		resolved.TextLimit = clamped
+		setActiveConstraint(resolved, "text_limit", clamped)
 	}
 	if value, ok := constraintInt(constraints["media_max_count"]); ok && value > 0 {
-		resolved.Media.MaxCount = value
+		clamped := clampRemoteLimit(value, ceilings.MaxMediaCount)
+		resolved.Media.MaxCount = clamped
+		setActiveConstraint(resolved, "media_max_count", clamped)
 	}
 	if value, ok := constraintInt(constraints["max_video_duration_seconds"]); ok && value > 0 {
-		resolved.Media.MaxDurationSeconds = value
+		clamped := clampRemoteLimit(value, ceilings.MaxVideoDurationSeconds)
+		resolved.Media.MaxDurationSeconds = clamped
+		setActiveConstraint(resolved, "max_video_duration_seconds", clamped)
 	}
 	if value, ok := constraintInt64(constraints["max_video_size_bytes"]); ok && value > 0 {
-		resolved.Media.MaxSizeBytes = value
+		clamped := clampRemoteLimit(value, ceilings.MaxVideoSizeBytes)
+		resolved.Media.MaxSizeBytes = clamped
+		setActiveConstraint(resolved, "max_video_size_bytes", clamped)
 	}
 	if values := constraintStrings(constraints["allowed_mimes"]); len(values) > 0 {
 		resolved.Media.AllowedMIMEs = values
 		resolved.MediaShapes = mediaShapesFor(resolved.Profile, resolved.Media)
 	}
+}
+
+func setActiveConstraint(resolved *ResolvedCapability, key string, value any) {
+	if resolved.ActiveConstraints == nil {
+		return
+	}
+	if _, exists := resolved.ActiveConstraints[key]; exists {
+		resolved.ActiveConstraints[key] = value
+	}
+}
+
+func clampRemoteLimit[T ~int | ~int64](reported, ceiling T) T {
+	if ceiling > 0 && reported > ceiling {
+		return ceiling
+	}
+	return reported
 }
 
 func constraintStrings(value any) []string {
@@ -1443,6 +1472,7 @@ func validateAccountConstraintSegment(resolved ResolvedCapability, segment Resol
 		segmentIssues[index].OutputProfile = resolved.OutputProfile
 	}
 	if maxVideoSizeBytes, ok := constraintInt64(constraints["max_video_size_bytes"]); ok && maxVideoSizeBytes > 0 {
+		maxVideoSizeBytes = clampRemoteLimit(maxVideoSizeBytes, providerlimits.RemoteConstraintLimitsFor(resolved.Provider).MaxVideoSizeBytes)
 		for _, media := range segment.Media {
 			if strings.HasPrefix(strings.ToLower(media.MimeType), "video/") &&
 				media.Size > maxVideoSizeBytes &&

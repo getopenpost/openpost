@@ -1,12 +1,14 @@
 import { useMemo, useRef, useState } from "react";
-import { View } from "react-native";
-import { Card, BodyText, Button, ContentTitle } from "./ui";
+import { useWindowDimensions, View } from "react-native";
+import { NativeText } from "./native-text";
+import { NetworkMarks } from "./network-marks";
+import { Card, BodyText, Button } from "./ui";
 import { MediaImage } from "./media-image";
 import { IdeateVisual } from "./ideate-visual";
 import { saveIdeateVisual } from "@/lib/ideate/visual";
 import type { components } from "@openpost/api-contract";
 import type { PostOption } from "@/lib/ideate/api";
-import { useNativeTheme } from "@/theme";
+import { appearanceLayoutPresentation, useNativeTheme } from "@/theme";
 import { platformLabel } from "@/lib/format";
 
 export function IdeateOption({
@@ -27,7 +29,8 @@ export function IdeateOption({
     render: (current: () => boolean) => Promise<{ account_id: string; media_id: string }[]>,
   ) => void;
 }) {
-  const { spacing, colors } = useNativeTheme().manifest;
+  const { spacing, colors, shape, typography } = useNativeTheme().manifest;
+  const stacked = appearanceLayoutPresentation(useWindowDimensions().fontScale).stackContent;
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [ready, setReady] = useState<Set<string>>(new Set());
   const saved = useRef(new Map<string, string>());
@@ -72,12 +75,15 @@ export function IdeateOption({
     return media;
   }
   return (
-    <Card style={{ gap: spacing.medium }}>
-      <ContentTitle>{option.label}</ContentTitle>
+    <Card style={{ gap: spacing.medium, paddingHorizontal: 15, paddingVertical: 14 }}>
+      <BodyText>{option.label}</BodyText>
       {primaryText ? (
-        <BodyText selectable style={{ color: colors.onSurface }}>
+        <NativeText
+          selectable
+          style={[typography.bodyLarge, { color: colors.onSurface, fontSize: 15 }]}
+        >
           {primaryText}
-        </BodyText>
+        </NativeText>
       ) : null}
       {recipes.map(([key, destination], index) => (
         <IdeateVisual
@@ -106,7 +112,7 @@ export function IdeateOption({
             ?.mime_type?.startsWith("image/") ? (
             <MediaImage
               uri={`/media/${primary.media.source_ref.slice(6)}`}
-              style={{ width: "100%", aspectRatio: 1 }}
+              style={{ width: "100%", aspectRatio: 1, borderRadius: shape.medium }}
               contentFit="contain"
               accessibilityLabel={primary.media.alt_text || "Attached source"}
             />
@@ -124,44 +130,52 @@ export function IdeateOption({
         ...new Set(
           needed.map(
             (destination) =>
-              `${destination.media.treatment === "attach_video" ? "Demo video needed" : "Image needed"}\n${destination.media.brief}`,
+              `${destination.media.treatment === "attach_video" ? "Needs a demo video" : "Needs an image"}\n${destination.media.brief}`,
           ),
         ),
       ].map((requirement) => (
-        <BodyText key={requirement}>
-          {requirement}
-          {"\n"}Attach it to the draft before publishing.
-        </BodyText>
+        <BodyText key={requirement}>{requirement}</BodyText>
       ))}
-      {variants.length ? (
-        <View style={{ gap: spacing.small }}>
+      {versionsOpen
+        ? variants.map((destination) => (
+            <View key={destination.account_id} style={{ gap: spacing.extraSmall }}>
+              <NetworkMarks platforms={[destination.platform]} size={15} />
+              <BodyText selectable style={{ color: colors.onSurface }}>
+                {destination.segments?.map((segment) => segment.body).join("\n\n") ||
+                  "Picture only"}
+              </BodyText>
+              {destination.media.brief ? <BodyText>{destination.media.brief}</BodyText> : null}
+            </View>
+          ))
+        : null}
+      <View
+        style={{
+          alignItems: stacked ? "stretch" : "center",
+          flexDirection: stacked ? "column" : "row",
+          flexWrap: stacked ? "nowrap" : "wrap",
+          gap: spacing.small,
+        }}
+      >
+        <View style={{ flexGrow: 1 }}>
+          <NetworkMarks platforms={destinations.map(({ platform }) => platform)} size={15} />
+        </View>
+        {variants.length ? (
           <Button
-            title={versionsOpen ? "Hide versions" : "Account versions"}
+            title={versionsOpen ? "Hide variants" : "Variants"}
             intent="quiet"
             accessibilityState={{ expanded: versionsOpen }}
             onPress={() => setVersionsOpen((value) => !value)}
           />
-          {versionsOpen
-            ? variants.map((destination) => (
-                <View key={destination.account_id} style={{ gap: spacing.extraSmall }}>
-                  <ContentTitle>{platformLabel(destination.platform)}</ContentTitle>
-                  <BodyText selectable>
-                    {destination.segments?.map((segment) => segment.body).join("\n\n") ||
-                      "Visual only"}
-                  </BodyText>
-                  {destination.media.brief ? <BodyText>{destination.media.brief}</BodyText> : null}
-                </View>
-              ))
-            : null}
-        </View>
-      ) : null}
-      <Button
-        title="Use this post"
-        accessibilityLabel={`Use this post, ${option.label}`}
-        loading={selecting}
-        onPress={() => onUse(option, render)}
-        disabled={busy || recipes.some(([key]) => !ready.has(key))}
-      />
+        ) : null}
+        <Button
+          title="Use this post"
+          intent="ordinary"
+          accessibilityLabel={`Use this post, ${option.label}`}
+          loading={selecting}
+          onPress={() => onUse(option, render)}
+          disabled={busy || recipes.some(([key]) => !ready.has(key))}
+        />
+      </View>
     </Card>
   );
 }

@@ -17,7 +17,13 @@ import { QueryNotice } from "@/components/query-state";
 import { RoundButton } from "@/components/round-button";
 import { BodyText, Button, Screen } from "@/components/ui";
 import { openAccountSettings } from "@/lib/account-settings";
-import { hasContent, primaryAction, saveState, tightestRooms } from "@/lib/composer/composer-state";
+import {
+  firstWrittenAccount,
+  hasContent,
+  primaryAction,
+  saveState,
+  tightestRooms,
+} from "@/lib/composer/composer-state";
 import { forgetKeptEdits, type KeptEdits, keptEditsScope } from "@/lib/composer/kept-edits";
 import { keptEditsKey } from "@/lib/composer/new-post";
 import { isPast } from "@/lib/composer/schedule-picker";
@@ -117,7 +123,7 @@ function Writing({
   const [dockHeight, setDockHeight] = useState(0);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [now, setNow] = useState(false);
-  const [tab, setTab] = useState<string | null>(null);
+  const [tab, setTab] = useState(() => firstWrittenAccount(publication));
   const [focus, setFocus] = useState(autoFocus);
   const openAccount = tab && selectedIds.includes(tab) ? tab : null;
 

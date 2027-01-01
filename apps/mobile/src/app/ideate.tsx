@@ -1,18 +1,24 @@
-import { FormScrollView } from "@/components/form-scroll-view";
-import { useIdeateBuild } from "@/lib/ideate/use-ideate-build";
-import { takeScratchpadEntry } from "@/lib/scratchpad";
-import { useState } from "react";
-import { ActivityIndicator, Switch, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { BodyText, Button, Card, ContentTitle, Screen, TextField } from "@/components/ui";
-import { DelayedQueryPlaceholder, InitialQueryError } from "@/components/query-state";
+import { useState } from "react";
+import { Switch, View } from "react-native";
+import { KeyboardStickyView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
 import { BottomDrawer } from "@/components/bottom-drawer";
-import { PressableRow, RadioRow, RowGroup } from "@/components/pressable-row";
 import { DestinationChooser } from "@/components/destination-chooser";
+import { FormScrollView } from "@/components/form-scroll-view";
+import { AIProblem, AIWaiting } from "@/components/ideas/ai-states";
+import { aiIsMissing, buildProgress } from "@/components/ideas/ai-words";
 import { IdeateOption } from "@/components/ideate-option";
-import { useWorkspaceId, useWorkspaceCapabilities } from "@/lib/queries";
-import { destinationSummaryLabel } from "@/lib/destination-selection";
+import { NativeText } from "@/components/native-text";
+import { PressableRow, RadioRow, RowGroup } from "@/components/pressable-row";
+import { DelayedQueryPlaceholder, InitialQueryError } from "@/components/query-state";
+import { RoundButton } from "@/components/round-button";
+import { BodyText, Button, EmptyState, IconButton, Screen, TextField } from "@/components/ui";
+import { useIdeateBuild } from "@/lib/ideate/use-ideate-build";
 import { MAX_MOBILE_ATTACHMENT_COUNT } from "@/lib/media";
+import { useWorkspaceCapabilities, useWorkspaceId } from "@/lib/queries";
+import { takeScratchpadEntry } from "@/lib/scratchpad";
 import { useNativeTheme } from "@/theme";
 
 export default function IdeateScreen() {
@@ -21,14 +27,14 @@ export default function IdeateScreen() {
   if (!workspace?.can_edit)
     return (
       <Screen safeTop={false}>
-        <BodyText>This Workspace is read-only for your role.</BodyText>
+        <EmptyState title="Editors and admins can write with AI" />
       </Screen>
     );
   return workspaceId ? (
     <IdeateWorkspace key={workspaceId} workspaceId={workspaceId} />
   ) : (
     <Screen safeTop={false}>
-      <BodyText>Select a Workspace first.</BodyText>
+      <EmptyState title="Choose a workspace first" />
     </Screen>
   );
 }
@@ -41,7 +47,7 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
     attachments?: string;
   }>();
   const [entry] = useState(() => takeScratchpadEntry(workspaceId, params.scratchpad));
-  const { colors, spacing } = useNativeTheme().manifest;
+  const { colors, spacing, typography } = useNativeTheme().manifest;
 
   const {
     accounts,
@@ -81,45 +87,35 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
     cancelBuild,
     retryBuild,
   } = useIdeateBuild(workspaceId, entry && "idea" in entry ? { ...params, ...entry } : params);
-  const [contextOpen, setContextOpen] = useState(false);
-  const [voiceOpen, setVoiceOpen] = useState(false);
-  const [destinationsOpen, setDestinationsOpen] = useState(false);
-  const progress =
-    build?.phase === "sources"
-      ? "Reading your context…"
-      : build?.phase === "directing"
-        ? "Choosing four treatments…"
-        : build?.phase === "reviewing"
-          ? "Reviewing the posts…"
-          : "Writing four posts…";
+  const [sheet, setSheet] = useState<"accounts" | "voice" | "files" | null>(null);
+  const [dock, setDock] = useState(0);
+  const insets = useSafeAreaInsets();
+  const closeSheet = () => setSheet(null);
+  const loading =
+    accounts.isPending || sets.isPending || restoring || Boolean(buildId && buildQuery.isPending);
+  const writing = editingIdea && !running && !loading;
+  const unconfigured = aiIsMissing(error);
+  const voice = voices.data?.find(({ id }) => id === voiceId)?.name;
+  const noAccounts = Boolean(accounts.data) && !accountIds.length;
+  const draftId = build?.state === "committed" ? build.publication_id : undefined;
   return (
     <Screen safeTop={false}>
-      <Stack.Screen
-        options={{
-          title: "Write with AI",
-          headerShown: true,
-        }}
-      />
+      <Stack.Screen options={{ title: "Write with AI", headerShown: true }} />
       <FormScrollView
+        bottomOffset={dock + spacing.large}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
+          gap: 24,
+          paddingBottom: spacing.extraLarge + (writing ? 0 : insets.bottom),
           paddingHorizontal: spacing.large,
           paddingTop: spacing.small,
-          gap: spacing.large,
-          paddingBottom: spacing.extraLarge,
         }}
+        style={{ flex: 1 }}
       >
-        {error ? (
-          <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
-            {error}
-          </BodyText>
-        ) : null}
-        {accounts.isPending || sets.isPending || restoring || (buildId && buildQuery.isPending) ? (
-          <DelayedQueryPlaceholder pending shape="editor" />
-        ) : null}
+        <DelayedQueryPlaceholder pending={loading} shape="editor" />
         {accounts.isError || sets.isError ? (
           <InitialQueryError
-            title="Could not load destinations"
+            title="Could not load your accounts"
             message="Check your connection and try again."
             retry={() => {
               void accounts.refetch();
@@ -138,198 +134,116 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
             retry={() => void buildQuery.refetch()}
           />
         ) : null}
-        {editingIdea ? (
-          <View style={{ gap: spacing.medium }}>
-            <ContentTitle>What do you want to post about?</ContentTitle>
+        {unconfigured ? (
+          <AIProblem
+            title="AI is not set up on this server"
+            detail="Whoever runs it can add an AI provider. Your idea stays here."
+          />
+        ) : build?.state === "failed" && !running ? (
+          <AIProblem
+            title="Your posts were not written"
+            detail={build.error_message || "Something went wrong on the server."}
+            action={{ busy, label: "Try again", onPress: retryBuild }}
+          />
+        ) : build?.state === "cancelled" ? (
+          <BodyText accessibilityLiveRegion="polite">Stopped. Nothing was saved.</BodyText>
+        ) : null}
+        {writing ? (
+          <>
             <TextField
-              value={idea}
-              onChangeText={setIdea}
-              editable={!disabled}
-              multiline
-              textAlignVertical="top"
-              placeholder="An idea, a point, or something you just shipped…"
               accessibilityLabel="Your idea"
-              style={{ minHeight: 136 }}
+              autoFocus={!idea && !build}
+              editable={!disabled}
               maxLength={12000}
+              multiline
+              onChangeText={setIdea}
+              placeholder="What do you want to post about?"
+              style={[
+                typography.bodyLarge,
+                {
+                  backgroundColor: "transparent",
+                  borderBottomWidth: 0,
+                  borderWidth: 0,
+                  fontSize: 21,
+                  lineHeight: 29,
+                  minHeight: 168,
+                  paddingHorizontal: 0,
+                },
+              ]}
+              textAlignVertical="top"
+              value={idea}
             />
-            <View
-              style={{
-                flexDirection: "row",
-                flexWrap: "wrap",
-                gap: spacing.small,
-              }}
-            >
-              <Button
-                title={uploading ? "Attaching…" : "Attach"}
-                icon="gallery"
-                intent="ordinary"
-                onPress={() => void attach()}
-                disabled={disabled || assets.length >= MAX_MOBILE_ATTACHMENT_COUNT}
-              />
-            </View>
-            {assets.map((asset) => (
-              <View key={asset.id} style={{ gap: spacing.small }}>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: spacing.small,
-                  }}
-                >
-                  <BodyText selectable style={{ flex: 1 }}>
-                    {asset.name}
-                  </BodyText>
-                  <Button
-                    title={`Remove ${asset.name}`}
-                    display="icon"
-                    icon="delete"
-                    intent="quiet"
-                    onPress={() =>
-                      setAssets((previous) => previous.filter((item) => item.id !== asset.id))
-                    }
-                    disabled={disabled}
-                  />
-                </View>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: spacing.small,
-                  }}
-                >
-                  <BodyText style={{ flex: 1 }}>May appear in a post</BodyText>
-                  <Switch
-                    hitSlop={8}
-                    accessibilityLabel={`Allow ${asset.name} in a post`}
-                    disabled={disabled}
-                    value={asset.mayPublish}
-                    onValueChange={(mayPublish) =>
-                      setAssets((previous) =>
-                        previous.map((item) =>
-                          item.id === asset.id ? { ...item, mayPublish } : item,
-                        ),
-                      )
-                    }
-                  />
-                </View>
-              </View>
-            ))}
-            <View>
-              <RowGroup>
-                <PressableRow
-                  chevron
-                  icon="account"
-                  title="Post to"
-                  detail={
-                    fullSelection.length
-                      ? destinationSummaryLabel(summarySetName, fullSelection.length)
-                      : "No accounts chosen"
-                  }
-                  onPress={() => setDestinationsOpen(true)}
-                  disabled={disabled}
-                />
-                <PressableRow
-                  icon="sparkles"
-                  title="Voice and context"
-                  value={contextOpen ? "Hide" : "Optional"}
-                  accessibilityState={{ expanded: contextOpen }}
-                  onPress={() => setContextOpen((value) => !value)}
-                  disabled={disabled}
-                />
-              </RowGroup>
-            </View>
-            {contextOpen ? (
-              <View style={{ gap: spacing.small }}>
-                <Button
-                  title={`Voice: ${voices.data?.find((voice) => voice.id === voiceId)?.name ?? "Account defaults"}`}
-                  intent="ordinary"
-                  onPress={() => setVoiceOpen(true)}
-                  disabled={disabled}
-                />
-                {voices.isError ? (
-                  <BodyText>Voice choices could not load. Account defaults still apply.</BodyText>
-                ) : null}
-                <TextField
-                  value={notes}
-                  onChangeText={setNotes}
-                  multiline
-                  editable={!disabled}
-                  accessibilityLabel="Extra context"
-                  placeholder="Extra context or direction, optional"
-                />
-              </View>
-            ) : null}
-            {accounts.data && !accountIds.length ? (
-              <Button
-                title="Choose accounts"
-                intent="focal"
-                onPress={() => setDestinationsOpen(true)}
+            <RowGroup>
+              <PressableRow
+                chevron
+                icon="account"
+                title="Post to"
+                value={
+                  fullSelection.length
+                    ? (summarySetName ??
+                      `${fullSelection.length} ${fullSelection.length === 1 ? "account" : "accounts"}`)
+                    : "Choose"
+                }
+                onPress={() => setSheet("accounts")}
                 disabled={disabled}
               />
-            ) : (
-              <Button
-                title="Give me four posts"
-                icon="sparkles"
-                intent="focal"
-                onPress={generate}
-                disabled={
-                  disabled || !idea.trim() || !accountIds.length || accounts.isError || sets.isError
-                }
-                loading={busy && !selectingId && !running}
+              <PressableRow
+                chevron
+                icon="edit"
+                title="Voice and context"
+                value={voice ?? (notes.trim() ? "Added" : undefined)}
+                onPress={() => setSheet("voice")}
+                disabled={disabled}
+              />
+              <PressableRow
+                chevron
+                icon="image"
+                title="Photos and video"
+                value={uploading ? "Uploading" : assets.length ? String(assets.length) : undefined}
+                onPress={() => (assets.length ? setSheet("files") : void attach())}
+                disabled={disabled}
+              />
+            </RowGroup>
+          </>
+        ) : loading ? null : (
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.small }}>
+            <NativeText
+              numberOfLines={4}
+              style={[
+                typography.bodyLarge,
+                { color: colors.onSurface, flex: 1, fontSize: 21, lineHeight: 29 },
+              ]}
+            >
+              {idea}
+            </NativeText>
+            {running ? null : (
+              <RoundButton
+                icon="edit"
+                label="Edit idea"
+                onPress={() => setEditingBuildId(build?.id ?? null)}
+                disabled={disabled}
               />
             )}
           </View>
-        ) : (
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: spacing.small,
-            }}
-          >
-            <BodyText numberOfLines={2} style={{ flex: 1 }}>
-              {idea}
-            </BodyText>
-            <Button
-              title="Edit idea"
-              intent="quiet"
-              style={{ maxWidth: "48%" }}
-              onPress={() => setEditingBuildId(build?.id ?? null)}
-              disabled={disabled}
-            />
-          </View>
         )}
+        {error && !unconfigured && !writing ? (
+          <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
+            {error}
+          </BodyText>
+        ) : null}
         {running ? (
-          <Card style={{ gap: spacing.small }} accessibilityLiveRegion="polite">
-            <ActivityIndicator color={colors.primary} />
-            <BodyText>{progress}</BodyText>
-            <Button
-              title="Cancel generation"
-              intent="quiet"
-              disabled={busy}
-              onPress={cancelBuild}
-            />
-          </Card>
+          <AIWaiting busy={busy} onCancel={cancelBuild} progress={buildProgress(build)} />
         ) : null}
-        {build?.state === "failed" ? (
-          <Card style={{ gap: spacing.small }}>
-            <BodyText accessibilityRole="alert">
-              {build.error_message || "These posts could not be generated."}
-            </BodyText>
-            <Button title="Retry generation" intent="focal" onPress={retryBuild} disabled={busy} />
-          </Card>
-        ) : null}
-        {build?.state === "committed" && build.publication_id ? (
+        {draftId ? (
           <Button
             title="Open draft"
             intent="focal"
             disabled={busy}
-            onPress={() => openDraft(build.publication_id!)}
+            onPress={() => openDraft(draftId)}
           />
         ) : null}
         {options.length ? (
-          <View style={{ gap: spacing.large }}>
-            <BodyText>Choose a post. You can edit it before publishing.</BodyText>
+          <View style={{ gap: 10 }}>
             {options.map((option) => (
               <IdeateOption
                 key={`${buildId}:${option.id}`}
@@ -344,11 +258,38 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
           </View>
         ) : null}
       </FormScrollView>
-      <BottomDrawer
-        open={destinationsOpen}
-        title="Post to"
-        onDismiss={() => setDestinationsOpen(false)}
-      >
+      {writing ? (
+        <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
+          <View
+            onLayout={(event) => setDock(event.nativeEvent.layout.height)}
+            style={{
+              backgroundColor: colors.background,
+              gap: spacing.small,
+              paddingBottom: insets.bottom + spacing.small,
+              paddingHorizontal: spacing.large,
+              paddingTop: spacing.small,
+            }}
+          >
+            {error && !unconfigured ? (
+              <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
+                {error}
+              </BodyText>
+            ) : null}
+            <Button
+              title={noAccounts ? "Choose accounts" : "Write four posts"}
+              icon={noAccounts ? undefined : "sparkles"}
+              intent="focal"
+              onPress={noAccounts ? () => setSheet("accounts") : generate}
+              disabled={
+                disabled || (!noAccounts && (!idea.trim() || accounts.isError || sets.isError))
+              }
+              loading={busy}
+              style={{ minHeight: 52 }}
+            />
+          </View>
+        </KeyboardStickyView>
+      ) : null}
+      <BottomDrawer open={sheet === "accounts"} title="Post to" onDismiss={closeSheet}>
         <DestinationChooser
           accounts={accounts}
           socialSets={sets}
@@ -366,31 +307,89 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
                 : [...fullSelection, accountId],
             );
           }}
-          onConfirm={() => setDestinationsOpen(false)}
+          onConfirm={closeSheet}
         />
       </BottomDrawer>
-      <BottomDrawer open={voiceOpen} title="Voice" onDismiss={() => setVoiceOpen(false)}>
-        <RowGroup accessibilityRole="radiogroup" accessibilityLabel="Voice">
-          <RadioRow
-            title="Account defaults"
-            selected={!voiceId}
-            onPress={() => {
-              setVoiceId("");
-              setVoiceOpen(false);
-            }}
-          />
-          {(voices.data ?? []).map((voice) => (
+      <BottomDrawer open={sheet === "voice"} title="Voice and context" onDismiss={closeSheet}>
+        <TextField
+          value={notes}
+          onChangeText={setNotes}
+          multiline
+          accessibilityLabel="Context"
+          placeholder="Facts, links or a direction to follow"
+          style={{ minHeight: 96, paddingVertical: spacing.medium }}
+          textAlignVertical="top"
+        />
+        <RowGroup accessibilityRole="radiogroup" accessibilityLabel="Voice" title="Voice">
+          <RadioRow title="Each account’s own" selected={!voiceId} onPress={() => setVoiceId("")} />
+          {(voices.data ?? []).map((item) => (
             <RadioRow
-              key={voice.id}
-              title={voice.name}
-              selected={voice.id === voiceId}
-              onPress={() => {
-                setVoiceId(voice.id);
-                setVoiceOpen(false);
-              }}
+              key={item.id}
+              title={item.name}
+              selected={item.id === voiceId}
+              onPress={() => setVoiceId(item.id)}
             />
           ))}
         </RowGroup>
+        {voices.isError ? (
+          <BodyText>Your voices could not load. Each account’s own still applies.</BodyText>
+        ) : null}
+      </BottomDrawer>
+      <BottomDrawer
+        open={sheet === "files" && assets.length > 0}
+        title="Photos and video"
+        onDismiss={closeSheet}
+      >
+        <BodyText>AI can look at these. Turn one on to let it into a post.</BodyText>
+        <RowGroup>
+          {assets.map((asset) => (
+            <View
+              key={asset.id}
+              style={{
+                alignItems: "center",
+                flexDirection: "row",
+                gap: spacing.small,
+                minHeight: 56,
+                paddingStart: spacing.medium,
+              }}
+            >
+              <NativeText
+                ellipsizeMode="middle"
+                numberOfLines={2}
+                style={[typography.bodyLarge, { color: colors.onSurface, flex: 1 }]}
+              >
+                {asset.name}
+              </NativeText>
+              <Switch
+                hitSlop={8}
+                accessibilityLabel={`Allow ${asset.name} in a post`}
+                disabled={disabled}
+                value={asset.mayPublish}
+                onValueChange={(mayPublish) =>
+                  setAssets((previous) =>
+                    previous.map((item) => (item.id === asset.id ? { ...item, mayPublish } : item)),
+                  )
+                }
+              />
+              <IconButton
+                label={`Remove ${asset.name}`}
+                role="close"
+                disabled={disabled}
+                onPress={() =>
+                  setAssets((previous) => previous.filter((item) => item.id !== asset.id))
+                }
+              />
+            </View>
+          ))}
+        </RowGroup>
+        <Button
+          title="Add more"
+          icon="add"
+          intent="ordinary"
+          loading={uploading}
+          onPress={() => void attach()}
+          disabled={disabled || assets.length >= MAX_MOBILE_ATTACHMENT_COUNT}
+        />
       </BottomDrawer>
     </Screen>
   );

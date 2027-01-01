@@ -12,9 +12,11 @@
 - Writing on the phone fills the screen, with one tab per network for its own text, characters left and what it still needs.
 - Publishing from the phone shows each network as it goes live, and what to do about one that did not.
 - The phone Inbox puts who waits for you first, with a field to answer them right there. Chats are bubbles by day, and a message that was not sent says why and offers to try again.
+- Ideas on the phone opens ready to write, and each idea becomes a post in one tap. Write with AI shows its four posts as they will look, and Media is a grid you can scroll quickly.
 
 ### Fixed
 
 - Photos and videos upload from the phone to servers that keep files themselves instead of in S3.
 - Text fields and loading placeholders are visible on white cards in every theme on the phone.
 - Moving a scheduled post on the phone no longer shows an error after the move was saved.
+- A post AI drew for each network opens on that picture on the phone instead of an empty page.

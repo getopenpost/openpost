@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
 import type { ComposerDraft } from "./use-composer-draft";
-import { primaryAction, savesItself, saveState, tightestRooms } from "./composer-state";
+import {
+  firstWrittenAccount,
+  primaryAction,
+  savesItself,
+  saveState,
+  tightestRooms,
+} from "./composer-state";
 
 const post = { id: "post", status: "draft", segments: null, renditions: null };
 function draft(snapshot: object, changes: object = {}) {
@@ -68,4 +74,24 @@ test("the networks with the least room come first, once each", () => {
     { accountId: "bs", left: -10, platform: "bluesky" },
     { accountId: "x2", left: 250, platform: "x" },
   ]);
+});
+
+test("a post that only accounts have words or pictures for opens on the first of them", () => {
+  const source = (body: string, media: object[] = []) => ({ body, media });
+  const rendition = (id: string, segment: object) => ({
+    social_account_id: id,
+    segments: [segment],
+  });
+  const first = (post: object) => firstWrittenAccount(post as never);
+  const pictures = [
+    rendition("empty", source("")),
+    rendition("drawn", source("", [{ id: "meme" }])),
+  ];
+  expect(first({ segments: [source("  ")], renditions: pictures })).toBe("drawn");
+  expect(
+    first({ segments: [source("")], renditions: [rendition("own", { body_override: "Hi" })] }),
+  ).toBe("own");
+  expect(first({ segments: [source("Shared")], renditions: pictures })).toBeNull();
+  expect(first({ segments: [source("", [{ id: "photo" }])], renditions: pictures })).toBeNull();
+  expect(first({ segments: null, renditions: null })).toBeNull();
 });

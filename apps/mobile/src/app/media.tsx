@@ -1,128 +1,178 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
-import { router } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
-import { mediaListQueryOptions, type MediaListItem } from "@openpost/query-catalog";
-import { sentenceCase } from "@/components/analytics-results";
-import { NativeText as Text } from "@/components/native-text";
-import { Screen, BodyText, Button, EmptyState, TextField } from "@/components/ui";
+import { mediaListInfiniteQueryOptions, type MediaListItem } from "@openpost/query-catalog";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { Stack } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  RefreshControl,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
 import { BottomDrawer } from "@/components/bottom-drawer";
-import { PressableSurface } from "@/components/pressable-row";
-import { getWorkspaceId } from "@/lib/api/token-store";
-import { useCreateDraft } from "@/lib/create-draft";
-import { errorHaptic } from "@/lib/haptics";
-import { formatBytes } from "@/lib/format";
-import { MediaImage } from "@/components/media-image";
+import { MediaTile, UploadTile } from "@/components/media/media-tile";
+import { MediaView } from "@/components/media/media-view";
+import { gridLayout, mediaKind, type MediaKind } from "@/components/media/media-words";
+import { useUploads, type Upload } from "@/components/media/use-uploads";
+import { InitialQueryError, QueryNotice } from "@/components/query-state";
 import { Segments } from "@/components/segments";
-import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
+import { BodyText, Button, EmptyState, IconButton, Screen, TextField } from "@/components/ui";
 import { mobileMediaAPI } from "@/lib/inbox/api";
-import { currentWorkspaceId, useWorkspaceCapabilities, useWorkspaceId } from "@/lib/queries";
-import { captureWorkspaceQueryScope, workspaceQueryScopeIsCurrent } from "@/lib/query-session";
-import { usePendingAction } from "@/lib/use-pending-action";
+import { useWorkspaceCapabilities, useWorkspaceId } from "@/lib/queries";
 import { usePullRefresh } from "@/lib/use-pull-refresh";
 import { useNativeTheme } from "@/theme";
 
-const PAGE = 40;
-const FORMAT_NAMES: Readonly<Record<string, string>> = {
-  jpeg: "JPEG",
-  quicktime: "MOV",
-  mpeg: "MPEG",
-  "svg+xml": "SVG",
-  webp: "WebP",
-  webm: "WebM",
-  "x-wav": "WAV",
-  "x-m4a": "M4A",
-};
+const PAGE = 60;
+const GAP = 2;
+const TYPING_PAUSE_MS = 300;
+const KINDS = [
+  { value: "", label: "All" },
+  { value: "image", label: "Images" },
+  { value: "video", label: "Video" },
+  { value: "audio", label: "Audio" },
+] as const satisfies readonly { value: MediaKind; label: string }[];
+
+const NONE = { image: "No images", video: "No videos", audio: "No audio" } as const;
+
+type Cell = { key: string; item: MediaListItem } | { key: string; upload: Upload };
+const cellKey = (cell: Cell) => cell.key;
 
 export default function MediaScreen() {
   const workspaceId = useWorkspaceId() ?? "";
+  return <MediaLibrary key={workspaceId} workspaceId={workspaceId} />;
+}
+
+function MediaLibrary({ workspaceId }: { workspaceId: string }) {
   const { colors, spacing } = useNativeTheme().manifest;
+  const canEdit = Boolean(useWorkspaceCapabilities()?.can_edit);
+  const insets = useSafeAreaInsets();
+  const { columns, tile } = gridLayout(useWindowDimensions().width, GAP);
+  const [kind, setKind] = useState<MediaKind>("");
+  const [searching, setSearching] = useState(false);
+  const [words, setWords] = useState("");
   const [search, setSearch] = useState("");
-  const [type, setType] = useState<"" | "image" | "video" | "audio">("");
-  const [offset, setOffset] = useState(0);
-  const [query, setQuery] = useState("");
-  const list = useRef<FlatList<MediaListItem>>(null);
+  const [opened, setOpened] = useState<MediaListItem | null>(null);
+  const [failed, setFailed] = useState<Upload | null>(null);
+  const { drop, error, pick, retry, uploads } = useUploads(workspaceId);
   useEffect(() => {
-    if (search.trim() === query) return;
-    const timer = setTimeout(() => {
-      setQuery(search.trim());
-      setOffset(0);
-    }, 300);
+    const timer = setTimeout(() => setSearch(words.trim()), TYPING_PAUSE_MS);
     return () => clearTimeout(timer);
-  }, [query, search]);
-  const media = useQuery(
-    mediaListQueryOptions(mobileMediaAPI, workspaceId, {
-      search: query,
-      type,
+  }, [words]);
+  const media = useInfiniteQuery(
+    mediaListInfiniteQueryOptions(mobileMediaAPI, workspaceId, {
+      search,
+      type: kind,
       limit: PAGE,
-      offset,
       lifecycle: "library",
     }),
   );
   const pullRefresh = usePullRefresh(media);
-  const hasMediaData = media.data !== undefined;
-  const filtered = Boolean(query || type);
-  const total = media.data?.total ?? 0;
-  const shown = media.data?.media?.length ?? 0;
-  const [opened, setOpened] = useState<MediaListItem | null>(null);
-  const renderMedia = useCallback(
-    ({ item }: { item: MediaListItem }) => <MediaRow item={item} onOpen={setOpened} />,
-    [],
+  const { data, fetchNextPage, hasNextPage, isFetchingNextPage } = media;
+
+  const cells = useMemo<Cell[]>(() => {
+    const files = new Map<string, MediaListItem>();
+    // Something added while scrolling moves the pages along, so a file can arrive twice.
+    for (const page of data?.pages ?? [])
+      for (const item of page.media ?? []) files.set(item.id, item);
+    const sending = search
+      ? []
+      : uploads.filter(({ file }) => !kind || mediaKind(file.mimeType) === kind);
+    return [
+      ...sending.map((upload) => ({ key: upload.file.localId, upload })),
+      ...[...files.values()].map((item) => ({ key: item.id, item })),
+    ];
+  }, [data, kind, search, uploads]);
+
+  const renderCell = useCallback(
+    ({ item: cell }: { item: Cell }) =>
+      "item" in cell ? (
+        <MediaTile item={cell.item} onOpen={setOpened} size={tile} />
+      ) : (
+        <UploadTile upload={cell.upload} onOpen={setFailed} size={tile} />
+      ),
+    [tile],
   );
-  function page(next: number) {
-    setOffset(next);
-    list.current?.scrollToOffset({ offset: 0, animated: false });
+  function closeSearch() {
+    setSearching(false);
+    setWords("");
+    setSearch("");
   }
+
   return (
-    <Screen safeTop={false}>
-      <View
-        style={{
-          paddingHorizontal: spacing.large,
-          paddingTop: spacing.small,
-          gap: spacing.small,
+    <Screen safeTop={false} style={{ maxWidth: undefined }}>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <View style={{ flexDirection: "row" }}>
+              <IconButton
+                label={searching ? "Close search" : "Search media"}
+                role={searching ? "close" : "search"}
+                onPress={searching ? closeSearch : () => setSearching(true)}
+              />
+              {canEdit ? (
+                <IconButton label="Add photos or video" role="add" onPress={() => void pick()} />
+              ) : null}
+            </View>
+          ),
         }}
-      >
-        <TextField
-          accessibilityLabel="Search media library"
-          placeholder="Search media"
-          value={search}
-          onChangeText={setSearch}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          clearButtonMode="while-editing"
-        />
-        <Segments
-          variant="underline"
-          values={[
-            { value: "", label: "All" },
-            { value: "image", label: "Images" },
-            { value: "video", label: "Video" },
-            { value: "audio", label: "Audio" },
-          ]}
-          selected={type}
-          onSelect={(value) => {
-            setType(value);
-            setOffset(0);
-          }}
-        />
-      </View>
+      />
       <FlatList
-        ref={list}
-        data={media.data?.media ?? []}
-        keyExtractor={mediaKey}
+        key={columns}
+        data={cells}
+        keyExtractor={cellKey}
+        numColumns={columns}
+        columnWrapperStyle={{ gap: GAP }}
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{
-          paddingHorizontal: spacing.large,
-          paddingBottom: spacing.extraLarge,
+        contentContainerStyle={{ gap: GAP, paddingBottom: insets.bottom + spacing.large }}
+        initialNumToRender={8}
+        maxToRenderPerBatch={6}
+        windowSize={7}
+        onEndReachedThreshold={1.5}
+        onEndReached={() => {
+          if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
         }}
         refreshControl={<RefreshControl {...pullRefresh} tintColor={colors.onSurfaceVariant} />}
+        renderItem={renderCell}
+        keyboardDismissMode={process.env.EXPO_OS === "ios" ? "interactive" : "on-drag"}
+        keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
-          <>
-            <DelayedQueryPlaceholder pending={!hasMediaData && media.isPending} />
-            {media.isError && !hasMediaData ? (
+          <View
+            style={{
+              gap: spacing.medium,
+              paddingBottom: spacing.medium,
+              paddingHorizontal: spacing.large,
+              paddingTop: spacing.small,
+            }}
+          >
+            {searching ? (
+              <TextField
+                accessibilityLabel="Search media"
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoFocus
+                clearButtonMode="while-editing"
+                onChangeText={setWords}
+                placeholder="Name or description"
+                returnKeyType="search"
+                value={words}
+              />
+            ) : null}
+            <Segments values={KINDS} selected={kind} onSelect={setKind} />
+            {error ? (
+              <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
+                {error}
+              </BodyText>
+            ) : null}
+            {media.isError && data ? (
+              <QueryNotice
+                message="Could not refresh your media."
+                retry={() => void media.refetch()}
+              />
+            ) : media.isError ? (
               <InitialQueryError
-                title="Could not load media"
+                title="Could not load your media"
                 message={
                   media.error instanceof Error
                     ? media.error.message
@@ -130,216 +180,118 @@ export default function MediaScreen() {
                 }
                 retry={() => void media.refetch()}
               />
-            ) : null}
-            {media.isError && hasMediaData ? (
+            ) : media.fetchStatus === "paused" ? (
               <QueryNotice
-                message="Could not refresh media. The current library remains visible."
-                retry={() => void media.refetch()}
+                message={
+                  data ? "You are offline. Media may be out of date." : "Waiting for a connection."
+                }
+                offline
               />
             ) : null}
-          </>
+          </View>
         }
         ListEmptyComponent={
-          !media.isPending && !media.isError ? (
-            <View style={{ paddingTop: spacing.extraLarge }}>
-              {filtered ? (
-                <EmptyState
-                  iconRole="search"
-                  title="No matches"
-                  action={{
-                    label: "Show all media",
-                    onPress: () => {
-                      setSearch("");
-                      setQuery("");
-                      setType("");
-                      setOffset(0);
-                    },
-                  }}
-                />
-              ) : (
-                <EmptyState
-                  iconRole="videoProjects"
-                  title="No media yet"
-                  body="Files you add to posts appear here."
-                />
-              )}
-            </View>
-          ) : null
+          media.isPending ? (
+            <EmptyGrid columns={columns} tile={tile} />
+          ) : media.isError ? null : search || kind ? (
+            <EmptyState
+              iconRole="search"
+              title={search || !kind ? "No matches" : NONE[kind]}
+              action={{
+                label: "Show all media",
+                onPress: () => {
+                  closeSearch();
+                  setKind("");
+                },
+              }}
+            />
+          ) : (
+            <EmptyState
+              iconRole="videoProjects"
+              title="No media yet"
+              action={
+                canEdit
+                  ? {
+                      icon: "add",
+                      intent: "focal",
+                      label: "Add photos or video",
+                      onPress: () => void pick(),
+                    }
+                  : undefined
+              }
+            />
+          )
         }
         ListFooterComponent={
-          total > PAGE ? (
-            <View style={{ gap: spacing.small, paddingTop: spacing.medium }}>
-              <BodyText style={{ textAlign: "center" }}>
-                {offset + 1} to {offset + shown} of {total}
-              </BodyText>
-              <View style={{ flexDirection: "row", gap: spacing.small }}>
-                <Button
-                  title="Previous"
-                  intent="ordinary"
-                  disabled={offset === 0}
-                  onPress={() => page(Math.max(0, offset - PAGE))}
-                  style={{ flex: 1 }}
-                />
-                <Button
-                  title="Next"
-                  intent="ordinary"
-                  disabled={offset + PAGE >= total}
-                  onPress={() => page(offset + PAGE)}
-                  style={{ flex: 1 }}
-                />
-              </View>
-            </View>
+          isFetchingNextPage ? (
+            <ActivityIndicator
+              color={colors.onSurfaceVariant}
+              style={{ paddingVertical: spacing.large }}
+            />
           ) : null
         }
-        renderItem={renderMedia}
-        keyboardDismissMode={process.env.EXPO_OS === "ios" ? "interactive" : "on-drag"}
-        keyboardShouldPersistTaps="handled"
       />
-      <MediaDrawer item={opened} onClose={() => setOpened(null)} />
+      {opened ? (
+        <MediaView
+          key={opened.id}
+          item={opened}
+          workspaceId={workspaceId}
+          onClose={() => setOpened(null)}
+        />
+      ) : null}
+      {failed ? (
+        <BottomDrawer compact open title="Not uploaded" onDismiss={() => setFailed(null)}>
+          <BodyText selectable style={{ color: colors.onSurface }}>
+            {failed.file.filename}
+          </BodyText>
+          <BodyText accessibilityRole="alert">{failed.problem}</BodyText>
+          <View style={{ gap: spacing.small }}>
+            <Button
+              title="Try again"
+              intent="focal"
+              onPress={() => {
+                retry(failed);
+                setFailed(null);
+              }}
+            />
+            <Button
+              title="Remove"
+              intent="quiet"
+              onPress={() => {
+                drop(failed.file.localId);
+                setFailed(null);
+              }}
+            />
+          </View>
+        </BottomDrawer>
+      ) : null}
     </Screen>
   );
 }
 
-const mediaKey = (item: MediaListItem) => item.id;
-
-/** "image/png" reads "PNG image". Vendor and parameter noise is left out. */
-function mediaTypeLabel(mime: string): string {
-  const [kind, format = ""] = mime.split(";")[0].split("/");
-  const name = FORMAT_NAMES[format] ?? (/^[a-z\d]{2,5}$/.test(format) ? format.toUpperCase() : "");
-  const label = kind === "image" || kind === "video" || kind === "audio" ? kind : "file";
-  return name ? `${name} ${label}` : label[0].toUpperCase() + label.slice(1);
-}
-
-function mediaDetail(item: MediaListItem): string {
-  return [
-    mediaTypeLabel(item.mime_type),
-    formatBytes(item.size),
-    item.processing_status && item.processing_status !== "ready"
-      ? sentenceCase(item.processing_status)
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-/** One file, large enough to recognise, with the one thing people open it for. */
-function MediaDrawer({ item, onClose }: { item: MediaListItem | null; onClose: () => void }) {
-  const { colors, shape, spacing, typography } = useNativeTheme().manifest;
-  const canEdit = Boolean(useWorkspaceCapabilities()?.can_edit);
-  const createDraft = useCreateDraft();
-  const { pending, run } = usePendingAction();
-  const [error, setError] = useState<string | null>(null);
-  if (!item) return null;
-  const visual = item.mime_type.startsWith("image/") || item.mime_type.startsWith("video/");
-
-  function close() {
-    setError(null);
-    onClose();
-  }
-
-  async function startPost(mediaId: string) {
-    setError(null);
-    try {
-      const { publication, scope } = await createDraft.mutateAsync({
-        scope: captureWorkspaceQueryScope(currentWorkspaceId()),
-        text: "",
-        mediaId,
-      });
-      if (!workspaceQueryScopeIsCurrent(scope, getWorkspaceId())) return;
-      close();
-      router.push({ pathname: "/publications/[id]/edit", params: { id: publication.id } });
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not start a post. Try again.");
-      void errorHaptic();
-    }
-  }
-
+/** The grid in its final shape while the first page is on its way. */
+function EmptyGrid({ columns, tile }: { columns: number; tile: number }) {
+  const { colors } = useNativeTheme().manifest;
   return (
-    <BottomDrawer compact open title="File" dismissible={!pending} onDismiss={close}>
-      {visual ? (
-        <MediaImage
-          uri={item.url}
-          contentFit="contain"
-          accessibilityLabel={item.alt_text || item.original_filename || "Preview"}
+    <View
+      accessible
+      accessibilityLabel="Loading media"
+      accessibilityRole="progressbar"
+      accessibilityState={{ busy: true }}
+      style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}
+    >
+      {Array.from({ length: columns * 4 }, (_, index) => (
+        <View
+          key={index}
           style={{
-            alignSelf: "center",
-            width: "100%",
-            aspectRatio: item.width && item.height ? item.width / item.height : 1.5,
-            maxHeight: 320,
-            borderRadius: shape.medium,
+            backgroundColor: colors.surfaceContainer,
+            height: tile,
+            opacity: 0.6,
+            // A hair less than its share, so rounding never wraps the last one.
+            width: tile - 0.1,
           }}
         />
-      ) : null}
-      <View style={{ gap: spacing.extraSmall }}>
-        <Text selectable style={[typography.bodyLarge, { color: colors.onSurface }]}>
-          {item.original_filename || "Untitled media"}
-        </Text>
-        <BodyText>{mediaDetail(item)}</BodyText>
-        {item.alt_text ? <BodyText selectable>{item.alt_text}</BodyText> : null}
-      </View>
-      {error ? (
-        <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
-          {error}
-        </BodyText>
-      ) : null}
-      {canEdit ? (
-        <Button
-          title="Use in a post"
-          intent="focal"
-          loading={pending}
-          onPress={() => void run(() => startPost(item.id))}
-        />
-      ) : null}
-    </BottomDrawer>
+      ))}
+    </View>
   );
 }
-
-const MediaRow = memo(function MediaRow({
-  item,
-  onOpen,
-}: {
-  item: MediaListItem;
-  onOpen: (item: MediaListItem) => void;
-}) {
-  const { colors, shape, spacing, typography } = useNativeTheme().manifest;
-  const name = item.original_filename || "Untitled media";
-  const detail = mediaDetail(item);
-  const visual = item.mime_type.startsWith("image/") || item.mime_type.startsWith("video/");
-  return (
-    <PressableSurface
-      haptic="selection"
-      accessibilityLabel={[name, item.alt_text, detail].filter(Boolean).join(", ")}
-      containerStyle={{
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: colors.outlineVariant,
-      }}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: spacing.medium,
-        minHeight: 72,
-        paddingVertical: spacing.medium,
-      }}
-      onPress={() => onOpen(item)}
-    >
-      <View style={{ flex: 1, minWidth: 0, gap: spacing.extraSmall }}>
-        <Text
-          ellipsizeMode="middle"
-          numberOfLines={1}
-          style={[typography.bodyLarge, { color: colors.onSurface }]}
-        >
-          {name}
-        </Text>
-        <BodyText>{detail}</BodyText>
-      </View>
-      {visual ? (
-        <MediaImage
-          uri={item.url}
-          size="md"
-          contentFit="cover"
-          style={{ width: 56, height: 56, borderRadius: shape.medium }}
-        />
-      ) : null}
-    </PressableSurface>
-  );
-});

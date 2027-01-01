@@ -147,3 +147,18 @@ export function tightestRooms(
   }
   return [...byNetwork.values()].sort((a, b) => a.left - b.left).slice(0, count);
 }
+
+/**
+ * The account to show first when the shared post is empty but an account has its own words or
+ * pictures, such as a post AI drew for each network. An empty page would look like a lost post.
+ */
+export function firstWrittenAccount({
+  renditions,
+  segments,
+}: Pick<ComposerDraft["snapshot"], "renditions" | "segments">): string | null {
+  if (segments?.some(({ body, media }) => body.trim() || media?.length)) return null;
+  const written = renditions?.find((rendition) =>
+    rendition.segments?.some(({ body_override, media }) => body_override?.trim() || media?.length),
+  );
+  return written?.social_account_id ?? null;
+}

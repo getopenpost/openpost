@@ -241,7 +241,7 @@ export function useIdeateBuild(workspaceId: string, params: IdeateEntry) {
     });
   }
   function openDraft(id: string) {
-    router.push({ pathname: "/publications/[id]", params: { id } });
+    router.push({ pathname: "/publications/[id]/edit", params: { id } });
   }
   function choose(
     option: PostOption,

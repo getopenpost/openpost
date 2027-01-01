@@ -2,7 +2,8 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { View } from "react-native";
 import type { ScreenshotDocument } from "@openpost/query-catalog";
 import { MediaImage } from "./media-image";
-import { BodyText, Button, ContentTitle } from "./ui";
+import { BodyText, Button } from "./ui";
+import { useNativeTheme } from "@/theme";
 import { previewMeme, previewTemplate } from "@/lib/ideate/visual";
 
 type Loaded = {
@@ -27,6 +28,7 @@ export function IdeateVisual({
   hidden: boolean;
   variant?: string;
 }) {
+  const { shape } = useNativeTheme().manifest;
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<Loaded>();
   const [error, setError] = useState("");
@@ -51,7 +53,7 @@ export function IdeateVisual({
         });
     })().catch((cause) => {
       if (!controller.signal.aborted) {
-        const message = cause instanceof Error ? cause.message : "Could not render this visual";
+        const message = cause instanceof Error ? cause.message : "Could not draw this picture";
         setError(message);
       }
     });
@@ -68,10 +70,10 @@ export function IdeateVisual({
   if (error)
     return (
       <View style={{ gap: 8 }}>
-        {variant ? <ContentTitle>{variant}</ContentTitle> : null}
+        {variant ? <BodyText>{variant}</BodyText> : null}
         <BodyText accessibilityRole="alert">{error}</BodyText>
         <Button
-          title="Retry visual"
+          title="Try again"
           intent="quiet"
           onPress={() => {
             setError("");
@@ -82,14 +84,14 @@ export function IdeateVisual({
     );
   if (hidden) return null;
   if (loaded?.signature !== signature)
-    return <BodyText accessibilityLiveRegion="polite">Rendering visual…</BodyText>;
+    return <BodyText accessibilityLiveRegion="polite">Drawing the picture</BodyText>;
   return (
     <View style={{ gap: 8 }}>
-      {variant ? <ContentTitle>{variant}</ContentTitle> : null}
+      {variant ? <BodyText>{variant}</BodyText> : null}
       <MediaImage
         uri={`data:image/${loaded.mime};base64,${loaded.base64}`}
         contentFit="contain"
-        style={{ width: "100%", aspectRatio: loaded.aspectRatio }}
+        style={{ width: "100%", aspectRatio: loaded.aspectRatio, borderRadius: shape.medium }}
         accessibilityLabel={altText || document.title}
       />
     </View>

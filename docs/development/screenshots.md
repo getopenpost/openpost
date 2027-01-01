@@ -46,7 +46,7 @@ Dispatch `Product screenshots refresh` after a captured surface changes or wait 
 
 ## Native mobile README gallery
 
-Run on macOS with Xcode 26.2, the iOS 26.2 runtime, Bun, CocoaPods, and Maestro 2.5.1 available:
+Run on macOS with Xcode 26.3, the iOS 26.2 runtime, Bun, CocoaPods, and Maestro 2.5.1 available:
 
 ```sh
 bun install --frozen-lockfile

@@ -67,7 +67,7 @@ jobs:
         with:
           bun-version-file: package.json
       - name: Select Xcode with the pinned iOS simulator
-        run: sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
       - run: bun install --frozen-lockfile
       - run: bun install --frozen-lockfile
         working-directory: apps/mobile

@@ -36,7 +36,10 @@ func (a Authorizer) AuthorizeTokenGrant(ctx context.Context, approval StoredAuth
 	if err != nil {
 		return false, err
 	}
-	return policy.APITokenMode == models.OrganizationSSOTokensScoped && approval.OrganizationID == decision.OrganizationID &&
-		approval.AssuredAt.Add(time.Duration(policy.AssuranceMaxAgeSeconds)*time.Second).After(now) &&
-		!expiresAt.After(now.Add(time.Duration(policy.MaxTokenLifetimeSeconds)*time.Second)), nil
+	if policy.APITokenMode != models.OrganizationSSOTokensScoped || approval.OrganizationID != decision.OrganizationID ||
+		expiresAt.After(now.Add(time.Duration(policy.MaxTokenLifetimeSeconds)*time.Second)) {
+		return false, nil
+	}
+	provider, err := policy.TokenProvider(ctx, a.db, approval.IdentityProviderID, approval.AssuredAt, now)
+	return provider != nil, err
 }

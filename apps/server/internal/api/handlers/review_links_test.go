@@ -23,6 +23,7 @@ import (
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/services/reviewlinks"
+	"github.com/openpost/backend/internal/services/workspaceaccess/authoritytest"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -147,6 +148,15 @@ func (f *reviewLinkFixture) set(t *testing.T, column string, value any) {
 func (f *reviewLinkFixture) requireReview(t *testing.T, postID string) error {
 	t.Helper()
 	return publicationauth.RequireReview(t.Context(), f.srv.db, postID)
+}
+
+func TestReviewLinkAfterSSOBecomesRequired(t *testing.T) {
+	f := newReviewLinkFixture(t)
+	_, token := f.create(t, f.createPost(t, "A post"))
+	authoritytest.RequireSSO(t, f.srv.db, "organization-1", "user-1")
+	page := f.open(t, token)
+	require.Equal(t, reviewlinks.StatusOpen, page.Status)
+	require.Len(t, page.Items, 1)
 }
 
 func TestReviewLinkApprovesWithoutAnAccountAndFinishes(t *testing.T) {

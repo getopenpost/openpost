@@ -40,7 +40,7 @@ Draft destinations reuse `SocialSetControl`, including its format and account-re
 
 Build draft keeps the node's complete writing instructions in `direction.instructions` (up to 10,000 characters), separate from the original source text and the short `direction.outcome`. All Builder roles receive those authored requirements. Replaying an accepted native build retains its original instructions.
 
-Workflows keep running after you sign out or an access token expires. Before each source poll or run step, OpenPost checks the activating person's current role, the workspace plan and the organization’s sign-in policy. For work submitted through an app, OpenPost also checks its installation, scopes and workspace grant. Removing access stops further work.
+Workflows keep running after sign-out, token expiry or a change of sign-in provider. Before each source poll or run step, OpenPost checks the activating person’s membership and role, the workspace’s organization and its plan. A ban on API tokens stops work submitted with a token or through an app. Apps also need an active installation, the original scopes and a current workspace grant.
 
 Live runs require administration. Editors can save and preview. Viewers can inspect. Native commands verify the workspace and user against the stored authority, which HTTP clients cannot supply.
 

@@ -6,9 +6,27 @@ import (
 
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/workspaceaccess/authoritytest"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
+
+func TestQueueReminderAfterSSOBecomesRequired(t *testing.T) {
+	db := notificationsTestDB(t)
+	now := time.Date(2026, 9, 5, 9, 0, 0, 0, time.UTC)
+	sender := &recordingNotificationSender{}
+	service := NewService(db, Options{EmailDelivery: sender, PublicURL: "https://app.openpost.test"})
+	service.now = func() time.Time { return now }
+	seedQueueReminderWorkspace(t, db, now)
+	_, err := service.UpdateQueueReminderSettings(t.Context(), MuteActor{UserID: "user-1"}, "workspace-1", QueueReminderUpdate{LowRunwayEnabled: true, RunwayDays: 7})
+	require.NoError(t, err)
+	authoritytest.RequireSSO(t, db, "organization-1", "user-1")
+	require.NoError(t, service.RunQueueReminderSweep(t.Context()))
+	jobs := queueReminderEmailJobs(t, db)
+	require.Len(t, jobs, 1)
+	require.NoError(t, service.HandleJob(t.Context(), jobs[0].Type, jobs[0].Payload))
+	require.Len(t, sender.messages, 1)
+}
 
 func TestQueueReminderEmailRechecksRecoveredQueueBeforeDelivery(t *testing.T) {
 	db := notificationsTestDB(t)

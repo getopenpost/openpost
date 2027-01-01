@@ -259,7 +259,7 @@ func (a Authorizer) authorizeMember(ctx context.Context, workspaceID string, act
 
 	var identityDecision identity.WorkspaceAccessDecision
 	if work != nil {
-		identityDecision, err = member.EvaluateStoredAccess(ctx, a.db, work.OrganizationID, work.IdentityProviderID, actor.ClientID != "" || actor.ExternalInstallationID != "")
+		identityDecision = member.EvaluateStoredAccess(work.OrganizationID, actor.ClientID != "" || actor.ExternalInstallationID != "")
 	} else {
 		identityDecision, err = member.EvaluateAccess(ctx, a.db, actor.UserID, actor.SessionID, actor.TokenID)
 	}

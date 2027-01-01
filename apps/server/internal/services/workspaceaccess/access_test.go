@@ -99,11 +99,18 @@ func TestStoredWorkChecksCurrentOrganizationPolicy(t *testing.T) {
 	t.Run("policy now requires SSO", func(t *testing.T) {
 		password := evidence
 		password.IdentityProviderID = ""
-		check(t, password, false)
+		check(t, password, true)
 	})
 	t.Run("provider disabled", func(t *testing.T) {
 		_, err := db.ExecContext(ctx, "UPDATE identity_providers SET is_active=false WHERE id='provider'")
 		require.NoError(t, err)
-		check(t, evidence, false)
+		check(t, evidence, true)
+		token := evidence
+		token.Credential = &ActorFacts{UserID: "owner", ClientID: "cli", Scope: "cli"}
+		check(t, token, true)
+		_, err = db.ExecContext(ctx, "UPDATE organization_sso_policies SET api_token_mode='deny'")
+		require.NoError(t, err)
+		check(t, token, false)
+		check(t, evidence, true)
 	})
 }

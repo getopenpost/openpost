@@ -779,6 +779,32 @@ func TestDeleteConnectionChecksLaterRunPages(t *testing.T) {
 	require.NoError(t, s.DeleteConnection(ctx, actor, "ws", connection.ID))
 }
 
+func TestAcceptedWorkflowSurvivesSignOnChange(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"sign-on became required", "emergency account"} {
+		t.Run(name, func(t *testing.T) {
+			var dispatched bool
+			s, actor := workflowTestService(t, actionFunc(func(context.Context, EffectRequest) (EffectResult, error) {
+				dispatched = true
+				return EffectResult{}, nil
+			}))
+			if name == "emergency account" {
+				_, err := s.db.ExecContext(t.Context(), "UPDATE users SET is_break_glass=true WHERE id='user'")
+				require.NoError(t, err)
+				authoritytest.RequireSSO(t, s.db, "org", "user")
+			}
+			workflow := saveTestWorkflow(t, s, actor, []Step{{ID: "draft", Kind: KindDraft, Inputs: map[string]Value{"text": literal("Update")}}})
+			run, err := s.Start(t.Context(), actor, "ws", workflow.ID, ModeLive, map[string]any{}, workflow.Revision)
+			require.NoError(t, err)
+			if name != "emergency account" {
+				authoritytest.RequireSSO(t, s.db, "org", "user")
+			}
+			runJob(t, s, run.ID)
+			require.True(t, dispatched)
+		})
+	}
+}
+
 func TestStoredWorkWorkflowRun(t *testing.T) {
 	t.Parallel()
 	authoritytest.StoredWork(t, func(t *testing.T, change authoritytest.Change) {

@@ -272,28 +272,21 @@ func (m WorkspaceMembership) EvaluateAccess(ctx context.Context, db bun.IDB, use
 	return evaluateWorkspacePolicy(ctx, db, m.workspace, userID, sessionID, tokenID, m.policy)
 }
 
-// EvaluateStoredAccess checks the assurance under which work was accepted
-// against today's organization policy. Login expiry applies to new requests.
-func (m WorkspaceMembership) EvaluateStoredAccess(ctx context.Context, db bun.IDB, organizationID, providerID string, viaToken bool) (WorkspaceAccessDecision, error) {
-	d := WorkspaceAccessDecision{OrganizationID: m.workspace.OrganizationID, ProviderID: providerID}
+// EvaluateStoredAccess checks accepted work against the original organization.
+// Changing sign-in providers does not cancel it. A ban on API tokens still
+// stops work submitted through a token or installed app.
+func (m WorkspaceMembership) EvaluateStoredAccess(organizationID string, viaToken bool) WorkspaceAccessDecision {
+	d := WorkspaceAccessDecision{OrganizationID: m.workspace.OrganizationID, SSORequired: m.policy.Mode == models.OrganizationSSOModeRequired}
 	if m.workspace.ID == "" || organizationID != "" && organizationID != d.OrganizationID {
 		d.Reason = "stored organization scope no longer matches workspace"
-		return d, nil
+		return d
 	}
-	if m.policy.Mode != models.OrganizationSSOModeRequired {
-		d.Allowed = true
-		return d, nil
+	if viaToken && d.SSORequired && m.policy.APITokenMode == models.OrganizationSSOTokensDeny {
+		d.Reason = "organization policy does not allow API tokens"
+		return d
 	}
-	d.SSORequired = true
-	if viaToken && m.policy.APITokenMode == models.OrganizationSSOTokensDeny || !slices.Contains(m.policy.ProviderIDs, providerID) {
-		return d, nil
-	}
-	provider, err := firstAcceptedProvider(ctx, db, []string{providerID})
-	if err == nil && provider != nil {
-		d.Allowed = true
-		d.ProviderName = provider.Name
-	}
-	return d, err
+	d.Allowed = true
+	return d
 }
 
 func EvaluateWorkspaceAccess(
@@ -577,14 +570,14 @@ func workspaceTokenProvider(
 		}
 		token.IdentityProviderID = grant.IdentityProviderID
 		token.AssuredAt = grant.AssuredAt
-		return organizationTokenProvider(ctx, db, token, policy)
+		return policy.TokenProvider(ctx, db, token.IdentityProviderID, token.AssuredAt, time.Now().UTC())
 	}
 	if token.OrganizationID != workspace.OrganizationID ||
 		token.WorkspaceID == "" || token.WorkspaceID != workspace.ID ||
 		policy.APITokenMode == models.OrganizationSSOTokensDeny {
 		return nil, nil
 	}
-	return organizationTokenProvider(ctx, db, token, policy)
+	return policy.TokenProvider(ctx, db, token.IdentityProviderID, token.AssuredAt, time.Now().UTC())
 }
 
 func validOrganizationBoundToken(
@@ -624,36 +617,23 @@ func validOrganizationBoundToken(
 			return false, "", nil
 		}
 	}
-	provider, err := organizationTokenProvider(ctx, db, token, policy)
+	provider, err := policy.TokenProvider(ctx, db, token.IdentityProviderID, token.AssuredAt, time.Now().UTC())
 	if provider == nil || err != nil {
 		return false, "", err
 	}
 	return true, token.IdentityProviderID, nil
 }
 
-func organizationTokenProvider(
-	ctx context.Context,
-	db bun.IDB,
-	token models.APIToken,
-	policy Policy,
-) (*models.IdentityProvider, error) {
-	if !slices.Contains(policy.ProviderIDs, token.IdentityProviderID) || token.AssuredAt.IsZero() {
+// TokenProvider checks the same assurance at token issuance and token use.
+func (policy Policy) TokenProvider(ctx context.Context, db bun.IDB, providerID string, assuredAt, now time.Time) (*models.IdentityProvider, error) {
+	if !slices.Contains(policy.ProviderIDs, providerID) || assuredAt.IsZero() {
 		return nil, nil
 	}
-	maxAssuranceAge := time.Duration(policy.AssuranceMaxAgeSeconds) * time.Second
-	if maxAssuranceAge <= 0 || token.AssuredAt.Add(maxAssuranceAge).Before(time.Now().UTC()) {
+	maxAge := time.Duration(policy.AssuranceMaxAgeSeconds) * time.Second
+	if maxAge <= 0 || !assuredAt.Add(maxAge).After(now) {
 		return nil, nil
 	}
-	var provider models.IdentityProvider
-	if err := db.NewSelect().Model(&provider).
-		Where("id = ? AND is_active = ?", token.IdentityProviderID, true).
-		Scan(ctx); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return &provider, nil
+	return firstAcceptedProvider(ctx, db, []string{providerID})
 }
 
 func firstAcceptedProvider(

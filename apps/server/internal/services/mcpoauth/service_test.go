@@ -208,3 +208,97 @@ func pkceChallenge(verifier string) string {
 	sum := sha256.Sum256([]byte(verifier))
 	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
+
+func TestExchangeRechecksApprovalAndSpendsRefusedCode(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, scope, change string
+		allowed             bool
+	}{
+		{"member removed", "mcp:read", "DELETE FROM workspace_members WHERE user_id='user-1'", false},
+		{"write permission lost", "mcp:full", "UPDATE workspace_members SET role='viewer'", false},
+		{"reader retained", "mcp:read", "UPDATE workspace_members SET role='viewer'", true},
+		{"policy changed", "mcp:read", "UPDATE organization_sso_policies SET api_token_mode='deny'", false},
+		{"provider no longer allowed", "mcp:read", "UPDATE organization_sso_policies SET provider_ids='[]'", false},
+		{"expiry elapsed", "mcp:read", "UPDATE mcp_oauth_codes SET token_expires_at=now()-interval '1 minute'", false},
+		{"token lifetime limited", "mcp:read", "UPDATE organization_sso_policies SET max_token_lifetime_seconds=300", false},
+		{"live approval", "mcp:full", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, db := t.Context(), newMCPOAuthTestDB(t)
+			seedMCPOAuthUser(ctx, t, db)
+			now := time.Now().UTC()
+			for _, row := range []any{
+				&models.Organization{ID: "org", Name: "Studio", CreatedByID: "user-1"},
+				&models.Workspace{ID: "ws-1", Name: "Studio", OrganizationID: "org"},
+				&models.WorkspaceMember{WorkspaceID: "ws-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin, Status: models.WorkspaceMemberStatusActive},
+				&models.IdentityProvider{ID: "provider", OrganizationID: "org", Source: "database", Issuer: "https://idp.example.test", Name: "Company", ClientID: "client", Scopes: "openid email", EmailClaim: "email", NameClaim: "name", IsActive: true},
+				&models.OrganizationSSOPolicy{OrganizationID: "org", Mode: models.OrganizationSSOModeRequired, ProviderIDs: `["provider"]`, AssuranceMaxAgeSeconds: 3600, APITokenMode: models.OrganizationSSOTokensScoped, MaxTokenLifetimeSeconds: 3600, UpdatedByUserID: "user-1"},
+				&models.UserSession{ID: "session", UserID: "user-1", ExpiresAt: now.Add(time.Hour)},
+				&models.SessionIdentityAssurance{SessionID: "session", ProviderID: "provider", UserID: "user-1", AuthTime: now, ExpiresAt: now.Add(time.Hour), AMR: `["mfa"]`},
+			} {
+				_, err := db.NewInsert().Model(row).Exec(ctx)
+				require.NoError(t, err)
+			}
+			service := NewService(db, apitokens.NewService(db))
+			verifier := strings.Repeat("c", 43)
+			req := TokenRequest{GrantType: "authorization_code", ClientID: "chatgpt", RedirectURI: "https://chatgpt.com/connector/oauth/callback/openpost", CodeVerifier: verifier, Resource: "https://app.openpost.test/mcp"}
+			created, err := service.CreateAuthorizationCode(ctx, AuthorizationRequest{
+				Actor: workspaceaccess.ActorFacts{UserID: "user-1", SessionID: "session"}, UserID: "user-1", WorkspaceID: "ws-1", Scope: tc.scope, ResponseType: "code",
+				ClientID: req.ClientID, RedirectURI: req.RedirectURI, ExpectedResource: req.Resource,
+				CodeChallenge: pkceChallenge(verifier), CodeChallengeMethod: CodeChallengeMethodS256,
+				OrganizationID: "org", IdentityProviderID: "provider", AssuredAt: now, TokenExpiresAt: now.Add(30 * time.Minute),
+			})
+			require.NoError(t, err)
+			req.Code = created.Code
+			if tc.change != "" {
+				result, err := db.ExecContext(ctx, tc.change)
+				require.NoError(t, err)
+				count, err := result.RowsAffected()
+				require.NoError(t, err)
+				require.EqualValues(t, 1, count)
+			}
+			result, err := service.ExchangeCode(ctx, req)
+			if tc.allowed {
+				require.NoError(t, err)
+				require.NotEmpty(t, result.AccessToken)
+			} else {
+				require.ErrorIs(t, err, ErrInvalidGrant)
+				require.Nil(t, result)
+			}
+			var code models.MCPOAuthCode
+			require.NoError(t, db.NewSelect().Model(&code).Scan(ctx))
+			require.False(t, code.ConsumedAt.IsZero())
+			_, err = service.ExchangeCode(ctx, req)
+			require.ErrorIs(t, err, ErrInvalidGrant)
+			count, err := db.NewSelect().Model((*models.APIToken)(nil)).Count(ctx)
+			require.NoError(t, err)
+			if tc.allowed {
+				require.EqualValues(t, 1, count)
+			} else {
+				require.Zero(t, count)
+			}
+		})
+	}
+}
+
+func TestExchangeRollsBackOnTokenStorageError(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), newMCPOAuthTestDB(t)
+	seedMCPOAuthUser(ctx, t, db)
+	s := NewService(db, apitokens.NewService(db))
+	verifier := strings.Repeat("x", 43)
+	req := TokenRequest{GrantType: "authorization_code", ClientID: "chatgpt", RedirectURI: "https://chatgpt.com/connector/oauth/callback/openpost", CodeVerifier: verifier, Resource: "https://app.openpost.test/mcp"}
+	created, err := s.CreateAuthorizationCode(ctx, AuthorizationRequest{UserID: "user-1", ResponseType: "code", ClientID: req.ClientID, RedirectURI: req.RedirectURI, ExpectedResource: req.Resource, CodeChallenge: pkceChallenge(verifier), CodeChallengeMethod: CodeChallengeMethodS256})
+	require.NoError(t, err)
+	req.Code = created.Code
+	_, err = db.ExecContext(ctx, "ALTER TABLE api_tokens ADD CONSTRAINT unavailable CHECK (false)")
+	require.NoError(t, err)
+	_, err = s.ExchangeCode(ctx, req)
+	require.Error(t, err)
+	_, err = db.ExecContext(ctx, "ALTER TABLE api_tokens DROP CONSTRAINT unavailable")
+	require.NoError(t, err)
+	result, err := s.ExchangeCode(ctx, req)
+	require.NoError(t, err)
+	require.NotEmpty(t, result.AccessToken)
+}

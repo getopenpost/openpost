@@ -132,11 +132,11 @@ func (s *Service) CreateAuthorizationCode(ctx context.Context, input Authorizati
 	if strings.TrimSpace(input.UserID) == "" {
 		return nil, ErrInvalidRequest
 	}
-	workspaceID, err := s.normalizeWorkspaceScope(ctx, input.Actor, input.UserID, input.WorkspaceID)
+	scope, err := normalizeScope(input.Scope)
 	if err != nil {
 		return nil, err
 	}
-	scope, err := normalizeScope(input.Scope)
+	workspaceID, err := s.normalizeWorkspaceScope(ctx, input.Actor, input.UserID, input.WorkspaceID, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -235,15 +235,33 @@ func (s *Service) ExchangeCode(ctx context.Context, input TokenRequest) (*TokenR
 		return nil, ErrInvalidGrant
 	}
 
-	code, err := s.validExchangeCode(ctx, input, redirectURI.String())
+	var result *TokenResult
+	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		code, err := s.lockExchangeCode(ctx, tx, input, redirectURI.String())
+		if err != nil {
+			return err
+		}
+		now := s.now()
+		if _, err := tx.NewUpdate().Model(code).Set("consumed_at = ?", now).WherePK().Exec(ctx); err != nil {
+			return err
+		}
+		result, err = s.issueApprovedToken(ctx, tx, code, now)
+		// A refused approval is spent. A storage error rolls back both writes.
+		if errors.Is(err, ErrInvalidGrant) || errors.Is(err, apitokens.ErrInvalidExpiry) {
+			return nil
+		}
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
-	now := s.now()
-	if err := s.consumeCode(ctx, code.ID, now); err != nil {
-		return nil, err
+	if result == nil {
+		return nil, ErrInvalidGrant
 	}
+	return result, nil
+}
 
+func (s *Service) issueApprovedToken(ctx context.Context, tx bun.Tx, code *models.MCPOAuthCode, now time.Time) (*TokenResult, error) {
 	expiresAt := code.TokenExpiresAt
 	if expiresAt.IsZero() {
 		expiresAt = now.Add(apitokens.DefaultExpiration)
@@ -252,7 +270,15 @@ func (s *Service) ExchangeCode(ctx context.Context, input TokenRequest) (*TokenR
 	if err != nil {
 		return nil, ErrInvalidGrant
 	}
-	generated, err := s.tokens.GenerateTokenWithOptions(ctx, code.UserID, tokenName(*code), grantedScope, apitokens.GenerateOptions{
+	approval := workspaceaccess.StoredAuthority{UserID: code.UserID, WorkspaceID: code.WorkspaceID, OrganizationID: code.OrganizationID, IdentityProviderID: code.IdentityProviderID, AssuredAt: code.AssuredAt}
+	allowed, err := workspaceaccess.NewAuthorizer(tx).AuthorizeTokenGrant(ctx, approval, scopeLevel(grantedScope), now, expiresAt)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return nil, ErrInvalidGrant
+	}
+	generated, err := s.tokens.GenerateTokenWithOptionsInTx(ctx, tx, code.UserID, tokenName(*code), grantedScope, apitokens.GenerateOptions{
 		ExpiresAt:          &expiresAt,
 		WorkspaceID:        code.WorkspaceID,
 		OrganizationID:     code.OrganizationID,
@@ -273,12 +299,16 @@ func (s *Service) ExchangeCode(ctx context.Context, input TokenRequest) (*TokenR
 	}, nil
 }
 
-func (s *Service) validExchangeCode(ctx context.Context, input TokenRequest, redirectURI string) (*models.MCPOAuthCode, error) {
-	code, err := s.loadCode(ctx, input.Code)
+func (s *Service) lockExchangeCode(ctx context.Context, tx bun.Tx, input TokenRequest, redirectURI string) (*models.MCPOAuthCode, error) {
+	var code models.MCPOAuthCode
+	err := tx.NewSelect().Model(&code).Where("code_hash = ? AND consumed_at IS NULL", hashSecret(strings.TrimSpace(input.Code))).For("UPDATE").Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrInvalidGrant
+	}
 	if err != nil {
 		return nil, err
 	}
-	if !code.ExpiresAt.After(s.now()) || !code.ConsumedAt.IsZero() {
+	if !code.ExpiresAt.After(s.now()) {
 		return nil, ErrInvalidGrant
 	}
 	if code.ClientID != strings.TrimSpace(input.ClientID) || code.RedirectURI != redirectURI {
@@ -290,40 +320,18 @@ func (s *Service) validExchangeCode(ctx context.Context, input TokenRequest, red
 	if err := validateCodeVerifier(code.CodeChallenge, input.CodeVerifier); err != nil {
 		return nil, err
 	}
-	return code, nil
-}
-
-func (s *Service) loadCode(ctx context.Context, rawCode string) (*models.MCPOAuthCode, error) {
-	var code models.MCPOAuthCode
-	if err := s.db.NewSelect().Model(&code).Where("code_hash = ?", hashSecret(strings.TrimSpace(rawCode))).Scan(ctx); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrInvalidGrant
-		}
-		return nil, err
-	}
 	return &code, nil
 }
 
-func (s *Service) consumeCode(ctx context.Context, codeID string, consumedAt time.Time) error {
-	result, err := s.db.NewUpdate().
-		Model((*models.MCPOAuthCode)(nil)).
-		Set("consumed_at = ?", consumedAt).
-		Where("id = ? AND consumed_at IS NULL", codeID).
-		Exec(ctx)
-	if err != nil {
-		return err
+// Only the read scope can be approved by a viewer.
+func scopeLevel(scope string) workspaceaccess.Level {
+	if scope == apitokens.ScopeMCPRead {
+		return workspaceaccess.LevelRead
 	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if rows == 0 {
-		return ErrInvalidGrant
-	}
-	return nil
+	return workspaceaccess.LevelEdit
 }
 
-func (s *Service) normalizeWorkspaceScope(ctx context.Context, actor workspaceaccess.ActorFacts, userID, workspaceID string) (string, error) {
+func (s *Service) normalizeWorkspaceScope(ctx context.Context, actor workspaceaccess.ActorFacts, userID, workspaceID, scope string) (string, error) {
 	workspaceID = strings.TrimSpace(workspaceID)
 	if workspaceID == "" {
 		return "", nil
@@ -331,7 +339,7 @@ func (s *Service) normalizeWorkspaceScope(ctx context.Context, actor workspaceac
 	if actor.UserID == "" || strings.TrimSpace(actor.UserID) != strings.TrimSpace(userID) {
 		return "", ErrWorkspaceNotAllowed
 	}
-	decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, workspaceID, actor, workspaceaccess.LevelRead)
+	decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, workspaceID, actor, scopeLevel(scope))
 	if err != nil {
 		return "", err
 	}

@@ -388,7 +388,7 @@ describe('link-reached pages stay read-only until a click', () => {
 	const savedCurrentWorkspace = workspaceCtx.currentWorkspace;
 	const savedWorkspaces = workspaceCtx.workspaces;
 
-	beforeEach(() => {
+	beforeEach(async () => {
 		vi.useRealTimers();
 		vi.restoreAllMocks();
 		queryClient.clear();
@@ -396,7 +396,7 @@ describe('link-reached pages stay read-only until a click', () => {
 		delete window.openPostConnection;
 		delete window.openPostReviewLink;
 		auth.clearLocal();
-		auth.setUser(signedInUser);
+		await auth.setUser(signedInUser);
 		workspaceCtx.currentWorkspace = adminWorkspace;
 		workspaceCtx.workspaces = [adminWorkspace];
 		recorder = createRecorder();

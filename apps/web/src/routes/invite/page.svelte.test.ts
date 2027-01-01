@@ -213,6 +213,36 @@ describe('signed-in invitation confirmation', () => {
 		expect(post).not.toHaveBeenCalled();
 	});
 
+	it('asks for the emailed link when the account address is not verified', async () => {
+		const post = vi.fn();
+		const screen = await render(InvitePage, {
+			dependencies: {
+				page: { url: new URL('http://localhost/invite?id=inv-unverified') },
+				auth,
+				workspace: { workspaces: [], loadWorkspaces: vi.fn() },
+				get: vi.fn().mockResolvedValue({
+					data: undefined,
+					error: { detail: 'Open the link in your invitation email to join.' },
+					response: new Response(null, { status: 409 })
+				}),
+				post,
+				navigate: vi.fn(),
+				cache: queryClient
+			}
+		});
+
+		await expect
+			.element(screen.getByText('Open the link in your invitation email to join.'))
+			.toBeVisible();
+		await expect
+			.element(screen.getByRole('link', { name: 'Return to OpenPost' }))
+			.toHaveAttribute('href', '/');
+		await expect
+			.element(screen.getByRole('button', { name: 'Join workspace' }))
+			.not.toBeInTheDocument();
+		expect(post).not.toHaveBeenCalled();
+	});
+
 	it('fits at 320px in RTL when confirming an invitation', async () => {
 		await page.viewport(320, 640);
 		document.documentElement.dir = 'rtl';

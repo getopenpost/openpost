@@ -109,7 +109,7 @@
 	/** The server refused this invitation for good; asking again cannot change that. */
 	let invitationRefused = $state(false);
 	let previewFailed = $state(false);
-	let previewForbidden = $state(false);
+	let previewRefusal = $state<'forbidden' | 'link_required' | null>(null);
 	let preview = $state.raw<InvitationPreview | null>(null);
 	let loadedPreviewKey = $state('');
 	let previewLoaded = $state(false);
@@ -140,7 +140,7 @@
 			preview &&
 			preview.status === 'pending' &&
 			!emailMismatch &&
-			!previewForbidden &&
+			!previewRefusal &&
 			!accepted &&
 			!invitationRefused
 		)
@@ -298,14 +298,14 @@
 		loadedPreviewKey = lookupKey;
 		previewLoaded = false;
 		previewFailed = false;
-		previewForbidden = false;
+		previewRefusal = null;
 		preview = null;
 		try {
 			if (activeTarget.kind === 'id') {
 				const result = await loadInvitationPreviewByID(activeTarget.value, dependencies.get);
 				if (requestSequence !== previewRequestSequence) return;
 				if (result.kind === 'ok') preview = result.preview;
-				else if (result.kind === 'forbidden') previewForbidden = true;
+				else if (result.kind !== 'not_found') previewRefusal = result.kind;
 			} else {
 				const result = await loadInvitationPreview(activeTarget.value, dependencies.get);
 				if (requestSequence !== previewRequestSequence) return;
@@ -453,7 +453,12 @@
 				{m.common_retry()}
 			</Button>
 		</div>
-	{:else if previewForbidden && !accepted}
+	{:else if previewRefusal === 'link_required' && !accepted}
+		<div class="space-y-4">
+			<InlineNotice tone="warning" message={m.invite_link_required()} />
+			{@render returnHome()}
+		</div>
+	{:else if previewRefusal === 'forbidden' && !accepted}
 		<div class="space-y-4">
 			<InlineNotice
 				tone="warning"

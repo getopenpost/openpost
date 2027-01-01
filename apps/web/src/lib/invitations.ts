@@ -9,6 +9,7 @@ export type InvitationPreview = components['schemas']['WorkspaceInvitationPrevie
 export type InvitationPreviewByIDResult =
 	| { kind: 'ok'; preview: InvitationPreview }
 	| { kind: 'forbidden' }
+	| { kind: 'link_required' }
 	| { kind: 'not_found' };
 
 /** The invitation token carried in a `redirect=/invite?token=…` parameter, if any. */
@@ -45,6 +46,8 @@ export async function loadInvitationPreviewByID(
 	if (result.data) return { kind: 'ok', preview: result.data };
 	const problem = apiProblem(result);
 	if (problem.status === 403) return { kind: 'forbidden' };
+	// The account's address is not verified, so only the emailed link proves who it belongs to.
+	if (problem.status === 409) return { kind: 'link_required' };
 	if (problem.status === 404 || problem.status === 422) return { kind: 'not_found' };
 	throw problem;
 }

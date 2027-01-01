@@ -3353,7 +3353,7 @@
 						"type": "string"
 					},
 					"app_password": {
-						"description": "Bluesky app password (Settings \u003e App Passwords)",
+						"description": "Bluesky app password (Settings > App Passwords)",
 						"type": "string"
 					},
 					"handle": {
@@ -14212,7 +14212,7 @@
 						"type": "string"
 					},
 					"challenge": {
-						"description": "TXT value for _openpost.\u003chostname\u003e. Admins only",
+						"description": "TXT value for _openpost.<hostname>. Admins only",
 						"type": "string"
 					},
 					"hostname": {
@@ -44842,6 +44842,16 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
+					},
 					"500": {
 						"content": {
 							"application/problem+json": {
@@ -59746,6 +59756,16 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
+					},
 					"500": {
 						"content": {
 							"application/problem+json": {
@@ -59841,6 +59861,16 @@
 							}
 						},
 						"description": "Unprocessable Entity"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
 					},
 					"500": {
 						"content": {
@@ -83093,7 +83123,7 @@
 		},
 		"/workspace-invitations/{id}/preview": {
 			"get": {
-				"description": "Names the workspace, the inviter, and the role for an invitation only when it belongs to the signed-in user's email address.",
+				"description": "Names the workspace, the inviter, and the role for an invitation only when it belongs to the signed-in user's verified email address. With an unverified address, use the token from the invitation link instead.",
 				"operationId": "preview-workspace-invitation-by-id",
 				"parameters": [
 					{
@@ -83137,6 +83167,16 @@
 							}
 						},
 						"description": "Not Found"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
 					},
 					"422": {
 						"content": {

@@ -7792,6 +7792,7 @@
 	"invite_joined_heading": "You joined {workspace}",
 	"invite_joined_description": "Your role is {role}.",
 	"invite_link_invalid": "This invitation link isn’t valid. Ask a workspace admin for a new one.",
+	"invite_link_required": "Open the link in your invitation email to join.",
 	"invite_already_accepted": "This invitation to {workspace} was already accepted.",
 	"invite_no_longer_valid": "This invitation expired or was withdrawn. Ask {inviter} for a new one.",
 	"invite_email_mismatch": "This invitation is for {email}, but you’re signed in as {current}.",

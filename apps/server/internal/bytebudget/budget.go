@@ -18,12 +18,16 @@ type ExceededError struct {
 	Scope                  string
 	Limit, Used, Requested int64
 	Overflow               bool
+	DepthExceeded          bool
 }
 
 func (e *ExceededError) Error() string {
 	prefix := ""
 	if e.Scope != "" {
 		prefix = e.Scope + " "
+	}
+	if e.DepthExceeded {
+		return prefix + "JSON nesting depth exceeded"
 	}
 	if e.Overflow {
 		return prefix + "byte budget overflow"

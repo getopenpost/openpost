@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/openpost/backend/internal/bytebudget"
 	"github.com/stretchr/testify/require"
@@ -86,4 +87,14 @@ func TestEvaluateRejectsOversizedInputBeforeMarshaling(t *testing.T) {
 	require.ErrorIs(t, err, bytebudget.ErrExceeded)
 	require.ErrorContains(t, err, "too large")
 	require.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(64*1024), "oversized JS input must be rejected before json.Marshal allocates")
+}
+
+func TestEvaluateTruncatesErrorAt500CharactersValidUTF8(t *testing.T) {
+	// "Error: ab" (9 bytes) + 600 4-byte emojis: slicing at 500 bytes splits
+	// mid-rune and returns only ~131 characters instead of 500.
+	_, err := Evaluate(t.Context(), `throw new Error("ab" + "🎉".repeat(600));`, nil)
+	require.Error(t, err)
+	require.True(t, utf8.ValidString(err.Error()), "error text must stay valid UTF-8")
+	msg := strings.TrimPrefix(err.Error(), "JavaScript: ")
+	require.Equal(t, 500, utf8.RuneCountInString(msg), "error text must be capped at 500 characters, not 500 bytes")
 }

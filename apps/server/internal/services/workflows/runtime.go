@@ -47,7 +47,7 @@ func (s *Service) executeRun(ctx context.Context, id string) error {
 		return err
 	}
 	if now.After(record.CreatedAt.Add(MaxRunAge)) {
-		return s.finishRunStep(ctx, record, run.Steps, remaining, StateFailed, "The run reached its 30 day limit.", nil)
+		return s.finishRunStep(ctx, record, run.Steps, remaining, StateFailed, "The run reached its 30 day limit.", nil, false)
 	}
 	level := workspaceaccess.LevelEdit
 	if record.Mode != ModePreview {
@@ -58,10 +58,10 @@ func (s *Service) executeRun(ctx context.Context, id string) error {
 		return err
 	}
 	if !decision.Allowed {
-		return s.finishRunStep(ctx, record, run.Steps, remaining, StateFailed, ErrAccess.Error(), nil)
+		return s.finishRunStep(ctx, record, run.Steps, remaining, StateFailed, ErrAccess.Error(), nil, false)
 	}
 	if len(remaining) == 0 {
-		return s.finishRunStep(ctx, record, run.Steps, remaining, StateSucceeded, "", nil)
+		return s.finishRunStep(ctx, record, run.Steps, remaining, StateSucceeded, "", nil, false)
 	}
 	return s.advanceRun(ctx, record, &run, remaining, authority)
 }
@@ -97,18 +97,45 @@ func (s *Service) advanceRun(ctx context.Context, record runRecord, run *Run, re
 		progress.state = StateSucceeded
 	}
 	run.Steps[index] = progress.result
-	if err := reserveStepResults(bytebudget.NewScoped("run", maxRunStepsBytes), run.Steps); errors.Is(err, bytebudget.ErrExceeded) {
-		sizeErr := runSizeLimitError(err)
-		progress.result.Output = map[string]any{}
-		progress.result.Error = sizeErr.Error()
-		progress.result.State = StateFailed
-		progress.result.CompletedAt = &completed
-		progress.state = StateFailed
-		progress.remaining = remaining
-		progress.wakeAt = nil
-		run.Steps[index] = progress.result
+	compacted := enforcePostStepBudgets(record, step, run, index, remaining, completed, &progress)
+	return s.finishRunStep(ctx, record, run.Steps, progress.remaining, progress.state, progress.result.Error, progress.wakeAt, compacted)
+}
+
+func enforcePostStepBudgets(record runRecord, step Step, run *Run, index int, remaining []Step, completed time.Time, progress *stepProgress) bool {
+	if progress.result.Error != "" {
+		return false
 	}
-	return s.finishRunStep(ctx, record, run.Steps, progress.remaining, progress.state, progress.result.Error, progress.wakeAt)
+	outputErr := bytebudget.ReserveValue(bytebudget.NewScoped("output", maxStepOutputBytes), progress.result.Output)
+	runErr := reserveStepResults(bytebudget.NewScoped("run", maxRunStepsBytes), run.Steps)
+	var budgetErr error
+	switch {
+	case errors.Is(outputErr, bytebudget.ErrExceeded):
+		budgetErr = outputErr
+	case errors.Is(runErr, bytebudget.ErrExceeded):
+		budgetErr = runErr
+	default:
+		return false
+	}
+	if hasSideEffect(step.Kind, record.Mode) {
+		// The effect already happened; keep a compact identifying output and
+		// preserve its succeeded/waiting state so retrying never repeats it.
+		progress.result.Output = compactEffectOutput(progress.result.Output)
+		run.Steps[index] = progress.result
+		return true
+	}
+	sizeErr := runSizeLimitError(budgetErr)
+	if outputErr != nil {
+		sizeErr = stepOutputLimitError(outputErr)
+	}
+	progress.result.Output = map[string]any{}
+	progress.result.Error = sizeErr.Error()
+	progress.result.State = StateFailed
+	progress.result.CompletedAt = &completed
+	progress.state = StateFailed
+	progress.remaining = remaining
+	progress.wakeAt = nil
+	run.Steps[index] = progress.result
+	return false
 }
 
 func (s *Service) executeEffect(ctx context.Context, record runRecord, authority workspaceaccess.StoredAuthority, step Step, inputs map[string]any) (EffectResult, error) {
@@ -155,8 +182,8 @@ func requireScheduleApproval(record runRecord, inputs map[string]any) error {
 	return errors.New("schedule requires approval of this publication and revision in this run")
 }
 
-func (s *Service) finishRunStep(ctx context.Context, record runRecord, results []StepResult, remaining []Step, state, message string, wakeAt *time.Time) error {
-	resultJSON, remainingJSON, err := marshalFinishedRunStep(results, remaining, state)
+func (s *Service) finishRunStep(ctx context.Context, record runRecord, results []StepResult, remaining []Step, state, message string, wakeAt *time.Time, compacted bool) error {
+	resultJSON, remainingJSON, err := marshalFinishedRunStep(results, remaining, state, compacted)
 	if err != nil {
 		return err
 	}
@@ -211,14 +238,17 @@ func (s *Service) finishRunStep(ctx context.Context, record runRecord, results [
 	return err
 }
 
-func marshalFinishedRunStep(results []StepResult, remaining []Step, state string) ([]byte, []byte, error) {
+func marshalFinishedRunStep(results []StepResult, remaining []Step, state string, compacted bool) ([]byte, []byte, error) {
 	var (
 		resultJSON []byte
 		err        error
 	)
-	if state == StateFailed {
+	switch {
+	case compacted:
+		resultJSON, err = marshalCompactedStepResults(results)
+	case state == StateFailed:
 		resultJSON, err = marshalFailedStepResults(results)
-	} else {
+	default:
 		resultJSON, err = marshalStepResults(results)
 	}
 	if err != nil {

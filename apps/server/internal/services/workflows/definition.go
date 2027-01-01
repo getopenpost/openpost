@@ -338,48 +338,18 @@ func validateReference(ref string, available map[string]bool) error {
 
 func resolveInputs(step Step, values map[string]any) (map[string]any, error) {
 	stepBudget := bytebudget.NewScoped("step", maxResolvedStepInputBytes)
-	if err := stepBudget.Reserve(2); err != nil { // outer {}
+	if err := stepBudget.Reserve(bytebudget.NodeBytes); err != nil {
 		return nil, stepInputLimitError(err)
 	}
 	fields := slices.Sorted(maps.Keys(step.Inputs))
 	result := make(map[string]any, len(fields))
-	for i, field := range fields {
-		binding := step.Inputs[field]
-		if err := reserveMapKey(stepBudget, field, i > 0); err != nil {
+	for _, field := range fields {
+		if err := reserveMapKey(stepBudget, field); err != nil {
 			return nil, stepInputLimitError(err)
 		}
 		fieldBudget := stepBudget.Child("field", maxResolvedFieldBytes)
-		if binding.Reference != "" {
-			value, err := resolveReference(binding.Reference, values)
-			if err != nil {
-				return nil, err
-			}
-			if err := bytebudget.ReserveJSON(fieldBudget, value); err != nil {
-				return nil, translateInputBudgetError(err)
-			}
-			result[field] = value
-			continue
-		}
-		if step.Kind == KindCode && field == "code" {
-			if err := bytebudget.ReserveJSON(fieldBudget, binding.Literal); err != nil {
-				return nil, translateInputBudgetError(err)
-			}
-			result[field] = binding.Literal
-			continue
-		}
-		literal := binding.Literal
-		if jsonInput(step.Kind, field) {
-			if text, ok := literal.(string); ok {
-				if err := json.Unmarshal([]byte(text), &literal); err != nil {
-					return nil, invalid("invalid JSON in " + field)
-				}
-			}
-		}
-		value, err := resolveLiteral(literal, values, fieldBudget)
+		value, err := resolveInputBinding(step.Kind, field, step.Inputs[field], values, fieldBudget)
 		if err != nil {
-			if errors.Is(err, bytebudget.ErrExceeded) {
-				return nil, translateInputBudgetError(err)
-			}
 			return nil, err
 		}
 		result[field] = value
@@ -387,44 +357,85 @@ func resolveInputs(step Step, values map[string]any) (map[string]any, error) {
 	return result, nil
 }
 
-func reserveMapKey(b *bytebudget.Budget, key string, needComma bool) error {
-	extra := int64(1) // ':'
-	if needComma {
-		extra++
+func resolveInputBinding(kind, field string, binding Value, values map[string]any, fieldBudget *bytebudget.Budget) (any, error) {
+	if binding.Reference != "" {
+		value, err := resolveReference(binding.Reference, values)
+		if err != nil {
+			return nil, err
+		}
+		if err := bytebudget.ReserveValue(fieldBudget, value); err != nil {
+			return nil, translateInputBudgetError(err)
+		}
+		return value, nil
 	}
-	return b.Reserve(bytebudget.JSONStringBytes(key) + extra)
+	if kind == KindCode && field == "code" {
+		if err := bytebudget.ReserveValue(fieldBudget, binding.Literal); err != nil {
+			return nil, translateInputBudgetError(err)
+		}
+		return binding.Literal, nil
+	}
+	literal := binding.Literal
+	if jsonInput(kind, field) {
+		if text, ok := literal.(string); ok {
+			if err := json.Unmarshal([]byte(text), &literal); err != nil {
+				if strings.Contains(err.Error(), "exceeded max depth") {
+					return nil, depthLimitError(err)
+				}
+				return nil, invalid("invalid JSON in " + field)
+			}
+		}
+	}
+	value, err := resolveLiteral(literal, values, fieldBudget)
+	if err != nil {
+		if errors.Is(err, bytebudget.ErrExceeded) {
+			return nil, translateInputBudgetError(err)
+		}
+		return nil, err
+	}
+	return value, nil
+}
+
+func reserveMapKey(b *bytebudget.Budget, key string) error {
+	return b.Reserve(bytebudget.StringBytes(key) + 1)
 }
 
 func resolveLiteral(value any, values map[string]any, budget *bytebudget.Budget) (any, error) {
+	return resolveLiteralDepth(value, values, budget, 0)
+}
+
+func resolveLiteralDepth(value any, values map[string]any, budget *bytebudget.Budget, depth int) (any, error) {
 	switch data := value.(type) {
 	case map[string]any:
-		return resolveLiteralMap(data, values, budget)
+		return resolveLiteralMap(data, values, budget, depth)
 	case []any:
-		return resolveLiteralSlice(data, values, budget)
+		return resolveLiteralSlice(data, values, budget, depth)
 	case string:
 		return resolveLiteralString(data, values, budget)
 	default:
-		if err := bytebudget.ReserveJSON(budget, value); err != nil {
+		if err := bytebudget.ReserveValue(budget, value); err != nil {
 			return nil, err
 		}
 		return value, nil
 	}
 }
 
-func resolveLiteralMap(data map[string]any, values map[string]any, budget *bytebudget.Budget) (map[string]any, error) {
-	if err := budget.Reserve(2); err != nil { // {}
+func resolveLiteralMap(data map[string]any, values map[string]any, budget *bytebudget.Budget, depth int) (map[string]any, error) {
+	if depth >= bytebudget.MaxJSONDepth {
+		return nil, &bytebudget.ExceededError{Scope: "field", DepthExceeded: true}
+	}
+	if err := budget.Reserve(bytebudget.NodeBytes); err != nil {
 		return nil, err
 	}
-	if err := budget.Check(int64(len(data)) * 4); err != nil {
+	if err := budget.Check(int64(len(data)) * 3); err != nil {
 		return nil, err
 	}
 	keys := slices.Sorted(maps.Keys(data))
 	result := make(map[string]any, len(keys))
-	for i, key := range keys {
-		if err := reserveMapKey(budget, key, i > 0); err != nil {
+	for _, key := range keys {
+		if err := reserveMapKey(budget, key); err != nil {
 			return nil, err
 		}
-		resolved, err := resolveLiteral(data[key], values, budget)
+		resolved, err := resolveLiteralDepth(data[key], values, budget, depth+1)
 		if err != nil {
 			return nil, err
 		}
@@ -433,21 +444,19 @@ func resolveLiteralMap(data map[string]any, values map[string]any, budget *byteb
 	return result, nil
 }
 
-func resolveLiteralSlice(data []any, values map[string]any, budget *bytebudget.Budget) ([]any, error) {
-	if err := budget.Reserve(2); err != nil { // []
+func resolveLiteralSlice(data []any, values map[string]any, budget *bytebudget.Budget, depth int) ([]any, error) {
+	if depth >= bytebudget.MaxJSONDepth {
+		return nil, &bytebudget.ExceededError{Scope: "field", DepthExceeded: true}
+	}
+	if err := budget.Reserve(bytebudget.NodeBytes); err != nil {
 		return nil, err
 	}
-	if err := budget.Check(int64(len(data))); err != nil {
+	if err := budget.Check(int64(len(data)) * bytebudget.NodeBytes); err != nil {
 		return nil, err
 	}
 	result := make([]any, len(data))
 	for i, child := range data {
-		if i > 0 {
-			if err := budget.Reserve(1); err != nil { // ','
-				return nil, err
-			}
-		}
-		resolved, err := resolveLiteral(child, values, budget)
+		resolved, err := resolveLiteralDepth(child, values, budget, depth+1)
 		if err != nil {
 			return nil, err
 		}
@@ -457,7 +466,10 @@ func resolveLiteralSlice(data []any, values map[string]any, budget *bytebudget.B
 }
 
 func resolveLiteralString(data string, values map[string]any, budget *bytebudget.Budget) (string, error) {
-	text, err := bytebudget.ExpandTemplate(budget, data, fieldToken, func(_ string, subs []string) (string, error) {
+	if err := budget.Reserve(bytebudget.NodeBytes); err != nil {
+		return "", err
+	}
+	return bytebudget.ExpandTemplate(budget, data, fieldToken, func(_ string, subs []string) (string, error) {
 		reference := subs[0]
 		resolved, err := resolveReference(reference, values)
 		if err != nil {
@@ -472,16 +484,6 @@ func resolveLiteralString(data string, values map[string]any, budget *bytebudget
 			return "", fmt.Errorf("field %s is not text; choose a whole-value reference", reference)
 		}
 	})
-	if err != nil {
-		return "", err
-	}
-	// Account for JSON quotes and escape sequences in addition to raw UTF-8 bytes.
-	if overhead := bytebudget.JSONStringBytes(text) - int64(len(text)); overhead > 0 {
-		if err := budget.Reserve(overhead); err != nil {
-			return "", err
-		}
-	}
-	return text, nil
 }
 
 var stepOutputFields = map[string][]string{

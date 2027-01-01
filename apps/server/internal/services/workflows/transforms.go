@@ -29,12 +29,11 @@ func textInput(inputs map[string]any, key string) string {
 }
 
 func transform(ctx context.Context, kind string, inputs map[string]any) (map[string]any, error) {
-	if kind == KindCode {
-		return executeCode(ctx, textInput(inputs, "code"), inputs["data"])
-	}
 	var output map[string]any
 	var err error
 	switch kind {
+	case KindCode:
+		output, err = executeCode(ctx, textInput(inputs, "code"), inputs["data"])
 	case KindFields:
 		output, err = transformFields(inputs)
 	case KindJSON:
@@ -55,7 +54,7 @@ func transform(ctx context.Context, kind string, inputs map[string]any) (map[str
 	if err != nil {
 		return nil, err
 	}
-	if err := bytebudget.ReserveJSON(bytebudget.NewScoped("output", maxStepOutputBytes), output); err != nil {
+	if err := bytebudget.ReserveValue(bytebudget.NewScoped("output", maxStepOutputBytes), output); err != nil {
 		return nil, stepOutputLimitError(err)
 	}
 	return output, nil
@@ -76,6 +75,9 @@ func transformFields(inputs map[string]any) (map[string]any, error) {
 func transformJSON(inputs map[string]any) (map[string]any, error) {
 	var data any
 	if err := json.Unmarshal([]byte(textInput(inputs, "text")), &data); err != nil {
+		if strings.Contains(err.Error(), "exceeded max depth") {
+			return nil, depthLimitError(err)
+		}
 		return nil, errors.New("text is not valid JSON")
 	}
 	return map[string]any{"data": data}, nil
@@ -83,6 +85,10 @@ func transformJSON(inputs map[string]any) (map[string]any, error) {
 
 func transformText(inputs map[string]any) (map[string]any, error) {
 	budget := bytebudget.NewScoped("output", maxStepOutputBytes)
+	// Reserve the {"text":"","length":0} envelope before allocating output text.
+	if err := budget.Reserve(24); err != nil {
+		return nil, stepOutputLimitError(err)
+	}
 	text := textInput(inputs, "text")
 	var err error
 	switch textInput(inputs, "operation") {
@@ -191,51 +197,41 @@ func transformMerge(inputs map[string]any) (map[string]any, error) {
 }
 
 func reserveMergedList(budget *bytebudget.Budget, first, second []any) error {
-	if err := budget.Reserve(2); err != nil { // []
+	if err := budget.Reserve(bytebudget.NodeBytes); err != nil {
 		return err
 	}
-	written := 0
 	for _, list := range [][]any{first, second} {
 		for _, item := range list {
-			if written > 0 {
-				if err := budget.Reserve(1); err != nil {
-					return err
-				}
-			}
-			if err := bytebudget.ReserveJSON(budget, item); err != nil {
+			if err := bytebudget.ReserveValue(budget, item); err != nil {
 				return err
 			}
-			written++
 		}
 	}
 	return nil
 }
 
 func reserveMergedObject(budget *bytebudget.Budget, first, second map[string]any) error {
-	if err := budget.Reserve(2); err != nil { // {}
+	if err := budget.Reserve(bytebudget.NodeBytes); err != nil {
 		return err
 	}
-	written := 0
 	for k, v := range first {
 		if _, overwritten := second[k]; overwritten {
 			continue
 		}
-		if err := reserveMapKey(budget, k, written > 0); err != nil {
+		if err := reserveMapKey(budget, k); err != nil {
 			return err
 		}
-		if err := bytebudget.ReserveJSON(budget, v); err != nil {
+		if err := bytebudget.ReserveValue(budget, v); err != nil {
 			return err
 		}
-		written++
 	}
 	for k, v := range second {
-		if err := reserveMapKey(budget, k, written > 0); err != nil {
+		if err := reserveMapKey(budget, k); err != nil {
 			return err
 		}
-		if err := bytebudget.ReserveJSON(budget, v); err != nil {
+		if err := bytebudget.ReserveValue(budget, v); err != nil {
 			return err
 		}
-		written++
 	}
 	return nil
 }
@@ -274,7 +270,7 @@ func transformURL(inputs map[string]any) (map[string]any, error) {
 	budget := bytebudget.NewScoped("output", maxStepOutputBytes)
 	baseURL := *address
 	baseURL.RawQuery = ""
-	if err := budget.Reserve(int64(len(baseURL.String()) + 1)); err != nil {
+	if err := budget.Reserve(bytebudget.NodeBytes + bytebudget.StringBytes("url") + 1 + bytebudget.NodeBytes + int64(len(baseURL.String())+1)); err != nil {
 		return nil, stepOutputLimitError(err)
 	}
 	encodedQuery, err := bytebudget.URLEncodeQuery(budget, query)

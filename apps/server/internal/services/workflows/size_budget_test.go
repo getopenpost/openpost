@@ -8,11 +8,13 @@ import (
 	"net/http"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/bytebudget"
+	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/stretchr/testify/require"
 )
 
@@ -156,7 +158,7 @@ func TestWorkflowPreviewAndNodeTestRejectOversizedExpansion(t *testing.T) {
 	final, err := s.GetRun(t.Context(), actor, "ws", failedPreview.ID)
 	require.NoError(t, err)
 	require.Equal(t, StateFailed, final.State)
-	require.Equal(t, "resolved field exceeds the 256 KiB limit", final.Error)
+	require.Equal(t, "resolved field exceeds the 288 KiB limit", final.Error)
 
 	// Counter case: reasonable expansion succeeds cleanly in preview.
 	smallBody := "Launch notes"
@@ -176,7 +178,7 @@ func TestSizeBudgetsEnforceFieldStepOutputAndRunLimits(t *testing.T) {
 		chunk := strings.Repeat("a", 160*1024)
 		values := map[string]any{"source": map[string]any{"chunk": chunk}}
 
-		// Each field is ~160 KiB (under 256 KiB), but 4 fields (~640 KiB) exceed the 512 KiB step budget.
+		// Each field is ~160 KiB (under 288 KiB), but 4 fields (~640 KiB) exceed the 576 KiB step budget.
 		step := Step{
 			ID:   "fields",
 			Kind: KindFields,
@@ -189,7 +191,7 @@ func TestSizeBudgetsEnforceFieldStepOutputAndRunLimits(t *testing.T) {
 		}
 		_, err := resolveInputs(step, values)
 		require.ErrorIs(t, err, ErrSizeLimit)
-		require.Equal(t, "resolved step inputs exceed the 512 KiB limit", err.Error())
+		require.Equal(t, "resolved step inputs exceed the 576 KiB limit", err.Error())
 
 		// Nested arrays and objects count toward the field budget.
 		nestedStep := Step{
@@ -206,7 +208,7 @@ func TestSizeBudgetsEnforceFieldStepOutputAndRunLimits(t *testing.T) {
 		}
 		_, err = resolveInputs(nestedStep, values)
 		require.ErrorIs(t, err, ErrSizeLimit)
-		require.Equal(t, "resolved field exceeds the 256 KiB limit", err.Error())
+		require.Equal(t, "resolved field exceeds the 288 KiB limit", err.Error())
 
 		// Whole-value references are also charged against field and step budgets.
 		refStep := Step{
@@ -222,15 +224,16 @@ func TestSizeBudgetsEnforceFieldStepOutputAndRunLimits(t *testing.T) {
 		_, err = resolveInputs(refStep, values)
 		require.ErrorIs(t, err, ErrSizeLimit)
 
-		// Control characters that expand 6x in JSON are bounded too.
-		ctrlValues := map[string]any{"source": map[string]any{"ctrl": strings.Repeat("\x01", 50*1024)}}
-		ctrlStep := Step{
-			ID:     "ctrl",
+		// HTML characters count by their own UTF-8 bytes, not 6-byte JSON escapes.
+		htmlValues := map[string]any{"source": map[string]any{"html": strings.Repeat("<p>&amp;</p>", 16*1024)}} // 192 KiB raw
+		htmlStep := Step{
+			ID:     "html",
 			Kind:   KindDraft,
-			Inputs: map[string]Value{"text": literal("{{source.ctrl}}")},
+			Inputs: map[string]Value{"text": literal("{{source.html}}")},
 		}
-		_, err = resolveInputs(ctrlStep, ctrlValues)
-		require.ErrorIs(t, err, ErrSizeLimit)
+		resolved, err := resolveInputs(htmlStep, htmlValues)
+		require.NoError(t, err)
+		require.Equal(t, htmlValues["source"].(map[string]any)["html"], resolved["text"])
 	})
 
 	t.Run("transform output limits across casing, html, merge, and url encoding", func(t *testing.T) {
@@ -251,7 +254,7 @@ func TestSizeBudgetsEnforceFieldStepOutputAndRunLimits(t *testing.T) {
 		// strip_html aborts when extracted text exceeds output budget.
 		_, err = transform(t.Context(), KindText, map[string]any{
 			"operation": "strip_html",
-			"text":      "<p>" + strings.Repeat("a", 260*1024) + "</p>",
+			"text":      "<p>" + strings.Repeat("a", 290*1024) + "</p>",
 		})
 		require.ErrorIs(t, err, ErrSizeLimit)
 
@@ -330,10 +333,10 @@ func TestSizeBudgetsEnforceFieldStepOutputAndRunLimits(t *testing.T) {
 		require.Nil(t, out, "must never return unredacted data when redaction exceeds budget")
 	})
 
-	t.Run("external AI output exceeding step budget marks receipt failed cleanly", func(t *testing.T) {
+	t.Run("external AI output exceeding step budget compacts output and succeeds without re-running", func(t *testing.T) {
 		s, actor := workflowTestService(t, nil)
 		s.SetAI(generatorFunc(func(context.Context, ai.GenerateRequest) (ai.GenerateResult, error) {
-			return ai.GenerateResult{Text: strings.Repeat("x", 270*1024), Model: "model"}, nil
+			return ai.GenerateResult{Text: strings.Repeat("x", 320*1024), Model: "model"}, nil
 		}), "model")
 		workflow := saveTestWorkflow(t, s, actor, []Step{{
 			ID:     "gen",
@@ -345,23 +348,31 @@ func TestSizeBudgetsEnforceFieldStepOutputAndRunLimits(t *testing.T) {
 		runJob(t, s, run.ID)
 		final, err := s.GetRun(t.Context(), actor, "ws", run.ID)
 		require.NoError(t, err)
-		require.Equal(t, StateFailed, final.State)
-		require.Equal(t, "step output exceeds the 256 KiB limit", final.Error)
+		require.Equal(t, StateSucceeded, final.State, final.Error)
+		require.Equal(t, true, final.Steps[0].Output["output_truncated"])
+		require.NotEmpty(t, final.Steps[0].Output["output_note"])
+		require.Contains(t, final.Steps[0].Output, "usage")
+		require.NotContains(t, final.Steps[0].Output, "text")
 	})
 
-	t.Run("reserveStepResults matches exact json.Marshal size", func(t *testing.T) {
+	t.Run("reserveStepResults matches ReserveValue on decoded JSON", func(t *testing.T) {
 		now := time.Date(2026, 9, 28, 10, 0, 0, 123456000, time.UTC)
 		done := now.Add(time.Second)
 		results := []StepResult{
-			{StepID: "s1", Kind: KindText, Name: "Format", State: StateSucceeded, Inputs: map[string]any{"text": "<b>hi</b>"}, Output: map[string]any{"text": "hi", "length": 2}, StartedAt: now, CompletedAt: &done},
+			{StepID: "s1", Kind: KindText, Name: "Format", State: StateSucceeded, Inputs: map[string]any{"text": "<b>hi & bye</b>"}, Output: map[string]any{"text": "hi & bye", "length": 8}, StartedAt: now, CompletedAt: &done},
 			{StepID: "s2", Kind: KindDraft, Name: "Draft", State: StateFailed, Inputs: nil, Output: map[string]any{}, Error: "failed", StartedAt: now},
 		}
-		raw, err := json.Marshal(results)
+		raw, err := bytebudget.MarshalJSON(bytebudget.New(1024*1024), stepResults(results))
 		require.NoError(t, err)
-		b := bytebudget.New(int64(len(raw)))
-		require.NoError(t, reserveStepResults(b, results))
-		require.Equal(t, int64(0), b.Remaining())
-		require.ErrorIs(t, reserveStepResults(bytebudget.New(int64(len(raw)-1)), results), bytebudget.ErrExceeded)
+		require.NotContains(t, string(raw), `\u003c`)
+		var decoded any
+		require.NoError(t, json.Unmarshal(raw, &decoded))
+
+		bStruct := bytebudget.New(1024 * 1024)
+		require.NoError(t, reserveStepResults(bStruct, results))
+		bDecoded := bytebudget.New(1024 * 1024)
+		require.NoError(t, bytebudget.ReserveValue(bDecoded, decoded))
+		require.Equal(t, bDecoded.Remaining(), bStruct.Remaining(), "struct and decoded measures must agree")
 	})
 
 	t.Run("stringMap preserves null values as empty strings and normalizeIdentifier handles unicode", func(t *testing.T) {
@@ -523,4 +534,321 @@ func TestEveryTransformProducesByteIdenticalOutputWithinBudget(t *testing.T) {
 			require.Equal(t, tc.want, got)
 		})
 	}
+}
+
+func TestHTMLWebPageUpTo256KiBFitsHTTPOutputAndNextStep(t *testing.T) {
+	t.Parallel()
+	// Heavy HTML markup: <, >, & would expand 6x under JSON HTML escaping.
+	unit := `<div class="post">&amp;<span>hi</span></div>`
+	htmlPage := strings.Repeat(unit, (256*1024)/len(unit))
+	require.LessOrEqual(t, len(htmlPage), 256*1024)
+	require.Greater(t, len(htmlPage), 255*1024)
+
+	s, actor := workflowTestService(t, nil)
+	s.client = &http.Client{Transport: responseTransport(func(*http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header: http.Header{
+				"Content-Type":  []string{"text/html; charset=utf-8"},
+				"ETag":          []string{`"v1-html-page"`},
+				"Last-Modified": []string{"Mon, 28 Sep 2026 10:00:00 GMT"},
+			},
+			Body: io.NopCloser(strings.NewReader(htmlPage)),
+		}, nil
+	})}
+
+	wf := saveTestWorkflow(t, s, actor, []Step{
+		{
+			ID:   "fetch",
+			Kind: KindHTTP,
+			Inputs: map[string]Value{
+				"url":             literal("https://8.8.8.8/page"),
+				"method":          literal(http.MethodGet),
+				"response_format": literal("text"),
+			},
+		},
+		{
+			ID:   "use_body",
+			Kind: KindText,
+			Inputs: map[string]Value{
+				"operation": literal("trim"),
+				"text":      literal("{{fetch.body}}"),
+			},
+		},
+		{
+			ID:   "code_body",
+			Kind: KindCode,
+			Inputs: map[string]Value{
+				"code": literal(`return { size: input.length, head: input.slice(0, 5) };`),
+				"data": reference("fetch.body"),
+			},
+		},
+	})
+	run, err := s.Start(t.Context(), actor, "ws", wf.ID, ModeLive, map[string]any{}, wf.Revision)
+	require.NoError(t, err)
+	runJob(t, s, run.ID)
+	runJob(t, s, run.ID)
+	runJob(t, s, run.ID)
+	final, err := s.GetRun(t.Context(), actor, "ws", run.ID)
+	require.NoError(t, err)
+	require.Equal(t, StateSucceeded, final.State, final.Error)
+	require.Equal(t, htmlPage, final.Steps[0].Output["body"])
+	require.Equal(t, htmlPage, final.Steps[1].Output["text"])
+	require.Equal(t, map[string]any{"size": float64(len(htmlPage)), "head": "<div "}, final.Steps[2].Output["data"])
+
+	// Stored results_json should not inflate HTML with \u003c escaping.
+	var stored runRecord
+	require.NoError(t, s.db.NewSelect().Model(&stored).Where("id = ?", run.ID).Scan(t.Context()))
+	require.NotContains(t, stored.ResultsJSON, `\u003c`)
+
+	// Dense 256 KiB JSON response ([1,1,...]) also fits HTTP output and a next step.
+	denseJSON := "[" + strings.Repeat("1,", 131070) + "1]"
+	require.Equal(t, 256*1024-1, len(denseJSON))
+	sDense, actorDense := workflowTestService(t, nil)
+	sDense.client = &http.Client{Transport: responseTransport(func(*http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/json"}, "ETag": []string{`"dense"`}},
+			Body:       io.NopCloser(strings.NewReader(denseJSON)),
+		}, nil
+	})}
+	denseWf := saveTestWorkflow(t, sDense, actorDense, []Step{
+		{ID: "fetch", Kind: KindHTTP, Inputs: map[string]Value{"url": literal("https://8.8.8.8/nums"), "method": literal(http.MethodGet), "response_format": literal("json")}},
+		{ID: "wrap", Kind: KindFields, Inputs: map[string]Value{"fields": literal(map[string]any{"ok": true}), "all": reference("fetch.body")}},
+	})
+	denseRun, err := sDense.Start(t.Context(), actorDense, "ws", denseWf.ID, ModeLive, map[string]any{}, denseWf.Revision)
+	require.NoError(t, err)
+	runJob(t, sDense, denseRun.ID)
+	runJob(t, sDense, denseRun.ID)
+	denseFinal, err := sDense.GetRun(t.Context(), actorDense, "ws", denseRun.ID)
+	require.NoError(t, err)
+	require.Equal(t, StateSucceeded, denseFinal.State, denseFinal.Error)
+}
+
+func TestSideEffectNeverActsAndReportsFailure(t *testing.T) {
+	t.Parallel()
+
+	t.Run("preflight rejects side effect before acting when run headroom is below max step output", func(t *testing.T) {
+		var draftCalls atomic.Int32
+		s, actor := workflowTestService(t, actionFunc(func(_ context.Context, _ EffectRequest) (EffectResult, error) {
+			draftCalls.Add(1)
+			return EffectResult{Output: map[string]any{"id": "post-created", "status": "draft", "text": strings.Repeat("x", 260*1024)}}, nil
+		}))
+		// 8 text steps x ~480 KiB = ~3.84 MiB (< 4 MiB), leaving ~256 KiB (< 288 KiB headroom).
+		steps := make([]Step, 0, 10)
+		steps = append(steps, Step{
+			ID:     "seed",
+			Kind:   KindText,
+			Inputs: map[string]Value{"operation": literal("trim"), "text": literal(strings.Repeat("{{source.chunk}}", 4))},
+		})
+		for i := 1; i <= 7; i++ {
+			steps = append(steps, Step{
+				ID:     fmt.Sprintf("copy%d", i),
+				Kind:   KindText,
+				Inputs: map[string]Value{"operation": literal("trim"), "text": reference("seed.text")},
+			})
+		}
+		steps = append(steps, Step{
+			ID:     "publish_draft",
+			Kind:   KindDraft,
+			Inputs: map[string]Value{"text": literal("Short launch post")},
+		})
+
+		wf := saveTestWorkflow(t, s, actor, steps)
+		run, err := s.Start(t.Context(), actor, "ws", wf.ID, ModeLive, map[string]any{"chunk": strings.Repeat("a", 60*1024)}, wf.Revision)
+		require.NoError(t, err)
+		for range len(steps) {
+			runJob(t, s, run.ID)
+		}
+		final, err := s.GetRun(t.Context(), actor, "ws", run.ID)
+		require.NoError(t, err)
+		require.Equal(t, StateFailed, final.State)
+		require.Equal(t, "workflow run data exceeds the 4 MiB limit", final.Error)
+		require.Equal(t, int32(0), draftCalls.Load(), "side effect must not run when run headroom cannot hold its output")
+	})
+
+	t.Run("oversized output after an effect already ran keeps compact identifying output and succeeds", func(t *testing.T) {
+		var draftCalls atomic.Int32
+		s, actor := workflowTestService(t, actionFunc(func(_ context.Context, _ EffectRequest) (EffectResult, error) {
+			draftCalls.Add(1)
+			return EffectResult{Output: map[string]any{
+				"id":        "post-99",
+				"revision":  1,
+				"status":    "draft",
+				"short_url": "https://links.example.com/post-99",
+				"text":      strings.Repeat("z", 800*1024),
+			}}, nil
+		}))
+		// 7 steps (~3.36 MiB) leave >= 288 KiB headroom so the action is allowed
+		// to run, then its 800 KiB output crosses both step and run limits.
+		steps := make([]Step, 0, 9)
+		steps = append(steps, Step{
+			ID:     "seed",
+			Kind:   KindText,
+			Inputs: map[string]Value{"operation": literal("trim"), "text": literal(strings.Repeat("{{source.chunk}}", 4))},
+		})
+		for i := 1; i <= 6; i++ {
+			steps = append(steps, Step{
+				ID:     fmt.Sprintf("copy%d", i),
+				Kind:   KindText,
+				Inputs: map[string]Value{"operation": literal("trim"), "text": reference("seed.text")},
+			})
+		}
+		steps = append(steps, Step{
+			ID:     "create",
+			Kind:   KindDraft,
+			Inputs: map[string]Value{"text": literal("Launch update")},
+		})
+		wf := saveTestWorkflow(t, s, actor, steps)
+		run, err := s.Start(t.Context(), actor, "ws", wf.ID, ModeLive, map[string]any{"chunk": strings.Repeat("a", 60*1024)}, wf.Revision)
+		require.NoError(t, err)
+		for range len(steps) {
+			runJob(t, s, run.ID)
+		}
+		final, err := s.GetRun(t.Context(), actor, "ws", run.ID)
+		require.NoError(t, err)
+		require.Equal(t, int32(1), draftCalls.Load())
+		require.Equal(t, StateSucceeded, final.State, final.Error)
+		createStep := final.Steps[len(final.Steps)-1]
+		require.Equal(t, StateSucceeded, createStep.State)
+		require.Equal(t, "post-99", createStep.Output["id"])
+		require.Equal(t, "draft", createStep.Output["status"])
+		require.Equal(t, "https://links.example.com/post-99", createStep.Output["short_url"])
+		require.Equal(t, true, createStep.Output["output_truncated"])
+		require.NotEmpty(t, createStep.Output["output_note"])
+		require.NotContains(t, createStep.Output, "text")
+	})
+}
+
+func TestDeepJSONHTTPAndRunSettling(t *testing.T) {
+	t.Parallel()
+
+	t.Run("1200-level JSON HTTP reply succeeds instead of stalling in running", func(t *testing.T) {
+		deep := strings.Repeat("[", 1200) + "1" + strings.Repeat("]", 1200)
+		s, actor := workflowTestService(t, nil)
+		s.client = &http.Client{Transport: responseTransport(func(*http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(deep)),
+			}, nil
+		})}
+		wf := saveTestWorkflow(t, s, actor, []Step{{
+			ID:     "fetch",
+			Kind:   KindHTTP,
+			Inputs: map[string]Value{"url": literal("https://8.8.8.8/deep"), "method": literal(http.MethodGet), "response_format": literal("json")},
+		}})
+		run, err := s.Start(t.Context(), actor, "ws", wf.ID, ModeLive, map[string]any{}, wf.Revision)
+		require.NoError(t, err)
+		payload, err := json.Marshal(map[string]string{"run_id": run.ID})
+		require.NoError(t, err)
+		require.NoError(t, s.HandleJob(t.Context(), jobregistry.TypeWorkflowRun, string(payload)))
+		final, err := s.GetRun(t.Context(), actor, "ws", run.ID)
+		require.NoError(t, err)
+		require.Equal(t, StateSucceeded, final.State, final.Error)
+	})
+
+	t.Run("HTTP reply deeper than 10000 levels fails cleanly and saves its receipt", func(t *testing.T) {
+		// 10,000 nested arrays pass Go's json.Unmarshal, then wrapped inside
+		// {"status":200,"body":...,"headers":{}} reaches 10,001 levels.
+		tooDeep := strings.Repeat("[", 10000) + strings.Repeat("]", 10000)
+		s, actor := workflowTestService(t, nil)
+		s.client = &http.Client{Transport: responseTransport(func(*http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(tooDeep)),
+			}, nil
+		})}
+		wf := saveTestWorkflow(t, s, actor, []Step{{
+			ID:     "fetch",
+			Kind:   KindHTTP,
+			Inputs: map[string]Value{"url": literal("https://8.8.8.8/too-deep"), "method": literal(http.MethodGet), "response_format": literal("json")},
+		}})
+		run, err := s.Start(t.Context(), actor, "ws", wf.ID, ModeLive, map[string]any{}, wf.Revision)
+		require.NoError(t, err)
+		payload, err := json.Marshal(map[string]string{"run_id": run.ID})
+		require.NoError(t, err)
+		require.NoError(t, s.HandleJob(t.Context(), jobregistry.TypeWorkflowRun, string(payload)))
+
+		final, err := s.GetRun(t.Context(), actor, "ws", run.ID)
+		require.NoError(t, err)
+		require.Equal(t, StateFailed, final.State)
+		require.Contains(t, final.Error, "10000")
+
+		var receipt externalEffectRecord
+		require.NoError(t, s.db.NewSelect().Model(&receipt).Where("run_id = ? AND step_id = ?", run.ID, "fetch").Scan(t.Context()))
+		require.Equal(t, StateFailed, receipt.State, "deep HTTP reply must save a failed receipt instead of leaving it running")
+	})
+}
+
+func TestFeedKeepsRawTextOnHTMLParseErrorAndFailsOnBudgetError(t *testing.T) {
+	t.Parallel()
+	// >512 open elements causes golang.org/x/net/html to return a parse error.
+	deepHTML := strings.Repeat("<div>", 520) + "deep entry" + strings.Repeat("</div>", 520)
+	rss := `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Blog</title>` +
+		`<item><guid>1</guid><title>Deep</title><description><![CDATA[` + deepHTML + `]]></description></item>` +
+		`<item><guid>2</guid><title>Normal</title><description>&lt;p&gt;Clean entry&lt;/p&gt;</description></item>` +
+		`</channel></rss>`
+
+	s, _ := workflowTestService(t, nil)
+	s.client = &http.Client{Transport: responseTransport(func(*http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/rss+xml"}},
+			Body:       io.NopCloser(strings.NewReader(rss)),
+		}, nil
+	})}
+
+	items, err := s.feedItems(t.Context(), "https://8.8.8.8/feed.xml")
+	require.NoError(t, err)
+	require.Len(t, items, 2)
+	require.Contains(t, items[0].Body, "<div>")
+	require.Contains(t, items[0].Body, "deep entry")
+	require.Equal(t, "Clean entry", items[1].Body)
+}
+
+func TestOversizedStepInputsCrossRunLimitAndFinishCleanly(t *testing.T) {
+	t.Parallel()
+	s, actor := workflowTestService(t, nil)
+	// 8 steps x ~480 KiB = ~3.84 MiB (< 4 MiB). Then step8 carries two 240 KiB
+	// inputs (~480 KiB total, under step input limit) so step8's INPUTS cross
+	// the 4 MiB run limit during prepareRunStep before evaluateStep runs.
+	steps := make([]Step, 0, 10)
+	steps = append(steps, Step{
+		ID:     "seed",
+		Kind:   KindText,
+		Inputs: map[string]Value{"operation": literal("trim"), "text": literal(strings.Repeat("{{source.chunk}}", 4))},
+	})
+	for i := 1; i <= 7; i++ {
+		steps = append(steps, Step{
+			ID:     fmt.Sprintf("copy%d", i),
+			Kind:   KindText,
+			Inputs: map[string]Value{"operation": literal("trim"), "text": reference("seed.text")},
+		})
+	}
+	steps = append(steps, Step{
+		ID:   "oversized_inputs",
+		Kind: KindFields,
+		Inputs: map[string]Value{
+			"fields": literal(map[string]any{"ok": true}),
+			"first":  reference("seed.text"),
+			"second": reference("seed.text"),
+		},
+	})
+
+	wf := saveTestWorkflow(t, s, actor, steps)
+	run, err := s.Start(t.Context(), actor, "ws", wf.ID, ModeLive, map[string]any{"chunk": strings.Repeat("a", 60*1024)}, wf.Revision)
+	require.NoError(t, err)
+	for range len(steps) {
+		runJob(t, s, run.ID)
+	}
+	final, err := s.GetRun(t.Context(), actor, "ws", run.ID)
+	require.NoError(t, err)
+	require.Equal(t, StateFailed, final.State)
+	require.Equal(t, "workflow run data exceeds the 4 MiB limit", final.Error)
+	last := final.Steps[len(final.Steps)-1]
+	require.Equal(t, "oversized_inputs", last.StepID)
+	require.Equal(t, StateFailed, last.State)
+	require.Nil(t, last.Inputs, "prepareRunStep must drop oversized inputs so the failure commits cleanly")
 }

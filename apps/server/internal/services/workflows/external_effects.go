@@ -91,27 +91,37 @@ func (s *Service) externalEffect(ctx context.Context, record runRecord, step Ste
 	default:
 		err = errors.New("unsupported external effect")
 	}
-	state := StateSucceeded
-	if err != nil {
-		state = StateFailed
-	}
-	encoded, encodeErr := bytebudget.MarshalJSON(bytebudget.NewScoped("output", maxStepOutputBytes), output)
-	if encodeErr != nil {
-		if !errors.Is(encodeErr, bytebudget.ErrExceeded) {
-			return nil, encodeErr
-		}
-		state = StateFailed
-		output = nil
-		encoded = []byte("{}")
-		if err == nil {
-			err = stepOutputLimitError(encodeErr)
-		}
-	}
+	output, encoded, state, err := encodeExternalEffectOutput(output, err)
 	_, saveErr := s.db.NewUpdate().Model(&effect).Set("state = ?, output_json = ?, updated_at = ?", state, string(encoded), time.Now().UTC()).WherePK().Exec(ctx)
 	if saveErr != nil {
 		return nil, saveErr
 	}
 	return output, err
+}
+
+func encodeExternalEffectOutput(output map[string]any, effectErr error) (map[string]any, []byte, string, error) {
+	state := StateSucceeded
+	if effectErr != nil {
+		state = StateFailed
+	}
+	encoded, encodeErr := bytebudget.MarshalJSON(bytebudget.NewScoped("output", maxStepOutputBytes), output)
+	if encodeErr == nil {
+		return output, encoded, state, effectErr
+	}
+	if effectErr == nil && errors.Is(encodeErr, bytebudget.ErrExceeded) && !isDepthExceeded(encodeErr) {
+		compact := compactEffectOutput(output)
+		if compactRaw, compactErr := bytebudget.MarshalJSON(bytebudget.New(compactEffectHeadroom), compact); compactErr == nil {
+			return compact, compactRaw, StateSucceeded, nil
+		}
+	}
+	if effectErr == nil {
+		if errors.Is(encodeErr, bytebudget.ErrExceeded) {
+			effectErr = stepOutputLimitError(encodeErr)
+		} else {
+			effectErr = encodeErr
+		}
+	}
+	return nil, []byte("{}"), StateFailed, effectErr
 }
 
 func (s *Service) hasAIProvider(kind string) bool {

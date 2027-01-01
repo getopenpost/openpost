@@ -51,6 +51,20 @@ func (s *Service) prepareRunStep(ctx context.Context, record runRecord, run *Run
 		if err != nil {
 			return index, false, err
 		}
+	} else if run.Steps[index].Error == "" && hasSideEffect(step.Kind, record.Mode) {
+		// Fail before any side effect runs if the run cannot fit its largest
+		// possible output, avoiding an action followed by a reported failure.
+		if headErr := checkEffectRunHeadroom(run.Steps); headErr != nil {
+			run.Steps[index].Error = runSizeLimitError(headErr).Error()
+			prepared, err = marshalFailedStepResults(run.Steps)
+			if err != nil {
+				run.Steps[index].Inputs = nil
+				prepared, err = marshalFailedStepResults(run.Steps)
+				if err != nil {
+					return index, false, err
+				}
+			}
+		}
 	}
 	updated, err := s.db.NewUpdate().Model((*runRecord)(nil)).Set("results_json = ?, current_step_id = ?, updated_at = ?", string(prepared), step.ID, now).Where("id = ? AND lease_token = ? AND state = ?", record.ID, record.LeaseToken, StateRunning).Exec(ctx)
 	if err != nil {
@@ -121,7 +135,7 @@ func (s *Service) evaluateExternalStep(ctx context.Context, record runRecord, au
 		progress.result.Output = previewRouter(step)
 	case record.Mode == ModePreview:
 		output := map[string]any{"preview": true, "text": textInput(progress.result.Inputs, "text"), "matched": true, "probability": 0.75, "reason": "", "body": map[string]any{}, "status": 200}
-		if err := bytebudget.ReserveJSON(bytebudget.NewScoped("output", maxStepOutputBytes), output); err != nil {
+		if err := bytebudget.ReserveValue(bytebudget.NewScoped("output", maxStepOutputBytes), output); err != nil {
 			return progress, stepOutputLimitError(err)
 		}
 		progress.result.Output = output
@@ -154,12 +168,12 @@ func (s *Service) evaluateFeedStep(ctx context.Context, mode string, progress st
 	if err != nil {
 		return progress, err
 	}
-	output := map[string]any{"items": items, "count": len(items)}
-	if err := reserveFeedOutput(bytebudget.NewScoped("output", maxStepOutputBytes), items); err != nil {
-		return progress, newSizeLimitError("feed output exceeds 256 KiB; use an RSS trigger to process entries individually", err)
-	}
-	if err := bytebudget.ReserveJSON(bytebudget.NewScoped("output", maxStepOutputBytes), output); err != nil {
-		return progress, newSizeLimitError("feed output exceeds 256 KiB; use an RSS trigger to process entries individually", err)
+	output := map[string]any{"items": feedItemList(items), "count": len(items)}
+	if err := bytebudget.ReserveValue(bytebudget.NewScoped("output", maxStepOutputBytes), output); err != nil {
+		if isDepthExceeded(err) {
+			return progress, depthLimitError(err)
+		}
+		return progress, newSizeLimitError("feed output exceeds 288 KiB; use an RSS trigger to process entries individually", err)
 	}
 	progress.result.Output = output
 	return progress, nil
@@ -168,7 +182,7 @@ func (s *Service) evaluateFeedStep(ctx context.Context, mode string, progress st
 func (s *Service) evaluateNativeStep(ctx context.Context, record runRecord, authority workspaceaccess.StoredAuthority, step Step, progress stepProgress, remaining []Step) (stepProgress, error) {
 	if record.Mode == ModePreview {
 		output := previewOutput(step, progress.result.Inputs)
-		if err := bytebudget.ReserveJSON(bytebudget.NewScoped("output", maxStepOutputBytes), output); err != nil {
+		if err := bytebudget.ReserveValue(bytebudget.NewScoped("output", maxStepOutputBytes), output); err != nil {
 			return progress, stepOutputLimitError(err)
 		}
 		progress.result.Output = output

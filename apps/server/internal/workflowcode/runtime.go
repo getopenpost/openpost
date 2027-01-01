@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/openpost/backend/internal/bytebudget"
 	"github.com/tetratelabs/wazero"
@@ -22,7 +24,9 @@ var cache = wazero.NewCompilationCache()
 
 var guests = make(chan struct{}, 4)
 
-const maxBytes int64 = 256 * 1024
+const maxBytes int64 = 288 * 1024
+const maxRawOutputBytes int64 = maxBytes * 6
+const maxErrorRunes = 500
 const maxCodeBytes = 20000
 const memoryPages = 1024 // 64 MiB, including the engine, stack and JS heap.
 const setupTimeout = 30 * time.Second
@@ -64,7 +68,7 @@ func evaluate(ctx context.Context, code string, input any) (any, error) {
 	data, err := bytebudget.MarshalJSON(bytebudget.New(maxBytes), input)
 	if err != nil {
 		if errors.Is(err, bytebudget.ErrExceeded) {
-			return nil, &sizeError{message: "JavaScript input is too large", cause: err}
+			return nil, wrapSizeError("JavaScript input is too large", err)
 		}
 		return nil, errors.New("JavaScript input is too large")
 	}
@@ -162,14 +166,15 @@ func (g guest) readResult(jsctx, value uint64) (any, error) {
 	}
 	length := uint32(location)
 	if exception != 0 {
-		bytes, ok := g.module.Memory().Read(uint32(location>>32), min(length, 500))
+		raw, ok := g.module.Memory().Read(uint32(location>>32), min(length, maxErrorRunes*utf8.UTFMax))
 		if !ok {
 			return nil, errors.New("JavaScript returned an invalid result")
 		}
-		return nil, fmt.Errorf("JavaScript: %s", string(bytes))
+		msg, _ := bytebudget.TruncateRunes(bytebudget.New(maxErrorRunes*utf8.UTFMax), string(raw), maxErrorRunes)
+		return nil, fmt.Errorf("JavaScript: %s", msg)
 	}
-	if int64(length) > maxBytes {
-		return nil, &sizeError{message: "JavaScript output exceeds 256 KiB", cause: bytebudget.ErrExceeded}
+	if int64(length) > maxRawOutputBytes {
+		return nil, &sizeError{message: "JavaScript output exceeds 288 KiB", cause: bytebudget.ErrExceeded}
 	}
 	bytes, ok := g.module.Memory().Read(uint32(location>>32), length)
 	if !ok {
@@ -177,9 +182,23 @@ func (g guest) readResult(jsctx, value uint64) (any, error) {
 	}
 	var result any
 	if err := json.Unmarshal(bytes, &result); err != nil {
+		if strings.Contains(err.Error(), "exceeded max depth") {
+			return nil, &sizeError{message: "data exceeds the 10000-level nesting limit", cause: &bytebudget.ExceededError{DepthExceeded: true}}
+		}
 		return nil, errors.New("return a JSON value from JavaScript")
 	}
+	if err := bytebudget.ReserveValue(bytebudget.New(maxBytes), result); err != nil {
+		return nil, wrapSizeError("JavaScript output exceeds 288 KiB", err)
+	}
 	return result, nil
+}
+
+func wrapSizeError(message string, err error) error {
+	var exceeded *bytebudget.ExceededError
+	if errors.As(err, &exceeded) && exceeded.DepthExceeded {
+		return &sizeError{message: "data exceeds the 10000-level nesting limit", cause: err}
+	}
+	return &sizeError{message: message, cause: err}
 }
 
 type guest struct {

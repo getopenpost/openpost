@@ -78,7 +78,7 @@ func TestWorkflowPreviewAndNodeTestSizeBudgetsOverHTTP(t *testing.T) {
 		"data":              map[string]any{"source": map[string]any{"body": strings.Repeat("a", 20*1024)}},
 	})
 	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-	require.Contains(t, rec.Body.String(), "256 KiB")
+	require.Contains(t, rec.Body.String(), "288 KiB")
 
 	// Oversized preview sample (> 64 KiB) returns 400 Bad Request directly.
 	rec = post("/workflows/"+templateWf.ID+"/runs?workspace_id=ws", map[string]any{
@@ -96,8 +96,8 @@ func TestWorkflowPreviewAndNodeTestSizeBudgetsOverHTTP(t *testing.T) {
 		body       string
 		wantError  string
 	}{
-		{"template expansion", templateWf.ID, templateWf.Revision, strings.Repeat("a", 20*1024), "resolved field exceeds the 256 KiB limit"},
-		{"text replace", replaceWf.ID, replaceWf.Revision, strings.Repeat("a", 400), "step output exceeds the 256 KiB limit"},
+		{"template expansion", templateWf.ID, templateWf.Revision, strings.Repeat("a", 20*1024), "resolved field exceeds the 288 KiB limit"},
+		{"text replace", replaceWf.ID, replaceWf.Revision, strings.Repeat("a", 400), "step output exceeds the 288 KiB limit"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resp := post("/workflows/"+tc.wfID+"/runs?workspace_id=ws", map[string]any{

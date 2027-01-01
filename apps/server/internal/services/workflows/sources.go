@@ -242,8 +242,9 @@ func (s *Service) feedItems(ctx context.Context, address string) ([]SourceItem, 
 		if body == "" {
 			body = item.Description
 		}
-		body, err = stripHTMLText(body, bytebudget.New(maxSourceBytes))
-		if err != nil {
+		if stripped, err := stripHTMLText(body, bytebudget.New(maxSourceBytes)); err == nil {
+			body = stripped
+		} else if errors.Is(err, bytebudget.ErrExceeded) {
 			return nil, err
 		}
 		published := ""

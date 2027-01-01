@@ -277,6 +277,12 @@ func (s *Service) Approve(ctx context.Context, actor workspaceaccess.ActorFacts,
 
 func (s *Service) resumeApprovedRun(ctx context.Context, record runRecord, results []StepResult, advance bool) error {
 	resultsJSON, err := marshalStepResults(results)
+	if errors.Is(err, ErrSizeLimit) {
+		if step := findResult(results, record.CurrentStepID); step != nil {
+			step.Output = compactEffectOutput(step.Output)
+			resultsJSON, err = marshalCompactedStepResults(results)
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -323,8 +329,8 @@ func (s *Service) resumeApprovedRun(ctx context.Context, record runRecord, resul
 }
 
 // marshalStepResults measures step inputs and outputs against maxRunStepsBytes
-// before encoding results_json. Provider and model output can carry NUL
-// characters, which jsonb cannot store, so they are dropped.
+// before encoding results_json without HTML escaping. Provider and model output
+// can carry NUL characters, which jsonb cannot store, so they are dropped.
 func marshalStepResults(results []StepResult) ([]byte, error) {
 	return marshalStepResultsCapped(results, maxRunStepsBytes)
 }
@@ -333,14 +339,12 @@ func marshalFailedStepResults(results []StepResult) ([]byte, error) {
 	return marshalStepResultsCapped(results, maxRunStepsBytes+failureRecordHeadroom)
 }
 
+func marshalCompactedStepResults(results []StepResult) ([]byte, error) {
+	return marshalStepResultsCapped(results, maxRunStepsBytes+compactEffectHeadroom)
+}
+
 func marshalStepResultsCapped(results []StepResult, capBytes int64) ([]byte, error) {
-	if err := reserveStepResults(bytebudget.NewScoped("run", capBytes), results); err != nil {
-		if errors.Is(err, bytebudget.ErrExceeded) {
-			return nil, runSizeLimitError(err)
-		}
-		return nil, err
-	}
-	raw, err := bytebudget.MarshalJSON(bytebudget.NewScoped("run", capBytes), results)
+	raw, err := bytebudget.MarshalJSON(bytebudget.NewScoped("run", capBytes), stepResults(results))
 	if err != nil {
 		if errors.Is(err, bytebudget.ErrExceeded) {
 			return nil, runSizeLimitError(err)

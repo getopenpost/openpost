@@ -231,32 +231,32 @@ func (s *Service) authorizeRequest(ctx context.Context, workspaceID string, requ
 }
 
 func decodeHTTPResponse(response *http.Response, secret, format string) (map[string]any, error) {
-	raw, err := bounded.Prefix(response.Body, maxStepOutputBytes+1)
-	if err != nil || int64(len(raw)) > maxStepOutputBytes {
+	raw, err := bounded.Prefix(response.Body, maxHTTPResponseBytes+1)
+	if err != nil || int64(len(raw)) > maxHTTPResponseBytes {
 		return nil, httpResponseLimitError(bytebudget.ErrExceeded)
 	}
 	variants, err := secretRedactionVariants(secret)
 	if err != nil {
 		return nil, httpResponseLimitError(err)
 	}
-	text, err := redactString(string(raw), variants, maxStepOutputBytes)
+	// Leave headroom inside maxStepOutputBytes for status, safe headers, and
+	// small secret-redaction replacements so a 256 KiB response always fits.
+	maxBodyBytes := maxStepOutputBytes - maxHTTPHeadersBytes - 1024
+	text, err := redactString(string(raw), variants, maxBodyBytes)
 	if err != nil {
 		return nil, httpResponseLimitError(err)
 	}
-	body, diagOutput, err := decodeHTTPBody(response, text, format, variants, maxStepOutputBytes)
+	body, diagOutput, err := decodeHTTPBody(response, text, format, variants, maxBodyBytes)
 	if err != nil {
 		return diagOutput, err
 	}
 	if len(variants) > 0 {
-		body, err = redactValue(body, variants, bytebudget.New(maxStepOutputBytes))
+		body, err = redactValue(body, variants, bytebudget.New(maxBodyBytes))
 		if err != nil {
 			return nil, httpResponseLimitError(err)
 		}
 	}
-	safeHeaders, err := redactSafeResponseHeaders(response.Header, variants, maxStepOutputBytes)
-	if err != nil {
-		return nil, httpResponseLimitError(err)
-	}
+	safeHeaders := redactSafeResponseHeaders(response.Header, variants, maxHTTPHeadersBytes)
 	output := map[string]any{"status": response.StatusCode, "body": body, "headers": safeHeaders}
 	if response.StatusCode >= 400 {
 		return output, fmt.Errorf("request returned HTTP %d", response.StatusCode)
@@ -282,23 +282,38 @@ func decodeHTTPBody(response *http.Response, text, format string, variants []str
 			}
 			headers["Content-Type"] = strings.ToValidUTF8(safeType[:min(len(safeType), maxResponseDiagnosticHeaderBytes)], "")
 		}
-		return nil, map[string]any{"status": response.StatusCode, "headers": headers}, fmt.Errorf("response is not valid JSON (HTTP %d); choose Text or Auto detect for a text response, or correct the remote JSON response", response.StatusCode)
+		diag := map[string]any{"status": response.StatusCode, "headers": headers}
+		if strings.Contains(err.Error(), "exceeded max depth") {
+			return nil, diag, depthLimitError(err)
+		}
+		return nil, diag, fmt.Errorf("response is not valid JSON (HTTP %d); choose Text or Auto detect for a text response, or correct the remote JSON response", response.StatusCode)
 	}
 	return body, nil, nil
 }
 
-func redactSafeResponseHeaders(header http.Header, variants []string, maxOutputBytes int64) (map[string]string, error) {
+func redactSafeResponseHeaders(header http.Header, variants []string, limit int64) map[string]string {
 	safeHeaders := map[string]string{}
+	budget := bytebudget.New(limit)
+	_ = budget.Reserve(bytebudget.NodeBytes)
 	for _, name := range []string{"Content-Type", "Content-Length", "ETag", "Last-Modified", "Retry-After"} {
-		if value := header.Get(name); value != "" {
-			safe, err := redactString(value, variants, maxOutputBytes)
-			if err != nil {
-				return nil, err
-			}
-			safeHeaders[name] = safe
+		value := header.Get(name)
+		if value == "" {
+			continue
 		}
+		keyCost := bytebudget.StringBytes(name) + 1
+		if budget.Check(keyCost+bytebudget.NodeBytes) != nil {
+			continue
+		}
+		safe, err := redactString(value, variants, budget.Remaining()-keyCost-bytebudget.NodeBytes)
+		if err != nil {
+			continue
+		}
+		if budget.Reserve(keyCost+bytebudget.StringBytes(safe)) != nil {
+			continue
+		}
+		safeHeaders[name] = safe
 	}
-	return safeHeaders, nil
+	return safeHeaders
 }
 
 func secretRedactionVariants(secret string) ([]string, error) {
@@ -314,6 +329,7 @@ func secretRedactionVariants(secret string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	jsonEscaped := string(quoted[1 : len(quoted)-1])
 	variants := []string{
 		secret,
 		base64.StdEncoding.EncodeToString([]byte(secret)),
@@ -323,10 +339,30 @@ func secretRedactionVariants(secret string) ([]string, error) {
 		url.PathEscape(secret),
 		hexLower,
 		hexUpper,
-		string(quoted[1 : len(quoted)-1]),
+		jsonEscaped,
+	}
+	if strings.ContainsAny(jsonEscaped, "<>&") {
+		htmlEscaped, err := escapeHTMLJSON(jsonEscaped)
+		if err != nil {
+			return nil, err
+		}
+		variants = append(variants, htmlEscaped)
 	}
 	slices.SortFunc(variants, func(a, b string) int { return len(b) - len(a) })
 	return slices.Compact(variants), nil
+}
+
+func escapeHTMLJSON(s string) (string, error) {
+	var err error
+	for _, pair := range [][2]string{{"<", `\u003c`}, {">", `\u003e`}, {"&", `\u0026`}} {
+		if strings.Contains(s, pair[0]) {
+			s, err = bytebudget.ReplaceAll(bytebudget.New(maxInternalControlBytes), s, pair[0], pair[1])
+			if err != nil {
+				return "", err
+			}
+		}
+	}
+	return s, nil
 }
 
 func redactString(text string, variants []string, limit int64) (string, error) {

@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/url"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"unicode"
@@ -186,14 +187,14 @@ func TestURLEncodeQueryMatchesStdlibAndEnforcesBudget(t *testing.T) {
 	require.ErrorIs(t, err, ErrExceeded)
 }
 
-func TestMarshalJSONMatchesExactBytesForPlainJSONTypes(t *testing.T) {
+func TestMarshalJSONUsesContentMeasureWithoutHTMLEscaping(t *testing.T) {
 	t.Parallel()
 	values := []any{
 		nil,
 		true,
 		false,
 		"plain",
-		"escapes \" \\ \n \r \t \x00 \x1f < > & \u2028 \u2029 \xff",
+		"<html>&amp; \"quotes\" \\ \n \r \t \x01 \u2028 \u2029</html>",
 		int(42),
 		int64(-99),
 		float64(0),
@@ -201,44 +202,105 @@ func TestMarshalJSONMatchesExactBytesForPlainJSONTypes(t *testing.T) {
 		float64(1e21),
 		float64(3.14159),
 		json.Number("42"),
-		[]string{"a", "<b>"},
+		[]string{"a", "<b>&</b>"},
 		[]any{1, "two", nil, map[string]any{"nested": []string{"a", "b"}}},
 		map[string]any{"k": "v", "empty": map[string]any{}, "nil": nil},
 		map[string]string{"a": "x&y", "b": "plain"},
 		map[string]float64{"p1": 0.25, "p2": 0.75},
 	}
 	for _, value := range values {
-		want, err := json.Marshal(value)
-		require.NoError(t, err)
-
-		b := New(int64(len(want)))
+		b := New(1024 * 1024)
 		got, err := MarshalJSON(b, value)
 		require.NoError(t, err)
-		require.Equal(t, want, got)
-		require.Equal(t, int64(len(want)), b.used)
+		require.NotContains(t, string(got), `\u003c`)
+		require.NotContains(t, string(got), `\u003e`)
+		require.NotContains(t, string(got), `\u0026`)
 
-		tooSmall := New(int64(len(want) - 1))
+		// Exact budget succeeds; one byte less rejects without mutating budget.
+		exact := b.used
+		exactBudget := New(exact)
+		got2, err := MarshalJSON(exactBudget, value)
+		require.NoError(t, err)
+		require.Equal(t, got, got2)
+		require.Equal(t, int64(0), exactBudget.Remaining())
+
+		tooSmall := New(exact - 1)
 		_, err = MarshalJSON(tooSmall, value)
 		require.ErrorIs(t, err, ErrExceeded)
 		require.Equal(t, int64(0), tooSmall.used)
 	}
 
-	// Verify JSONStringBytes matches json.Marshal for every single byte 0..255
-	// and representative multi-byte and invalid UTF-8 strings.
-	for b := range 256 {
-		s := string([]byte{byte(b)})
-		want, err := json.Marshal(s)
-		require.NoError(t, err)
-		require.Equal(t, int64(len(want)), JSONStringBytes(s), "byte 0x%02x", b)
+	// HTML markup counts by its own UTF-8 bytes plus NodeBytes, not 6x escapes.
+	html := strings.Repeat("<div>&amp;</div>", 1000) // 16,000 bytes
+	b := New(StringBytes(html))
+	got, err := MarshalJSON(b, html)
+	require.NoError(t, err)
+	require.Equal(t, int64(0), b.Remaining())
+	require.Equal(t, `"`+html+`"`, string(got))
+
+	// Dense valid JSON never measures larger than len(raw)+1.
+	for _, rawJSON := range []string{
+		"[" + strings.Repeat("1,", 10000) + "1]",
+		"[" + strings.Repeat("0.1,", 5000) + "0.1]",
+		"[" + strings.Repeat(`"",`, 5000) + `""]`,
+		"[" + strings.Repeat("[],", 5000) + "[]]",
+		"{" + strings.Repeat(`"k":1,`, 0) + `"a":1,"b":2,"c":3}`,
+	} {
+		var parsed any
+		require.NoError(t, json.Unmarshal([]byte(rawJSON), &parsed))
+		require.NoError(t, ReserveValue(New(int64(len(rawJSON))+1), parsed), "raw len %d", len(rawJSON))
 	}
-	for _, s := range []string{"\b\f\n\r\t", "\u2028\u2029", "日本語🚀", "a\xc3\x28b", "\xed\xa0\x80"} {
-		want, err := json.Marshal(s)
-		require.NoError(t, err)
-		require.Equal(t, int64(len(want)), JSONStringBytes(s), "sample %q", s)
+}
+
+func TestToLowerAndToUpperReserveBeforeAllocating(t *testing.T) {
+	largeUpper := strings.Repeat("A", 256*1024)
+	largeLower := strings.Repeat("a", 256*1024)
+
+	measureAllocs := func(fn func()) uint64 {
+		runtime.GC()
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		fn()
+		runtime.ReadMemStats(&after)
+		if after.TotalAlloc < before.TotalAlloc {
+			return 0
+		}
+		return after.TotalAlloc - before.TotalAlloc
 	}
 
-	// Control characters expand 6x in JSON and must be caught before json.Marshal.
-	ctrl := strings.Repeat("\x01", 100) // 100 bytes raw -> 602 bytes JSON
-	_, err := MarshalJSON(New(500), ctrl)
+	var err error
+	allocLower := measureAllocs(func() {
+		_, err = ToLower(New(64), largeUpper)
+	})
 	require.ErrorIs(t, err, ErrExceeded)
+	require.Less(t, allocLower, uint64(8*1024), "ToLower must reserve before allocating output")
+
+	allocUpper := measureAllocs(func() {
+		_, err = ToUpper(New(64), largeLower)
+	})
+	require.ErrorIs(t, err, ErrExceeded)
+	require.Less(t, allocUpper, uint64(8*1024), "ToUpper must reserve before allocating output")
+}
+
+func TestDeepJSONAccepts10000LevelsAndFlagsDeeperAsExceeded(t *testing.T) {
+	t.Parallel()
+	nested := func(depth int) any {
+		var cur any = 1
+		for range depth {
+			cur = []any{cur}
+		}
+		return cur
+	}
+
+	// Go's encoding/json accepts 10,000 nested levels.
+	ok10k := nested(10000)
+	require.NoError(t, ReserveValue(New(1024*1024), ok10k))
+
+	// Anything deeper than 10,000 levels must report ErrExceeded with DepthExceeded.
+	tooDeep := nested(10001)
+	err := ReserveValue(New(1024*1024), tooDeep)
+	require.ErrorIs(t, err, ErrExceeded)
+	var exceeded *ExceededError
+	require.ErrorAs(t, err, &exceeded)
+	require.True(t, exceeded.DepthExceeded)
 }

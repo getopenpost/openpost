@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -45,19 +46,36 @@ func Concat(b *Budget, parts ...string) (string, error) {
 }
 
 func ToLower(b *Budget, s string) (string, error) {
-	out := strings.ToLower(s)
-	if err := b.Reserve(int64(len(out))); err != nil {
-		return "", err
-	}
-	return out, nil
+	return mapCase(b, s, unicode.ToLower, strings.ToLower)
 }
 
 func ToUpper(b *Budget, s string) (string, error) {
-	out := strings.ToUpper(s)
-	if err := b.Reserve(int64(len(out))); err != nil {
+	return mapCase(b, s, unicode.ToUpper, strings.ToUpper)
+}
+
+func mapCase(b *Budget, s string, mapRune func(rune) rune, apply func(string) string) (string, error) {
+	if b == nil {
+		return "", b.overflowError(0)
+	}
+	remaining := b.Remaining()
+	var projected int64
+	for i := 0; i < len(s); {
+		if s[i] < utf8.RuneSelf {
+			projected++
+			i++
+		} else {
+			r, width := utf8.DecodeRuneInString(s[i:])
+			projected += int64(utf8.RuneLen(mapRune(r)))
+			i += width
+		}
+		if projected > remaining {
+			return "", b.Reserve(projected)
+		}
+	}
+	if err := b.Reserve(projected); err != nil {
 		return "", err
 	}
-	return out, nil
+	return apply(s), nil
 }
 
 func TruncateRunes(b *Budget, s string, limit int) (string, error) {

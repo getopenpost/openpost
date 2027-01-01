@@ -39,4 +39,4 @@ First comments stay in the post's destination settings. A follow-up workflow sen
 
 Viewers inspect workflows. Editors configure and preview them. Administrators activate workflows, start live runs, test nodes, approve posts, cancel runs, and manage connections. Execution rechecks the activating user's access.
 
-A workflow allows 40 steps and four nested branch levels. A workspace allows 100 workflows and 1,000 active runs. Runs expire after 30 days; the list shows the latest 50. Each resolved input field and step output is limited to 256 KiB, all resolved inputs for one step to 512 KiB, and saved step history for one run to 4 MiB. These execution bounds are separate from plan and provider limits.
+A workflow allows 40 steps and four nested branch levels. A workspace allows 100 workflows and 1,000 active runs. Runs expire after 30 days; the list shows the latest 50. Each resolved input field and step output is limited to 288 KiB (enough for a full 256 KiB HTTP response body with status and headers), all resolved inputs for one step to 576 KiB, and saved step history for one run to 4 MiB. These execution bounds are separate from plan and provider limits.

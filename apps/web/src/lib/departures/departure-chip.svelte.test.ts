@@ -24,7 +24,7 @@ afterEach(() => {
 it('lets a live post leave the counter while another keeps refreshing', async () => {
 	vi.useFakeTimers();
 	// SAFETY: the chip reads only the actor and workspace IDs.
-	auth.setUser({ id: 'author' } as NonNullable<Parameters<typeof auth.setUser>[0]>);
+	await auth.setUser({ id: 'author' } as NonNullable<Parameters<typeof auth.setUser>[0]>);
 	// SAFETY: the chip reads only the workspace ID.
 	workspaceCtx.currentWorkspace = { id: 'studio' } as NonNullable<
 		typeof workspaceCtx.currentWorkspace

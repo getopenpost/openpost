@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { getHandle, saveHandle, deleteHandle } from '@openpost/editor-shared/workspace';
 import { imageEditorStoreRequest } from '#lib/image-editor/local-persistence.ts';
 import { recordingStore } from '#lib/voice-note/recordings.ts';
@@ -10,6 +11,8 @@ import {
 } from '#lib/image-editor/recovery.ts';
 import { registerQueryAuthorizationBoundary } from '#lib/query/authorization-boundary.ts';
 import { keepFirstPost, takeFirstPost } from '#lib/first-post.ts';
+import { feedbackDiagnostics } from '#lib/feedback-diagnostics.ts';
+import { ScreenCaptureRecorder } from '#lib/video-editor/recorder/recorder.svelte.ts';
 import { client } from '#lib/api/client.ts';
 import { userProfileDefaults } from '#lib/test-fixtures/user-profile.ts';
 import { createAuthStore, registerAuthQueryAuthorizationBoundary } from './auth';
@@ -20,9 +23,12 @@ import {
 	writeScratchRecoveryManifest
 } from '#lib/video-editor/recorder/recorder-scratch.ts';
 
-function session() {
+function session(signInAs?: string) {
 	return createAuthStore({
-		client: { GET: client.GET, POST: vi.fn().mockResolvedValue({}) },
+		client: {
+			GET: client.GET,
+			POST: vi.fn().mockResolvedValue(signInAs ? { data: { user: user(signInAs) } } : {})
+		},
 		identifyTelemetryUser: vi.fn(),
 		resetTelemetryIdentity: vi.fn()
 	});
@@ -141,11 +147,11 @@ it('assigns a free-tool draft to the first person who signs in', async () => {
 	const token = crypto.randomUUID();
 	await storeToolDraft(token, { version: 1, parts: ['Hello'], files: [], link: '' });
 	const auth = session();
-	auth.setUser(user('first'));
+	await auth.setUser(user('first'));
 	expect((await readToolDraft(token))?.parts).toEqual(['Hello']);
 	auth.expireSession();
 	auth.endExpiredSession();
-	session().setUser(user('first'));
+	await session().setUser(user('first'));
 	expect((await readToolDraft(token))?.parts).toEqual(['Hello']);
 });
 
@@ -153,7 +159,7 @@ it.each(['logout', 'reload after expiry', 'account deletion'])(
 	'clears private data across %s while another tab holds databases open',
 	async (reason) => {
 		let auth = session();
-		auth.setUser(user('first'));
+		await auth.setUser(user('first'));
 		for (const key of local) localStorage.setItem(key, 'private');
 		for (const key of tab) sessionStorage.setItem(key, 'private');
 		localStorage.setItem('mode-watcher-mode', 'dark');
@@ -199,12 +205,12 @@ it.each(['logout', 'reload after expiry', 'account deletion'])(
 				auth.expireSession();
 				auth.endExpiredSession();
 				auth = session();
-				auth.setUser(user('first'));
+				await auth.setUser(user('first'));
 				expect(sessionStorage.getItem('openpost:writing:123')).toBe('private');
 				expect(await counts(dbs[2])).toEqual([1]);
 				auth = session();
 			}
-			auth.setUser(user('second'));
+			await auth.setUser(user('second'));
 			expect(tab.filter((key) => sessionStorage.getItem(key))).toEqual([]);
 			expect(local.filter((key) => localStorage.getItem(key))).toEqual([]);
 			expect(sessionStorage.getItem('openpost:inbox-other')).toBe('unrelated');
@@ -237,7 +243,7 @@ it('keeps device-only clips and recording recovery private until their owner ret
 	const unregister = registerAuthQueryAuthorizationBoundary(auth);
 	const id = crypto.randomUUID();
 	try {
-		auth.setUser(user('creator'));
+		await auth.setUser(user('creator'));
 		await videoLibrary.load(id, '', 'creator');
 		await videoLibrary.save('Private clip', { kind: 'transition', presentation: 'fade' });
 		const sink = await createScratchSink('camera', 'video/webm', id);
@@ -260,11 +266,11 @@ it('keeps device-only clips and recording recovery private until their owner ret
 			]
 		});
 		await auth.logout();
-		auth.setUser(user('other'));
+		await auth.setUser(user('other'));
 		await videoLibrary.load(id, '', 'other');
 		expect(videoLibrary.entries).toEqual([]);
 		expect(await loadRecoverableScratchSessions()).toEqual([]);
-		auth.setUser(user('creator'));
+		await auth.setUser(user('creator'));
 		await videoLibrary.load(id, '', 'creator');
 		expect(videoLibrary.entries.map((entry) => entry.name)).toEqual(['Private clip']);
 		const recovered = await loadRecoverableScratchSessions();
@@ -276,7 +282,7 @@ it('keeps device-only clips and recording recovery private until their owner ret
 
 it('looks up recovery by account even before shared storage is cleared', async () => {
 	const auth = session();
-	auth.setUser(user('creator'));
+	await auth.setUser(user('creator'));
 	const unregister = registerAuthQueryAuthorizationBoundary(auth);
 	const id = crypto.randomUUID();
 	try {
@@ -288,6 +294,21 @@ it('looks up recovery by account even before shared storage is cleared', async (
 			default_format: 'png',
 			profiles: ['instagram_feed']
 		});
+		const oldID = 'old-' + id;
+		await imageEditorStoreRequest('documents', 'readwrite', (target) =>
+			target.put({
+				design_id: oldID,
+				workspace_id: 'one',
+				document,
+				revision: 3,
+				updated_at: new Date().toISOString(),
+				expires_at: new Date(Date.now() + 60000).toISOString()
+			})
+		);
+		expect(await loadLocalImageEditorRecovery(oldID)).toMatchObject({ revision: 3 });
+		expect(
+			await imageEditorStoreRequest('documents', 'readonly', (target) => target.get(oldID))
+		).toBeUndefined();
 		await storeLocalImageEditorRecovery({
 			design_id: id,
 			workspace_id: 'one',
@@ -310,7 +331,7 @@ it('looks up recovery by account even before shared storage is cleared', async (
 	}
 });
 
-it('claims older unowned items for the first account to open them', async () => {
+it.each([undefined, ''])('shows guest work with owner %s and claims it once', async (owner) => {
 	const id = crypto.randomUUID();
 	const auth = session();
 	const unregister = registerAuthQueryAuthorizationBoundary(auth);
@@ -324,13 +345,20 @@ it('claims older unowned items for the first account to open them', async () => 
 		});
 		const tx = db.transaction('entries', 'readwrite');
 		tx.objectStore('entries').put({
-			id,
-			scope: id,
+			id: owner === '' ? ['', id] : id,
+			scope: owner === '' ? ['', id] : id,
+			owner,
 			name: 'Older clip',
 			recipe: { kind: 'transition', presentation: 'fade' },
 			position: 1,
 			collection: '',
 			favorite: false
+		});
+		tx.objectStore('entries').put({
+			id: id + 'owned',
+			scope: id,
+			favoriteOwnerID: 'second',
+			name: 'Owned'
 		});
 		db.close();
 		const root = await navigator.storage.getDirectory();
@@ -345,6 +373,7 @@ it('claims older unowned items for the first account to open them', async () => 
 		await manifest.write(
 			JSON.stringify({
 				version: 1,
+				owner,
 				sessionId: id,
 				createdAt: Date.now(),
 				status: 'complete',
@@ -362,23 +391,27 @@ it('claims older unowned items for the first account to open them', async () => 
 		);
 		await manifest.close();
 		const visible = async (account: string) => {
-			auth.setUser(user(account));
+			if (account) await auth.setUser(user(account));
 			await videoLibrary.load(id, '', account);
 			return [
 				videoLibrary.entries.some((entry) => entry.id === id),
+				videoLibrary.entries.some((entry) => entry.id === id + 'owned'),
 				(await loadRecoverableScratchSessions()).some((item) => item.manifest.sessionId === id)
 			];
 		};
-		expect(await visible('first')).toEqual([true, true]);
-		expect(await visible('second')).toEqual([false, false]);
-		expect(await visible('first')).toEqual([true, true]);
+		expect.soft(await visible('')).toEqual([true, false, true]);
+		// The first account signs in but never opens the recorder or library.
+		await auth.setUser(user('first'));
+		await auth.logout();
+		expect.soft(await visible('second')).toEqual([false, true, false]);
+		expect(await visible('first')).toEqual([true, false, true]);
 	} finally {
 		unregister();
 	}
 });
 
-it('drops this tab’s text when another tab changes accounts without clearing the new account’s data', () => {
-	session().setUser(user('first'));
+it('drops this tab’s text when another tab changes accounts without clearing the new account’s data', async () => {
+	await session().setUser(user('first'));
 	keepFirstPost('workspace', 'Unsent');
 	sessionStorage.setItem('openpost_reauth_grants', 'private');
 	localStorage.setItem('openpost:device-owner', 'other');
@@ -394,4 +427,93 @@ it('drops this tab’s text when another tab changes accounts without clearing t
 	expect(takeFirstPost('workspace')).toBe('');
 	expect(sessionStorage.getItem('openpost_reauth_grants')).toBeNull();
 	expect(localStorage.getItem('openpost:create:accounts:other')).toBe('new selection');
+});
+
+it('keeps an unclaimed transfer across an expired account switch, then clears it on logout', async () => {
+	const auth = session();
+	await auth.setUser(user('first'));
+	auth.endExpiredSession();
+	const token = crypto.randomUUID();
+	await storeToolDraft(token, { version: 1, parts: ['New transfer'], files: [], link: '' });
+	const barrier = await holdDatabase('openpost-unsaved-drafts', 'drafts');
+	await auth.setUser(user('second'));
+	await expect.poll(() => counts(barrier)).toEqual([0]);
+	barrier.close();
+	expect((await readToolDraft(token))?.parts).toEqual(['New transfer']);
+	await auth.logout();
+	await expect.poll(() => readToolDraft(token)).toBeNull();
+});
+
+it('does not re-persist the previous feedback trail', async () => {
+	const auth = session();
+	await auth.setUser(user('first'));
+	feedbackDiagnostics.initialize();
+	feedbackDiagnostics.recordNavigation('/old');
+	await auth.logout();
+	feedbackDiagnostics.recordNavigation('/login');
+	expect(sessionStorage.getItem('openpost.feedback-diagnostics')).not.toContain('/old');
+});
+
+it('retries unfinished folder cleanup before admitting another user', async () => {
+	const auth = session();
+	await auth.setUser(user('first'));
+	const root = await navigator.storage.getDirectory();
+	const folder = await root.getDirectoryHandle('openpost-video-exports', { create: true });
+	const stream = await (await folder.getFileHandle('held', { create: true })).createWritable();
+	try {
+		await auth.logout();
+		await expect.poll(() => localStorage.getItem('openpost:device-cleaning')).toBeTruthy();
+		const blocked = session('other');
+		expect(await blocked.login('other@example.com', 'test')).toMatchObject({ success: false });
+		expect(blocked.captureIdentity()).toBeUndefined();
+	} finally {
+		await stream.close();
+	}
+	// A completed database sweep must not replay over a new guest draft.
+	const token = crypto.randomUUID();
+	await storeToolDraft(token, { version: 1, parts: ['Later'], files: [], link: '' });
+	const next = session('other');
+	expect(await next.login('other@example.com', 'test')).toMatchObject({ success: true });
+	expect((await readToolDraft(token))?.parts).toEqual(['Later']);
+	expect(next.captureIdentity()?.userID).toBe('other');
+	expect(await Array.fromAsync(root.keys())).not.toContain('openpost-video-exports');
+	expect(localStorage.getItem('openpost:device-cleaning')).toBeNull();
+});
+
+it('stops and keeps an active capture if the owner leaves during unmount', async () => {
+	const auth = session();
+	await auth.setUser(user('recorder'));
+	const unregister = registerAuthQueryAuthorizationBoundary(auth);
+	await userEvent.click(document.body);
+	const canvas = document.createElement('canvas');
+	const stream = canvas.captureStream(30);
+	const ctx = canvas.getContext('2d')!;
+	const frames = setInterval(() => ctx.fillRect(0, 0, 20, 20), 33);
+	const recorder = new ScreenCaptureRecorder();
+	try {
+		await recorder.startWithSelection(
+			{ screen: false, camera: true, microphone: false },
+			{ countdownSeconds: 0, streams: { camera: stream } }
+		);
+		await expect
+			.poll(
+				() => {
+					ctx.fillRect(0, 0, 20, 20);
+					return recorder.counters.camera.bytes;
+				},
+				{ timeout: 6000 }
+			)
+			.toBeGreaterThan(0);
+		auth.dropRememberedSession();
+		await recorder.cancel();
+		expect(await recorder.loadRecoverableArtifacts()).toEqual([]);
+		await auth.setUser(user('recorder'));
+		expect((await recorder.loadRecoverableArtifacts()).some((item) => item.sizeBytes > 0)).toBe(
+			true
+		);
+	} finally {
+		clearInterval(frames);
+		stream.getTracks().forEach((track) => track.stop());
+		unregister();
+	}
 });

@@ -409,9 +409,10 @@ async function ownedManifest(dir: FileSystemDirectoryHandle, name: string, owner
 	const read = async () => {
 		const manifest = await readRecoveryManifest(dir, name);
 		if (!manifest || manifest.sessionId !== sessionId) return null;
-		if (manifest.owner === undefined) {
+		if (!manifest.owner) {
 			// A legacy session belongs to the first signed-in account that can claim it.
-			if (!owner || !locks) return null;
+			if (!owner) return manifest;
+			if (!locks) return null;
 			manifest.owner = owner;
 			try {
 				await persistRecoveryManifest(dir, manifest);
@@ -428,11 +429,7 @@ async function ownedManifest(dir: FileSystemDirectoryHandle, name: string, owner
 	);
 }
 
-export async function loadRecoverableScratchSessions(): Promise<RecoveredScratchSession[]> {
-	const owner = captureQueryAuthorizationIdentity()?.userID ?? '';
-	const dir = await getOpfsDir();
-	if (!dir) return [];
-	const sessions: RecoveredScratchSession[] = [];
+async function* recoveryManifests(dir: FileSystemDirectoryHandle, owner: string) {
 	for await (const [name, handle] of dir.entries()) {
 		if (
 			handle.kind !== 'file' ||
@@ -442,7 +439,23 @@ export async function loadRecoverableScratchSessions(): Promise<RecoveredScratch
 			continue;
 		}
 		const manifest = await ownedManifest(dir, name, owner);
-		if (!manifest) continue;
+		if (manifest) yield manifest;
+	}
+}
+
+export async function claimGuestRecordings(dir: FileSystemDirectoryHandle, owner: string) {
+	// Claim just the manifests. The recording files stay in place.
+	for await (const _manifest of recoveryManifests(dir, owner)) {
+		/* no file reads */
+	}
+}
+
+export async function loadRecoverableScratchSessions(): Promise<RecoveredScratchSession[]> {
+	const owner = captureQueryAuthorizationIdentity()?.userID ?? '';
+	const dir = await getOpfsDir();
+	if (!dir) return [];
+	const sessions: RecoveredScratchSession[] = [];
+	for await (const manifest of recoveryManifests(dir, owner)) {
 		const artifacts: RecoveredScratchArtifact[] = [];
 		for (const artifact of manifest.artifacts) {
 			try {

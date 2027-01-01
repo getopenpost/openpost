@@ -65,14 +65,11 @@
 		"openpost-video-exports",
 		"openpost-source-transcripts",
 		"openpost-video-streams",
+		"openpost-render-ahead-v1",
 		"openpost-video-cache-v1",
 		"interpolation-tmp",
 		"upscale-tmp",
 		"openpost-export-scratch"
 	],
-	"caches": {
-		"exact": ["openpost-cloud-video-projects-v1", "openpost-cloud-video-project-posters-v1"],
-		"prefix": []
-	},
-	"cloudRenderAhead": true
+	"caches": ["openpost-cloud-video-projects-v1", "openpost-cloud-video-project-posters-v1"]
 }

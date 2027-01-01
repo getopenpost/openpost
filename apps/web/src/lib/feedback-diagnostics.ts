@@ -133,6 +133,13 @@ class FeedbackDiagnostics {
 	private requestStarts = new WeakMap<Request, number>();
 	private initialized = false;
 
+	reset() {
+		this.navigation = [];
+		this.failedRequests = [];
+		this.errors = [];
+		this.requestStarts = new WeakMap();
+	}
+
 	initialize() {
 		if (this.initialized || typeof window === 'undefined') return;
 		this.initialized = true;

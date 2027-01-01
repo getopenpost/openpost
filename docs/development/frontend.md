@@ -12,7 +12,9 @@ Check [product screenshots](screenshots.md) when a change affects a captured scr
 
 Give each browser key, database, store, folder and cache a `sign_out` decision in [the privacy inventory](../../packages/legal-policy/src/privacy-inventory.json). Name the parent `database` for stores. Run `bun scripts/generate-sign-out-storage.mjs` after edits and `bun run check -- legal-policy` to check coverage and the generated list.
 
-Sign-out, account deletion and a change of account clear private data. Session expiry keeps unfinished work for the same account. A first sign-in keeps drafts brought in from free tools. Guest designs, their media and local project folders stay on the device. The video library and recoverable recordings also stay because they may be the only copy. Only their owner sees them in the app. The first signed-in account to open older items without an owner claims them.
+Sign-out, account deletion and a change of account clear private data. Session expiry keeps unfinished work for the same account. A first sign-in keeps drafts brought in from free tools. Guest designs, their media and local project folders stay on the device. The video library and recoverable recordings also stay because they may be the only copy. Only their owner sees them in the app. Guests can open unclaimed items. The first account to sign in claims them. An older item that names a saver still belongs to that account. If a running recording loses its session, the recorder stops and saves it for its owner.
+
+Sign-out starts cleanup immediately. Each completed step leaves the pending list. A new page retries unfinished steps, and a different account waits for cleanup to finish. Await sign-in before loading that account’s Workspace. On account changes, a free-tool transfer that has no actor yet survives. Explicit sign-out clears all transfers.
 
 ## Browser baseline
 

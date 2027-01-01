@@ -42,11 +42,11 @@ const acceptedWorkspace = {
 } satisfies Workspace;
 
 describe('invitation acceptance refresh recovery', () => {
-	beforeEach(() => {
+	beforeEach(async () => {
 		vi.clearAllMocks();
 		queryClient.clear();
 		auth.clearLocal();
-		auth.setUser(user);
+		await auth.setUser(user);
 	});
 
 	it('accepts once across a remount and finishes on the joined workspace', async () => {

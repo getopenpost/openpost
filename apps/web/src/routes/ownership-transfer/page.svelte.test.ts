@@ -30,7 +30,7 @@ it('checks the same transfer link again when the signed-in person changes', asyn
 	vi.spyOn(page, 'url', 'get').mockReturnValue(
 		new URL('https://example.com/ownership-transfer?id=t')
 	);
-	auth.setUser(nominee);
+	await auth.setUser(nominee);
 	const lookup = vi
 		.spyOn(client, 'GET')
 		.mockResolvedValueOnce({
@@ -48,7 +48,7 @@ it('checks the same transfer link again when the signed-in person changes', asyn
 		});
 	const screen = await render(OwnershipTransfer);
 	await expect.element(screen.getByRole('button', { name: 'Accept ownership' })).toBeVisible();
-	auth.setUser({ ...nominee, id: 'other', email: 'other@example.com' });
+	await auth.setUser({ ...nominee, id: 'other', email: 'other@example.com' });
 	await expect
 		.element(screen.getByRole('alert'))
 		.toHaveTextContent('invalid, expired, or no longer pending');

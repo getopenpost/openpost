@@ -70,8 +70,7 @@ export function parseLocalImageEditorRecovery(value: unknown): LocalImageEditorR
 	};
 }
 
-// The existing store uses design_id as its inline key. Keep the actual design ID
-// inside the recovery so older unscoped rows can never be mistaken for this account's.
+// The existing store uses design_id as its inline key. New keys include the owner.
 function recoveryKey(designID: string) {
 	const owner = captureQueryAuthorizationIdentity()?.userID;
 	return owner ? [owner, designID] : null;
@@ -89,9 +88,10 @@ export async function storeLocalImageEditorRecovery(
 		updated_at: now.toISOString(),
 		expires_at: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString()
 	};
-	await imageEditorStoreRequest(IMAGE_EDITOR_RECOVERY_STORE, 'readwrite', (store) =>
-		store.put({ design_id: key, recovery: record })
-	);
+	await imageEditorStoreRequest(IMAGE_EDITOR_RECOVERY_STORE, 'readwrite', (store) => {
+		store.delete(recovery.design_id);
+		return store.put({ design_id: key, recovery: record });
+	});
 }
 
 export async function loadLocalImageEditorRecovery(
@@ -100,12 +100,27 @@ export async function loadLocalImageEditorRecovery(
 	if (!browser) return null;
 	const key = recoveryKey(designID);
 	if (!key) return null;
+	// Read and move the old row in one transaction. Two tabs cannot both claim it.
+	let legacy: LocalImageEditorRecovery | null = null;
 	const storedValue = await imageEditorStoreRequest(
 		IMAGE_EDITOR_RECOVERY_STORE,
-		'readonly',
-		(store) => store.get(key)
+		'readwrite',
+		(store) => {
+			const current = store.get(key);
+			current.onsuccess = () => {
+				if (current.result) return;
+				const prior = store.get(designID);
+				prior.onsuccess = () => {
+					legacy = parseLocalImageEditorRecovery(prior.result);
+					if (legacy?.design_id !== designID) return;
+					store.add({ design_id: key, recovery: legacy });
+					store.delete(designID);
+				};
+			};
+			return current;
+		}
 	);
-	const record = parseLocalImageEditorRecovery(storedValue?.recovery);
+	const record = parseLocalImageEditorRecovery(storedValue?.recovery) ?? legacy;
 	if (record?.design_id !== designID || captureQueryAuthorizationIdentity()?.userID !== key[0])
 		return null;
 	if (Date.parse(record.expires_at) < Date.now()) {
@@ -119,7 +134,8 @@ export async function clearLocalImageEditorRecovery(designID: string): Promise<v
 	if (!browser) return;
 	const key = recoveryKey(designID);
 	if (!key) return;
-	await imageEditorStoreRequest(IMAGE_EDITOR_RECOVERY_STORE, 'readwrite', (store) =>
-		store.delete(key)
-	);
+	await imageEditorStoreRequest(IMAGE_EDITOR_RECOVERY_STORE, 'readwrite', (store) => {
+		store.delete(designID);
+		return store.delete(key);
+	});
 }

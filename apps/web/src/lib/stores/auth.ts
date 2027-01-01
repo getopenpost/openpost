@@ -13,7 +13,13 @@ import {
 } from '@openpost/query-catalog';
 import type { QueryClient } from '@tanstack/svelte-query';
 import { appBootstrapQueryAPI } from '#lib/query/bootstrap.ts';
-import { settleDeviceOwner, watchDeviceOwner } from '#lib/device-data.ts';
+import {
+	DeviceCleanupError,
+	prepareDeviceOwner,
+	rememberDeviceOwner,
+	signOutDevice,
+	watchDeviceOwner
+} from '#lib/device-data.ts';
 import { forgetStartAnswers } from '#lib/start-answers.ts';
 import {
 	registerQueryAuthorizationBoundary,
@@ -136,7 +142,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 	const bootstrapRoot = openPostBootstrapQueryKeys.appRoot();
 	const settleIdentity = (userID: string | null, supersedeAuthActions = false) => {
 		initializeGeneration += 1;
-		if (browser && userID && userID !== activeUserID) settleDeviceOwner(userID, activeUserID);
+		if (browser && userID && userID !== activeUserID) rememberDeviceOwner(userID);
 		const identityChanged = identitySettled && activeUserID !== userID;
 		if (!identitySettled || activeUserID !== userID) {
 			identityEpoch += 1;
@@ -171,7 +177,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 			} catch {
 				// Keep the client aligned with the session the server may still hold. This identity
 				// change also blocks queued auth actions until the user starts a fresh one.
-				setAuthenticatedUser(sessionUser);
+				await setAuthenticatedUser(sessionUser);
 			}
 		}
 		return true;
@@ -276,11 +282,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 		}
 		update((state) => ({ ...state, isLoading: false, sessionExpired: true }));
 	};
-	const setAuthenticatedUser = (user: User | null) => {
-		if (!user) {
-			clearAccountState();
-			return;
-		}
+	const publishIdentity = (user: User) => {
 		if (activeUserID !== user.id) notificationInbox.clear();
 		settleIdentity(user.id);
 		activeUser = user;
@@ -295,6 +297,21 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 			initializationError: ''
 		});
 		identifyTelemetryUser(user.id, { isInstanceAdmin: user.is_admin });
+	};
+
+	const setAuthenticatedUser = (user: User | null) => {
+		if (!user) return clearAccountState();
+		if (browser && user.id !== activeUserID) {
+			const pending = prepareDeviceOwner(user.id, activeUserID);
+			if (pending) {
+				const generation = initializeGeneration;
+				return pending.then(() => {
+					if (generation !== initializeGeneration) throw new Error('Session superseded');
+					publishIdentity(user);
+				});
+			}
+		}
+		publishIdentity(user);
 	};
 
 	return {
@@ -333,7 +350,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 					seedAppBootstrap(queryClient, bootstrap);
 					return;
 				}
-				setAuthenticatedUser(bootstrap.user);
+				await setAuthenticatedUser(bootstrap.user);
 				queryClient.setQueryData(bootstrapOptions.queryKey, bootstrap);
 				seedAppBootstrap(queryClient, bootstrap);
 			} catch (error) {
@@ -375,7 +392,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 					clearAccountState();
 					return emailVerificationResult(data);
 				}
-				setAuthenticatedUser(data.user ?? null);
+				await setAuthenticatedUser(data.user ?? null);
 				return { success: true };
 			} catch (e) {
 				if (!authActionIsCurrent(actionGeneration)) return { success: false };
@@ -417,7 +434,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 					clearAccountState();
 					return emailVerificationResult(data);
 				}
-				setAuthenticatedUser(data.user ?? null);
+				await setAuthenticatedUser(data.user ?? null);
 				return { success: true };
 			} catch (e) {
 				if (!authActionIsCurrent(actionGeneration)) return { success: false };
@@ -438,7 +455,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 					return { success: false };
 				}
 				if (error || !data?.user) throw apiProblem({ error, response });
-				setAuthenticatedUser(data.user);
+				await setAuthenticatedUser(data.user);
 				return { success: true };
 			} catch (e) {
 				if (!authActionIsCurrent(actionGeneration)) return { success: false };
@@ -478,7 +495,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 					return { success: false };
 				}
 				if (error || !data) throw apiProblem({ error, response });
-				setAuthenticatedUser(data.user ?? null);
+				await setAuthenticatedUser(data.user ?? null);
 				return { success: true };
 			} catch (e) {
 				if (!authActionIsCurrent(actionGeneration)) return { success: false };
@@ -506,7 +523,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 					return { success: false };
 				}
 				if (error || !data) throw apiProblem({ error, response });
-				setAuthenticatedUser(data.user ?? null);
+				await setAuthenticatedUser(data.user ?? null);
 				return { success: true };
 			} catch (e) {
 				if (!authActionIsCurrent(actionGeneration)) return { success: false };
@@ -552,7 +569,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 				}
 				if (error || !data) throw apiProblem({ error, response });
 
-				setAuthenticatedUser(data.user ?? null);
+				await setAuthenticatedUser(data.user ?? null);
 				return { success: true };
 			} catch (e) {
 				if (!authActionIsCurrent(actionGeneration)) return { success: false };
@@ -590,7 +607,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 			}
 		},
 		clearLocal() {
-			if (browser) settleDeviceOwner(null, activeUserID);
+			if (browser) signOutDevice();
 			clearAccountState();
 		},
 		/** The page opened with a session this browser remembered and the server no longer knows. */
@@ -625,7 +642,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 				}));
 				return;
 			}
-			setAuthenticatedUser(user);
+			return setAuthenticatedUser(user);
 		},
 		captureIdentity(): AuthIdentityToken | undefined {
 			if (!activeUserID) return;
@@ -649,15 +666,17 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 				return false;
 			}
 			if (bootstrap.user.id !== token.userID) {
-				setAuthenticatedUser(bootstrap.user);
+				void setAuthenticatedUser(bootstrap.user)?.catch(() => {
+					if (activeUserID === token.userID) clearAccountState();
+				});
 				return false;
 			}
 			if (token.revision !== userProjectionRevision) {
 				if (!activeUser) return false;
-				setAuthenticatedUser(mergeUserProjection(bootstrap.user, token.baselineUser, activeUser));
+				publishIdentity(mergeUserProjection(bootstrap.user, token.baselineUser, activeUser));
 				return true;
 			}
-			setAuthenticatedUser(bootstrap.user);
+			publishIdentity(bootstrap.user);
 			return true;
 		}
 	};
@@ -768,6 +787,7 @@ function userFieldEquals<T>(left: T, right: T) {
 }
 
 function errorMessage(cause: unknown): string {
+	if (cause instanceof DeviceCleanupError) return m.image_editor_public_storage_blocked();
 	return toUserMessage(cause, m.auth_session_check_failed());
 }
 
@@ -777,6 +797,7 @@ function errorMessage(cause: unknown): string {
  * through `toUserMessage`, so raw server text never reaches the form.
  */
 function authFailureMessage(cause: unknown, context: string, rejected = context): string {
+	if (cause instanceof DeviceCleanupError) return m.image_editor_public_storage_blocked();
 	if (cause instanceof ApiProblem && (cause.status === 401 || cause.status === 403)) {
 		return rejected;
 	}

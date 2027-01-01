@@ -82,13 +82,13 @@ describe('route mutation sessions', () => {
 	let restoreBoundary: () => void = () => {};
 	afterEach(() => restoreBoundary());
 
-	beforeEach(() => {
+	beforeEach(async () => {
 		restoreBoundary = registerAuthQueryAuthorizationBoundary(auth);
 		// These cases control authored mutations, not the realtime transport.
 		updatesMock.mockImplementation((_workspaceId, _cursor, signal) => pendingInboxChanges(signal));
 		activityMock.mockResolvedValue();
 		queryClient.clear();
-		auth.setUser(user('user-a'));
+		await auth.setUser(user('user-a'));
 		workspaceCtx.currentWorkspace = workspace;
 		workspaceCtx.workspaces = [workspace];
 		workspaceCtx.settingsWorkspaceID = workspace.id;
@@ -148,7 +148,7 @@ describe('route mutation sessions', () => {
 
 		activeConversation = conversation('Bea', 4);
 		await screen.unmount();
-		auth.setUser(user('user-b'));
+		await auth.setUser(user('user-b'));
 		restoreWorkspace();
 		const currentScreen = await renderWithQuery(MessagesPage);
 		const currentConversation = currentScreen.getByRole('button', {
@@ -369,7 +369,7 @@ describe('route mutation sessions', () => {
 
 		activeItem = engagementItem('Bea', false);
 		await screen.unmount();
-		auth.setUser(user('user-b'));
+		await auth.setUser(user('user-b'));
 		restoreWorkspace();
 		const currentScreen = await renderWithQuery(EngagementPage);
 		await expect.element(currentScreen.getByText('Comment from Bea').first()).toBeVisible();
@@ -535,7 +535,7 @@ describe('route mutation sessions', () => {
 
 		activeMedia = mediaItem('media-b', 'actor-b.png');
 		await screen.unmount();
-		auth.setUser(user('user-b'));
+		await auth.setUser(user('user-b'));
 		restoreWorkspace();
 		const currentScreen = await renderWithQuery(MediaPage);
 		await currentScreen.getByRole('tab', { name: 'Trash', exact: true }).click();

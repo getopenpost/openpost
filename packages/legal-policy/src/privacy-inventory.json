@@ -1436,7 +1436,7 @@
       "identifier": "openpost-video-library",
       "purpose": "Stores saved elements, reusable blocks, copied source files, favorites, collections, and recent use on this device.",
       "scope": "This browser profile, separated by account and by Workspace or local-only use.",
-      "duration": "Until the user removes a library item, the browser evicts the database, or site data is cleared. Signing out keeps this device’s only copy for your account. The first account to open older items without an owner keeps them.",
+      "duration": "Until the user removes a library item, the browser evicts the database, or site data is cleared. Signing out keeps this device’s only copy for your account. Guests can open unclaimed items. The first account to sign in claims them.",
       "sign_out": "only_copy",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/library/repository.ts"]
@@ -1449,7 +1449,7 @@
       "identifier": "entries",
       "purpose": "Stores reusable library records and their copied source files inside the openpost-video-library database.",
       "scope": "This browser profile, separated by account and by Workspace or local-only use.",
-      "duration": "Until the user removes the library item, the browser evicts the database, or site data is cleared. Signing out keeps this device’s only copy for your account. The first account to open older items without an owner keeps them.",
+      "duration": "Until the user removes the library item, the browser evicts the database, or site data is cleared. Signing out keeps this device’s only copy for your account. Guests can open unclaimed items. The first account to sign in claims them.",
       "sign_out": "only_copy",
       "database": "openpost-video-library",
       "necessity": "functional",
@@ -1664,7 +1664,7 @@
       "identifier": "recorder-scratch",
       "purpose": "Holds bounded screen, camera, and microphone recording chunks plus recovery manifests until the editor imports or discards the capture.",
       "scope": "Application origin and current browser profile; generated names are tied to a recorder session when recovery is enabled.",
-      "duration": "Imported, discarded, and rejected captures are removed when possible. Recoverable sessions remain until the user recovers or discards them, the browser evicts them, or site data is cleared. Signing out keeps this device’s only copy for your account. The first account to open older items without an owner keeps them.",
+      "duration": "Imported, discarded, and rejected captures are removed when possible. Recoverable sessions remain until the user recovers or discards them, the browser evicts them, or site data is cleared. Signing out keeps this device’s only copy for your account. Guests can open unclaimed items. The first account to sign in claims them.",
       "sign_out": "only_copy",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/video-editor/recorder/recorder-scratch.ts"]
@@ -2044,6 +2044,19 @@
       "source_refs": ["apps/web/src/lib/inbox-send-operation.ts"]
     },
     {
+      "id": "local-device-cleaning",
+      "technology": "localStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "exact",
+      "identifier": "openpost:device-cleaning",
+      "purpose": "Lists unfinished sign-out tasks so the browser can retry them after a reload.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Until cleanup finishes or you clear site data.",
+      "sign_out": "cleanup_pending",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/lib/device-data.ts"]
+    },
+    {
       "id": "local-device-owner",
       "technology": "localStorage",
       "owner": "OpenPost",
@@ -2077,7 +2090,7 @@
       "identifier": "openpost-tool-drafts",
       "purpose": "Keeps drafts and attachments from free tools until the composer saves them.",
       "scope": "Application origin and browser profile.",
-      "duration": "Removed after the draft saves, on sign-out, an account change or site-data clearing. Expired drafts are removed on access after 24 hours.",
+      "duration": "Removed after the draft saves, on sign-out or when you clear site data. Changing accounts removes only drafts tied to an account. Expired drafts are removed on access after 24 hours.",
       "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/composer/tool-draft-storage.ts"]

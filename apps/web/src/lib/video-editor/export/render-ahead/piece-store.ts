@@ -155,7 +155,7 @@ export interface PieceStoreDirectoryHandle {
 }
 
 export interface PieceStoreStorageAdapter {
-	getRoot(): Promise<PieceStoreDirectoryHandle | null>;
+	getRoot(strict?: boolean): Promise<PieceStoreDirectoryHandle | null>;
 	estimateQuota(): Promise<{ usage: number; quota: number } | null>;
 	now(): number;
 	/** Optional cross-tab exclusive lock around manifest reads and writes. */
@@ -170,7 +170,7 @@ export interface RenderAheadStoreOptions {
 }
 
 const defaultAdapter: PieceStoreStorageAdapter = {
-	async getRoot() {
+	async getRoot(strict = false) {
 		try {
 			const storage = globalThis.navigator?.storage;
 			if (!storage?.getDirectory) return null;
@@ -178,7 +178,8 @@ const defaultAdapter: PieceStoreStorageAdapter = {
 			return await root.getDirectoryHandle(RENDER_AHEAD_OPFS_ROOT, {
 				create: true
 			});
-		} catch {
+		} catch (error) {
+			if (strict) throw error;
 			return null;
 		}
 	},
@@ -907,7 +908,8 @@ export class RenderAheadPieceStore {
 
 	private async saveManifest(
 		root: PieceStoreDirectoryHandle | null,
-		manifest: StoreManifest
+		manifest: StoreManifest,
+		strict = false
 	): Promise<void> {
 		if (!root) return;
 		try {
@@ -915,7 +917,8 @@ export class RenderAheadPieceStore {
 			const writable = await handle.createWritable();
 			await writable.write(JSON.stringify(manifest));
 			await writable.close();
-		} catch {
+		} catch (error) {
+			if (strict) throw error;
 			// Quota or unavailable OPFS must never fail an export.
 		}
 	}
@@ -1935,7 +1938,7 @@ export class RenderAheadPieceStore {
 			.catch(() => undefined)
 			.then(async () => {
 				await this.withStoreLock(async () => {
-					const root = await this.adapter.getRoot();
+					const root = await this.adapter.getRoot(true);
 					if (!root) return;
 					// A full reconciliation can discard local pieces on a missing or outdated
 					// manifest. Leave those checks to the next normal use of the cache.
@@ -1949,28 +1952,23 @@ export class RenderAheadPieceStore {
 							delete manifest.projects[key];
 						}
 					}
-					// Also remove any cloud_* scope directory even if absent from manifest.
-					try {
-						const iter = root.entries?.();
-						if (iter) {
-							for await (const [name] of iter) {
-								if (name !== safeName(LOCAL_RENDER_AHEAD_SCOPE) && name !== MANIFEST_FILE) {
-									cloudScopes.add(name);
-								}
-							}
+					// Include cloud directories even when absent from the manifest.
+					const iter = root.entries?.();
+					if (iter) {
+						for await (const [name] of iter) {
+							if (name !== safeName(LOCAL_RENDER_AHEAD_SCOPE) && name !== MANIFEST_FILE)
+								cloudScopes.add(name);
 						}
-					} catch {
-						// Fall back to manifest scopes.
 					}
-					for (const scopeDirName of cloudScopes) {
+					if (!versionMatched) cloudScopes.add(MANIFEST_FILE);
+					for (const name of cloudScopes) {
 						try {
-							await root.removeEntry(scopeDirName, { recursive: true });
-						} catch {
-							// Already removed.
+							await root.removeEntry(name, { recursive: true });
+						} catch (error) {
+							if (!(error instanceof DOMException && error.name === 'NotFoundError')) throw error;
 						}
 					}
-					if (versionMatched) await this.saveManifest(root, manifest);
-					else await root.removeEntry(MANIFEST_FILE).catch(() => undefined);
+					if (versionMatched) await this.saveManifest(root, manifest, true);
 				});
 			});
 		await this.writeChain;

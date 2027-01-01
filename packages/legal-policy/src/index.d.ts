@@ -95,6 +95,7 @@ export type BrowserStorageEntry = Readonly<{
   sign_out:
     | "remove"
     | "remove_cloud"
+    | "cleanup_pending"
     | "preference"
     | "public_files"
     | "local_work"

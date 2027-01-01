@@ -32,7 +32,7 @@ it('keeps password confirmation and removal on the selected passkey', async () =
 		email_verified: true,
 		created_at
 	};
-	auth.setUser(user);
+	await auth.setUser(user);
 	const phone = { id: 'phone', name: 'Phone', created_at, last_used_at: created_at };
 	const laptop = { ...phone, id: 'laptop', name: 'Laptop' };
 	const status = { user, totp_enabled: false, methods: ['passkey'], passkeys: [phone, laptop] };

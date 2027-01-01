@@ -39,7 +39,7 @@ it('stops after a failed automatic import until the user retries', async ({ onTe
 	vi.spyOn(page, 'url', 'get').mockReturnValue(
 		new URL(`https://example.com/image-editor/${local.id}?import=1`)
 	);
-	auth.setUser({
+	await auth.setUser({
 		...userProfileDefaults,
 		id: 'editor',
 		username: 'editor',

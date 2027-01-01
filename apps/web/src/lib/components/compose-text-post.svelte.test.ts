@@ -163,10 +163,10 @@ function callsFor(spy: { mock: { calls: readonly unknown[][] } }, path: string) 
 describe('ComposeTextPost publishing requests', () => {
 	let restoreBoundary: () => void = () => {};
 
-	beforeEach(() => {
+	beforeEach(async () => {
 		restoreBoundary = registerAuthQueryAuthorizationBoundary(auth);
 		queryClient.clear();
-		auth.setUser(user);
+		await auth.setUser(user);
 		workspaceCtx.currentWorkspace = workspace;
 		workspaceCtx.workspaces = [workspace];
 		workspaceCtx.settingsWorkspaceID = workspace.id;

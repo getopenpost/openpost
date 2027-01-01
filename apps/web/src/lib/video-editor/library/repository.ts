@@ -40,29 +40,41 @@ function stored(entry: LibraryEntry, owner: string) {
 
 type StoredEntry = ReturnType<typeof stored>;
 
+function isScoped(entry: StoredEntry | LibraryEntry): entry is StoredEntry {
+	return Array.isArray(entry.id);
+}
+
 function unpack(entry: StoredEntry): LibraryEntry {
 	return { ...entry, id: entry.id[1], scope: entry.scope[1] };
 }
 
-export async function listLibraryEntries(scope: string, owner: string): Promise<LibraryEntry[]> {
-	// Claim old items in the same transaction that reads them. Two tabs cannot both claim one.
-	const claimed: StoredEntry[] = [];
-	const rows: StoredEntry[] = await transact('readwrite', (store) => {
-		const index = store.index('scope');
-		const legacy: IDBRequest<LibraryEntry[]> = index.getAll(scope);
-		const result: IDBRequest<StoredEntry[]> = index.getAll([owner, scope]);
-		legacy.onsuccess = () => {
-			if (!owner) return;
-			for (const entry of legacy.result) {
-				const row = stored(entry, owner);
-				store.add(row);
-				claimed.push(row);
-				store.delete(entry.id);
+// The scope index orders old string keys and guest ['', scope] keys before
+// account keys. Never load other accounts' saved media to migrate a guest.
+export async function claimGuestLibrary(owner: string): Promise<void> {
+	await transact('readwrite', (store) => {
+		const rows = store.index('scope').openCursor(IDBKeyRange.upperBound(['', []]));
+		rows.onsuccess = () => {
+			const cursor = rows.result;
+			if (!cursor) return;
+			const value: StoredEntry | LibraryEntry = cursor.value;
+			const prior = value.owner || value.favoriteOwnerID;
+			if ((!prior || prior === owner) && (owner || !isScoped(value))) {
+				const entry = isScoped(value) ? unpack(value) : value;
+				store.add(stored(entry, owner));
+				cursor.delete();
 			}
+			cursor.continue();
 		};
-		return result;
+		return rows;
 	});
-	return [...rows, ...claimed].map(unpack);
+}
+
+export async function listLibraryEntries(scope: string, owner: string): Promise<LibraryEntry[]> {
+	await claimGuestLibrary(owner);
+	const rows: StoredEntry[] = await transact('readonly', (store) =>
+		store.index('scope').getAll([owner, scope])
+	);
+	return rows.map(unpack);
 }
 
 export async function putLibraryEntry(entry: LibraryEntry, owner: string): Promise<void> {

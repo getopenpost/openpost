@@ -1,3 +1,3 @@
 ### Security
 
-- Signing out or switching accounts clears unsent text, drafts and cached cloud files from the browser. Your video library and recoverable recordings stay on the device for your account.
+- Signing out or switching accounts clears unsent text, drafts and cached cloud files from the browser. If cleanup is interrupted, OpenPost retries it before sign-in and keeps your video library and recoverable recordings for your account.

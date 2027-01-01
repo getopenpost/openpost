@@ -6,6 +6,7 @@ const output = new URL("../apps/web/src/lib/sign-out-storage.generated.json", im
 
 const kept = new Set([
   "preference",
+  "cleanup_pending",
   "public_files",
   "local_work",
   "only_copy",
@@ -21,8 +22,7 @@ function signOutStorage(entries) {
     databases: [],
     stores: [],
     directories: [],
-    caches: keys(),
-    cloudRenderAhead: false,
+    caches: [],
   };
   for (const entry of entries) {
     const { technology, identifier, identifier_kind, database, directory, sign_out } = entry;
@@ -47,14 +47,14 @@ function signOutStorage(entries) {
       identifier === "openpost-render-ahead-v1"
     ) {
       // The piece store also cancels pending writes and keeps local projects.
-      result.cloudRenderAhead = true;
+      result.directories.push(identifier);
       continue;
     }
     if (sign_out !== "remove") throw new Error(`Missing or invalid sign_out for ${label}`);
     if (technology === "localStorage" || technology === "sessionStorage") {
       result[technology][identifier_kind].push(identifier);
-    } else if (technology === "Cache Storage") {
-      result.caches[identifier_kind].push(identifier);
+    } else if (technology === "Cache Storage" && identifier_kind === "exact") {
+      result.caches.push(identifier);
     } else if (technology === "IndexedDB" && identifier_kind === "exact") {
       if (database) result.stores.push({ database, store: identifier });
       else result.databases.push(identifier);

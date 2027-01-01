@@ -1198,6 +1198,14 @@ export class ScreenCaptureRecorder {
 	}
 
 	async cancel(): Promise<void> {
+		// Unmount after a session change is not the creator discarding the capture.
+		if (
+			(this.status === 'recording' || this.status === 'stopping') &&
+			this.recordingOwner !== (captureQueryAuthorizationIdentity()?.userID ?? '')
+		) {
+			await this.stop();
+			return;
+		}
 		this.generation += 1;
 		this.stopGeneration += 1;
 		this.stopElapsedTimer();

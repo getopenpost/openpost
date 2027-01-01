@@ -57,19 +57,19 @@ function mountUsers() {
 	render(Users, {}, { wrapper: QueryClientProvider, wrapperProps: { client: queryClient } });
 }
 
-function cloudOwner() {
+async function cloudOwner() {
 	const meta = document.createElement('meta');
 	meta.name = 'openpost-edition';
 	meta.content = 'cloud';
 	document.head.append(meta);
-	auth.setUser({ ...admin, is_cloud_owner: true });
+	await auth.setUser({ ...admin, is_cloud_owner: true });
 }
 
 it('keeps the local directory and provisioning independent of plans', async () => {
 	await page.viewport(320, 800);
 	document.documentElement.style.fontSize = '20px';
 	document.documentElement.dir = 'rtl';
-	auth.setUser(admin);
+	await auth.setUser(admin);
 	const post = vi.fn().mockResolvedValue({
 		response: new Response(),
 		data: { email: 'jo@example.com' }
@@ -99,7 +99,7 @@ it('keeps the local directory and provisioning independent of plans', async () =
 it('links only the Cloud owner to the exact customer and drops the link on revocation', async () => {
 	await page.viewport(390, 844);
 	document.documentElement.classList.add('dark');
-	cloudOwner();
+	await cloudOwner();
 	mountUsers();
 	await expect.element(page.getByText('Solo')).toBeVisible();
 	const link = page.getByRole('link', { name: /Change plan for Aleksandra/ });
@@ -109,7 +109,7 @@ it('links only the Cloud owner to the exact customer and drops the link on revoc
 	await page.viewport(1440, 820);
 	link.element().focus();
 	await expect.element(link).toHaveFocus();
-	auth.setUser({ ...admin, is_cloud_owner: false });
+	await auth.setUser({ ...admin, is_cloud_owner: false });
 	await expect.element(link).not.toBeInTheDocument();
 	await expect.element(page.getByText('Solo')).toBeVisible();
 });
@@ -154,7 +154,7 @@ function mockSettings() {
 
 it('keeps local release checks editable without offering billing even with an older registry', async () => {
 	await page.viewport(320, 800);
-	auth.setUser(admin);
+	await auth.setUser(admin);
 	const settings = mockSettings();
 	const save = vi.fn().mockResolvedValue({ response: new Response(), data: { settings } });
 	vi.spyOn(client, 'PUT').mockImplementation(save);
@@ -174,13 +174,13 @@ it('keeps local release checks editable without offering billing even with an ol
 
 it('drops pending billing edits when a Cloud owner loses access and keeps account settings available', async () => {
 	await page.viewport(390, 844);
-	cloudOwner();
+	await cloudOwner();
 	mockSettings();
 	render(Configuration, { active: true });
 	await page.getByRole('tab', { name: 'Billing' }).click();
 	await page.getByLabelText('Paddle API key').fill('sample-key');
 	await expect.element(page.getByRole('button', { name: 'Save configuration' })).toBeVisible();
-	auth.setUser({ ...admin, is_cloud_owner: false });
+	await auth.setUser({ ...admin, is_cloud_owner: false });
 	await expect.element(page.getByLabelText('Support email')).toBeVisible();
 	expect(page.getByRole('tab', { name: 'Billing' }).query()).toBeNull();
 	expect(page.getByRole('button', { name: 'Save configuration' }).query()).toBeNull();
@@ -191,7 +191,7 @@ it('shows provider app fingerprints and environment cleanly across narrow RTL an
 	await page.viewport(320, 800);
 	document.documentElement.style.fontSize = '20px';
 	document.documentElement.dir = 'rtl';
-	auth.setUser(admin);
+	await auth.setUser(admin);
 	const googleFingerprint = `sha256:${'a'.repeat(64)}`;
 	const telegramFingerprint = `sha256:${'d'.repeat(64)}`;
 	const mastodonFingerprint = `sha256:${'b'.repeat(64)}`;

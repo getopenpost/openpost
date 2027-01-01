@@ -42,7 +42,7 @@ afterEach(() => {
 	queryClient.clear();
 });
 
-function setupWorkspace(instanceAdmin = false) {
+async function setupWorkspace(instanceAdmin = false) {
 	const workspace = {
 		id: 'workspace-google-business',
 		name: 'Google Business test',
@@ -61,7 +61,7 @@ function setupWorkspace(instanceAdmin = false) {
 		sso_identity_linked: true,
 		review_only_access: false
 	} satisfies Workspace;
-	auth.setUser({
+	await auth.setUser({
 		...userProfileDefaults,
 		id: 'google-business-user',
 		email: 'google-business@example.com',
@@ -99,7 +99,7 @@ it.each([
 		url: 'https://accounts.snapchat.com/login/oauth2/authorize?scope=snapchat-profile-api&state=test-state'
 	}
 ])('starts $display_name OAuth in the selected workspace', async ({ url, ...provider }) => {
-	const workspace = setupWorkspace();
+	const workspace = await setupWorkspace();
 	const get = vi.spyOn(client, 'GET').mockImplementation(async (path) => {
 		const response = new Response();
 		switch (path) {
@@ -181,7 +181,7 @@ async function openNetwork({
 	managed?: boolean;
 	readiness?: string;
 } = {}) {
-	const workspace = { ...setupWorkspace(instanceAdmin), can_edit: false };
+	const workspace = { ...(await setupWorkspace(instanceAdmin)), can_edit: false };
 	const onContinue = vi.fn();
 	const onConnected = vi.fn();
 	vi.spyOn(client, 'GET').mockImplementation(async (path) => {
@@ -521,8 +521,8 @@ it('rejects unsafe authorization URLs without reflecting provider data', async (
 	expect(onContinue).not.toHaveBeenCalled();
 });
 
-function renderZernioReturn(query: string) {
-	const workspace = setupWorkspace();
+async function renderZernioReturn(query: string) {
+	const workspace = await setupWorkspace();
 	workspaceCtx.currentWorkspace = workspace;
 	route.url = new URL(`https://app.example/accounts?${query}`);
 	vi.spyOn(client, 'GET').mockResolvedValue({ data: [], response: new Response() });
@@ -535,7 +535,7 @@ function renderZernioReturn(query: string) {
 }
 
 it('clears provider data before completing and opens the composer only with server IDs', async () => {
-	const { post, workspace, renderPage } = renderZernioReturn(
+	const { post, workspace, renderPage } = await renderZernioReturn(
 		'zernio_state=opaque&connected=true&connectionId=remote&account_id=fake&account_ids=fake&workspace_id=other&username=private#profile'
 	);
 	const accountURLs: string[] = [];
@@ -566,7 +566,7 @@ it.each([
 ] as const)(
 	'discards failed and ambiguous callbacks without posting %s',
 	async (query, message) => {
-		const { post, renderPage } = renderZernioReturn(query);
+		const { post, renderPage } = await renderZernioReturn(query);
 		renderPage();
 		await expect.element(page.getByText(message)).toBeVisible();
 		expect(document.body.textContent).not.toContain('private');
@@ -576,7 +576,7 @@ it.each([
 );
 
 it('retries a pending connection and ignores the callback’s request for a new composer', async () => {
-	const { post, workspace, renderPage } = renderZernioReturn(
+	const { post, workspace, renderPage } = await renderZernioReturn(
 		'zernio_state=opaque&open_fresh_composer=true'
 	);
 	post
@@ -595,7 +595,7 @@ it('retries a pending connection and ignores the callback’s request for a new 
 });
 
 it('rechecks the original pending connection without opening another login', async () => {
-	const { post, workspace, renderPage } = renderZernioReturn('zernio_state=opaque');
+	const { post, workspace, renderPage } = await renderZernioReturn('zernio_state=opaque');
 	post.mockResolvedValue({
 		error: { code: 'zernio_pending' },
 		response: new Response(null, { status: 409 })
@@ -617,7 +617,7 @@ it('rechecks the original pending connection without opening another login', asy
 }, 8000);
 
 it('discards the callback when the signed-in session expires during URL cleanup', async () => {
-	const { post, renderPage } = renderZernioReturn('zernio_state=opaque');
+	const { post, renderPage } = await renderZernioReturn('zernio_state=opaque');
 	navigate.mockImplementationOnce(async (href) => {
 		auth.expireSession();
 		route.url = new URL(href, route.url);
@@ -632,7 +632,7 @@ it('discards the callback when the signed-in session expires during URL cleanup'
 });
 
 it('does not retry a rejected connection or display provider details', async () => {
-	const { post, renderPage } = renderZernioReturn('zernio_state=opaque&connected=true');
+	const { post, renderPage } = await renderZernioReturn('zernio_state=opaque&connected=true');
 	post.mockResolvedValueOnce({
 		error: { code: 'conflict', detail: 'private' },
 		response: new Response(null, { status: 409 })
@@ -651,7 +651,7 @@ async function renderZernioAccount(
 	role: Workspace['role'] = 'admin',
 	scheduledFor: string[] = []
 ) {
-	const workspace = { ...setupWorkspace(instanceAdmin), role };
+	const workspace = { ...(await setupWorkspace(instanceAdmin)), role };
 	const account = {
 		id: 'local',
 		slug: 'orchard',
@@ -857,7 +857,7 @@ it('keeps individual Zernio disconnect separate from key removal and native sett
 });
 
 it('connects one Slack channel without reflecting errors containing a bot token', async () => {
-	const workspace = setupWorkspace(true);
+	const workspace = await setupWorkspace(true);
 	const onConnected = vi.fn();
 	vi.spyOn(client, 'GET').mockImplementation(async (path) => {
 		const response = new Response();
@@ -939,7 +939,7 @@ it.each([
 		action: 'Try again'
 	}
 ])('$name', async ({ admin, code, says, action }) => {
-	const workspace = setupWorkspace(admin);
+	const workspace = await setupWorkspace(admin);
 	const opened = vi.spyOn(window, 'open').mockReturnValue(null);
 	vi.spyOn(client, 'GET').mockImplementation(async (path) => {
 		const response = new Response();
@@ -1008,7 +1008,7 @@ it.each([
 });
 
 it('buffers external post comments until Save details, discards on Cancel, and updates caches cleanly', async () => {
-	const workspace = setupWorkspace(true);
+	const workspace = await setupWorkspace(true);
 	const account = {
 		id: 'acc-ig',
 		slug: 'studio-ig',
@@ -1174,7 +1174,7 @@ it('buffers external post comments until Save details, discards on Cancel, and u
 });
 
 it('persists engagement before external post comments when enabling both together', async () => {
-	const workspace = setupWorkspace(true);
+	const workspace = await setupWorkspace(true);
 	const account = {
 		id: 'acc-ig',
 		slug: 'studio-ig',
@@ -1287,7 +1287,7 @@ it('persists engagement before external post comments when enabling both togethe
 });
 
 it('keeps the drawer open with an error toast when saving external comments fails and allows retry', async () => {
-	const workspace = setupWorkspace(true);
+	const workspace = await setupWorkspace(true);
 	const account = {
 		id: 'acc-ig',
 		slug: 'studio-ig',
@@ -1392,7 +1392,7 @@ it('keeps the drawer open with an error toast when saving external comments fail
 });
 
 it('ignores a stale background external comment settings GET after the user toggles the switch', async () => {
-	const workspace = setupWorkspace(true);
+	const workspace = await setupWorkspace(true);
 	const account = {
 		id: 'acc-ig',
 		slug: 'studio-ig',
@@ -1492,7 +1492,7 @@ it('ignores a stale background external comment settings GET after the user togg
 });
 
 it('shows a non-blocking retry notice when external comment settings fail to load', async () => {
-	const workspace = setupWorkspace(true);
+	const workspace = await setupWorkspace(true);
 	const account = {
 		id: 'acc-ig',
 		slug: 'studio-ig',
@@ -1580,7 +1580,7 @@ it('shows a non-blocking retry notice when external comment settings fail to loa
 });
 
 it('disables the external comments switch in account details for read-only workspace members', async () => {
-	const workspace = { ...setupWorkspace(false), role: 'viewer' as const, can_edit: false };
+	const workspace = { ...(await setupWorkspace(false)), role: 'viewer' as const, can_edit: false };
 	const account = {
 		id: 'acc-ig',
 		slug: 'studio-ig',

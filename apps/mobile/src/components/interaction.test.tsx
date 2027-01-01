@@ -13,6 +13,10 @@ function Pressable({ children }: { children: (state: { pressed: boolean }) => Re
   return children({ pressed: false });
 }
 
+const backListeners: (() => boolean)[] = [];
+/** The newest listener hears it first, and the next one only when that one lets it through. */
+const pressBack = () => act(async () => void [...backListeners].reverse().some((hear) => hear()));
+
 mock.module("react-native", () => ({
   AccessibilityInfo: {
     isReduceMotionEnabled: async () => reduceMotion,
@@ -34,6 +38,12 @@ mock.module("react-native", () => ({
       stopAnimation() {}
     },
     timing: () => ({ start() {} }),
+  },
+  BackHandler: {
+    addEventListener: (_: string, listener: () => boolean) => {
+      backListeners.push(listener);
+      return { remove: () => backListeners.splice(backListeners.indexOf(listener), 1) };
+    },
   },
   Easing: { exp: null, out: () => null },
   Platform: { OS: "ios" },
@@ -263,6 +273,29 @@ function drawer(compact: boolean) {
 test("a compact drawer sizes to its content and the default keeps the full height", async () => {
   expect(sheet(await render(drawer(true))).props.detents).toEqual([0, "content"]);
   expect(sheet(await render(drawer(false))).props.detents).toEqual([0, 720]);
+});
+
+test("Android's back closes the newest sheet, never the page under it or a running action", async () => {
+  const leavePage = mock(() => true);
+  const onDismiss = mock();
+  const menu = (open: boolean, dismissible = true) => (
+    <BottomDrawer dismissible={dismissible} open={open} title="Menu" onDismiss={onDismiss}>
+      {null}
+    </BottomDrawer>
+  );
+  await render(menu(false));
+  backListeners.unshift(leavePage);
+  await render(menu(true));
+  await pressBack();
+  expect(onDismiss).toHaveBeenCalledTimes(1);
+  await render(menu(true, false));
+  await pressBack();
+  expect(onDismiss).toHaveBeenCalledTimes(1);
+  expect(leavePage).not.toHaveBeenCalled();
+  await render(menu(false));
+  await pressBack();
+  expect(leavePage).toHaveBeenCalledTimes(1);
+  backListeners.splice(0);
 });
 
 test("a confirmation stays open while it runs, reports failure, then closes on success", async () => {

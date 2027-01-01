@@ -21,3 +21,4 @@
 - Text fields and loading placeholders are visible on white cards in every theme on the phone.
 - Moving a scheduled post on the phone no longer shows an error after the move was saved.
 - A post AI drew for each network opens on that picture on the phone instead of an empty page.
+- On Android, back closes an open sheet on the phone instead of the page under it.

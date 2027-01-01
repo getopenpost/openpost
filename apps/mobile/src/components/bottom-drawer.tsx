@@ -5,10 +5,11 @@ import {
   useState,
   useRef,
   useEffect,
+  useEffectEvent,
   type PropsWithChildren,
 } from "react";
 import { ModalBottomSheet, programmatic } from "@swmansion/react-native-bottom-sheet";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { BackHandler, StyleSheet, useWindowDimensions, View } from "react-native";
 import {
   KeyboardAwareScrollView,
   type KeyboardAwareScrollViewRef,
@@ -55,6 +56,18 @@ export function BottomDrawer({
     const frame = requestAnimationFrame(() => scroll.current?.assureFocusedInputVisible());
     return () => cancelAnimationFrame(frame);
   }, [inputSpace]);
+  // The sheet library does not hear Android's back, which would leave the page under the sheet.
+  const goBack = useEffectEvent(() => {
+    if (dismissible) onDismiss();
+  });
+  useEffect(() => {
+    if (!open) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      goBack();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [open]);
   const theme = useNativeTheme();
   const { colors, shape, spacing, typography } = theme.manifest;
   const insets = useSafeAreaInsets();

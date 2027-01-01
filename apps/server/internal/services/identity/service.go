@@ -478,6 +478,25 @@ func (s *Service) Complete(ctx context.Context, providerID, state, code, browser
 	return completion, nil
 }
 
+// StartedRequest finds the attempt a refused callback belongs to, so the person can return to
+// where they began. It changes nothing and answers only the browser that started the attempt.
+func (s *Service) StartedRequest(ctx context.Context, providerID, state, browserBinding string) *models.OIDCAuthRequest {
+	var request models.OIDCAuthRequest
+	if err := s.db.NewSelect().
+		Model(&request).
+		Where("provider_id = ? AND state_hash = ?", strings.TrimSpace(providerID), hashSecret(state)).
+		Scan(ctx); err != nil {
+		return nil
+	}
+	if subtle.ConstantTimeCompare(
+		[]byte(request.BrowserBindingHash),
+		[]byte(hashSecret(strings.TrimSpace(browserBinding))),
+	) != 1 {
+		return nil
+	}
+	return &request
+}
+
 func (s *Service) verifyAuthorizationCode(
 	ctx context.Context,
 	provider models.IdentityProvider,

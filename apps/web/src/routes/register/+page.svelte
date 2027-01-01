@@ -19,8 +19,10 @@
 	import {
 		applyPurchaseChoice,
 		resolvePurchaseChoice,
+		signInPath,
 		type PurchaseChoice
 	} from '#lib/purchase-choice.ts';
+	import { carryEmail, takeCarriedEmail } from '#lib/carried-email.ts';
 	import { safeSameOriginRedirect } from '#lib/redirects.ts';
 	import { trackPublicImageEditorEvent } from '#lib/image-editor/public-telemetry.ts';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
@@ -45,7 +47,7 @@
 		type InvitationPreview
 	} from '#lib/invitations.ts';
 
-	let email = $state('');
+	let email = $state(takeCarriedEmail());
 	let invitation = $state.raw<InvitationPreview | null>(null);
 	// An invitation link still admits its invitee when public registration is closed.
 	const invitationToken = invitationTokenFromRedirect(page.url);
@@ -57,6 +59,8 @@
 		);
 	let password = $state('');
 	let error = $state('');
+	/** Why signing up with a provider stopped. The server sends people back here with it. */
+	let providerError = $state(page.url.searchParams.get('oidc_error') ?? '');
 	let isLoading = $state(false);
 	let acceptedLegal = $state(false);
 	let authConfiguration = $state<AuthConfiguration | null>(null);
@@ -229,11 +233,6 @@
 		return `${target.pathname}${target.search}`;
 	}
 
-	function loginTarget() {
-		const redirect = safeSameOriginRedirect(page.url, '');
-		return redirect ? `/login?redirect=${encodeURIComponent(redirect)}` : '/login';
-	}
-
 	function externalHref(href: string | undefined, fallback: string) {
 		return { href: href || fallback } as const;
 	}
@@ -241,6 +240,7 @@
 	async function handleSubmit(e: SubmitEvent & { currentTarget: HTMLFormElement }) {
 		e.preventDefault();
 		error = '';
+		providerError = '';
 		if (!authConfiguration) {
 			error = m.auth_config_load_failed();
 			return;
@@ -326,7 +326,7 @@
 {#if (configurationLoading && !authConfiguration) || invitationLoading}
 	<StandaloneShell title="OpenPost" logoHref="/" loading loadingLabel={m.common_loading()} />
 {:else if authConfiguration?.waitlist_enabled && !invitation}
-	<HostedWaitlist privacyURL={authConfiguration.privacy_url} loginHref={loginTarget()} />
+	<HostedWaitlist privacyURL={authConfiguration.privacy_url} loginHref={signInPath(page.url)} />
 {:else}
 	<StandaloneShell
 		title={invitation
@@ -358,6 +358,9 @@
 				<Skeleton class="h-[4.625rem] w-full rounded-lg" />
 				<span class="sr-only">{m.common_loading()}</span>
 			</div>
+		{/if}
+		{#if providerError}
+			<InlineNotice tone="warning" message={providerError} class="mb-4" />
 		{/if}
 		{#if error}
 			<InlineNotice tone={authConfiguration ? 'warning' : 'error'} message={error} class="mb-4">
@@ -481,7 +484,8 @@
 		<p class="mt-2 text-center text-sm text-muted-foreground">
 			{m.auth_register_have_account()}
 			<a
-				href={resolveAppPath(loginTarget())}
+				href={resolveAppPath(signInPath(page.url))}
+				onclick={() => carryEmail(email)}
 				class="inline-flex min-h-11 items-center px-1 font-medium text-primary hover:underline"
 				>{m.common_sign_in()}</a
 			>

@@ -6,10 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-const excludedPrefixes = [
-  ".agents/",
-  "apps/web/static/image-editor-models/",
-];
+const excludedPrefixes = [".agents/", "apps/web/static/image-editor-models/"];
 
 function fumadocsPageRoute(page) {
   if (page === "index") return "/";

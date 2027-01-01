@@ -60,7 +60,10 @@ const scriptOwners = [
     { contracts: true },
   ],
   [/^scripts\/(?:check-doc-|sync-docs-)/u, { scope: "docs" }],
-  [/^scripts\/(?:check-ui-consistency|sync-static-ui)/u, { checks: ["ui-consistency"] }],
+  [
+    /^scripts\/(?:check-navigation|check-ui-consistency|sync-static-ui)/u,
+    { checks: ["ui-consistency"] },
+  ],
   [/^scripts\/check-query-/u, { checks: ["query-migration"] }],
   [/^scripts\/scan-secrets\.sh$/u, { checks: ["secret-scan"] }],
 ];

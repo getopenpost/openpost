@@ -169,6 +169,7 @@ const checks = {
   compatibility: stage("compatibility surfaces", [bun("scripts/compatibility-surfaces.mjs")]),
   "ui-consistency": stage("UI consistency", [
     bun("scripts/check-ui-consistency.mjs"),
+    bun("scripts/check-navigation.mjs"),
     bun("scripts/sync-static-ui.mjs", "--check"),
     commandStep("bun", "scripts/sync-static-404.mjs", "--check", { cwd: "apps/marketing" }),
   ]),

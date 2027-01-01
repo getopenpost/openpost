@@ -41,6 +41,10 @@ type fakeOIDCIssuer struct {
 	issuerClaim   string
 	audience      string
 	nonceClaim    string
+	// emailUnverified leaves email_verified out of the ID token.
+	emailUnverified bool
+	// beforeToken runs while the server waits for the token response.
+	beforeToken func()
 }
 
 func newFakeOIDCIssuer(t *testing.T) *fakeOIDCIssuer {
@@ -109,6 +113,12 @@ func (f *fakeOIDCIssuer) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		f.mu.Unlock()
 		f.writeJSON(w, jose.JSONWebKeySet{Keys: []jose.JSONWebKey{jwk}})
 	case "/token":
+		f.mu.Lock()
+		beforeToken := f.beforeToken
+		f.mu.Unlock()
+		if beforeToken != nil {
+			beforeToken()
+		}
 		require.NoError(f.t, r.ParseForm())
 		require.Equal(f.t, "authorization_code", r.Form.Get("grant_type"))
 		require.Equal(f.t, "authorization-code", r.Form.Get("code"))
@@ -166,13 +176,17 @@ func (f *fakeOIDCIssuer) idToken() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return josejwt.Signed(signer).Claims(map[string]any{
+	claims := map[string]any{
 		"iss": issuer, "sub": f.subject, "aud": audience,
 		"exp": now.Add(5 * time.Minute).Unix(), "iat": now.Unix(),
 		"auth_time": now.Unix(), "nonce": nonce,
 		"email": f.email, "email_verified": true, "name": "OIDC Person",
 		"amr": []string{"pwd", "mfa"}, "acr": "urn:test:mfa", "sid": "upstream-session",
-	}).Serialize()
+	}
+	if f.emailUnverified {
+		delete(claims, "email_verified")
+	}
+	return josejwt.Signed(signer).Claims(claims).Serialize()
 }
 
 func (f *fakeOIDCIssuer) writeJSON(w http.ResponseWriter, value any) {
@@ -183,7 +197,7 @@ func (f *fakeOIDCIssuer) writeJSON(w http.ResponseWriter, value any) {
 func newIdentityTestService(t *testing.T, fake *fakeOIDCIssuer) (*Service, *bun.DB) {
 	t.Helper()
 	db := testdb.New(t)
-	service := NewService(db, servicecrypto.NewTokenEncryptor("identity-test-key"), Config{
+	service := NewService(db, testEncryptor(), Config{
 		PublicURL: "https://openpost.example",
 		Environment: EnvironmentProviderConfig{
 			Issuer: fake.issuer(), ClientID: "openpost-client", ClientSecret: "secret",
@@ -509,4 +523,8 @@ func TestWaitlistBlocksOIDCProvisioningButPreservesExistingLogin(t *testing.T) {
 	completion, err := service.Complete(ctx, EnvironmentProviderID, state, "authorization-code", result.BrowserBinding)
 	require.NoError(t, err)
 	require.Equal(t, existing.User.ID, completion.User.ID)
+}
+
+func testEncryptor() *servicecrypto.TokenEncryptor {
+	return servicecrypto.NewTokenEncryptor("identity-test-key")
 }

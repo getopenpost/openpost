@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/emailproof"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/billing"
@@ -78,14 +79,13 @@ func Provision(ctx context.Context, db *bun.DB, hasher *auth.Service, input Inpu
 	now = now.UTC()
 	userID := uuid.NewString()
 	user := &models.User{
-		ID:              userID,
-		Email:           email,
-		Username:        usernames.Candidate(usernames.Suggest(displayName, email), userID, 1),
-		DisplayName:     displayName,
-		PasswordHash:    passwordHash,
-		EmailVerifiedAt: now,
-		CreatedAt:       now,
+		ID:           userID,
+		Username:     usernames.Candidate(usernames.Suggest(displayName, email), userID, 1),
+		DisplayName:  displayName,
+		PasswordHash: passwordHash,
+		CreatedAt:    now,
 	}
+	emailproof.ByOperator(email, now).Apply(user)
 	result := Result{UserID: userID, Email: email}
 
 	err = db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {

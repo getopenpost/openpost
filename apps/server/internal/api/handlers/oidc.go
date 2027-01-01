@@ -843,6 +843,8 @@ func oidcPublicError(err error) string {
 		return "This identity is not assigned to an OpenPost account."
 	case errors.Is(err, identity.ErrExplicitSignupRequired):
 		return "Choose a plan before creating a new OpenPost account."
+	case errors.Is(err, identity.ErrEmailDomainNotVerified):
+		return "Your organization hasn't verified the domain of this email address, so this sign-in can't create an account. Ask your administrator to verify the domain."
 	case errors.Is(err, identity.ErrVerifiedEmailRequired):
 		return "The identity provider did not return a verified email."
 	case errors.Is(err, identity.ErrIdentityCollision):

@@ -3244,6 +3244,7 @@
 	"settings_sso_name_claim": "Name claim",
 	"settings_sso_picture_claim": "Picture claim",
 	"settings_sso_jit": "Create assigned users on first sign-in",
+	"settings_sso_jit_domains": "Only for your verified domains.",
 	"settings_sso_verified_email": "Require a verified email",
 	"settings_sso_userinfo": "Read profile details from the provider",
 	"settings_sso_provider_saved": "Identity provider saved.",

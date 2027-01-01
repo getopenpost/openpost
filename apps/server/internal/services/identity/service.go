@@ -21,6 +21,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/database"
+	"github.com/openpost/backend/internal/emailproof"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/services/credentialguard"
@@ -52,6 +53,8 @@ var (
 	ErrEmailConflict          = errors.New("an OpenPost account already uses this email")
 	ErrJITDisabled            = errors.New("just-in-time provisioning is disabled")
 	ErrVerifiedEmailRequired  = errors.New("a verified email claim is required")
+	ErrEmailDomainNotVerified = emailproof.ErrDomainNotVerified
+	ErrIssuerInUse            = errors.New("people already sign in through this issuer, so it cannot change; add the new issuer as another identity provider")
 	ErrUserInfoSubject        = errors.New("userinfo subject does not match id token subject")
 	ErrReauthRequired         = errors.New("recent reauthentication is required")
 	ErrInvalidReauthGrant     = errors.New("invalid or expired reauthentication grant")
@@ -113,6 +116,8 @@ type cachedRuntime struct {
 }
 
 type ProviderRuntime struct {
+	// Issuer is the issuer this runtime was discovered from.
+	Issuer             string
 	Provider           *oidc.Provider
 	Verifier           *oidc.IDTokenVerifier
 	OAuth2             oauth2.Config
@@ -139,6 +144,8 @@ type BeginResult struct {
 }
 
 type VerifiedIdentity struct {
+	// Issuer vouches for Subject. A subject means nothing at another issuer.
+	Issuer        string
 	Subject       string
 	Email         string
 	EmailVerified bool
@@ -561,6 +568,7 @@ func (s *Service) normalizedIdentity(
 		return VerifiedIdentity{}, err
 	}
 	identity := VerifiedIdentity{
+		Issuer:      runtime.Issuer,
 		Subject:     strings.TrimSpace(idToken.Subject),
 		Email:       claimString(claims, provider.EmailClaim),
 		Name:        claimString(claims, provider.NameClaim),
@@ -619,6 +627,7 @@ func (s *Service) resolveIdentity(
 	err := s.db.NewSelect().
 		Model(&linked).
 		Where("provider_id = ? AND subject = ?", provider.ID, verified.Subject).
+		Where("EXISTS (SELECT 1 FROM identity_providers AS provider WHERE provider.id = user_identity.provider_id AND provider.issuer = ?)", verified.Issuer).
 		Scan(ctx)
 	if err == nil {
 		if request.Intent == models.OIDCIntentLink && linked.UserID != request.UserID {
@@ -637,7 +646,10 @@ func (s *Service) resolveIdentity(
 			return nil, false, err
 		}
 		user, err := s.userByID(ctx, linked.UserID)
-		return user, false, err
+		if err != nil {
+			return nil, false, err
+		}
+		return user, false, s.proveLinkedAddress(ctx, provider, verified, user)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, false, err
@@ -701,19 +713,88 @@ func (s *Service) linkIdentity(
 		CreatedAt:   now,
 		LastLoginAt: now,
 	}
-	if _, err := s.db.NewInsert().Model(identity).Exec(ctx); err != nil {
+	return s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		if err := insertIdentity(txCtx, tx, identity, verified.Issuer); err != nil {
+			return err
+		}
+		return insertAudit(txCtx, tx, AuditInput{
+			OrganizationID: provider.OrganizationID,
+			ProviderID:     provider.ID,
+			ActorUserID:    userID,
+			SubjectUserID:  userID,
+			Action:         "identity.linked",
+		}, now)
+	})
+}
+
+// insertIdentity is the only way to link a person to a provider. It holds the
+// provider row, so the issuer that vouched for the subject is still the
+// provider's issuer when the link is stored and cannot change afterwards (see
+// saveHostedProvider).
+func insertIdentity(ctx context.Context, tx bun.Tx, identity *models.UserIdentity, issuer string) error {
+	var current string
+	err := tx.NewSelect().Model((*models.IdentityProvider)(nil)).Column("issuer").
+		Where("id = ?", identity.ProviderID).For("KEY SHARE").Scan(ctx, &current)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if current != issuer {
+		return ErrInvalidAuthRequest
+	}
+	if _, err := tx.NewInsert().Model(identity).Exec(ctx); err != nil {
 		if database.IsUniqueViolation(err) {
 			return ErrIdentityCollision
 		}
 		return err
 	}
-	return s.Audit(ctx, AuditInput{
-		OrganizationID: provider.OrganizationID,
-		ProviderID:     provider.ID,
-		ActorUserID:    userID,
-		SubjectUserID:  userID,
-		Action:         "identity.linked",
-	})
+	return nil
+}
+
+// provisioningProof decides whether the provider may create an account for the
+// address it named. The proof is empty when an organization's provider owns the
+// domain but never says whether addresses are verified: the person gets an
+// account whose address is not verified yet.
+func (s *Service) provisioningProof(
+	ctx context.Context,
+	provider models.IdentityProvider,
+	verified VerifiedIdentity,
+) (emailproof.Proof, error) {
+	if verified.Email == "" {
+		return emailproof.Proof{}, ErrVerifiedEmailRequired
+	}
+	proof, err := emailproof.ByProvider(ctx, s.db, provider, verified.Email, verified.EmailVerified, s.now())
+	if errors.Is(err, emailproof.ErrNotVerified) {
+		if emailproof.ChosenByOperator(provider) || provider.RequireVerifiedEmail {
+			return emailproof.Proof{}, ErrVerifiedEmailRequired
+		}
+		return emailproof.Proof{}, nil
+	}
+	return proof, err
+}
+
+// proveLinkedAddress verifies a linked account's own address once its provider
+// can vouch for it, for example after the organization verified the domain.
+func (s *Service) proveLinkedAddress(
+	ctx context.Context,
+	provider models.IdentityProvider,
+	verified VerifiedIdentity,
+	user *models.User,
+) error {
+	if !user.EmailVerifiedAt.IsZero() || user.Email != verified.Email {
+		return nil
+	}
+	proof, err := emailproof.ByProvider(ctx, s.db, provider, verified.Email, verified.EmailVerified, s.now())
+	if errors.Is(err, emailproof.ErrNotVerified) || errors.Is(err, emailproof.ErrDomainNotVerified) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	saved, err := proof.Save(ctx, s.db, user.ID, user.Email)
+	if saved {
+		proof.Apply(user)
+	}
+	return err
 }
 
 func (s *Service) createJITUser(
@@ -721,15 +802,25 @@ func (s *Service) createJITUser(
 	provider models.IdentityProvider,
 	verified VerifiedIdentity,
 ) (*models.User, error) {
+	proof, err := s.provisioningProof(ctx, provider, verified)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.ensureJITEmailAvailable(ctx, verified.Email); err != nil {
 		return nil, err
 	}
-	user, linkedIdentity, err := s.newJITIdentity(ctx, provider, verified)
+	user, linkedIdentity, err := s.newJITIdentity(ctx, provider, verified, proof)
 	if err != nil {
 		return nil, err
 	}
 	err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		return s.insertJITUser(txCtx, tx, provider, user, linkedIdentity)
+		if err := s.insertJITUser(txCtx, tx, provider, user, linkedIdentity, verified.Issuer); err != nil {
+			return err
+		}
+		if s.config.OnVerifiedSignup == nil || proof.Address() == "" {
+			return nil
+		}
+		return s.config.OnVerifiedSignup(txCtx, tx, user.ID)
 	})
 	if err != nil {
 		return nil, err
@@ -738,9 +829,6 @@ func (s *Service) createJITUser(
 }
 
 func (s *Service) ensureJITEmailAvailable(ctx context.Context, email string) error {
-	if email == "" {
-		return ErrVerifiedEmailRequired
-	}
 	exists, err := s.db.NewSelect().
 		Model((*models.User)(nil)).
 		Where("email = ?", email).
@@ -758,6 +846,7 @@ func (s *Service) newJITIdentity(
 	ctx context.Context,
 	provider models.IdentityProvider,
 	verified VerifiedIdentity,
+	proof emailproof.Proof,
 ) (*models.User, *models.UserIdentity, error) {
 	now := s.now()
 	userID := uuid.NewString()
@@ -766,16 +855,16 @@ func (s *Service) newJITIdentity(
 		return nil, nil, err
 	}
 	user := &models.User{
-		ID:              userID,
-		Email:           verified.Email,
-		Username:        username,
-		DisplayName:     verified.Name,
-		AvatarURL:       verified.Picture,
-		EmailVerifiedAt: now,
+		ID:          userID,
+		Email:       verified.Email,
+		Username:    username,
+		DisplayName: verified.Name,
+		AvatarURL:   verified.Picture,
 		IsAdmin: provider.ID == EnvironmentProviderID && provider.Source == "environment" &&
-			s.bootstrapSubjectAllowed(provider.Issuer, verified.Subject, verified.Email),
+			s.bootstrapSubjectAllowed(provider.Issuer, verified.Subject, proof.Address()),
 		CreatedAt: now,
 	}
+	proof.Apply(user)
 	linkedIdentity := &models.UserIdentity{
 		ID:          uuid.NewString(),
 		ProviderID:  provider.ID,
@@ -1001,6 +1090,7 @@ func (s *Service) insertJITUser(
 	provider models.IdentityProvider,
 	user *models.User,
 	linkedIdentity *models.UserIdentity,
+	issuer string,
 ) error {
 	if waitlist.BlocksSignup(ctx, s.config.WaitlistEnabled) {
 		return ErrRegistrationsClosed
@@ -1025,13 +1115,8 @@ func (s *Service) insertJITUser(
 		}
 		return err
 	}
-	if _, err := tx.NewInsert().Model(linkedIdentity).Exec(ctx); err != nil {
+	if err := insertIdentity(ctx, tx, linkedIdentity, issuer); err != nil {
 		return err
-	}
-	if s.config.OnVerifiedSignup != nil {
-		if err := s.config.OnVerifiedSignup(ctx, tx, user.ID); err != nil {
-			return err
-		}
 	}
 	return recordProvisioning(ctx, tx, provider, user)
 }
@@ -1075,10 +1160,10 @@ func (s *Service) availableUsername(ctx context.Context, base, stableID string) 
 	return "", errors.New("unable to allocate username")
 }
 
-func (s *Service) bootstrapSubjectAllowed(issuer, subject, email string) bool {
-	values := []string{
-		strings.TrimSpace(issuer) + "|" + strings.TrimSpace(subject),
-		strings.ToLower(strings.TrimSpace(email)),
+func (s *Service) bootstrapSubjectAllowed(issuer, subject, provenEmail string) bool {
+	values := []string{strings.TrimSpace(issuer) + "|" + strings.TrimSpace(subject)}
+	if provenEmail != "" {
+		values = append(values, provenEmail)
 	}
 	for _, allowed := range s.config.Environment.BootstrapSubjects {
 		if slices.Contains(values, strings.TrimSpace(allowed)) {
@@ -1098,7 +1183,7 @@ func (s *Service) userByID(ctx context.Context, userID string) (*models.User, er
 
 func (s *Service) runtime(ctx context.Context, provider models.IdentityProvider) (*ProviderRuntime, error) {
 	s.mu.Lock()
-	if cached, ok := s.runtimes[provider.ID]; ok && s.now().Sub(cached.loadedAt) < runtimeCacheTTL {
+	if cached, ok := s.runtimes[provider.ID]; ok && cached.value.Issuer == provider.Issuer && s.now().Sub(cached.loadedAt) < runtimeCacheTTL {
 		s.mu.Unlock()
 		return cached.value, nil
 	}
@@ -1133,6 +1218,7 @@ func (s *Service) runtime(ctx context.Context, provider models.IdentityProvider)
 		return nil, err
 	}
 	runtime := &ProviderRuntime{
+		Issuer:     provider.Issuer,
 		Provider:   discovered,
 		Verifier:   discovered.Verifier(&oidc.Config{ClientID: provider.ClientID}),
 		HTTPClient: client,

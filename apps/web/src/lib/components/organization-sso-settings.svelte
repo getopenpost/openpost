@@ -1000,7 +1000,12 @@
 					</div>
 				</div>
 				<div class="divide-y">
-					<SettingSwitch id="sso-jit" label={m.settings_sso_jit()} bind:checked={jitEnabled} />
+					<SettingSwitch
+						id="sso-jit"
+						label={m.settings_sso_jit()}
+						description={m.settings_sso_jit_domains()}
+						bind:checked={jitEnabled}
+					/>
 					<SettingSwitch
 						id="sso-verified-email"
 						label={m.settings_sso_verified_email()}

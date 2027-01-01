@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/database"
+	"github.com/openpost/backend/internal/emailproof"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/credentialguard"
 	"github.com/uptrace/bun"
@@ -319,8 +320,16 @@ func (s *Service) completeInTx(
 	if err := consumeEmailChangeChallenge(ctx, tx, current, now); err != nil {
 		return err
 	}
-	if err := replaceUserEmail(ctx, tx, user.ID, current, now); err != nil {
+	proof := emailproof.ByCode(current.NewEmail, now)
+	saved, err := proof.Save(ctx, tx, user.ID, current.OldEmail)
+	if isUniqueViolation(err) {
+		return ErrEmailUnavailable
+	}
+	if err != nil {
 		return err
+	}
+	if !saved {
+		return ErrChallengeNotFound
 	}
 	completion.RevokedSessions, err = revokeEmailChangeSessions(ctx, tx, user.ID, currentSessionID, now)
 	if err != nil {
@@ -329,8 +338,7 @@ func (s *Service) completeInTx(
 	if err := invalidatePasswordResetTokens(ctx, tx, user.ID, now); err != nil {
 		return err
 	}
-	user.Email = current.NewEmail
-	user.EmailVerifiedAt = now
+	proof.Apply(user)
 	completion.User = user
 	return nil
 }
@@ -380,31 +388,6 @@ func consumeEmailChangeChallenge(ctx context.Context, tx bun.Tx, challenge *mode
 		Where("id = ? AND code_hash = ? AND consumed_at IS NULL AND canceled_at IS NULL AND expires_at > ? AND attempts < ?", challenge.ID, challenge.CodeHash, now, MaxAttempts).
 		Exec(ctx)
 	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
-	if err != nil || affected != 1 {
-		return ErrChallengeNotFound
-	}
-	return nil
-}
-
-func replaceUserEmail(
-	ctx context.Context,
-	tx bun.Tx,
-	userID string,
-	challenge *models.EmailChangeChallenge,
-	now time.Time,
-) error {
-	result, err := tx.NewUpdate().Model((*models.User)(nil)).
-		Set("email = ?", challenge.NewEmail).
-		Set("email_verified_at = ?", now).
-		Where("id = ? AND email = ?", userID, challenge.OldEmail).
-		Exec(ctx)
-	if err != nil {
-		if isUniqueViolation(err) {
-			return ErrEmailUnavailable
-		}
 		return err
 	}
 	affected, err := result.RowsAffected()

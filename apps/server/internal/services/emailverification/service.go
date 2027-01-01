@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/emailproof"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/credentialguard"
 	"github.com/openpost/backend/internal/services/workspaceteam"
@@ -270,13 +271,7 @@ func (s *Service) complete(ctx context.Context, challenge models.EmailVerificati
 		if err := consumeChallenge(txCtx, tx, challenge, now); err != nil {
 			return err
 		}
-		update := tx.NewUpdate().Model((*models.User)(nil)).
-			Set("email_verified_at = ?", now).
-			Where("id = ? AND email_verified_at IS NULL", user.ID)
-		if s.config.PromoteFirstVerified && verifiedCount == 0 {
-			update = update.Set("is_admin = ?", true)
-		}
-		if _, err = update.Exec(txCtx); err != nil {
+		if err := markVerified(txCtx, tx, user, s.config.PromoteFirstVerified && verifiedCount == 0, now); err != nil {
 			return err
 		}
 		if s.config.OnVerifiedSignup != nil {
@@ -284,6 +279,23 @@ func (s *Service) complete(ctx context.Context, challenge models.EmailVerificati
 		}
 		return nil
 	})
+}
+
+// markVerified stores the address the returned code proved.
+func markVerified(ctx context.Context, tx bun.Tx, user models.User, promote bool, now time.Time) error {
+	saved, err := emailproof.ByCode(user.Email, now).Save(ctx, tx, user.ID, user.Email)
+	if err != nil {
+		return err
+	}
+	if !saved {
+		return ErrChallengeNotFound
+	}
+	if !promote {
+		return nil
+	}
+	_, err = tx.NewUpdate().Model((*models.User)(nil)).
+		Set("is_admin = ?", true).Where("id = ?", user.ID).Exec(ctx)
+	return err
 }
 
 func consumeChallenge(ctx context.Context, tx bun.Tx, challenge models.EmailVerificationChallenge, now time.Time) error {

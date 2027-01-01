@@ -96,8 +96,12 @@ As an organization administrator, open **Settings → Organization → Single si
 
 1. In **Identity providers**, enter the public HTTPS issuer URL, client ID, secret, scopes and claim names. Microsoft Entra needs a tenant-specific issuer. Review **Create assigned users on first sign-in** and **Require a verified email**.
 2. Save and copy the **Sign-in callback URL** and **Back-channel logout URL** to your identity provider.
-3. In **Verified domains**, add the DNS TXT record to route users by email domain.
+3. In **Verified domains**, add your email domain and its DNS TXT record. **Use a work account** then finds your provider, and first sign-in can create accounts for addresses at that domain.
 4. In **Access policy**, choose Disabled, Optional or Required for **SSO mode** and set the rules for local passwords and tokens. [Set up recovery](#keep-a-recovery-account) before requiring SSO.
+
+An organization's provider creates accounts only for its own verified domains. People with another address need their own OpenPost account first, and can then link the provider. Anyone already linked keeps signing in.
+
+You can change the client ID and secret at any time. The issuer can't change once people are linked to it. To move to another issuer, add it as a new provider, add your domain to it, verify the new DNS record, and have people link it.
 
 ## Keep a recovery account
 
@@ -118,6 +122,7 @@ Each administrator needs a local password and either two-factor authentication o
 
 - **Sign-in fails at the provider.** Check that the issuer is exact, including any trailing path, and that the server can reach the provider's discovery document.
 - **New people cannot sign in for the first time.** `OPENPOST_DISABLE_REGISTRATIONS=true` also blocks accounts created at first sign-in, and an account that already uses the same email is never linked automatically.
+- **Sign-in says the domain isn't verified.** Verify the domain of that email address for the same provider in **Verified domains**, then sign in again.
 - **An administrator has no access.** Run `openpost grant-admin --email address@example.com` on the server.
 
 </details>

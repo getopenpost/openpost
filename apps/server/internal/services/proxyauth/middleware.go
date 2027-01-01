@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/emailproof"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/credentialguard"
@@ -184,14 +185,13 @@ func (m *middleware) ensureUser(ctx context.Context, tx bun.Tx, identity identit
 	}
 	now := time.Now().UTC()
 	user = &models.User{
-		ID:              userID,
-		Email:           identity.email,
-		Username:        username,
-		DisplayName:     identity.displayName,
-		IsAdmin:         userCount == 0,
-		EmailVerifiedAt: now,
-		CreatedAt:       now,
+		ID:          userID,
+		Username:    username,
+		DisplayName: identity.displayName,
+		IsAdmin:     userCount == 0,
+		CreatedAt:   now,
 	}
+	emailproof.ByOperator(identity.email, now).Apply(user)
 	if _, err := tx.NewInsert().Model(user).Exec(ctx); err != nil {
 		return nil, err
 	}

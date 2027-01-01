@@ -211,8 +211,41 @@ func (s *Service) validateHostedProviderDiscovery(ctx context.Context, row *mode
 	return nil
 }
 
+// saveHostedProvider stores an organization's provider. People are linked to a
+// provider by the subject its issuer gave them, so the issuer stays as it is
+// while anyone is linked. The row lock waits for links being stored and holds
+// back new ones until the change is committed.
 func (s *Service) saveHostedProvider(ctx context.Context, row *models.IdentityProvider) error {
-	_, err := s.db.NewInsert().
+	return s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		if err := requireIssuerUnchangedOrUnused(txCtx, tx, row); err != nil {
+			return err
+		}
+		return upsertHostedProvider(txCtx, tx, row)
+	})
+}
+
+func requireIssuerUnchangedOrUnused(ctx context.Context, tx bun.Tx, row *models.IdentityProvider) error {
+	var issuer string
+	err := tx.NewSelect().Model((*models.IdentityProvider)(nil)).Column("issuer").
+		Where("id = ?", row.ID).For("UPDATE").Scan(ctx, &issuer)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil || issuer == row.Issuer {
+		return err
+	}
+	linked, err := tx.NewSelect().Model((*models.UserIdentity)(nil)).Where("provider_id = ?", row.ID).Exists(ctx)
+	if err != nil {
+		return err
+	}
+	if linked {
+		return ErrIssuerInUse
+	}
+	return nil
+}
+
+func upsertHostedProvider(ctx context.Context, tx bun.Tx, row *models.IdentityProvider) error {
+	_, err := tx.NewInsert().
 		Model(row).
 		On("CONFLICT (id) DO UPDATE").
 		Set("issuer = EXCLUDED.issuer").
@@ -458,7 +491,21 @@ func (s *Service) CreateDomain(
 		CreatedByUserID:  actorUserID,
 		CreatedAt:        s.now(),
 	}
-	if _, err := s.db.NewInsert().Model(row).Exec(ctx); err != nil {
+	err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		// A domain belongs to one provider. Adding it to another provider of the
+		// same organization moves it there, to be verified again.
+		if _, err := tx.NewDelete().Model((*models.IdentityProviderDomain)(nil)).
+			Where("domain = ? AND organization_id = ? AND provider_id <> ?", domain, organizationID, providerID).
+			Exec(txCtx); err != nil {
+			return err
+		}
+		_, err := tx.NewInsert().Model(row).Exec(txCtx)
+		return err
+	})
+	if database.IsUniqueViolation(err) {
+		return nil, errors.New("this domain was already added")
+	}
+	if err != nil {
 		return nil, err
 	}
 	return &DomainCreateResult{

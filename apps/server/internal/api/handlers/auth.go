@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/database"
+	"github.com/openpost/backend/internal/emailproof"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/publicprofiles"
 	"github.com/openpost/backend/internal/services/auth"
@@ -605,7 +606,7 @@ func (h *AuthHandler) registerUserWithPolicy(ctx context.Context, email, usernam
 		CreatedAt:    createdAt,
 	}
 	if !h.emailVerificationRequired {
-		user.EmailVerifiedAt = createdAt
+		emailproof.ByOperator(normalizedEmail, createdAt).Apply(user)
 	}
 	if h.accountPolicy.Required && acceptedLegal {
 		user.TermsVersion = h.accountPolicy.TermsVersion

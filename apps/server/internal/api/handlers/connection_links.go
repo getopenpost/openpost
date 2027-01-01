@@ -75,7 +75,8 @@ type ConfirmConnectionLinkInput struct {
 }
 
 func (h *OAuthHandler) registerConnectionLinks(api huma.API, s publishingconnections.Service) {
-	// A link holder's visits reach the connection provider with the operator's key.
+	// Guesses at a link count here. The service counts valid links against the
+	// provider's key, which one person could otherwise use up from many networks.
 	limitVisitor := middleware.LimitNetwork(api, ratelimit.NewShared(h.db), ratelimit.Per("connection-link", 60, 10*time.Minute))
 	op := func(id, method, path, summary string, management bool) huma.Operation {
 		o := huma.Operation{OperationID: id, Method: method, Path: "/connection-links" + path, Summary: summary, Tags: []string{tagAccounts}, MaxBodyBytes: 4096, Errors: []int{400, 403, 409, 502}}

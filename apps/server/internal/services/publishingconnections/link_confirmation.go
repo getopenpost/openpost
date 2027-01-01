@@ -32,6 +32,9 @@ func (s Service) reviewLink(ctx context.Context, browser, state string) (reviewe
 	if p == nil || p.Workspace != l.WorkspaceID || !slices.Contains(l.Platforms, p.Network) {
 		return reviewedLink{}, ErrState
 	}
+	if err := s.spendLink(l, p.Network); err != nil {
+		return reviewedLink{}, err
+	}
 	c, key, err := s.loginKey(ctx, l.issuer(), l.WorkspaceID, p.Network, false)
 	if err != nil {
 		return reviewedLink{}, err

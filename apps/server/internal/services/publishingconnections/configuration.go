@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/services/account_saver"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/organizationguard"
+	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
@@ -35,6 +36,9 @@ type Service struct {
 	Encryptor *crypto.TokenEncryptor
 	Saver     *account_saver.AccountSaver
 	Client    Client
+	// LinkLimiter counts what connection links may ask of the provider. A
+	// service without one refuses them.
+	LinkLimiter *ratelimit.Limiter
 }
 
 type Settings struct {

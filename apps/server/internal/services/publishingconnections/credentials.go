@@ -27,6 +27,7 @@ var (
 	ErrConflict   = errors.New("the Zernio connection or account identity changed")
 	ErrSelection  = errors.New("invalid Zernio network or profile")
 	ErrState      = errors.New("invalid or expired sign-in")
+	ErrLinkBusy   = errors.New("connection links reached their share of the Zernio key")
 	ErrPending    = errors.New("waiting for Zernio to confirm sign-in")
 	ErrLogin      = errors.New("not allowed to connect this network")
 	ErrPlan       = errors.New("this workspace needs a plan before it can connect accounts")

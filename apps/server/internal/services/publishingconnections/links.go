@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform/zernio"
 	"github.com/openpost/backend/internal/services/organizationguard"
+	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
@@ -179,6 +180,30 @@ func (s Service) PreviewLink(ctx context.Context, token string) (LinkPreview, er
 	return LinkPreview{WorkspaceName: name, Platforms: l.Platforms, ExpiresAt: l.ExpiresAt}, nil
 }
 
+// Zernio allows 60 requests a minute on its smallest plan, and reading back a
+// sign-in with one account takes four. Links get at most four fifths of that,
+// and one link at most half of theirs.
+// https://docs.zernio.com/guides/rate-limits (checked 2027-01-01)
+const (
+	linkCallsPerMinute    = 12
+	linkCallsPerMinuteOne = 6
+)
+
+// spendLink pays for one step of a valid link before it reaches the provider.
+// The people with links are strangers to whoever owns the key, so all links
+// that use one key share an allowance, wherever their requests come from.
+func (s Service) spendLink(l clientLink, network string) error {
+	owner := "workspace/" + l.WorkspaceID
+	if s.ServerKey.InstanceEnabled(network) {
+		owner = "instance"
+	}
+	budget := ratelimit.Budget{Name: "connection-link-calls/" + owner, Total: linkCallsPerMinute, PerCaller: linkCallsPerMinuteOne, Window: time.Minute}
+	if !s.LinkLimiter.Spend(budget, ratelimit.Grant(l.ID)) {
+		return ErrLinkBusy
+	}
+	return nil
+}
+
 func (s Service) StartLink(ctx context.Context, token, network, browser, base string) (string, error) {
 	l, _, err := currentLink(ctx, s.DB, token, "")
 	if err != nil {
@@ -190,6 +215,9 @@ func (s Service) StartLink(ctx context.Context, token, network, browser, base st
 	state := uuid.NewString()
 	redirect, err := connectionCallback(base, "connect", state)
 	if err != nil {
+		return "", err
+	}
+	if err = s.spendLink(l, network); err != nil {
 		return "", err
 	}
 	c, key, err := s.loginKey(ctx, l.issuer(), l.WorkspaceID, network, true)

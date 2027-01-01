@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/platform/zernio"
 	"github.com/openpost/backend/internal/services/account_saver"
 	"github.com/openpost/backend/internal/services/publishingconnections"
+	"github.com/openpost/backend/internal/services/ratelimit"
 )
 
 const adminConnectionAccess = "Requires a workspace administrator signed in through a browser."
@@ -84,7 +85,8 @@ func (h *OAuthHandler) RegisterZernio(api huma.API) { h.registerZernio(api, zern
 
 func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections.Client) {
 	api = credentialAPI{api}
-	service := publishingconnections.Service{ServerKey: h.zernio, DB: h.db, Encryptor: h.crypto, Saver: h.accountSaver, Client: client}
+	service := publishingconnections.Service{ServerKey: h.zernio, DB: h.db, Encryptor: h.crypto, Saver: h.accountSaver, Client: client,
+		LinkLimiter: ratelimit.NewShared(h.db)}
 	h.registerConnectionLinks(api, service)
 	operation := func(id, method, path, summary, description string) huma.Operation {
 		op := huma.Operation{OperationID: id, Method: method, Path: "/accounts/zernio" + path, Summary: summary, Tags: []string{tagAccounts}, Description: description,
@@ -150,6 +152,10 @@ func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections
 		})
 }
 
+func zernioIsLimiting(err error, upstream **platform.HTTPError) bool {
+	return errors.As(err, upstream) && (*upstream).StatusCode == http.StatusTooManyRequests
+}
+
 func zernioRateLimit(upstream *platform.HTTPError) error {
 	limited := huma.Error429TooManyRequests("Zernio is limiting requests. Try again later.")
 	if upstream.RetryAfter <= 0 {
@@ -179,13 +185,15 @@ func zernioError(err error) error {
 		return huma.Error403Forbidden("This Zernio sign-in is unavailable.")
 	case errors.Is(err, publishingconnections.ErrState):
 		return huma.Error400BadRequest("This sign-in is invalid or expired. Start again.")
+	case errors.Is(err, publishingconnections.ErrLinkBusy):
+		return huma.Error429TooManyRequests("Too many people are connecting accounts right now. Try again in a minute.")
 	case errors.Is(err, publishingconnections.ErrPending):
 		return newProblem(http.StatusConflict, "zernio_pending", "Zernio has not confirmed the connection yet.")
 	case errors.As(err, &limit):
 		return newProblem(http.StatusForbidden, "social_account_limit", "This workspace has reached its social account limit.")
 	case errors.Is(err, publishingconnections.ErrConflict):
 		return huma.Error409Conflict("The Zernio profile or account does not match this workspace.")
-	case errors.As(err, &upstream) && upstream.StatusCode == http.StatusTooManyRequests:
+	case zernioIsLimiting(err, &upstream):
 		return zernioRateLimit(upstream)
 	case errors.Is(err, publishingconnections.ErrDiscovery):
 		return huma.Error502BadGateway("Could not verify the connection with Zernio.")

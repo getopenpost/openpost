@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -19,6 +20,7 @@ import (
 	"github.com/openpost/backend/internal/platform/zernio"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/stretchr/testify/require"
+	"github.com/uptrace/bun"
 )
 
 type connectionLinkProvider struct {
@@ -33,9 +35,11 @@ func (p *connectionLinkProvider) ConnectedAccounts(ctx context.Context, key stri
 	return p.zernioStub.ConnectedAccounts(ctx, key, c)
 }
 
-func TestClientConnectionLink(t *testing.T) {
-	ctx, db := t.Context(), newMCPTestServer(t).db
-	_, err := db.NewInsert().Model(&models.UserSession{ID: "browser-session", UserID: "user-1", ExpiresAt: time.Now().Add(time.Hour)}).Exec(ctx)
+// connectionLinkServer is an instance whose own key signs clients in.
+func connectionLinkServer(t *testing.T) (*echo.Echo, *bun.DB, *connectionLinkProvider) {
+	t.Helper()
+	db := newMCPTestServer(t).db
+	_, err := db.NewInsert().Model(&models.UserSession{ID: "browser-session", UserID: "user-1", ExpiresAt: time.Now().Add(time.Hour)}).Exec(t.Context())
 	require.NoError(t, err)
 	e := echo.New()
 	middleware.UseTrustedProxies(e, nil)
@@ -44,6 +48,79 @@ func TestClientConnectionLink(t *testing.T) {
 	h.zernio = config.ZernioKey{InstanceAPIKey: zernioSecret, InstancePlatforms: []string{"instagram", "pinterest"}}
 	remote := &connectionLinkProvider{}
 	h.registerZernio(api, remote)
+	return e, db, remote
+}
+
+func TestConnectionLinksShareOneAllowanceOfTheProviderKey(t *testing.T) {
+	e, _, remote := connectionLinkServer(t)
+	address := 0
+	// Every request comes from a network that has not been seen before.
+	post := func(path string, body map[string]any) (int, map[string]any) {
+		t.Helper()
+		payload, err := json.Marshal(body)
+		require.NoError(t, err)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/connection-links"+path, strings.NewReader(string(payload)))
+		req.Header.Set("Content-Type", "application/json")
+		address++
+		req.RemoteAddr = fmt.Sprintf("203.0.%d.%d:443", address/250, address%250)
+		if path == "" {
+			req.Header.Set("Authorization", "Bearer web-token")
+		}
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		var out map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out
+	}
+	const browser = "42db0468-04de-412b-99d1-3187716803ca"
+	open := func() (int, map[string]any) {
+		t.Helper()
+		status, link := post("", map[string]any{"workspace_id": "ws-1", "platforms": []string{"instagram"}, "days": 1})
+		require.Equal(t, http.StatusOK, status)
+		status, _ = post("/start", map[string]any{"token": link["token"], "platform": "instagram", "browser": browser})
+		if status != http.StatusOK {
+			return status, nil
+		}
+		launched, err := url.Parse(remote.redirect)
+		require.NoError(t, err)
+		return status, map[string]any{"state": launched.Query().Get("zernio_state"), "browser": browser}
+	}
+	reads := 0
+	remote.onAccountsRead = func() { reads++ }
+	_, busy := open()
+	status := http.StatusOK
+	for range 30 {
+		if status, _ = post("/review", busy); status != http.StatusOK {
+			break
+		}
+	}
+	require.Equal(t, http.StatusTooManyRequests, status, "one link cannot read the provider without end")
+	before := reads
+	busy["confirmation"] = strings.Repeat("a", 64)
+	status, _ = post("/confirm", busy)
+	require.Equal(t, http.StatusTooManyRequests, status)
+	require.Equal(t, before, reads, "a refused request never reaches the provider")
+
+	status, other := open()
+	require.Equal(t, http.StatusOK, status, "another client can still sign in")
+	status, _ = post("/review", other)
+	require.Equal(t, http.StatusOK, status)
+
+	started := 2
+	for range 30 {
+		if status, _ = open(); status == http.StatusOK {
+			started++
+		}
+	}
+	// Zernio allows 60 requests a minute on its smallest plan, and reading back
+	// one account takes four.
+	require.LessOrEqual(t, 4*(reads+started), 60)
+	require.Equal(t, http.StatusTooManyRequests, status, "new links do not add to the allowance")
+}
+
+func TestClientConnectionLink(t *testing.T) {
+	ctx := t.Context()
+	e, db, remote := connectionLinkServer(t)
 	const root = "/api/v1/connection-links"
 	call := func(path string, body map[string]any, status int) map[string]any {
 		t.Helper()

@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -34,8 +35,8 @@ type ExternalAnalyticsChange struct {
 }
 
 type ExternalAnalyticsLink struct {
-	URL    string `json:"url"`
-	Status string `json:"status"`
+	URL    weblink.Link `json:"url"`
+	Status string       `json:"status"`
 }
 
 type ExternalAnalyticsState struct {

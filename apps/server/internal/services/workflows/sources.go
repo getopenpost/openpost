@@ -20,6 +20,7 @@ import (
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -31,19 +32,19 @@ const maxSourceItems = 500
 const githubReleasesPerPage = 10
 
 type WorkflowSourceItem struct {
-	Excluded      bool    `json:"-"`
-	EngagementID  string  `json:"engagement_id,omitempty"`
-	Platform      string  `json:"platform,omitempty"`
-	AuthorName    string  `json:"author_name,omitempty"`
-	ID            string  `json:"id"`
-	Title         string  `json:"title"`
-	Body          string  `json:"body"`
-	URL           string  `json:"url"`
-	PublishedAt   *string `json:"published_at,omitempty"`
-	CreatedAt     string  `json:"created_at,omitempty"`
-	PublicationID string  `json:"publication_id,omitempty"`
-	RenditionID   string  `json:"rendition_id,omitempty"`
-	AccountID     string  `json:"account_id,omitempty"`
+	Excluded      bool         `json:"-"`
+	EngagementID  string       `json:"engagement_id,omitempty"`
+	Platform      string       `json:"platform,omitempty"`
+	AuthorName    string       `json:"author_name,omitempty"`
+	ID            string       `json:"id"`
+	Title         string       `json:"title"`
+	Body          string       `json:"body"`
+	URL           weblink.Link `json:"url"`
+	PublishedAt   *string      `json:"published_at,omitempty"`
+	CreatedAt     string       `json:"created_at,omitempty"`
+	PublicationID string       `json:"publication_id,omitempty"`
+	RenditionID   string       `json:"rendition_id,omitempty"`
+	AccountID     string       `json:"account_id,omitempty"`
 }
 
 func (s *Service) Sample(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID string, source Source) ([]SourceItem, error) {
@@ -208,7 +209,7 @@ func (s *Service) githubReleasePage(ctx context.Context, workspaceID string, sou
 		if title == "" {
 			title = release.Tag
 		}
-		result = append(result, SourceItem{ID: strconv.FormatInt(release.ID, 10), Title: boundedText(title), Body: boundedText(release.Body), URL: release.URL, PublishedAt: &release.PublishedAt})
+		result = append(result, SourceItem{ID: strconv.FormatInt(release.ID, 10), Title: boundedText(title), Body: boundedText(release.Body), URL: weblink.Clean(release.URL), PublishedAt: &release.PublishedAt})
 	}
 	return result, len(releases) == githubReleasesPerPage, nil
 }
@@ -249,7 +250,7 @@ func (s *Service) feedItems(ctx context.Context, address string) ([]SourceItem, 
 		if item.PublishedParsed != nil {
 			published = item.PublishedParsed.UTC().Format(time.RFC3339)
 		}
-		result = append(result, SourceItem{ID: key, Title: boundedText(item.Title), Body: boundedText(body), URL: item.Link, PublishedAt: &published})
+		result = append(result, SourceItem{ID: key, Title: boundedText(item.Title), Body: boundedText(body), URL: weblink.Clean(item.Link), PublishedAt: &published})
 	}
 	return result, nil
 }
@@ -263,7 +264,7 @@ func (s *Service) publishedItems(ctx context.Context, workspaceID string, accoun
 		SocialAccountID string
 		Title           string
 		SourceText      string
-		PlatformURL     string
+		PlatformURL     weblink.Link
 		PublishedAt     time.Time
 	}
 	rows := []row{}

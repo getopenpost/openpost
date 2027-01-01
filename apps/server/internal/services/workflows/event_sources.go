@@ -7,6 +7,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/lifecycle"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -38,7 +39,7 @@ func (s *Service) publicationItems(ctx context.Context, workspaceID string, sinc
 	}
 	result := make([]SourceItem, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, SourceItem{ID: row.ID, PublicationID: row.ID, Title: row.Title, Body: row.SourceText, URL: row.SourceURL, CreatedAt: row.CreatedAt.UTC().Format(time.RFC3339)})
+		result = append(result, SourceItem{ID: row.ID, PublicationID: row.ID, Title: row.Title, Body: row.SourceText, URL: weblink.Clean(row.SourceURL), CreatedAt: row.CreatedAt.UTC().Format(time.RFC3339)})
 	}
 	return result, nil
 }

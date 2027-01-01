@@ -256,7 +256,7 @@ func (items feedItemList) ReserveBytes(b *bytebudget.Budget) error {
 			(bytebudget.StringBytes("id") + 1 + bytebudget.StringBytes(item.ID)) +
 			(bytebudget.StringBytes("title") + 1 + bytebudget.StringBytes(item.Title)) +
 			(bytebudget.StringBytes("body") + 1 + bytebudget.StringBytes(item.Body)) +
-			(bytebudget.StringBytes("url") + 1 + bytebudget.StringBytes(item.URL))
+			(bytebudget.StringBytes("url") + 1 + bytebudget.StringBytes(string(item.URL)))
 		if item.PublishedAt != nil {
 			overhead += bytebudget.StringBytes("published_at") + 1 + bytebudget.StringBytes(*item.PublishedAt)
 		}

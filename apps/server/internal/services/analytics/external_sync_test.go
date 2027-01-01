@@ -239,7 +239,7 @@ func TestExternalLinkChecksOnlyTheConnectedAccountsListing(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, state.Automatic)
 	require.Len(t, state.Links, 1)
-	require.Equal(t, link, state.Links[0].URL)
+	require.Equal(t, weblink.Link(link), state.Links[0].URL)
 	_, err = s.TrackExternal(ctx, a.WorkspaceID, a.ID, "https://other.example/posts/H3lloWoRld1")
 	require.NoError(t, err)
 	h.page = func(req platform.NativePostRequest) platform.NativePostPage {
@@ -252,7 +252,15 @@ func TestExternalLinkChecksOnlyTheConnectedAccountsListing(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, state.Measured)
 	require.Equal(t, 1, state.Tracked)
-	require.ElementsMatch(t, []ExternalAnalyticsLink{{URL: link, Status: "tracked"}, {URL: "https://other.example/posts/H3lloWoRld1", Status: "not_found"}}, state.Links)
+	_, err = s.db.ExecContext(ctx, "INSERT INTO analytics_external_links (id,social_account_id,url,status) VALUES ('hostile',?,'javascript:alert(1)','not_found')", a.ID)
+	require.NoError(t, err)
+	withHostile, err := s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	require.NoError(t, err)
+	require.Len(t, withHostile.Links, 3)
+	for _, tracked := range withHostile.Links {
+		require.NotContains(t, string(tracked.URL), "javascript")
+	}
+	require.ElementsMatch(t, []ExternalAnalyticsLink{{URL: weblink.Link(link), Status: "tracked"}, {URL: "https://other.example/posts/H3lloWoRld1", Status: "not_found"}}, state.Links)
 }
 
 func TestExternalYouTubeRefreshesSelectedMetadataWithoutWideningWindow(t *testing.T) {

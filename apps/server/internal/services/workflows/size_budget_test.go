@@ -787,8 +787,8 @@ func TestFeedKeepsRawTextOnHTMLParseErrorAndFailsOnBudgetError(t *testing.T) {
 	// >512 open elements causes golang.org/x/net/html to return a parse error.
 	deepHTML := strings.Repeat("<div>", 520) + "deep entry" + strings.Repeat("</div>", 520)
 	rss := `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Blog</title>` +
-		`<item><guid>1</guid><title>Deep</title><description><![CDATA[` + deepHTML + `]]></description></item>` +
-		`<item><guid>2</guid><title>Normal</title><description>&lt;p&gt;Clean entry&lt;/p&gt;</description></item>` +
+		`<item><guid>1</guid><title>Deep</title><link>javascript:alert(1)</link><description><![CDATA[` + deepHTML + `]]></description></item>` +
+		`<item><guid>2</guid><title>Normal</title><link>https://blog.example/2</link><description>&lt;p&gt;Clean entry&lt;/p&gt;</description></item>` +
 		`</channel></rss>`
 
 	s, _ := workflowTestService(t, nil)
@@ -803,6 +803,8 @@ func TestFeedKeepsRawTextOnHTMLParseErrorAndFailsOnBudgetError(t *testing.T) {
 	items, err := s.feedItems(t.Context(), "https://8.8.8.8/feed.xml")
 	require.NoError(t, err)
 	require.Len(t, items, 2)
+	require.Empty(t, items[0].URL)
+	require.EqualValues(t, "https://blog.example/2", items[1].URL)
 	require.Contains(t, items[0].Body, "<div>")
 	require.Contains(t, items[0].Body, "deep entry")
 	require.Equal(t, "Clean entry", items[1].Body)

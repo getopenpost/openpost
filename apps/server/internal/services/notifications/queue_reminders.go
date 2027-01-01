@@ -168,9 +168,7 @@ func authorizeQueueReminderActor(ctx context.Context, db bun.IDB, actor MuteActo
 }
 
 func authorizeQueueReminderSubscription(ctx context.Context, db bun.IDB, userID, workspaceID string) (bool, error) {
-	decision, err := workspaceaccess.NewAuthorizer(db).AuthorizeStored(ctx, workspaceaccess.StoredAuthority{
-		UserID: userID, WorkspaceID: workspaceID,
-	}, workspaceaccess.LevelEdit)
+	decision, err := workspaceaccess.NewAuthorizer(db).AuthorizeStored(ctx, workspaceaccess.RecordAuthor(userID, workspaceID), workspaceaccess.LevelEdit)
 	return decision.Allowed, err
 }
 

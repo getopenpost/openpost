@@ -229,8 +229,7 @@ func invalidUploadTicket(c echo.Context) error {
 func (h *MCPHandler) authorizeUploadTicket(ctx context.Context, ticket models.MCPMediaUploadTicket) (workspaceaccess.ActorFacts, bool, error) {
 	var authority workspaceaccess.StoredAuthority
 	if json.Unmarshal(ticket.Authority, &authority) != nil || authority.UserID != ticket.UserID || authority.WorkspaceID != ticket.WorkspaceID {
-		var empty workspaceaccess.ActorFacts
-		return empty, false, nil
+		authority = workspaceaccess.StoredAuthority{}
 	}
 	actor, decision, err := workspaceaccess.NewAuthorizer(h.db).Restore(ctx, authority, workspaceaccess.LevelEdit)
 	return actor, decision.Allowed && mcpScopeAllowed(actor.Scope) && !mcpScopeIsReadOnly(actor.Scope), err

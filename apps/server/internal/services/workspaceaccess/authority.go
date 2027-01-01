@@ -140,5 +140,11 @@ func (a Authorizer) AuthorizeStored(ctx context.Context, authority StoredAuthori
 	return a.authorize(ctx, authority.WorkspaceID, actor, level, &authority)
 }
 
+// RecordAuthor is for records that belong to a person independently of a
+// login, such as a review link or reminder. New jobs use WorkSnapshot.
+func RecordAuthor(userID, workspaceID string) StoredAuthority {
+	return StoredAuthority{UserID: userID, WorkspaceID: workspaceID}
+}
+
 // LegacyActor identifies the author of an older record without asserting a session.
 func LegacyActor(userID string) ActorFacts { return ActorFacts{UserID: userID} }

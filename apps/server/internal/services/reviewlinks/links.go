@@ -212,7 +212,7 @@ func (l Link) authority(ctx context.Context, db bun.IDB) (bool, error) {
 	if err != nil || !same {
 		return false, err
 	}
-	decision, err := workspaceaccess.NewAuthorizer(db).AuthorizeStored(ctx, workspaceaccess.StoredAuthority{UserID: l.IssuerID, WorkspaceID: l.WorkspaceID}, workspaceaccess.LevelEdit)
+	decision, err := workspaceaccess.NewAuthorizer(db).AuthorizeStored(ctx, workspaceaccess.RecordAuthor(l.IssuerID, l.WorkspaceID), workspaceaccess.LevelEdit)
 	if err != nil || !decision.Allowed {
 		return false, err
 	}

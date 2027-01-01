@@ -65,7 +65,7 @@ func RequireAccounts(ctx context.Context, db bun.IDB, installationID, workspaceI
 func AuthorizeAccountJob(ctx context.Context, db bun.IDB, authority workspaceaccess.StoredAuthority, userID, workspaceID, accountID string, level workspaceaccess.Level) (bool, error) {
 	if authority == (workspaceaccess.StoredAuthority{}) {
 		// Jobs written before authority snapshots recorded only the submitting user.
-		authority = workspaceaccess.StoredAuthority{UserID: userID, WorkspaceID: workspaceID}
+		authority = workspaceaccess.RecordAuthor(userID, workspaceID)
 	}
 	if userID != authority.UserID || workspaceID != authority.WorkspaceID {
 		return false, nil

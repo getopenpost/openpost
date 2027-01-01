@@ -11,6 +11,8 @@ import (
 	"github.com/openpost/backend/internal/pgnotify/pgnotifytest"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/testdb"
+	"github.com/stretchr/testify/require"
+	"github.com/uptrace/bun"
 )
 
 // requestsTable appears in the first query of a long-poll or wait that looks
@@ -78,14 +80,26 @@ func TestRelayLongPollWakesWhenAnotherProcessEnqueues(t *testing.T) {
 	}
 }
 
+type heartbeatQueries struct{ checks int }
+
+func (q *heartbeatQueries) BeforeQuery(ctx context.Context, event *bun.QueryEvent) context.Context {
+	if strings.Contains(event.Query, "user_sessions") {
+		q.checks++
+	}
+	return ctx
+}
+func (*heartbeatQueries) AfterQuery(context.Context, *bun.QueryEvent) {}
+
 func TestRelayLongPollReturnsEmptyAtDeadline(t *testing.T) {
-	relay := NewRelay(relayTestDB(t))
+	counter := new(heartbeatQueries)
+	relay := NewRelay(relayTestDB(t).WithQueryHook(counter))
 	session := registerVideo(t, relay, RegisterInput{})
 	started := time.Now()
 	request, err := relay.LeaseNext(context.Background(), session.ID, "editor", session.Epoch, 100*time.Millisecond)
 	if err != nil || request != nil {
 		t.Fatalf("empty queue must return nil: %v, %#v", err, request)
 	}
+	require.Equal(t, 1, counter.checks, "an empty queue should only authenticate the browser at poll start")
 	if elapsed := time.Since(started); elapsed < 90*time.Millisecond || elapsed > 3*time.Second {
 		t.Fatalf("long poll lasted %v", elapsed)
 	}
@@ -256,4 +270,56 @@ func TestRelayRespondStateUpdatesSessionMetadata(t *testing.T) {
 			t.Fatalf("session JSON leaks %q: %s", secret, encoded)
 		}
 	}
+}
+
+func TestRelaySkipsRefusedCaller(t *testing.T) {
+	ctx, db := t.Context(), relayTestDB(t)
+	relay := NewRelay(db)
+	session := registerVideo(t, relay, RegisterInput{})
+	first, err := relay.Enqueue(ctx, session, workspaceaccess.ActorFacts{UserID: "caller", SessionID: "caller-session"}, workspaceaccess.LevelEdit, "first", "video_edit", json.RawMessage(`{}`))
+	require.NoError(t, err)
+	next, err := relay.Enqueue(ctx, session, workspaceaccess.ActorFacts{UserID: "editor", SessionID: "editor-session"}, workspaceaccess.LevelEdit, "second", "video_edit", json.RawMessage(`{}`))
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, "UPDATE user_sessions SET revoked_at=now() WHERE user_id='caller'")
+	require.NoError(t, err)
+	sub := relay.subscribe("r:" + first.ID)
+	defer sub.Close()
+	got, err := relay.LeaseNext(ctx, session.ID, "editor", session.Epoch, 0)
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	require.Equal(t, next.ID, got.ID)
+	select {
+	case <-sub.C:
+	case <-time.After(2 * time.Second):
+		t.Fatal("no notification for the refused request")
+	}
+	failed, err := relay.GetRequest(ctx, first.ID, "workspace", "caller")
+	require.NoError(t, err)
+	require.Equal(t, "failed", failed.Status)
+	require.JSONEq(t, `{"code":"access_denied"}`, string(failed.Error))
+}
+
+func TestRelayRechecksEditorWhenWorkArrives(t *testing.T) {
+	ctx, db := t.Context(), relayTestDB(t)
+	relay := NewRelay(db)
+	session := registerVideo(t, relay, RegisterInput{})
+	waiting := testdb.AfterQuery(db, requestsTable)
+	done := make(chan error, 1)
+	go func() {
+		_, err := relay.LeaseNext(ctx, session.ID, "editor", session.Epoch, 5*time.Second)
+		done <- err
+	}()
+	select {
+	case <-waiting:
+	case err := <-done:
+		t.Fatalf("poll stopped before first read: %v", err)
+	}
+	_, err := db.ExecContext(ctx, "UPDATE user_sessions SET revoked_at=now() WHERE user_id='editor'")
+	require.NoError(t, err)
+	queued, err := relay.Enqueue(ctx, session, workspaceaccess.ActorFacts{UserID: "caller", SessionID: "caller-session"}, workspaceaccess.LevelEdit, "first", "video_edit", json.RawMessage(`{}`))
+	require.NoError(t, err)
+	require.ErrorIs(t, <-done, ErrSessionUnavailable)
+	stored, err := relay.GetRequest(ctx, queued.ID, "workspace", "caller")
+	require.NoError(t, err)
+	require.Equal(t, "queued", stored.Status)
 }

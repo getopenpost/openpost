@@ -100,7 +100,11 @@ func TestEditorRechecksCallerBeforeDelivery(t *testing.T) {
 				require.Contains(t, response.Body.String(), "pending cut")
 			} else {
 				require.NotContains(t, response.Body.String(), "pending cut", "stale editor authority must not release work")
-				require.Contains(t, []int{200, 403, 404}, response.Code)
+				if name == "browser" || name == "membership" {
+					require.Equal(t, http.StatusNotFound, response.Code)
+				} else {
+					require.Equal(t, http.StatusOK, response.Code, "a refused caller must not disconnect the browser")
+				}
 			}
 		})
 	}

@@ -244,10 +244,9 @@ func (r *Relay) ActiveSession(ctx context.Context, sessionID, workspaceID string
 	return session, nil
 }
 
-func (r *Relay) Touch(ctx context.Context, sessionID, userID, epoch string) error {
-	// A heartbeat extends the relay session even when no requests are queued.
+func (r *Relay) authorizeEditor(ctx context.Context, db bun.IDB, sessionID, userID, epoch string) error {
 	var session Session
-	err := r.db.NewSelect().Model(&session).Column("authority", "workspace_id").
+	err := db.NewSelect().Model(&session).Column("authority", "workspace_id").
 		Where("id = ? AND user_id = ? AND epoch = ? AND expires_at > ?", sessionID, userID, epoch, r.now().UTC()).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrSessionUnavailable
@@ -258,12 +257,21 @@ func (r *Relay) Touch(ctx context.Context, sessionID, userID, epoch string) erro
 	if session.Authority.UserID != userID || session.Authority.WorkspaceID != session.WorkspaceID {
 		return ErrSessionUnavailable
 	}
-	_, decision, err := workspaceaccess.NewAuthorizer(r.db).Restore(ctx, session.Authority, workspaceaccess.LevelEdit)
+	_, decision, err := workspaceaccess.NewAuthorizer(db).Restore(ctx, session.Authority, workspaceaccess.LevelEdit)
 	if err != nil {
 		return err
 	}
 	if !decision.Allowed {
 		return ErrSessionUnavailable
+	}
+
+	return nil
+}
+
+// Touch extends an authorized editor session even with no queued requests.
+func (r *Relay) Touch(ctx context.Context, sessionID, userID, epoch string) error {
+	if err := r.authorizeEditor(ctx, r.db, sessionID, userID, epoch); err != nil {
+		return err
 	}
 	now := r.now().UTC()
 	result, err := r.db.NewUpdate().Model((*Session)(nil)).
@@ -360,8 +368,7 @@ type requestAuthority struct {
 	RequiredLevel workspaceaccess.Level           `bun:"required_level"`
 }
 
-// Touch checks the browser. At delivery and response, check the caller
-// against the same workspace and browser epoch as well.
+// After checking the editor, verify the caller against the same workspace and epoch.
 func authorizeDelivery(ctx context.Context, db bun.IDB, request *Request, userID, epoch string) error {
 	var evidence requestAuthority
 	err := db.NewSelect().Model(&evidence).
@@ -450,16 +457,19 @@ func (r *Relay) Enqueue(ctx context.Context, session *Session, caller workspacea
 // cancelled the session is shortened to a few seconds, so a closed tab drops
 // out of listings quickly; the next poll's Touch restores the full lifetime.
 func (r *Relay) LeaseNext(ctx context.Context, sessionID, userID, epoch string, wait time.Duration) (*Request, error) {
+	if err := r.Touch(ctx, sessionID, userID, epoch); err != nil {
+		return nil, err
+	}
 	wait = min(max(wait, 0), MaxLeaseWait)
 	if wait == 0 {
-		return r.leaseOnce(ctx, sessionID, userID, epoch)
+		return r.leaseAvailable(ctx, sessionID, userID, epoch)
 	}
 	deadline := time.Now().Add(wait)
 	// Subscribe before reading so an enqueue between the read and the wait wakes us.
 	sub := r.subscribe("s:" + sessionID)
 	defer sub.Close()
 	for {
-		request, err := r.leaseOnce(ctx, sessionID, userID, epoch)
+		request, err := r.leaseAvailable(ctx, sessionID, userID, epoch)
 		if err != nil || request != nil {
 			if err != nil && ctx.Err() != nil {
 				r.shortenDisconnected(ctx, sessionID, userID, epoch)
@@ -477,22 +487,41 @@ func (r *Relay) LeaseNext(ctx context.Context, sessionID, userID, epoch string, 
 	}
 }
 
-func (r *Relay) leaseOnce(ctx context.Context, sessionID, userID, epoch string) (*Request, error) {
-	if err := r.Touch(ctx, sessionID, userID, epoch); err != nil {
-		return nil, err
+func leaseCandidates(db bun.IDB, request *Request, sessionID string, now time.Time) *bun.SelectQuery {
+	return db.NewSelect().Model(request).
+		Where("session_id = ? AND expires_at > ? AND (status = 'queued' OR (status = 'leased' AND lease_until < ?))", sessionID, now, now)
+}
+
+// Idle rechecks only look for work. A lost caller ends its own request,
+// leaving the browser available for the next one.
+func (r *Relay) leaseAvailable(ctx context.Context, sessionID, userID, epoch string) (*Request, error) {
+	for {
+		ready, err := leaseCandidates(r.db, nil, sessionID, r.now().UTC()).Exists(ctx)
+		if err != nil || !ready {
+			return nil, err
+		}
+		request, err := r.leaseOnce(ctx, sessionID, userID, epoch)
+		if !errors.Is(err, ErrRequestUnavailable) {
+			return request, err
+		}
 	}
+}
+
+func (r *Relay) leaseOnce(ctx context.Context, sessionID, userID, epoch string) (*Request, error) {
 	now := r.now().UTC()
 	request := new(Request)
 	var denied error
 	err := r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := tx.NewSelect().Model(request).
-			Where("session_id = ? AND expires_at > ? AND (status = 'queued' OR (status = 'leased' AND lease_until < ?))", sessionID, now, now).
+		if err := leaseCandidates(tx, request, sessionID, now).
 			Order("created_at ASC").Limit(1).For("UPDATE SKIP LOCKED").Scan(ctx); err != nil {
+			return err
+		}
+		if err := r.authorizeEditor(ctx, tx, sessionID, userID, epoch); err != nil {
 			return err
 		}
 		lease := now.Add(leaseLifetime)
 		if err := authorizeDelivery(ctx, tx, request, userID, epoch); err != nil {
-			if !errors.Is(err, ErrRequestUnavailable) && !errors.Is(err, ErrSessionUnavailable) {
+			if !errors.Is(err, ErrRequestUnavailable) {
 				return err
 			}
 			denied = err

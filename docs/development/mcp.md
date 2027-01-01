@@ -219,7 +219,8 @@ user continues editing. These interactive jobs require the browser to remain
 open; their progress records are held in that browser session.
 The browser must retain edit access to keep its session open. Before
 delivering a request or accepting its result, the relay also rechecks the
-caller's access to the operation. You can always close your editor session.
+caller's access to the operation. If a caller loses access, the relay skips
+that request and keeps the editor connected. You can always close your editor session.
 A new login opens a new session. Reconnect open editors after an upgrade.
 The browser owns original local files. Source frames, rendered previews, and
 short audio previews can cross the relay as bounded media results; transcript words and scene captions

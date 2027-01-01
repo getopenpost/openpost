@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { checkShader } from './glsl-check';
 import { BULLET, CIRCLE_LOGO, EFFECT_START, FILM_BURN, OUTLINES } from './examples';
-import { readDefinition } from './schema';
-import { extractUniforms } from './shader-source';
+import { prepareDefinitions, registerDefinition } from './runtime';
+import { isCheckedDefinition, readDefinition } from './schema';
+import { effectFragmentBody, extractUniforms, fragmentSource } from './shader-source';
+import type { CustomDefinition, ShaderDefinition } from './types';
+import { vetShader } from './vet';
 
 const effect = (body: string) => `vec4 effect(vec2 uv) {\n${body}\nreturn getColor(uv);\n}`;
 
@@ -21,6 +24,50 @@ describe('checkShader', () => {
 			'a loop to a named constant',
 			`const int COUNT = 6;\n${effect('for (int i = 0; i < COUNT; ++i) { getColor(uv); }')}`,
 			'effect'
+		],
+		[
+			'a loop to a block-local constant',
+			effect('const int COUNT = 8;\nfor (int i = 0; i < COUNT; i++) { getColor(uv); }'),
+			'effect'
+		],
+		[
+			'a float loop inside mediump range',
+			effect('for (float t = 0.0; t < 1.0; t += 0.05) { uv.x += t * 0.01; }'),
+			'effect'
+		],
+		[
+			'a descending integer loop',
+			effect('for (int i = 10; i >= 0; i -= 2) { uv.x += float(i) * 0.01; }'),
+			'effect'
+		],
+		[
+			'reading a parenthesized loop counter without writing it',
+			effect('for (int i = 0; i < 8; i++) { float x = float((i)) + (i) * 0.1; }'),
+			'effect'
+		],
+		[
+			'gl-transitions precision boilerplate',
+			`#ifdef GL_ES\nprecision mediump float;\n#endif\n${effect('return getColor(uv);')}`,
+			'effect'
+		],
+		[
+			'a bounded loop inside a switch case',
+			effect(
+				'switch (0) { case 0: for (int i = 0; i < 4; i++) { uv.x += 0.01; } break; default: break; }'
+			),
+			'effect'
+		],
+		[
+			'bounded arrays and unsized array constructors',
+			effect(
+				'float a[8]; float b[] = float[](1.0, 2.0); for (int i = 0; i < 2; i++) { uv.x += a[i] + b[i]; }'
+			),
+			'effect'
+		],
+		[
+			'overloaded helper functions',
+			`float f(float x) { return x * 0.5; }\nvec2 f(vec2 p) { return vec2(f(p.x), f(p.y)); }\n${effect('uv = f(uv);')}`,
+			'effect'
 		]
 	] as const)('accepts %s', (_name, source, kind) => {
 		const { source: body } = extractUniforms(source);
@@ -34,10 +81,106 @@ describe('checkShader', () => {
 		['a loop that depends on the picture', 'for (int i = 0; i < int(uv.x * 9.0); i++) { }'],
 		['a loop that never advances', 'for (int i = 0; i < 9; i += 0) { }'],
 		['a loop that resets its counter', 'for (int i = 0; i < 9; i++) { i = 0; }'],
+		['a parenthesized loop counter assignment', 'for (int i = 0; i < 9; i++) { (i) = 0; }'],
+		['a doubly parenthesized loop counter increment', 'for (int i = 0; i < 9; i++) { ((i))++; }'],
+		['a parenthesized loop counter prefix decrement', 'for (int i = 0; i < 9; i++) { --(i); }'],
+		['a swizzled loop counter write', 'for (int i = 0; i < 9; i++) { (i).x = 0; }'],
+		[
+			'a built-in out parameter writing the loop counter',
+			'for (float i = 0.0; i < 9.0; i += 1.0) { modf(0.0, i); }'
+		],
+		[
+			'a 32-bit int loop that wraps past INT_MAX',
+			'for (int i = 2147483000; i < 2147483647; i += 1000) { uv.x += 0.01; }'
+		],
+		[
+			'a float loop that stalls in mediump precision',
+			'for (float i = 2048.0; i < 2050.0; i += 1.0) { uv.x += 0.01; }'
+		],
+		[
+			'a float loop with a step too small for mediump',
+			'for (float i = 0.0; i < 1.0; i += 0.0001) { uv.x += 0.01; }'
+		],
+		[
+			'an octal loop step that evaluates to zero on the GPU',
+			'for (int i = 0; i < 10; i += 010 - 8) { uv.x += 0.01; }'
+		],
+		[
+			'a loop bound with intermediate 32-bit overflow',
+			'for (int i = 0; i < 2147483647 + 2147483647 - 4294967290; i++) { uv.x += 0.01; }'
+		],
+		[
+			'an unbounded loop hidden after a switch case',
+			'switch (0) { case 0: for (;;) uv.x += 1.0; }'
+		],
+		[
+			'an unbounded loop hidden after switch default',
+			'switch (0) { default: for (;;) uv.x += 1.0; }'
+		],
+		['an array sized with a bit shift', 'float a[1 << 16];'],
+		['an array sized with a hex literal', 'float a[0x10000];'],
+		['an array sized with an unsigned literal', 'float a[1000u];'],
+		['an array constructor with an unknown size', 'float[1 << 16] a;'],
+		['a textureSize call', 'ivec2 s = textureSize(opFrom, 0);'],
+		['a lowp precision directive', 'precision lowp float;'],
 		['a texture read of its own', 'vec4 c = texture(getColor, uv);'],
 		['a macro that hides code', '#define LOOP while(true)']
 	])('refuses %s and names the line', (_name, statement) => {
 		expect(checkShader(effect(statement), 'effect')?.line).toBe(2);
+	});
+
+	it('refuses empty nested loops that exceed the work limit', () => {
+		const nest = 'for (int a = 0; a < 1000; a++) { for (int b = 0; b < 1000; b++) {} }';
+		expect(checkShader(effect(nest), 'effect')).not.toBeNull();
+	});
+
+	it('refuses a const shadowed by a comma declaration and parenthesized write', () => {
+		const source = `const int N = 1;
+vec4 effect(vec2 uv) {
+  int a, N;
+  (N) = 100000;
+  for (int i = 0; i < N; i++) { uv.x += 0.01; }
+  return getColor(uv);
+}`;
+		expect(checkShader(source, 'effect')).not.toBeNull();
+	});
+
+	it('refuses a local const from another function used as a loop bound', () => {
+		const source = `void helper() {
+  const float time = 1.0;
+}
+vec4 effect(vec2 uv) {
+  for (float i = 0.0; i < time; i += 1.0) { uv.x += 0.01; }
+  return getColor(uv);
+}`;
+		expect(checkShader(source, 'effect')).not.toBeNull();
+	});
+
+	it('refuses a #define placed after the loop that uses its name', () => {
+		const source = `vec4 effect(vec2 uv) {
+  int N = 100000;
+  for (int i = 0; i < N; i++) { uv.x += 0.01; }
+  return getColor(uv);
+}
+#define N 1`;
+		expect(checkShader(source, 'effect')).not.toBeNull();
+	});
+
+	it('refuses backslash line continuation in comments', () => {
+		const source = `vec4 effect(vec2 uv) {
+  // comment \\
+  /*
+  for (;;) { uv.x += 1.0; }
+  // */
+  return getColor(uv);
+}`;
+		expect(checkShader(source, 'effect')).not.toBeNull();
+	});
+
+	it('refuses self-recursive functions', () => {
+		const source = `float f(float x) { return f(x); }
+vec4 effect(vec2 uv) { return vec4(f(uv.x)); }`;
+		expect(checkShader(source, 'effect')).not.toBeNull();
 	});
 
 	it('refuses nested loops that add up to too much work', () => {
@@ -78,13 +221,18 @@ describe('readDefinition', () => {
 	it.each([
 		['circle logo', CIRCLE_LOGO],
 		['bullet', BULLET],
-		['film burn', FILM_BURN]
+		['film burn', FILM_BURN],
+		['starting effect', EFFECT_START]
 	])('reads the %s example', (_name, example) => {
 		// Saving takes the uniform lines out of the code first.
 		const code = 'source' in example ? extractUniforms(example.source) : {};
-		expect(readDefinition({ ...base, ...example, ...code })).toMatchObject({
-			ok: true
-		});
+		const reading = readDefinition({ ...base, ...example, ...code });
+		expect(reading).toMatchObject({ ok: true });
+		if (reading.ok) {
+			expect(isCheckedDefinition(reading.definition)).toBe(true);
+			// Crossing structuredClone or JSON storage drops the checked mark.
+			expect(isCheckedDefinition(structuredClone(reading.definition))).toBe(false);
+		}
 	});
 
 	const shaped = { ...base, ...BULLET };
@@ -122,8 +270,50 @@ describe('readDefinition', () => {
 				source: EFFECT_START.source,
 				parameters: [{ type: 'number', name: 'gl_FragCoord', default: 0, min: 0, max: 1 }]
 			}
+		],
+		[
+			'a local const that shares a setting name used in another function loop',
+			{
+				...base,
+				kind: 'shader-effect',
+				source:
+					'void helper() { const int count = 1; }\nvec4 effect(vec2 uv) {\nfor (int i = 0; i < count; i++) { uv.x += 0.01; }\nreturn getColor(uv);\n}',
+				parameters: [
+					{ type: 'number', name: 'count', glsl: 'int', default: 100000, min: 0, max: 100000 }
+				]
+			}
 		]
 	])('refuses %s', (_name, value) => {
 		expect(readDefinition(value).ok).toBe(false);
+	});
+
+	it('requires checked definitions at compile time and runtime', async () => {
+		const unchecked = (definition: CustomDefinition, shader: ShaderDefinition) => {
+			// @ts-expect-error plain CustomDefinition must go through readDefinition first
+			void registerDefinition(definition);
+			// @ts-expect-error plain CustomDefinition array must go through readDefinitions first
+			void prepareDefinitions([definition]);
+			// @ts-expect-error plain ShaderDefinition must go through readDefinition first
+			void vetShader(shader);
+			// @ts-expect-error plain ShaderDefinition cannot build shader source
+			void fragmentSource(shader);
+			// @ts-expect-error plain ShaderDefinition cannot build effect body
+			void effectFragmentBody(shader);
+		};
+		expect(unchecked).toBeInstanceOf(Function);
+
+		// Even if a caller bypasses TypeScript, registerDefinition checks again at runtime.
+		const unverified: CustomDefinition = {
+			...base,
+			id: 'bypass-attempt',
+			kind: 'shader-effect',
+			parameters: [],
+			source: 'vec4 effect(vec2 uv) { while (true) {} return getColor(uv); }'
+		};
+		const problems = await registerDefinition(
+			// SAFETY: intentionally verifying the runtime fallback for unchecked definitions.
+			unverified as Parameters<typeof registerDefinition>[0]
+		);
+		expect(problems.length).toBeGreaterThan(0);
 	});
 });

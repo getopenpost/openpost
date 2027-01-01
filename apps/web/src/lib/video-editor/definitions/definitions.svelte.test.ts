@@ -41,6 +41,7 @@ import { definitionFile, importDefinitionFile } from './file';
 import { openDefinitions } from './open';
 import { projectDefinitions, yourDefinitions } from './project';
 import { definitionPainter } from './sheet';
+import { readDefinition } from './schema';
 import {
 	admitDefinition,
 	definitionFromDraft,
@@ -49,7 +50,9 @@ import {
 	type DefinitionDraft
 } from './store.svelte';
 import { svgOutlines } from './svg-shape';
+import { TransitionShaderRunner } from './transition-shader';
 import { definitionReference } from './types';
+import { vetShader } from './vet';
 
 const WIDTH = 160;
 const HEIGHT = 90;
@@ -591,5 +594,104 @@ describe('transitions and effects made by hand', () => {
 		await userEvent.click(page.getByRole('menuitem', { name: 'Delete' }));
 		expect(yourDefinitions()).toEqual([]);
 		await gallery.unmount();
+	});
+
+	it('refuses a shader that is slow at one moment and tolerates a single slow try', () => {
+		const slowAtOneMoment = readDefinition({
+			id: 'slow-moment',
+			version: 1,
+			name: 'Slow moment',
+			createdAt: 1,
+			kind: 'shader-transition',
+			parameters: [],
+			source:
+				'vec4 transition(vec2 uv) { return mix(getFromColor(uv), getToColor(uv), clamp(progress, 0.0, 1.0)); }'
+		});
+		const busyBlip = readDefinition({
+			id: 'busy-blip',
+			version: 1,
+			name: 'Busy blip',
+			createdAt: 1,
+			kind: 'shader-transition',
+			parameters: [],
+			source:
+				'vec4 transition(vec2 uv) { return mix(getFromColor(uv), getToColor(uv), progress * 0.99); }'
+		});
+		if (
+			!slowAtOneMoment.ok ||
+			slowAtOneMoment.definition.kind !== 'shader-transition' ||
+			!busyBlip.ok ||
+			busyBlip.definition.kind !== 'shader-transition'
+		)
+			throw new Error('expected valid definitions');
+
+		const originalDraw = TransitionShaderRunner.prototype.draw;
+		let now = 0;
+		const perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+		const drawSpy = vi.spyOn(TransitionShaderRunner.prototype, 'draw').mockImplementation(function (
+			this: TransitionShaderRunner,
+			...args
+		) {
+			originalDraw.apply(this, args);
+			now += (args[5].op_progress ?? 0) > 0.6 ? 120 : 5;
+		});
+		try {
+			expect(vetShader(slowAtOneMoment.definition).ok).toBe(false);
+		} finally {
+			drawSpy.mockRestore();
+			perfSpy.mockRestore();
+		}
+
+		now = 0;
+		let slowDraws = 0;
+		const perfSpy2 = vi.spyOn(performance, 'now').mockImplementation(() => now);
+		const drawSpy2 = vi
+			.spyOn(TransitionShaderRunner.prototype, 'draw')
+			.mockImplementation(function (this: TransitionShaderRunner, ...args) {
+				originalDraw.apply(this, args);
+				// Warmup + first timed try at 0.5 are slow; retries are fast.
+				now += (args[5].op_progress ?? 0) === 0.5 && slowDraws++ < 2 ? 120 : 5;
+			});
+		try {
+			expect(vetShader(busyBlip.definition).ok).toBe(true);
+		} finally {
+			drawSpy2.mockRestore();
+			perfSpy2.mockRestore();
+		}
+	});
+
+	it('refuses an unchecked shader carried by a library recipe and accepts a valid one', async () => {
+		const { showDefinitions } = await import('../library/definitions');
+		const { definitionIsReady } = await import('./runtime');
+		const bad = {
+			id: 'unchecked-lib-while',
+			version: 1,
+			name: 'Unchecked',
+			createdAt: 1,
+			kind: 'shader-effect' as const,
+			parameters: [],
+			source: 'vec4 effect(vec2 uv) { while (uv.x < -1.0) { uv.x += 1.0; } return getColor(uv); }'
+		};
+		const good = {
+			id: 'checked-lib-invert',
+			version: 1,
+			name: 'Invert',
+			createdAt: 1,
+			kind: 'shader-effect' as const,
+			parameters: [],
+			source: 'vec4 effect(vec2 uv) { return vec4(1.0 - getColor(uv).rgb, 1.0); }'
+		};
+		await showDefinitions([
+			{
+				kind: 'effects',
+				effects: [
+					{ kind: 'gpu', effectId: definitionReference(bad), params: {} },
+					{ kind: 'gpu', effectId: definitionReference(good), params: {} }
+				],
+				definitions: [bad, good]
+			}
+		]);
+		expect(definitionIsReady(definitionReference(bad))).toBe(false);
+		expect(definitionIsReady(definitionReference(good))).toBe(true);
 	});
 });

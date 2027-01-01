@@ -2,8 +2,8 @@
  * Runs shader transitions. One WebGL2 canvas per page or worker serves every
  * renderer; the caller copies the picture out before the next one is drawn.
  */
+import type { CheckedShaderDefinition } from './schema';
 import { fragmentSource } from './shader-source';
-import type { ShaderDefinition } from './types';
 
 const VERTEX = `#version 300 es
 out vec2 opUv;
@@ -144,10 +144,10 @@ export class TransitionShaderRunner {
 }
 
 let shared: TransitionShaderRunner | null = null;
-const sources = new WeakMap<ShaderDefinition, string>();
+const sources = new WeakMap<CheckedShaderDefinition, string>();
 
 export function drawShaderTransition(
-	definition: ShaderDefinition,
+	definition: CheckedShaderDefinition,
 	context: OffscreenCanvasRenderingContext2D,
 	left: OffscreenCanvas,
 	right: OffscreenCanvas,

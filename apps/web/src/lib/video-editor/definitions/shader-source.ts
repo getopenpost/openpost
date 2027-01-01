@@ -3,7 +3,8 @@
  * open gl-transitions form, whose `uniform` lines become settings. All settings
  * travel as single floats and are put together before the author's code runs.
  */
-import type { GlslParameterType, DefinitionParameter, ShaderDefinition } from './types';
+import type { CheckedShaderDefinition } from './schema';
+import type { GlslParameterType, DefinitionParameter } from './types';
 
 const UNIFORM_LINE =
 	/^[ \t]*uniform[ \t]+(?:(?:lowp|mediump|highp)[ \t]+)?(float|int|bool|vec2|ivec2|vec3|vec4)[ \t]+([A-Za-z_]\w*)[ \t]*(?:=[ \t]*([^;]+?))?[ \t]*(?:\/\*[ \t]*=?([^*]*)\*\/)?[ \t]*;[ \t]*(?:\/\/[ \t]*=?[ \t]*([^\n;]*);?[^\n]*)?$/gm;
@@ -132,7 +133,7 @@ function assignment(parameter: DefinitionParameter): string {
 }
 
 /** Everything around the author's code except `main`, which differs per pipeline. */
-function body(definition: ShaderDefinition, prelude: string, entry: string): string {
+function body(definition: CheckedShaderDefinition, prelude: string, entry: string): string {
 	const { parameters } = definition;
 	return `precision highp int;
 ${parameters
@@ -166,12 +167,12 @@ vec4 getColor(vec2 uv) { return texture(${input}, uv); }`;
 }
 
 /** Fragment body for the effect compositor, which adds the input texture and `main`. */
-export function effectFragmentBody(definition: ShaderDefinition): string {
+export function effectFragmentBody(definition: CheckedShaderDefinition): string {
 	return body(definition, effectPrelude('uInputTex'), 'effect');
 }
 
 /** A whole shader over two pictures; an effect, which is only tested this way, reads the first. */
-export function fragmentSource(definition: ShaderDefinition): string {
+export function fragmentSource(definition: CheckedShaderDefinition): string {
 	const code =
 		definition.kind === 'shader-effect'
 			? body(definition, effectPrelude('opFrom'), 'effect')

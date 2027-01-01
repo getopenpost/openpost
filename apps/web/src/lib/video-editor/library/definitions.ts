@@ -10,9 +10,14 @@ export async function showDefinitions(recipes: readonly LibraryRecipe[]): Promis
 		recipe.kind === 'transition' || recipe.kind === 'effects' ? (recipe.definitions ?? []) : []
 	);
 	if (carried.length === 0) return;
-	const { prepareDefinitions } = await import('../definitions/runtime');
+	const [{ prepareDefinitions }, { readDefinitions }] = await Promise.all([
+		import('../definitions/runtime'),
+		import('../definitions/schema')
+	]);
 	await prepareDefinitions(
-		carried.filter((definition) => !definitionByReference(definitionReference(definition)))
+		readDefinitions(carried).filter(
+			(definition) => !definitionByReference(definitionReference(definition))
+		)
 	);
 }
 

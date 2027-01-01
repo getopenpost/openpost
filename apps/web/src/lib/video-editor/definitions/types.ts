@@ -160,19 +160,21 @@ export function isDefinitionReference(id: string): boolean {
 	return id.startsWith(REFERENCE_PREFIX);
 }
 
-export function definitionHasCode(definition: CustomDefinition): definition is ShaderDefinition {
+export function definitionHasCode<T extends CustomDefinition>(
+	definition: T
+): definition is Extract<T, ShaderDefinition> {
 	return definition.kind !== 'shape-transition';
 }
 
-export function isTransitionDefinition(
-	definition: CustomDefinition
-): definition is CustomTransitionDefinition {
+export function isTransitionDefinition<T extends CustomDefinition>(
+	definition: T
+): definition is Extract<T, CustomTransitionDefinition> {
 	return definition.kind !== 'shader-effect';
 }
 
 /** The newest version of every family that has not been removed. */
-export function currentDefinitions(definitions: readonly CustomDefinition[]): CustomDefinition[] {
-	const newest = new Map<string, CustomDefinition>();
+export function currentDefinitions<T extends CustomDefinition>(definitions: readonly T[]): T[] {
+	const newest = new Map<string, T>();
 	for (const definition of definitions) {
 		const known = newest.get(definition.id);
 		if (!known || known.version < definition.version) newest.set(definition.id, definition);

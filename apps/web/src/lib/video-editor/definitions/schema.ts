@@ -12,7 +12,33 @@ import {
 	readsOnlyItsPixel,
 	shaderNameIsAllowed
 } from './glsl-check';
-import { definitionHasCode, type CustomDefinition, type DefinitionProblem } from './types';
+import {
+	definitionHasCode,
+	type CustomDefinition,
+	type DefinitionProblem,
+	type ShaderDefinition
+} from './types';
+
+const CHECKED_DEFINITION: unique symbol = Symbol('checked-definition');
+
+type Checked<T extends CustomDefinition> = T extends CustomDefinition
+	? T & { readonly [CHECKED_DEFINITION]: true }
+	: never;
+
+/** A definition that passed `readDefinition`; only this module can produce one. */
+export type CheckedDefinition = Checked<CustomDefinition>;
+export type CheckedShaderDefinition = Extract<CheckedDefinition, ShaderDefinition>;
+
+function markChecked(definition: CustomDefinition): CheckedDefinition {
+	Object.defineProperty(definition, CHECKED_DEFINITION, { value: true });
+	// SAFETY: CHECKED_DEFINITION was just defined as `true` on this freshly parsed definition.
+	return definition as CheckedDefinition;
+}
+
+/** Runtime proof that `definition` came from `readDefinition` in this realm. */
+export function isCheckedDefinition(definition: CustomDefinition): definition is CheckedDefinition {
+	return CHECKED_DEFINITION in definition;
+}
 
 /** About 6 MB for all definitions of a project, well under a cloud document's 16 MB. */
 export const MAX_DEFINITIONS_LENGTH = 6_000_000;
@@ -220,7 +246,7 @@ const definitionSchema = z.discriminatedUnion('kind', [
 ]);
 
 type DefinitionReading =
-	| { ok: true; definition: CustomDefinition }
+	| { ok: true; definition: CheckedDefinition }
 	| { ok: false; problems: DefinitionProblem[] };
 
 /** Reads one definition from outside, with every check that needs no graphics card. */
@@ -235,10 +261,11 @@ export function readDefinition(value: unknown): DefinitionReading {
 			}))
 		};
 	const definition: CustomDefinition = parsed.data;
-	if (!definitionHasCode(definition)) return { ok: true, definition };
+	if (!definitionHasCode(definition)) return { ok: true, definition: markChecked(definition) };
 	const problem = checkShader(
 		definition.source,
-		definition.kind === 'shader-effect' ? 'effect' : 'transition'
+		definition.kind === 'shader-effect' ? 'effect' : 'transition',
+		definition.parameters.map(({ name }) => name)
 	);
 	if (problem) return { ok: false, problems: [problem] };
 	if (
@@ -250,12 +277,12 @@ export function readDefinition(value: unknown): DefinitionReading {
 			ok: false,
 			problems: [{ message: m.video_editor_definition_error_per_pixel() }]
 		};
-	return { ok: true, definition };
+	return { ok: true, definition: markChecked(definition) };
 }
 
 /** A project's definitions, without the ones this editor would refuse. */
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- this is the parser for untrusted project JSON.
-export function readDefinitions(value: unknown): CustomDefinition[] {
+export function readDefinitions(value: unknown): CheckedDefinition[] {
 	if (!Array.isArray(value)) return [];
 	let length = 0;
 	return value.slice(0, 1000).flatMap((entry) => {

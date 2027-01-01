@@ -128,8 +128,11 @@ async function openProject(message: WorkerRenderStartBase): Promise<boolean> {
 	if (warmupPromise) await warmupPromise;
 	await openMedia(message);
 	if (message.project.definitions?.length) {
-		const { prepareDefinitions } = await import('../definitions/runtime');
-		await prepareDefinitions(message.project.definitions);
+		const [{ prepareDefinitions }, { readDefinitions }] = await Promise.all([
+			import('../definitions/runtime'),
+			import('../definitions/schema')
+		]);
+		await prepareDefinitions(readDefinitions(message.project.definitions));
 	}
 	const { loadTextFonts, registerFontFaces } = await import('../typography/text-fonts.svelte');
 	registerFontsOnce(message.fonts, registerFontFaces);

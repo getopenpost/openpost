@@ -11,6 +11,7 @@ import type { TransitionPropertyValue } from '../project/types';
 import type { TransitionDefinition } from '../transitions/types';
 import { withoutComments } from './glsl-check';
 import { effectSchema, parameterUniforms, transitionParameters } from './parameters';
+import { isCheckedDefinition, readDefinition, type CheckedDefinition } from './schema';
 import { effectFragmentBody } from './shader-source';
 import { createShapeRenderer, decodeShapePictures } from './shape-renderer';
 import { definitionStatus } from './status.svelte';
@@ -74,7 +75,9 @@ function settings(properties: Parameters<Draw>[6]): Record<string, TransitionPro
 	return (properties ?? {}) as Record<string, TransitionPropertyValue>;
 }
 
-async function transitionDrawing(definition: CustomTransitionDefinition): Promise<Draw> {
+type CheckedTransitionDefinition = Extract<CheckedDefinition, CustomTransitionDefinition>;
+
+async function transitionDrawing(definition: CheckedTransitionDefinition): Promise<Draw> {
 	const parameters = shapeParameters(definition);
 	if (definition.kind === 'shader-transition')
 		return (context, left, right, progress, _direction, _canvas, properties, reference) =>
@@ -94,7 +97,7 @@ async function transitionDrawing(definition: CustomTransitionDefinition): Promis
 	};
 }
 
-async function registerTransition(definition: CustomTransitionDefinition): Promise<void> {
+async function registerTransition(definition: CheckedTransitionDefinition): Promise<void> {
 	const reference = definitionReference(definition);
 	const draw = await transitionDrawing(definition);
 	let broken = false;
@@ -137,7 +140,9 @@ async function registerTransition(definition: CustomTransitionDefinition): Promi
 	transitionRegistry.registerCustom(reference, entry, renderer, definition.sound);
 }
 
-function registerEffect(definition: ShaderEffectDefinition): void {
+type CheckedEffectDefinition = Extract<CheckedDefinition, ShaderEffectDefinition>;
+
+function registerEffect(definition: CheckedEffectDefinition): void {
 	const reference = definitionReference(definition);
 	const code = withoutComments(definition.source);
 	const usesTime = /\btime\b/.test(code);
@@ -187,8 +192,13 @@ const registered = new Map<string, string>();
 
 /** Problems that keep a definition from running here, or none once it is registered. */
 export async function registerDefinition(
-	definition: CustomDefinition
+	definition: CheckedDefinition
 ): Promise<DefinitionProblem[]> {
+	if (!isCheckedDefinition(definition)) {
+		const reading = readDefinition(definition);
+		if (!reading.ok) return reading.problems;
+		definition = reading.definition;
+	}
 	const reference = definitionReference(definition);
 	const content = JSON.stringify(definition);
 	if (registered.get(reference) === content) return definitionStatus.problemsOf(reference) ?? [];
@@ -208,8 +218,8 @@ export async function registerDefinition(
 	return [];
 }
 
-/** Registers a project's definitions; what cannot run is reported and shows a plain cut. */
-export async function prepareDefinitions(definitions: readonly CustomDefinition[]): Promise<void> {
+/** Registers checked definitions; what cannot run is reported and shows a plain cut. */
+export async function prepareDefinitions(definitions: readonly CheckedDefinition[]): Promise<void> {
 	for (const definition of definitions) {
 		const problems = await registerDefinition(definition);
 		if (problems.length > 0)

@@ -22,7 +22,7 @@ type MastodonAdapter struct {
 func NewMastodonAdapter(clientID, clientSecret, redirectURI, instanceURL string) *MastodonAdapter {
 	return &MastodonAdapter{
 		compat: mastodonCompatCredentials{
-			instanceURL:  instanceURL,
+			instanceURL:  CanonicalServerURL(instanceURL),
 			clientID:     clientID,
 			clientSecret: clientSecret,
 			redirectURI:  redirectURI,

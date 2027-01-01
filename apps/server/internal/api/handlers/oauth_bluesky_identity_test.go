@@ -34,9 +34,13 @@ type blueskyNetwork struct {
 	handles   map[string]string
 	documents map[string]string
 	servers   map[string]*blueskyServer
+	received  []string
+	// stored respells the server of the account saved before the change.
+	stored string
 }
 
 type blueskyServer struct {
+	redirect  string
 	session   string
 	profile   string
 	noRefresh bool
@@ -48,8 +52,15 @@ func (*blueskyNetwork) LookupIPAddr(context.Context, string) ([]net.IPAddr, erro
 }
 
 func (n *blueskyNetwork) RoundTrip(r *http.Request) (*http.Response, error) {
+	origin := r.URL.Scheme + "://" + r.URL.Host
+	n.received = append(n.received, origin)
 	status, body := n.answer(r)
-	return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	header := http.Header{}
+	if server := n.servers[origin]; server != nil && server.redirect != "" {
+		status = http.StatusTemporaryRedirect
+		header.Set("Location", server.redirect+r.URL.Path)
+	}
+	return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 }
 
 func (n *blueskyNetwork) answer(r *http.Request) (int, string) {
@@ -167,6 +178,17 @@ func TestBlueskySignInNeverReplacesAnAccountItDidNotProve(t *testing.T) {
 	}
 }
 
+func TestBlueskySignInKeepsThePasswordOnTheAccountServer(t *testing.T) {
+	t.Parallel()
+	network, e, _ := newBlueskyNetwork(t)
+	network.servers[blueskyHome].redirect = blueskyOther
+	network.servers[blueskyOther].session, network.servers[blueskyOther].profile = didAda, didAda
+	status, body := blueskyLogin(t, e, "ada.example")
+	require.Equal(t, http.StatusInternalServerError, status, body)
+	require.Contains(t, network.received, blueskyHome)
+	require.NotContains(t, network.received, blueskyOther)
+}
+
 func TestBlueskyEmailSignInConnectsABlueskyHostedAccount(t *testing.T) {
 	t.Parallel()
 	network, e, handler := newBlueskyNetwork(t)
@@ -191,6 +213,11 @@ func TestBlueskyReconnectKeepsTheAccount(t *testing.T) {
 		want string
 	}{
 		"on the same server": {func(*blueskyNetwork) {}, blueskyHome},
+		"stored under its bsky.network host": {func(n *blueskyNetwork) {
+			n.documents[didAda] = "https://morel.us-east.host.bsky.network"
+			n.stored = "https://morel.us-east.host.bsky.network"
+			n.servers[blueskyDefault] = &blueskyServer{session: didAda, profile: didAda, noRefresh: true}
+		}, blueskyDefault},
 		"after its identity record moved to another server": {func(n *blueskyNetwork) {
 			n.documents[didAda] = blueskyOther
 			n.servers[blueskyOther] = &blueskyServer{session: didAda, profile: didAda, noRefresh: true}
@@ -204,6 +231,12 @@ func TestBlueskyReconnectKeepsTheAccount(t *testing.T) {
 			accountBefore, grantBefore := connectedAccountAndGrant(t, handler)
 
 			tc.move(network)
+			if network.stored != "" {
+				_, err := handler.db.ExecContext(t.Context(), "UPDATE social_accounts SET instance_url = ?", network.stored)
+				require.NoError(t, err)
+				_, err = handler.db.ExecContext(t.Context(), "UPDATE oauth_grants SET instance_url = ?", network.stored)
+				require.NoError(t, err)
+			}
 			status, body = blueskyLogin(t, e, "@ada.example")
 			require.Equal(t, http.StatusOK, status, body)
 
@@ -212,7 +245,7 @@ func TestBlueskyReconnectKeepsTheAccount(t *testing.T) {
 			require.Equal(t, grantBefore.ID, grant.ID)
 			require.Equal(t, tc.want, account.InstanceURL)
 			require.Equal(t, tc.want, grant.InstanceURL)
-			if tc.want != blueskyHome {
+			if tc.want == blueskyOther {
 				require.Empty(t, grant.RefreshTokenEnc, "a refresh token must never reach another server")
 				return
 			}
@@ -259,6 +292,9 @@ func TestSameAccountIDOnAnotherServerIsAnotherAccount(t *testing.T) {
 	require.Equal(t, grantBefore, grant)
 
 	require.Equal(t, first, exchange("https://one.example"), "a reconnect on the same server keeps the account")
+	_, err := handler.db.ExecContext(t.Context(), "UPDATE social_accounts SET instance_url = 'https://One.Example' WHERE id = ?", first)
+	require.NoError(t, err)
+	require.Equal(t, first, exchange("https://ONE.example:443"), "however the server was typed")
 	require.Equal(t, 2, countRows[models.SocialAccount](t, handler.db, "TRUE"))
 }
 
@@ -270,4 +306,17 @@ func TestOAuthCallbackRefusesAProfileOfAnotherAccount(t *testing.T) {
 	response := doNormCallback(t, e)
 	defer response.Body.Close()
 	require.Contains(t, response.Header.Get("Location"), "oauth_reason=identity_mismatch")
+}
+
+func TestFediverseServersHaveOneSpelling(t *testing.T) {
+	for raw, want := range map[string]string{
+		"Lemmy.Example":                      "https://lemmy.example",
+		"https://LEMMY.example:443/c/go?x=1": "https://lemmy.example",
+		"http://lemmy.example:80":            "http://lemmy.example",
+		"https://lemmy.example:8443":         "https://lemmy.example:8443",
+	} {
+		server, err := normalizeFediverseInstanceURL(raw)
+		require.NoError(t, err)
+		require.Equal(t, want, server)
+	}
 }

@@ -76,3 +76,26 @@ func TestForceRefreshAccessTokenMarksGrantFailedAfterPermanentProviderFailure(t 
 		require.Contains(t, account.ErrorMessage, "Reconnect")
 	}
 }
+
+func TestLegacyRefreshNamesTheStoredAccount(t *testing.T) {
+	db := newGrantTestDB(t)
+	encryptor := crypto.NewTokenEncryptor("legacy-secret")
+	refresh, err := encryptor.Encrypt("refresh")
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.SocialAccount{
+		ID: "legacy", WorkspaceID: "workspace-1", Platform: "bluesky", AccountID: "did:plc:ada", Slug: "legacy",
+		AccessTokenEnc: []byte{}, RefreshTokenEnc: refresh, IsActive: true,
+	}).Exec(t.Context())
+	require.NoError(t, err)
+	adapter := &stubAdapter{
+		capability: platform.RefreshCapability{Supported: true, CredentialSource: platform.RefreshCredentialRefreshToken},
+		tokenResp:  &platform.TokenResult{AccessToken: "next", ExpiresIn: 3600},
+	}
+	manager := NewTokenManager(db, encryptor)
+	manager.SetProvider("bluesky", adapter)
+
+	token, err := manager.ForceRefreshAccessToken(t.Context(), "legacy")
+	require.NoError(t, err)
+	require.Equal(t, "next", token)
+	require.Equal(t, platform.RefreshTokenInput{RefreshToken: "refresh", Subject: "did:plc:ada"}, adapter.gotInput)
+}

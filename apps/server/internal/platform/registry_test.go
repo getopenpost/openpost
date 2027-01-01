@@ -135,3 +135,25 @@ func TestXAppAcceptsEitherOAuthClient(t *testing.T) {
 	err := ValidateAppConfig(AppConfig{Provider: "x", RedirectURI: redirect})
 	require.ErrorContains(t, err, "client_id or oauth2_client_id")
 }
+
+// However an instance was typed, its accounts and its adapter meet on one key.
+func TestInstanceSpellingsShareOneAdapter(t *testing.T) {
+	const typed, server = "https://Social.Example:443/", "https://social.example"
+	for _, provider := range []string{providerMastodon, providerPixelfed} {
+		adapters, _, err := BuildAdapterRegistry([]AppConfig{{
+			Provider: provider, Name: "Main", InstanceURL: typed, ClientID: "client", ClientSecret: "secret", RedirectURI: "https://app.test/callback",
+		}}, RegistryOptions{})
+		require.NoError(t, err)
+		adapter := adapters[AccountProviderKey(provider, server, "")]
+		require.NotNil(t, adapter, provider)
+		require.Same(t, adapter, adapters[AccountProviderKey(provider, typed, "")])
+		require.Same(t, adapter, adapters[provider+":Main"])
+		require.Equal(t, server, adapterInstance(adapter))
+	}
+	for _, provider := range []string{providerPeerTube, providerLemmy, providerPieFed} {
+		adapter, ok := NewInstanceAdapter(provider, typed)
+		require.True(t, ok)
+		require.Equal(t, server, adapterInstance(adapter))
+		require.Equal(t, provider+":"+server, AccountProviderKey(provider, typed, ""))
+	}
+}

@@ -26,7 +26,7 @@ type PieFedAdapter struct {
 }
 
 func NewPieFedAdapter(instanceURL string) *PieFedAdapter {
-	return &PieFedAdapter{instanceURL: strings.TrimRight(strings.TrimSpace(instanceURL), "/")}
+	return &PieFedAdapter{instanceURL: CanonicalServerURL(instanceURL)}
 }
 
 func (p *PieFedAdapter) InstanceURL() string {

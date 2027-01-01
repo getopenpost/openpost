@@ -268,6 +268,59 @@ func TestAccountHeldThroughAnotherServerIsNotReplaced(t *testing.T) {
 	require.Zero(t, grants)
 }
 
+// A server typed with other casing or its default port is still the same server.
+func TestReconnectFindsAnAccountStoredUnderAnotherSpelling(t *testing.T) {
+	ctx, db := t.Context(), createTestDB(t)
+	seedWorkspaceMember(t, db, "ws", "user")
+	saver := NewAccountSaver(db, crypto.NewTokenEncryptor("test-master-key"))
+	connect := func(server string) *models.SocialAccount {
+		identity, _, err := platform.VerifyProfile(ctx, "lemmy", identityFixture{account: "42", instance: server}, &platform.TokenResult{AccessToken: "token"})
+		require.NoError(t, err)
+		account, err := saver.SaveAccountFromInput(ctx, SaveAccountInput{
+			Actor: accountSaverActor("user"), UserID: "user", WorkspaceID: "ws", Identity: identity, AccountUsername: "ada",
+			Token: &platform.TokenResult{AccessToken: "token"}, Grant: AuthorizationGrantInput{ProviderProjectID: server},
+		})
+		require.NoError(t, err)
+		return account
+	}
+	first := connect("https://lemmy.example")
+	const stored = "https://Lemmy.Example:443"
+	_, err := db.ExecContext(ctx, "UPDATE social_accounts SET instance_url = ?", stored)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, "UPDATE oauth_grants SET instance_url = ?, provider_project_id = ?", stored, stored)
+	require.NoError(t, err)
+
+	again := connect("https://lemmy.example")
+	require.Equal(t, first.ID, again.ID)
+	require.Equal(t, first.OAuthGrantID, again.OAuthGrantID)
+	require.Equal(t, stored, again.InstanceURL, "saved posts name the destination by the stored server")
+	require.NotEqual(t, first.ID, connect("https://other.example").ID)
+}
+
+// Credentials from another provider app get their own grant. The stored one may
+// still serve other accounts.
+func TestAnotherProviderAppDoesNotReplaceAGrant(t *testing.T) {
+	ctx, db := t.Context(), createTestDB(t)
+	seedWorkspaceMember(t, db, "ws", "user")
+	saver := NewAccountSaver(db, crypto.NewTokenEncryptor("test-master-key"))
+	connect := func(app, refreshToken string) models.OAuthGrant {
+		account, err := saver.SaveAccountFromInput(ctx, SaveAccountInput{
+			Actor: accountSaverActor("user"), UserID: "user", WorkspaceID: "ws", Identity: verifiedIdentity(t, "threads", "ada"), AccountUsername: "ada",
+			Token: &platform.TokenResult{AccessToken: "token", RefreshToken: refreshToken}, Grant: AuthorizationGrantInput{ProviderProjectID: app},
+		})
+		require.NoError(t, err)
+		return loadAccountGrant(t, db, account)
+	}
+	first := connect("app-1", "refresh")
+	second := connect("app-2", "")
+	require.NotEqual(t, first.ID, second.ID)
+	require.Empty(t, second.RefreshTokenEnc, "a refresh token belongs to the app it was issued to")
+	require.Equal(t, second.ID, connect("app-2", "").ID)
+	var kept models.OAuthGrant
+	require.NoError(t, db.NewSelect().Model(&kept).Where("id = ?", first.ID).Scan(ctx))
+	require.Equal(t, first, kept)
+}
+
 func storedFeatures(t *testing.T, db *bun.DB, accountID string) map[string]bool {
 	t.Helper()
 	var rows []models.AccountFeature

@@ -90,6 +90,10 @@ Pending selections preserve both access-token and refresh-token expiry. The auth
 
 Reconnecting replaces credentials only for the same provider, ID and server. The one exception is a Bluesky account whose DID document names its new server. A refresh that answers for another account is an error.
 
+`CanonicalServerURL` gives every server one spelling, for adapter keys and for comparing accounts. Older rows may hold another one, so compare through `Identity` or `AccountProviderKey`, not with the raw column. Reconnecting keeps the stored spelling, because saved posts name their destination by it.
+
+Bluesky calls that carry a password or token never follow a redirect. Identity lookups carry neither, and may follow up to five checked ones.
+
 ## Saved authorization grants
 
 `oauth_grants` holds the encrypted credentials. `social_accounts.oauth_grant_id` links each destination to its grant. The legacy account token columns remain for compatibility. Keep them empty on writes and read credentials from the grant.

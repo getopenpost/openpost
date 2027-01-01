@@ -86,7 +86,8 @@ type blueskyChatHost struct {
 // chatAdapter returns the adapter that serves an account's chat requests. The
 // bsky.social entryway answers proxied chat.bsky methods with 501
 // MethodNotImplemented, so Bluesky-hosted accounts call the PDS host named in
-// their DID document. An adapter for any other PDS already addresses it.
+// their DID document, which must be one of Bluesky's servers: the token was not
+// issued for any other. An adapter for another PDS already addresses it.
 func (b *BlueskyAdapter) chatAdapter(ctx context.Context, did string) (*BlueskyAdapter, error) {
 	if b.pdsURL != BlueskyDefaultPDSURL {
 		return b, nil
@@ -106,7 +107,11 @@ func (b *BlueskyAdapter) chatAdapter(ctx context.Context, did string) (*BlueskyA
 	if err != nil {
 		return nil, err
 	}
-	adapter := NewResolvedBlueskyAdapter(endpoint)
+	server := CanonicalServerURL(endpoint)
+	if !isBlueskyHostedServer(server) {
+		return nil, fmt.Errorf("the account's identity record names a server that is not a Bluesky server")
+	}
+	adapter := guardedBlueskyAdapter(server)
 	b.chatHosts.Store(did, blueskyChatHost{adapter: adapter, expires: time.Now().Add(blueskyChatHostTTL)})
 	return adapter, nil
 }

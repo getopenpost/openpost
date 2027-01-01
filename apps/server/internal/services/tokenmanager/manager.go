@@ -600,7 +600,7 @@ func (tm *TokenManager) forceRefreshLegacyAccessToken(ctx context.Context, accou
 }
 
 func (tm *TokenManager) refreshLegacyToken(ctx context.Context, account *models.SocialAccount, provider platform.Adapter, capability platform.RefreshCapability) (string, error) {
-	grant := &models.OAuthGrant{ID: account.ID, AccessTokenEnc: account.AccessTokenEnc, RefreshTokenEnc: account.RefreshTokenEnc}
+	grant := &models.OAuthGrant{ID: account.ID, ProviderSubject: account.AccountID, AccessTokenEnc: account.AccessTokenEnc, RefreshTokenEnc: account.RefreshTokenEnc}
 	input, err := tm.refreshInputForGrant(grant, capability.CredentialSource)
 	if err != nil {
 		return "", err

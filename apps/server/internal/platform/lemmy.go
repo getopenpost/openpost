@@ -30,7 +30,7 @@ type LemmyAdapter struct {
 }
 
 func NewLemmyAdapter(instanceURL string) *LemmyAdapter {
-	return &LemmyAdapter{instanceURL: strings.TrimRight(strings.TrimSpace(instanceURL), "/")}
+	return &LemmyAdapter{instanceURL: CanonicalServerURL(instanceURL)}
 }
 
 func (l *LemmyAdapter) InstanceURL() string {

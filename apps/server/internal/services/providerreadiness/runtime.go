@@ -129,12 +129,10 @@ func CanonicalInstanceURL(provider, instanceURL string) string {
 	if err != nil || parsed.Hostname() == "" {
 		return instanceURL
 	}
-	parsed.Scheme = strings.ToLower(parsed.Scheme)
-	parsed.Host = strings.ToLower(parsed.Host)
 	parsed.User = nil
 	parsed.Path, parsed.RawPath, parsed.RawQuery, parsed.Fragment = "", "", "", ""
 	parsed.ForceQuery, parsed.RawFragment = false, ""
-	return strings.TrimRight(parsed.String(), "/")
+	return platform.CanonicalServerURL(parsed.String())
 }
 
 func instanceKeyedProvider(provider string) bool {

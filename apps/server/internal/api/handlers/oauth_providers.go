@@ -17,32 +17,32 @@ import (
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
-func (h *OAuthHandler) getProvider(platform, serverName string) (platform.Adapter, error) {
-	if isCompatOAuthProvider(platform) {
+func (h *OAuthHandler) getProvider(provider, serverName string) (platform.Adapter, error) {
+	if isCompatOAuthProvider(provider) {
 		if serverName == "" {
-			return nil, fmt.Errorf("server_name required for %s", platform)
+			return nil, fmt.Errorf("server_name required for %s", provider)
 		}
-		key := platform + ":" + serverName
-		adapter, ok := h.provider(key)
+		// A server is named by its configured name or its address.
+		adapter, ok := h.provider(platform.AccountProviderKey(provider, serverName, ""))
 		if !ok && !strings.Contains(serverName, "://") {
-			adapter, ok = h.provider(platform + ":https://" + strings.ToLower(serverName))
+			adapter, ok = h.provider(platform.AccountProviderKey(provider, "https://"+serverName, ""))
 		}
 		if !ok {
-			return nil, fmt.Errorf("unknown %s server: %s", platform, serverName)
+			return nil, fmt.Errorf("unknown %s server: %s", provider, serverName)
 		}
 		return adapter, nil
 	}
 
-	key := platform
-	if platform == "instagram" && serverName == "instagram_login" {
+	key := provider
+	if provider == "instagram" && serverName == "instagram_login" {
 		key = "instagram:instagram_login"
 	}
-	if platform == "discord" {
+	if provider == "discord" {
 		key = "discord:bot"
 	}
 	adapter, ok := h.provider(key)
 	if !ok {
-		return nil, fmt.Errorf("unsupported platform: %s", platform)
+		return nil, fmt.Errorf("unsupported platform: %s", provider)
 	}
 	return adapter, nil
 }
@@ -56,7 +56,7 @@ func (h *OAuthHandler) getCompatProvider(ctx context.Context, provider, serverNa
 		return adapter, mastodonInstanceURL(adapter), nil
 	}
 	if strings.Contains(serverName, "://") {
-		requestedInstanceURL := strings.TrimRight(strings.TrimSpace(serverName), "/")
+		requestedInstanceURL := platform.CanonicalServerURL(serverName)
 		for key, candidate := range h.providerSnapshot() {
 			if !strings.HasPrefix(key, provider+":") {
 				continue
@@ -80,7 +80,7 @@ func (h *OAuthHandler) getDynamicCompatProvider(ctx context.Context, provider, i
 	if err != nil {
 		return nil, "", err
 	}
-	h.registerProvider(provider+":"+canonicalURL, adapter)
+	h.registerProvider(platform.AccountProviderKey(provider, canonicalURL, ""), adapter)
 	if h.readiness != nil {
 		configs, listErr := h.mastodonApps.ListActiveAppConfigs(ctx)
 		if listErr != nil {

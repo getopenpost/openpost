@@ -300,9 +300,7 @@ func (s *AccountSaver) persistSaveAccounts(ctx context.Context, inputs []SaveAcc
 					return err
 				}
 				retiredAvatars = append(retiredAvatars, retiredAvatar)
-				account.ID = existing.ID
-				account.CreatedAt = existing.CreatedAt
-				account.IsNewlyInserted = false
+				keepStoredIdentity(account, existing)
 				isExisting[index] = true
 			}
 			if owner := used[account.Slug]; owner != "" && owner != account.ID {
@@ -324,6 +322,16 @@ func (s *AccountSaver) persistSaveAccounts(ctx context.Context, inputs []SaveAcc
 		return runAlongside(txCtx, tx, alongside)
 	})
 	return retiredAvatars, err
+}
+
+func keepStoredIdentity(account, existing *models.SocialAccount) {
+	account.ID = existing.ID
+	account.CreatedAt = existing.CreatedAt
+	account.IsNewlyInserted = false
+	if platform.IsInstanceScopedProvider(account.Platform) {
+		// Saved posts name the destination by the server as it was stored.
+		account.InstanceURL = existing.InstanceURL
+	}
 }
 
 func runAlongside(ctx context.Context, tx bun.Tx, changes []func(context.Context, bun.Tx) error) error {
@@ -506,7 +514,8 @@ func mayReuseGrant(identity platform.Identity, existing *models.OAuthGrant, meta
 	if !identity.MayReplace(existing.InstanceURL) {
 		return false
 	}
-	return identity.Provider() == "bluesky" || existing.ProviderProjectID == metadata.ProviderProjectID
+	return identity.Provider() == "bluesky" ||
+		platform.CanonicalServerURL(existing.ProviderProjectID) == platform.CanonicalServerURL(metadata.ProviderProjectID)
 }
 
 func commonExistingGrantID(indexes []int, accounts []*models.SocialAccount) string {
@@ -643,32 +652,33 @@ func persistAuthorizationGrant(ctx context.Context, tx bun.Tx, prepared prepared
 // fails when the account is held through a server that identity does not speak
 // for, because saving would hand the account to other credentials.
 func findReplaceableAccount(ctx context.Context, db bun.IDB, workspaceID string, identity platform.Identity) (*models.SocialAccount, error) {
+	var accounts []models.SocialAccount
 	query := db.NewSelect().
-		Model((*models.SocialAccount)(nil)).
+		Model(&accounts).
 		Where("workspace_id = ?", workspaceID).
 		Where("platform = ?", identity.Provider()).
 		Where("publishing_connection_id IS NULL").
-		Order("is_active DESC", "created_at DESC").
-		Limit(1)
+		Order("is_active DESC").
+		OrderExpr("instance_url IS NOT DISTINCT FROM ? DESC", identity.Instance()).
+		Order("created_at DESC")
 	if identity.Provider() == "youtube" {
 		query = query.Where("account_id IN (?, ?)", identity.Subject(), dataretention.RetiredYouTubeIdentity(workspaceID, identity.Subject()))
 	} else {
 		query = query.Where("account_id = ?", identity.Subject())
 	}
-	if platform.IsInstanceScopedProvider(identity.Provider()) {
-		query = query.Where("instance_url = ?", identity.Instance())
-	}
-	var account models.SocialAccount
-	if err := query.Scan(ctx, &account); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil
-		}
+	if err := query.Scan(ctx); err != nil {
 		return nil, fmt.Errorf("loading existing provider account: %w", err)
 	}
-	if !identity.MayReplace(account.InstanceURL) {
-		return nil, ErrAccountOnAnotherServer
+	for index := range accounts {
+		if identity.MayReplace(accounts[index].InstanceURL) {
+			return &accounts[index], nil
+		}
+		// The same ID on another server is another account there.
+		if !platform.IsInstanceScopedProvider(identity.Provider()) {
+			return nil, ErrAccountOnAnotherServer
+		}
 	}
-	return &account, nil
+	return nil, nil
 }
 
 func encodeCapabilityState(state map[string]string) (string, time.Time, error) {

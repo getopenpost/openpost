@@ -71,7 +71,7 @@ func (fn resolverFunc) LookupIPAddr(ctx context.Context, host string) ([]net.IPA
 	return fn(ctx, host)
 }
 
-func stubBlueskyResolution(t *testing.T, responses map[string]string, calls *int) {
+func stubBlueskyResolution(t *testing.T, responses map[string]string) {
 	t.Helper()
 
 	originalClient := httpClient
@@ -90,9 +90,6 @@ func stubBlueskyResolution(t *testing.T, responses map[string]string, calls *int
 		return []net.IPAddr{{IP: net.ParseIP("93.184.216.34")}}, nil
 	})
 	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		if calls != nil {
-			*calls++
-		}
 		body, ok := responses[req.URL.String()]
 		if !ok {
 			return &http.Response{StatusCode: http.StatusNotFound, Body: io.NopCloser(strings.NewReader("{}")), Request: req}, nil
@@ -111,7 +108,7 @@ func blueskyDIDDocument(did, handle, endpoint string) string {
 }
 
 func TestResolvedBlueskyAdapterRevalidatesPDSBeforeSendingCredentials(t *testing.T) {
-	stubBlueskyResolution(t, nil, nil)
+	stubBlueskyResolution(t, nil)
 	blueskyPDSDNSResolver = resolverFunc(func(_ context.Context, _ string) ([]net.IPAddr, error) {
 		return []net.IPAddr{{IP: net.ParseIP("10.0.0.5")}}, nil
 	})

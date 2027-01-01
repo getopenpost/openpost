@@ -44,7 +44,7 @@ type PeerTubeAdapter struct {
 }
 
 func NewPeerTubeAdapter(instanceURL string) *PeerTubeAdapter {
-	return &PeerTubeAdapter{instanceURL: strings.TrimRight(strings.TrimSpace(instanceURL), "/")}
+	return &PeerTubeAdapter{instanceURL: CanonicalServerURL(instanceURL)}
 }
 
 func (p *PeerTubeAdapter) InstanceURL() string {

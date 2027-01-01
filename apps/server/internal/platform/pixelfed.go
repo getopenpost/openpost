@@ -18,7 +18,7 @@ type PixelfedAdapter struct {
 func NewPixelfedAdapter(clientID, clientSecret, redirectURI, instanceURL string) *PixelfedAdapter {
 	return &PixelfedAdapter{
 		compat: mastodonCompatCredentials{
-			instanceURL:  instanceURL,
+			instanceURL:  CanonicalServerURL(instanceURL),
 			clientID:     clientID,
 			clientSecret: clientSecret,
 			redirectURI:  redirectURI,

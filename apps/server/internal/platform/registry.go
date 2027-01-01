@@ -263,7 +263,7 @@ func AppConfigMergeKey(app AppConfig) string {
 		return app.Provider + ":" + app.ConnectionMode
 	}
 	if app.Provider == providerMastodon || app.Provider == providerPixelfed {
-		return app.Provider + ":" + app.InstanceURL
+		return app.Provider + ":" + CanonicalServerURL(app.InstanceURL)
 	}
 	if app.Provider == providerDiscord && app.ConnectionMode == ConnectionModeBot {
 		return app.Provider + ":" + app.ConnectionMode
@@ -283,10 +283,10 @@ func AccountProviderKey(provider, instanceURL, capabilityStateJSON string) strin
 		}
 	}
 	if provider == providerMastodon || provider == providerPixelfed {
-		return provider + ":" + strings.TrimRight(strings.TrimSpace(instanceURL), "/")
+		return provider + ":" + CanonicalServerURL(instanceURL)
 	}
 	if provider == providerPeerTube || provider == providerLemmy || provider == providerPieFed {
-		if instance := strings.TrimRight(strings.TrimSpace(instanceURL), "/"); instance != "" {
+		if instance := CanonicalServerURL(instanceURL); instance != "" {
 			return provider + ":" + instance
 		}
 		return provider
@@ -342,10 +342,10 @@ func adapterKeys(app AppConfig) []string {
 
 	keys := []string{}
 	if app.InstanceURL != "" {
-		keys = append(keys, app.Provider+":"+app.InstanceURL)
+		keys = append(keys, AccountProviderKey(app.Provider, app.InstanceURL, ""))
 	}
 	if app.Name != "" {
-		keys = append(keys, app.Provider+":"+app.Name)
+		keys = append(keys, AccountProviderKey(app.Provider, app.Name, ""))
 	}
 	return keys
 }

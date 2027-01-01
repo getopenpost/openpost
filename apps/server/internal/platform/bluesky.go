@@ -53,28 +53,35 @@ func NewBlueskyAdapter(pdsURL string) *BlueskyAdapter {
 // account's DID document. Every request revalidates and resolves the target
 // through netguard so DNS rebinding and redirects cannot receive credentials.
 func NewResolvedBlueskyAdapter(pdsURL string) *BlueskyAdapter {
+	return guardedBlueskyAdapter(CanonicalBlueskyPDSURL(pdsURL))
+}
+
+func guardedBlueskyAdapter(server string) *BlueskyAdapter {
 	policy := blueskyPDSPolicy()
-	return &BlueskyAdapter{
-		pdsURL:    CanonicalBlueskyPDSURL(pdsURL),
-		pdsPolicy: &policy,
-		pdsClient: blueskyPDSHTTPClient(policy),
-	}
+	return &BlueskyAdapter{pdsURL: server, pdsPolicy: &policy, pdsClient: blueskyPDSHTTPClient(policy)}
 }
 
+// CanonicalBlueskyPDSURL is the one spelling of a personal data server. Every
+// server Bluesky runs under bsky.network is reached through the default PDS.
 func CanonicalBlueskyPDSURL(raw string) string {
-	trimmed := strings.TrimRight(strings.TrimSpace(raw), "/")
-	parsed, err := url.Parse(trimmed)
-	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return trimmed
+	server := CanonicalServerURL(raw)
+	if isBlueskyHostedServer(server) {
+		return BlueskyDefaultPDSURL
 	}
-	parsed.Scheme = strings.ToLower(parsed.Scheme)
-	parsed.Host = strings.ToLower(parsed.Host)
-	return strings.TrimRight(parsed.String(), "/")
+	return server
 }
 
+// isBlueskyHostedServer reports whether a canonical URL is the plain https
+// origin of a server Bluesky runs.
+func isBlueskyHostedServer(server string) bool {
+	host, secure := strings.CutPrefix(server, "https://")
+	return secure && !strings.ContainsAny(host, "/?#@:") && (host == "bsky.network" || strings.HasSuffix(host, ".bsky.network"))
+}
+
+// doRequest carries the account's credential, so it never follows a redirect.
 func (b *BlueskyAdapter) doRequest(ctx context.Context, method, rawURL string, body io.Reader, headers map[string]string) ([]byte, error) {
 	if b.pdsPolicy == nil {
-		return DoRequest(ctx, method, rawURL, body, headers)
+		return DoRequestNoRedirect(ctx, method, rawURL, body, headers)
 	}
 	return blueskyGuardedRequest(ctx, b.pdsClient, *b.pdsPolicy, method, rawURL, body, headers)
 }
@@ -178,7 +185,7 @@ func (b *BlueskyAdapter) RefreshToken(ctx context.Context, input RefreshTokenInp
 	if err := json.Unmarshal(respBody, &session); err != nil {
 		return nil, fmt.Errorf("decoding bluesky refresh: %w", err)
 	}
-	if input.Subject != "" && session.Did != input.Subject {
+	if session.Did == "" || input.Subject != "" && session.Did != input.Subject {
 		return nil, fmt.Errorf("bluesky refresh: %w", ErrIdentityMismatch)
 	}
 
@@ -311,7 +318,7 @@ func (b *BlueskyAdapter) uploadBlob(ctx context.Context, accessToken, mimeType s
 	if b.pdsPolicy != nil {
 		respBody, err = blueskyGuardedRequest(ctx, mediaHTTPClient(b.pdsClient), *b.pdsPolicy, http.MethodPost, endpoint, reader, headers)
 	} else {
-		respBody, err = doMediaRequest(ctx, http.MethodPost, endpoint, reader, headers)
+		respBody, err = requestWithoutRedirect(ctx, mediaHTTPClient(httpClient), http.MethodPost, endpoint, reader, headers)
 	}
 	if err != nil {
 		return "", unacceptedMediaError(fmt.Errorf("bluesky upload blob: %w", err))
@@ -364,7 +371,7 @@ func (b *BlueskyAdapter) uploadVideo(ctx context.Context, accessToken, did strin
 	if err != nil {
 		return "", err
 	}
-	jobResp, err := doMediaRequest(ctx, "POST", uploadURL, body, map[string]string{
+	jobResp, err := requestWithoutRedirect(ctx, mediaHTTPClient(httpClient), "POST", uploadURL, body, map[string]string{
 		headerAuthorization: bearerPrefix + serviceToken,
 		headerContentType:   req.MimeType,
 	})
@@ -471,7 +478,13 @@ func serviceAuthPDSHost(pdsURL string) (string, error) {
 	return host, nil
 }
 
-const blueskyResolveTimeout = 5 * time.Second
+const (
+	blueskyResolveTimeout = 5 * time.Second
+	// An identity lookup carries no credential, so it may follow a few redirects.
+	blueskyLookupMaxRedirects = 5
+	blueskyHandleMaxBytes     = 4 << 10
+	blueskyDocumentMaxBytes   = 64 << 10
+)
 
 // Tests substitute a resolver so URL validation never performs real DNS.
 var blueskyPDSDNSResolver netguard.Resolver
@@ -502,7 +515,7 @@ func fetchBlueskyPDSEndpoint(ctx context.Context, client *http.Client, policy ne
 	if err != nil {
 		return "", err
 	}
-	document, err := blueskyGuardedGet(ctx, client, policy, documentURL)
+	document, err := blueskyLookup(ctx, client, policy, documentURL, blueskyDocumentMaxBytes)
 	if err != nil {
 		return "", fmt.Errorf("fetching bluesky did document: %w", err)
 	}
@@ -513,8 +526,8 @@ func blueskyResolveDID(ctx context.Context, client *http.Client, policy netguard
 	if strings.HasPrefix(identifier, "did:") {
 		return identifier, nil
 	}
-	body, err := blueskyGuardedGet(ctx, client, policy,
-		"https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle="+url.QueryEscape(identifier))
+	body, err := blueskyLookup(ctx, client, policy,
+		"https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle="+url.QueryEscape(identifier), blueskyHandleMaxBytes)
 	if err == nil {
 		var resolved struct {
 			DID string `json:"did"`
@@ -524,7 +537,7 @@ func blueskyResolveDID(ctx context.Context, client *http.Client, policy netguard
 		}
 	}
 
-	body, fallbackErr := blueskyGuardedGet(ctx, client, policy, "https://"+identifier+"/.well-known/atproto-did")
+	body, fallbackErr := blueskyLookup(ctx, client, policy, "https://"+identifier+"/.well-known/atproto-did", blueskyHandleMaxBytes)
 	if fallbackErr != nil {
 		return "", fmt.Errorf("resolving bluesky handle: %w", fallbackErr)
 	}
@@ -550,11 +563,43 @@ func blueskyDIDDocumentURL(did string) (string, error) {
 	}
 }
 
-func blueskyGuardedGet(ctx context.Context, client *http.Client, policy netguard.URLPolicy, rawURL string) ([]byte, error) {
-	return blueskyGuardedRequest(ctx, client, policy, http.MethodGet, rawURL, nil, nil)
+// blueskyLookup reads a small public answer. Every address it visits must pass
+// the policy, whatever transport the client uses.
+func blueskyLookup(ctx context.Context, base *http.Client, policy netguard.URLPolicy, rawURL string, maxBytes int) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("creating bluesky lookup: %w", err)
+	}
+	if err := netguard.ValidateURL(ctx, req.URL, policy); err != nil {
+		return nil, err
+	}
+	client := *base
+	client.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+		if len(via) > blueskyLookupMaxRedirects {
+			return errors.New("bluesky lookup redirected too often")
+		}
+		return netguard.ValidateURL(next.Context(), next.URL, policy)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, sanitizeTransportError(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, int64(maxBytes)+1))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, NewHTTPError(resp.StatusCode, resp.Header, body)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading bluesky lookup: %w", err)
+	}
+	if len(body) > maxBytes {
+		return nil, &responseTooLargeError{limit: maxBytes}
+	}
+	return body, nil
 }
 
-// blueskyGuardedRequest validates the target before the guarded client dials it.
+// blueskyGuardedRequest validates the target before the guarded client dials
+// it. It carries a credential, so it never follows a redirect.
 func blueskyGuardedRequest(ctx context.Context, client *http.Client, policy netguard.URLPolicy, method, rawURL string, body io.Reader, headers map[string]string) ([]byte, error) {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
@@ -563,7 +608,7 @@ func blueskyGuardedRequest(ctx context.Context, client *http.Client, policy netg
 	if err := netguard.ValidateURL(ctx, parsed, policy); err != nil {
 		return nil, err
 	}
-	return doRequestWithClient(ctx, client, method, rawURL, body, headers)
+	return requestWithoutRedirect(ctx, client, method, rawURL, body, headers)
 }
 
 func blueskyPDSEndpoint(document []byte, expectedDID, expectedHandle string) (string, error) {
@@ -607,8 +652,8 @@ func blueskyDIDClaimsHandle(aliases []string, expectedHandle string) bool {
 	return false
 }
 
-// normalizeBlueskyPDSURL returns the origin to talk to. Bluesky's own servers
-// under bsky.network are all reached through the default PDS.
+// normalizeBlueskyPDSURL checks an endpoint from a DID document and returns the
+// server to talk to.
 func normalizeBlueskyPDSURL(ctx context.Context, raw string, policy netguard.URLPolicy) (string, error) {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || parsed.Hostname() == "" {
@@ -617,18 +662,14 @@ func normalizeBlueskyPDSURL(ctx context.Context, raw string, policy netguard.URL
 	if parsed.User != nil || (parsed.Path != "" && parsed.Path != "/") || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return "", fmt.Errorf("bluesky pds endpoint must be an origin url")
 	}
-	parsed.Scheme = strings.ToLower(parsed.Scheme)
-	parsed.Host = strings.ToLower(parsed.Host)
-	parsed.Path = ""
-	parsed.RawPath = ""
-
-	if host := strings.ToLower(parsed.Hostname()); host == "bsky.network" || strings.HasSuffix(host, ".bsky.network") {
-		return BlueskyDefaultPDSURL, nil
+	server := CanonicalBlueskyPDSURL(raw)
+	if server == BlueskyDefaultPDSURL {
+		return server, nil
 	}
 	if err := netguard.ValidateURL(ctx, parsed, policy); err != nil {
 		return "", err
 	}
-	return strings.TrimRight(parsed.String(), "/"), nil
+	return server, nil
 }
 
 type blueskyBlob struct {
@@ -680,7 +721,7 @@ func (b *BlueskyAdapter) resumeVideoJob(ctx context.Context, accessToken, jobID 
 		return "", &MediaUploadError{RetryClassification: MediaRetryReconcile, Err: err}
 	}
 	statusURL := "https://video.bsky.app/xrpc/app.bsky.video.getJobStatus?jobId=" + url.QueryEscape(jobID)
-	respBody, err := DoRequest(ctx, http.MethodGet, statusURL, nil, map[string]string{headerAuthorization: bearerPrefix + serviceToken})
+	respBody, err := DoRequestNoRedirect(ctx, http.MethodGet, statusURL, nil, map[string]string{headerAuthorization: bearerPrefix + serviceToken})
 	if err != nil {
 		return "", &MediaUploadError{RetryClassification: MediaRetryReconcile, Err: fmt.Errorf("bluesky video job status: %w", err)}
 	}

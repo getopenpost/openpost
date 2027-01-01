@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"unicode"
 )
@@ -120,10 +121,11 @@ func (i Identity) MayReplace(storedInstance string) bool {
 	return i.Verified() && (i.instance == i.storedServer(storedInstance) || i.MovedFrom(storedInstance))
 }
 
-// storedServer reads accounts saved before their server was recorded.
+// storedServer reads the server of a saved account, which may predate the one
+// spelling or, on Bluesky, not be recorded.
 func (i Identity) storedServer(stored string) string {
 	if i.provider != providerBluesky {
-		return stored
+		return CanonicalServerURL(stored)
 	}
 	if stored == "" {
 		return BlueskyDefaultPDSURL
@@ -131,8 +133,23 @@ func (i Identity) storedServer(stored string) string {
 	return CanonicalBlueskyPDSURL(stored)
 }
 
+// CanonicalServerURL is the one spelling of a server address: lower-case scheme
+// and host, no default port and no trailing slash.
+func CanonicalServerURL(raw string) string {
+	trimmed := strings.TrimRight(strings.TrimSpace(raw), "/")
+	parsed, err := url.Parse(trimmed)
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+		return trimmed
+	}
+	parsed.Scheme, parsed.Host = strings.ToLower(parsed.Scheme), strings.ToLower(parsed.Host)
+	if port := map[string]string{"https": ":443", "http": ":80"}[parsed.Scheme]; port != "" {
+		parsed.Host = strings.TrimSuffix(parsed.Host, port)
+	}
+	return strings.TrimRight(parsed.String(), "/")
+}
+
 func newIdentity(provider, subject, instance, authorizer string, proof identityProof) (Identity, error) {
-	provider = NormalizeProviderKey(provider)
+	provider, instance = NormalizeProviderKey(provider), CanonicalServerURL(instance)
 	// IDs are stored and compared exactly as the network wrote them. Trimming
 	// or folding one here could merge two accounts.
 	if subject == "" || strings.ContainsFunc(subject, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
@@ -222,6 +239,9 @@ func verifyOwnProfile(provider string, adapter Adapter, token *TokenResult, prof
 // network returned for this authorization. offered is that list; anything
 // outside it is refused even if an adapter would accept it.
 func VerifySelection(ctx context.Context, provider string, adapter AccountSelectionAdapter, token *TokenResult, offered []AccountSelectionOption, selectionID string) (Identity, *SelectedAccount, error) {
+	if token == nil {
+		return Identity{}, nil, errors.New("token response is required")
+	}
 	listed := false
 	for _, option := range offered {
 		listed = listed || option.ID == selectionID
@@ -237,7 +257,8 @@ func VerifySelection(ctx context.Context, provider string, adapter AccountSelect
 		return Identity{}, nil, ErrSelectionNotOffered
 	}
 	// LinkedIn offers "person:1" and stores the author URN "urn:li:person:1".
-	if selected.AccountID != selectionID && selected.AccountID != "urn:li:"+selectionID {
+	linkedInURN := NormalizeProviderKey(provider) == providerLinkedIn && selected.AccountID == "urn:li:"+selectionID
+	if selected.AccountID != selectionID && !linkedInURN {
 		return Identity{}, nil, fmt.Errorf("%s: %w", provider, ErrIdentityMismatch)
 	}
 	if selected.Token == nil {

@@ -16,7 +16,7 @@ func TestBlueskyChatUsesTheAccountPDSForBlueskyHostedAccounts(t *testing.T) {
 	stubBlueskyResolution(t, map[string]string{
 		plcURL:     blueskyDIDDocument(did, "", "https://morel.us-east.host.bsky.network"),
 		pdsListURL: `{"convos":[{"id":"convo-1","members":[{"did":"` + did + `"},{"did":"did:plc:alice","handle":"alice.bsky.social"}],"lastMessage":{"$type":"chat.bsky.convo.defs#messageView","id":"m1","text":"hi","sender":{"did":"did:plc:alice"},"sentAt":"2026-09-01T10:01:00Z"}}]}`,
-	}, nil)
+	})
 
 	adapter := NewBlueskyAdapter("")
 	for range 2 {

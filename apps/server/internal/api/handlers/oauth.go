@@ -40,9 +40,9 @@ func isCompatOAuthProvider(provider string) bool {
 	return provider == mastodonProvider || provider == pixelfedProvider
 }
 
-// normalizeFediverseInstanceURL trims a user-supplied instance URL for
-// credential-based Fediverse connects. OAuth instance URLs keep flowing
-// through the dynamic app service, which owns their validation.
+// normalizeFediverseInstanceURL reduces a user-supplied instance URL to its
+// server for credential-based Fediverse connects. OAuth instance URLs keep
+// flowing through the dynamic app service, which owns their validation.
 func normalizeFediverseInstanceURL(raw string) (string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -59,10 +59,10 @@ func normalizeFediverseInstanceURL(raw string) (string, error) {
 		return "", fmt.Errorf("instance_url must use http or https")
 	}
 	parsed.User = nil
-	parsed.Path = ""
+	parsed.Path, parsed.RawPath = "", ""
 	parsed.RawQuery = ""
 	parsed.Fragment = ""
-	return strings.TrimRight(parsed.String(), "/"), nil
+	return platform.CanonicalServerURL(parsed.String()), nil
 }
 
 const pendingAccountSelectionTTL = 20 * time.Minute

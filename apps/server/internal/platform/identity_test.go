@@ -123,9 +123,17 @@ func TestVerifySelectionOnlyAcceptsWhatTheNetworkOffered(t *testing.T) {
 	_, _, err = VerifySelection(t.Context(), "facebook", identityAnswer{selected: &SelectedAccount{AccountID: "page-2"}}, token, offered, "page-1")
 	require.ErrorIs(t, err, ErrIdentityMismatch)
 
+	_, _, err = VerifySelection(t.Context(), "facebook", identityAnswer{selected: &SelectedAccount{AccountID: "urn:li:page-1"}}, token, offered, "page-1")
+	require.ErrorIs(t, err, ErrIdentityMismatch, "only LinkedIn stores a URN for what it offered")
+	_, _, err = VerifySelection(t.Context(), "facebook", identityAnswer{selected: &SelectedAccount{AccountID: "page-1"}}, nil, offered, "page-1")
+	require.ErrorContains(t, err, "token response is required")
+
 	identity, _, err := VerifySelection(t.Context(), "facebook", identityAnswer{selected: &SelectedAccount{AccountID: "page-1"}}, token, offered, "page-1")
 	require.NoError(t, err)
 	require.Equal(t, "page-1", identity.Subject())
+	identity, _, err = VerifySelection(t.Context(), "linkedin", identityAnswer{selected: &SelectedAccount{AccountID: "urn:li:person:1"}}, token, []AccountSelectionOption{{ID: "person:1"}}, "person:1")
+	require.NoError(t, err)
+	require.Equal(t, "urn:li:person:1", identity.Subject())
 }
 
 func respondWith(t *testing.T, bodies map[string]string) {
@@ -160,6 +168,12 @@ func TestRefreshRefusesCredentialsOfAnotherAccount(t *testing.T) {
 			require.NotEmpty(t, token.AccessToken)
 		})
 	}
+}
+
+func TestBlueskyRefreshMustNameAnAccount(t *testing.T) {
+	respondWith(t, map[string]string{"com.atproto.server.refreshSession": `{"accessJwt":"h.eyJleHAiOjQxMDI0NDQ4MDB9.s","refreshJwt":"next"}`})
+	_, err := NewBlueskyAdapter("").RefreshToken(t.Context(), RefreshTokenInput{RefreshToken: "refresh"})
+	require.ErrorIs(t, err, ErrIdentityMismatch)
 }
 
 // Both networks number their accounts, so a reply without an ID would otherwise

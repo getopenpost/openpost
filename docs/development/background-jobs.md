@@ -56,7 +56,11 @@ An HTTP request must not wait on AI work that can approach 100 seconds, because 
 
 Every attempt runs with its kind's deadline (`jobregistry.Timeout`, 10 minutes by default). The heartbeat renews the lease only until that deadline. A job that ignores cancellation is abandoned after a short grace period: its lane moves on, and its lease expires for recovery. A heartbeat that finds the lease taken by another worker, or that has not confirmed a renewal for most of the stale window, cancels the running attempt. Failure side effects, such as a destination's shown retry time, commit only with the lease-fenced job update.
 
-Each lane's maintenance loop runs beside the lane and recovers that lane's jobs whose lease is older than `jobregistry.StaleProcessingAge` (15 minutes), every 30 seconds. Ordinary jobs return to `pending` without incrementing attempts, ambiguous provider writes fail instead of repeating, and publication jobs recover through `services/publishrecovery`, which startup migration also uses. A publication job that cannot be recovered safely is failed with a visible reason instead of blocking other recovery. Job payload workspace scoping queries PostgreSQL `JSONB` payloads directly.
+Every 30 seconds, each lane recovers jobs whose leases are older than `jobregistry.StaleProcessingAge` (15 minutes). Recovery fences interrupted provider writes first. Publication jobs go through `services/publishrecovery`, which checks their authorization before making them available again. A job that cannot safely resume gets a visible reason and does not block other jobs.
+
+Returning an interrupted job to `pending` counts one attempt. To allow for restarts, the worker can lose two attempts even when the job normally allows fewer than three. At `max(max_attempts, 3)`, the next worker claims the job only to record the final failure and settle its owner's records. It never runs the work again. Recurring jobs reset their counter and wait for the next scheduled run. Ordinary failures still use `max_attempts`.
+
+Job payload workspace scoping queries PostgreSQL `JSONB` payloads directly.
 
 ## Retention
 

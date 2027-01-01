@@ -514,6 +514,9 @@ func SettlePendingJob(ctx context.Context, tx bun.Tx, jobID string) error {
 	return resetInterruptedTargets(ctx, tx, jobID)
 }
 
+// WorkerStoppedMessage records why an interrupted job spent an attempt.
+const WorkerStoppedMessage = "The worker stopped while running this job."
+
 func MakeStaleJobPending(
 	ctx context.Context,
 	tx bun.Tx,
@@ -522,6 +525,8 @@ func MakeStaleJobPending(
 ) error {
 	result, err := tx.NewUpdate().Model((*models.Job)(nil)).
 		Set("status = ?", "pending").
+		Set("attempts = attempts + 1").
+		Set("last_error = ?", WorkerStoppedMessage).
 		Set("locked_at = NULL").
 		Set("locked_by = ''").
 		Where("id = ? AND status = ?", jobID, "processing").

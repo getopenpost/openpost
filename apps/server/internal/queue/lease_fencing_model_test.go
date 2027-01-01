@@ -310,8 +310,8 @@ func TestWorkerLeaseGenerationFencingRealPostgres(t *testing.T) {
 		require.Equal(t, jobStatusProcessing, stillGen2.Status, "stale same-worker finishFailedJob must not overwrite generation 2")
 		require.Equal(t, sameLeaseWorkerID, stillGen2.LockedBy)
 		require.Equal(t, int64(2), stillGen2.LeaseGeneration)
-		require.Equal(t, 0, stillGen2.Attempts)
-		require.Empty(t, stillGen2.LastError)
+		require.Equal(t, 1, stillGen2.Attempts)
+		require.Contains(t, stillGen2.LastError, "worker stopped")
 
 		release()
 		require.True(t, <-gen2Done)
@@ -345,8 +345,8 @@ func TestWorkerLeaseGenerationFencingRealPostgres(t *testing.T) {
 			}
 			var hijackErr error
 			_, gen2Done, hijackErr = hijackLeaseSameWorker(ctx, db, job.ID, jobregistry.ExecuteTrackedLinkSweep, func(_ context.Context, j2 *models.Job) error {
-				if j2.LeaseGeneration != 2 || j2.Attempts != 0 {
-					gen2CheckErr = fmt.Errorf("expected gen2 attempts=0, got gen=%d attempts=%d", j2.LeaseGeneration, j2.Attempts)
+				if j2.LeaseGeneration != 2 || j2.Attempts != 1 {
+					gen2CheckErr = fmt.Errorf("expected gen2 attempts=1, got gen=%d attempts=%d", j2.LeaseGeneration, j2.Attempts)
 				}
 				<-releaseGen2
 				return nil
@@ -579,14 +579,14 @@ func TestWorkerLeaseGenerationInterleavedScheduleRealPostgres(t *testing.T) {
 
 		// Regardless of whether gen 1 returned nil or error, gen 2 must remain processing and untouched.
 		mid := loadJob(t, db, jobID)
-		if mid.Status != jobStatusProcessing || mid.LockedBy != sameLeaseWorkerID || mid.LeaseGeneration != gen2Num || mid.Attempts != 0 {
+		if mid.Status != jobStatusProcessing || mid.LockedBy != sameLeaseWorkerID || mid.LeaseGeneration != gen2Num || mid.Attempts != 1 {
 			release()
 			<-gen2Done
 		}
 		require.Equal(t, jobStatusProcessing, mid.Status, "mask=%d", mask)
 		require.Equal(t, sameLeaseWorkerID, mid.LockedBy, "mask=%d", mask)
 		require.Equal(t, gen2Num, mid.LeaseGeneration, "mask=%d", mask)
-		require.Equal(t, 0, mid.Attempts, "mask=%d", mask)
+		require.Equal(t, 1, mid.Attempts, "mask=%d", mask)
 
 		release()
 		require.True(t, <-gen2Done, "mask=%d", mask)
@@ -598,7 +598,7 @@ func TestWorkerLeaseGenerationInterleavedScheduleRealPostgres(t *testing.T) {
 		switch {
 		case failGen2:
 			require.Equal(t, jobStatusPending, final.Status, "mask=%d", mask)
-			require.Equal(t, 1, final.Attempts, "mask=%d", mask)
+			require.Equal(t, 2, final.Attempts, "mask=%d", mask)
 		case recurring:
 			require.Equal(t, jobStatusPending, final.Status, "mask=%d", mask)
 			require.Equal(t, 0, final.Attempts, "mask=%d", mask)

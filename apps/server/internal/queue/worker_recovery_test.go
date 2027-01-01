@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/publicationbuilder"
 	"github.com/openpost/backend/internal/services/publisher"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/stretchr/testify/require"
@@ -66,7 +67,97 @@ func TestWorkerRequeuesStaleProcessingJobs(t *testing.T) {
 	require.Equal(t, jobStatusPending, stored.Status)
 	require.True(t, stored.LockedAt.IsZero())
 	require.Empty(t, stored.LockedBy)
-	require.Equal(t, 1, stored.Attempts)
+	require.Equal(t, 2, stored.Attempts)
+	require.Contains(t, stored.LastError, "worker stopped")
+}
+
+// Expire each lease during execution. The late return must leave the recovered job alone.
+func loseWorkers(t *testing.T, w *BackgroundWorker, kind jobregistry.ExecutionKind, count int) {
+	t.Helper()
+	calls := 0
+	w.executors[kind] = func(ctx context.Context, job *models.Job) error {
+		calls++
+		_, err := w.db.NewUpdate().Model((*models.Job)(nil)).
+			Set("locked_at = ?", time.Now().Add(-time.Hour)).Where("id = ?", job.ID).Exec(ctx)
+		if err != nil {
+			return err
+		}
+		w.recoverStaleJobs(ctx)
+		return nil
+	}
+	for range count {
+		require.True(t, w.processNextJobIfAvailable(t.Context()))
+	}
+	require.Equal(t, count, calls)
+}
+
+func TestLostWorkersEndBuildAndReportOnlySpentAttempts(t *testing.T) {
+	t.Parallel()
+	db := createTestDB(t)
+	seedExhaustedBuild(t, db)
+	builder, err := publicationbuilder.NewApplication(db, terminalBuildStub{}, publicationbuilder.ApplicationConfig{})
+	require.NoError(t, err)
+	job, err := jobregistry.NewJob(jobregistry.TypePublicationBuild, `{"build_id":"build-exhausted"}`, time.Now().Add(-time.Minute))
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(job).Exec(t.Context())
+	require.NoError(t, err)
+	sink := newDiagnosticsSink(t)
+	reporter := sink.reporter(t)
+	w := NewWorker(db, "build", time.Hour, Services{PublicationBuilder: builder, Diagnostics: reporter, Storage: stubStorage{}})
+	loseWorkers(t, w, jobregistry.ExecutePublicationBuild, 3)
+	w.executors[jobregistry.ExecutePublicationBuild] = func(context.Context, *models.Job) error {
+		t.Error("exhausted build ran again")
+		return nil
+	}
+	require.True(t, w.processNextJobIfAvailable(t.Context()))
+	stored := loadJob(t, db, job.ID)
+	require.Equal(t, jobStatusFailed, stored.Status)
+	require.Equal(t, 3, stored.Attempts)
+	require.Contains(t, stored.LastError, "worker stopped")
+	var build publicationbuilder.BuildRecord
+	require.NoError(t, db.NewSelect().Model(&build).Where("id = ?", "build-exhausted").Scan(t.Context()))
+	require.Equal(t, publicationbuilder.BuildStateFailed, build.State)
+	reporter.Flush()
+	reports := sink.all()
+	require.Len(t, reports, 1)
+	require.Equal(t, "publication_build.worker_stopped", reports[0].Operation)
+	require.Equal(t, 3, reports[0].AttemptCount)
+	require.Equal(t, 2, reports[0].RetryCount)
+}
+
+func TestLostWorkersSkipOnlyTheExhaustedOccurrence(t *testing.T) {
+	t.Parallel()
+	db := createTestDB(t)
+	insertDueJob(t, db, "sweep", jobregistry.TypeWorkflowSweep)
+	w := NewWorker(db, "sweep", time.Hour, Services{Storage: stubStorage{}})
+	loseWorkers(t, w, jobregistry.ExecuteWorkflow, 5)
+	now := time.Now()
+	require.True(t, w.processNextJobIfAvailable(t.Context()))
+	job := loadJob(t, db, "sweep")
+	require.Equal(t, jobStatusPending, job.Status)
+	require.Zero(t, job.Attempts)
+	require.WithinDuration(t, now.Add(time.Minute), job.RunAt, time.Second)
+	require.Contains(t, job.LastError, "worker stopped")
+}
+
+func TestLostWorkersAllowOneAttemptJobToFinish(t *testing.T) {
+	t.Parallel()
+	for _, losses := range []int{1, 2} {
+		db := createTestDB(t)
+		job := &models.Job{ID: "once", Type: jobregistry.TypeStorageDelete, Payload: `{"keys":["one"]}`,
+			Status: jobStatusPending, RunAt: time.Now().Add(-time.Minute), MaxAttempts: 1}
+		_, err := db.NewInsert().Model(job).Exec(t.Context())
+		require.NoError(t, err)
+		storage := &recordingStorage{}
+		w := NewWorker(db, "storage", time.Hour, Services{Storage: storage})
+		loseWorkers(t, w, jobregistry.ExecuteStorageDelete, losses)
+		replacement := NewWorker(db, "replacement", time.Hour, Services{Storage: storage})
+		require.True(t, replacement.processNextJobIfAvailable(t.Context()))
+		stored := loadJob(t, db, job.ID)
+		require.Equal(t, jobStatusCompleted, stored.Status)
+		require.Equal(t, losses, stored.Attempts)
+		require.Equal(t, []string{"one"}, storage.deleted)
+	}
 }
 
 func TestWorkerMarksStaleProviderWriteAmbiguousBeforeRequeue(t *testing.T) {

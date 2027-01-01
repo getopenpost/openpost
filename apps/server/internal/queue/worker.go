@@ -287,6 +287,12 @@ func (w *BackgroundWorker) reportWorkerDiagnostic(job *models.Job, processErr er
 		return
 	}
 	operation := normalizeWorkerOperation(job.Type)
+	attempts := job.Attempts + 1
+	if errors.Is(processErr, errWorkerStopped) {
+		code = diagnostics.CodeWorkerFailed
+		operation += ".worker_stopped"
+		attempts = job.Attempts
+	}
 	if job.Type == jobregistry.TypePublicationBuild && code == diagnostics.CodeWorkerFailed {
 		var failure interface{ FailureCode() string }
 		if errors.As(processErr, &failure) && failure.FailureCode() == "review_rejected" {
@@ -307,8 +313,8 @@ func (w *BackgroundWorker) reportWorkerDiagnostic(job *models.Job, processErr er
 		ErrorCode:    code,
 		ErrorKind:    diagnostics.ErrorKind(processErr),
 		Provider:     provider,
-		AttemptCount: job.Attempts + 1,
-		RetryCount:   job.Attempts,
+		AttemptCount: attempts,
+		RetryCount:   attempts - 1,
 		FirstSeen:    time.Now().UTC(),
 		LastSeen:     time.Now().UTC(),
 	}
@@ -746,6 +752,8 @@ func (w *BackgroundWorker) requeueStaleProcessingJobs(ctx context.Context) []str
 	result, err := scopeToLane(w, w.db.NewUpdate().
 		Model((*models.Job)(nil))).
 		Set("status = ?", jobStatusPending).
+		Set("attempts = attempts + 1").
+		Set("last_error = ?", publishrecovery.WorkerStoppedMessage).
 		Set("locked_at = NULL").
 		Set("locked_by = ''").
 		Where("type NOT IN (?)", bun.List(append(
@@ -894,6 +902,11 @@ func (w *BackgroundWorker) handleLockedJob(ctx context.Context, job *models.Job)
 // attempt must not be finalized: its lease moved to another worker, or it
 // ignored cancellation and the lane stopped waiting for it.
 func (w *BackgroundWorker) runLeasedJob(ctx context.Context, job *models.Job) (owned bool, processErr error) {
+	// Recovery counted the lost worker. Allow two restarts even for short
+	// retry policies, then claim only to settle the job under a fresh lease.
+	if job.Attempts >= max(job.MaxAttempts, 3) {
+		return true, errWorkerStopped
+	}
 	timeout := w.jobTimeout(job.Type)
 	deadlineCtx, cancelDeadline := context.WithTimeoutCause(ctx, timeout, errJobDeadline)
 	defer cancelDeadline()
@@ -950,7 +963,9 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 		// Waiting for a lease, provider or configuration is a continuation.
 		// Report actual failures before attempting to persist the outcome.
 		w.reportWorkerDiagnostic(job, processErr)
-		job.Attempts++
+		if !errors.Is(processErr, errWorkerStopped) {
+			job.Attempts++
+		}
 	}
 	definition, registered := jobregistry.Lookup(job.Type)
 	switch {
@@ -1203,6 +1218,10 @@ type classifiedJobFailure struct {
 }
 
 func (w *BackgroundWorker) classifyJobFailure(ctx context.Context, job *models.Job, processErr error) classifiedJobFailure {
+	if errors.Is(processErr, errWorkerStopped) {
+		// Recurring jobs still need their next scheduled run.
+		return classifiedJobFailure{retryable: true, message: publishrecovery.WorkerStoppedMessage}
+	}
 	if job.Type == jobregistry.TypeRepurposeSuggestions {
 		return classifyRepurposeFailure(processErr)
 	}
@@ -1551,6 +1570,7 @@ func (w *BackgroundWorker) ensureFeedbackChatSync(ctx context.Context) {
 }
 
 var (
+	errWorkerStopped     = errors.New("worker stopped")
 	errJobLeaseLost      = errors.New("job lease was lost to another worker")
 	errJobLeaseUnrenewed = errors.New("job lease renewal budget elapsed")
 	errJobDeadline       = errors.New("job exceeded its execution deadline")

@@ -531,20 +531,26 @@ type terminalBuildStub struct{}
 func (terminalBuildStub) Build(context.Context, publicationbuilder.BuildInput) (publicationbuilder.BuildResult, error) {
 	return publicationbuilder.BuildResult{}, errors.New("unused builder")
 }
-func TestExhaustedBuildJobReportsCommittedDomainFailure(t *testing.T) {
-	db := createTestDB(t)
-	defer db.Close()
+
+func seedExhaustedBuild(t *testing.T, db *bun.DB) {
+	t.Helper()
 	now := time.Now().UTC()
 	_, err := db.NewInsert().Model(&publicationbuilder.BuildRecord{
 		ID: "build-exhausted", WorkspaceID: "workspace-1", CreatedByID: "user-1", State: publicationbuilder.BuildStateQueued, Phase: publicationbuilder.BuildPhaseQueued,
 		Revision: 1, IdempotencyKey: "exhausted", RequestFingerprint: "fingerprint", AuthorityJSON: "{}", RequestJSON: "{}", VoiceSnapshotJSON: "{}", ResultJSON: "{}", UsageJSON: "{}", CreatedAt: now, UpdatedAt: now,
 	}).Exec(t.Context())
 	require.NoError(t, err)
+}
+
+func TestExhaustedBuildJobReportsCommittedDomainFailure(t *testing.T) {
+	db := createTestDB(t)
+	defer db.Close()
+	seedExhaustedBuild(t, db)
 	recorder := &telemetry.MemoryRecorder{}
 	builder, err := publicationbuilder.NewApplication(db, terminalBuildStub{}, publicationbuilder.ApplicationConfig{Telemetry: recorder})
 	require.NoError(t, err)
 	worker := NewWorker(db, "worker", time.Second, Services{PublicationBuilder: builder, Storage: stubStorage{}})
-	job := &models.Job{ID: "exhausted", Type: jobregistry.TypePublicationBuild, Payload: `{"build_id":"build-exhausted"}`, RunAt: now}
+	job := &models.Job{ID: "exhausted", Type: jobregistry.TypePublicationBuild, Payload: `{"build_id":"build-exhausted"}`, RunAt: time.Now().UTC()}
 	finishTerminalJob(t, db, worker, job, errors.New("infrastructure failure"))
 	worker.finishFailedJob(t.Context(), job, errors.New("stale worker retry"))
 	var stored publicationbuilder.BuildRecord

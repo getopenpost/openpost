@@ -7,6 +7,7 @@ linters:
     - bodyclose
     - dogsled
     - dupl
+    - depguard
     - errcheck
     - forbidigo
     - gochecknoinits
@@ -27,6 +28,27 @@ linters:
     - unparam
     - whitespace
   settings:
+    # Pictures from outside are decoded in the worker process of
+    # internal/imageprepare, never in the web process.
+    depguard:
+      rules:
+        image-codecs:
+          files:
+            - "$all"
+            - "!$test"
+            - "!**/internal/imageprepare/**"
+            - "!**/internal/mediacodec/**"
+          deny:
+            - pkg: "github.com/gen2brain/avif"
+              desc: "Decode AVIF only through internal/imageprepare."
+            - pkg: "github.com/openpost/backend/internal/mediacodec/ico"
+              desc: "Decode ICO only through internal/imageprepare."
+            - pkg: "golang.org/x/image/tiff"
+              desc: "TIFF decoding is refused; route images through internal/imageprepare."
+            - pkg: "golang.org/x/image/bmp"
+              desc: "Decode BMP only through internal/imageprepare."
+            - pkg: "golang.org/x/image/webp"
+              desc: "Decode WebP only through internal/imageprepare."
     dupl:
       threshold: 100
     # Each rule names the one package that may do this. The exclusions below
@@ -64,6 +86,19 @@ linters:
           msg: "Use netguard.NewHTTPClient or netguard.NewFixedHostClient instead of bare http.Client."
         - pattern: '^http\.Transport$'
           msg: "Use netguard.NewTransport or netguard.CloneDefaultTransport instead of bare http.Transport."
+        # Pictures are decoded in a worker process with its own memory limit.
+        - pattern: '\.Decode(Config)?$'
+          pkg: "^image$"
+          msg: "Decode pictures through internal/imageprepare, which does it in a bounded worker process."
+        - pattern: '\.(Decode|Open)$'
+          pkg: '^github\.com/disintegration/imaging$'
+          msg: "Decode pictures through internal/imageprepare, which does it in a bounded worker process."
+        - pattern: '\.Decode(All|Config)?$'
+          pkg: "^image/(png|jpeg|gif)$"
+          msg: "Decode pictures through internal/imageprepare, which does it in a bounded worker process."
+        - pattern: '\.Decode(Config|IgnoreAlphaFlag)?$'
+          pkg: '^github\.com/HugoSmits86/nativewebp$'
+          msg: "Decode pictures through internal/imageprepare, which does it in a bounded worker process."
     gocyclo:
       min-complexity: 15
     gocognit:
@@ -153,6 +188,12 @@ linters:
           - forbidigo
         text: 'use of `http\.(Client|Transport)` forbidden'
         source: '^[^&]*\*http\.(Client|Transport)\b[^&]*$'
+      # The worker and its codecs decode pictures. Tests check what was drawn, and
+      # local_assets.go reads only artwork embedded in the binary.
+      - linters:
+          - forbidigo
+        path: '(_test\.go$|^internal/imageprepare/|^internal/mediacodec/|^internal/memes/local_assets\.go$)'
+        text: "through internal/imageprepare"
       # Retain the attributed upstream ICO/BMP parser algorithms. Complexity
       # exclusions apply only to these three functions; all other checks remain.
       - linters:

@@ -1,17 +1,17 @@
 // Package mediatools is the single owner for invoking ffmpeg and ffprobe across
 // the server. Every call states explicit pixel, output, and timeout limits,
-// shares a process-wide concurrency pool, restricts inputs to single local
-// files, bounds stdout and stderr, kills the child process group on
-// cancellation, and caps child virtual memory on Linux.
+// shares bounded concurrency pools, restricts inputs to single local files,
+// bounds stdout and stderr, kills the child process group on cancellation, and
+// caps child virtual memory on Linux.
 package mediatools
 
 import (
+	"bufio"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
-	"image/gif"
 	"io"
-	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -32,6 +32,7 @@ const (
 	// Single-file audio/video demuxers only (no concat, hls, dash, image2).
 	defaultMediaFormatWhitelist = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,ogg,mp3,wav,flac,aac,aiff,caf,avi,flv,mpegts,mpeg,asf"
 	gifOutputHeadroomBytes      = 1 << 20
+	gifDefaultFrameDelayCS      = 10 // 100ms, matching FFmpeg gifdec default for 0-delay frames.
 )
 
 var (
@@ -43,6 +44,10 @@ var (
 	ErrInputTooLarge = errors.New("mediatools: input exceeded size limit")
 	// ErrPixelsExceeded indicates that media dimensions exceeded MaxPixels.
 	ErrPixelsExceeded = errors.New("mediatools: frame pixels exceeded limit")
+	// ErrGIFTooManyFrames indicates that a GIF has more frames than MaxFrames.
+	ErrGIFTooManyFrames = errors.New("mediatools: gif exceeded frame limit")
+	// ErrGIFTooLong indicates that a GIF exceeds MaxDuration.
+	ErrGIFTooLong = errors.New("mediatools: gif exceeded duration limit")
 
 	streamSelectorPattern = regexp.MustCompile(`^[va]:[0-9]+$`)
 )
@@ -76,10 +81,14 @@ type FrameRequest struct {
 }
 
 // GIFTranscodeRequest describes a bounded GIF-to-MP4 transcode streamed to disk.
+// MaxFrames and MaxDuration refuse oversized GIFs during staging without
+// truncating them during encoding.
 type GIFTranscodeRequest struct {
 	Input               io.Reader
 	MaxInputBytes       int64
 	MaxWidth, MaxHeight int
+	MaxFrames           int
+	MaxDuration         time.Duration
 	Limits              Limits
 }
 
@@ -171,23 +180,26 @@ func buildExtractFrameArgs(inputPath string, req FrameRequest) []string {
 		"-hide_banner", "-loglevel", "error",
 		"-protocol_whitelist", "file", "-format_whitelist", defaultMediaFormatWhitelist,
 		"-probesize", "10M", "-analyzeduration", "10000000",
-		"-max_pixels", strconv.FormatInt(req.Limits.MaxPixels, 10), "-threads", "1",
+		"-max_pixels", strconv.FormatInt(req.Limits.MaxPixels, 10),
+		"-threads", "1", "-filter_threads", "1",
 	}
 	if req.SeekSeconds > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(req.SeekSeconds, 'f', 3, 64))
 	}
-	args = append(args, "-i", inputPath, "-an", "-sn", "-dn", "-frames:v", "1", "-vf", scale)
+	args = append(args, "-i", inputPath, "-an", "-sn", "-dn", "-frames:v", "1", "-threads", "1", "-vf", scale)
 	if req.Quality > 0 {
 		args = append(args, "-q:v", strconv.Itoa(req.Quality))
 	}
 	return append(args, "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1")
 }
 
-// TranscodeGIFToMP4 stages a GIF to disk, validates its header and pixel area,
-// transcodes it to a silent H.264/yuv420p MP4, and returns a streaming file
-// handle. Outputs exceeding MaxOutputBytes are refused rather than truncated.
+// TranscodeGIFToMP4 stages a GIF to disk, validates its pixel area, frame
+// count, and total duration without decoding pixel buffers, transcodes it to a
+// silent H.264/yuv420p MP4 on its own concurrency slot, and returns a streaming
+// file handle. Outputs exceeding MaxOutputBytes are refused rather than truncated.
 func TranscodeGIFToMP4(ctx context.Context, req GIFTranscodeRequest) (*OutputFile, error) {
-	if !limitsValid(req.Limits) || req.Input == nil || req.MaxInputBytes <= 0 || req.MaxWidth <= 0 || req.MaxHeight <= 0 {
+	if !limitsValid(req.Limits) || req.Input == nil || req.MaxInputBytes <= 0 ||
+		req.MaxWidth <= 0 || req.MaxHeight <= 0 || req.MaxFrames <= 0 || req.MaxDuration <= 0 {
 		return nil, ErrInvalidLimits
 	}
 	tmpDir, err := os.MkdirTemp("", "openpost-mediatools-gif-*")
@@ -202,12 +214,12 @@ func TranscodeGIFToMP4(ctx context.Context, req GIFTranscodeRequest) (*OutputFil
 	}()
 
 	inputPath := filepath.Join(tmpDir, "input.gif")
-	if err := stageGIFInput(inputPath, req.Input, req.MaxInputBytes, req.Limits.MaxPixels); err != nil {
+	if err := stageGIFInput(inputPath, req); err != nil {
 		return nil, err
 	}
 	outputPath := filepath.Join(tmpDir, "output.mp4")
 	runLimits := Limits{MaxPixels: req.Limits.MaxPixels, MaxOutputBytes: 4096, Timeout: req.Limits.Timeout}
-	if _, err := defaultRunner.runCapture(ctx, "ffmpeg", "ffmpeg", buildGIFTranscodeArgs(inputPath, outputPath, req), runLimits); err != nil {
+	if _, err := gifRunner.runCapture(ctx, "ffmpeg", "ffmpeg", buildGIFTranscodeArgs(inputPath, outputPath, req), runLimits); err != nil {
 		return nil, err
 	}
 	_ = os.Remove(inputPath)
@@ -226,49 +238,170 @@ func TranscodeGIFToMP4(ctx context.Context, req GIFTranscodeRequest) (*OutputFil
 	return &OutputFile{path: outputPath, size: info.Size(), cleanupDir: tmpDir}, nil
 }
 
-func stageGIFInput(inputPath string, input io.Reader, maxInputBytes, maxPixels int64) error {
+func stageGIFInput(inputPath string, req GIFTranscodeRequest) error {
 	file, err := os.OpenFile(inputPath, os.O_CREATE|os.O_RDWR|os.O_EXCL, 0o600)
 	if err != nil {
 		return fmt.Errorf("create staged gif: %w", err)
 	}
 	defer func() { _ = file.Close() }()
 
-	written, err := io.Copy(file, io.LimitReader(input, maxInputBytes+1))
+	written, err := io.Copy(file, io.LimitReader(req.Input, req.MaxInputBytes+1))
 	if err != nil {
 		return fmt.Errorf("read gif input: %w", err)
 	}
 	if written == 0 {
 		return errors.New("mediatools: gif input is empty")
 	}
-	if written > maxInputBytes {
-		return fmt.Errorf("%w: gif exceeds %d bytes", ErrInputTooLarge, maxInputBytes)
+	if written > req.MaxInputBytes {
+		return fmt.Errorf("%w: gif exceeds %d bytes", ErrInputTooLarge, req.MaxInputBytes)
 	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return fmt.Errorf("rewind staged gif: %w", err)
 	}
-	cfg, err := gif.DecodeConfig(file)
-	if err != nil {
-		return fmt.Errorf("invalid gif header: %w", err)
-	}
-	if !WithinPixelLimit(cfg.Width, cfg.Height, maxPixels) {
-		return fmt.Errorf("%w: gif dimensions %dx%d exceed %d pixels", ErrPixelsExceeded, cfg.Width, cfg.Height, maxPixels)
+	if err := inspectGIF(file, req.Limits.MaxPixels, req.MaxFrames, req.MaxDuration); err != nil {
+		return err
 	}
 	return file.Close()
+}
+
+// inspectGIF scans a GIF block stream without decompressing LZW pixels so
+// canvas area, frame count, and total duration are enforced before spawning ffmpeg.
+func inspectGIF(r io.Reader, maxPixels int64, maxFrames int, maxDuration time.Duration) error {
+	br := bufio.NewReader(r)
+	var header [13]byte
+	if _, err := io.ReadFull(br, header[:]); err != nil {
+		return fmt.Errorf("invalid gif header: %w", err)
+	}
+	sig := string(header[:6])
+	if sig != "GIF87a" && sig != "GIF89a" {
+		return errors.New("invalid gif header")
+	}
+	width := int(binary.LittleEndian.Uint16(header[6:8]))
+	height := int(binary.LittleEndian.Uint16(header[8:10]))
+	if !WithinPixelLimit(width, height, maxPixels) {
+		return fmt.Errorf("%w: gif dimensions %dx%d exceed %d pixels", ErrPixelsExceeded, width, height, maxPixels)
+	}
+	if header[10]&0x80 != 0 {
+		if _, err := br.Discard(3 * (1 << ((header[10] & 7) + 1))); err != nil {
+			return fmt.Errorf("invalid gif color table: %w", err)
+		}
+	}
+	return scanGIFBlocks(br, maxFrames, maxDuration)
+}
+
+func scanGIFBlocks(br *bufio.Reader, maxFrames int, maxDuration time.Duration) error {
+	var frames int
+	var totalDuration time.Duration
+	var pendingDelayCS uint16
+	hasDelay := false
+
+	for {
+		block, err := br.ReadByte()
+		if errors.Is(err, io.EOF) || block == 0x3B {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("read gif block: %w", err)
+		}
+		switch block {
+		case 0x21:
+			delayCS, isGCE, extErr := readGIFExtension(br)
+			if extErr != nil {
+				return extErr
+			}
+			if isGCE {
+				pendingDelayCS, hasDelay = delayCS, true
+			}
+		case 0x2C:
+			frames++
+			if frames > maxFrames {
+				return fmt.Errorf("%w: exceeds %d frames", ErrGIFTooManyFrames, maxFrames)
+			}
+			delayCS := uint16(gifDefaultFrameDelayCS)
+			if hasDelay && pendingDelayCS > 0 {
+				delayCS = pendingDelayCS
+			}
+			hasDelay, pendingDelayCS = false, 0
+			totalDuration += time.Duration(delayCS) * 10 * time.Millisecond
+			if totalDuration > maxDuration {
+				return fmt.Errorf("%w: exceeds %s", ErrGIFTooLong, maxDuration)
+			}
+			if err := skipGIFImage(br); err != nil {
+				return err
+			}
+		default:
+			return fmt.Errorf("invalid gif block 0x%02x", block)
+		}
+	}
+	if frames == 0 {
+		return errors.New("invalid gif: no image frames")
+	}
+	return nil
+}
+
+func readGIFExtension(br *bufio.Reader) (uint16, bool, error) {
+	label, err := br.ReadByte()
+	if err != nil {
+		return 0, false, fmt.Errorf("read gif extension: %w", err)
+	}
+	if label != 0xF9 {
+		return 0, false, skipGIFSubBlocks(br)
+	}
+	size, err := br.ReadByte()
+	if err != nil || size != 4 {
+		return 0, false, errors.New("invalid gif graphic control extension")
+	}
+	var gce [4]byte
+	if _, err := io.ReadFull(br, gce[:]); err != nil {
+		return 0, false, fmt.Errorf("read gif graphic control: %w", err)
+	}
+	if err := skipGIFSubBlocks(br); err != nil {
+		return 0, false, err
+	}
+	return binary.LittleEndian.Uint16(gce[1:3]), true, nil
+}
+
+func skipGIFImage(br *bufio.Reader) error {
+	var desc [9]byte
+	if _, err := io.ReadFull(br, desc[:]); err != nil {
+		return fmt.Errorf("read gif image descriptor: %w", err)
+	}
+	if desc[8]&0x80 != 0 {
+		if _, err := br.Discard(3 * (1 << ((desc[8] & 7) + 1))); err != nil {
+			return fmt.Errorf("skip gif local color table: %w", err)
+		}
+	}
+	if _, err := br.ReadByte(); err != nil { // LZW minimum code size.
+		return fmt.Errorf("read gif image data: %w", err)
+	}
+	return skipGIFSubBlocks(br)
+}
+
+func skipGIFSubBlocks(br *bufio.Reader) error {
+	for {
+		n, err := br.ReadByte()
+		if err != nil {
+			return fmt.Errorf("read gif sub-block: %w", err)
+		}
+		if n == 0 {
+			return nil
+		}
+		if _, err := br.Discard(int(n)); err != nil {
+			return fmt.Errorf("skip gif sub-block: %w", err)
+		}
+	}
 }
 
 func buildGIFTranscodeArgs(inputPath, outputPath string, req GIFTranscodeRequest) []string {
 	scale := fmt.Sprintf("scale=min(%d\\,iw):min(%d\\,ih):force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2", req.MaxWidth, req.MaxHeight)
 	// Stop ffmpeg above MaxOutputBytes so huge outputs cannot fill disk while
 	// ensuring any run that trips -fs exceeds MaxOutputBytes and is rejected.
-	fsLimit := int64(math.MaxInt64)
-	if req.Limits.MaxOutputBytes <= math.MaxInt64-gifOutputHeadroomBytes {
-		fsLimit = req.Limits.MaxOutputBytes + gifOutputHeadroomBytes
-	}
+	fsLimit := req.Limits.MaxOutputBytes + gifOutputHeadroomBytes
 	return []string{
 		"-hide_banner", "-loglevel", "error",
 		"-protocol_whitelist", "file", "-format_whitelist", "gif", "-f", "gif",
 		"-max_pixels", strconv.FormatInt(req.Limits.MaxPixels, 10),
-		"-threads", "2", "-i", inputPath, "-threads", "2",
+		"-threads", "2", "-filter_threads", "1", "-i", inputPath, "-threads", "2",
 		"-movflags", "+faststart", "-pix_fmt", "yuv420p", "-vf", scale,
 		"-c:v", "libx264", "-preset", "veryfast", "-x264-params", "rc-lookahead=10:ref=1:bframes=0",
 		"-an", "-sn", "-dn", "-fs", strconv.FormatInt(fsLimit, 10), "-y", outputPath,
@@ -300,9 +433,6 @@ func validateInputFile(path string) (string, error) {
 	absPath, err := filepath.Abs(trimmed)
 	if err != nil {
 		return "", fmt.Errorf("resolve input path: %w", err)
-	}
-	if strings.HasPrefix(absPath, "-") {
-		return "", errors.New("mediatools: input path cannot start with '-'")
 	}
 	info, err := os.Stat(absPath)
 	if err != nil {

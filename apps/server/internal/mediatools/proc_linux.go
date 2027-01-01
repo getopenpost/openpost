@@ -31,20 +31,10 @@ func applyMemoryLimit(pid int, limitBytes uint64) error {
 		return nil
 	}
 	var cur unix.Rlimit
-	if err := unix.Prlimit(pid, unix.RLIMIT_AS, nil, &cur); err != nil {
-		if errors.Is(err, syscall.ESRCH) {
-			return nil
-		}
-		return err
+	if err := unix.Prlimit(pid, unix.RLIMIT_AS, nil, &cur); err == nil && cur.Max < limitBytes {
+		limitBytes = cur.Max
 	}
-	target := limitBytes
-	if cur.Max != unix.RLIM_INFINITY && target > cur.Max {
-		target = cur.Max
-	}
-	if cur.Cur != unix.RLIM_INFINITY && cur.Cur <= target && cur.Max != unix.RLIM_INFINITY && cur.Max <= target {
-		return nil
-	}
-	if err := unix.Prlimit(pid, unix.RLIMIT_AS, &unix.Rlimit{Cur: target, Max: target}, nil); !errors.Is(err, syscall.ESRCH) {
+	if err := unix.Prlimit(pid, unix.RLIMIT_AS, &unix.Rlimit{Cur: limitBytes, Max: limitBytes}, nil); !errors.Is(err, syscall.ESRCH) {
 		return err
 	}
 	return nil

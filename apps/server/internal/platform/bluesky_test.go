@@ -341,3 +341,46 @@ func TestConvertGIFToMP4RejectsOversizedCanvasWithPlainMessage(t *testing.T) {
 	_, err := convertGIFToMP4(t.Context(), bytes.NewReader(header))
 	require.ErrorContains(t, err, "16-megapixel")
 }
+
+func TestConvertGIFToMP4RejectsExcessiveFramesAndDuration(t *testing.T) {
+	palette := color.Palette{color.RGBA{R: 255, A: 255}}
+
+	t.Run("too many frames", func(t *testing.T) {
+		const frames = 3001
+		img := image.NewPaletted(image.Rect(0, 0, 1, 1), palette)
+		anim := &gif.GIF{
+			Image: make([]*image.Paletted, frames),
+			Delay: make([]int, frames),
+		}
+		for i := range frames {
+			anim.Image[i] = img
+			anim.Delay[i] = 2
+		}
+		var buf bytes.Buffer
+		require.NoError(t, gif.EncodeAll(&buf, anim))
+
+		out, err := convertGIFToMP4(t.Context(), &buf)
+		if out != nil {
+			_ = out.Close()
+		}
+		require.Error(t, err, "GIF with more than allowed frames must be refused before transcoding")
+		require.ErrorContains(t, err, "frame")
+	})
+
+	t.Run("exceeds duration", func(t *testing.T) {
+		img := image.NewPaletted(image.Rect(0, 0, 1, 1), palette)
+		anim := &gif.GIF{
+			Image: []*image.Paletted{img, img, img, img, img, img, img, img, img, img},
+			Delay: []int{7000, 7000, 7000, 7000, 7000, 7000, 7000, 7000, 7000, 7000}, // 700s > 600s
+		}
+		var buf bytes.Buffer
+		require.NoError(t, gif.EncodeAll(&buf, anim))
+
+		out, err := convertGIFToMP4(t.Context(), &buf)
+		if out != nil {
+			_ = out.Close()
+		}
+		require.Error(t, err, "GIF exceeding Bluesky video duration must be refused before transcoding")
+		require.ErrorContains(t, err, "duration")
+	})
+}

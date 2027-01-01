@@ -220,27 +220,44 @@ func extractDirectVideoKeyframes(ctx context.Context, video Video) ([]sampledVid
 	}
 	defer func() { _ = os.Remove(tempPath) }()
 
-	extractCtx, cancel := context.WithTimeout(ctx, directVideoExtractTimeout)
-	defer cancel()
+	var frames []sampledVideoFrame
+	var duration float64
+	err = mediatools.WithSlot(ctx, func(slotCtx context.Context) error {
+		extractCtx, cancel := context.WithTimeout(slotCtx, directVideoExtractTimeout)
+		defer cancel()
 
-	duration, err := probeDirectVideo(extractCtx, tempPath)
-	if err != nil {
-		return nil, 0, fmt.Errorf("probe video for OpenAI: %w", err)
-	}
-	frames := sampleDirectVideoFrames(extractCtx, tempPath, directVideoSampleTimes(duration))
-	if len(frames) > 0 {
-		return frames, duration, nil
-	}
+		var probeErr error
+		duration, probeErr = probeDirectVideo(extractCtx, tempPath)
+		if probeErr != nil {
+			if errors.Is(probeErr, mediatools.ErrPixelsExceeded) {
+				return fmt.Errorf("probe video for OpenAI: %w", probeErr)
+			}
+			if ctxErr := extractCtx.Err(); ctxErr != nil {
+				return fmt.Errorf("probe video for OpenAI: %w", ctxErr)
+			}
+			// Carry on without duration when ffprobe cannot read metadata.
+			duration = 0
+		}
+		frames = sampleDirectVideoFrames(extractCtx, tempPath, directVideoSampleTimes(duration))
+		if len(frames) > 0 {
+			return nil
+		}
 
-	// Fallback for containers where fast input-seeking yields no frame.
-	frameBytes, err := renderVideoFrameJPEG(extractCtx, tempPath, 0, false)
+		// Fallback for containers where fast input-seeking yields no frame.
+		frameBytes, frameErr := renderVideoFrameJPEG(extractCtx, tempPath, 0, false)
+		if frameErr != nil {
+			return fmt.Errorf("extract video frames for OpenAI: %w", frameErr)
+		}
+		if len(frameBytes) == 0 {
+			return errors.New("extract video frames for OpenAI: no frames decoded")
+		}
+		frames = []sampledVideoFrame{{TimestampSeconds: 0, Data: frameBytes}}
+		return nil
+	})
 	if err != nil {
-		return nil, duration, fmt.Errorf("extract video frames for OpenAI: %w", err)
+		return nil, duration, err
 	}
-	if len(frameBytes) == 0 {
-		return nil, duration, errors.New("extract video frames for OpenAI: no frames decoded")
-	}
-	return []sampledVideoFrame{{TimestampSeconds: 0, Data: frameBytes}}, duration, nil
+	return frames, duration, nil
 }
 
 type directVideoProbeOutput struct {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"strconv"
 	"strings"
@@ -149,8 +150,11 @@ func (a FFmpegAnalyzer) Analyze(ctx context.Context, input Input) (Result, error
 	if result.DominantType == "audio" {
 		return result, nil
 	}
-	if shouldRenderPoster(video, result) {
-		if poster, posterErr := a.renderPoster(ctx, input.Filename, durationSeconds); posterErr == nil {
+	if shouldRenderPoster(video) {
+		poster, posterErr := a.renderPoster(ctx, input.Filename, durationSeconds)
+		if posterErr != nil {
+			slog.WarnContext(ctx, "video poster generation failed", "error", posterErr)
+		} else {
 			result.PosterMIMEType = "image/jpeg"
 			result.PosterContent = poster
 		}
@@ -158,10 +162,9 @@ func (a FFmpegAnalyzer) Analyze(ctx context.Context, input Input) (Result, error
 	return result, nil
 }
 
-func shouldRenderPoster(video *probeStream, result Result) bool {
+func shouldRenderPoster(video *probeStream) bool {
 	return video != nil &&
-		mediatools.WithinPixelLimit(video.Width, video.Height, DefaultMaxPosterPixels) &&
-		mediatools.WithinPixelLimit(result.Width, result.Height, DefaultMaxPosterPixels)
+		mediatools.WithinPixelLimit(video.Width, video.Height, DefaultMaxPosterPixels)
 }
 
 // Streaming WebM recordings omit duration metadata. Read packet timestamps without

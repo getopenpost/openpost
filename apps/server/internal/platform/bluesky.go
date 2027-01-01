@@ -1427,7 +1427,13 @@ type convertedMediaFile interface {
 
 const (
 	blueskyGIFMaxDimension = 1280
-	blueskyGIFTimeout      = 5 * time.Minute
+	// Matches Bluesky's video duration limit in providerlimits.BlueskyVideoMaxDurationSeconds (10 minutes).
+	blueskyGIFMaxDuration = providerlimits.BlueskyVideoMaxDurationSeconds * time.Second
+	// Caps decoded GIF frame count during staging (e.g., 60s at 50 fps or 2 minutes
+	// at 25 fps) so multi-thousand-frame GIFs are refused up front instead of
+	// exhausting the 90-second transcode budget.
+	blueskyGIFMaxFrames = 3000
+	blueskyGIFTimeout   = 90 * time.Second
 )
 
 var blueskyGIFToMP4 = convertGIFToMP4
@@ -1448,6 +1454,8 @@ func convertGIFToMP4(ctx context.Context, reader io.Reader) (convertedMediaFile,
 		MaxInputBytes: maxBytes,
 		MaxWidth:      blueskyGIFMaxDimension,
 		MaxHeight:     blueskyGIFMaxDimension,
+		MaxFrames:     blueskyGIFMaxFrames,
+		MaxDuration:   blueskyGIFMaxDuration,
 		Limits: mediatools.Limits{
 			MaxPixels:      mediatools.DefaultGIFMaxPixels,
 			MaxOutputBytes: maxBytes,
@@ -1466,6 +1474,10 @@ func formatBlueskyGIFError(err error, maxBytes int64) error {
 		return fmt.Errorf("bluesky gif exceeds maximum size of %d bytes", maxBytes)
 	case errors.Is(err, mediatools.ErrPixelsExceeded):
 		return errors.New("bluesky gif dimensions exceed the 16-megapixel limit")
+	case errors.Is(err, mediatools.ErrGIFTooManyFrames):
+		return fmt.Errorf("bluesky gif exceeds the %d-frame limit", blueskyGIFMaxFrames)
+	case errors.Is(err, mediatools.ErrGIFTooLong):
+		return fmt.Errorf("bluesky gif exceeds the %d-minute maximum duration", providerlimits.BlueskyVideoMaxDurationSeconds/60)
 	case errors.Is(err, mediatools.ErrOutputTooLarge):
 		return fmt.Errorf("converted bluesky gif exceeds maximum video size of %d bytes", maxBytes)
 	case errors.Is(err, context.DeadlineExceeded):

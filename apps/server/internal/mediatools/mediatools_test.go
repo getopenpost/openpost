@@ -11,12 +11,15 @@ import (
 	"image/gif"
 	_ "image/jpeg"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -319,9 +322,35 @@ func TestTranscodeGIFToMP4BoundsStreamsAndRefusesOversizedOutput(t *testing.T) {
 		MaxInputBytes: 1 << 20,
 		MaxWidth:      64,
 		MaxHeight:     64,
+		MaxFrames:     100,
+		MaxDuration:   time.Minute,
 		Limits:        Limits{MaxPixels: 64 * 64, MaxOutputBytes: 1 << 20, Timeout: 10 * time.Second},
 	})
 	require.ErrorIs(t, err, ErrPixelsExceeded)
+
+	// Too many frames rejected during staging before spawning ffmpeg.
+	_, err = TranscodeGIFToMP4(t.Context(), GIFTranscodeRequest{
+		Input:         bytes.NewReader(gifBytes),
+		MaxInputBytes: 1 << 20,
+		MaxWidth:      64,
+		MaxHeight:     64,
+		MaxFrames:     frameCount - 1,
+		MaxDuration:   time.Minute,
+		Limits:        Limits{MaxPixels: DefaultGIFMaxPixels, MaxOutputBytes: 1 << 20, Timeout: 10 * time.Second},
+	})
+	require.ErrorIs(t, err, ErrGIFTooManyFrames)
+
+	// Excessive total duration rejected during staging before spawning ffmpeg.
+	_, err = TranscodeGIFToMP4(t.Context(), GIFTranscodeRequest{
+		Input:         bytes.NewReader(gifBytes),
+		MaxInputBytes: 1 << 20,
+		MaxWidth:      64,
+		MaxHeight:     64,
+		MaxFrames:     100,
+		MaxDuration:   100 * time.Millisecond,
+		Limits:        Limits{MaxPixels: DefaultGIFMaxPixels, MaxOutputBytes: 1 << 20, Timeout: 10 * time.Second},
+	})
+	require.ErrorIs(t, err, ErrGIFTooLong)
 
 	// Oversized input is rejected while streaming to disk.
 	_, err = TranscodeGIFToMP4(t.Context(), GIFTranscodeRequest{
@@ -329,6 +358,8 @@ func TestTranscodeGIFToMP4BoundsStreamsAndRefusesOversizedOutput(t *testing.T) {
 		MaxInputBytes: 16,
 		MaxWidth:      64,
 		MaxHeight:     64,
+		MaxFrames:     100,
+		MaxDuration:   time.Minute,
 		Limits:        Limits{MaxPixels: DefaultGIFMaxPixels, MaxOutputBytes: 1 << 20, Timeout: 10 * time.Second},
 	})
 	require.ErrorIs(t, err, ErrInputTooLarge)
@@ -339,6 +370,8 @@ func TestTranscodeGIFToMP4BoundsStreamsAndRefusesOversizedOutput(t *testing.T) {
 		MaxInputBytes: 1 << 20,
 		MaxWidth:      64,
 		MaxHeight:     64,
+		MaxFrames:     100,
+		MaxDuration:   time.Minute,
 		Limits:        Limits{MaxPixels: DefaultGIFMaxPixels, MaxOutputBytes: 1 << 20, Timeout: 10 * time.Second},
 	})
 	require.Error(t, err)
@@ -350,6 +383,8 @@ func TestTranscodeGIFToMP4BoundsStreamsAndRefusesOversizedOutput(t *testing.T) {
 		MaxInputBytes: 1 << 20,
 		MaxWidth:      64,
 		MaxHeight:     64,
+		MaxFrames:     100,
+		MaxDuration:   time.Minute,
 		Limits:        Limits{MaxPixels: DefaultGIFMaxPixels, MaxOutputBytes: 1 << 20, Timeout: 20 * time.Second},
 	})
 	require.NoError(t, err)
@@ -406,6 +441,8 @@ func TestTranscodeGIFToMP4BoundsStreamsAndRefusesOversizedOutput(t *testing.T) {
 		MaxInputBytes: 1 << 20,
 		MaxWidth:      64,
 		MaxHeight:     64,
+		MaxFrames:     100,
+		MaxDuration:   time.Minute,
 		Limits:        Limits{MaxPixels: DefaultGIFMaxPixels, MaxOutputBytes: fullSize / 2, Timeout: 20 * time.Second},
 	})
 	require.ErrorIs(t, err, ErrOutputTooLarge)
@@ -444,4 +481,122 @@ func TestLinuxMemoryLimitApplied(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.NotEmpty(t, frame)
+}
+
+func TestGIFTranscodeUsesSeparateSlotFromDefaultPool(t *testing.T) {
+	requireFFmpeg(t)
+	dir := t.TempDir()
+	mp4 := makeTestMP4(t, dir, "probe.mp4", "64x64")
+	gifBytes := makeTestGIF(t, 8, 8, 2)
+
+	// Fill all slots in the probe/poster pool; GIF conversion must still run.
+	for range cap(defaultRunner.slots) {
+		defaultRunner.slots <- struct{}{}
+	}
+	releaseDefault := func() {
+		for range cap(defaultRunner.slots) {
+			<-defaultRunner.slots
+		}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	out, err := TranscodeGIFToMP4(ctx, GIFTranscodeRequest{
+		Input:         bytes.NewReader(gifBytes),
+		MaxInputBytes: 1 << 20,
+		MaxWidth:      64,
+		MaxHeight:     64,
+		MaxFrames:     100,
+		MaxDuration:   time.Minute,
+		Limits:        Limits{MaxPixels: DefaultGIFMaxPixels, MaxOutputBytes: 1 << 20, Timeout: 5 * time.Second},
+	})
+	releaseDefault()
+	if out != nil {
+		_ = out.Close()
+	}
+	require.NoError(t, err, "GIF transcoding must have its own slot separate from defaultRunner")
+
+	// Fill the GIF slot; probes must not wait behind GIF conversion.
+	gifRunner.slots <- struct{}{}
+	t.Cleanup(func() { <-gifRunner.slots })
+	probeOut, err := Probe(t.Context(), ProbeRequest{
+		InputPath: mp4,
+		Entries:   "format=format_name",
+		Limits:    Limits{MaxPixels: DefaultProbeMaxPixels, MaxOutputBytes: 64 * 1024, Timeout: 5 * time.Second},
+	})
+	require.NoError(t, err)
+	require.Contains(t, string(probeOut), "mp4")
+}
+
+func TestWithSlotReusesHeldSlotWithoutDeadlock(t *testing.T) {
+	requireFFmpeg(t)
+	dir := t.TempDir()
+	mp4 := makeTestMP4(t, dir, "slot.mp4", "64x64")
+
+	// Leave only one slot free on defaultRunner so nested Probe would deadlock
+	// if it tried to acquire a second slot.
+	defaultRunner.slots <- struct{}{}
+	t.Cleanup(func() { <-defaultRunner.slots })
+
+	err := WithSlot(t.Context(), func(slotCtx context.Context) error {
+		out, probeErr := Probe(slotCtx, ProbeRequest{
+			InputPath: mp4,
+			Entries:   "format=format_name",
+			Limits:    Limits{MaxPixels: DefaultProbeMaxPixels, MaxOutputBytes: 64 * 1024, Timeout: 5 * time.Second},
+		})
+		if probeErr != nil {
+			return probeErr
+		}
+		require.Contains(t, string(out), "mp4")
+		return nil
+	})
+	require.NoError(t, err)
+}
+
+func TestRunTimeoutKillsHangingChild(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix timeout test")
+	}
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not installed")
+	}
+	r := &runner{slots: make(chan struct{}, 1), memoryLimitBytes: defaultMemoryLimitBytes}
+	start := time.Now()
+	_, err := r.runCapture(
+		t.Context(),
+		"test-timeout",
+		"sh",
+		[]string{"-c", "exec sleep 30"},
+		Limits{MaxPixels: 1, MaxOutputBytes: 1024, Timeout: 150 * time.Millisecond},
+	)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.Less(t, time.Since(start), 3*time.Second)
+}
+
+func TestProtocolWhitelistBlocksHTTPInput(t *testing.T) {
+	requireFFmpeg(t)
+	dir := t.TempDir()
+	mp4 := makeTestMP4(t, dir, "served.mp4", "64x64")
+	mp4Bytes, err := os.ReadFile(mp4)
+	require.NoError(t, err)
+
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", "video/mp4")
+		_, _ = w.Write(mp4Bytes)
+	}))
+	defer srv.Close()
+
+	url := srv.URL + "/clip.mp4"
+	limits := Limits{MaxPixels: DefaultMaxPixels, MaxOutputBytes: 1 << 20, Timeout: 5 * time.Second}
+
+	probeArgs := append(ffprobeBaseArgs(DefaultMaxPixels), "-show_entries", "format=format_name", "-of", "json", url)
+	_, err = defaultRunner.runCapture(t.Context(), "ffprobe", "ffprobe", probeArgs, limits)
+	require.Error(t, err, "ffprobe must reject http input via -protocol_whitelist")
+	require.Zero(t, hits.Load(), "ffprobe must not contact HTTP server")
+
+	frameArgs := buildExtractFrameArgs(url, FrameRequest{MaxWidth: 64, MaxHeight: 64, Limits: limits})
+	_, err = defaultRunner.runCapture(t.Context(), "ffmpeg", "ffmpeg", frameArgs, limits)
+	require.Error(t, err, "ffmpeg must reject http input via -protocol_whitelist")
+	require.Zero(t, hits.Load(), "ffmpeg must not contact HTTP server")
 }

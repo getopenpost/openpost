@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/openpost/backend/internal/mediatools"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediaanalysis"
 	"github.com/openpost/backend/internal/services/mediastore"
@@ -121,17 +120,20 @@ func TestHandleJobSanitizesStoredAnalysisError(t *testing.T) {
 		require.Equal(t, "Video analysis timed out. Try a shorter or smaller file.", row.AnalysisError)
 	})
 
-	t.Run("pixel limit stores plain message", func(t *testing.T) {
-		seedMedia("m-huge", "huge.mp4", "not-a-real-video")
+	t.Run("persists failed status even when job context is canceled", func(t *testing.T) {
+		seedMedia("m-canceled", "canceled.mp4", "not-a-real-video")
+		jobCtx, cancel := context.WithCancel(ctx)
 		svc := NewService(db, storage, stubAnalyzerFunc(func(context.Context, mediaanalysis.Input) (mediaanalysis.Result, error) {
-			return mediaanalysis.Result{}, fmt.Errorf("frame 9000x9000: %w", mediatools.ErrPixelsExceeded)
+			cancel()
+			return mediaanalysis.Result{}, context.Canceled
 		}))
-		jobErr := svc.HandleJob(ctx, JobTypeAnalyze, `{"media_id":"m-huge"}`)
-		require.ErrorIs(t, jobErr, mediatools.ErrPixelsExceeded)
+		jobErr := svc.HandleJob(jobCtx, JobTypeAnalyze, `{"media_id":"m-canceled"}`)
+		require.ErrorIs(t, jobErr, context.Canceled)
 
 		var row models.MediaAttachment
-		require.NoError(t, db.NewSelect().Model(&row).Where("id = ?", "m-huge").Scan(ctx))
+		require.NoError(t, db.NewSelect().Model(&row).Where("id = ?", "m-canceled").Scan(ctx))
+		require.Equal(t, "failed", row.ProcessingStatus, "canceled job must not leave media stuck in processing")
 		require.Equal(t, "failed", row.AnalysisStatus)
-		require.Equal(t, "This video's resolution is larger than OpenPost supports.", row.AnalysisError)
+		require.Empty(t, row.AnalysisError)
 	})
 }

@@ -48,20 +48,19 @@ func TestAnalyzeStreamingMicrophoneWebM(t *testing.T) {
 
 func TestShouldRenderPosterEnforces8KLimit(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		video  *probeStream
-		result Result
-		want   bool
+		name  string
+		video *probeStream
+		want  bool
 	}{
-		{"4k", &probeStream{Width: 3840, Height: 2160}, Result{Width: 3840, Height: 2160}, true},
-		{"exact 8k", &probeStream{Width: 7680, Height: 4320}, Result{Width: 7680, Height: 4320}, true},
-		{"above 8k encoded", &probeStream{Width: 7681, Height: 4320}, Result{Width: 7681, Height: 4320}, false},
-		{"above 8k display", &probeStream{Width: 4000, Height: 4000}, Result{Width: 8000, Height: 4500}, false},
-		{"overflow", &probeStream{Width: 1 << 30, Height: 1 << 30}, Result{Width: 1 << 30, Height: 1 << 30}, false},
-		{"missing stream", nil, Result{Width: 1920, Height: 1080}, false},
+		{"4k", &probeStream{Width: 3840, Height: 2160}, true},
+		{"exact 8k", &probeStream{Width: 7680, Height: 4320}, true},
+		{"stretched within 8k encoded", &probeStream{Width: 4000, Height: 4000, SampleAspectRatio: "2:1"}, true},
+		{"above 8k encoded", &probeStream{Width: 7681, Height: 4320}, false},
+		{"overflow", &probeStream{Width: 1 << 30, Height: 1 << 30}, false},
+		{"missing stream", nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := shouldRenderPoster(tc.video, tc.result); got != tc.want {
+			if got := shouldRenderPoster(tc.video); got != tc.want {
 				t.Fatalf("shouldRenderPoster = %v, want %v", got, tc.want)
 			}
 		})

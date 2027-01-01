@@ -19,14 +19,48 @@ const (
 	defaultMaxStderrBytes          = 8 * 1024
 )
 
+type slotHeldKey struct{}
+
 type runner struct {
 	slots            chan struct{}
 	memoryLimitBytes uint64
 }
 
-var defaultRunner = runner{
-	slots:            make(chan struct{}, defaultConcurrency),
-	memoryLimitBytes: defaultMemoryLimitBytes,
+var (
+	defaultRunner = runner{
+		slots:            make(chan struct{}, defaultConcurrency),
+		memoryLimitBytes: defaultMemoryLimitBytes,
+	}
+	// gifRunner keeps GIF transcoding on one dedicated slot so probes and
+	// posters never wait behind a slow GIF conversion.
+	gifRunner = runner{
+		slots:            make(chan struct{}, 1),
+		memoryLimitBytes: defaultMemoryLimitBytes,
+	}
+)
+
+// WithSlot acquires one slot from the default media pool before calling fn, so
+// multi-step callers can start their timeout budget after acquiring a slot and
+// reuse it across nested Probe/ExtractFrame calls without deadlocking.
+func WithSlot(ctx context.Context, fn func(context.Context) error) error {
+	release, err := defaultRunner.acquireSlot(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return fn(context.WithValue(ctx, slotHeldKey{}, &defaultRunner))
+}
+
+func (r *runner) acquireSlot(ctx context.Context) (func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	select {
+	case r.slots <- struct{}{}:
+		return func() { <-r.slots }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (r *runner) runCapture(ctx context.Context, op, binary string, args []string, limits Limits) ([]byte, error) {
@@ -40,14 +74,12 @@ func (r *runner) runCapture(ctx context.Context, op, binary string, args []strin
 }
 
 func (r *runner) runStream(ctx context.Context, op, binary string, args []string, limits Limits, consume func(io.Reader) error) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	select {
-	case r.slots <- struct{}{}:
-		defer func() { <-r.slots }()
-	case <-ctx.Done():
-		return ctx.Err()
+	if ctx.Value(slotHeldKey{}) != r {
+		release, err := r.acquireSlot(ctx)
+		if err != nil {
+			return err
+		}
+		defer release()
 	}
 
 	runCtx, cancel := context.WithTimeout(ctx, limits.Timeout)

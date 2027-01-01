@@ -16,7 +16,6 @@ import (
 	"github.com/openpost/backend/internal/textutil"
 
 	"github.com/openpost/backend/internal/jobregistry"
-	"github.com/openpost/backend/internal/mediatools"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediaanalysis"
 	"github.com/openpost/backend/internal/services/mediastore"
@@ -315,6 +314,8 @@ func (s *Service) stageMedia(ctx context.Context, media models.MediaAttachment) 
 }
 
 func (s *Service) failAnalysis(ctx context.Context, mediaID string, cause error) error {
+	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
 	message := publicAnalysisError(cause)
 	_, updateErr := s.db.NewUpdate().
 		Model((*models.MediaAttachment)(nil)).
@@ -323,7 +324,7 @@ func (s *Service) failAnalysis(ctx context.Context, mediaID string, cause error)
 		Set("analysis_status = ?", mediaanalysis.AnalysisStatusFailed).
 		Set("analysis_error = ?", message).
 		Where("id = ?", mediaID).
-		Exec(ctx)
+		Exec(saveCtx)
 	if updateErr != nil {
 		return fmt.Errorf("%v; persist analysis failure: %w", cause, updateErr)
 	}
@@ -334,14 +335,10 @@ func (s *Service) failAnalysis(ctx context.Context, mediaID string, cause error)
 // reason is known, or an empty string so callers fall back to their generic
 // message without exposing ffprobe stderr or server paths.
 func publicAnalysisError(cause error) string {
-	switch {
-	case errors.Is(cause, context.DeadlineExceeded):
+	if errors.Is(cause, context.DeadlineExceeded) {
 		return "Video analysis timed out. Try a shorter or smaller file."
-	case errors.Is(cause, mediatools.ErrPixelsExceeded):
-		return "This video's resolution is larger than OpenPost supports."
-	default:
-		return ""
 	}
+	return ""
 }
 
 func (s *Service) setProgress(ctx context.Context, mediaID string, progress int) error {

@@ -56,6 +56,7 @@ const (
 	TypeExternalWebhookDelivery = "external_webhook_delivery"
 	TypePostImportSync          = "post_import_sync"
 	TypeTrackedLinkSweep        = "tracked_link_sweep"
+	TypeInstagramRecheck        = "instagram_recheck"
 	TypeWorkflowSweep           = "workflow_sweep"
 	TypeWorkflowPoll            = "workflow_poll"
 	TypeWorkflowRun             = "workflow_run"
@@ -99,6 +100,7 @@ const (
 	ExecuteExternalWebhook       ExecutionKind = "external_webhook"
 	ExecutePostImport            ExecutionKind = "post_import"
 	ExecuteTrackedLinkSweep      ExecutionKind = "tracked_link_sweep"
+	ExecuteInstagramRecheck      ExecutionKind = "instagram_recheck"
 	ExecuteWorkflow              ExecutionKind = "workflow"
 )
 
@@ -329,6 +331,8 @@ var definitions = withRuntimePolicy(map[string]Definition{
 	TypeExternalWebhookDelivery: definition(TypeExternalWebhookDelivery, 8, ExecuteExternalWebhook, FailureDefault, RecoveryRequeue),
 	TypePostImportSync: providerReadDefinition(TypePostImportSync, 3, ExecutePostImport, RecoveryRequeue,
 		"Native post import failed. OpenPost will resume from its stored checkpoint when the failure is temporary.", ""),
+	TypeInstagramRecheck: providerReadDefinition(TypeInstagramRecheck, 5, ExecuteInstagramRecheck, RecoveryRequeue,
+		"Checking an older Instagram post failed. OpenPost will retry when the failure is temporary.", ""),
 	TypeTrackedLinkSweep:       {Type: TypeTrackedLinkSweep, DefaultMaxAttempts: 5, Recurrence: 15 * time.Second, Execution: ExecuteTrackedLinkSweep, Failure: FailureDefault, Recovery: RecoveryRequeue},
 	TypeWorkflowSweep:          {Type: TypeWorkflowSweep, DefaultMaxAttempts: 5, Recurrence: time.Minute, Execution: ExecuteWorkflow, Failure: FailureDefault, Recovery: RecoveryRequeue},
 	TypeWorkflowPoll:           definition(TypeWorkflowPoll, 3, ExecuteWorkflow, FailureDefault, RecoveryRequeue),
@@ -350,6 +354,7 @@ var (
 		TypeStorageDelete:           15 * time.Minute,
 		TypePostImportSync:          15 * time.Minute,
 		TypeMessagesSync:            2 * time.Minute,
+		TypeInstagramRecheck:        2 * time.Minute,
 		TypeMessageSend:             2 * time.Minute,
 		TypeFounderMessage:          time.Minute,
 		TypeOwnerEmail:              time.Minute,
@@ -379,6 +384,7 @@ var (
 		TypeYouTubeProfileAccount:   LaneCollection,
 		TypePostImportSync:          LaneCollection,
 		TypeGrowthDiscovery:         LaneCollection,
+		TypeInstagramRecheck:        LaneCollection,
 		TypeWorkflowPoll:            LaneWorkflows,
 		TypeWorkflowRun:             LaneWorkflows,
 		TypePublicationBuild:        LaneBuild,

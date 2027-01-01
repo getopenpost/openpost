@@ -64,6 +64,10 @@ The general lane's maintenance loop prunes finished jobs hourly, by their last r
 
 The same hourly run deletes expired and used short-lived credentials, such as pending account selections, sign-in challenges and authorization codes. `services/secretlifecycle/register.go` holds the rule for each table. One failing table does not stop the others.
 
+## Checking old Instagram failures
+
+`instagram_recheck` corrects posts that earlier releases recorded as failed although Instagram had published them. It starts an hour after startup, runs one chain per account in the collection lane, and looks up each failed `media_publish` of the last 28 days once. A post it finds becomes published; anything else stays as it was. It only reads from Instagram. `services/publishrecheck` owns it, and can be removed once no supported upgrade starts from a release that made the mistake.
+
 ## Inspecting Jobs
 
 - Use `GET /api/v1/jobs?limit=50` for the operator-facing job feed, then pass `X-Next-Cursor` as `cursor` for the next page.

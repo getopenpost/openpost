@@ -102,6 +102,7 @@ import (
 	"github.com/openpost/backend/internal/services/publicurl"
 	"github.com/openpost/backend/internal/services/publisher"
 	"github.com/openpost/backend/internal/services/publishingconnections"
+	"github.com/openpost/backend/internal/services/publishrecheck"
 	"github.com/openpost/backend/internal/services/ratelimit"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
 	"github.com/openpost/backend/internal/services/repurpose"
@@ -673,6 +674,7 @@ func main() {
 	})
 	tokenManager.SetNotifications(notificationService)
 	accountPreflightService := accountpreflightservice.NewService(db, tokenManager, notificationService)
+	publishRecheckService := publishrecheck.NewService(db, tokenManager, notificationService)
 	publishSvc.SetNotificationService(notificationService)
 	publishSvc.SetRepostScheduler(repostService)
 	engagementService := engagementservice.NewService(db, tokenManager, notificationService)
@@ -744,6 +746,7 @@ func main() {
 		repostService.SetProvider(name, adapter)
 		growthService.SetProvider(name, adapter)
 		accountPreflightService.SetProvider(name, adapter)
+		publishRecheckService.SetProvider(name, adapter)
 	}
 	for name, adapter := range providers {
 		registerRuntimeProvider(name, adapter)
@@ -1018,7 +1021,7 @@ func main() {
 			Reposts: repostService, Video: videoProcessingService, Growth: growthService,
 			PublicationBuilder: publicationBuilderApplication, RepurposeSuggestions: repurposeSuggestions,
 			PlanningRuns: planningRuns, ImageGeneration: imageGeneration, PostImports: postImportService,
-			AccountPreflight: accountPreflightService, ExternalWebhooks: externalWebhookService,
+			AccountPreflight: accountPreflightService, ExternalWebhooks: externalWebhookService, PublishRecheck: publishRecheckService,
 			Telemetry: telemetryRecorder, Diagnostics: diagnosticsReporter,
 		}
 		// Each worker runs its lane's jobs one at a time; the registry says how
@@ -1069,6 +1072,10 @@ func main() {
 		}
 		if err := accountPreflightService.Schedule(context.Background(), time.Now().UTC()); err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to schedule upcoming account checks: %v", err)
+		}
+		// Correcting old records is no reason to keep a server from starting.
+		if err := publishRecheckService.Schedule(context.Background()); err != nil {
+			log.Printf("Could not schedule the check of older Instagram posts: %v", err)
 		}
 	}
 

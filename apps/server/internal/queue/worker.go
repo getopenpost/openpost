@@ -40,6 +40,7 @@ import (
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationbuilder"
 	"github.com/openpost/backend/internal/services/publisher"
+	"github.com/openpost/backend/internal/services/publishrecheck"
 	"github.com/openpost/backend/internal/services/publishrecovery"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
 	"github.com/openpost/backend/internal/services/repurpose"
@@ -151,6 +152,7 @@ type Services struct {
 	PostImports           *postimportservice.Service
 	AccountPreflight      *accountpreflightservice.Service
 	ExternalWebhooks      *externalwebhooks.Service
+	PublishRecheck        *publishrecheck.Service
 	Telemetry             telemetry.Recorder
 	Diagnostics           *diagnostics.Reporter
 }
@@ -239,6 +241,7 @@ func (w *BackgroundWorker) registerExecutors() {
 		return s.AccountPreflight.HandleJob(ctx, job.Type)
 	})
 	add(jobregistry.ExecuteExternalWebhook, s.ExternalWebhooks != nil, byPayload(s.ExternalWebhooks))
+	add(jobregistry.ExecuteInstagramRecheck, s.PublishRecheck != nil, byPayload(s.PublishRecheck))
 	// Builds and suggestions always have an executor: without their runtime
 	// they fail with a retryable unavailable error instead of stalling the lane.
 	add(jobregistry.ExecutePublicationBuild, true, func(ctx context.Context, job *models.Job) error {

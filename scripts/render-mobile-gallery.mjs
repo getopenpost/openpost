@@ -18,8 +18,8 @@ const screens = inbox
       ["media", "Media"],
     ]
   : [
-      ["drafts", "Drafts"],
-      ["calendar", "Calendar"],
+      ["today", "Today"],
+      ["calendar", "Posts"],
       ["inbox-preview", "Inbox"],
       ["analytics", "Analytics"],
     ];

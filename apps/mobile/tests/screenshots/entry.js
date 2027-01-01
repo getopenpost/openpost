@@ -128,6 +128,13 @@ const posts = [
     9,
   ),
   post(
+    "scheduled-next",
+    "The new release is out. Here is what we built, and why.",
+    "scheduled",
+    now.getDate() + 1,
+    9,
+  ),
+  post(
     "scheduled-one",
     "A new workspace for everything we create.",
     "scheduled",
@@ -181,11 +188,68 @@ const metric = (value, measured, delta) => ({
   measured,
   ...(delta === undefined ? {} : { delta }),
 });
-const series = Array.from({ length: 30 }, (_, i) => ({
-  date: at(now.getDate() - 29 + i, 9).slice(0, 10),
-  value: [12, 8, 24, 5, 47, 35, 18, 71, 26, 55][i % 10],
-  platforms: { bluesky: [12, 8, 24, 5, 47, 35, 18, 71, 26, 55][i % 10] },
-}));
+// The same seven days as Today, the seven before them, and quieter weeks further back.
+const reachedByWeek = [
+  [104, 148, 187, 236, 171, 219, 203],
+  [121, 140, 133, 190, 152, 171, 164],
+];
+const reachedDaysAgo = (days) => {
+  const week = Math.floor(days / 7);
+  const day = 6 - (days % 7);
+  return week < 2
+    ? reachedByWeek[week][day]
+    : Math.round(reachedByWeek[1][day] * 0.9 ** (week - 1));
+};
+const measuredAccounts = [
+  { ...account, share: 0.46, followers: 6910, gained: 157 },
+  {
+    ...accounts.find(({ id }) => id === "linkedin-account"),
+    share: 0.33,
+    followers: 2140,
+    gained: 64,
+  },
+  {
+    ...accounts.find(({ id }) => id === "threads-account"),
+    share: 0.21,
+    followers: 1315,
+    gained: 41,
+  },
+];
+/** One day of a measure, split over the measured accounts so the bars make the total. */
+const trendPoint = (daysAgo, scale) => {
+  const value = Math.round(reachedDaysAgo(daysAgo) * scale);
+  let left = value;
+  const items = measuredAccounts.map(({ account_username, id, platform, share }, index) => {
+    const part = index === measuredAccounts.length - 1 ? left : Math.round(value * share);
+    left -= part;
+    return { account_id: id, key: id, label: account_username, platform, value: part };
+  });
+  return { date: at(now.getDate() - daysAgo, 9).slice(0, 10), value, items };
+};
+const dayLength = 24 * 60 * 60 * 1000;
+const daysAgo = (date) =>
+  Math.round((Date.parse(at(now.getDate(), 9).slice(0, 10)) - Date.parse(date)) / dayLength);
+function analyticsFor(params) {
+  const from = params.get("from");
+  const to = params.get("to");
+  const last = to ? Math.max(0, daysAgo(to)) : 0;
+  const days = from && to ? daysAgo(from) - last + 1 : Number(params.get("days")) || 30;
+  const trend = (scale, start = last) =>
+    Array.from({ length: days }, (_, index) => trendPoint(start + days - 1 - index, scale));
+  const sum = (points) => points.reduce((total, { value }) => total + value, 0);
+  const total = (scale) => ({
+    value: sum(trend(scale)),
+    previous: sum(trend(scale, last + days)),
+  });
+  return {
+    ...overview,
+    range_days: days,
+    range_start: at(now.getDate() - last - days + 1, 0),
+    range_end: at(now.getDate() - last, 9),
+    period_totals: { engagement: total(0.09), followers: total(0.03), visibility: total(1) },
+    trends: { engagement: trend(0.09), followers: trend(0.03), visibility: trend(1) },
+  };
+}
 const content = posts
   .filter((p) => p.status === "published")
   .map((p) => ({
@@ -242,24 +306,12 @@ const overview = {
     reach: metric(0, 0),
     published: 15,
   },
-  trends: {
-    views: series,
-    followers: series.map((point) => ({
-      ...point,
-      value: point.value > 20 ? Math.round(point.value / 4) : -5,
-    })),
-    engagement: series.map((point) => ({
-      ...point,
-      value: Math.round(point.value / 4),
-    })),
-  },
   insights: [],
 };
 // Analytics fixtures include complete-population projections, independent of paging.
 overview.summary.visibility = metric(1240, 1);
 overview.summary.views = metric(1240, 1);
 overview.summary.published = 1;
-overview.trends.visibility = series;
 overview.content = overview.content.map((post) => ({
   ...post,
   visibility: { value: 1240, metric: "views", basis: "content_views" },
@@ -274,20 +326,18 @@ overview.visibility_breakdown = [
     measured: 1,
   },
 ];
-overview.performance = [
-  {
-    account_id: account.id,
-    platform: account.platform,
-    username: account.account_username,
-    published: 1,
-    publication_count: 1,
-    visibility: metric(1240, 1),
-    engagement: metric(35, 1),
-    followers: 6910,
-    follower_delta: 157,
-    status: "ok",
-  },
-];
+overview.performance = measuredAccounts.map((measured) => ({
+  account_id: measured.id,
+  platform: measured.platform,
+  username: measured.account_username,
+  published: 1,
+  publication_count: 1,
+  visibility: metric(1240, 1),
+  engagement: metric(35, 1),
+  followers: measured.followers,
+  follower_delta: measured.gained,
+  status: "ok",
+}));
 overview.takeaways = [
   {
     kind: "repurpose_post",
@@ -485,6 +535,10 @@ const ideateBuild = {
     ],
   },
 };
+const freeTime = (days, hour) => ({
+  at: at(now.getDate() + days, hour),
+  date: at(now.getDate() + days, hour).slice(0, 10),
+});
 const routes = new Map([
   [
     "/app-branding/mobile-review",
@@ -529,6 +583,32 @@ const routes = new Map([
     ],
   ],
   ["/posting-schedules/next-slot", { slot_time: at(now.getDate() + 1, 9) }],
+  ["/posting-schedules/free-times", { timezone: "UTC", times: [freeTime(0, 18), freeTime(1, 13)] }],
+  [
+    "/today",
+    {
+      timezone: "UTC",
+      days: [0, 1].map((offset) => ({
+        date: at(now.getDate() + offset, 12).slice(0, 10),
+        starts_at: at(now.getDate() + offset, 0),
+        ends_at: at(now.getDate() + offset + 1, 0),
+        free_times: [freeTime(offset, offset ? 13 : 18)],
+        posts: posts.filter(
+          ({ scheduled_at, status }) =>
+            status !== "draft" &&
+            scheduled_at.slice(0, 10) === at(now.getDate() + offset, 12).slice(0, 10),
+        ),
+      })),
+      drafts: posts.filter(({ id }) => id.startsWith("draft-")),
+      failed: { posts: [], total: 0 },
+      chats: { items: [], total: 0 },
+      waiting: { items: [], total: 0 },
+      week: {
+        reached: { value: 1268, previous: 1071, daily: reachedByWeek[0] },
+        sent: { value: 5, previous: 4, daily: [1, 0, 1, 1, 0, 1, 1] },
+      },
+    },
+  ],
   [
     "/video-projects",
     [
@@ -652,10 +732,7 @@ global.fetch = async (input, options = {}) => {
   } else if (path.startsWith("/publications/")) {
     value = posts.find((p) => path === `/publications/${p.id}`);
   } else if (path === "/analytics") {
-    value = {
-      ...overview,
-      range_days: Number(url.searchParams.get("days")) || 30,
-    };
+    value = analyticsFor(url.searchParams);
   }
   return value === undefined
     ? jsonResponse({ detail: `No screenshot fixture for ${path}` }, 404)

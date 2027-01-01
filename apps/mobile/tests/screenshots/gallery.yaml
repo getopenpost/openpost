@@ -1,7 +1,7 @@
 appId: com.openpost.app
 ---
 - launchApp
-- openLink: openpost:///drafts
+- openLink: openpost:///today
 - runFlow: open-link-guard.yaml
 - runFlow:
     when:
@@ -10,27 +10,28 @@ appId: com.openpost.app
       - tapOn: Open
 - runFlow: settings-guard.yaml
 - extendedWaitUntil:
-    visible: Recent drafts
+    visible: Up next
     timeout: 120000
-- assertVisible: More
-- takeScreenshot: drafts-${SCHEME}
+- assertVisible: Free times
+- takeScreenshot: today-${SCHEME}
 # Open page captures through their public routes, independently of native
 # tab-bar gesture timing after the development-client launch.
 - openLink: com.openpost.app:///calendar
 - runFlow: open-link-guard.yaml
 - extendedWaitUntil:
-    visible: October 2026
+    visible: Go to a day
     timeout: 20000
-- assertVisible: More
+- assertVisible: Tomorrow
 - takeScreenshot: calendar-${SCHEME}
 - openLink: com.openpost.app:///analytics
 - runFlow: open-link-guard.yaml
 - extendedWaitUntil:
-    visible: Followers.*
+    visible: Where people saw you
     timeout: 20000
 - assertVisible: Top posts
 - takeScreenshot: analytics-${SCHEME}
-- tapOn: Followers.*
+- tapOn: Followers
+- assertVisible: Where people followed you
 - openLink: com.openpost.app:///inbox
 - runFlow: open-link-guard.yaml
 - extendedWaitUntil:
@@ -40,7 +41,7 @@ appId: com.openpost.app
 - extendedWaitUntil:
     visible: "Alex Morgan.*"
     timeout: 20000
-- assertVisible: More
+- assertVisible: Waiting for you.*
 - takeScreenshot: inbox-preview-${SCHEME}
 - tapOn: Filter
 - extendedWaitUntil:
@@ -50,21 +51,16 @@ appId: com.openpost.app
 - extendedWaitUntil:
     visible: "Filter, 1 on"
     timeout: 20000
-- openLink: com.openpost.app:///drafts
-- runFlow: open-link-guard.yaml
-- extendedWaitUntil:
-    visible: Recent drafts
-    timeout: 20000
 # Open the composer through its route, matching the other page captures,
 # because a tap on the wrapped draft title races the navigation to editor.
 - openLink: com.openpost.app:///publications/draft-one/edit
 - runFlow: open-link-guard.yaml
 - extendedWaitUntil:
-    visible: ".*Social Set.*"
+    visible: "Post text.*"
     timeout: 20000
-- assertVisible: Schedule
+- assertVisible: AI assist
 - takeScreenshot: composer-${SCHEME}
-- tapOn: ".*Choose Social Set and destinations.*"
+- tapOn: Choose accounts
 # The chooser loads Social Sets and accounts after it opens.
 - extendedWaitUntil:
     visible: Shortform writing
@@ -74,38 +70,21 @@ appId: com.openpost.app
 - extendedWaitUntil:
     visible: ".*studio.bsky.social.*"
     timeout: 20000
-- assertVisible: Close
-- tapOn: Close
+- tapOn: Done
 
 - runFlow: settings-guard.yaml
-- tapOn: Cancel
+- openLink: com.openpost.app:///ideate
+- runFlow: open-link-guard.yaml
 - runFlow: settings-guard.yaml
-- tapOn:
-    text: Write with AI
-    index: 0
-- runFlow: settings-guard.yaml
-# The Write with AI tap can lose to the settings takeover before the overlay opens;
-# open it again when it did not appear.
-- runFlow:
-    when:
-      notVisible: ".*Your idea.*"
-    commands:
-      - tapOn:
-          text: Write with AI
-          index: 0
-      - runFlow: settings-guard.yaml
 - extendedWaitUntil:
     visible: ".*Your idea.*"
     timeout: 20000
 - tapOn: ".*Your idea.*"
 - inputText: I deleted 15,000 lines and the product has more features now.
-- tapOn: What do you want to post about?
 - runFlow: settings-guard.yaml
-- extendedWaitUntil:
-    visible: Give me four posts
-    timeout: 20000
+- assertVisible: Write four posts
 - takeScreenshot: ideate-input-${SCHEME}
-- tapOn: Give me four posts
+- tapOn: Write four posts
 - extendedWaitUntil:
     visible: The shorter version
     timeout: 20000
@@ -120,7 +99,7 @@ appId: com.openpost.app
     direction: DOWN
 - takeScreenshot: ideate-visual-${SCHEME}
 - scrollUntilVisible:
-    element: Demo video needed.*
+    element: Needs a demo video.*
     direction: DOWN
 - assertVisible: Show what changed
 - scrollUntilVisible:
@@ -133,15 +112,15 @@ appId: com.openpost.app
     direction: UP
     centerElement: true
 - tapOn: Use this post, A message from the codebase
+# The composer opens on the first account, because only accounts have this picture.
 - extendedWaitUntil:
-    visible: Destinations.*
+    visible: "Text 1 for Bluesky.*"
     timeout: 20000
 - runFlow: settings-guard.yaml
-- tapOn: Bluesky, @studio.bsky.social, draft
-- assertVisible: No text
+- assertVisible: "Me: i deleted 15,000 lines.*"
 - takeScreenshot: ideate-selected-${SCHEME}
 
-- tapOn: Back
+- tapOn: Close
 - runFlow: settings-guard.yaml
 - openLink: com.openpost.app:///privacy
 - runFlow: open-link-guard.yaml

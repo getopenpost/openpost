@@ -56,7 +56,7 @@ bun run capture:mobile-screenshots
 
 The command creates an isolated iPhone 17 simulator, builds the native app, and uses Maestro to wait for each screen before capturing it. The fixture entry fixes sample content and the clock without contacting a live server. Production keeps `expo-router/entry`. The capture-only Metro config selects an ignored fixture shim without changing the shipping manifest. Stop any existing Metro server on port 8081 first.
 
-Raw captures and diagnostics stay in `apps/mobile/artifacts/screenshots/`. The gallery renderer frames Drafts, Calendar, Inbox, and Analytics in `assets/screenshots/mobile-gallery-{light,dark}.png`. Check the account picker and chart labels at phone width. Drafts, Calendar, and Inbox show Posts, New, Inbox, and More in the tab bar. Analytics opens from More with a Back button. The renderer also saves the framed calendar as `mobile-preview-{light,dark}.png`. Refresh the README thread after changing that phone.
+Raw captures and diagnostics stay in `apps/mobile/artifacts/screenshots/`. The gallery renderer frames Today, Posts, Inbox, and Analytics in `assets/screenshots/mobile-gallery-{light,dark}.png`. Check the account picker and chart labels at phone width. All four show Today, Posts, Inbox, Analytics and the round Write button in the tab bar. The renderer also saves the framed calendar as `mobile-preview-{light,dark}.png`. Refresh the README thread after changing that phone.
 
 For local iteration with an already compiled simulator app, set `OPENPOST_SCREENSHOT_APP` to its absolute `.app` path. Native dependency changes require a fresh build.
 

@@ -65,7 +65,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/screenshots/mobile-gallery-dark.png">
-  <img src="./assets/screenshots/mobile-gallery-light.png" alt="OpenPost on mobile showing drafts, the calendar, Inbox, and analytics with sample data." width="100%">
+  <img src="./assets/screenshots/mobile-gallery-light.png" alt="OpenPost on mobile showing posts, Inbox, and analytics with sample data." width="100%">
 </picture>
 
 <p align="center">

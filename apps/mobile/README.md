@@ -18,7 +18,7 @@ OpenPost Mobile is a standalone Expo app. It uses native tabs and platform contr
 
 Account and workspace settings stay in the web app. Use **Open web app** in the workspace menu: tap the workspace name at the top of a tab.
 
-For a self-hosted server behind an authenticating reverse proxy, open **Advanced: proxy headers** during server setup and add the header names and values supplied by your proxy. Then choose **Connect to server**. For example, Cloudflare Access uses `CF-Access-Client-Id` and `CF-Access-Client-Secret`; Pangolin uses `P-Access-Token-Id` and `P-Access-Token`.
+For a self-hosted server behind an authenticating reverse proxy, open **Add proxy headers** during server setup and add the header names and values supplied by your proxy. Then choose **Connect to server**. For example, Cloudflare Access uses `CF-Access-Client-Id` and `CF-Access-Client-Secret`; Pangolin uses `P-Access-Token-Id` and `P-Access-Token`.
 
 Edit these credentials later under **More**, **Proxy headers**. Values stay in secure storage on this device and are cleared when you clear or change servers. They accompany requests only to your configured self-hosted server. `Authorization` and `X-OpenPost-*` headers are reserved by the app.
 

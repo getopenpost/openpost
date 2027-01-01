@@ -5,6 +5,7 @@ import {
   type PublicationDetailFreshness,
   calendarPublicationsQueryOptions,
   publicationDetailQueryOptions,
+  todayQueryOptions,
   trackedLinkLibraryQueryOptions,
   trackedLinkReportQueryOptions,
   type TrackedLinkReportFilter,
@@ -35,6 +36,11 @@ export function useAnalytics(filters: AnalyticsFilters) {
   return useInfiniteQuery(
     analyticsOverviewQueryOptions(mobileQueryAPI, workspaceId ?? "", filters),
   );
+}
+
+export function useToday() {
+  const workspaceId = useWorkspaceId();
+  return useQuery(todayQueryOptions(mobileQueryAPI, workspaceId ?? ""));
 }
 
 type MobileWorkspace = Pick<Workspace, "id" | "name" | "avatar_url" | "color">;

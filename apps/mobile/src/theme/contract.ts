@@ -40,6 +40,18 @@ export const NATIVE_ICON_ROLES = [
   "undo",
   "redo",
   "help",
+  "today",
+  "compose",
+  "views",
+  "send",
+  "clock",
+  "chat",
+  "disconnected",
+  "trendUp",
+  "trendDown",
+  "filter",
+  "mention",
+  "poll",
 ] as const;
 export type NativeIconRole = (typeof NATIVE_ICON_ROLES)[number];
 export type NativeIconPackId =
@@ -333,7 +345,7 @@ export interface NativeThemeFamily {
 }
 
 /**
- * Immutable hand-off from the future query adapter into the native renderer.
+ * Immutable hand-off from `lib/workspace-theme.tsx` into the native renderer.
  * The adapter owns API conversion. This runtime never fetches or reads query state.
  *
  * Server resolution rules the adapter must mirror (see resolve-theme): a locked

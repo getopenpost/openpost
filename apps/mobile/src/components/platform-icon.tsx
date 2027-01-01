@@ -17,18 +17,27 @@ export function platformIconSupportsBadge(platform: string): boolean {
   return platformMarkKey(platform) !== "youtube";
 }
 
-export function PlatformIcon({ platform, size = 22 }: { platform: string; size?: number }) {
+export function PlatformIcon({
+  color,
+  platform,
+  size = 22,
+}: {
+  color?: string;
+  platform: string;
+  size?: number;
+}) {
   const { colors } = useNativeTheme().manifest;
   const key = platformMarkKey(platform);
-  if (key === "youtube") return <NativeText>YouTube</NativeText>;
+  if (key === "youtube")
+    return <NativeText style={{ color: color ?? colors.onSurface }}>YouTube</NativeText>;
   const xml = marks[key];
-  if (!xml) return <ThemeIcon role="account" size={size} />;
+  if (!xml) return <ThemeIcon role="account" size={size} tintColor={color} />;
   return (
     <SvgXml
       xml={xml}
       width={size}
       height={size}
-      color={colors.onSurface}
+      color={color ?? colors.onSurface}
       accessible={false}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"

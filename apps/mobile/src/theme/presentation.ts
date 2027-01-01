@@ -37,8 +37,8 @@ export function cardPresentation(manifest: NativeThemeManifest): NativeCardPrese
   return {
     backgroundColor:
       recipe === "paper" ? manifest.colors.surfaceContainerHigh : manifest.colors.surface,
-    borderColor: manifest.colors.outlineVariant,
-    borderRadius: recipe === "paper" ? manifest.shape.small : manifest.shape.medium,
+    borderColor: manifest.colors.outline,
+    borderRadius: recipe === "paper" ? manifest.shape.small : manifest.shape.large,
     borderWidth: recipe === "flat" || recipe === "lifted" ? 0 : 1,
     elevation: recipe === "lifted" ? 4 : 0,
     shadowColor: manifest.colors.shadow,

@@ -19,6 +19,7 @@ import {
   type NativeThemeManifest,
   type NativeThemeScheme,
 } from "./contract";
+import { bundledFontFamily } from "./bundled-fonts";
 import { deepFreeze } from "./freeze";
 import { nativeThemeRuntimeFontFamily } from "./font-family";
 import { readableThemeForeground } from "./color-math";
@@ -349,6 +350,30 @@ function adaptEditor(
   return allNativeColors(mapped) ? mapped : null;
 }
 
+/** The web's body size, which every theme starts from. */
+const WEB_BODY_SIZE = 14;
+/**
+ * Type sizes for a phone held at arm's length. A theme picks the family, weight, tracking and
+ * line height; its body size scales the whole set a little, because web sizes are drawn for a
+ * screen with a pointer.
+ */
+const PHONE_SIZES = {
+  displayLarge: 44,
+  headlineLarge: 31,
+  titleLarge: 22,
+  titleMedium: 16,
+  bodyLarge: 16,
+  bodyMedium: 15,
+  bodySmall: 13,
+  labelLarge: 15,
+  labelMedium: 12.5,
+} as const;
+
+interface ThemeTextRole extends Omit<NativeTextRole, "letterSpacing" | "lineHeight"> {
+  readonly lineHeightRatio: number;
+  readonly trackingRatio: number;
+}
+
 function adaptTypography(
   value: Record<string, ApiThemeTypographyRole>,
   fonts: readonly NativeThemeFontResource[],
@@ -361,50 +386,65 @@ function adaptTypography(
   if (!display || !title || !body || !label || !metadata || !textRole(value.code, fonts)) {
     return null;
   }
+  const scale = clampMetric(body.fontSize / WEB_BODY_SIZE, 0.93, 1.14);
+  const sized = (role: ThemeTextRole, key: keyof typeof PHONE_SIZES): NativeTextRole => {
+    const { lineHeightRatio, trackingRatio, ...font } = role;
+    const fontSize = clampMetric(PHONE_SIZES[key] * scale, NATIVE_MIN_TEXT_SIZE, 64);
+    return {
+      ...font,
+      fontSize,
+      letterSpacing: roundMetric(fontSize * trackingRatio),
+      lineHeight: roundMetric(fontSize * lineHeightRatio),
+    };
+  };
   return {
-    displayLarge: display,
-    headlineLarge: title,
-    titleLarge: title,
-    titleMedium: label,
-    bodyLarge: body,
-    bodyMedium: body,
-    bodySmall: metadata,
-    labelLarge: label,
-    labelMedium: metadata,
+    displayLarge: sized(display, "displayLarge"),
+    headlineLarge: sized(title, "headlineLarge"),
+    titleLarge: sized(title, "titleLarge"),
+    titleMedium: sized(label, "titleMedium"),
+    bodyLarge: sized(body, "bodyLarge"),
+    bodyMedium: sized(body, "bodyMedium"),
+    bodySmall: sized(metadata, "bodySmall"),
+    labelLarge: sized(label, "labelLarge"),
+    labelMedium: sized(metadata, "labelMedium"),
   };
 }
 
 function textRole(
   value: ApiThemeTypographyRole | undefined,
   fonts: readonly NativeThemeFontResource[],
-): NativeTextRole | null {
+): ThemeTextRole | null {
   if (!value || !isText(value.family) || !Array.isArray(value.fallbacks)) return null;
-  const parsedFontSize = cssPixels(value.size);
-  const lineHeight = Number(value.lineHeight);
+  const fontSize = cssPixels(value.size);
+  const lineHeightRatio = Number(value.lineHeight);
   const fontWeight = String(value.weight) as NativeFontWeight;
   if (
-    parsedFontSize === null ||
-    parsedFontSize <= 0 ||
-    !Number.isFinite(lineHeight) ||
-    lineHeight < 1 ||
-    lineHeight > 2.5 ||
+    fontSize === null ||
+    fontSize <= 0 ||
+    !Number.isFinite(lineHeightRatio) ||
+    lineHeightRatio < 1 ||
+    lineHeightRatio > 2.5 ||
     !/^[1-9]00$/.test(fontWeight)
   ) {
     return null;
   }
-  const fontSize = clampMetric(parsedFontSize, NATIVE_MIN_TEXT_SIZE, 64);
-  const letterSpacing = cssTrackingPixels(value.tracking, fontSize);
-  if (letterSpacing === null) return null;
+  const tracking = cssTrackingPixels(value.tracking, fontSize);
+  if (tracking === null) return null;
   const face = fonts.find(
     (font) =>
       font.sourceFamily === value.family && font.weight === value.weight && font.style === "normal",
   );
+  const bundled = bundledFontFamily(value.family);
   return {
-    ...(face ? { fontFamily: face.family, fontResourceId: face.id } : {}),
+    ...(face
+      ? { fontFamily: face.family, fontResourceId: face.id }
+      : bundled
+        ? { fontFamily: bundled }
+        : {}),
     fontSize,
     fontWeight,
-    letterSpacing,
-    lineHeight: roundMetric(fontSize * lineHeight),
+    lineHeightRatio,
+    trackingRatio: tracking / fontSize,
   };
 }
 

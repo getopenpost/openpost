@@ -22,6 +22,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { queryClient } from "@/lib/query-client";
 import { nativeTelemetry } from "@/lib/telemetry";
+import { WorkspaceTheme } from "@/lib/workspace-theme";
 import { useReduceMotion } from "@/components/use-reduce-motion";
 import { NativeTelemetryRuntime } from "@/components/native-telemetry-runtime";
 import { configureNativeQueryLifecycle } from "@/lib/query-lifecycle";
@@ -58,14 +59,9 @@ import { purgeInboxDeviceData } from "@/lib/inbox/storage";
 import { holdSplash, useRevealApp } from "@/lib/splash";
 import { purgeVideoProjectDeviceData } from "@/lib/video-projects";
 import {
-  bindNativeThemeSession,
-  getNativeThemeActivation,
   getThemePreference,
-  isNativeThemeSessionCurrent,
   loadThemePreference,
-  NativeThemeRuntime,
   navigationColorsFor,
-  subscribeNativeThemeActivation,
   subscribeThemePreference,
   useNativeTheme,
 } from "@/theme";
@@ -230,23 +226,13 @@ export default function RootLayout() {
   followPhoneClock(calendar.uses24hourClock);
   const workspaceId = useSyncExternalStore(subscribeWorkspaceId, getWorkspaceId);
   const preference = useSyncExternalStore(subscribeThemePreference, getThemePreference);
-  const activation = useSyncExternalStore(subscribeNativeThemeActivation, getNativeThemeActivation);
   const server = useSyncExternalStore(subscribeServer, getServer);
   const token = useSyncExternalStore(subscribeToken, getToken);
   const signedIn = Boolean(server && token);
-  const sessionIdentity = `${server?.baseUrl ?? ""}\u0000${token ?? ""}`;
-  const activationMatchesSession = isNativeThemeSessionCurrent(sessionIdentity);
   // QueryClient.clear() does not reset a mounted observer's last result.
   // Remount routes when the server or actor changes. Workspace data stays
   // mounted behind Workspace-partitioned query keys.
   const queryActorRevision = useSyncExternalStore(subscribeQueryActor, getQueryActorRevision);
-
-  useEffect(() => {
-    if (!launch.hydrated) return;
-    if (!isNativeThemeSessionCurrent(sessionIdentity)) {
-      bindNativeThemeSession(sessionIdentity);
-    }
-  }, [launch.hydrated, sessionIdentity]);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -255,12 +241,7 @@ export default function RootLayout() {
           <NativeTelemetryRuntime
             ready={launch.hydrated && (!token || launch.state.status === "ready")}
           />
-          <NativeThemeRuntime
-            contract={signedIn && activationMatchesSession ? activation.contract : null}
-            preference={preference}
-            stagedResources={signedIn && activationMatchesSession ? activation.resources : null}
-            workspaceId={signedIn ? workspaceId : null}
-          >
+          <WorkspaceTheme preference={preference} workspaceId={signedIn ? workspaceId : null}>
             <LaunchSessionProvider
               key={queryActorRevision}
               value={{ state: launch.state, reload: launch.reload }}
@@ -278,7 +259,7 @@ export default function RootLayout() {
                 </BottomSheetProvider>
               </KeyboardProvider>
             </LaunchSessionProvider>
-          </NativeThemeRuntime>
+          </WorkspaceTheme>
         </QueryClientProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
@@ -320,7 +301,8 @@ function ThemedApplication({ hydrated }: { hydrated: boolean }) {
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="analytics" options={{ title: "Analytics" }} />
+        <Stack.Screen name="menu" options={{ title: "Menu" }} />
+        <Stack.Screen name="compose" options={{ headerShown: false }} />
         <Stack.Screen name="links/index" options={{ title: "Links" }} />
         <Stack.Screen name="links/[id]" options={{ title: "Link" }} />
         <Stack.Screen name="media" options={{ title: "Media" }} />

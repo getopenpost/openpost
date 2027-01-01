@@ -5,7 +5,7 @@ import DraftsScreen from "@/screens/posts-drafts";
 import CalendarScreen from "@/screens/posts-calendar";
 import QueueScreen from "@/screens/posts-queue";
 import { Screen } from "@/components/ui";
-import { WorkspaceHeader } from "@/components/workspace-header";
+import { PageHeader } from "@/components/page-header";
 import { useNativeTheme } from "@/theme";
 import { Segments } from "@/components/segments";
 import { useRememberedView } from "@/lib/use-remembered-view";
@@ -30,7 +30,7 @@ export default function PostsScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ headerShown: false }} />
-      <WorkspaceHeader />
+      <PageHeader title="Posts" />
       <View
         style={{
           paddingHorizontal: spacing.large,

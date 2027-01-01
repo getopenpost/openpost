@@ -7,7 +7,6 @@
 
 ### Changed
 
-- The phone app has one header row with your workspace name. Tap it to switch workspace in one step.
 - Posts on the phone are easier to scan: drafts start with a smaller writing box and list the latest edit first, and Queue groups posts by day and shows the full reason a post failed.
 - The phone app opens straight into your workspace instead of waiting for the server, also when you are offline.
 - Writing on the phone keeps the accounts and the publish time next to your text, and says there what each network still needs.

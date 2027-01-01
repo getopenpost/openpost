@@ -5,39 +5,34 @@ import type { NativeTabIconRole } from "./native-tab-icon-selection.js";
 
 export const NATIVE_TAB_ICON_SOURCES = {
   lucide: {
-    drafts: require("../../assets/theme-icons/lucide/drafts.png"),
+    today: require("../../assets/theme-icons/lucide/today.png"),
     calendar: require("../../assets/theme-icons/lucide/calendar.png"),
-    queue: require("../../assets/theme-icons/lucide/queue.png"),
-    videoProjects: require("../../assets/theme-icons/lucide/videoProjects.png"),
     analytics: require("../../assets/theme-icons/lucide/analytics.png"),
+    compose: require("../../assets/theme-icons/lucide/compose.png"),
   },
   "heroicons-outline": {
-    drafts: require("../../assets/theme-icons/heroicons-outline/drafts.png"),
+    today: require("../../assets/theme-icons/heroicons-outline/today.png"),
     calendar: require("../../assets/theme-icons/heroicons-outline/calendar.png"),
-    queue: require("../../assets/theme-icons/heroicons-outline/queue.png"),
-    videoProjects: require("../../assets/theme-icons/heroicons-outline/videoProjects.png"),
     analytics: require("../../assets/theme-icons/heroicons-outline/analytics.png"),
+    compose: require("../../assets/theme-icons/heroicons-outline/compose.png"),
   },
   "heroicons-solid": {
-    drafts: require("../../assets/theme-icons/heroicons-solid/drafts.png"),
+    today: require("../../assets/theme-icons/heroicons-solid/today.png"),
     calendar: require("../../assets/theme-icons/heroicons-solid/calendar.png"),
-    queue: require("../../assets/theme-icons/heroicons-solid/queue.png"),
-    videoProjects: require("../../assets/theme-icons/heroicons-solid/videoProjects.png"),
     analytics: require("../../assets/theme-icons/heroicons-solid/analytics.png"),
+    compose: require("../../assets/theme-icons/heroicons-solid/compose.png"),
   },
   phosphor: {
-    drafts: require("../../assets/theme-icons/phosphor/drafts.png"),
+    today: require("../../assets/theme-icons/phosphor/today.png"),
     calendar: require("../../assets/theme-icons/phosphor/calendar.png"),
-    queue: require("../../assets/theme-icons/phosphor/queue.png"),
-    videoProjects: require("../../assets/theme-icons/phosphor/videoProjects.png"),
     analytics: require("../../assets/theme-icons/phosphor/analytics.png"),
+    compose: require("../../assets/theme-icons/phosphor/compose.png"),
   },
   tabler: {
-    drafts: require("../../assets/theme-icons/tabler/drafts.png"),
+    today: require("../../assets/theme-icons/tabler/today.png"),
     calendar: require("../../assets/theme-icons/tabler/calendar.png"),
-    queue: require("../../assets/theme-icons/tabler/queue.png"),
-    videoProjects: require("../../assets/theme-icons/tabler/videoProjects.png"),
     analytics: require("../../assets/theme-icons/tabler/analytics.png"),
+    compose: require("../../assets/theme-icons/tabler/compose.png"),
   },
 } satisfies Readonly<
   Record<NativeIconPackId, Readonly<Record<NativeTabIconRole, ImageSourcePropType>>>

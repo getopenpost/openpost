@@ -18,6 +18,6 @@ describe("first-use recovery", () => {
     // Active destination: enter the app on Drafts, matching the web landing default.
     const ready = destinationState([{ is_active: true }], "https://openpost.example.com");
     expect(ready.kind).toBe("ready");
-    if (ready.kind === "ready") expect(ready.route).toBe("/(tabs)/posts?view=drafts");
+    if (ready.kind === "ready") expect(ready.route).toBe("/(tabs)/today");
   });
 });

@@ -21,7 +21,12 @@ import { ThemeIcon } from "@/components/theme-icon";
 import { BodyText, SectionHeader } from "@/components/ui";
 import { useReduceMotion } from "@/components/use-reduce-motion";
 import { pressHaptic, selectionHaptic } from "@/lib/haptics";
-import { appearanceLayoutPresentation, NATIVE_CONTROL_METRICS, useNativeTheme } from "@/theme";
+import {
+  appearanceLayoutPresentation,
+  cardPresentation,
+  NATIVE_CONTROL_METRICS,
+  useNativeTheme,
+} from "@/theme";
 
 const PRESS_SCALE = 0.985;
 const PRESS_TIMING = { duration: 160, easing: Easing.out(Easing.cubic) };
@@ -40,6 +45,7 @@ export function PressableSurface({
   onPress,
   onPressIn,
   onPressOut,
+  pressedColor,
   style,
   ...props
 }: Omit<PressableProps, "children" | "style"> & {
@@ -47,6 +53,7 @@ export function PressableSurface({
   /** Places the row in its parent, for example `flex: 1`. */
   containerStyle?: StyleProp<ViewStyle>;
   haptic?: RowHaptic;
+  pressedColor?: string;
   style?: StyleProp<ViewStyle>;
 }) {
   const { colors, shape } = useNativeTheme().manifest;
@@ -79,8 +86,8 @@ export function PressableSurface({
         style={({ pressed }) => [
           styles.surface,
           { borderRadius: shape.medium },
-          pressed && { backgroundColor: colors.surfaceContainer },
           style,
+          pressed && { backgroundColor: pressedColor ?? colors.surfaceContainer },
         ]}
       >
         {children}
@@ -221,9 +228,8 @@ function RadioMark({ busy, selected }: { busy: boolean; selected: boolean }) {
 }
 
 /**
- * Rows directly on the canvas with a hairline between them. Their text lines up
- * with the heading while the pressed surface reaches past it, so give the group
- * at least `spacing.medium` of side padding.
+ * Rows in one card with a hairline between them, under a quiet heading. Never place it inside
+ * another card.
  */
 export function RowGroup({
   accessibilityLabel,
@@ -236,21 +242,22 @@ export function RowGroup({
   children: ReactNode;
   title?: string;
 }) {
-  const { colors, spacing } = useNativeTheme().manifest;
+  const { manifest } = useNativeTheme();
+  const { colors, spacing } = manifest;
   return (
     <View>
       {title ? <SectionHeader label={title} /> : null}
       <View
         accessibilityLabel={accessibilityLabel}
         accessibilityRole={accessibilityRole}
-        style={{ marginHorizontal: -spacing.medium }}
+        style={cardPresentation(manifest)}
       >
         {Children.toArray(children).map((row, index) => (
           <Fragment key={isValidElement(row) ? row.key : index}>
             {index > 0 ? (
               <View
                 style={{
-                  backgroundColor: colors.outlineVariant,
+                  backgroundColor: colors.outline,
                   height: StyleSheet.hairlineWidth,
                   marginHorizontal: spacing.medium,
                 }}

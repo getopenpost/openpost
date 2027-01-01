@@ -9,6 +9,8 @@ import {
   type PublicationBuildQueryAPI,
   type VoiceProfileQueryAPI,
   type PublicationReviewQueryAPI,
+  type ThemeQueryAPI,
+  type TodayQueryAPI,
   type TrackedLinkQueryAPI,
 } from "@openpost/query-catalog";
 
@@ -27,6 +29,8 @@ type MobileQueryAPI = AppBrandingQueryAPI &
   > &
   Pick<VideoProjectQueryAPI, "listVideoProjectSummaries"> &
   AnalyticsQueryAPI &
+  Pick<ThemeQueryAPI, "resolveTheme"> &
+  TodayQueryAPI &
   TrackedLinkQueryAPI &
   VoiceProfileQueryAPI & {
     listPublicationReviews: PublicationReviewQueryAPI["list"];
@@ -58,6 +62,22 @@ export function createMobileQueryAPI(getTransport: () => QueryTransport): Mobile
         getTransport().GET("/app-branding/{workspace_id}", {
           signal,
           params: { path: { workspace_id: workspaceId } },
+        }),
+      );
+    },
+    resolveTheme(workspaceId, scheme, abortSignal) {
+      return queryData(abortSignal, "Could not load the workspace theme", (signal) =>
+        getTransport().GET("/themes/resolved", {
+          signal,
+          params: { query: { workspace_id: workspaceId, scheme } },
+        }),
+      );
+    },
+    today(workspaceId, abortSignal) {
+      return queryData(abortSignal, "Could not load today", (signal) =>
+        getTransport().GET("/today", {
+          signal,
+          params: { query: { workspace_id: workspaceId } },
         }),
       );
     },

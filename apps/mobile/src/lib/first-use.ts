@@ -9,7 +9,7 @@ type DestinationCheckingState = {
 
 type DestinationReadyState = {
   kind: "ready";
-  route: "/(tabs)/posts?view=drafts";
+  route: "/(tabs)/today";
 };
 
 type DestinationSetupState = {
@@ -50,7 +50,7 @@ export function destinationState(
     return { kind: "checking", route: "/onboarding/destination" } as const;
   }
   if (accounts.some((account) => account.is_active)) {
-    return { kind: "ready", route: "/(tabs)/posts?view=drafts" } as const;
+    return { kind: "ready", route: "/(tabs)/today" } as const;
   }
   if (!serverBaseUrl) throw new Error("A server is required to connect a destination");
 

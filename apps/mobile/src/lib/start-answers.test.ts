@@ -3,6 +3,7 @@ import {
   appBootstrapQueryOptions,
   openPostBootstrapQueryKeys,
   openPostQueryKeys,
+  themeQueryKeys,
 } from "@openpost/query-catalog";
 import { QueryClient } from "@tanstack/react-query";
 import { bootstrap } from "../../tests/fixtures/bootstrap";
@@ -56,6 +57,17 @@ describe("start answers", () => {
       accounts,
     );
     expect(client.getQueryState(openPostQueryKeys.accounts("workspace-1"))?.dataUpdatedAt).toBe(0);
+  });
+
+  test("the next launch opens in the workspace's theme, without a flash of the default", async () => {
+    const cache = signedInCache();
+    const key = themeQueryKeys.resolved("workspace-1", "dark");
+    cache.setQueryData<unknown>(key, { id: "soft-blue" });
+    await rememberStartAnswers(cache, identity);
+    const client = new QueryClient();
+
+    await open(client);
+    expect(client.getQueryData<unknown>(key)).toEqual({ id: "soft-blue" });
   });
 
   test("the file holds neither posts nor the session token", async () => {

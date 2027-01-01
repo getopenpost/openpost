@@ -7,7 +7,7 @@ import { ScrollView, StyleSheet } from "react-native";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import { BodyText, Button, ContentSection, PageTitle, Screen } from "@/components/ui";
 import { destinationState } from "@/lib/first-use";
-import { WorkspaceHeader } from "@/components/workspace-header";
+import { PageHeader } from "@/components/page-header";
 import { useAccounts, useWorkspaceId } from "@/lib/queries";
 import { getServer } from "@/lib/server";
 
@@ -43,7 +43,7 @@ export default function DestinationScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ headerShown: false }} />
-      <WorkspaceHeader />
+      <PageHeader title="Accounts" />
       <ScrollView contentContainerStyle={styles.content}>
         {showProgress ? (
           <DelayedQueryPlaceholder

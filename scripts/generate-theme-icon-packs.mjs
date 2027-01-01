@@ -15,7 +15,7 @@ const packsDirectory = resolve(root, "packages/ui/src/lib/themes/icons/packs");
 const mobilePacksDirectory = resolve(root, "apps/mobile/src/theme/icon-packs");
 const mobileAssetsDirectory = resolve(root, "apps/mobile/assets/theme-icons");
 const packIDs = ["lucide", "heroicons-outline", "heroicons-solid", "phosphor", "tabler"];
-const nativeTabRoles = ["drafts", "calendar", "queue", "videoProjects", "analytics"];
+const nativeTabRoles = ["today", "calendar", "analytics", "compose"];
 const nativeCollections = {
   lucide: lucideCollection,
   "heroicons-outline": heroiconsCollection,

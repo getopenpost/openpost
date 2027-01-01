@@ -16,7 +16,7 @@ import { InboxItemActions, type InboxItemChange } from "@/components/inbox/item-
 import { InboxRow } from "@/components/inbox/row";
 import { UndoBar } from "@/components/undo-bar";
 import { AccountNotice, XMessagingRecovery } from "@/components/inbox/account-recovery";
-import { WorkspaceHeader } from "@/components/workspace-header";
+import { PageHeader } from "@/components/page-header";
 import { Segments } from "@/components/segments";
 import {
   InboxDivider,
@@ -361,7 +361,7 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
   );
   return (
     <Screen>
-      <WorkspaceHeader />
+      <PageHeader title="Inbox" />
       {controls}
       <FlatList<Conversation | Comment>
         key={view}

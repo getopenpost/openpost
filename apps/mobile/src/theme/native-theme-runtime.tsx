@@ -33,8 +33,8 @@ const DEFAULT_THEME = resolveNativeTheme({
 const NativeThemeContext = createContext<NativeThemeSnapshot>(DEFAULT_THEME);
 
 /**
- * Pure rendering boundary for the native app. The query/session layer may pass a
- * contract later, but fetching stays outside this module.
+ * Pure rendering boundary for the native app. `lib/workspace-theme.tsx` reads the
+ * workspace's theme and passes it here; without one the app draws the default theme.
  */
 export function NativeThemeRuntime({
   children,

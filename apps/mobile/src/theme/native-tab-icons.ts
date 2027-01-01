@@ -18,7 +18,6 @@ export function resolveNativeThemeNavigationIcon(
   role: NativeTabIconRole | InboxNavigationRole,
 ): ImageSourcePropType {
   const pack = resolveNativeThemeNavigationIconPack(manifest);
-  if (role === "inbox" || role === "media" || role === "more")
-    return INBOX_NAVIGATION_ICONS[pack][role];
+  if (role === "inbox") return INBOX_NAVIGATION_ICONS[pack][role];
   return NATIVE_TAB_ICON_SOURCES[pack][role];
 }

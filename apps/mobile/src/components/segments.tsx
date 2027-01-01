@@ -17,7 +17,7 @@ import { DitherPressable } from "@/components/dither-pressable";
 import { NativeText as Text } from "@/components/native-text";
 import { useReduceMotion } from "@/components/use-reduce-motion";
 import { selectionHaptic } from "@/lib/haptics";
-import { NATIVE_CONTROL_METRICS, useNativeTheme } from "@/theme";
+import { NATIVE_CONTROL_METRICS, useNativeTheme, withAlpha } from "@/theme";
 
 const SLIDE_TIMING = { duration: 190, easing: Easing.out(Easing.cubic) };
 const UNDERLINE_HEIGHT = 2;
@@ -43,7 +43,11 @@ export function Segments<T extends string>({
   onSelect: (value: T) => void;
   variant?: SegmentsVariant;
 }) {
-  const { colors, shape, spacing, typography } = useNativeTheme().manifest;
+  const theme = useNativeTheme();
+  const { colors, shape, spacing, typography } = theme.manifest;
+  // Neutral, so the accent is left for the page's one action.
+  const selectedSurface =
+    theme.effectiveScheme === "dark" ? withAlpha(colors.onSurface, 0.14) : colors.surface;
   const [frames, setFrames] = useState<Readonly<Record<string, LayoutRectangle>>>({});
   const pill = variant === "pill";
   const wrap = useWindowDimensions().fontScale > WRAP_FONT_SCALE;
@@ -74,7 +78,7 @@ export function Segments<T extends string>({
     >
       {selectedFrame ? (
         <SlidingIndicator
-          color={pill ? colors.primaryContainer : colors.primary}
+          color={pill ? selectedSurface : colors.primary}
           frame={selectedFrame}
           radius={pill ? radius : UNDERLINE_HEIGHT / 2}
           selected={selected}
@@ -102,7 +106,7 @@ export function Segments<T extends string>({
               backgroundColor:
                 pill && active && !selectedFrame
                   ? // Until the sliding highlight knows where to sit, the first frame draws it here.
-                    colors.primaryContainer
+                    selectedSurface
                   : pressed && !active
                     ? pill
                       ? colors.surfaceContainerHigh
@@ -123,11 +127,7 @@ export function Segments<T extends string>({
               style={[
                 typography.labelLarge,
                 {
-                  color: !active
-                    ? colors.onSurfaceVariant
-                    : pill
-                      ? colors.onPrimaryContainer
-                      : colors.onSurface,
+                  color: !active ? colors.onSurfaceVariant : colors.onSurface,
                   textAlign: "center",
                   maxWidth: "100%",
                 },

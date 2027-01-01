@@ -6,6 +6,7 @@ import {
   openPostBootstrapQueryKeys,
   openPostQueryKeys,
   seedAppBootstrap,
+  themeQueryKeys,
   type AppBootstrap,
 } from "@openpost/query-catalog";
 import type { QueryClient } from "@tanstack/react-query";
@@ -55,6 +56,8 @@ function startQueryKeys(workspaceId: string): (readonly unknown[])[] {
     openPostQueryKeys.socialSets(workspaceId),
     openPostQueryKeys.capabilities(),
     appBrandingQueryKey(workspaceId),
+    themeQueryKeys.resolved(workspaceId, "light"),
+    themeQueryKeys.resolved(workspaceId, "dark"),
   ];
 }
 

@@ -1,3 +1,4 @@
+import { isBundledFontFamily } from "./bundled-fonts";
 import {
   BUILTIN_THEME_FAMILIES,
   DEFAULT_BUILTIN_THEME_ID,
@@ -94,7 +95,8 @@ function manifestResourcesMatch(
 ): boolean {
   const fonts = new Map(contract.resources.fonts.map((font) => [font.id, font]));
   const fontsMatch = Object.values(manifest.typography).every((role) => {
-    if (!role.fontResourceId && !role.fontFamily) return true;
+    if (!role.fontResourceId && (!role.fontFamily || isBundledFontFamily(role.fontFamily)))
+      return true;
     if (!role.fontResourceId || !role.fontFamily) return false;
     const font = fonts.get(role.fontResourceId);
     return (

@@ -1,4 +1,3 @@
-export * from "./activation-store";
 export * from "./api-adapter";
 export * from "./builtins";
 export * from "./contract";

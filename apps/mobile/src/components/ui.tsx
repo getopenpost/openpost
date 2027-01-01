@@ -96,8 +96,7 @@ export function Card({ children, style, ...props }: React.ComponentProps<typeof 
         styles.card,
         {
           ...presentation,
-          paddingHorizontal: spacing.large,
-          paddingVertical: spacing.medium,
+          padding: spacing.large,
         },
         style,
       ]}
@@ -107,7 +106,7 @@ export function Card({ children, style, ...props }: React.ComponentProps<typeof 
   );
 }
 
-/** Content groups sit on the canvas; reserve Card for an isolated surface. */
+/** Words or controls straight on the canvas. Things and figures go in a `Card`. */
 export function ContentSection({ style, ...props }: React.ComponentProps<typeof View>) {
   const { spacing } = useNativeTheme().manifest;
   return (
@@ -121,10 +120,11 @@ export function SectionHeader({ label }: { label: string }) {
     <Text
       accessibilityRole="header"
       style={[
-        theme.manifest.typography.labelLarge,
+        theme.manifest.typography.titleMedium,
         {
           color: theme.manifest.colors.onSurfaceVariant,
-          marginBottom: theme.manifest.spacing.small,
+          marginBottom: 10,
+          marginHorizontal: 6,
         },
       ]}
     >
@@ -204,10 +204,12 @@ export function Button({
   const inactive = Boolean(disabled || loading);
   const material = useMemo(
     () =>
-      nativeDitherActionMaterial(presentation, theme.manifest.colors.background, {
-        focusColor: theme.manifest.colors.focus,
-      }),
-    [presentation, theme.manifest.colors.background, theme.manifest.colors.focus],
+      theme.manifest.components.button === "dither"
+        ? nativeDitherActionMaterial(presentation, theme.manifest.colors.background, {
+            focusColor: theme.manifest.colors.focus,
+          })
+        : undefined,
+    [presentation, theme.manifest],
   );
   const reduced = useReduceMotion();
   const hasDepth = !inactive && presentation.depth > 0;
@@ -470,12 +472,14 @@ export function IconButton({
   const presentation = actionPresentation(theme.manifest, "ordinary");
   const material = useMemo(
     () =>
-      nativeDitherActionMaterial(
-        { ...presentation, content: color ?? presentation.content },
-        colors.background,
-        { focusColor: colors.focus },
-      ),
-    [presentation, color, colors.background, colors.focus],
+      theme.manifest.components.button === "dither"
+        ? nativeDitherActionMaterial(
+            { ...presentation, content: color ?? presentation.content },
+            colors.background,
+            { focusColor: colors.focus },
+          )
+        : undefined,
+    [presentation, color, colors, theme.manifest.components.button],
   );
   return (
     <DitherPressable

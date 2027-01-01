@@ -31,10 +31,10 @@ describe("resolved theme API adapter", () => {
     });
     expect(manifest.typography.bodyMedium).toMatchObject({
       fontFamily: nativeThemeRuntimeFontFamily("font-1"),
-      fontSize: 14,
+      fontSize: 15,
       fontWeight: "400",
       letterSpacing: 0,
-      lineHeight: 21,
+      lineHeight: 22.5,
     });
     expect(manifest.shape.medium).toBe(10);
     expect(manifest.spacing.extraSmall).toBe(4);
@@ -218,10 +218,30 @@ describe("resolved theme API adapter", () => {
     expect(adapted.contract.manifests.light!.colors.status.publishing).toBe("#897047ff");
   });
 
+  test("scales the phone's type sizes with a theme's body size, within reach of each other", () => {
+    const sizes = (body: string) => {
+      const response = resolvedThemeFixture();
+      response.manifest.typography.body.size = body;
+      const adapted = adaptResolvedThemeResponse({
+        cacheIdentity: "theme-1:7:light",
+        response,
+        workspaceId: "workspace-1",
+      });
+      if (!adapted.ok) throw new Error("The theme was refused");
+      const { bodyMedium, headlineLarge } = adapted.contract.manifests.light!.typography;
+      return { body: bodyMedium.fontSize, title: headlineLarge.fontSize };
+    };
+    const ordinary = sizes("0.875rem");
+    const larger = sizes("0.9375rem");
+    expect(ordinary).toEqual({ body: 15, title: 31 });
+    expect(larger.body).toBeGreaterThan(ordinary.body);
+    expect(larger.title / larger.body).toBeCloseTo(ordinary.title / ordinary.body, 1);
+    expect(sizes("0.25rem").body).toBeGreaterThan(13);
+  });
+
   test("clamps desktop-safe dimensions to usable native metrics", () => {
     const response = resolvedThemeFixture();
-    response.manifest.typography.title.size = "16rem";
-    response.manifest.typography.metadata.size = "0.5rem";
+    response.manifest.typography.body.size = "16rem";
     response.manifest.shape.radiusMd = "16rem";
     response.manifest.spacing.sectionGap = "16rem";
 
@@ -233,8 +253,8 @@ describe("resolved theme API adapter", () => {
 
     expect(adapted.ok).toBe(true);
     if (!adapted.ok) return;
-    expect(adapted.contract.manifests.light!.typography.titleLarge.fontSize).toBe(64);
-    expect(adapted.contract.manifests.light!.typography.bodySmall.fontSize).toBe(11);
+    expect(adapted.contract.manifests.light!.typography.titleLarge.fontSize).toBeLessThan(26);
+    expect(adapted.contract.manifests.light!.typography.bodyMedium.fontSize).toBeLessThan(18);
     expect(adapted.contract.manifests.light!.shape.medium).toBe(32);
     expect(adapted.contract.manifests.light!.spacing.extraLarge).toBe(32);
     expect(adapted.contract.manifests.light!.spacing.doubleExtraLarge).toBe(48);

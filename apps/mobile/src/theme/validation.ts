@@ -1,3 +1,4 @@
+import { isBundledFontFamily } from "./bundled-fonts";
 import {
   MINIMUM_FOCUS_CONTRAST,
   MINIMUM_SEMANTIC_ACTION_DISTANCE,
@@ -298,8 +299,9 @@ function validTextRole(value: NativeTextRole | null | undefined): boolean {
   const hasFamily = value.fontFamily !== undefined;
   const hasResource = value.fontResourceId !== undefined;
   return (
-    hasFamily === hasResource &&
-    (!hasFamily || (boundedText(value.fontFamily, 120) && boundedText(value.fontResourceId, 256)))
+    (hasFamily === hasResource || (!hasResource && isBundledFontFamily(value.fontFamily))) &&
+    (!hasFamily || boundedText(value.fontFamily, 120)) &&
+    (!hasResource || boundedText(value.fontResourceId, 256))
   );
 }
 

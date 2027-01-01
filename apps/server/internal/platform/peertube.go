@@ -488,31 +488,17 @@ func (p *PeerTubeAdapter) videoURL(video peertubeVideo, uuid string) string {
 
 // reconcileUploadedVideo turns an uploaded UUID into a publish result,
 // distinguishing a published video from one still transcoding and from a
-// transcoding failure. A remote video disappearing must not trigger a
-// re-upload here; the durable pipeline drives retries.
+// transcoding failure. A video the server cannot find stays pending: a failed
+// lookup does not say the upload failed, and must not trigger a second one.
 func (p *PeerTubeAdapter) reconcileUploadedVideo(ctx context.Context, accessToken, uuid string) (PublishResult, error) {
 	uuid = strings.TrimSpace(uuid)
 	if uuid == "" {
-		return PublishResult{}, fmt.Errorf("peertube publish reconciliation requires a video id")
+		return UnreadableCheckpointResult(errors.New("peertube publish reconciliation requires a video id"))
 	}
+	pending := pendingPeerTubeVideo("transcoding", uuid)
 	video, err := p.fetchVideo(ctx, accessToken, uuid)
 	if err != nil {
-		var httpErr *HTTPError
-		if errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusNotFound {
-			return PublishResult{
-				SubmissionState:   PublishSubmissionRejected,
-				ProviderState:     "missing",
-				ProviderReference: uuid,
-				RetrySafety:       PublishRetryNever,
-			}, fmt.Errorf("peertube video %s is no longer available", uuid)
-		}
-		return PublishResult{
-			SubmissionState:   PublishSubmissionPending,
-			ProviderState:     "transcoding",
-			ProviderReference: uuid,
-			RetrySafety:       PublishRetryReconcileOnly,
-			ReconcileAfter:    time.Minute,
-		}, err
+		return pending, NotAboutWrite(err)
 	}
 	if video.State.ID == 1 {
 		result := AcceptedPublishResult(video.UUID)
@@ -525,39 +511,38 @@ func (p *PeerTubeAdapter) reconcileUploadedVideo(ctx context.Context, accessToke
 		return result, nil
 	}
 	if strings.Contains(strings.ToLower(video.State.Label), "fail") {
-		return PublishResult{
-			SubmissionState:   PublishSubmissionRejected,
-			ProviderState:     "transcoding_failed",
-			ProviderReference: uuid,
-			RetrySafety:       PublishRetryNever,
-		}, fmt.Errorf("peertube transcoding failed for video %s", uuid)
+		pending.ProviderState = "transcoding_failed"
+		return ReportedFailureResult(pending), fmt.Errorf("peertube transcoding failed for video %s", uuid)
 	}
+	return pending, nil
+}
+
+func pendingPeerTubeVideo(state, uuid string) PublishResult {
 	return PublishResult{
 		SubmissionState:   PublishSubmissionPending,
-		ProviderState:     "transcoding",
+		ProviderState:     state,
 		ProviderReference: uuid,
 		RetrySafety:       PublishRetryReconcileOnly,
 		ReconcileAfter:    time.Minute,
-	}, nil
+	}
 }
 
 func (p *PeerTubeAdapter) Publish(ctx context.Context, accessToken, accountID string, req *PublishRequest) (PublishResult, error) {
 	if err := p.ValidatePublishingTarget(ctx, accessToken, accountID, req.Settings); err != nil {
 		return PublishResult{}, err
 	}
-	if len(req.PlatformMediaIDs) == 0 {
+	if len(req.PlatformMediaIDs) == 0 || strings.TrimSpace(req.PlatformMediaIDs[0]) == "" {
 		return PublishResult{}, fmt.Errorf("peertube publish requires an uploaded video")
 	}
-	prepared := PublishResult{ProviderState: "reconcile_upload", RetrySafety: PublishRetryReconcileOnly, ReconcileAfter: time.Minute}
-	if err := req.BeginWrite(prepared); err != nil {
+	uuid := strings.TrimSpace(req.PlatformMediaIDs[0])
+	// The upload already created the video. Saving its id first lets another
+	// worker look it up when this one is lost.
+	if err := req.BeginWrite(pendingPeerTubeVideo("reconcile_upload", uuid)); err != nil {
 		return PublishResult{}, err
 	}
-	result, err := p.reconcileUploadedVideo(ctx, accessToken, req.PlatformMediaIDs[0])
+	result, err := p.reconcileUploadedVideo(ctx, accessToken, uuid)
 	if err != nil {
-		if result.ProviderReference != "" {
-			return result, err
-		}
-		return prepared, err
+		return result, err
 	}
 	if err := req.Checkpoint(result); err != nil {
 		return result, err

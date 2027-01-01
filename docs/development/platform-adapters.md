@@ -18,6 +18,27 @@ Upload completion, processing readiness, and publication confirmation are separa
 
 Checkpoint provider-issued receipts through `PublishRequest` and the durable `services/providerwrite` owner. Implement `PublishResumer` for resumable compound writes or `PublishRequestReconciler` and `PublishReconciler` for read-only confirmation. Check provider-confirmed publication before replaying a finalization step from an older checkpoint. A finish acknowledgement or completed upload alone never proves publication.
 
+### Refused, or unknown
+
+An irreversible write is recorded as failed only with proof that nothing went live. Everything else is unknown: OpenPost looks it up when the network allows, asks a person when it does not, and never sends it again on its own. Instagram has answered `media_publish` with HTTP 429 and published the post anyway, so an error status is not proof by itself.
+
+`internal/platform/refusal.go` is the only place that marks a write refused, and a test fails when other code does. Return one of its results:
+
+| What happened                                                                                          | Return                                                   |
+| ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| Preparation failed before the irreversible call                                                        | `NotSentResult`                                          |
+| The network answered the irreversible call with a refusal (`ErrorProvesRefusal`)                       | `RefusedResult`                                          |
+| The network itself reports the submitted post failed, rejected or expired                              | `ReportedFailureResult`                                  |
+| The saved progress cannot be read, or the network has no lookup                                        | `UnreadableCheckpointResult`                             |
+| A lookup failed, or a step after the post was accepted failed                                          | wrap the error in `NotAboutWrite`                        |
+| Anything else: timeout, dropped connection, 408, 409, 5xx, unreadable answer, duplicate-content answer | the error with what you know; the fence keeps it unknown |
+
+A 429 proves a refusal, so ordinary rate limits keep retrying. The exceptions are Meta's publish calls, where it is unknown.
+
+A later step never turns a live post into a failure. Keep the post ID and name the refused step in `RefusedParts`, which the author sees on the destination. Where the network lets the client choose the post's key, as Bluesky does, save the key before sending so a lost answer can be looked up.
+
+`publish_conformance_test.go` runs every registered publisher through these cases. A new network needs a scenario there.
+
 Automatic publication reconciliation ends 24 hours after the original send, using the persisted `sending_started_at` or the legacy attempt's `created_at`. Polls and worker restarts do not extend that window. TikTok inbox delivery waits for the user and has a 30-day window, matching native-import identity deferral. Provider-owned schedules are exempt from the processing window. Expired outcomes require manual resolution, retain their provider receipts, and never authorize a new upload or publication automatically.
 
 Pending publication checks keep posts and variants in `publishing`; they do not emit failure or retry lifecycle events. Confirmed failures and exhausted reconciliation produce actionable errors.
@@ -83,6 +104,7 @@ Provider copy that must appear verbatim goes in `Capability.Notices`, placed nex
 
 - [ ] Add the provider under `apps/server/internal/platform/`
 - [ ] Implement the publishing adapter
+- [ ] Add its scenario to `publish_conformance_test.go`, so lost answers and refusals are told apart
 - [ ] Add only the optional analytics, comment, inbox, or account-selection interfaces the platform supports
 - [ ] Implement `AccountSelectionAdapter` if OAuth needs page, account, or channel selection
 - [ ] Implement `AuthorizationGrantDescriber` with a stable non-secret project ID and execution mode

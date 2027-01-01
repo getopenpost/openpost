@@ -116,7 +116,7 @@ func readError(err error) error {
 	}
 	status := refused.status
 	switch refused.code {
-	case "reconnect_required", "account_disconnected", "account_parked", "account_restricted":
+	case "reconnect_required", "account_reconnect_required", "account_disconnected", "account_parked", "account_restricted":
 		status = http.StatusUnauthorized
 	}
 	return errors.Join(err, &platform.HTTPError{StatusCode: status, Code: refused.code})
@@ -145,12 +145,15 @@ func responseError(resp *http.Response) error {
 	case http.StatusForbidden:
 		return &refusal{ErrForbidden, resp.StatusCode, responseCode(resp)}
 	case http.StatusConflict, http.StatusUnprocessableEntity:
-		// Only explicit account refusals prove no write took place. In-flight
-		// keys, duplicate content and payload mismatches need manual resolution.
+		// Zernio also answers these about an earlier request: a key in flight,
+		// a key reused for another body, or the same content within 24 hours.
+		// Only the codes below prove that nothing was published.
 		code := responseCode(resp)
 		switch code {
-		case "account_parked", "account_restricted", "workspace_deletion_scheduled":
+		case "account_parked", "account_reconnect_required", "account_restricted", "workspace_deletion_scheduled":
 			return &refusal{ErrForbidden, resp.StatusCode, code}
+		case "invalid_field_value":
+			return &platform.HTTPError{StatusCode: resp.StatusCode, Code: code}
 		}
 		return &refusal{errRequest, resp.StatusCode, code}
 	case http.StatusOK, http.StatusCreated, http.StatusAccepted:

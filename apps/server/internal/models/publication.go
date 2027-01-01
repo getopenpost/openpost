@@ -217,6 +217,9 @@ type Rendition struct {
 	UpdatedAt        time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
 
 	RemoteUnavailableAt time.Time `bun:"remote_unavailable_at,nullzero" json:"remote_unavailable_at,omitempty,omitzero"`
+
+	// RefusedParts names what the live post is missing (platform.PostPart).
+	RefusedParts []string `bun:"refused_parts,array,nullzero" json:"refused_parts,omitempty"`
 }
 
 type RenditionSegment struct {
@@ -503,6 +506,7 @@ type RenditionMediaDelivery struct {
 	SessionExpiresAt    time.Time `bun:"session_expires_at,nullzero" json:"session_expires_at,omitempty"`
 	LastCheckedAt       time.Time `bun:"last_checked_at,nullzero" json:"last_checked_at,omitempty"`
 	RetryClassification string    `bun:"retry_classification,notnull,default:'safe_resume'" json:"retry_classification"`
+	RefusedParts        []string  `bun:"refused_parts,array,nullzero" json:"refused_parts,omitempty"`
 	ErrorMessage        string    `bun:"error_message,notnull,default:''" json:"error_message"`
 	CreatedAt           time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
 	UpdatedAt           time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`

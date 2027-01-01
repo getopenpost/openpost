@@ -1249,18 +1249,19 @@ func (s *Service) performEngagementAction(ctx context.Context, input engagementA
 	}
 	err = s.executeEngagementAction(ctx, commenter, token, account, &item, input, authority)
 	if err != nil {
-		_ = s.notifyReplyFailed(ctx, input.UserID, item, account, input)
+		_ = s.notifyReplyFailed(ctx, input.UserID, item, account, input, err)
 	}
 	return err
 }
 
-func (s *Service) notifyReplyFailed(ctx context.Context, userID string, item models.EngagementItem, account models.SocialAccount, input engagementActionJob) error {
+func (s *Service) notifyReplyFailed(ctx context.Context, userID string, item models.EngagementItem, account models.SocialAccount, input engagementActionJob, writeErr error) error {
 	if s.notifications == nil || strings.TrimSpace(userID) == "" {
 		return nil
 	}
 	outcome, err := notifications.NewReplyFailedOutcome(notifications.ReplyFailedFacts{
 		RecipientUserID: userID, WorkspaceID: item.WorkspaceID, EngagementID: item.ID,
 		AttemptID: textutil.FirstNonEmpty(input.JobID, item.ID+":"+input.Action), Provider: account.Platform,
+		Unconfirmed: providerwrite.IsAmbiguous(writeErr),
 	})
 	if err != nil {
 		return err
@@ -1454,7 +1455,12 @@ func (s *Service) finishProviderCommentAction(
 	writeErr error,
 ) error {
 	if writeErr != nil {
-		s.recordProviderCommentLifecycle(ctx, input, lifecycle.EventModerationActionFailed, lifecycle.StatusFailed, "comment "+input.Action+" failed", map[string]any{
+		event, status, message := lifecycle.EventModerationActionFailed, lifecycle.StatusFailed, "comment "+input.Action+" failed"
+		if providerwrite.IsAmbiguous(writeErr) {
+			// The action may have worked. Calling it failed invites a second one.
+			event, status, message = lifecycle.EventProviderProcessing, lifecycle.StatusInfo, "comment "+input.Action+" not confirmed"
+		}
+		s.recordProviderCommentLifecycle(ctx, input, event, status, message, map[string]any{
 			"action": input.Action, "provider_comment_id": input.ProviderCommentID,
 			"error_class": providerCommentErrorClass(writeErr),
 		})
@@ -1462,6 +1468,7 @@ func (s *Service) finishProviderCommentAction(
 			outcome, outcomeErr := notifications.NewReplyFailedOutcome(notifications.ReplyFailedFacts{
 				RecipientUserID: input.UserID, WorkspaceID: input.WorkspaceID,
 				EngagementID: input.ProviderCommentID, AttemptID: input.JobID, Provider: provider,
+				Unconfirmed: providerwrite.IsAmbiguous(writeErr),
 			})
 			if outcomeErr == nil {
 				_ = s.notifications.Record(ctx, outcome)

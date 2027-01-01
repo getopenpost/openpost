@@ -231,13 +231,15 @@ type ReplyFailedFacts struct {
 	EngagementID    string
 	AttemptID       string
 	Provider        string
+	// Unconfirmed means the network never answered clearly, so the reply may be there.
+	Unconfirmed bool
 }
 
 func NewReplyFailedOutcome(facts ReplyFailedFacts) (Outcome, error) {
 	return newOutcome(semanticOutcome{
 		recipientID: facts.RecipientUserID, workspaceID: facts.WorkspaceID,
 		topic: TypeReplyFailed, eventID: facts.AttemptID,
-		payload: map[string]any{"engagement_id": facts.EngagementID, "attempt_id": facts.AttemptID, "provider": facts.Provider},
+		payload: map[string]any{"engagement_id": facts.EngagementID, "attempt_id": facts.AttemptID, "provider": facts.Provider, "state": sendState(facts.Unconfirmed)},
 	})
 }
 
@@ -247,6 +249,8 @@ type MessageSendFailedFacts struct {
 	ConversationID  string
 	MessageID       string
 	Provider        string
+	// Unconfirmed means the network never answered clearly, so the message may be there.
+	Unconfirmed bool
 }
 
 func NewMessageSendFailedOutcome(facts MessageSendFailedFacts) (Outcome, error) {
@@ -255,8 +259,18 @@ func NewMessageSendFailedOutcome(facts MessageSendFailedFacts) (Outcome, error) 
 		topic: TypeReplyFailed, eventID: facts.MessageID,
 		payload: map[string]any{
 			"conversation_id": facts.ConversationID, "message_id": facts.MessageID, "provider": facts.Provider,
+			"state": sendState(facts.Unconfirmed),
 		},
 	})
+}
+
+const sendStateUnconfirmed = "unconfirmed"
+
+func sendState(unconfirmed bool) string {
+	if unconfirmed {
+		return sendStateUnconfirmed
+	}
+	return "failed"
 }
 
 type WorkspaceInvitationFacts struct {
@@ -442,9 +456,14 @@ func materializeMessageOutcome(value semanticOutcome) (createInput, error) {
 
 func materializeReplyFailedOutcome(value semanticOutcome) (createInput, error) {
 	input := baseOutcomeInput(value)
+	unconfirmed := value.payload["state"] == sendStateUnconfirmed
 	if conversationID, ok := value.payload["conversation_id"].(string); ok {
 		input.Title = "Message failed" + onNetwork(value.payload)
 		input.Body = "OpenPost could not send your message."
+		if unconfirmed {
+			input.Title = "Message not confirmed" + onNetwork(value.payload)
+			input.Body = "Your message may have been sent. Check the conversation there before you send it again."
+		}
 		input.Href = "/inbox/messages?conversation=" + url.QueryEscape(conversationID)
 		input.Actions = []models.NotificationAction{{Label: "Review message", Href: input.Href, Kind: "primary"}}
 		return input, nil
@@ -452,6 +471,10 @@ func materializeReplyFailedOutcome(value semanticOutcome) (createInput, error) {
 	engagementID, _ := value.payload["engagement_id"].(string)
 	input.Title = "Reply failed" + onNetwork(value.payload)
 	input.Body = "OpenPost could not send your reply or action."
+	if unconfirmed {
+		input.Title = "Reply not confirmed" + onNetwork(value.payload)
+		input.Body = "Your reply or action may have gone through. Check there before you send it again."
+	}
 	input.Href = "/inbox/engagement?item=" + url.QueryEscape(engagementID)
 	input.Actions = []models.NotificationAction{{Label: "Review reply", Href: input.Href, Kind: "primary"}}
 	return input, nil

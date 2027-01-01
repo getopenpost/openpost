@@ -22,6 +22,7 @@ type reviewProvider struct {
 	reply                  *inboxactivity.ReviewReply
 	listingReply           *inboxactivity.ReviewReply
 	ambiguous              bool
+	writeErr               error
 	afterWrite             func()
 	getErr                 error
 	getReview              func(name string) (platform.AccountActivityItem, error)
@@ -51,6 +52,9 @@ func (p *reviewProvider) SetReviewReply(_ context.Context, _, _, _, message stri
 	p.writes++
 	if p.afterWrite != nil {
 		p.afterWrite()
+	}
+	if p.writeErr != nil {
+		return inboxactivity.ReviewReply{}, p.writeErr
 	}
 	p.reply = &inboxactivity.ReviewReply{Text: message, State: "PENDING", UpdatedAt: time.Now().UTC()}
 	if p.ambiguous {
@@ -114,6 +118,64 @@ func TestReviewReconciliationCanRecordAnAcceptedWriteAfterActorRoleChanges(t *te
 	detail, err := s.GetEngagement(t.Context(), Actor{UserID: "u"}, "w", "review")
 	require.NoError(t, err)
 	require.Equal(t, "Thanks", detail.Item.Subject.Review.OwnerReply.Text)
+}
+
+func TestReviewReplyIsRefusedOnlyWithProof(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		err     error
+		refused bool
+	}{
+		{"refused", &platform.HTTPError{StatusCode: http.StatusBadRequest}, true},
+		{"too large", &platform.HTTPError{StatusCode: http.StatusRequestEntityTooLarge}, true},
+		{"server error", &platform.HTTPError{StatusCode: http.StatusBadGateway}, false},
+		{"error about something after the write", platform.NotAboutWrite(&platform.HTTPError{StatusCode: http.StatusNotFound}), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, provider := reviewTestService(t)
+			provider.writeErr = tc.err
+			actor := Actor{UserID: "u"}
+			job, err := s.QueueEngagementActionReceipt(t.Context(), actor, "review", "reply", "Thanks", "first")
+			require.NoError(t, err)
+			err = runReviewAction(t, s, job)
+			require.Error(t, err)
+			_, pending := providerwrite.IsPending(err)
+			require.Equal(t, !tc.refused, pending, "%v", err)
+			var attempt models.ProviderWriteAttempt
+			require.NoError(t, s.db.NewSelect().Model(&attempt).Where("operation_id=?", "engagement-review:"+job).Scan(t.Context()))
+			require.Equal(t, tc.refused, attempt.Status == providerwrite.StatusDefiniteFailure)
+
+			_, err = s.QueueEngagementActionReceipt(t.Context(), actor, "review", "reply", "Thanks again", "second")
+			if tc.refused {
+				require.NoError(t, err)
+			} else {
+				require.ErrorIs(t, err, ErrReviewReplyBusy)
+			}
+			require.Equal(t, 1, provider.writes)
+		})
+	}
+}
+
+// Checking stops after a day. A reply nobody checks any more must not block
+// the next one, which replaces it.
+func TestReviewReplyWhoseChecksRanOutAllowsANewOne(t *testing.T) {
+	s, provider := reviewTestService(t)
+	provider.writeErr = fmt.Errorf("connection dropped")
+	actor := Actor{UserID: "u"}
+	job, err := s.QueueEngagementActionReceipt(t.Context(), actor, "review", "reply", "Thanks", "first")
+	require.NoError(t, err)
+	require.Error(t, runReviewAction(t, s, job))
+	long := time.Now().UTC().Add(-48 * time.Hour)
+	_, err = s.db.NewUpdate().Model((*models.ProviderWriteAttempt)(nil)).Set("sending_started_at=?", long).Set("reconcile_after=?", long).Where("operation_id=?", "engagement-review:"+job).Exec(t.Context())
+	require.NoError(t, err)
+	require.ErrorIs(t, runReviewAction(t, s, job), providerwrite.ErrReconciliationExpired)
+	require.Equal(t, 1, provider.writes)
+
+	provider.writeErr = nil
+	next, err := s.QueueEngagementActionReceipt(t.Context(), actor, "review", "reply", "Thanks again", "second")
+	require.NoError(t, err)
+	require.NoError(t, runReviewAction(t, s, next))
+	require.Equal(t, 2, provider.writes)
 }
 
 func TestUnsentReviewReplyHonorsRoleRevocationAndAllowsANewIntent(t *testing.T) {

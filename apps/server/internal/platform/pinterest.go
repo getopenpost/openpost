@@ -1269,26 +1269,19 @@ func pinterestPinIDFromReference(reference string) (string, error) {
 func (p *PinterestAdapter) ReconcilePublish(ctx context.Context, accessToken, _ string, providerReference string) (PublishResult, error) {
 	pinID, err := pinterestPinIDFromReference(strings.TrimSpace(providerReference))
 	if err != nil {
-		return PublishResult{SubmissionState: PublishSubmissionRejected, RetrySafety: PublishRetryNever}, err
+		return UnreadableCheckpointResult(err)
 	}
 	body, err := DoRequest(ctx, http.MethodGet, pinterestAPIBaseURL+"/pins/"+url.PathEscape(pinID), nil, bearerHeaders(accessToken))
 	if err != nil {
+		// Pinterest issued the Pin id, so no lookup error says the Pin was
+		// refused. A 404 can mean not visible yet, hidden or deleted.
 		var providerErr *HTTPError
-		if errors.As(err, &providerErr) {
-			if providerErr.StatusCode == http.StatusNotFound {
-				pending := pendingPinterestPinResult(pinID)
-				pending.ReconcileAfter = time.Minute
-				return pending, nil
-			}
-			if providerErr.StatusCode >= 400 && providerErr.StatusCode < 500 &&
-				providerErr.StatusCode != http.StatusRequestTimeout && providerErr.StatusCode != http.StatusTooManyRequests {
-				return PublishResult{
-					SubmissionState: PublishSubmissionRejected, ProviderState: "reconciliation_failed",
-					ProviderReference: providerReference, RetrySafety: PublishRetryNever,
-				}, fmt.Errorf("pinterest reconcile video Pin: %w", err)
-			}
+		if errors.As(err, &providerErr) && providerErr.StatusCode == http.StatusNotFound {
+			pending := pendingPinterestPinResult(pinID)
+			pending.ReconcileAfter = time.Minute
+			return pending, nil
 		}
-		return pendingPinterestPinResult(pinID), fmt.Errorf("pinterest reconcile video Pin: %w", err)
+		return pendingPinterestPinResult(pinID), NotAboutWrite(fmt.Errorf("pinterest reconcile video Pin: %w", err))
 	}
 	var response struct {
 		ID string `json:"id"`

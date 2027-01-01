@@ -236,7 +236,8 @@ func TestThreadsCarouselFailureDiagnostics(t *testing.T) {
 				require.Equal(t, PublishRetryReconcileOnly, result.RetrySafety)
 			} else {
 				require.False(t, *published)
-				require.Equal(t, PublishSubmissionRejected, result.SubmissionState)
+				require.Equal(t, RefusalNotSent, result.RefusalProof())
+				require.Equal(t, PublishRetrySafe, result.RetrySafety)
 				require.NotContains(t, stages, "threads:v1:publishing")
 			}
 			var providerErr *HTTPError

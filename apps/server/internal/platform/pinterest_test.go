@@ -285,3 +285,36 @@ func TestPinterestPinCreateReportsLostBoardPermission(t *testing.T) {
 		})
 	}
 }
+
+// Pinterest issued the Pin id, so a lookup it does not answer leaves the Pin
+// where it was. A 404 can mean not visible yet, hidden or deleted.
+func TestPinterestFailedLookupKeepsThePinPending(t *testing.T) {
+	original := httpClient
+	defer func() { httpClient = original }()
+	status, body := 0, `{"code":7}`
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		require.Equal(t, http.MethodGet, req.Method)
+		require.Equal(t, "/v5/pins/123456", req.URL.Path)
+		return jsonResponseWithStatus(req, status, body), nil
+	})}
+	reference := pinterestPinReferencePrefix + "123456"
+	for _, status = range []int{400, 401, 403, 404, 408, 409, 422, 429, 500} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			result, err := NewPinterestAdapter("", "", "").ReconcilePublish(t.Context(), "access", "", reference)
+			require.Equal(t, PublishSubmissionPending, result.SubmissionState)
+			require.Equal(t, PublishRetryReconcileOnly, result.RetrySafety)
+			require.Equal(t, reference, result.ProviderReference)
+			require.Empty(t, result.RefusalProof())
+			require.False(t, ErrorProvesRefusal(err))
+			require.Equal(t, status == http.StatusNotFound, err == nil)
+		})
+	}
+	status, body = http.StatusOK, `{"id":"123456"}`
+	result, err := NewPinterestAdapter("", "", "").ReconcilePublish(t.Context(), "access", "", reference)
+	require.NoError(t, err)
+	require.Equal(t, "123456", result.ExternalID)
+
+	result, err = NewPinterestAdapter("", "", "").ReconcilePublish(t.Context(), "access", "", "pin:123456")
+	require.ErrorIs(t, err, ErrUnreadableCheckpoint)
+	require.Equal(t, PublishSubmissionUnknown, result.SubmissionState)
+}

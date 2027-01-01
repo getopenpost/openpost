@@ -230,7 +230,7 @@ func metaWriteScenarios() []metaWriteScenario {
 			},
 		},
 		{
-			name: "threads publish", provider: "threads", account: "user-1", rejectsClientError: true,
+			name: "threads publish", provider: "threads", account: "user-1", pending: true, rejectsClientError: true,
 			request:    platform.PublishRequest{Content: "Launch update"},
 			finalWrite: "threads_publish",
 			answers: func(t *testing.T, status int) func(*http.Request, url.Values) (int, string) {
@@ -476,10 +476,11 @@ func TestThreadsWriteRecoveryUsesPublishBoundaryAndProviderStatus(t *testing.T) 
 		httpStatus          int
 	}{
 		{"creation failed", "create_container", providerwrite.DeliveryRejected, "1", http.StatusBadGateway},
-		{"publish failed with rate limit code", "publish_container", providerwrite.DeliveryManualResolution, "4", http.StatusBadGateway},
-		{"publish timed out with auth code", "publish_container", providerwrite.DeliveryManualResolution, "190", http.StatusRequestTimeout},
-		{"publish returned no id", "publish_container", providerwrite.DeliveryManualResolution, "", http.StatusOK},
-		{"publish refused", "publish_container", providerwrite.DeliveryRejected, "4", http.StatusBadRequest},
+		{"publish failed with rate limit code", "publish_container", providerwrite.DeliveryProcessing, "4", http.StatusBadGateway},
+		{"publish timed out with auth code", "publish_container", providerwrite.DeliveryProcessing, "190", http.StatusRequestTimeout},
+		{"publish returned no id", "publish_container", providerwrite.DeliveryProcessing, "", http.StatusOK},
+		{"publish rate limited", "publish_container", providerwrite.DeliveryProcessing, "4", http.StatusTooManyRequests},
+		{"publish refused", "publish_container", providerwrite.DeliveryRejected, "100", http.StatusBadRequest},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			scenario := metaWriteScenario{
@@ -495,6 +496,8 @@ func TestThreadsWriteRecoveryUsesPublishBoundaryAndProviderStatus(t *testing.T) 
 							}
 						case "/v1.0/container-1":
 							return http.StatusOK, `{"status":"FINISHED"}`
+						case "/v1.0/user-1/replies":
+							return http.StatusOK, `{"data":[]}`
 						case "/v1.0/user-1/threads_publish":
 							require.Equal(t, "container-1", form.Get("creation_id"))
 							if status == http.StatusOK {
@@ -524,7 +527,9 @@ func TestThreadsWriteRecoveryUsesPublishBoundaryAndProviderStatus(t *testing.T) 
 				require.Equal(t, tc.httpStatus, delivery.ErrorHTTPStatus)
 			}
 			require.ErrorIs(t, run.manualRetry(t), lifecycle.ErrRetryNeedsRecovery)
-			require.True(t, providerwrite.IsAmbiguous(run.executeAgain(t)))
+			run.makeDue(t)
+			requirePendingOutcome(t, run.executeAgain(t))
+			require.Equal(t, 1, run.resumes)
 			require.Equal(t, 1, run.graph.writes["threads_publish"])
 		})
 	}

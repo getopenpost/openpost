@@ -64,6 +64,9 @@ func (s *Service) executePlan(ctx context.Context, plan *deliveryPlan) error {
 			parentExternalID = segment.row.ExternalID
 			continue
 		}
+		if i > 0 && parentExternalID == "" {
+			return s.persistRenditionSegmentOutcome(ctx, segment.row, errThreadParentUnknown)
+		}
 		scope := plan.writeScope(segment.id, "publish")
 		result, err := s.publishPreparedSegment(ctx, plan, segment, scope, parentExternalID)
 		if err != nil {

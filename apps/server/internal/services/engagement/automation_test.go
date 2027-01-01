@@ -3,6 +3,8 @@ package engagement
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
 	"testing"
 	"time"
 
@@ -17,6 +19,7 @@ type campaignProvider struct {
 	moderationProvider
 	private, public int
 	onPrivate       func()
+	privateErr      error
 }
 
 func (*campaignProvider) EngagementSupport() platform.EngagementSupport {
@@ -26,6 +29,9 @@ func (p *campaignProvider) ReplyPrivatelyToComment(context.Context, string, stri
 	p.private++
 	if p.onPrivate != nil {
 		p.onPrivate()
+	}
+	if p.privateErr != nil {
+		return "", p.privateErr
 	}
 	return "dm-1", nil
 }
@@ -92,6 +98,51 @@ func TestCommentCampaignFailedPrivateReplyNeverQueuesAcknowledgement(t *testing.
 	require.Equal(t, "failed", reply.State)
 	require.Zero(t, p.public)
 }
+
+// The network may hold a reply it never confirmed. The workflow stops there,
+// keeps saying so, and neither sends it again nor goes on as if it was sent.
+func TestCommentCampaignUnknownReplyIsNotAFailureAndIsNeverResent(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		err   error
+		state string
+	}{
+		"answer lost":  {errors.New("connection reset"), "unconfirmed"},
+		"server error": {&platform.HTTPError{StatusCode: http.StatusBadGateway}, "unconfirmed"},
+		"refused":      {&platform.HTTPError{StatusCode: http.StatusBadRequest}, "failed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, in, p := campaignTest(t)
+			p.privateErr = tc.err
+			reply, err := s.AdvanceAutomationReply(t.Context(), in)
+			require.NoError(t, err)
+			require.Error(t, runEngagementJob(t, s, reply.JobID))
+
+			for range 2 {
+				reply, err = s.AdvanceAutomationReply(t.Context(), in)
+				if tc.state == "unconfirmed" {
+					require.ErrorIs(t, err, ErrAutomationReplyUnconfirmed)
+				} else {
+					require.NoError(t, err)
+				}
+				require.Equal(t, tc.state, reply.State)
+			}
+			require.NoError(t, s.StopWorkflowReplies(t.Context(), in.Authority, in.WorkflowID, in.RunID))
+			require.NoError(t, s.StopAutomation(t.Context(), Actor{UserID: "u"}, "w", "c"))
+			receipts, err := s.AutomationReplies(t.Context(), Actor{UserID: "u"}, "w", "c")
+			require.NoError(t, err)
+			require.Len(t, receipts, 1)
+			require.Equal(t, tc.state, receipts[0].State, "stopping later does not change what happened")
+			require.Equal(t, 1, p.private)
+			require.Zero(t, p.public)
+			jobs, err := s.db.NewSelect().Model((*models.Job)(nil)).Where("type=?", JobTypeEngagementAct).Count(t.Context())
+			require.NoError(t, err)
+			require.EqualValues(t, 1, jobs)
+		})
+	}
+}
+
 func TestCommentCampaignSeparatePublicStepWaitsForPrivateAcceptance(t *testing.T) {
 	t.Parallel()
 	s, in, p := campaignTest(t)

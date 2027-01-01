@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/openpost/backend/internal/textutil"
 
@@ -214,30 +213,9 @@ func (t *ThreadsAdapter) UploadMedia(_ context.Context, _ string, _ string, _ st
 
 func (t *ThreadsAdapter) Publish(ctx context.Context, accessToken, userID string, req *PublishRequest) (PublishResult, error) {
 	if len(req.Media) != len(req.PlatformMediaIDs) || len(req.Media) > 20 {
-		return PublishResult{SubmissionState: PublishSubmissionRejected, RetrySafety: PublishRetrySafe}, errors.New("threads requires matching metadata for up to 20 media items")
+		return NotSentResult(PublishResult{}), errors.New("threads requires matching metadata for up to 20 media items")
 	}
-	if len(req.Media) > 0 {
-		return t.publishMedia(ctx, accessToken, userID, req, "", nil)
-	}
-	containerID, err := t.prepareContainer(ctx, accessToken, userID, req)
-	if err != nil {
-		return PublishResult{SubmissionState: PublishSubmissionRejected, RetrySafety: PublishRetrySafe}, normalizeMetaPublishError(err)
-	}
-	return executePublishWrite(req, MediaItemPublishContainer, func() (string, error) {
-		id, err := t.publishContainer(ctx, accessToken, userID, containerID)
-		return id, normalizeThreadsPublishError(err)
-	})
-}
-
-func (t *ThreadsAdapter) prepareContainer(ctx context.Context, accessToken, userID string, req *PublishRequest) (string, error) {
-	containerID, err := t.createContainer(ctx, accessToken, userID, req.Content, "", false, req)
-	if err != nil {
-		return "", err
-	}
-	if err := t.waitForContainerReady(ctx, accessToken, containerID); err != nil {
-		return "", &MediaItemError{Operation: MediaItemContainerStatus, Err: err}
-	}
-	return containerID, nil
+	return t.publishContainers(ctx, accessToken, userID, req, "", nil)
 }
 
 func (t *ThreadsAdapter) createCarouselChild(ctx context.Context, accessToken, userID string, req *PublishRequest, index int) (string, error) {
@@ -269,9 +247,13 @@ func (t *ThreadsAdapter) createCarouselChild(ctx context.Context, accessToken, u
 	return childID, nil
 }
 
+func threadsCarouselText(req *PublishRequest) string {
+	return ContentWithSettingURL(req.Content, req.Settings)
+}
+
 func (t *ThreadsAdapter) createCarouselContainer(ctx context.Context, accessToken, userID string, req *PublishRequest, childIDs []string) (string, error) {
 	payload := map[string]string{
-		jsonFieldText:         ContentWithSettingURL(req.Content, req.Settings),
+		jsonFieldText:         threadsCarouselText(req),
 		"media_type":          "CAROUSEL",
 		"children":            strings.Join(childIDs, ","),
 		oauthParamAccessToken: accessToken,
@@ -386,11 +368,21 @@ func (t *ThreadsAdapter) ResolveContentURL(ctx context.Context, accessToken, _ s
 	return response.Permalink, nil
 }
 
+// ReplyToComment has no checkpoint to save, so an unclear threads_publish stays
+// unknown and is never sent again. A failed status read is left unmarked: it
+// comes before that call, so a refused read does prove that nothing was sent.
 func (t *ThreadsAdapter) ReplyToComment(ctx context.Context, accessToken, userID, commentID, message string) (string, error) {
 	req := &PublishRequest{Content: strings.TrimSpace(message), ReplyToID: commentID}
-	containerID, err := t.prepareContainer(ctx, accessToken, userID, req)
+	containerID, err := t.createContainer(ctx, accessToken, userID, req.Content, "", false, req)
 	if err != nil {
 		return "", err
+	}
+	status, err := t.awaitContainer(ctx, accessToken, containerID, threadsStatusPolls)
+	if err == nil && status != "FINISHED" {
+		err = errThreadsNotPublishable
+	}
+	if err != nil {
+		return "", threadsStatusError(threadsFinal, nil, err)
 	}
 	return t.publishContainer(ctx, accessToken, userID, containerID)
 }
@@ -408,36 +400,6 @@ func (t *ThreadsAdapter) HideComment(ctx context.Context, accessToken, _ string,
 
 func (t *ThreadsAdapter) DeleteComment(context.Context, string, string, string) error {
 	return fmt.Errorf("threads delete reply: %w", ErrUnsupportedCommentAction)
-}
-
-func (t *ThreadsAdapter) waitForContainerReady(ctx context.Context, accessToken, containerID string) error {
-	const (
-		maxAttempts = 10
-		pollDelay   = 3 * time.Second
-	)
-
-	for attempt := 1; attempt <= maxAttempts; attempt++ {
-		status, err := t.containerStatus(ctx, accessToken, containerID)
-		if err != nil && attempt == maxAttempts {
-			return err
-		}
-		switch status {
-		case "FINISHED":
-			return nil
-		case "PUBLISHED", "ERROR", "EXPIRED", platformStatusFailed:
-			return errors.New("threads container not publishable")
-		}
-
-		if attempt < maxAttempts {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(pollDelay):
-			}
-		}
-	}
-
-	return fmt.Errorf("threads container not ready after %d attempts", maxAttempts)
 }
 
 func (t *ThreadsAdapter) createContainer(ctx context.Context, accessToken, userID, content, mediaURL string, isVideo bool, req *PublishRequest) (string, error) {

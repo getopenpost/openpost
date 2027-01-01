@@ -7,6 +7,7 @@ import (
 
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationsource"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
@@ -200,6 +201,7 @@ type RenditionResponse struct {
 	ErrorRetryAt     string                     `json:"error_retry_at,omitempty"`
 	ErrorAction      string                     `json:"error_action,omitempty"`
 	Delivery         *ProviderDeliveryResponse  `json:"delivery,omitempty"`
+	RefusedParts     []platform.PostPart        `json:"refused_parts,omitempty" enum:"thumbnail,captions,translations,playlist,reply_limit" doc:"Extra parts the network did not accept for a post that is live. Add them on the network. OpenPost does not send them again."`
 	Segments         []RenditionSegmentResponse `json:"segments"`
 	Media            []MediaSummary             `json:"media"`
 
@@ -246,7 +248,7 @@ type RenditionActionOutcome struct {
 // FirstCommentResponse is what happened to the comment added under a post.
 // What the comment says is the first_comment setting of that post.
 type FirstCommentResponse struct {
-	Status          string `json:"status" enum:"publishing,published,failed" doc:"publishing means the network has not confirmed the comment. OpenPost never sends it twice."`
+	Status          string `json:"status" enum:"publishing,published,failed" doc:"failed with error_code ambiguous_provider_write means the network did not confirm the comment, so it may be there. Check the post before adding it again. OpenPost never sends it twice. publishing is a comment an earlier release was still sending."`
 	ExternalID      string `json:"external_id,omitempty"`
 	ErrorMessage    string `json:"error_message,omitempty"`
 	ErrorKind       string `json:"error_kind,omitempty"`

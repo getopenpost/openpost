@@ -300,17 +300,31 @@ func (t *TikTokAdapter) UploadMediaWithMetadata(ctx context.Context, accessToken
 }
 
 func (t *TikTokAdapter) Publish(ctx context.Context, accessToken, _ string, req *PublishRequest) (PublishResult, error) {
-	result, err := executePublishWrite(req, "submit_post", func() (string, error) {
-		return t.publish(ctx, accessToken, req)
-	})
-	var pending *tiktokPendingError
-	if errors.As(err, &pending) {
-		return pending.result, nil
+	publishID, err := t.submit(ctx, accessToken, req)
+	if err != nil {
+		return tiktokSubmission(""), err
 	}
-	return result, err
+	submitted := pendingTikTokResult(publishID, "processing")
+	submitted.ReconcileAfter = 30 * time.Second
+	if err := req.Checkpoint(submitted); err != nil {
+		return submitted, err
+	}
+	result, err := t.ReconcilePublishRequest(ctx, accessToken, "", req, publishID)
+	if err != nil || result.SubmissionState != PublishSubmissionAccepted {
+		return result, err
+	}
+	return result, req.Checkpoint(result)
 }
 
-func (t *TikTokAdapter) publish(ctx context.Context, accessToken string, req *PublishRequest) (string, error) {
+// tiktokSubmission describes a submission TikTok has not confirmed. The fence
+// is entered with it right before the call that submits the post, so failures
+// of the checks and lookups before that call are known to have sent nothing.
+func tiktokSubmission(publishID string) PublishResult {
+	return PublishResult{ProviderState: "submit_post", ProviderReference: publishID, RetrySafety: PublishRetryNever}
+}
+
+// submit hands the post to TikTok and returns its publish id.
+func (t *TikTokAdapter) submit(ctx context.Context, accessToken string, req *PublishRequest) (string, error) {
 	if len(req.PlatformMediaIDs) == 0 || len(req.PlatformMediaIDs) != len(req.Media) {
 		return "", fmt.Errorf("tiktok publishing requires media URLs and metadata")
 	}
@@ -347,18 +361,18 @@ func (t *TikTokAdapter) publishInboxVideo(ctx context.Context, accessToken strin
 		if err := validateTikTokPublicMediaURLs([]string{mediaRef}); err != nil {
 			return "", err
 		}
-		return t.publishInboxVideoFromURL(ctx, accessToken, mediaRef, req)
+		if err := req.BeginWrite(tiktokSubmission("")); err != nil {
+			return "", err
+		}
+		return t.initInboxVideoFromURL(ctx, accessToken, mediaRef)
 	}
 	if strings.ContainsAny(mediaRef, " \t\r\n") {
 		return "", fmt.Errorf("tiktok requires a publicly-accessible HTTPS media URL. Set OPENPOST_MEDIA_URL to your public media base URL")
 	}
 	// Video was already uploaded via FILE_UPLOAD in UploadMediaWithMetadata;
-	// mediaRef is the TikTok publish_id. Checkpoint and reconcile it directly
-	// instead of re-initializing or rejecting it as a missing public URL.
-	if err := checkpointTikTokSubmission(req, mediaRef); err != nil {
-		return "", err
-	}
-	return t.waitForPublishID(ctx, accessToken, mediaRef, req)
+	// mediaRef is the TikTok publish_id. Its outcome is looked up instead of
+	// re-initializing it or rejecting it as a missing public URL.
+	return mediaRef, req.BeginWrite(tiktokSubmission(mediaRef))
 }
 
 func (t *TikTokAdapter) publishDirectVideoFromURL(ctx context.Context, accessToken string, req *PublishRequest) (string, error) {
@@ -392,6 +406,9 @@ func (t *TikTokAdapter) publishDirectVideoFromURL(ctx context.Context, accessTok
 		payload["post_info"].(map[string]any)["video_cover_timestamp_ms"] = coverTimestamp
 	}
 
+	if err := req.BeginWrite(tiktokSubmission("")); err != nil {
+		return "", err
+	}
 	respBody, err := DoJSON(ctx, "POST", tiktokVideoInitURL, payload, map[string]string{
 		headerAuthorization: bearerPrefix + accessToken,
 	})
@@ -414,11 +431,7 @@ func (t *TikTokAdapter) publishDirectVideoFromURL(ctx context.Context, accessTok
 	if initResp.Data.PublishID == "" {
 		return "", fmt.Errorf("tiktok video init: missing publish_id")
 	}
-	if err := checkpointTikTokSubmission(req, initResp.Data.PublishID); err != nil {
-		return "", err
-	}
-
-	return t.waitForPublishID(ctx, accessToken, initResp.Data.PublishID, req)
+	return initResp.Data.PublishID, nil
 }
 
 func validateTikTokPublicMediaURLs(mediaURLs []string) error {
@@ -431,14 +444,15 @@ func validateTikTokPublicMediaURLs(mediaURLs []string) error {
 	return nil
 }
 
-func (t *TikTokAdapter) publishInboxVideoFromURL(ctx context.Context, accessToken, mediaURL string, req *PublishRequest) (string, error) {
+func (t *TikTokAdapter) initInboxVideoFromURL(ctx context.Context, accessToken, mediaURL string) (string, error) {
 	payload := map[string]any{
 		"source_info": map[string]any{
 			"source":    "PULL_FROM_URL",
 			"video_url": mediaURL,
 		},
 	}
-	return t.initInboxVideo(ctx, accessToken, payload, req)
+	publishID, _, err := t.initInboxVideoUpload(ctx, accessToken, payload)
+	return publishID, err
 }
 
 type tiktokVideoReader struct {
@@ -481,27 +495,19 @@ func (t *TikTokAdapter) uploadVideoFileToInbox(ctx context.Context, accessToken 
 		if index == totalChunks-1 {
 			end = videoSize
 		}
-		// Keep the current range available for retries. Check EOF before
-		// sending the last range so a size mismatch cannot publish a prefix.
-		chunk := make([]byte, end-start)
-		if _, err := io.ReadFull(req.Reader, chunk); err != nil {
-			return "", fmt.Errorf("reading tiktok upload media: %w", err)
-		}
-		if end == videoSize {
-			var extra [1]byte
-			if _, err := io.ReadFull(req.Reader, extra[:]); err != io.EOF {
-				if err != nil {
-					return "", fmt.Errorf("checking tiktok upload length: %w", err)
-				}
-				return "", fmt.Errorf("tiktok video exceeds declared size")
-			}
+		chunk, err := readTikTokChunk(req.Reader, end-start, end == videoSize)
+		if err != nil {
+			return "", err
 		}
 		headers := map[string]string{
 			headerContentType: req.MimeType,
 			"Content-Length":  strconv.FormatInt(int64(len(chunk)), 10),
 			"Content-Range":   fmt.Sprintf("bytes %d-%d/%d", start, end-1, videoSize),
 		}
-		if err := uploadTikTokChunk(ctx, uploadURL, chunk, headers, req); err != nil {
+		if answerLost, err := uploadTikTokChunk(ctx, uploadURL, chunk, headers, req); err != nil {
+			if answerLost && end == videoSize && t.inboxUploadMayHaveArrived(ctx, accessToken, publishID, videoSize) {
+				return publishID, nil
+			}
 			return "", fmt.Errorf("tiktok video chunk upload: %w", err)
 		}
 	}
@@ -517,39 +523,82 @@ func (t *TikTokAdapter) uploadVideoFileToInbox(ctx context.Context, accessToken 
 	return publishID, nil
 }
 
+// readTikTokChunk keeps the range in memory for retries. It checks EOF before
+// the last range is sent, so a size mismatch cannot publish a prefix.
+func readTikTokChunk(reader io.Reader, size int64, last bool) ([]byte, error) {
+	chunk := make([]byte, size)
+	if _, err := io.ReadFull(reader, chunk); err != nil {
+		return nil, fmt.Errorf("reading tiktok upload media: %w", err)
+	}
+	if !last {
+		return chunk, nil
+	}
+	var extra [1]byte
+	if _, err := io.ReadFull(reader, extra[:]); err == nil {
+		return nil, fmt.Errorf("tiktok video exceeds declared size")
+	} else if err != io.EOF {
+		return nil, fmt.Errorf("checking tiktok upload length: %w", err)
+	}
+	return chunk, nil
+}
+
+// inboxUploadMayHaveArrived reports whether TikTok may hold the whole video
+// although its answer to the last range was lost. The author can already have
+// it in the inbox then, so uploading again could deliver it twice. Publish
+// keeps looking the returned id up.
+func (t *TikTokAdapter) inboxUploadMayHaveArrived(ctx context.Context, accessToken, publishID string, videoSize int64) bool {
+	response, err := t.publishStatus(ctx, accessToken, publishID)
+	if err != nil {
+		return true
+	}
+	switch response.Data.Status {
+	case platformStatusFailed:
+		return false
+	case "PROCESSING_UPLOAD":
+		return response.Data.UploadedBytes >= videoSize
+	default:
+		return true
+	}
+}
+
 // uploadTikTokChunk uploads one video byte range and retries transient 429,
 // 5xx, and transport failures using a fresh reader and identical Content-Range.
 // It never retries non-429 4xx responses or re-initializes the upload.
-func uploadTikTokChunk(ctx context.Context, uploadURL string, chunk []byte, headers map[string]string, req UploadMediaRequest) error {
-	var lastErr error
+// answerLost reports that TikTok may have taken the range in one of the failed
+// attempts. A later refusal does not undo that: TikTok also refuses a range it
+// already has. It stays false when this worker may no longer act.
+func uploadTikTokChunk(ctx context.Context, uploadURL string, chunk []byte, headers map[string]string, req UploadMediaRequest) (answerLost bool, err error) {
 	for attempt := range tiktokChunkUploadMaxAttempts {
 		if err := checkUploadWrite(ctx, req); err != nil {
-			return err
+			return false, err
 		}
-		_, err := doMediaRequest(ctx, http.MethodPut, uploadURL, bytes.NewReader(chunk), headers)
+		_, err = doMediaRequest(ctx, http.MethodPut, uploadURL, bytes.NewReader(chunk), headers)
 		if err == nil {
-			return nil
+			return false, nil
 		}
-		lastErr = err
+		if ctx.Err() != nil {
+			return false, err
+		}
+		answerLost = answerLost || !ErrorProvesRefusal(err)
 		if !isRetryableTikTokChunkError(ctx, err) || attempt == tiktokChunkUploadMaxAttempts-1 {
-			return err
+			return answerLost, err
 		}
 		delay := tiktokChunkRetryWait(err, attempt)
 		// Hand long cooldowns back to the durable job instead of retrying early.
 		if delay > tiktokChunkMaxRetryAfter {
-			return err
+			return answerLost, err
 		}
 		if delay > 0 {
 			timer := time.NewTimer(delay)
 			select {
 			case <-ctx.Done():
 				timer.Stop()
-				return ctx.Err()
+				return false, ctx.Err()
 			case <-timer.C:
 			}
 		}
 	}
-	return lastErr
+	return answerLost, err
 }
 
 func isRetryableTikTokChunkError(ctx context.Context, err error) bool {
@@ -587,17 +636,6 @@ func tiktokChunkRetryWait(err error, attempt int) time.Duration {
 func tiktokUploadChunks(videoSize int64) (chunkSize, totalChunks int64) {
 	totalChunks = (videoSize + tiktokMaxChunkSize - 1) / tiktokMaxChunkSize
 	return videoSize / totalChunks, totalChunks
-}
-
-func (t *TikTokAdapter) initInboxVideo(ctx context.Context, accessToken string, payload map[string]any, req *PublishRequest) (string, error) {
-	publishID, _, err := t.initInboxVideoUpload(ctx, accessToken, payload)
-	if err != nil {
-		return "", err
-	}
-	if err := checkpointTikTokSubmission(req, publishID); err != nil {
-		return "", err
-	}
-	return t.waitForPublishID(ctx, accessToken, publishID, req)
 }
 
 func (t *TikTokAdapter) initInboxVideoUpload(ctx context.Context, accessToken string, payload map[string]any) (string, string, error) {
@@ -660,6 +698,9 @@ func (t *TikTokAdapter) publishPhotoPost(ctx context.Context, accessToken string
 		postInfo["brand_content_toggle"] = settingBool(req.Settings, "brand_content_toggle")
 		postInfo["brand_organic_toggle"] = settingBool(req.Settings, "brand_organic_toggle")
 	}
+	if err := req.BeginWrite(tiktokSubmission("")); err != nil {
+		return "", err
+	}
 	respBody, err := DoJSON(ctx, "POST", tiktokContentInitURL, payload, map[string]string{
 		headerAuthorization: bearerPrefix + accessToken,
 	})
@@ -681,10 +722,7 @@ func (t *TikTokAdapter) publishPhotoPost(ctx context.Context, accessToken string
 	if initResp.Data.PublishID == "" {
 		return "", fmt.Errorf("tiktok photo init: missing publish_id")
 	}
-	if err := checkpointTikTokSubmission(req, initResp.Data.PublishID); err != nil {
-		return "", err
-	}
-	return t.waitForPublishID(ctx, accessToken, initResp.Data.PublishID, req)
+	return initResp.Data.PublishID, nil
 }
 
 func validateTikTokPhotoPost(req *PublishRequest) (postingMethod, title, description string, err error) {
@@ -712,14 +750,6 @@ func validateTikTokPhotoPost(req *PublishRequest) (postingMethod, title, descrip
 	return postingMethod, title, description, nil
 }
 
-func checkpointTikTokSubmission(req *PublishRequest, publishID string) error {
-	return req.Checkpoint(PublishResult{
-		SubmissionState: PublishSubmissionPending,
-		ProviderState:   "processing", ProviderReference: publishID,
-		RetrySafety: PublishRetryReconcileOnly, ReconcileAfter: 30 * time.Second,
-	})
-}
-
 func (t *TikTokAdapter) ReconcilePublish(ctx context.Context, accessToken, accountID, reference string) (PublishResult, error) {
 	return t.ReconcilePublishRequest(ctx, accessToken, accountID, nil, reference)
 }
@@ -727,7 +757,7 @@ func (t *TikTokAdapter) ReconcilePublish(ctx context.Context, accessToken, accou
 func (t *TikTokAdapter) ReconcilePublishRequest(ctx context.Context, accessToken, _ string, req *PublishRequest, reference string) (PublishResult, error) {
 	reference = strings.TrimSpace(reference)
 	if reference == "" {
-		return PublishResult{}, fmt.Errorf("tiktok publish reconciliation requires a publish id")
+		return UnreadableCheckpointResult(errors.New("tiktok publish reconciliation requires a publish id"))
 	}
 	id, err := t.waitForPublishID(ctx, accessToken, reference, req)
 	var pending *tiktokPendingError
@@ -738,11 +768,10 @@ func (t *TikTokAdapter) ReconcilePublishRequest(ctx context.Context, accessToken
 		result := pendingTikTokResult(reference, "processing")
 		var providerErr *HTTPError
 		if errors.As(err, &providerErr) && strings.HasPrefix(providerErr.Code, "tiktok_publish_failed:") {
-			result.SubmissionState = PublishSubmissionRejected
-			result.RetrySafety = PublishRetryNever
 			result.ProviderState = "failed"
+			return ReportedFailureResult(result), err
 		}
-		return result, err
+		return result, NotAboutWrite(err)
 	}
 	result := AcceptedPublishResult(id)
 	result.ProviderState = "complete"
@@ -960,16 +989,21 @@ func allTikTokMediaImages(media []MediaItem) bool {
 	return true
 }
 
-func (t *TikTokAdapter) waitForPublishID(ctx context.Context, accessToken, publishID string, req *PublishRequest) (string, error) {
+func (t *TikTokAdapter) publishStatus(ctx context.Context, accessToken, publishID string) (tiktokPublishStatusResponse, error) {
+	var response tiktokPublishStatusResponse
 	body, err := DoJSON(ctx, http.MethodPost, tiktokPublishStatusURL, map[string]any{"publish_id": publishID}, map[string]string{headerAuthorization: bearerPrefix + accessToken})
 	if err != nil {
-		return "", fmt.Errorf("tiktok publish status: %w", err)
+		return response, fmt.Errorf("tiktok publish status: %w", err)
 	}
-	var response tiktokPublishStatusResponse
 	if err := json.Unmarshal(body, &response); err != nil {
-		return "", fmt.Errorf("decoding tiktok publish status: %w", err)
+		return response, fmt.Errorf("decoding tiktok publish status: %w", err)
 	}
-	if err := response.Error.err("tiktok publish status"); err != nil {
+	return response, response.Error.err("tiktok publish status")
+}
+
+func (t *TikTokAdapter) waitForPublishID(ctx context.Context, accessToken, publishID string, req *PublishRequest) (string, error) {
+	response, err := t.publishStatus(ctx, accessToken, publishID)
+	if err != nil {
 		return "", err
 	}
 	switch response.Data.Status {
@@ -1026,6 +1060,7 @@ type tiktokPublishStatusResponse struct {
 		PubliclyAvailablePostID  tiktokPostIDs `json:"publicly_available_post_id"`
 		PublicalyAvailablePostID tiktokPostIDs `json:"publicaly_available_post_id"` //nolint:misspell
 		FailReason               string        `json:"fail_reason"`
+		UploadedBytes            int64         `json:"uploaded_bytes"`
 	} `json:"data"`
 	Error tiktokAPIError `json:"error"`
 }

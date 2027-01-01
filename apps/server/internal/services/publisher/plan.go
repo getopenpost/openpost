@@ -323,9 +323,6 @@ func (s *Service) prepareSegments(ctx context.Context, plan *deliveryPlan, rows 
 		}
 		segment.firstComment = plan.takeFirstComment(i, settings)
 		if segment.published() {
-			if segment.row.ExternalID == "" {
-				return fmt.Errorf("published rendition segment %s is missing its external id", segment.id)
-			}
 			continue
 		}
 		post, err := source.Post(version, *segment.row, settings, len(segment.media))

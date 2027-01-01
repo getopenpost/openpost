@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -190,7 +191,8 @@ func TestInboxEventsReplayDeleteAndAuthorization(t *testing.T) {
 
 func TestRetryNeverReplaysAnAmbiguousProviderWrite(t *testing.T) {
 	t.Parallel()
-	s, _, _, actor := messagingFixture(t)
+	s, db, _, actor := messagingFixture(t)
+	s.notifications = notifications.NewService(db)
 	calls := 0
 	s.SetProvider("bluesky", testProvider{send: func(context.Context) (platform.SendMessageResult, error) {
 		calls++
@@ -213,6 +215,11 @@ func TestRetryNeverReplaysAnAmbiguousProviderWrite(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, message.ID, replay.ID)
 	require.Equal(t, 1, calls)
+
+	notices, err := s.notifications.List(t.Context(), actor.UserID, "workspace", "", "", 10)
+	require.NoError(t, err)
+	require.Len(t, notices.Items, 1)
+	require.Equal(t, "Message not confirmed on Bluesky", notices.Items[0].Title)
 }
 
 func TestForegroundEntryWakesColdAccountAndCoalescesDevices(t *testing.T) {

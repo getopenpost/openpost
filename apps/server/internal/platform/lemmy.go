@@ -273,20 +273,16 @@ func (l *LemmyAdapter) Publish(ctx context.Context, accessToken, _ string, req *
 	if err := ValidateCommunityPost("lemmy", communityRef, title); err != nil {
 		return PublishResult{}, err
 	}
-	prepared := PublishResult{ProviderState: "resolve_community", RetrySafety: PublishRetryNever}
-	if err := req.BeginWrite(prepared); err != nil {
-		return PublishResult{}, err
-	}
 	identity, err := l.resolveCommunity(ctx, accessToken, communityRef)
 	if err != nil {
-		return prepared, err
+		return PublishResult{}, err
 	}
 	if identity.PostingRestrictedToMods {
-		return prepared, fmt.Errorf("community %s restricts posting to moderators", CommunityDisplayRef(identity.Name, identity.Host))
+		return PublishResult{}, fmt.Errorf("community %s restricts posting to moderators", CommunityDisplayRef(identity.Name, identity.Host))
 	}
 	communityID, err := strconv.ParseInt(identity.LocalID, 10, 64)
 	if err != nil {
-		return prepared, fmt.Errorf("lemmy community identity is invalid")
+		return PublishResult{}, fmt.Errorf("lemmy community identity is invalid")
 	}
 	payload := map[string]any{
 		"name":         title,
@@ -310,6 +306,10 @@ func (l *LemmyAdapter) Publish(ctx context.Context, accessToken, _ string, req *
 	if languageID := settingInt(req.Settings, CommunitySettingLanguageID); languageID > 0 {
 		payload["language_id"] = languageID
 	}
+	prepared := PublishResult{ProviderState: "create_post", RetrySafety: PublishRetryNever}
+	if err := req.BeginWrite(prepared); err != nil {
+		return PublishResult{}, err
+	}
 	response, err := communityJSONPost[struct {
 		PostView struct {
 			Post lemmyPost `json:"post"`
@@ -319,6 +319,9 @@ func (l *LemmyAdapter) Publish(ctx context.Context, accessToken, _ string, req *
 		return prepared, err
 	}
 	post := response.PostView.Post
+	if post.ID <= 0 {
+		return prepared, fmt.Errorf("lemmy did not identify the post")
+	}
 	result := AcceptedPublishResult(strconv.FormatInt(post.ID, 10))
 	result.ExternalURL = strings.TrimSpace(post.ActorID)
 	result.ProviderState = "create_post"

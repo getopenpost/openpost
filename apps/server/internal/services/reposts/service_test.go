@@ -28,6 +28,7 @@ type testRepostAdapter struct {
 	executionID       string
 	requests          []platform.RepostRequest
 	unrepostRequests  []platform.UnrepostRequest
+	repostErr         error
 	unrepostErr       error
 	secondWriteChecks func(models.RepostExecution, []StageHistoryEntry)
 }
@@ -44,6 +45,9 @@ func (a *testRepostAdapter) Repost(_ context.Context, _, _ string, request platf
 			panic(err)
 		}
 		a.secondWriteChecks(execution, history)
+	}
+	if a.repostErr != nil {
+		return platform.RepostResult{}, a.repostErr
 	}
 	id := fmt.Sprintf("repost-%d", len(a.requests))
 	return platform.RepostResult{ExternalID: id, ExternalURL: "https://social.example/" + id}, nil

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"io"
-	"net/http"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -23,6 +22,10 @@ const (
 	telegramPhotoSizeLimit  = 10 * 1024 * 1024
 	telegramFileSizeLimit   = 50 * 1024 * 1024
 
+	// telegramReceiptsReference sends a resumed write back to its receipts,
+	// which hold the progress of the operation.
+	telegramReceiptsReference = "telegram:receipts"
+
 	telegramReceiptPrepared = "prepared"
 	telegramReceiptSending  = "sending"
 	telegramReceiptAccepted = "accepted"
@@ -37,11 +40,20 @@ type telegramPublishStep struct {
 func (*Service) UsesInstanceCredential() bool { return true }
 
 func (service *Service) Publish(ctx context.Context, _ string, accountID string, req *platform.PublishRequest) (platform.PublishResult, error) {
-	return service.publish(ctx, accountID, req, nil)
+	return service.publish(ctx, accountID, req, nil, false)
 }
 
 func (service *Service) PublishWithMedia(ctx context.Context, _ string, accountID string, req *platform.PublishRequest, media []platform.UploadMediaRequest) (platform.PublishResult, error) {
-	return service.publish(ctx, accountID, req, media)
+	return service.publish(ctx, accountID, req, media, false)
+}
+
+// ResumePublishWithMedia continues a post after its last confirmed message.
+// The receipts name the messages that are live and the one that may be.
+func (service *Service) ResumePublishWithMedia(ctx context.Context, _ string, accountID string, req *platform.PublishRequest, media []platform.UploadMediaRequest, reference string) (platform.PublishResult, error) {
+	if reference != telegramReceiptsReference {
+		return platform.UnreadableCheckpointResult(errors.New("unknown Telegram publish reference"))
+	}
+	return service.publish(ctx, accountID, req, media, true)
 }
 
 // UploadMedia is intentionally unsupported: Telegram receives media in the
@@ -95,105 +107,146 @@ func (service *Service) ValidatePublishingTarget(ctx context.Context, _ string, 
 }
 
 //nolint:gocyclo // Ordered receipt recovery and each provider mutation must remain in one durable state machine.
-func (service *Service) publish(ctx context.Context, accountID string, req *platform.PublishRequest, media []platform.UploadMediaRequest) (platform.PublishResult, error) {
+func (service *Service) publish(ctx context.Context, accountID string, req *platform.PublishRequest, media []platform.UploadMediaRequest, resuming bool) (platform.PublishResult, error) {
 	if req == nil || strings.TrimSpace(req.OperationID) == "" || strings.TrimSpace(req.RenditionID) == "" {
 		return platform.PublishResult{}, ErrInvalidPublish
 	}
-	if err := service.ValidatePublishingTarget(ctx, "", accountID, req.Settings); err != nil {
-		return platform.PublishResult{}, err
-	}
-	publishingAPI, ok := service.api.(PublishingBotAPI)
-	if !ok {
-		return platform.PublishResult{}, ErrProviderUnavailable
-	}
-	steps, err := telegramPublishPlan(accountID, req, media)
+	sent, err := service.acceptedPublishReceipts(ctx, req.OperationID)
 	if err != nil {
-		return platform.PublishResult{}, err
+		return platform.PublishResult{}, ErrPersistenceFailed
 	}
-	if err := service.preparePublishReceipts(ctx, req.OperationID, req.RenditionID, steps); err != nil {
-		return platform.PublishResult{}, err
+	// The first live message of this operation. Once it exists, nothing that
+	// follows may offer to send the whole post again.
+	liveID, begun := "", resuming
+	if len(sent) > 0 {
+		liveID = sent[0].MessageID
+		if !begun {
+			if err := req.BeginWrite(telegramSending()); err != nil {
+				return platform.PublishResult{}, err
+			}
+			begun = true
+		}
+		if err := req.Checkpoint(telegramPartialResult(liveID)); err != nil {
+			return telegramPartialResult(liveID), err
+		}
 	}
-	prepared := platform.PublishResult{ProviderState: "telegram_messages", RetrySafety: platform.PublishRetryNever}
-	if err := req.BeginWrite(prepared); err != nil {
-		return platform.PublishResult{}, err
+	publishingAPI, steps, err := service.preparePublish(ctx, accountID, req, media)
+	if err != nil {
+		return telegramStopped(liveID, platform.NotSentResult(telegramSending()), err)
+	}
+	if !begun {
+		if err := req.BeginWrite(telegramSending()); err != nil {
+			return platform.PublishResult{}, err
+		}
 	}
 	for requestIndex, step := range steps {
 		rows, err := service.publishStepReceipts(ctx, req.OperationID, requestIndex)
 		if err != nil {
-			return platform.PublishResult{}, err
+			return telegramStopped(liveID, platform.NotSentResult(telegramSending()), err)
 		}
-		allAccepted := true
+		accepted := 0
 		for _, row := range rows {
 			if row.Status == telegramReceiptSending {
-				return platform.PublishResult{}, ErrPublishAmbiguous
+				return platform.UnreadableCheckpointResult(ErrPublishAmbiguous)
 			}
-			if row.Status != telegramReceiptAccepted {
-				allAccepted = false
+			if row.Status == telegramReceiptAccepted {
+				accepted++
 			}
 		}
-		if allAccepted {
+		if accepted == len(rows) {
 			continue
 		}
-		for _, row := range rows {
-			if row.Status == telegramReceiptAccepted {
-				return platform.PublishResult{}, ErrPublishAmbiguous
-			}
+		if accepted > 0 {
+			return platform.UnreadableCheckpointResult(ErrPublishAmbiguous)
 		}
 		if err := service.markPublishStepSending(ctx, req.OperationID, requestIndex); err != nil {
-			return platform.PublishResult{}, err
+			return telegramStopped(liveID, platform.NotSentResult(telegramSending()), err)
 		}
 		messages, sendErr := publishingAPI.Send(ctx, step.request)
 		if sendErr != nil {
-			failureResult := platform.PublishResult{
-				SubmissionState: platform.PublishSubmissionUnknown,
-				ProviderState:   "telegram_messages",
-				RetrySafety:     platform.PublishRetryNever,
+			if !platform.ErrorProvesRefusal(sendErr) {
+				// Telegram has no way to look a message up, so a person decides.
+				return platform.UnreadableCheckpointResult(sendErr)
 			}
-			if definitelyNotAccepted(sendErr) {
-				_ = service.markPublishStepFailed(context.WithoutCancel(ctx), req.OperationID, requestIndex, safeTelegramErrorCode(sendErr))
-				failureResult.SubmissionState = platform.PublishSubmissionRejected
-				failureResult.RetrySafety = platform.PublishRetrySafe
-			}
-			return failureResult, sendErr
+			_ = service.markPublishStepFailed(context.WithoutCancel(ctx), req.OperationID, requestIndex, safeTelegramErrorCode(sendErr))
+			return telegramStopped(liveID, platform.RefusedResult(telegramSending()), sendErr)
 		}
 		if len(messages) != step.messageCount {
-			return platform.PublishResult{}, ErrPublishAmbiguous
+			return platform.UnreadableCheckpointResult(ErrPublishAmbiguous)
 		}
 		messageIDs := make([]string, len(messages))
 		for index, message := range messages {
 			if message.MessageID == 0 {
-				return platform.PublishResult{}, ErrPublishAmbiguous
+				return platform.UnreadableCheckpointResult(ErrPublishAmbiguous)
 			}
 			messageIDs[index] = strconv.FormatInt(message.MessageID, 10)
 		}
+		if liveID == "" {
+			liveID = messageIDs[0]
+		}
 		if err := service.acceptPublishStep(context.WithoutCancel(ctx), req.OperationID, requestIndex, messageIDs); err != nil {
-			return platform.PublishResult{}, ErrPublishAmbiguous
+			return platform.UnreadableCheckpointResult(ErrPublishAmbiguous)
 		}
 		if requestIndex < len(steps)-1 {
-			accepted, err := service.acceptedPublishReceipts(context.WithoutCancel(ctx), req.OperationID)
-			if err != nil || len(accepted) == 0 {
-				return platform.PublishResult{}, ErrPersistenceFailed
-			}
-			partial := platform.PublishResult{
-				ExternalID: accepted[0].MessageID, SubmissionState: platform.PublishSubmissionPending,
-				ProviderState: "telegram_messages_partial", RetrySafety: platform.PublishRetrySafe,
-			}
-			if err := req.Checkpoint(partial); err != nil {
-				return partial, err
+			if err := req.Checkpoint(telegramPartialResult(liveID)); err != nil {
+				return telegramPartialResult(liveID), err
 			}
 		}
 	}
 
-	accepted, err := service.acceptedPublishReceipts(ctx, req.OperationID)
-	if err != nil || len(accepted) == 0 {
-		return platform.PublishResult{}, ErrPersistenceFailed
-	}
-	result := platform.AcceptedPublishResult(accepted[0].MessageID)
+	result := platform.AcceptedPublishResult(liveID)
 	result.ProviderState = "telegram_messages"
 	if err := req.Checkpoint(result); err != nil {
 		return result, err
 	}
 	return result, nil
+}
+
+// preparePublish does everything that can fail without sending a message.
+func (service *Service) preparePublish(ctx context.Context, accountID string, req *platform.PublishRequest, media []platform.UploadMediaRequest) (PublishingBotAPI, []telegramPublishStep, error) {
+	if err := service.ValidatePublishingTarget(ctx, "", accountID, req.Settings); err != nil {
+		return nil, nil, err
+	}
+	publishingAPI, ok := service.api.(PublishingBotAPI)
+	if !ok {
+		return nil, nil, ErrProviderUnavailable
+	}
+	steps, err := telegramPublishPlan(accountID, req, media)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := service.preparePublishReceipts(ctx, req.OperationID, req.RenditionID, steps); err != nil {
+		return nil, nil, err
+	}
+	return publishingAPI, steps, nil
+}
+
+// telegramSending is saved before the first message goes out.
+func telegramSending() platform.PublishResult {
+	return platform.PublishResult{
+		ProviderState: "telegram_messages", ProviderReference: telegramReceiptsReference, RetrySafety: platform.PublishRetryReconcileOnly,
+	}
+}
+
+// telegramPartialResult says some messages are live and the rest can follow.
+func telegramPartialResult(liveID string) platform.PublishResult {
+	result := telegramSending()
+	result.ExternalID, result.ProviderState = liveID, "telegram_messages_partial"
+	result.SubmissionState = platform.PublishSubmissionPending
+	return result
+}
+
+// telegramStopped reports that the next message did not go out. Until a message
+// is live, outcome settles the post. After that the post stays unfinished and
+// continues later, because sending it again would repeat the live messages.
+func telegramStopped(liveID string, outcome platform.PublishResult, err error) (platform.PublishResult, error) {
+	if errors.Is(err, ErrPublishAmbiguous) {
+		return platform.UnreadableCheckpointResult(err)
+	}
+	if liveID != "" {
+		return telegramPartialResult(liveID), err
+	}
+	return outcome, err
 }
 
 //nolint:gocyclo // Telegram media compatibility, size limits, and caption splitting are validated together.
@@ -391,11 +444,6 @@ func (service *Service) acceptedPublishReceipts(ctx context.Context, operationID
 	err := service.db.NewSelect().Model(&rows).Where("operation_id = ? AND status = ?", operationID, telegramReceiptAccepted).
 		Order("message_index ASC").Scan(ctx)
 	return rows, err
-}
-
-func definitelyNotAccepted(err error) bool {
-	var providerErr *platform.HTTPError
-	return errors.As(err, &providerErr) && providerErr.StatusCode >= http.StatusBadRequest && providerErr.StatusCode < http.StatusInternalServerError
 }
 
 func safeTelegramErrorCode(err error) string {

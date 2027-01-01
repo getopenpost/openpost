@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -16,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 )
 
 var safeStateValue = regexp.MustCompile(`^[a-zA-Z0-9_.:-]{0,128}$`)
@@ -69,6 +71,12 @@ func (c *Control) BeginGuarded(result platform.PublishResult, guard func(context
 	if retrySafety == "" {
 		retrySafety = platform.PublishRetryNever
 	}
+	idempotencyExpiresAt := c.attempt.IdempotencyExpiresAt
+	if result.IdempotencyTTL > 0 && idempotencyExpiresAt.IsZero() {
+		// A replay keeps the deadline of the write it repeats, because the
+		// provider counts from the first use of the key.
+		idempotencyExpiresAt = now.Add(result.IdempotencyTTL)
+	}
 	query := c.service.db.NewUpdate().Model((*models.ProviderWriteAttempt)(nil)).
 		Set("status = ?", StatusSending).
 		Set("submission_state = ?", platform.PublishSubmissionUnknown).
@@ -78,8 +86,8 @@ func (c *Control) BeginGuarded(result platform.PublishResult, guard func(context
 		Set("sending_started_at = ?", now).
 		Set("updated_at = ?", now).
 		Where("id = ? AND status = ?", c.attempt.ID, StatusPrepared)
-	if result.IdempotencyTTL > 0 {
-		query = query.Set("idempotency_expires_at = ?", now.Add(result.IdempotencyTTL))
+	if !idempotencyExpiresAt.IsZero() {
+		query = query.Set("idempotency_expires_at = ?", idempotencyExpiresAt)
 	}
 	durableCtx, cancel := DurableContext(c.ctx)
 	defer cancel()
@@ -112,9 +120,7 @@ func (c *Control) BeginGuarded(result platform.PublishResult, guard func(context
 	c.attempt.ProviderReference = result.ProviderReference
 	c.attempt.RetrySafety = string(retrySafety)
 	c.attempt.SendingStartedAt = now
-	if result.IdempotencyTTL > 0 {
-		c.attempt.IdempotencyExpiresAt = now.Add(result.IdempotencyTTL)
-	}
+	c.attempt.IdempotencyExpiresAt = idempotencyExpiresAt
 	return nil
 }
 
@@ -183,16 +189,6 @@ func (s *Service) executeAttempt(
 				return s.reconcile(ctx, attempt, reconcile)
 			}
 		}
-		// A compound provider may durably checkpoint accepted constituent
-		// writes before continuing. Only its explicit safe retry declaration
-		// permits a fresh fenced attempt; unknown writes remain ambiguous.
-		if attempt.SubmissionState == string(platform.PublishSubmissionPending) && attempt.RetrySafety == string(platform.PublishRetrySafe) {
-			next, err := s.createNextAttempt(ctx, input, attempt.AttemptNumber+1)
-			if err != nil {
-				return platform.PublishResult{}, err
-			}
-			return s.sendPrepared(ctx, next, send)
-		}
 		return platform.PublishResult{}, &OutcomeError{Kind: StatusAmbiguous, Err: ErrWriteInProgress}
 	case StatusAmbiguous:
 		return s.resumeAmbiguous(ctx, input, attempt, send, reconcile, resume)
@@ -259,7 +255,7 @@ func (s *Service) resumeAmbiguous(
 	if !idempotentRetryAvailable(attempt, s.now()) {
 		return platform.PublishResult{}, storedAttemptError(attempt)
 	}
-	next, err := s.createNextAttempt(ctx, input, attempt.AttemptNumber+1)
+	next, err := s.createNextAttempt(ctx, input, attempt.AttemptNumber+1, attempt.IdempotencyExpiresAt)
 	if err != nil {
 		return platform.PublishResult{}, err
 	}
@@ -278,29 +274,30 @@ func (s *Service) resume(ctx context.Context, attempt *models.ProviderWriteAttem
 		return platform.PublishResult{}, loadErr
 	}
 	if current.Status == StatusAccepted {
-		return resultFromAttempt(current), nil
+		return s.alreadyAccepted(ctx, current, result)
 	}
 	if current.Status != StatusSending && current.Status != StatusAmbiguous {
 		return platform.PublishResult{}, fmt.Errorf("provider write attempt changed to %q during resume", current.Status)
 	}
+	if errors.Is(resumeErr, platform.ErrUnreadableCheckpoint) {
+		return s.giveUpOnCheckpoint(ctx, current, resumeErr)
+	}
 	result = mergeResult(resultFromAttempt(current), result)
-	switch result.SubmissionState {
-	case platform.PublishSubmissionAccepted:
-		if resumeErr != nil {
-			return platform.PublishResult{}, resumeErr
-		}
-		if err := s.persistResult(ctx, current, result, nil, true); err != nil {
+	proof := settlingProof(current, result)
+	switch {
+	case result.SubmissionState == platform.PublishSubmissionAccepted:
+		// An error beside an acceptance belongs to a later step.
+		if err := s.persistResult(ctx, current, result, resumeErr, true); err != nil {
 			return platform.PublishResult{}, err
 		}
 		return result, nil
-	case platform.PublishSubmissionRejected:
-		if resumeErr == nil {
-			resumeErr = errors.New("provider rejected the resumed write")
+	case proof != "":
+		// A resumed step may be one of several, so only a failure before any
+		// send keeps the offer to repeat the whole operation.
+		if proof == platform.RefusalAnswered {
+			result.RetrySafety = platform.PublishRetryNever
 		}
-		if err := s.persistDefiniteFailure(ctx, current, platform.PublishSubmissionRejected, platform.PublishRetryNever, resumeErr); err != nil {
-			return platform.PublishResult{}, err
-		}
-		return platform.PublishResult{}, resumeErr
+		return s.settleRefusal(ctx, current, proof, result.RetrySafety, resumeErr)
 	default:
 		result.SubmissionState = platform.PublishSubmissionPending
 		result.RetrySafety = platform.PublishRetryReconcileOnly
@@ -312,6 +309,45 @@ func (s *Service) resume(ctx context.Context, attempt *models.ProviderWriteAttem
 	}
 }
 
+// giveUpOnCheckpoint hands a write to a person when its saved reference cannot
+// be used. The provider said nothing, so the outcome stays unknown. Dropping
+// the reference ends reconciliation and blocks every replay.
+func (s *Service) giveUpOnCheckpoint(ctx context.Context, attempt *models.ProviderWriteAttempt, cause error) (platform.PublishResult, error) {
+	slog.WarnContext(ctx, "provider write checkpoint cannot be used",
+		"attempt_id", attempt.ID, "provider", attempt.Provider, "provider_reference", attempt.ProviderReference)
+	result := platform.PublishResult{ProviderState: attempt.ProviderState, RetrySafety: platform.PublishRetryNever}
+	if err := s.persistAmbiguous(ctx, attempt, result, cause); err != nil {
+		return platform.PublishResult{}, errors.Join(cause, err)
+	}
+	return platform.PublishResult{}, &OutcomeError{Kind: StatusAmbiguous, Err: errors.Join(ErrOutcomeAmbiguous, cause)}
+}
+
+// settlingProof returns the proof that ends this attempt as a definite failure.
+// Once a post id is known, only the provider's own report about that post can.
+func settlingProof(attempt *models.ProviderWriteAttempt, result platform.PublishResult) platform.RefusalProof {
+	proof := result.RefusalProof()
+	if attempt.ExternalID != "" && proof != platform.RefusalReported {
+		return ""
+	}
+	return proof
+}
+
+func (s *Service) settleRefusal(
+	ctx context.Context,
+	attempt *models.ProviderWriteAttempt,
+	proof platform.RefusalProof,
+	retrySafety platform.PublishRetrySafety,
+	cause error,
+) (platform.PublishResult, error) {
+	if cause == nil {
+		cause = errors.New("provider rejected the submitted write")
+	}
+	if err := s.persistDefiniteFailure(ctx, attempt, proof, retrySafety, cause); err != nil {
+		return platform.PublishResult{}, err
+	}
+	return platform.PublishResult{}, cause
+}
+
 func (s *Service) resumeDefiniteFailure(
 	ctx context.Context,
 	input Input,
@@ -321,7 +357,7 @@ func (s *Service) resumeDefiniteFailure(
 	if attempt.RetrySafety != string(platform.PublishRetrySafe) && !idempotentRetryAvailable(attempt, s.now()) {
 		return platform.PublishResult{}, storedAttemptError(attempt)
 	}
-	next, err := s.createNextAttempt(ctx, input, attempt.AttemptNumber+1)
+	next, err := s.createNextAttempt(ctx, input, attempt.AttemptNumber+1, time.Time{})
 	if err != nil {
 		return platform.PublishResult{}, err
 	}
@@ -330,6 +366,11 @@ func (s *Service) resumeDefiniteFailure(
 
 //nolint:gocyclo // Every provider outcome remains visible in this durable state-machine boundary.
 func (s *Service) sendPrepared(ctx context.Context, attempt *models.ProviderWriteAttempt, send SendFunc) (platform.PublishResult, error) {
+	// Only a replay has a deadline before it is sent.
+	replay := !attempt.IdempotencyExpiresAt.IsZero()
+	if replay && !s.now().Before(attempt.IdempotencyExpiresAt) {
+		return s.persistUnknownReplay(ctx, attempt, platform.PublishResult{}, ErrOutcomeAmbiguous)
+	}
 	control := &Control{service: s, attempt: attempt, ctx: ctx}
 	result, sendErr := send(platform.WithWriteKey(ctx, attempt.IdempotencyKey), control)
 	current, loadErr := s.loadAttempt(ctx, attempt.ID)
@@ -337,7 +378,7 @@ func (s *Service) sendPrepared(ctx context.Context, attempt *models.ProviderWrit
 		return platform.PublishResult{}, loadErr
 	}
 	if current.Status == StatusAccepted {
-		return resultFromAttempt(current), nil
+		return s.alreadyAccepted(ctx, current, result)
 	}
 	if !control.entered && (errors.Is(sendErr, ErrWriteInProgress) || current.Status == StatusSending || current.Status == StatusAmbiguous) {
 		// This caller never owned the fence: its lease was reclaimed, another
@@ -352,19 +393,25 @@ func (s *Service) sendPrepared(ctx context.Context, attempt *models.ProviderWrit
 		if sendErr == nil {
 			sendErr = ErrFenceNotEntered
 		}
-		if err := s.persistDefiniteFailure(ctx, current, platform.PublishSubmissionNotSent, platform.PublishRetrySafe, sendErr); err != nil {
+		if replay {
+			return s.persistUnknownReplay(ctx, current, result, sendErr)
+		}
+		if err := s.persistDefiniteFailure(ctx, current, platform.RefusalNotSent, platform.PublishRetrySafe, sendErr); err != nil {
 			return platform.PublishResult{}, err
 		}
 		return platform.PublishResult{}, sendErr
 	}
-	adapterClaimedAccepted := sendErr == nil && result.SubmissionState == platform.PublishSubmissionAccepted
+	if errors.Is(sendErr, platform.ErrUnreadableCheckpoint) {
+		return s.giveUpOnCheckpoint(ctx, current, sendErr)
+	}
+	claimed := result
 	if current.Status == StatusAmbiguous && control.entered {
 		// Stale-lease recovery marked this in-flight send ambiguous. A
 		// confirmed provider outcome is stronger evidence than the
 		// interruption marker, so record it instead of discarding a live
 		// post id. Any other outcome stays ambiguous.
-		confirmed := sendErr == nil && (result.SubmissionState == platform.PublishSubmissionAccepted ||
-			result.SubmissionState == platform.PublishSubmissionPending)
+		confirmed := result.SubmissionState == platform.PublishSubmissionAccepted ||
+			(sendErr == nil && result.SubmissionState == platform.PublishSubmissionPending)
 		if !confirmed {
 			cause := sendErr
 			if cause == nil {
@@ -379,7 +426,7 @@ func (s *Service) sendPrepared(ctx context.Context, attempt *models.ProviderWrit
 	if sendErr == nil && result.SubmissionState == "" {
 		result.SubmissionState = platform.PublishSubmissionAccepted
 	}
-	if adapterClaimedAccepted && result.ExternalID == "" && result.ProviderReference == "" {
+	if claimed.SubmissionState == platform.PublishSubmissionAccepted && result.ExternalID == "" && result.ProviderReference == "" {
 		// A provider acceptance without a native id or a reference to
 		// reconcile with proves nothing, and there is nothing to
 		// reconcile it with later. Holding it pending would strand the
@@ -395,20 +442,47 @@ func (s *Service) sendPrepared(ctx context.Context, attempt *models.ProviderWrit
 			Kind: StatusAmbiguous, Retryable: false, Err: errors.Join(ErrOutcomeAmbiguous, ambiguousErr),
 		}
 	}
-	if result.SubmissionState == platform.PublishSubmissionAccepted && sendErr == nil {
+	if result.SubmissionState == platform.PublishSubmissionAccepted {
+		// An error beside an acceptance belongs to a later step. It is kept
+		// for diagnostics and never blamed on the live post.
 		if err := s.persistResult(ctx, current, result, sendErr, false); err != nil {
 			return platform.PublishResult{}, &OutcomeError{Kind: StatusAmbiguous, Err: errors.Join(ErrOutcomeAmbiguous, err)}
 		}
 		return result, nil
 	}
 	if result.SubmissionState == platform.PublishSubmissionPending {
-		result = applyPendingReconcileBackoff(current, current.ErrorHTTPStatus, result, sendErr, s.now())
-		if err := s.persistResult(ctx, current, result, sendErr, false); err != nil {
-			return platform.PublishResult{}, &OutcomeError{Kind: StatusAmbiguous, Err: errors.Join(ErrOutcomeAmbiguous, err)}
-		}
-		return platform.PublishResult{}, pendingError(result)
+		return s.persistPendingSend(ctx, current, result, sendErr)
 	}
-	return s.persistSendFailure(ctx, current, result, sendErr)
+	if replay && result.ProviderReference == "" {
+		return s.persistUnknownReplay(ctx, current, result, sendErr)
+	}
+	return s.persistSendFailure(ctx, current, claimed, result, sendErr)
+}
+
+// persistUnknownReplay records a replay that did not succeed. Even a proven
+// refusal is only about the replay: the write it repeats may be live. The same
+// key stays safe to repeat until its deadline.
+func (s *Service) persistUnknownReplay(ctx context.Context, attempt *models.ProviderWriteAttempt, result platform.PublishResult, sendErr error) (platform.PublishResult, error) {
+	if sendErr == nil {
+		sendErr = errors.New("provider returned an unknown submission state")
+	}
+	retryable := s.now().Before(attempt.IdempotencyExpiresAt)
+	result.RetrySafety = platform.PublishRetryNever
+	if retryable {
+		result.RetrySafety = platform.PublishRetryIdempotent
+	}
+	if err := s.persistAmbiguous(ctx, attempt, result, sendErr); err != nil {
+		return platform.PublishResult{}, errors.Join(sendErr, err)
+	}
+	retryAfter := 30 * time.Second
+	var answer *platform.HTTPError
+	if errors.As(sendErr, &answer) {
+		retryAfter = max(retryAfter, answer.RetryAfter)
+	}
+	return platform.PublishResult{}, &OutcomeError{
+		Kind: StatusAmbiguous, Retryable: retryable, RetryAfter: retryAfter,
+		Err: errors.Join(ErrOutcomeAmbiguous, sendErr),
+	}
 }
 
 func (s *Service) reconcile(ctx context.Context, attempt *models.ProviderWriteAttempt, reconcile ReconcileFunc) (platform.PublishResult, error) {
@@ -416,21 +490,20 @@ func (s *Service) reconcile(ctx context.Context, attempt *models.ProviderWriteAt
 		return platform.PublishResult{}, pendingError(resultFromAttempt(attempt))
 	}
 	result, reconcileErr := reconcile(ctx, attempt.ProviderReference)
+	if errors.Is(reconcileErr, platform.ErrUnreadableCheckpoint) {
+		return s.giveUpOnCheckpoint(ctx, attempt, reconcileErr)
+	}
 	result = mergeResult(resultFromAttempt(attempt), result)
-	switch result.SubmissionState {
-	case platform.PublishSubmissionAccepted:
+	switch {
+	case result.SubmissionState == platform.PublishSubmissionAccepted:
 		if err := s.persistResult(ctx, attempt, result, reconcileErr, true); err != nil {
 			return platform.PublishResult{}, err
 		}
 		return result, nil
-	case platform.PublishSubmissionRejected:
-		if reconcileErr == nil {
-			reconcileErr = errors.New("provider rejected the submitted write")
-		}
-		if err := s.persistDefiniteFailure(ctx, attempt, platform.PublishSubmissionRejected, platform.PublishRetryNever, reconcileErr); err != nil {
-			return platform.PublishResult{}, err
-		}
-		return platform.PublishResult{}, reconcileErr
+	// Reconciliation only looks, so an error here is a failed look. Only the
+	// provider's report about the submitted write can end it.
+	case result.RefusalProof() == platform.RefusalReported:
+		return s.settleRefusal(ctx, attempt, platform.RefusalReported, platform.PublishRetryNever, reconcileErr)
 	default:
 		result.SubmissionState = platform.PublishSubmissionPending
 		result.RetrySafety = platform.PublishRetryReconcileOnly
@@ -445,17 +518,24 @@ func (s *Service) reconcile(ctx context.Context, attempt *models.ProviderWriteAt
 func (s *Service) persistSendFailure(
 	ctx context.Context,
 	attempt *models.ProviderWriteAttempt,
-	result platform.PublishResult,
+	claimed, result platform.PublishResult,
 	sendErr error,
 ) (platform.PublishResult, error) {
 	if sendErr == nil {
 		sendErr = errors.New("provider returned an unknown submission state")
 	}
-	if result.SubmissionState == platform.PublishSubmissionRejected || definitelyRejected(sendErr) {
-		if err := s.persistDefiniteFailure(ctx, attempt, platform.PublishSubmissionRejected, platform.PublishRetrySafe, sendErr); err != nil {
-			return platform.PublishResult{}, err
-		}
-		return platform.PublishResult{}, sendErr
+	proof, retrySafety := settlingProof(attempt, result), result.RetrySafety
+	if proof == "" && errorSettlesSend(attempt, claimed, sendErr) {
+		proof, retrySafety = platform.RefusalAnswered, platform.PublishRetrySafe
+	}
+	if proof != "" {
+		return s.settleRefusal(ctx, attempt, proof, retrySafety, sendErr)
+	}
+	if result.ProviderReference != "" && (claimed.SubmissionState == platform.PublishSubmissionRejected || awaitsReconciliation(attempt)) {
+		// The reference can still tell what happened.
+		result.SubmissionState = platform.PublishSubmissionPending
+		result.RetrySafety = platform.PublishRetryReconcileOnly
+		return s.persistPendingSend(ctx, attempt, result, sendErr)
 	}
 	if err := s.persistAmbiguous(ctx, attempt, result, sendErr); err != nil {
 		return platform.PublishResult{}, errors.Join(sendErr, err)
@@ -465,6 +545,63 @@ func (s *Service) persistSendFailure(
 		Kind: StatusAmbiguous, Retryable: retryable, RetryAfter: 30 * time.Second,
 		Err: errors.Join(ErrOutcomeAmbiguous, sendErr),
 	}
+}
+
+func (s *Service) persistPendingSend(
+	ctx context.Context,
+	attempt *models.ProviderWriteAttempt,
+	result platform.PublishResult,
+	sendErr error,
+) (platform.PublishResult, error) {
+	result = applyPendingReconcileBackoff(attempt, attempt.ErrorHTTPStatus, result, sendErr, s.now())
+	if err := s.persistResult(ctx, attempt, result, sendErr, false); err != nil {
+		return platform.PublishResult{}, &OutcomeError{Kind: StatusAmbiguous, Err: errors.Join(ErrOutcomeAmbiguous, err)}
+	}
+	return platform.PublishResult{}, pendingError(result)
+}
+
+// errorSettlesSend reports whether an error alone proves the send was refused.
+// After the adapter saved a reference the error may concern a later lookup, so
+// the adapter must then also say that the write itself was rejected.
+func errorSettlesSend(attempt *models.ProviderWriteAttempt, claimed platform.PublishResult, sendErr error) bool {
+	if attempt.ExternalID != "" ||
+		(awaitsReconciliation(attempt) && claimed.SubmissionState != platform.PublishSubmissionRejected) {
+		return false
+	}
+	return platform.ErrorProvesRefusal(sendErr)
+}
+
+// awaitsReconciliation reports that the adapter saved a provider reference
+// after entering the fence.
+func awaitsReconciliation(attempt *models.ProviderWriteAttempt) bool {
+	return attempt.ProviderReference != "" && attempt.SubmissionState == string(platform.PublishSubmissionPending)
+}
+
+// alreadyAccepted returns the acceptance an adapter checkpointed itself. Parts
+// refused after that checkpoint arrive only now.
+func (s *Service) alreadyAccepted(ctx context.Context, attempt *models.ProviderWriteAttempt, returned platform.PublishResult) (platform.PublishResult, error) {
+	durableCtx, cancel := DurableContext(ctx)
+	defer cancel()
+	if err := RecordRefusedParts(durableCtx, s.db, attempt.RenditionID, returned.RefusedParts); err != nil {
+		return platform.PublishResult{}, err
+	}
+	return resultFromAttempt(attempt), nil
+}
+
+// RecordRefusedParts adds what a live post is missing to its destination. The
+// destination holds it from the moment the network answered, so a worker that
+// stops before the post is marked published loses nothing.
+func RecordRefusedParts(ctx context.Context, db bun.IDB, renditionID string, parts []platform.PostPart) error {
+	if renditionID == "" || len(parts) == 0 {
+		return nil
+	}
+	if _, err := db.NewUpdate().Model((*models.Rendition)(nil)).
+		Set("refused_parts = ARRAY(SELECT DISTINCT part FROM unnest(refused_parts || ?::text[]) AS part ORDER BY part)", pgdialect.Array(parts)).
+		Where("id = ?", renditionID).
+		Exec(ctx); err != nil {
+		return fmt.Errorf("record refused post parts: %w", err)
+	}
+	return nil
 }
 
 func (s *Service) persistResult(
@@ -524,7 +661,13 @@ func (s *Service) persistResult(
 			}
 			return errors.New("attempt is no longer active")
 		}
-		return s.syncDeliveryTx(txCtx, tx, attempt.ID, reconciled)
+		if err := s.syncDeliveryTx(txCtx, tx, attempt.ID, reconciled); err != nil {
+			return err
+		}
+		if result.ExternalID == "" {
+			return nil
+		}
+		return RecordRefusedParts(txCtx, tx, attempt.RenditionID, result.RefusedParts)
 	})
 	if err != nil {
 		return fmt.Errorf("persist provider write result: %w", err)
@@ -532,13 +675,19 @@ func (s *Service) persistResult(
 	return nil
 }
 
+// persistDefiniteFailure records that the write published nothing. Callers
+// must hold proof; anything less goes to persistAmbiguous or persistResult.
 func (s *Service) persistDefiniteFailure(
 	ctx context.Context,
 	attempt *models.ProviderWriteAttempt,
-	submission platform.PublishSubmissionState,
+	proof platform.RefusalProof,
 	retrySafety platform.PublishRetrySafety,
 	failure error,
 ) error {
+	submission := proof.SubmissionState()
+	if submission == platform.PublishSubmissionUnknown {
+		return errors.New("provider write cannot fail definitely without proof")
+	}
 	now := s.now()
 	durableCtx, cancel := DurableContext(ctx)
 	defer cancel()
@@ -550,7 +699,10 @@ func (s *Service) persistDefiniteFailure(
 			Apply(withProviderError(failure)).
 			Set("completed_at = ?", now).
 			Set("updated_at = ?", now).
-			Where("id = ? AND status IN (?, ?)", attempt.ID, StatusPrepared, StatusSending).
+			// A resumed attempt may already be ambiguous when the provider
+			// settles it; an expired one stays with the person resolving it.
+			Where("id = ? AND status IN (?, ?, ?)", attempt.ID, StatusPrepared, StatusSending, attempt.Status).
+			Where("safe_error_code != ?", reconciliationExpiredCode).
 			Exec(txCtx)
 		if err != nil {
 			return err
@@ -566,6 +718,10 @@ func (s *Service) persistDefiniteFailure(
 func (s *Service) persistAmbiguous(ctx context.Context, attempt *models.ProviderWriteAttempt, result platform.PublishResult, failure error) error {
 	now := s.now()
 	retrySafety := firstRetrySafety(result.RetrySafety, platform.PublishRetryNever)
+	if retrySafety == platform.PublishRetrySafe {
+		// Nothing makes an unknown outcome safe to send again.
+		retrySafety = platform.PublishRetryNever
+	}
 	durableCtx, cancel := DurableContext(ctx)
 	defer cancel()
 	return s.db.RunInTx(durableCtx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
@@ -579,7 +735,7 @@ func (s *Service) persistAmbiguous(ctx context.Context, attempt *models.Provider
 			Set("reconcile_after = NULL").
 			Set("completed_at = ?", now).
 			Set("updated_at = ?", now).
-			Where("id = ? AND status IN (?, ?)", attempt.ID, StatusSending, StatusAmbiguous).
+			Where("id = ? AND status IN (?, ?, ?)", attempt.ID, StatusSending, StatusAmbiguous, attempt.Status).
 			Exec(txCtx)
 		if err != nil {
 			return err
@@ -631,10 +787,12 @@ func (s *Service) loadOrCreateAttempt(ctx context.Context, input Input) (*models
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("load provider write attempt: %w", err)
 	}
-	return s.createNextAttempt(ctx, input, 1)
+	return s.createNextAttempt(ctx, input, 1, time.Time{})
 }
 
-func (s *Service) createNextAttempt(ctx context.Context, input Input, number int) (*models.ProviderWriteAttempt, error) {
+// createNextAttempt prepares a new send. replayUntil is set when it repeats a
+// write whose outcome is unknown, under the same idempotency key.
+func (s *Service) createNextAttempt(ctx context.Context, input Input, number int, replayUntil time.Time) (*models.ProviderWriteAttempt, error) {
 	now := s.now()
 	attempt := &models.ProviderWriteAttempt{
 		ID: uuid.NewString(), OperationID: input.OperationID, AttemptNumber: number,
@@ -646,7 +804,9 @@ func (s *Service) createNextAttempt(ctx context.Context, input Input, number int
 		SubmissionState: string(platform.PublishSubmissionNotSent),
 		RetrySafety:     string(platform.PublishRetrySafe),
 		IdempotencyKey:  operationIdempotencyKey(input.OperationID),
-		CreatedAt:       now, UpdatedAt: now,
+
+		IdempotencyExpiresAt: replayUntil,
+		CreatedAt:            now, UpdatedAt: now,
 	}
 	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		if _, insertErr := tx.NewInsert().Model(attempt).Exec(txCtx); insertErr != nil {
@@ -1020,17 +1180,6 @@ func pendingError(result platform.PublishResult) error {
 	return &OutcomeError{Kind: string(platform.PublishSubmissionPending), ProviderState: result.ProviderState, RetryAfter: delay, Err: ErrOutcomePending}
 }
 
-func definitelyRejected(err error) bool {
-	var providerErr *platform.HTTPError
-	if !errors.As(err, &providerErr) {
-		return false
-	}
-	if providerErr.Code == "pinterest:create_timeout:21" {
-		return false
-	}
-	return providerErr.StatusCode >= 400 && providerErr.StatusCode < 500 && providerErr.StatusCode != http.StatusRequestTimeout
-}
-
 func withProviderError(err error) func(*bun.UpdateQuery) *bun.UpdateQuery {
 	return func(q *bun.UpdateQuery) *bun.UpdateQuery {
 		class, code, status := safeError(err)
@@ -1067,15 +1216,18 @@ func safeError(err error) (string, string, int) {
 	if errors.Is(err, ErrReconciliationExpired) {
 		return "reconciliation_expired", reconciliationExpiredCode, 0
 	}
+	if errors.Is(err, platform.ErrUnreadableCheckpoint) {
+		return "checkpoint_unreadable", "provider_checkpoint_unreadable", 0
+	}
 	var limit platform.TikTokPublishError
 	if errors.As(err, &limit) && limit.Valid() {
 		return "validation", string(limit), 0
 	}
 	var providerErr *platform.HTTPError
 	if errors.As(err, &providerErr) {
-		class := "provider_rejected"
-		if providerErr.StatusCode >= 500 || providerErr.StatusCode == http.StatusRequestTimeout || providerErr.Code == "pinterest:create_timeout:21" {
-			class = "provider_unknown"
+		class := "provider_unknown"
+		if platform.ErrorProvesRefusal(err) {
+			class = "provider_rejected"
 		}
 		code := providerErr.Code
 		if providerErr.Subcode != "" {

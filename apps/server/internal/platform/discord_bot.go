@@ -641,25 +641,28 @@ func (d *DiscordBotAdapter) sendDiscordBotMessage(ctx context.Context, channelID
 func (d *DiscordBotAdapter) ReconcilePublish(ctx context.Context, _ string, guildID, providerReference string) (PublishResult, error) {
 	channelID, messageID, ok := parseDiscordMessageReference(providerReference)
 	if !ok {
-		return PublishResult{}, &HTTPError{StatusCode: http.StatusBadRequest, Code: "discord_message_reference_invalid"}
+		return UnreadableCheckpointResult(errors.New("invalid Discord message reference"))
 	}
+	// Discord accepted this message. A message that cannot be read, or that
+	// someone deleted since, was still sent.
+	pending := PublishResult{SubmissionState: PublishSubmissionPending, ProviderState: "discord_message_reconcile", ProviderReference: providerReference, RetrySafety: PublishRetryReconcileOnly}
 	permissionContext, err := d.permissionContext(ctx, strings.TrimSpace(guildID))
 	if err != nil {
-		return PublishResult{}, err
+		return pending, NotAboutWrite(err)
 	}
 	if _, permitted := permissionContext.channelPermissions(channelID); !permitted {
-		return PublishResult{}, &HTTPError{StatusCode: http.StatusForbidden, Code: discordChannelPermissionLostCode}
+		return pending, NotAboutWrite(&HTTPError{StatusCode: http.StatusForbidden, Code: discordChannelPermissionLostCode})
 	}
 	var message discordMessage
 	err = d.discordGetJSON(ctx, "/channels/"+url.PathEscape(channelID)+"/messages/"+url.PathEscape(messageID), "Bot "+d.botToken, &message)
 	if discordHTTPStatus(err) == http.StatusNotFound {
-		return PublishResult{SubmissionState: PublishSubmissionRejected, ProviderState: "discord_message_missing", ProviderReference: providerReference, RetrySafety: PublishRetryNever}, &HTTPError{StatusCode: http.StatusNotFound, Code: "discord_message_not_found"}
+		return pending, NotAboutWrite(&HTTPError{StatusCode: http.StatusNotFound, Code: "discord_message_not_found"})
 	}
 	if err != nil {
-		return PublishResult{SubmissionState: PublishSubmissionPending, ProviderState: "discord_message_reconcile", ProviderReference: providerReference, RetrySafety: PublishRetryReconcileOnly}, normalizeDiscordBotTokenError(err)
+		return pending, NotAboutWrite(normalizeDiscordBotTokenError(err))
 	}
 	if message.ID != messageID || (message.ChannelID != "" && message.ChannelID != channelID) {
-		return PublishResult{SubmissionState: PublishSubmissionPending, ProviderState: "discord_message_reconcile", ProviderReference: providerReference, RetrySafety: PublishRetryReconcileOnly}, fmt.Errorf("discord message reconciliation returned an unexpected identity")
+		return pending, fmt.Errorf("discord message reconciliation returned an unexpected identity")
 	}
 	return discordAcceptedMessageResult(strings.TrimSpace(guildID), channelID, message), nil
 }

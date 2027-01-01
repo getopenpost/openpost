@@ -95,10 +95,12 @@ func TestSlackDoesNotRepeatAmbiguousWrites(t *testing.T) {
 		require.Error(t, err)
 		require.NotContains(t, err.Error(), "xoxb-unit-token")
 		require.Equal(t, 1, calls)
-		require.Equal(t, PublishRetryNever, result.RetrySafety)
 		if tc.rejected {
-			require.Equal(t, PublishSubmissionRejected, result.SubmissionState)
+			require.Equal(t, RefusalAnswered, result.RefusalProof())
+			require.Equal(t, PublishRetrySafe, result.RetrySafety)
 		} else {
+			require.Empty(t, result.RefusalProof())
+			require.Equal(t, PublishRetryNever, result.RetrySafety)
 			require.Equal(t, PublishSubmissionUnknown, result.SubmissionState)
 		}
 	}

@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestDiscordPublishWithMediaStreamsMultipart(t *testing.T) {
@@ -600,4 +602,17 @@ func TestDiscordBotCapabilitiesExposeEveryonePolicyOnlyWhenPermitted(t *testing.
 			}
 		})
 	}
+}
+
+func TestDiscordKeepsTheMessageIDWhenItAnswersBeforeTheUploadEnds(t *testing.T) {
+	original := httpClient
+	t.Cleanup(func() { httpClient = original })
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		require.NoError(t, req.Body.Close())
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"id":"42"}`)), Request: req}, nil
+	})}
+	result, err := NewDiscordAdapter().PublishWithMedia(t.Context(), "https://discord.com/api/webhooks/1/token", "", &PublishRequest{Content: "Hello"},
+		[]UploadMediaRequest{{Filename: "chart.png", Reader: strings.NewReader("image")}})
+	require.NoError(t, err)
+	require.Equal(t, "42", result.ExternalID)
 }

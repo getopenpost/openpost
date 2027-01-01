@@ -698,14 +698,29 @@ func xTerminalMediaProcessingError(info *xMediaProcessingInfo) error {
 }
 
 func (x *XAdapter) Publish(ctx context.Context, accessToken, _ string, req *PublishRequest) (PublishResult, error) {
+	body, err := x.preparePost(ctx, accessToken, req)
+	if err != nil {
+		return PublishResult{}, err
+	}
 	return executePublishWrite(req, "create_tweet", func() (string, error) {
-		return x.publish(ctx, accessToken, req)
+		return x.createPost(ctx, accessToken, body)
 	})
 }
 
-func (x *XAdapter) publish(ctx context.Context, accessToken string, req *PublishRequest) (string, error) {
-	if err := validateXTweetText(ContentWithSettingURL(req.Content, req.Settings)); err != nil {
-		return "", err
+// preparePost does everything that can fail before the post itself is sent.
+func (x *XAdapter) preparePost(ctx context.Context, accessToken string, req *PublishRequest) ([]byte, error) {
+	if !isXBearerToken(accessToken) {
+		if _, _, err := splitXCombinedToken(accessToken); err != nil {
+			return nil, err
+		}
+	}
+	payload, err := buildXTweetPayload(req)
+	if err != nil {
+		return nil, err
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("marshaling X tweet payload: %w", err)
 	}
 	// Set alt text for each media before posting
 	for i, mediaID := range req.PlatformMediaIDs {
@@ -715,20 +730,14 @@ func (x *XAdapter) publish(ctx context.Context, accessToken string, req *Publish
 		}
 		if altText != "" {
 			if err := x.setMediaAltText(ctx, accessToken, mediaID, altText); err != nil {
-				return "", fmt.Errorf("setting X media alt text: %w", err)
+				return nil, fmt.Errorf("setting X media alt text: %w", err)
 			}
 		}
 	}
+	return body, nil
+}
 
-	payload, err := buildXTweetPayload(req)
-	if err != nil {
-		return "", err
-	}
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return "", fmt.Errorf("marshaling X tweet payload: %w", err)
-	}
-
+func (x *XAdapter) createPost(ctx context.Context, accessToken string, body []byte) (string, error) {
 	respBody, err := x.doSignedRequest(ctx, accessToken, "POST", x.apiURL("/2/tweets"), bytes.NewReader(body), map[string]string{
 		headerContentType: contentTypeJSON,
 	})

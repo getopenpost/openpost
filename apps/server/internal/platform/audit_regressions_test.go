@@ -472,7 +472,7 @@ func TestTikTokChunkReturnsLongCooldownToQueue(t *testing.T) {
 	})}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	err := uploadTikTokChunk(ctx, "https://upload.tiktok.example/part", []byte("part"), nil, UploadMediaRequest{})
+	_, err := uploadTikTokChunk(ctx, "https://upload.tiktok.example/part", []byte("part"), nil, UploadMediaRequest{})
 	var failure *HTTPError
 	require.ErrorAs(t, err, &failure)
 	require.Equal(t, 90*time.Second, failure.RetryAfter)

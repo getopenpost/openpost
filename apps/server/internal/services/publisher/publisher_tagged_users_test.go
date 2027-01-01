@@ -151,3 +151,36 @@ func TestRetriedThreadKeepsPublishedMediaInDestinationShape(t *testing.T) {
 	require.Equal(t, "Reply", adapter.lastRequest.Content)
 	require.NotContains(t, adapter.lastRequest.Settings, "quote_url")
 }
+
+// The network accepted the first post but never named it, so a reply would have
+// nothing to attach to and would go out as a post of its own.
+func TestAThreadStopsAfterAPostWithoutAnID(t *testing.T) {
+	t.Parallel()
+	adapter := &resolvingFakeAdapter{}
+	srv := newTaggedUsersTestServer(t, adapter)
+	ctx := t.Context()
+	insertTaggedUsersSegmentFixture(t, srv, "segment-root", "rsegment-root", "media-root", `{}`)
+	_, err := srv.db.NewUpdate().Model((*models.RenditionSegment)(nil)).
+		Set("status = ?", models.RenditionStatusPublished).Set("position = 0").Where("id = ?", "rsegment-root").Exec(ctx)
+	require.NoError(t, err)
+	_, err = srv.db.NewInsert().Model(&models.PublicationSegment{ID: "segment-reply", PublicationID: "publication-1", Position: 1, Body: "Reply", SettingsJSON: "{}"}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = srv.db.NewInsert().Model(&models.RenditionSegment{
+		ID: "rsegment-reply", RenditionID: "rendition-1", PublicationSegmentID: "segment-reply", Position: 1,
+		Body: "Reply", SettingsJSON: "{}", Status: models.RenditionStatusDraft,
+	}).Exec(ctx)
+	require.NoError(t, err)
+
+	_, err = srv.db.NewUpdate().Model((*models.Rendition)(nil)).
+		Set("output_profile = ?", "x.thread").Set("profile = ?", models.ContentProfileThread).Where("id = ?", "rendition-1").Exec(ctx)
+	require.NoError(t, err)
+
+	require.NoError(t, srv.publishPublication(t))
+	require.Zero(t, adapter.publishCalls)
+	var reply models.RenditionSegment
+	require.NoError(t, srv.db.NewSelect().Model(&reply).Where("id = ?", "rsegment-reply").Scan(ctx))
+	require.Equal(t, models.RenditionStatusFailed, reply.Status)
+	require.Equal(t, "thread_parent_unknown", reply.ErrorCode)
+	require.Equal(t, FailureActionProvider, reply.ErrorAction)
+	require.False(t, reply.ErrorRetryable)
+}

@@ -38,6 +38,25 @@ func (e *RetryableError) Error() string {
 	return e.Failure.Message
 }
 
+// errThreadParentUnknown stops a thread after a post that the provider accepted
+// without naming it. The next post would go out on its own instead of replying.
+var errThreadParentUnknown error = threadParentUnknownError{}
+
+type threadParentUnknownError struct{}
+
+func (threadParentUnknownError) Error() string {
+	return "the previous post of this thread is live without a known id"
+}
+
+func (threadParentUnknownError) DeliveryFailure() deliveryfailure.Failure {
+	return deliveryfailure.Failure{
+		Kind:    deliveryfailure.KindUnknown,
+		Code:    "thread_parent_unknown",
+		Action:  deliveryfailure.ActionProvider,
+		Message: "The post before this one is live, but the provider did not say which post it is. Add the rest of the thread there yourself.",
+	}
+}
+
 const codeFinalizationPending = "publication_finalization_pending"
 
 // A provider-write receipt already holds the accepted result. Retry the same

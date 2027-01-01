@@ -312,6 +312,8 @@ export interface PostVariant {
   segments?: PostVariantSegment[];
   media?: MediaSummary[];
   delivery?: ProviderDelivery;
+  /** Extra parts the network did not accept for a post that is live. */
+  refused_parts?: ("thumbnail" | "captions" | "translations" | "playlist" | "reply_limit")[];
   external_id?: string;
   external_url?: string;
   remote_unavailable_at?: string;

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
@@ -602,10 +603,13 @@ func (y *YouTubeAdapter) RevokeAuthorization(ctx context.Context, accessToken st
 func (y *YouTubeAdapter) waitForYouTubeShortProcessing(ctx context.Context, accessToken, videoID string) error {
 	for attempt := range youtubeShortsThumbnailMaxPolls {
 		ready, err := y.checkYouTubeProcessingStatus(ctx, accessToken, videoID)
-		if err != nil {
+		var answer *HTTPError
+		signInExpired := errors.As(err, &answer) && answer.StatusCode == http.StatusUnauthorized
+		if err != nil && (ctx.Err() != nil || signInExpired || youtubeVideoFailed(err)) {
 			return err
 		}
-		if ready {
+		// Any other failed look only means the video is not known to be ready.
+		if err == nil && ready {
 			return nil
 		}
 		if attempt == youtubeShortsThumbnailMaxPolls-1 {
@@ -644,7 +648,7 @@ func (y *YouTubeAdapter) finalizeYouTubeUpload(
 				return err
 			}
 		}
-		if err := y.setYouTubeThumbnail(ctx, accessToken, videoID, req); err != nil {
+		if err := skipRefusedAddition(ctx, "youtube", PartThumbnail, state, y.setYouTubeThumbnail(ctx, accessToken, videoID, req)); err != nil {
 			return err
 		}
 		providerState.ThumbnailApplied = true
@@ -655,22 +659,76 @@ func (y *YouTubeAdapter) finalizeYouTubeUpload(
 	if err := y.finalizeYouTubePlaylist(ctx, accessToken, videoID, settingString(req.Settings, "playlist_id"), req, resuming, providerState, state, checkpoint); err != nil {
 		return err
 	}
-	if len(languages.Localizations) > 0 && !providerState.LocalizationsApplied {
-		if err := applyYouTubeLocalizations(ctx, accessToken, videoID, req, languages.Localizations); err != nil {
+	if err := finalizeYouTubeTranslations(ctx, accessToken, videoID, req, languages.Localizations, providerState, state, checkpoint); err != nil {
+		return err
+	}
+	if err := y.finalizeYouTubeCaption(ctx, accessToken, videoID, req, languages.Tracks, resuming, providerState, state, checkpoint); err != nil {
+		if err := skipRefusedAddition(ctx, "youtube", PartCaptions, state, err); err != nil {
 			return err
 		}
-		providerState.LocalizationsApplied = true
 		if err := checkpointYouTubeProviderState(state, *providerState, checkpoint); err != nil {
 			return err
 		}
 	}
-	if err := y.finalizeYouTubeCaption(ctx, accessToken, videoID, req, languages.Tracks, resuming, providerState, state, checkpoint); err != nil {
+	// The upload receipt is durable even while processing continues. Publication
+	// owns positive readiness confirmation and its subsequent reconciliation, so
+	// only a failure YouTube reports for the video ends the upload here.
+	if _, err := y.checkYouTubeProcessingStatus(ctx, accessToken, videoID); youtubeVideoFailed(err) {
 		return err
 	}
-	// The upload receipt is durable even while processing continues. Publication
-	// owns positive readiness confirmation and its subsequent reconciliation.
-	_, err := y.checkYouTubeProcessingStatus(ctx, accessToken, videoID)
-	return err
+	return nil
+}
+
+// youtubeVideoFailed reports whether YouTube itself names the video failed.
+func youtubeVideoFailed(err error) bool {
+	classification, ok := MediaRetryClassificationForError(err)
+	return ok && classification == MediaRetryTerminal
+}
+
+// skipRefusedAddition keeps a refused thumbnail, playlist, translation or
+// caption from failing a video that is already on the channel: uploading it
+// again would publish it twice. Other errors are returned, so the step runs
+// again once the connection or the provider has recovered. The refused part
+// stays in state for the author, and the caller's next checkpoint saves it.
+func skipRefusedAddition(ctx context.Context, network string, part PostPart, state *ResumableMediaUploadState, err error) error {
+	answer := additionRefusal(err)
+	if answer == nil {
+		return err
+	}
+	state.refusePart(part)
+	slog.WarnContext(ctx, "Uploaded video is missing a refused addition",
+		"network", network, "part", part, "status", answer.StatusCode, "code", answer.Code)
+	return nil
+}
+
+// additionRefusal returns the answer that settles a step after the upload, or
+// nil when the step can still succeed.
+func additionRefusal(err error) *HTTPError {
+	var answer *HTTPError
+	if !ErrorProvesRefusal(err) || !errors.As(err, &answer) ||
+		answer.StatusCode == http.StatusUnauthorized || answer.StatusCode == http.StatusTooManyRequests {
+		return nil
+	}
+	return answer
+}
+
+func finalizeYouTubeTranslations(
+	ctx context.Context,
+	accessToken, videoID string,
+	req UploadMediaRequest,
+	localizations map[string]providerlimits.YouTubeLocalization,
+	providerState *youtubeResumableUploadState,
+	state *ResumableMediaUploadState,
+	checkpoint MediaUploadCheckpoint,
+) error {
+	if len(localizations) == 0 || providerState.LocalizationsApplied {
+		return nil
+	}
+	if err := skipRefusedAddition(ctx, "youtube", PartTranslations, state, applyYouTubeLocalizations(ctx, accessToken, videoID, req, localizations)); err != nil {
+		return err
+	}
+	providerState.LocalizationsApplied = true
+	return checkpointYouTubeProviderState(state, *providerState, checkpoint)
 }
 
 func (y *YouTubeAdapter) finalizeYouTubePlaylist(
@@ -687,7 +745,8 @@ func (y *YouTubeAdapter) finalizeYouTubePlaylist(
 	}
 	if resuming {
 		exists, err := y.youtubePlaylistItemExists(ctx, accessToken, playlistID, videoID)
-		if err != nil {
+		// A refused lookup says nothing about adding the video.
+		if err != nil && additionRefusal(err) == nil {
 			return err
 		}
 		if exists {
@@ -698,7 +757,7 @@ func (y *YouTubeAdapter) finalizeYouTubePlaylist(
 	if err := checkUploadWrite(ctx, req); err != nil {
 		return err
 	}
-	if err := y.insertYouTubePlaylistItem(ctx, accessToken, playlistID, videoID); err != nil {
+	if err := skipRefusedAddition(ctx, "youtube", PartPlaylist, state, y.insertYouTubePlaylistItem(ctx, accessToken, playlistID, videoID)); err != nil {
 		return err
 	}
 	providerState.PlaylistApplied = true
@@ -776,6 +835,11 @@ func existingYouTubeCaptions(ctx context.Context, accessToken, videoID string) (
 		seen[captions.NextPageToken] = true
 		pageToken = captions.NextPageToken
 	}
+}
+
+// addYouTubeCaption skips a refused language, so it does not drop the ones after it.
+func (y *YouTubeAdapter) addYouTubeCaption(ctx context.Context, accessToken, videoID string, req UploadMediaRequest, state *ResumableMediaUploadState) error {
+	return skipRefusedAddition(ctx, "youtube", PartCaptions, state, y.insertYouTubeCaption(ctx, accessToken, videoID, req))
 }
 
 func (y *YouTubeAdapter) insertYouTubeCaption(ctx context.Context, accessToken, videoID string, req UploadMediaRequest) error {
@@ -968,7 +1032,7 @@ func pendingYouTubeVideo(videoID string) PublishResult {
 func (y *YouTubeAdapter) ReconcilePublishRequest(ctx context.Context, token, _ string, req *PublishRequest, reference string) (PublishResult, error) {
 	videoID, ok := strings.CutPrefix(reference, "yt1:")
 	if !ok || !safeContentID.MatchString(videoID) {
-		return PublishResult{SubmissionState: PublishSubmissionRejected, RetrySafety: PublishRetryNever}, fmt.Errorf("invalid YouTube video checkpoint")
+		return UnreadableCheckpointResult(errors.New("invalid YouTube video checkpoint"))
 	}
 	return y.reconcileVideoProcessing(ctx, token, req, videoID)
 }
@@ -977,9 +1041,8 @@ func (y *YouTubeAdapter) reconcileVideoProcessing(ctx context.Context, token str
 	pending := pendingYouTubeVideo(videoID)
 	ready, err := y.checkYouTubeProcessingStatus(ctx, token, videoID)
 	if err != nil {
-		if classification, ok := MediaRetryClassificationForError(err); ok && classification == MediaRetryTerminal {
-			pending.SubmissionState = PublishSubmissionRejected
-			pending.RetrySafety = PublishRetryNever
+		if youtubeVideoFailed(err) {
+			return ReportedFailureResult(pending), err
 		}
 		return pending, err
 	}
@@ -1254,14 +1317,14 @@ func (y *YouTubeAdapter) checkYouTubeProcessingStatus(ctx context.Context, acces
 	endpoint := youtubeAPIBaseURL + "/videos?" + params.Encode()
 	respBody, err := DoRequest(ctx, http.MethodGet, endpoint, nil, bearerHeaders(accessToken))
 	if err != nil {
-		return false, fmt.Errorf("youtube processing status: %w", err)
+		return false, NotAboutWrite(fmt.Errorf("youtube processing status: %w", err))
 	}
 	var statusResp youtubeVideosListResponse
 	if err := json.Unmarshal(respBody, &statusResp); err != nil {
 		return false, fmt.Errorf("decoding youtube processing status: %w", err)
 	}
 	if statusResp.Error.Message != "" {
-		return false, &HTTPError{StatusCode: http.StatusBadRequest, Code: "youtube_processing_error"}
+		return false, NotAboutWrite(&HTTPError{StatusCode: http.StatusBadRequest, Code: "youtube_processing_error"})
 	}
 	if len(statusResp.Items) == 0 {
 		return false, &MediaUploadError{

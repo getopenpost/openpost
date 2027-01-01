@@ -64,7 +64,7 @@ func (s *Service) loadUnresolvedReply(ctx context.Context, item models.Engagemen
 	if input.Action != "reply" || input.Message == "" {
 		return nil, nil
 	}
-	state, reason, err := s.replyOutcome(ctx, job)
+	state, reason, err := replyOutcome(ctx, s.db, job)
 	if err != nil || state == "" {
 		return nil, err
 	}
@@ -87,13 +87,13 @@ func anyCompleted(jobs []models.Job) bool {
 
 // replyOutcome reads what the provider write fence recorded. An accepted write
 // has nothing left to recover, so it returns no state.
-func (s *Service) replyOutcome(ctx context.Context, job models.Job) (state, reason string, err error) {
+func replyOutcome(ctx context.Context, db bun.IDB, job models.Job) (state, reason string, err error) {
 	prefix := "engagement:"
 	if job.Type == jobregistry.TypeEngagementReviewAction {
 		prefix = "engagement-review:"
 	}
 	var attempt models.ProviderWriteAttempt
-	err = s.db.NewSelect().Model(&attempt).Where("operation_id = ?", prefix+job.ID).Order("attempt_number DESC").Limit(1).Scan(ctx)
+	err = db.NewSelect().Model(&attempt).Where("operation_id = ?", prefix+job.ID).Order("attempt_number DESC").Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ReplyNotSent, ReplyReasonNotStarted, nil
 	}

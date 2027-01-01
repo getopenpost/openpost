@@ -128,7 +128,7 @@ func (y *YouTubeAdapter) finalizeYouTubeCaption(
 	if req.CaptionReader != nil {
 		code := settingString(req.Settings, "caption_language")
 		if !existing[captionIdentity(code, textutil.FirstNonEmpty(req.CaptionFilename, code))] {
-			if err := y.insertYouTubeCaption(ctx, token, id, req); err != nil {
+			if err := y.addYouTubeCaption(ctx, token, id, req, state); err != nil {
 				return err
 			}
 		}
@@ -142,10 +142,10 @@ func (y *YouTubeAdapter) finalizeYouTubeCaption(
 		if err != nil {
 			return fmt.Errorf("opening youtube captions for %s: %w", track.Language, err)
 		}
-		err = y.insertYouTubeCaption(ctx, token, id, UploadMediaRequest{
+		err = y.addYouTubeCaption(ctx, token, id, UploadMediaRequest{
 			BeforeWrite: req.BeforeWrite, Settings: map[string]any{"caption_language": track.Language},
 			CaptionFilename: track.Name, CaptionMimeType: file.MimeType, CaptionSize: file.Size, CaptionReader: reader,
-		})
+		}, state)
 		_ = reader.Close()
 		if err != nil {
 			return fmt.Errorf("uploading youtube captions for %s: %w", track.Language, err)

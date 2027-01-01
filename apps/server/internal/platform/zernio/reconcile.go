@@ -48,10 +48,9 @@ func pending(ref string) platform.PublishResult {
 }
 
 func failed(ref string) (platform.PublishResult, error) {
-	return platform.PublishResult{
+	return platform.ReportedFailureResult(platform.PublishResult{
 		ProviderReference: ref, ProviderState: "failed",
-		SubmissionState: platform.PublishSubmissionRejected, RetrySafety: platform.PublishRetryNever,
-	}, errors.New("failed to publish the post through Zernio")
+	}), errors.New("failed to publish the post through Zernio")
 }
 
 func (p *publisher) ReconcilePublish(ctx context.Context, _, _, ref string) (platform.PublishResult, error) {
@@ -66,11 +65,14 @@ func (p *publisher) reconcile(ctx context.Context, ref string) (platform.Publish
 		var ok bool
 		id, ok = strings.CutPrefix(ref, "post:")
 		if !ok {
-			return platform.PublishResult{}, errResponse
+			return platform.UnreadableCheckpointResult(errResponse)
 		}
 	}
-	if !identifier.MatchString(id) || !identifier.MatchString(p.destination) {
-		return platform.PublishResult{}, errResponse
+	if !identifier.MatchString(id) {
+		return platform.UnreadableCheckpointResult(errResponse)
+	}
+	if !identifier.MatchString(p.destination) {
+		return pending(ref), errResponse
 	}
 	if job {
 		var state struct {
@@ -78,7 +80,7 @@ func (p *publisher) reconcile(ctx context.Context, ref string) (platform.Publish
 			Result           struct{ PostID string }
 		}
 		if err := p.client.get(ctx, p.key, "/jobs/"+ref, &state); err != nil {
-			return pending(ref), err
+			return pending(ref), platform.NotAboutWrite(err)
 		}
 		if state.ID != ref || state.Type != "post_publish" {
 			return pending(ref), errResponse
@@ -98,7 +100,7 @@ func (p *publisher) reconcile(ctx context.Context, ref string) (platform.Publish
 	}
 	var current post
 	if err := p.client.get(ctx, p.key, "/posts/"+id, &current); err != nil {
-		return pending(ref), err
+		return pending(ref), platform.NotAboutWrite(err)
 	}
 	if current.ID != id {
 		return pending(ref), errResponse

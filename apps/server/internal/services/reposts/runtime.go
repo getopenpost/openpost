@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
@@ -185,6 +186,9 @@ func (s *Service) HandleJob(ctx context.Context, jobType, payload string) error 
 	}
 }
 
+// MarkAmbiguousWrite settles a repost whose worker stopped. A repost the
+// provider accepted stays ready: the sweep runs it again, and that run records
+// the saved receipt without sending.
 func (s *Service) MarkAmbiguousWrite(ctx context.Context, payload string) {
 	var input struct {
 		ExecutionID string `json:"execution_id"`
@@ -202,10 +206,46 @@ func (s *Service) MarkAmbiguousWrite(ctx context.Context, payload string) {
 		log.Printf("Cannot load ambiguous repost execution %s: %v", input.ExecutionID, err)
 		return
 	}
-	if execution != nil {
-		if err := s.failExecution(ctx, execution, "ambiguous_provider_result", "The worker stopped during the provider repost. OpenPost did not retry because the provider result may be ambiguous."); err != nil {
-			log.Printf("Cannot mark ambiguous repost execution %s failed: %v", execution.ID, err)
+	if execution == nil {
+		return
+	}
+	accepted, err := s.db.NewSelect().Model((*models.ProviderWriteAttempt)(nil)).
+		Where("operation_id = ? AND status = ?", repostOperationID(*execution), providerwrite.StatusAccepted).Exists(ctx)
+	if err != nil {
+		// The sweep runs a ready execution again, and the write fence decides.
+		log.Printf("Cannot read the receipt of repost execution %s: %v", execution.ID, err)
+		return
+	}
+	if accepted {
+		return
+	}
+	if err := s.failExecution(ctx, execution, codeUnconfirmed, "The worker stopped during this repost. "+unconfirmedRepost); err != nil {
+		log.Printf("Cannot mark ambiguous repost execution %s failed: %v", execution.ID, err)
+	}
+}
+
+// codeUnconfirmed marks an execution whose provider write may have worked.
+const codeUnconfirmed = "ambiguous_provider_result"
+
+const unconfirmedRepost = "The post may already be reposted. OpenPost did not send it again. Check the account before you repost it yourself."
+
+func repostOperationID(execution models.RepostExecution) string {
+	return fmt.Sprintf("repost:%s:stage:%d", execution.ID, execution.CurrentStage)
+}
+
+// repostFailure says only what is known about a repost that did not succeed.
+func repostFailure(target models.SocialAccount, err error) (code, message string) {
+	switch {
+	case providerwrite.IsAmbiguous(err):
+		return codeUnconfirmed, unconfirmedRepost
+	case platform.ErrorProvesRefusal(err):
+		name := capabilities.ProviderDisplayName(target.Platform)
+		if name == "" {
+			name = "The provider"
 		}
+		return "provider_write_failed", name + " refused this repost. Nothing was reposted."
+	default:
+		return "provider_write_failed", "OpenPost did not send this repost."
 	}
 }
 
@@ -512,7 +552,8 @@ func (s *Service) execute(ctx context.Context, executionID string) error {
 
 	result, err := s.executeRepostWrite(ctx, *execution, source, target, rendition, adapter, token)
 	if err != nil {
-		if persistErr := s.failExecution(ctx, execution, "provider_write_failed", "The provider write failed. OpenPost did not retry because the result may be ambiguous."); persistErr != nil {
+		code, message := repostFailure(target, err)
+		if persistErr := s.failExecution(ctx, execution, code, message); persistErr != nil {
 			return errors.Join(err, persistErr)
 		}
 		return err
@@ -621,7 +662,7 @@ func (s *Service) executeRepostWrite(
 	}
 	jobExecution, _ := providerwrite.JobExecutionFromContext(ctx)
 	return providerwrite.New(s.db).Execute(ctx, providerwrite.Input{
-		OperationID: fmt.Sprintf("repost:%s:stage:%d", execution.ID, execution.CurrentStage),
+		OperationID: repostOperationID(execution),
 		// A repost is not a Publication delivery: provider_write_attempts
 		// binds authorization, Publication and rendition together or not at
 		// all, so the attempt carries none of them, like unrepost.
@@ -770,14 +811,21 @@ func (s *Service) persistUnrepostCheckpoint(ctx context.Context, execution *mode
 
 func (s *Service) handleUnrepostFailure(ctx context.Context, execution *models.RepostExecution, unrepostErr error) error {
 	failure := deliveryfailure.Classify(unrepostErr)
+	message := "The preceding repost was not removed."
+	switch {
+	case providerwrite.IsAmbiguous(unrepostErr):
+		message = "OpenPost could not confirm that the preceding repost was removed. Check the account."
+	case platform.ErrorProvesRefusal(unrepostErr):
+		message = "The provider refused to remove the preceding repost."
+	}
 	if !failure.Retryable {
-		return s.failExecution(ctx, execution, "provider_unrepost_failed", "The provider refused to remove the preceding repost.")
+		return s.failExecution(ctx, execution, "provider_unrepost_failed", message)
 	}
 	now := time.Now().UTC()
 	execution.UnrepostAttempts++
 	retryAt := now.Add(deliveryfailure.RetryDelay(execution.UnrepostAttempts, failure.RetryAfter, 0))
 	if !retryAt.Before(execution.DeadlineAt) {
-		return s.failExecution(ctx, execution, "provider_unrepost_deadline", "The preceding repost could not be removed before the evaluation window ended.")
+		return s.failExecution(ctx, execution, "provider_unrepost_deadline", message+" The evaluation window ended.")
 	}
 	execution.NextCheckAt = retryAt
 	execution.UpdatedAt = now
@@ -946,7 +994,11 @@ func (s *Service) failExecution(ctx context.Context, execution *models.RepostExe
 	if rows == 0 {
 		return nil
 	}
-	s.recordEvent(ctx, *execution, lifecycle.StatusFailed, "repost failed", map[string]any{
+	status, event := lifecycle.StatusFailed, "repost failed"
+	if code == codeUnconfirmed {
+		status, event = lifecycle.StatusInfo, "repost not confirmed"
+	}
+	s.recordEvent(ctx, *execution, status, event, map[string]any{
 		"target_account_id": execution.TargetAccountID,
 		"reason":            message,
 		"code":              code,

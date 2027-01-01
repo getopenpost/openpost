@@ -303,6 +303,7 @@ type Rendition struct {
 	Status              string                    `json:"status"`
 	ScheduleOverride    string                    `json:"schedule_override,omitempty"`
 	Delivery            *ProviderDelivery         `json:"delivery,omitempty"`
+	RefusedParts        []string                  `json:"refused_parts,omitempty"`
 	Segments            []RenditionSegment        `json:"segments"`
 	Media               []MediaSummary            `json:"media"`
 	ExternalID          string                    `json:"external_id,omitempty"`

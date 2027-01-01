@@ -226,6 +226,8 @@ func TestGoogleBusinessReconcileTransitions(t *testing.T) {
 	rejected, err := adapter.ReconcilePublish(context.Background(), "access", "", reference)
 	require.Error(t, err)
 	require.Equal(t, PublishSubmissionRejected, rejected.SubmissionState)
+	require.Equal(t, RefusalReported, rejected.RefusalProof())
+	require.Equal(t, reference, rejected.ProviderReference)
 	require.Equal(t, PublishRetryNever, rejected.RetrySafety, "rejected reviews never become publications")
 
 	stubGoogleBusinessClient(t, func(req *http.Request) (*http.Response, error) {
@@ -235,8 +237,30 @@ func TestGoogleBusinessReconcileTransitions(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, PublishSubmissionPending, missing.SubmissionState, "eventual consistency keeps missing posts pending")
 
-	_, err = adapter.ReconcilePublish(context.Background(), "access", "", "unversioned-reference")
+	unreadable, err := adapter.ReconcilePublish(context.Background(), "access", "", "unversioned-reference")
 	require.ErrorContains(t, err, "versioned reference")
+	require.ErrorIs(t, err, ErrUnreadableCheckpoint)
+	require.Equal(t, PublishSubmissionUnknown, unreadable.SubmissionState)
+}
+
+// The post name was issued, so a lookup Google does not answer leaves the post
+// where it was.
+func TestGoogleBusinessFailedLookupKeepsThePostPending(t *testing.T) {
+	const reference = "gbplocalpost1:accounts/111/locations/aaa/localPosts/post-1"
+	for _, status := range []int{400, 401, 403, 404, 408, 409, 422, 429, 500} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			stubGoogleBusinessClient(t, func(req *http.Request) (*http.Response, error) {
+				return jsonResponseWithStatus(req, status, `{"error": {"code": 7}}`), nil
+			})
+			result, err := NewGoogleBusinessAdapter("", "", "").ReconcilePublish(t.Context(), "access", "", reference)
+			require.Equal(t, PublishSubmissionPending, result.SubmissionState)
+			require.Equal(t, PublishRetryReconcileOnly, result.RetrySafety)
+			require.Equal(t, reference, result.ProviderReference)
+			require.Empty(t, result.RefusalProof())
+			require.False(t, ErrorProvesRefusal(err))
+			require.Equal(t, status == http.StatusNotFound, err == nil)
+		})
+	}
 }
 
 func TestGoogleBusinessLocationValidation(t *testing.T) {

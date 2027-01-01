@@ -12893,7 +12893,7 @@ export interface components {
             error_message?: string;
             external_id?: string;
             /**
-             * @description publishing means the network has not confirmed the comment. OpenPost never sends it twice.
+             * @description failed with error_code ambiguous_provider_write means the network did not confirm the comment, so it may be there. Check the post before adding it again. OpenPost never sends it twice. publishing is a comment an earlier release was still sending.
              * @enum {string}
              */
             status: "publishing" | "published" | "failed";
@@ -18689,6 +18689,8 @@ export interface components {
             platform: string;
             profile: string;
             publication_id: string;
+            /** @description Extra parts the network did not accept for a post that is live. Add them on the network. OpenPost does not send them again. */
+            refused_parts?: ("thumbnail" | "captions" | "translations" | "playlist" | "reply_limit")[] | null;
             /**
              * Format: date-time
              * @description When the provider reported this post unavailable. Omitted without active evidence.

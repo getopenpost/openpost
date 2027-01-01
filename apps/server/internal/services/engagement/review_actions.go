@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -68,7 +67,7 @@ type reviewActionResult struct {
 func (s *Service) performReviewAction(ctx context.Context, item models.EngagementItem, input engagementActionJob) (resultErr error) {
 	defer func() {
 		if resultErr != nil {
-			resultErr = errors.Join(resultErr, s.releaseRejectedReviewOperation(ctx, item, input.ReviewJobID))
+			resultErr = errors.Join(resultErr, s.releaseEndedReviewOperation(ctx, item, input.ReviewJobID, errors.Is(resultErr, providerwrite.ErrReconciliationExpired)))
 		}
 	}()
 	authority, reviews, err := s.reviewActionAuthority(ctx, item, input)
@@ -146,8 +145,9 @@ func (s *Service) sendReviewAction(ctx context.Context, control *providerwrite.C
 		err, result.reply = writeErr, &reply
 	}
 	if err != nil {
-		if reviewWriteDefinitelyRejected(err) {
-			pending.SubmissionState, pending.RetrySafety = platform.PublishSubmissionRejected, platform.PublishRetryNever
+		if platform.ErrorProvesRefusal(err) {
+			pending = platform.RefusedResult(pending)
+			pending.RetrySafety = platform.PublishRetryNever
 		}
 		return pending, err
 	}
@@ -173,19 +173,6 @@ func reconcileReviewAction(ctx context.Context, reviews platform.ReviewAdapter, 
 		return platform.AcceptedPublishResult(reference), nil
 	}
 	return reviewPendingResult(reference), nil
-}
-
-func reviewWriteDefinitelyRejected(err error) bool {
-	var failure *platform.HTTPError
-	if !errors.As(err, &failure) {
-		return false
-	}
-	switch failure.StatusCode {
-	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusTooManyRequests:
-		return true
-	default:
-		return false
-	}
 }
 
 func (s *Service) commitReviewReply(ctx context.Context, item models.EngagementItem, jobID string, reply *inboxactivity.ReviewReply) error {
@@ -282,8 +269,10 @@ func (s *Service) reviewActionCompleted(ctx context.Context, itemID, jobID strin
 }
 
 // Lock the job's current lease before releasing a definitively unsent/rejected
-// operation. A stale worker cannot release another worker's active write.
-func (s *Service) releaseRejectedReviewOperation(ctx context.Context, item models.EngagementItem, jobID string) error {
+// operation. A stale worker cannot release another worker's active write. When
+// the checks ran out, the outcome stays unknown but the operation is over: no
+// job looks at it again, and a review holds one reply that a new one replaces.
+func (s *Service) releaseEndedReviewOperation(ctx context.Context, item models.EngagementItem, jobID string, checksRanOut bool) error {
 	execution, ok := providerwrite.JobExecutionFromContext(ctx)
 	if !ok || execution.ID != jobID {
 		return nil
@@ -305,10 +294,14 @@ func (s *Service) releaseRejectedReviewOperation(ctx context.Context, item model
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
+		state := "rejected"
 		if err == nil && attempt.Status != providerwrite.StatusDefiniteFailure && attempt.Status != providerwrite.StatusPrepared {
-			return nil
+			if !checksRanOut {
+				return nil
+			}
+			state = "complete"
 		}
-		_, err = tx.NewUpdate().Model((*models.EngagementReviewOperation)(nil)).Set("state='rejected'").Set("updated_at=?", s.now()).Where("item_id=? AND job_id=? AND state='active'", item.ID, jobID).Exec(ctx)
+		_, err = tx.NewUpdate().Model((*models.EngagementReviewOperation)(nil)).Set("state=?", state).Set("updated_at=?", s.now()).Where("item_id=? AND job_id=? AND state='active'", item.ID, jobID).Exec(ctx)
 		return err
 	})
 }

@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -410,7 +411,7 @@ func compatPollOptions(settings map[string]interface{}) []string {
 	return options
 }
 
-func compatPostStatus(ctx context.Context, instanceURL, accessToken string, req *PublishRequest, provider string) (PublishResult, error) {
+func compatDescribeMedia(ctx context.Context, instanceURL, accessToken string, req *PublishRequest) error {
 	for i, mediaID := range req.PlatformMediaIDs {
 		altText := ""
 		if i < len(req.MediaAltTexts) {
@@ -421,23 +422,64 @@ func compatPostStatus(ctx context.Context, instanceURL, accessToken string, req 
 			focalPoint = settingString(req.MediaSettings[i], "focal_point")
 		}
 		if err := compatUpdateMedia(ctx, instanceURL, accessToken, mediaID, altText, focalPoint); err != nil {
-			return PublishResult{}, err
+			return err
 		}
 	}
+	return nil
+}
 
+// compatStatusWithMedia finds the account's recent status that already holds
+// one of these uploads. An upload belongs to at most one status.
+func compatStatusWithMedia(ctx context.Context, instanceURL, accessToken, accountID string, mediaIDs []string) (PublishResult, bool, error) {
+	type status struct {
+		ID    string `json:"id"`
+		URL   string `json:"url"`
+		Media []struct {
+			ID string `json:"id"`
+		} `json:"media_attachments"`
+	}
+	statuses, err := DoBearerJSON[[]status](ctx, http.MethodGet, instanceURL+"/api/v1/accounts/"+url.PathEscape(accountID)+"/statuses?exclude_reblogs=true&limit=40", accessToken, nil, "fediverse statuses")
+	if err != nil {
+		return PublishResult{}, false, err
+	}
+	for _, item := range *statuses {
+		for _, media := range item.Media {
+			if item.ID != "" && slices.Contains(mediaIDs, media.ID) {
+				return compatAcceptedStatus(item.ID, item.URL), true, nil
+			}
+		}
+	}
+	return PublishResult{}, false, nil
+}
+
+func compatAcceptedStatus(id, statusURL string) PublishResult {
+	result := AcceptedPublishResult(id)
+	result.ExternalURL = statusURL
+	result.ProviderState = "create_status"
+	return result
+}
+
+func compatStatusForm(req *PublishRequest, provider string) (url.Values, error) {
 	formValues, err := buildCompatStatusForm(req)
 	if err != nil {
 		if strings.Contains(err.Error(), "visibility") {
-			return PublishResult{}, fmt.Errorf("%s visibility %q is not supported", provider, settingString(req.Settings, "visibility"))
+			return nil, fmt.Errorf("%s visibility %q is not supported", provider, settingString(req.Settings, "visibility"))
 		}
 		if strings.Contains(err.Error(), "polls cannot be combined") {
-			return PublishResult{}, fmt.Errorf("%s %w", provider, err)
+			return nil, fmt.Errorf("%s %w", provider, err)
 		}
-		return PublishResult{}, err
+		return nil, err
 	}
+	return formValues, nil
+}
+
+// compatPostStatus creates the status. Pass an idempotency key only for a
+// server that answers a repeated key with the first status. Go's transport
+// also resends a request that carries the header when a connection drops.
+func compatPostStatus(ctx context.Context, instanceURL, accessToken string, formValues url.Values, idempotencyKey, provider string) (PublishResult, error) {
 	headers := map[string]string{headerAuthorization: bearerPrefix + accessToken}
-	if req.IdempotencyKey != "" {
-		headers["Idempotency-Key"] = req.IdempotencyKey
+	if idempotencyKey != "" {
+		headers["Idempotency-Key"] = idempotencyKey
 	}
 	respBody, err := DoFormURLEncodedValues(ctx, "POST", instanceURL+"/api/v1/statuses", formValues, headers)
 	if err != nil {
@@ -450,10 +492,7 @@ func compatPostStatus(ctx context.Context, instanceURL, accessToken string, req 
 	if err := json.Unmarshal(respBody, &statusResp); err != nil {
 		return PublishResult{}, fmt.Errorf("decoding %s post: %w", provider, err)
 	}
-	result := AcceptedPublishResult(statusResp.ID)
-	result.ExternalURL = statusResp.URL
-	result.ProviderState = "create_status"
-	return result, nil
+	return compatAcceptedStatus(statusResp.ID, statusResp.URL), nil
 }
 
 // compatInstanceCapabilities resolves publishing constraints from the

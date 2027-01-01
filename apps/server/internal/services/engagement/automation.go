@@ -16,6 +16,10 @@ import (
 	"github.com/uptrace/bun"
 )
 
+// ErrAutomationReplyUnconfirmed ends the workflow that sent a reply the network
+// never confirmed. Only a person who looked there may send it again.
+var ErrAutomationReplyUnconfirmed = errors.New("the network did not confirm this reply, so it may already be there; check the comment before you reply yourself")
+
 type AutomationReply struct {
 	bun.BaseModel `bun:"table:engagement_automation_replies"`
 	ID            string    `bun:",pk" json:"id"`
@@ -61,10 +65,14 @@ func (s *Service) AdvanceAutomationReply(ctx context.Context, in AutomationReply
 		}
 		return appendEngagementChange(ctx, tx, item)
 	})
+	if err == nil && reply.State == ReplyUnconfirmed {
+		// Later steps may rely on this reply, so the workflow cannot go on.
+		err = ErrAutomationReplyUnconfirmed
+	}
 	return reply, err
 }
 func automationSettled(state string) bool {
-	return state == "sent" || state == "failed" || state == "cancelled" || state == "skipped" || state == "needs_attention"
+	return state == "sent" || state == "failed" || state == "cancelled" || state == "skipped" || state == "needs_attention" || state == ReplyUnconfirmed
 }
 func (s *Service) automationContext(ctx context.Context, tx bun.Tx, in AutomationReplyRequest) (models.EngagementItem, error) {
 	decision, err := workspaceaccess.NewAuthorizer(tx).AuthorizeStored(ctx, in.Authority, workspaceaccess.LevelAdminister)
@@ -210,7 +218,14 @@ func (s *Service) advanceAutomationDelivery(ctx context.Context, tx bun.Tx, item
 	case "completed":
 		reply.State = "sent"
 	case "failed":
+		outcome, _, err := replyOutcome(ctx, tx, job)
+		if err != nil {
+			return err
+		}
 		reply.State = "failed"
+		if outcome == ReplyUnconfirmed {
+			reply.State = ReplyUnconfirmed
+		}
 	}
 	return nil
 }
@@ -308,7 +323,7 @@ func (s *Service) StopWorkflowReplies(ctx context.Context, authority workspaceac
 		if err := organizationguard.LockWorkspace(ctx, tx, authority.WorkspaceID); err != nil {
 			return err
 		}
-		query := tx.NewSelect().Model((*AutomationReply)(nil)).Where("workspace_id = ? AND state NOT IN ('sent','failed','skipped','cancelled')", authority.WorkspaceID)
+		query := tx.NewSelect().Model((*AutomationReply)(nil)).Where("workspace_id = ? AND state NOT IN ('sent','failed','unconfirmed','skipped','cancelled')", authority.WorkspaceID)
 		if workflowID != "" {
 			query = query.Where("workflow_id = ?", workflowID)
 		} else {
@@ -382,7 +397,7 @@ func (s *Service) stopItemAutomation(ctx context.Context, tx bun.Tx, item models
 	for _, reply := range replies {
 		ids = append(ids, reply.RunID)
 	}
-	if _, err := tx.NewUpdate().Model((*AutomationReply)(nil)).Set("state='cancelled',updated_at=?", s.now()).Where("item_id = ? AND state NOT IN ('sent','failed','skipped')", item.ID).Exec(ctx); err != nil {
+	if _, err := tx.NewUpdate().Model((*AutomationReply)(nil)).Set("state='cancelled',updated_at=?", s.now()).Where("item_id = ? AND state NOT IN ('sent','failed','unconfirmed','skipped')", item.ID).Exec(ctx); err != nil {
 		return err
 	}
 	if len(ids) > 0 && s.automationRunStopper != nil {

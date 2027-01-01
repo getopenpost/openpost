@@ -144,10 +144,33 @@ func (s *Service) publishProviderWithUsage(
 		return platform.PublishResult{}, err
 	}
 	provider, token, accountID := scope.provider, scope.token, scope.account.AccountID
-	resumer, _ := provider.(platform.PublishResumer)
 	return s.executeProviderWrite(ctx, scope, phase, req, fingerprint, func(ctx context.Context, request *platform.PublishRequest) (platform.PublishResult, error) {
 		return s.publishProvider(ctx, provider, token, accountID, request, media)
-	}, resumer)
+	}, s.providerResume(provider, token, accountID, media))
+}
+
+type resumeProviderFunc func(ctx context.Context, request *platform.PublishRequest, reference string) (platform.PublishResult, error)
+
+// providerResume returns how the provider continues an unfinished write, or nil
+// when it can only be looked up.
+func (s *Service) providerResume(provider platform.Publisher, token, accountID string, media []models.MediaAttachment) resumeProviderFunc {
+	switch resumer := provider.(type) {
+	case platform.DirectMediaResumer:
+		return func(ctx context.Context, request *platform.PublishRequest, reference string) (platform.PublishResult, error) {
+			inputs, closeMedia, err := s.openUploadMedia(ctx, media)
+			defer closeMedia()
+			if err != nil {
+				return platform.PublishResult{}, err
+			}
+			return resumer.ResumePublishWithMedia(ctx, token, accountID, request, inputs, reference)
+		}
+	case platform.PublishResumer:
+		return func(ctx context.Context, request *platform.PublishRequest, reference string) (platform.PublishResult, error) {
+			return resumer.ResumePublish(ctx, token, accountID, request, reference)
+		}
+	default:
+		return nil
+	}
 }
 
 // publishThreadWithUsage sends a whole thread as one fenced provider write.
@@ -191,7 +214,7 @@ func (s *Service) executeProviderWrite(
 	req *platform.PublishRequest,
 	fingerprint string,
 	publish func(context.Context, *platform.PublishRequest) (platform.PublishResult, error),
-	resumer platform.PublishResumer,
+	resumeProvider resumeProviderFunc,
 ) (platform.PublishResult, error) {
 	authorization := scope.authorization
 	workspaceID, providerName := scope.publication.WorkspaceID, scope.account.Platform
@@ -238,10 +261,10 @@ func (s *Service) executeProviderWrite(
 		}
 	}
 	var resume providerwrite.ResumeFunc
-	if resumer != nil {
+	if resumeProvider != nil {
 		resume = func(resumeCtx context.Context, control *providerwrite.Control, reference string) (platform.PublishResult, error) {
 			return dispatch(resumeCtx, control, phase+"-resume", func(request *platform.PublishRequest) (platform.PublishResult, error) {
-				return resumer.ResumePublish(resumeCtx, token, accountID, request, reference)
+				return resumeProvider(resumeCtx, request, reference)
 			})
 		}
 	}

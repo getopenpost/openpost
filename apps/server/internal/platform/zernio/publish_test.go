@@ -263,6 +263,7 @@ func TestExplicitRefusalIsDistinctFromIdempotencyConflict(t *testing.T) {
 		rejected bool
 	}{
 		{409, "account_parked", true}, {422, "account_restricted", true},
+		{409, "account_reconnect_required", true},
 		{409, "idempotency_conflict", false}, {422, "idempotency_key_reused", false},
 	} {
 		c := mock(t, append(uploadSteps(t), exchange{request: "POST /v2/posts", status: test.status, body: `{"error":{"code":"` + test.code + `"}}`})...)

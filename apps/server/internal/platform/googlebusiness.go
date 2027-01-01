@@ -613,22 +613,6 @@ func googleBusinessPostNameFromReference(reference string) (string, error) {
 	return postName, nil
 }
 
-// googleBusinessSubmissionClass is the durable reconciliation state machine.
-// create != published: only LIVE settles to accepted. REJECTED is terminal
-// and never becomes a publication. Every other state, including PROCESSING
-// and SCHEDULED, stays pending with reconcile-only safety so durable jobs
-// keep polling instead of replaying the write.
-func googleBusinessSubmissionClass(state string) (PublishSubmissionState, PublishRetrySafety) {
-	switch strings.ToUpper(strings.TrimSpace(state)) {
-	case "LIVE", "PUBLISHED":
-		return PublishSubmissionAccepted, PublishRetryNever
-	case "REJECTED", "FAILED", "SPAM":
-		return PublishSubmissionRejected, PublishRetryNever
-	default:
-		return PublishSubmissionPending, PublishRetryReconcileOnly
-	}
-}
-
 func pendingGoogleBusinessPostResult(postName string) (PublishResult, error) {
 	reference, err := googleBusinessPostReference(postName)
 	if err != nil {
@@ -917,17 +901,15 @@ func (g *GoogleBusinessAdapter) Publish(ctx context.Context, accessToken, accoun
 }
 
 // ReconcilePublish performs a read-only lookup for a previously created post.
-// It never recreates the write. Authentication failures bubble up so the
-// credential layer refreshes the dead token; the durable job then reconciles
-// the same reference instead of republishing.
+// It never recreates the write.
 func (g *GoogleBusinessAdapter) ReconcilePublish(ctx context.Context, accessToken, _ string, providerReference string) (PublishResult, error) {
 	postName, err := googleBusinessPostNameFromReference(strings.TrimSpace(providerReference))
 	if err != nil {
-		return PublishResult{SubmissionState: PublishSubmissionRejected, RetrySafety: PublishRetryNever}, err
+		return UnreadableCheckpointResult(err)
 	}
 	post, err := fetchGoogleBusinessPost(ctx, accessToken, postName)
 	if err != nil {
-		return googleBusinessReconcileFailure(postName, providerReference, err)
+		return googleBusinessReconcileFailure(postName, err)
 	}
 	return settleGoogleBusinessPost(postName, providerReference, post)
 }
@@ -948,62 +930,41 @@ func fetchGoogleBusinessPost(ctx context.Context, accessToken, postName string) 
 	return post, nil
 }
 
-// googleBusinessReconcileFailure maps a lookup failure to a durable outcome.
-// Missing posts stay pending for eventual consistency; other client errors
-// settle as rejected; transport and server errors stay pending with the
-// original error so the durable job retries the read, never the write.
-func googleBusinessReconcileFailure(postName, providerReference string, err error) (PublishResult, error) {
+// googleBusinessReconcileFailure keeps a post pending when its lookup fails.
+// Google issued the post name, so no lookup error says the post was refused. A
+// 404 can mean it is not visible yet or that its owner deleted it, and Google
+// reports a moderated post as REJECTED instead.
+func googleBusinessReconcileFailure(postName string, err error) (PublishResult, error) {
 	pending, pendingErr := pendingGoogleBusinessPostResult(postName)
 	if pendingErr != nil {
-		return PublishResult{SubmissionState: PublishSubmissionRejected, RetrySafety: PublishRetryNever}, pendingErr
+		return UnreadableCheckpointResult(pendingErr)
 	}
 	var providerErr *HTTPError
-	if errors.As(err, &providerErr) {
-		if providerErr.StatusCode == http.StatusNotFound {
-			return pending, nil
-		}
-		if googleBusinessReconcileTerminal(providerErr.StatusCode) {
-			return PublishResult{
-				SubmissionState: PublishSubmissionRejected, ProviderState: "reconciliation_failed",
-				ProviderReference: providerReference, RetrySafety: PublishRetryNever,
-			}, fmt.Errorf("google business reconcile local post: %w", err)
-		}
+	if errors.As(err, &providerErr) && providerErr.StatusCode == http.StatusNotFound {
+		return pending, nil
 	}
-	return pending, fmt.Errorf("google business reconcile local post: %w", err)
+	return pending, NotAboutWrite(fmt.Errorf("google business reconcile local post: %w", err))
 }
 
-func googleBusinessReconcileTerminal(statusCode int) bool {
-	if statusCode < 400 || statusCode >= 500 {
-		return false
-	}
-	return statusCode != http.StatusRequestTimeout && statusCode != http.StatusTooManyRequests
-}
-
-// settleGoogleBusinessPost settles a fetched post through the durable state
-// machine: only LIVE accepts, REJECTED is terminal, everything else stays
-// pending with reconcile-only safety.
+// settleGoogleBusinessPost settles a fetched post. create != published: only
+// LIVE accepts. REJECTED is Google's own report and never becomes a
+// publication. Every other state, including PROCESSING and SCHEDULED, stays
+// pending so durable jobs keep looking instead of replaying the write.
 func settleGoogleBusinessPost(postName, providerReference string, post googleBusinessLocalPost) (PublishResult, error) {
-	submission, safety := googleBusinessSubmissionClass(post.State)
-	switch submission {
-	case PublishSubmissionAccepted:
-		reference, err := googleBusinessPostReference(postName)
-		if err != nil {
-			return PublishResult{SubmissionState: PublishSubmissionRejected, RetrySafety: PublishRetryNever}, err
-		}
+	switch strings.ToUpper(strings.TrimSpace(post.State)) {
+	case "LIVE", "PUBLISHED":
 		result := AcceptedPublishResult(postName)
 		result.ProviderState = "published"
-		result.ProviderReference = reference
+		result.ProviderReference = providerReference
 		result.ExternalURL = googleBusinessSearchURL(post.SearchURL)
 		return result, nil
-	case PublishSubmissionRejected:
-		return PublishResult{
-			SubmissionState: PublishSubmissionRejected, ProviderState: "rejected",
-			ProviderReference: providerReference, RetrySafety: safety,
-		}, fmt.Errorf("google business rejected the local post")
+	case "REJECTED", "FAILED", "SPAM":
+		return ReportedFailureResult(PublishResult{ProviderState: "rejected", ProviderReference: providerReference}),
+			fmt.Errorf("google business rejected the local post")
 	default:
 		pending, err := pendingGoogleBusinessPostResult(postName)
 		if err != nil {
-			return PublishResult{SubmissionState: PublishSubmissionRejected, RetrySafety: PublishRetryNever}, err
+			return UnreadableCheckpointResult(err)
 		}
 		return pending, nil
 	}

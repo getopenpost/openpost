@@ -145,11 +145,13 @@ func (*SlackAdapter) Publish(ctx context.Context, token, channel string, req *Pu
 		Channel, TS, Error string
 	}
 	if _, err := slackRequest(ctx, token, http.MethodPost, "chat.postMessage", bytes.NewReader(body), &sent); err != nil {
+		if ErrorProvesRefusal(err) {
+			return prepared, err
+		}
 		return prepared, errSlack
 	}
 	if sent.OK != nil && !*sent.OK && slackRejectedMessage(sent.Error) {
-		prepared.SubmissionState = PublishSubmissionRejected
-		return prepared, errors.New("slack rejected this message, check the bot scope and channel membership")
+		return RefusedResult(prepared), errors.New("slack rejected this message, check the bot scope and channel membership")
 	}
 	if sent.OK == nil || !*sent.OK || sent.Channel != channel || !slackTS.MatchString(sent.TS) {
 		return prepared, errSlack

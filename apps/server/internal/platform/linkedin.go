@@ -784,20 +784,23 @@ func (l *LinkedInAdapter) completeDocumentUpload(ctx context.Context, accessToke
 }
 
 func (l *LinkedInAdapter) Publish(ctx context.Context, accessToken, accountID string, req *PublishRequest) (PublishResult, error) {
-	return executePublishWrite(req, "create_post", func() (string, error) {
-		return l.publish(ctx, accessToken, accountID, req)
-	})
-}
-
-func (l *LinkedInAdapter) publish(ctx context.Context, accessToken, accountID string, req *PublishRequest) (string, error) {
-	apiVersion := linkedInAPIVersion()
 	authorURN := linkedInAuthorURN(accountID)
-
 	if req.ReplyToID != "" {
-		return l.postComment(ctx, accessToken, authorURN, req.ReplyToID, req.Content)
+		payload, err := linkedInCommentPayload(authorURN, req.ReplyToID, req.Content)
+		if err != nil {
+			return PublishResult{}, err
+		}
+		return executePublishWrite(req, "create_post", func() (string, error) {
+			return l.sendComment(ctx, accessToken, req.ReplyToID, payload)
+		})
 	}
-
-	return l.createPost(ctx, accessToken, authorURN, apiVersion, req)
+	payload, err := linkedInPostPayload(ctx, authorURN, req)
+	if err != nil {
+		return PublishResult{}, err
+	}
+	return executePublishWrite(req, "create_post", func() (string, error) {
+		return l.createPost(ctx, accessToken, payload)
+	})
 }
 
 func (l *LinkedInAdapter) Repost(ctx context.Context, accessToken, targetAccountID string, req RepostRequest) (RepostResult, error) {
@@ -842,14 +845,14 @@ func (l *LinkedInAdapter) Unrepost(ctx context.Context, accessToken, _ string, r
 }
 
 //nolint:gocyclo
-func (l *LinkedInAdapter) createPost(ctx context.Context, accessToken, authorURN, apiVersion string, req *PublishRequest) (string, error) {
+func linkedInPostPayload(ctx context.Context, authorURN string, req *PublishRequest) (map[string]interface{}, error) {
 	visibility := textutil.FirstNonEmpty(settingString(req.Settings, "visibility"), "PUBLIC")
 	if visibility != "PUBLIC" && visibility != "CONNECTIONS" {
-		return "", fmt.Errorf("linkedin visibility %q is not supported", visibility)
+		return nil, fmt.Errorf("linkedin visibility %q is not supported", visibility)
 	}
 	commentary, err := encodeLinkedInCommentary(req.Content, req.Settings)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	payload := map[string]interface{}{
 		"author":     authorURN,
@@ -866,7 +869,7 @@ func (l *LinkedInAdapter) createPost(ctx context.Context, accessToken, authorURN
 
 	if pollOptions := separatedSettingValues(req.Settings, "poll_options"); len(pollOptions) > 0 {
 		if len(req.PlatformMediaIDs) > 0 {
-			return "", fmt.Errorf("linkedin polls cannot be combined with media")
+			return nil, fmt.Errorf("linkedin polls cannot be combined with media")
 		}
 		options := make([]map[string]string, 0, len(pollOptions))
 		for _, option := range pollOptions {
@@ -882,7 +885,7 @@ func (l *LinkedInAdapter) createPost(ctx context.Context, accessToken, authorURN
 		}
 	} else if len(req.PlatformMediaIDs) > 1 {
 		if len(req.PlatformMediaIDs) > 20 {
-			return "", fmt.Errorf("linkedin multi-image posts support up to 20 images")
+			return nil, fmt.Errorf("linkedin multi-image posts support up to 20 images")
 		}
 		images := make([]map[string]interface{}, 0, len(req.PlatformMediaIDs))
 		for index, mediaID := range req.PlatformMediaIDs {
@@ -921,7 +924,11 @@ func (l *LinkedInAdapter) createPost(ctx context.Context, accessToken, authorURN
 		}
 	}
 
-	respHeaders, err := doLinkedInCreatePost(ctx, payload, linkedinHeaders(accessToken, apiVersion))
+	return payload, nil
+}
+
+func (l *LinkedInAdapter) createPost(ctx context.Context, accessToken string, payload map[string]interface{}) (string, error) {
+	_, respHeaders, err := sendLinkedInWrite(ctx, accessToken, "https://api.linkedin.com/rest/posts", payload)
 	if err != nil {
 		return "", fmt.Errorf("posting to linkedin: %w", err)
 	}
@@ -939,20 +946,21 @@ func (l *LinkedInAdapter) createPost(ctx context.Context, accessToken, authorURN
 	return postID, nil
 }
 
-func doLinkedInCreatePost(ctx context.Context, payload map[string]interface{}, headers map[string]string) (http.Header, error) {
-	body, headers, err := jsonRequestBody(payload, headers)
+// sendLinkedInWrite creates a post or comment and names a duplicate refusal.
+func sendLinkedInWrite(ctx context.Context, accessToken, endpoint string, payload map[string]interface{}) ([]byte, http.Header, error) {
+	body, headers, err := jsonRequestBody(payload, linkedinHeaders(accessToken, linkedInAPIVersion()))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	respBody, respHeaders, err := sendProviderRequest(ctx, httpClient, http.MethodPost, "https://api.linkedin.com/rest/posts", body, headers)
+	respBody, respHeaders, err := sendProviderRequest(ctx, httpClient, http.MethodPost, endpoint, body, headers)
 	if err != nil {
 		var providerErr *HTTPError
 		if errors.As(err, &providerErr) && providerErr.StatusCode == http.StatusUnprocessableEntity && isLinkedInDuplicateContentResponse(respBody) {
 			providerErr.Code = "linkedin:duplicate_content"
 		}
-		return nil, err
+		return nil, nil, err
 	}
-	return respHeaders, nil
+	return respBody, respHeaders, nil
 }
 
 // isLinkedInDuplicateContentResponse detects LinkedIn's HTTP 422 duplicate
@@ -1055,9 +1063,14 @@ func linkedInHashtag(content string, start int, token string) bool {
 }
 
 func (l *LinkedInAdapter) postComment(ctx context.Context, accessToken, actorURN, activityURN, content string) (string, error) {
-	apiVersion := linkedInAPIVersion()
-	encodedActivityURN := url.QueryEscape(activityURN)
+	payload, err := linkedInCommentPayload(actorURN, activityURN, content)
+	if err != nil {
+		return "", err
+	}
+	return l.sendComment(ctx, accessToken, activityURN, payload)
+}
 
+func linkedInCommentPayload(actorURN, activityURN, content string) (map[string]interface{}, error) {
 	payload := map[string]interface{}{
 		"actor":  actorURN,
 		"object": activityURN,
@@ -1068,13 +1081,16 @@ func (l *LinkedInAdapter) postComment(ctx context.Context, accessToken, actorURN
 	if strings.HasPrefix(activityURN, "urn:li:comment:(") {
 		objectURN, err := linkedInCommentObjectURN(activityURN)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		payload["object"] = objectURN
 		payload["parentComment"] = activityURN
 	}
+	return payload, nil
+}
 
-	respBody, err := DoJSON(ctx, "POST", "https://api.linkedin.com/rest/socialActions/"+encodedActivityURN+"/comments", payload, linkedinHeaders(accessToken, apiVersion))
+func (l *LinkedInAdapter) sendComment(ctx context.Context, accessToken, activityURN string, payload map[string]interface{}) (string, error) {
+	respBody, _, err := sendLinkedInWrite(ctx, accessToken, "https://api.linkedin.com/rest/socialActions/"+url.QueryEscape(activityURN)+"/comments", payload)
 	if err != nil {
 		return "", fmt.Errorf("posting linkedin comment: %w", err)
 	}

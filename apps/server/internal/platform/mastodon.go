@@ -2,8 +2,11 @@ package platform
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -69,15 +72,22 @@ func (m *MastodonAdapter) UploadMedia(ctx context.Context, accessToken, _ string
 	return compatUploadMedia(ctx, m.compat.instanceURL, accessToken, mimeType, reader)
 }
 
-func (m *MastodonAdapter) Publish(ctx context.Context, accessToken, _ string, req *PublishRequest) (PublishResult, error) {
+func (m *MastodonAdapter) Publish(ctx context.Context, accessToken, accountID string, req *PublishRequest) (PublishResult, error) {
 	if err := m.ValidateMentionTargets(ctx, accessToken, req); err != nil {
+		return PublishResult{}, err
+	}
+	form, err := compatStatusForm(req, "mastodon")
+	if err != nil {
 		return PublishResult{}, err
 	}
 	prepared := PublishResult{ProviderState: "create_status", RetrySafety: PublishRetryIdempotent, IdempotencyTTL: time.Hour}
 	if err := req.BeginWrite(prepared); err != nil {
 		return PublishResult{}, err
 	}
-	result, err := compatPostStatus(ctx, m.compat.instanceURL, accessToken, req, "mastodon")
+	// Describing the media stays inside the fence: this may be the replay of a
+	// write whose answer was lost, so a failure here does not prove that no
+	// post exists.
+	result, err := m.createStatus(ctx, accessToken, accountID, req, form)
 	if err != nil {
 		return prepared, err
 	}
@@ -85,6 +95,25 @@ func (m *MastodonAdapter) Publish(ctx context.Context, accessToken, _ string, re
 		return result, err
 	}
 	return result, nil
+}
+
+func (m *MastodonAdapter) createStatus(ctx context.Context, accessToken, accountID string, req *PublishRequest, form url.Values) (PublishResult, error) {
+	err := compatDescribeMedia(ctx, m.compat.instanceURL, accessToken, req)
+	var answer *HTTPError
+	if errors.As(err, &answer) && answer.StatusCode == http.StatusNotFound {
+		// Mastodon hides an upload from edits once a status uses it.
+		live, found, lookupErr := compatStatusWithMedia(ctx, m.compat.instanceURL, accessToken, accountID, req.PlatformMediaIDs)
+		if lookupErr != nil {
+			return PublishResult{}, NotAboutWrite(errors.Join(err, lookupErr))
+		}
+		if found {
+			return live, nil
+		}
+	}
+	if err != nil {
+		return PublishResult{}, err
+	}
+	return compatPostStatus(ctx, m.compat.instanceURL, accessToken, form, req.IdempotencyKey, "mastodon")
 }
 
 func (m *MastodonAdapter) Repost(ctx context.Context, accessToken, _ string, req RepostRequest) (RepostResult, error) {

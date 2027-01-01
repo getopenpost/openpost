@@ -50,6 +50,12 @@ func publicationResponse(publication *models.Publication, media []MediaSummary) 
 func renditionResponse(rendition models.Rendition, media []MediaSummary) RenditionResponse {
 	settings := map[string]interface{}{}
 	_ = json.Unmarshal([]byte(rendition.SettingsJSON), &settings)
+	var refused []platform.PostPart
+	if rendition.Status == models.RenditionStatusPublished {
+		for _, part := range rendition.RefusedParts {
+			refused = append(refused, platform.PostPart(part))
+		}
+	}
 	return RenditionResponse{
 		ID:               rendition.ID,
 		PublicationID:    rendition.PublicationID,
@@ -74,6 +80,7 @@ func renditionResponse(rendition models.Rendition, media []MediaSummary) Renditi
 		ErrorRetryable:   rendition.ErrorRetryable,
 		ErrorRetryAt:     formatOptionalTime(rendition.ErrorRetryAt),
 		ErrorAction:      rendition.ErrorAction,
+		RefusedParts:     refused,
 		Media:            media,
 
 		RemoteUnavailableAt: rendition.RemoteUnavailableAt,

@@ -12,10 +12,22 @@ func metaCommentReadError(requestErr error) error {
 	if errors.As(err, &providerErr) && providerErr.Code == metaUnavailableTargetCode {
 		// A read cannot distinguish a missing target from one hidden by the provider.
 		// Use unavailable-target backoff without changing publish rejection behavior.
-		providerErr.StatusCode = http.StatusNotFound
+		missing := *providerErr
+		missing.StatusCode = http.StatusNotFound
+		return &metaMissingCommentTargetError{cause: err, answer: &missing}
 	}
 	return err
 }
+
+// metaMissingCommentTargetError reads as a missing target to comment sync and
+// leaves the provider error it came from unchanged.
+type metaMissingCommentTargetError struct {
+	cause  error
+	answer *HTTPError
+}
+
+func (e *metaMissingCommentTargetError) Error() string { return e.cause.Error() }
+func (e *metaMissingCommentTargetError) Unwrap() error { return e.answer }
 
 // Meta comment IDs are already unique per account.
 func mergeCollectedComments(comments []Comment) []Comment {

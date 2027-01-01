@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestFacebookRejectsProviderUploadURLBeforeSendingCredentials(t *testing.T) {
@@ -83,25 +85,70 @@ func TestFacebookVideoPollKeepsExistingUploadAfterTransientFailure(t *testing.T)
 	}
 }
 
-func TestFacebookVideoResumeSurfacesConfirmedProviderRejection(t *testing.T) {
+func TestFacebookVideoResumeOutcomes(t *testing.T) {
 	original := httpClient
 	defer func() { httpClient = original }()
-	for _, stage := range []string{"status", "finish"} {
-		t.Run(stage, func(t *testing.T) {
+	const denied = `{"error":{"code":10}}`
+	for _, tc := range []struct {
+		name, reference       string
+		status                int
+		statusBody            string
+		finish                int
+		wantState             PublishSubmissionState
+		wantProof             RefusalProof
+		wantReference, postID string
+	}{
+		{"denied read", "fb1:publishing:video-1:post-1", 403, denied, 0, PublishSubmissionPending, "", "fb1:publishing:video-1:post-1", ""},
+		{"missing video", "fb1:publishing:video-1", 404, denied, 0, PublishSubmissionPending, "", "fb1:publishing:video-1", ""},
+		{"denied read before publishing", "fb1:transfer:video-1", 401, denied, 0, PublishSubmissionPending, "", "fb1:transfer:video-1", ""},
+		{"refused finish", "fb1:processing:video-1", 200, `{"status":{"video_status":"ready"}}`, 403, PublishSubmissionRejected, RefusalAnswered, "fb1:publishing:video-1", ""},
+		{"failed before publishing", "fb1:processing:video-1", 200, `{"status":{"video_status":"error"}}`, 0, PublishSubmissionNotSent, RefusalNotSent, "fb1:processing:video-1", ""},
+		{"failed after publishing was asked", "fb1:publishing:video-1", 200, `{"status":{"video_status":"error"}}`, 0, PublishSubmissionRejected, RefusalReported, "fb1:publishing:video-1", ""},
+		{"live", "fb1:publishing:video-1:post-1", 200, `{"status":{"video_status":"published"}}`, 0, PublishSubmissionAccepted, "", "fb1:publishing:video-1:post-1", "video-1"},
+		{"live with a failed later step", "fb1:publishing:video-1", 200, `{"status":{"processing_phase":{"status":"error"},"publishing_phase":{"status":"complete"}}}`, 0, PublishSubmissionAccepted, "", "fb1:publishing:video-1", "video-1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-				if stage == "finish" && r.Method == http.MethodGet {
-					return jsonResponse(r, `{"status":{"video_status":"ready","processing_phase":{"status":"complete"}}}`), nil
+				if r.Method == http.MethodGet {
+					return jsonResponseWithStatus(r, tc.status, tc.statusBody), nil
 				}
-				response := jsonResponse(r, `{"error":{"code":10}}`)
-				response.StatusCode = http.StatusForbidden
-				return response, nil
+				require.NotZero(t, tc.finish, "unexpected write")
+				return jsonResponseWithStatus(r, tc.finish, denied), nil
 			})}
-			result, err := NewFacebookAdapter("", "", "").ResumePublish(t.Context(), "token", "page", &PublishRequest{OutputProfile: "facebook.reel"}, "fb1:processing:video-1")
-			if err == nil || result.SubmissionState != PublishSubmissionRejected || result.ProviderReference == "" {
-				t.Fatalf("confirmed %s rejection must retain identity and stop reconciliation: %+v %v", stage, result, err)
+			result, err := NewFacebookAdapter("", "", "").ResumePublish(t.Context(), "token", "page", &PublishRequest{OutputProfile: "facebook.reel"}, tc.reference)
+			require.Equal(t, tc.wantState, result.SubmissionState)
+			require.Equal(t, tc.wantProof, result.RefusalProof())
+			require.Equal(t, tc.wantReference, result.ProviderReference)
+			require.Equal(t, tc.postID, result.ExternalID)
+			if tc.status != http.StatusOK {
+				require.Error(t, err)
+				require.False(t, ErrorProvesRefusal(err))
 			}
 		})
 	}
+}
+
+func TestFacebookUnreadableCheckpointIsNoRefusal(t *testing.T) {
+	result, err := NewFacebookAdapter("", "", "").ResumePublish(t.Context(), "token", "page", &PublishRequest{}, "fb9:video-1")
+	require.ErrorIs(t, err, ErrUnreadableCheckpoint)
+	require.Equal(t, PublishSubmissionUnknown, result.SubmissionState)
+}
+
+// Without the saved publish intent the finish call is not made. Naming the
+// publishing stage would make the Reel wait for a call nobody sent.
+func TestFacebookFinishThatWasNotSavedStaysUnsent(t *testing.T) {
+	original := httpClient
+	defer func() { httpClient = original }()
+	httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		require.Equal(t, http.MethodGet, r.Method)
+		return jsonResponse(r, `{"status":{"video_status":"ready"}}`), nil
+	})}
+	req := &PublishRequest{OutputProfile: "facebook.reel"}
+	req.SetWriteFence(nil, func(PublishResult) error { return errors.New("database unavailable") })
+	result, err := NewFacebookAdapter("", "", "").ResumePublish(t.Context(), "token", "page", req, "fb1:processing:video-1")
+	require.ErrorContains(t, err, "database unavailable")
+	require.Equal(t, PublishSubmissionPending, result.SubmissionState)
+	require.Empty(t, result.ProviderState+result.ProviderReference, "the saved stage stays")
 }
 
 // Meta can accept the finish call and still answer HTTP 5xx with Graph code 1.
@@ -115,7 +162,7 @@ func TestFacebookReelFinishUnknownErrorIsRejectedOnlyForClientErrors(t *testing.
 		wantRetry      PublishRetrySafety
 		wantCode       string
 	}{
-		{"client error", http.StatusBadRequest, http.StatusBadRequest, PublishSubmissionRejected, PublishRetryNever, "meta:rejected:1"},
+		{"client error", http.StatusBadRequest, http.StatusBadRequest, PublishSubmissionRejected, PublishRetrySafe, "meta:rejected:1"},
 		{"server error", http.StatusInternalServerError, http.StatusInternalServerError, PublishSubmissionPending, PublishRetryReconcileOnly, "meta:transient:1"},
 		{"request timeout", http.StatusRequestTimeout, http.StatusRequestTimeout, PublishSubmissionPending, PublishRetryReconcileOnly, "meta:transient:1"},
 	} {

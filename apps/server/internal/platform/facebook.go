@@ -352,7 +352,7 @@ func (f *FacebookAdapter) PublishWithMedia(ctx context.Context, accessToken, pag
 	if errors.As(err, &pending) {
 		return pending.result, nil
 	}
-	var failure *facebookVideoFailure
+	var failure *facebookPublishFailure
 	if errors.As(err, &failure) {
 		return failure.result, failure.err
 	}
@@ -393,36 +393,36 @@ func (f *FacebookAdapter) publishPhasedVideo(ctx context.Context, accessToken, p
 		oauthParamAccessToken: accessToken,
 	}, nil)
 	if err != nil {
-		return "", fmt.Errorf("%s upload start: %w", label, err)
+		return "", facebookNotSent(fmt.Errorf("%s upload start: %w", label, err))
 	}
 	var start struct {
 		VideoID   string `json:"video_id"`
 		UploadURL string `json:"upload_url"`
 	}
 	if err := json.Unmarshal(startResponse, &start); err != nil {
-		return "", fmt.Errorf("decoding %s upload start: %w", label, err)
+		return "", facebookNotSent(fmt.Errorf("decoding %s upload start: %w", label, err))
 	}
 	if !safeContentID.MatchString(start.VideoID) || strings.Contains(start.VideoID, ":") || start.UploadURL == "" {
-		return "", fmt.Errorf("%s upload start did not return a video id and upload URL", label)
+		return "", facebookNotSent(fmt.Errorf("%s upload start did not return a video id and upload URL", label))
 	}
 	if err := validateFacebookUploadURL(start.UploadURL); err != nil {
-		return "", err
+		return "", facebookNotSent(err)
 	}
 	if err := req.Checkpoint(pendingFacebookVideo("transfer", start.VideoID)); err != nil {
 		return "", err
 	}
 	uploadResponse, err := doFacebookRupload(ctx, start.UploadURL, accessToken, media)
 	if err != nil {
-		return "", facebookVideoOutcomeError("transfer", start.VideoID, fmt.Errorf("%s transfer: %w", label, err))
+		return "", facebookUploadFailure("transfer", start.VideoID, fmt.Errorf("%s transfer: %w", label, err))
 	}
 	if err := confirmFacebookTransfer(uploadResponse); err != nil {
-		return "", facebookVideoOutcomeError("transfer", start.VideoID, err)
+		return "", facebookUploadFailure("transfer", start.VideoID, err)
 	}
 	if err := req.Checkpoint(pendingFacebookVideo("processing", start.VideoID)); err != nil {
 		return "", err
 	}
 	if err := f.waitForFacebookVideoUpload(ctx, accessToken, start.VideoID); err != nil {
-		return "", facebookVideoOutcomeError("processing", start.VideoID, fmt.Errorf("%s processing: %w", label, err))
+		return "", facebookUploadFailure("processing", start.VideoID, fmt.Errorf("%s processing: %w", label, err))
 	}
 	return f.finishFacebookVideo(ctx, accessToken, pageID, edge, label, start.VideoID, finishValues, req)
 }
@@ -519,31 +519,34 @@ func isMetaRobotsBlockedMediaError(body []byte) bool {
 
 func (f *FacebookAdapter) finishFacebookVideo(ctx context.Context, accessToken, pageID, edge, label, videoID string, finishValues map[string]string, req *PublishRequest) (string, error) {
 	if err := req.Checkpoint(pendingFacebookVideo("publishing", videoID)); err != nil {
-		return "", err
+		// The finish call was not made. The stage that was really saved decides
+		// whether a later look may make it, so this result names none.
+		unsaved := PublishResult{SubmissionState: PublishSubmissionPending, RetrySafety: PublishRetryReconcileOnly, ReconcileAfter: time.Minute}
+		return "", &facebookPublishFailure{result: unsaved, err: err}
 	}
 	finishValues["upload_phase"] = "finish"
 	finishValues["video_id"] = videoID
 	finishValues[oauthParamAccessToken] = accessToken
 	finishResponse, err := DoFormURLEncoded(ctx, http.MethodPost, f.graphURL(pageID+"/"+edge), finishValues, nil)
 	if err != nil {
-		return "", facebookVideoOutcomeError("publishing", videoID, fmt.Errorf("%s publish: %w", label, err))
+		return "", facebookFinishFailure(videoID, fmt.Errorf("%s publish: %w", label, err))
 	}
 	var acknowledgement struct {
 		Success *bool `json:"success"`
 	}
 	if json.Unmarshal(finishResponse, &acknowledgement) == nil && acknowledgement.Success != nil && !*acknowledgement.Success {
-		return "", facebookVideoOutcomeError("publishing", videoID, &HTTPError{StatusCode: http.StatusBadRequest, Code: "facebook_video_publish_rejected"})
+		return "", facebookFinishFailure(videoID, &HTTPError{StatusCode: http.StatusBadRequest, Code: "facebook_video_publish_rejected"})
 	}
 	finishedID, err := facebookPublishedID(label+" publish", finishResponse)
 	if err != nil && !strings.Contains(err.Error(), "missing published id") {
-		return "", facebookVideoOutcomeError("publishing", videoID, err)
+		return "", facebookFinishFailure(videoID, err)
 	}
 	pending := pendingFacebookVideo("publishing", videoID)
 	if finishedID != "" && finishedID != videoID {
 		pending.ProviderReference += ":" + finishedID
 	}
 	if err := req.Checkpoint(pending); err != nil {
-		return "", err
+		return "", &facebookPublishFailure{result: pending, err: err}
 	}
 	return "", &facebookPendingError{result: pending}
 }
@@ -580,7 +583,7 @@ func (f *FacebookAdapter) waitForFacebookVideoUpload(ctx context.Context, access
 			if isTransientFacebookVideoPollError(err) {
 				continue
 			}
-			return err
+			return NotAboutWrite(err)
 		}
 		var statusResponse struct {
 			Status facebookVideoStatus `json:"status"`
@@ -589,7 +592,7 @@ func (f *FacebookAdapter) waitForFacebookVideoUpload(ctx context.Context, access
 			return fmt.Errorf("decoding Facebook video status: %w", err)
 		}
 		if statusResponse.Status.failed() {
-			return &HTTPError{StatusCode: http.StatusBadRequest, Code: "facebook_video_processing_failed"}
+			return &HTTPError{StatusCode: http.StatusBadRequest, Code: facebookVideoProcessingFailed}
 		}
 		if statusResponse.Status.uploadComplete() {
 			return nil
@@ -633,6 +636,14 @@ func (s facebookVideoStatus) failed() bool {
 	return facebookVideoFailed(s.VideoStatus)
 }
 
+// published wins over a failure of any other phase, because the video is live.
+func (s facebookVideoStatus) published() bool {
+	if s.PublishingPhase.Error.Message != "" || facebookVideoFailed(s.PublishingPhase.Status) {
+		return false
+	}
+	return s.PublishingPhase.complete() || s.VideoStatus == "published" || s.VideoStatus == "publish_complete"
+}
+
 func (s facebookVideoStatus) uploadComplete() bool {
 	// Finish starts provider processing, so upload readiness cannot wait for it.
 	return !s.failed() && (s.UploadingPhase.complete() || s.VideoStatus == "upload_complete" || s.VideoStatus == "upload_completed" || s.VideoStatus == "ready")
@@ -672,10 +683,21 @@ func (f *FacebookAdapter) publishFeedPost(ctx context.Context, accessToken, page
 		return id, nil
 	}
 	id, err := publish(linkURL)
-	if err != nil && linkURL != "" && isFacebookLinkScrapeFailure(err) {
+	if linkURL != "" && isFacebookLinkScrapeFailure(err) && ErrorProvesRefusal(err) {
+		// Sending the post again is safe only because Facebook refused it.
 		return publish("")
 	}
 	return id, err
+}
+
+// uploadUnpublishedPhoto stores a photo for a later write. The Page does not
+// show it, so a failure here leaves the post unsent.
+func (f *FacebookAdapter) uploadUnpublishedPhoto(ctx context.Context, accessToken, pageID string, req *PublishRequest, media facebookMedia, index int) (string, error) {
+	photoID, err := f.uploadPhoto(ctx, accessToken, pageID, req, media, index, false)
+	if err != nil {
+		return "", facebookNotSent(err)
+	}
+	return photoID, nil
 }
 
 func (f *FacebookAdapter) uploadPhoto(ctx context.Context, accessToken, pageID string, req *PublishRequest, media facebookMedia, index int, published bool) (string, error) {
@@ -738,7 +760,7 @@ func (f *FacebookAdapter) publishMultiPhoto(ctx context.Context, accessToken, pa
 		oauthParamAccessToken: accessToken,
 	}
 	for index, item := range media {
-		photoID, err := f.uploadPhoto(ctx, accessToken, pageID, req, item, index, false)
+		photoID, err := f.uploadUnpublishedPhoto(ctx, accessToken, pageID, req, item, index)
 		if err != nil {
 			return "", err
 		}
@@ -752,7 +774,7 @@ func (f *FacebookAdapter) publishMultiPhoto(ctx context.Context, accessToken, pa
 }
 
 func (f *FacebookAdapter) publishPhotoStory(ctx context.Context, accessToken, pageID string, req *PublishRequest, media facebookMedia) (string, error) {
-	photoID, err := f.uploadPhoto(ctx, accessToken, pageID, req, media, 0, false)
+	photoID, err := f.uploadUnpublishedPhoto(ctx, accessToken, pageID, req, media, 0)
 	if err != nil {
 		return "", err
 	}
@@ -986,33 +1008,30 @@ func facebookPublishedObjectID(label string, respBody []byte, preferVideoID bool
 		Error  struct {
 			Message string `json:"message"`
 			Code    any    `json:"code"`
-			Subcode any    `json:"error_subcode"`
 		} `json:"error"`
 	}
 	if err := json.Unmarshal(respBody, &publishResp); err != nil {
 		return "", fmt.Errorf("decoding %s: %w", label, err)
 	}
+	id := textutil.FirstNonEmpty(publishResp.PostID, publishResp.ID)
+	if preferVideoID {
+		id = textutil.FirstNonEmpty(publishResp.ID, publishResp.PostID)
+	}
+	if id != "" {
+		// An id names an object Facebook created, even beside an error.
+		return id, nil
+	}
 	if publishResp.Error.Message != "" || firstSafeProviderCode([]any{publishResp.Error.Code}) != "" {
 		// Same embedded-error handling as Instagram: classify the embedded
 		// {code, subcode} and never retain the message.
-		code := firstSafeProviderCode([]any{publishResp.Error.Code})
-		if code == "" {
-			code = "facebook_publish_error"
+		err := NewHTTPError(http.StatusBadRequest, nil, respBody)
+		var providerErr *HTTPError
+		if errors.As(err, &providerErr) && providerErr.Code == "" {
+			providerErr.Code = "facebook_publish_error"
 		}
-		return "", normalizeMetaPublishError(&HTTPError{
-			StatusCode: http.StatusBadRequest,
-			Code:       code,
-			Subcode:    firstSafeProviderCode([]any{publishResp.Error.Subcode}),
-		})
+		return "", normalizeMetaPublishError(err)
 	}
-	if preferVideoID && strings.TrimSpace(publishResp.ID) != "" {
-		return strings.TrimSpace(publishResp.ID), nil
-	}
-	id := textutil.FirstNonEmpty(publishResp.PostID, publishResp.ID)
-	if id == "" {
-		return "", fmt.Errorf("%s: missing published id", label)
-	}
-	return id, nil
+	return "", fmt.Errorf("%s: missing published id", label)
 }
 
 const facebookInsightsScope = "read_insights"
@@ -1040,21 +1059,18 @@ func pendingFacebookVideo(stage, videoID string) PublishResult {
 
 func (f *FacebookAdapter) ResumePublish(ctx context.Context, token, pageID string, req *PublishRequest, reference string) (PublishResult, error) {
 	if req == nil {
-		return PublishResult{SubmissionState: PublishSubmissionRejected, RetrySafety: PublishRetryNever}, fmt.Errorf("missing Facebook publish request")
+		return PublishResult{}, fmt.Errorf("missing Facebook publish request")
 	}
 	stage, videoID, publishedID, err := parseFacebookVideoCheckpoint(reference)
 	if err != nil {
-		return PublishResult{SubmissionState: PublishSubmissionRejected, RetrySafety: PublishRetryNever}, err
+		return UnreadableCheckpointResult(err)
 	}
 	pending := pendingFacebookVideo(stage, videoID)
 	pending.ProviderReference = reference
 	body, err := doMetaRequest(ctx, http.MethodGet, f.graphURL(videoID)+"?fields=status&access_token="+url.QueryEscape(token), nil, nil)
 	if err != nil {
-		failure := facebookVideoOutcomeError(stage, videoID, err)
-		var outcome *facebookVideoFailure
-		errors.As(failure, &outcome)
-		outcome.result.ProviderReference = reference
-		return outcome.result, outcome.err
+		// A failed read says nothing about the video.
+		return pending, NotAboutWrite(normalizeMetaPublishError(err))
 	}
 	var response struct {
 		Status facebookVideoStatus `json:"status"`
@@ -1063,12 +1079,7 @@ func (f *FacebookAdapter) ResumePublish(ctx context.Context, token, pageID strin
 		return pending, err
 	}
 	status := response.Status
-	if status.failed() {
-		pending.SubmissionState = PublishSubmissionRejected
-		pending.RetrySafety = PublishRetryNever
-		return pending, &HTTPError{StatusCode: http.StatusBadRequest, Code: "facebook_video_processing_failed"}
-	}
-	if status.PublishingPhase.complete() || status.VideoStatus == "published" || status.VideoStatus == "publish_complete" {
+	if status.published() {
 		// Reel comments and video insights use the upload's video ID. The
 		// finish response may instead identify its associated feed post.
 		if !facebookIsStory(req) {
@@ -1078,6 +1089,13 @@ func (f *FacebookAdapter) ResumePublish(ctx context.Context, token, pageID strin
 		result.ProviderReference = reference
 		return result, nil
 	}
+	if status.failed() {
+		failure := &HTTPError{StatusCode: http.StatusBadRequest, Code: facebookVideoProcessingFailed}
+		if stage == "publishing" {
+			return ReportedFailureResult(pending), failure
+		}
+		return NotSentResult(pending), failure
+	}
 	if stage == "publishing" {
 		return pending, nil
 	}
@@ -1085,13 +1103,14 @@ func (f *FacebookAdapter) ResumePublish(ctx context.Context, token, pageID strin
 		return pending, nil
 	}
 	edge, label, values := facebookVideoFinishRequest(req)
-	// finishFacebookVideo reports success as pending confirmation, never as nil.
+	// finishFacebookVideo reports success as pending confirmation, never as nil,
+	// and every failure with its own result.
 	_, err = f.finishFacebookVideo(ctx, token, pageID, edge, label, videoID, values, req)
 	var waiting *facebookPendingError
 	if errors.As(err, &waiting) {
 		return waiting.result, nil
 	}
-	var failure *facebookVideoFailure
+	var failure *facebookPublishFailure
 	if errors.As(err, &failure) {
 		return failure.result, failure.err
 	}
@@ -1104,23 +1123,44 @@ func (e *facebookPendingError) Error() string {
 	return "Facebook video publication is pending confirmation"
 }
 
-// Preserve accepted upload identity, but expose confirmed provider rejection.
-type facebookVideoFailure struct {
+const facebookVideoProcessingFailed = "facebook_video_processing_failed"
+
+// facebookPublishFailure carries a classified result out of publish paths that
+// return only an id.
+type facebookPublishFailure struct {
 	result PublishResult
 	err    error
 }
 
-func (e *facebookVideoFailure) Error() string { return e.err.Error() }
-func (e *facebookVideoFailure) Unwrap() error { return e.err }
-func facebookVideoOutcomeError(stage, videoID string, err error) error {
-	normalized := normalizeMetaPublishError(err)
-	result := pendingFacebookVideo(stage, videoID)
-	var providerErr *HTTPError
-	if errors.As(normalized, &providerErr) && providerErr.StatusCode >= 400 && providerErr.StatusCode < 500 && providerErr.StatusCode != 408 && providerErr.StatusCode != 429 {
-		result.SubmissionState = PublishSubmissionRejected
-		result.RetrySafety = PublishRetryNever
+func (e *facebookPublishFailure) Error() string { return e.err.Error() }
+func (e *facebookPublishFailure) Unwrap() error { return e.err }
+
+// facebookNotSent settles a failure before anything could reach the Page.
+func facebookNotSent(err error) error {
+	return &facebookPublishFailure{result: NotSentResult(PublishResult{}), err: normalizeMetaPublishError(err)}
+}
+
+// facebookUploadFailure reports a failure between the start of a video upload
+// and its finish call. Nothing is published yet. A refusal ends the upload,
+// and an unclear answer leaves it to be resumed.
+func facebookUploadFailure(stage, videoID string, err error) error {
+	failure := &facebookPublishFailure{result: pendingFacebookVideo(stage, videoID), err: normalizeMetaPublishError(err)}
+	if ErrorProvesRefusal(failure.err) {
+		failure.result = NotSentResult(failure.result)
 	}
-	return &facebookVideoFailure{result: result, err: normalized}
+	return failure
+}
+
+// facebookFinishFailure reports a failed finish call, which publishes the
+// video. Meta publishes behind some of its rate-limit answers, and the video id
+// can still tell, so those wait for a look.
+func facebookFinishFailure(videoID string, err error) error {
+	failure := &facebookPublishFailure{result: pendingFacebookVideo("publishing", videoID), err: normalizeMetaPublishError(err)}
+	var answer *HTTPError
+	if ErrorProvesRefusal(failure.err) && errors.As(failure.err, &answer) && !answer.metaRateLimited() {
+		failure.result = RefusedResult(failure.result)
+	}
+	return failure
 }
 
 func facebookVideoFinishRequest(req *PublishRequest) (string, string, map[string]string) {

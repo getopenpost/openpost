@@ -174,7 +174,13 @@ func (s *Service) completeRendition(ctx context.Context, plan *deliveryPlan, ext
 			Exec(ctx); err != nil {
 			return fmt.Errorf("updating rendition status: %w", err)
 		}
+		if err := recordRefusedUploadParts(ctx, tx, plan); err != nil {
+			return err
+		}
 		if err := enqueueFacebookThumbnail(ctx, tx, plan, externalID); err != nil {
+			return err
+		}
+		if err := storeWaitingFirstComments(ctx, tx, plan); err != nil {
 			return err
 		}
 		_, err := lifecycle.NewService(tx).Record(ctx, lifecycle.EventInput{WorkspaceID: publication.WorkspaceID, PublicationID: publication.ID, RenditionID: rendition.ID, Type: lifecycle.EventPublished, Status: lifecycle.StatusSucceeded, Message: "rendition published", CreatedAt: publishedAt, Metadata: map[string]any{"platform": rendition.Platform, "external_id": externalID, "external_url": externalURL}})
@@ -215,7 +221,8 @@ func (s *Service) completeSegments(ctx context.Context, renditionID string, segm
 // finalizePublication derives the publication status from its destinations in
 // the same transaction that writes it. The publication row lock serializes
 // concurrent destination jobs, so a slower one cannot store a status derived
-// from an older snapshot.
+// from an older snapshot. First comments an earlier run left behind follow once
+// the post's own status is stored.
 func (s *Service) finalizePublication(ctx context.Context, publication *models.Publication) error {
 	var status string
 	err := s.publicationTx(ctx, publication.ID, func(ctx context.Context, tx bun.Tx) error {
@@ -227,7 +234,7 @@ func (s *Service) finalizePublication(ctx context.Context, publication *models.P
 		return fmt.Errorf("finalize publication %s: %w", publication.ID, err)
 	}
 	s.cleanupPublishedTemporaryMedia(ctx, publication.ID, status)
-	return nil
+	return s.sendWaitingFirstComments(ctx, publication)
 }
 
 // finalizePublicationTx requires the publication row lock.

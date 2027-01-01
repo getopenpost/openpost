@@ -205,6 +205,8 @@ func (s *Service) resumablePlatformMediaID(
 	if state.Status == platform.MediaUploadReady && state.ProviderMediaID != "" {
 		state.Status = platform.MediaUploadUploaded
 		state.RetryClassification = platform.MediaRetryReconcile
+		// Every extra part is sent again, so each one gets a new answer.
+		state.RefusedParts = nil
 	}
 	if state.Status == platform.MediaUploadFailed && state.RetryClassification == platform.MediaRetryTerminal {
 		return "", fmt.Errorf("provider media delivery is terminal; replace the media before retrying")
@@ -404,6 +406,7 @@ func (s *Service) loadRenditionMediaDeliveryState(ctx context.Context, target *m
 		LastCheckedAt:       delivery.LastCheckedAt,
 		Status:              platform.MediaUploadStatus(delivery.Status),
 		RetryClassification: platform.MediaRetryClassification(delivery.RetryClassification),
+		RefusedParts:        postParts(delivery.RefusedParts),
 	}, storedRelations, nil
 }
 
@@ -443,6 +446,7 @@ func (s *Service) saveRenditionMediaDelivery(
 		SessionExpiresAt:    state.SessionExpiresAt,
 		LastCheckedAt:       state.LastCheckedAt,
 		RetryClassification: string(state.RetryClassification),
+		RefusedParts:        partCodes(state.RefusedParts),
 		ErrorMessage:        errorMessage,
 		CreatedAt:           now,
 		UpdatedAt:           now,
@@ -469,6 +473,7 @@ func (s *Service) saveRenditionMediaDelivery(
 			Set("session_expires_at = EXCLUDED.session_expires_at").
 			Set("last_checked_at = EXCLUDED.last_checked_at").
 			Set("retry_classification = EXCLUDED.retry_classification").
+			Set("refused_parts = EXCLUDED.refused_parts").
 			Set("error_message = EXCLUDED.error_message").
 			Set("updated_at = EXCLUDED.updated_at").
 			Exec(ctx); err != nil {
@@ -493,6 +498,47 @@ func (s *Service) saveRenditionMediaDelivery(
 		}
 		return nil
 	})
+}
+
+func postParts(codes []string) []platform.PostPart {
+	parts := make([]platform.PostPart, 0, len(codes))
+	for _, code := range codes {
+		parts = append(parts, platform.PostPart(code))
+	}
+	return parts
+}
+
+func partCodes(parts []platform.PostPart) []string {
+	codes := make([]string, 0, len(parts))
+	for _, part := range parts {
+		codes = append(codes, string(part))
+	}
+	return codes
+}
+
+// recordRefusedUploadParts copies what the uploads of a post lost to the
+// destination that now shows the post.
+func recordRefusedUploadParts(ctx context.Context, tx bun.Tx, plan *deliveryPlan) error {
+	var mediaIDs []string
+	for _, segment := range plan.segments {
+		for _, media := range segment.media {
+			mediaIDs = append(mediaIDs, media.ID)
+		}
+	}
+	if len(mediaIDs) == 0 {
+		return nil
+	}
+	var uploads []models.RenditionMediaDelivery
+	if err := tx.NewSelect().Model(&uploads).Column("refused_parts").
+		Where("rendition_id = ? AND media_id IN (?)", plan.rendition.ID, bun.List(mediaIDs)).
+		Scan(ctx); err != nil {
+		return fmt.Errorf("loading refused upload parts: %w", err)
+	}
+	var parts []platform.PostPart
+	for _, upload := range uploads {
+		parts = append(parts, postParts(upload.RefusedParts)...)
+	}
+	return providerwrite.RecordRefusedParts(ctx, tx, plan.rendition.ID, parts)
 }
 
 func (s *Service) uploadRenditionMediaToPlatform(ctx context.Context, target *mediaUploadTarget, media models.MediaAttachment, settings map[string]any) (string, error) {

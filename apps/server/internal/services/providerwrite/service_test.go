@@ -216,7 +216,7 @@ func TestStoredMetaFailureReconstructsCodeAndSubcodeForReplay(t *testing.T) {
 		TraceID:    "fb-7",
 	}}
 	_, err = service.Execute(t.Context(), input, send, func(context.Context, string) (platform.PublishResult, error) {
-		return platform.PublishResult{SubmissionState: platform.PublishSubmissionRejected}, metaFailure
+		return platform.ReportedFailureResult(platform.PublishResult{}), metaFailure
 	})
 	require.Error(t, err)
 	attempt := latestProviderWriteAttempt(t, db, input.OperationID)
@@ -588,7 +588,7 @@ func TestCreateNextAttemptReportsNonConflictInsertFailure(t *testing.T) {
 	// of the same attempt number.
 	invalid := input
 	invalid.PayloadFingerprint = "not-a-fingerprint"
-	next, err := service.createNextAttempt(t.Context(), invalid, 2)
+	next, err := service.createNextAttempt(t.Context(), invalid, 2, time.Time{})
 	require.ErrorContains(t, err, "provider_write_attempts_payload_fingerprint_check")
 	require.Nil(t, next)
 	require.Equal(t, 1, latestProviderWriteAttempt(t, db, input.OperationID).AttemptNumber)

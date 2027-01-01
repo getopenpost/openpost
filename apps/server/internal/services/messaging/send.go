@@ -383,6 +383,7 @@ func (s *Service) recordSendFailure(ctx context.Context, message models.DirectMe
 		outcome, err := notifications.NewMessageSendFailedOutcome(notifications.MessageSendFailedFacts{
 			RecipientUserID: userID, WorkspaceID: conversation.WorkspaceID,
 			ConversationID: conversation.ID, MessageID: message.ID, Provider: account.Platform,
+			Unconfirmed: providerwrite.IsAmbiguous(sendErr),
 		})
 		if err == nil {
 			_ = s.notifications.Record(ctx, outcome)

@@ -92,8 +92,8 @@ func captureLinkedInCreatePostPayload(t *testing.T, req *PublishRequest) map[str
 	})}
 
 	adapter := NewLinkedInAdapter("", "", "", false)
-	if _, err := adapter.createPost(context.Background(), "token", "urn:li:person:abc", "202601", req); err != nil {
-		t.Fatalf("createPost returned error: %v", err)
+	if _, err := adapter.Publish(context.Background(), "token", "abc", req); err != nil {
+		t.Fatalf("Publish returned error: %v", err)
 	}
 
 	var payload map[string]interface{}

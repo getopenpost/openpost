@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"time"
 )
@@ -85,7 +86,26 @@ type PublishResult struct {
 	RetrySafety       PublishRetrySafety
 	ReconcileAfter    time.Duration
 	IdempotencyTTL    time.Duration
+	// RefusedParts is what a live post is missing. Report it with the accepted
+	// result, or with a checkpoint that already names the post.
+	RefusedParts []PostPart
+
+	// refusal is the proof behind a refused write. Only the constructors in
+	// refusal.go set it.
+	refusal RefusalProof
 }
+
+// PostPart is an extra part of a post that its network can refuse while the
+// post itself is live. Clients translate these codes.
+type PostPart string
+
+const (
+	PartThumbnail    PostPart = "thumbnail"
+	PartCaptions     PostPart = "captions"
+	PartTranslations PostPart = "translations"
+	PartPlaylist     PostPart = "playlist"
+	PartReplyLimit   PostPart = "reply_limit"
+)
 
 type PublishWriteBoundary func(PublishResult) error
 type PublishWriteCheckpoint func(PublishResult) error
@@ -255,6 +275,13 @@ type PublishRequestReconciler interface {
 // durable stage before each non-idempotent provider call.
 type PublishResumer interface {
 	ResumePublish(ctx context.Context, accessToken, accountID string, request *PublishRequest, providerReference string) (PublishResult, error)
+}
+
+// DirectMediaResumer continues a post that a direct upload left unfinished, for
+// providers that receive the files with each message. Files are opened again
+// for the call.
+type DirectMediaResumer interface {
+	ResumePublishWithMedia(ctx context.Context, accessToken, accountID string, request *PublishRequest, media []UploadMediaRequest, providerReference string) (PublishResult, error)
 }
 
 var ErrUnsupportedCommentAction = errors.New("comment action unsupported")
@@ -609,6 +636,15 @@ type ResumableMediaUploadState struct {
 	LastCheckedAt       time.Time
 	Status              MediaUploadStatus
 	RetryClassification MediaRetryClassification
+	// RefusedParts is what the network refused of media that is already there.
+	RefusedParts []PostPart
+}
+
+// refusePart records a refused part once.
+func (s *ResumableMediaUploadState) refusePart(part PostPart) {
+	if !slices.Contains(s.RefusedParts, part) {
+		s.RefusedParts = append(s.RefusedParts, part)
+	}
 }
 
 type MediaUploadCheckpoint func(state ResumableMediaUploadState) error

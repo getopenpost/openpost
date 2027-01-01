@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"time"
 )
 
 // PixelfedAdapter publishes through the Mastodon-compatible client API of
@@ -70,11 +69,20 @@ func (p *PixelfedAdapter) UploadMedia(ctx context.Context, accessToken, _ string
 }
 
 func (p *PixelfedAdapter) Publish(ctx context.Context, accessToken, _ string, req *PublishRequest) (PublishResult, error) {
-	prepared := PublishResult{ProviderState: "create_status", RetrySafety: PublishRetryIdempotent, IdempotencyTTL: time.Hour}
+	form, err := compatStatusForm(req, "pixelfed")
+	if err != nil {
+		return PublishResult{}, err
+	}
+	if err := compatDescribeMedia(ctx, p.compat.instanceURL, accessToken, req); err != nil {
+		return PublishResult{}, err
+	}
+	// Pixelfed has no dependable replay: released servers refuse a repeated
+	// idempotency key with HTTP 400, even when the first post is live.
+	prepared := PublishResult{ProviderState: "create_status", RetrySafety: PublishRetryNever}
 	if err := req.BeginWrite(prepared); err != nil {
 		return PublishResult{}, err
 	}
-	result, err := compatPostStatus(ctx, p.compat.instanceURL, accessToken, req, "pixelfed")
+	result, err := compatPostStatus(ctx, p.compat.instanceURL, accessToken, form, "", "pixelfed")
 	if err != nil {
 		return prepared, err
 	}

@@ -276,9 +276,6 @@ func (p *PeerTubeAdapter) UploadMediaResumable(
 	if err != nil {
 		return "", err
 	}
-	if state.ProviderMediaID != "" {
-		return state.ProviderMediaID, nil
-	}
 	session, err := decodePeerTubeUploadSession(state.OpaqueState)
 	if err != nil {
 		return "", err
@@ -286,6 +283,14 @@ func (p *PeerTubeAdapter) UploadMediaResumable(
 	state.TotalBytes = total
 	if checkpoint == nil {
 		checkpoint = func(ResumableMediaUploadState) error { return nil }
+	}
+	if state.ProviderMediaID != "" {
+		// The video is there. An earlier run may have stopped before its
+		// thumbnail or captions.
+		if err := p.finalizePeerTubeUpload(ctx, accessToken, state.ProviderMediaID, req, &session, &state, checkpoint); err != nil {
+			return "", err
+		}
+		return state.ProviderMediaID, nil
 	}
 	return p.runPeerTubeUploadWithCheckpoint(ctx, accessToken, req, metadata, total, state, session, checkpoint)
 }
@@ -561,7 +566,7 @@ func (p *PeerTubeAdapter) finalizePeerTubeThumbnail(ctx context.Context, accessT
 		if err := checkUploadWrite(ctx, req); err != nil {
 			return err
 		}
-		if err := p.uploadPeerTubeThumbnail(ctx, accessToken, uuid, thumbnail, req); err != nil {
+		if err := peertubeAdditionError(ctx, PartThumbnail, state, p.uploadPeerTubeThumbnail(ctx, accessToken, uuid, thumbnail, req)); err != nil {
 			return err
 		}
 	}
@@ -582,12 +587,23 @@ func (p *PeerTubeAdapter) finalizePeerTubeCaption(ctx context.Context, accessTok
 			return err
 		}
 		language := textutil.FirstNonEmpty(settingString(req.Settings, "caption_language"), "en")
-		if err := p.uploadPeerTubeCaption(ctx, accessToken, uuid, language, caption, req); err != nil {
+		if err := peertubeAdditionError(ctx, PartCaptions, state, p.uploadPeerTubeCaption(ctx, accessToken, uuid, language, caption, req)); err != nil {
 			return err
 		}
 	}
 	session.CaptionApplied = true
 	return checkpointPeerTubeFinalization(*session, state, checkpoint)
+}
+
+// peertubeAdditionError judges a failed step after the video exists. The
+// upload classification calls most refusals final, but replacing this video
+// would publish it twice, so nothing here may end the upload for good.
+func peertubeAdditionError(ctx context.Context, part PostPart, state *ResumableMediaUploadState, err error) error {
+	err = skipRefusedAddition(ctx, "peertube", part, state, err)
+	if classification, ok := MediaRetryClassificationForError(err); ok && classification == MediaRetryTerminal {
+		return &MediaUploadError{RetryClassification: MediaRetryReconcile, Err: err}
+	}
+	return err
 }
 
 func checkpointPeerTubeFinalization(session peertubeUploadSession, state *ResumableMediaUploadState, checkpoint MediaUploadCheckpoint) error {

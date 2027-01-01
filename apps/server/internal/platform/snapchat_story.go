@@ -123,7 +123,7 @@ func (*snapchatAdapter) PublishWithMedia(ctx context.Context, token, accountID s
 	receipt, err := snapchatPost(ctx, token, profile+"/stories", contentTypeJSON, bytes.NewReader(payload))
 	if err != nil {
 		if receipt.Status == "ERROR" && receipt.ErrorCode == "MEDIA_EXPIRED" {
-			prepared.SubmissionState = PublishSubmissionRejected
+			prepared = RefusedResult(prepared)
 		}
 		return prepared, fmt.Errorf("publish Snapchat Story: %w", err)
 	}

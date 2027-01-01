@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"os"
@@ -734,54 +736,145 @@ func (s blueskyVideoJobStatus) result() (string, error) {
 	return "", ErrMediaProcessingPending
 }
 
+const blueskyPostCollection = "app.bsky.feed.post"
+
+// Publish chooses the record key before the call. A repository holds one record
+// per key, so after a lost answer ResumePublish can look the post up, or create
+// it again, without ever making a second one.
 func (b *BlueskyAdapter) Publish(ctx context.Context, accessToken, accountID string, req *PublishRequest) (PublishResult, error) {
-	return executePublishWrite(req, "create_record", func() (string, error) {
-		return b.publish(ctx, accessToken, accountID, req)
-	})
+	gate, err := blueskyThreadGate(req.Settings)
+	if err != nil {
+		return PublishResult{}, err
+	}
+	record, err := b.preparePostRecord(ctx, accessToken, accountID, req)
+	if err != nil {
+		return PublishResult{}, err
+	}
+	key := newBlueskyRecordKey(time.Now())
+	prepared := PublishResult{ProviderState: "create_record", ProviderReference: key, RetrySafety: PublishRetryReconcileOnly}
+	if err := req.BeginWrite(prepared); err != nil {
+		return PublishResult{}, err
+	}
+	result, err := b.createPostRecord(ctx, accessToken, accountID, req, key, record, gate)
+	if ErrorProvesRefusal(err) {
+		return RefusedResult(prepared), err
+	}
+	return result, err
 }
 
-func (b *BlueskyAdapter) publish(ctx context.Context, accessToken, accountID string, req *PublishRequest) (string, error) {
+// ResumePublish settles a post whose answer was lost.
+func (b *BlueskyAdapter) ResumePublish(ctx context.Context, accessToken, accountID string, req *PublishRequest, key string) (PublishResult, error) {
+	if !blueskyRecordKeyPattern.MatchString(key) {
+		return UnreadableCheckpointResult(errors.New("invalid bluesky record key"))
+	}
+	gate, err := blueskyThreadGate(req.Settings)
+	if err != nil {
+		return pendingBlueskyPost(key), err
+	}
+	query := url.Values{"repo": {accountID}, "collection": {blueskyPostCollection}, "rkey": {key}}
+	found, err := blueskyDoBearerJSON[blueskyRecordRef](ctx, b, http.MethodGet, b.pdsURL+"/xrpc/com.atproto.repo.getRecord?"+query.Encode(), accessToken, nil, "bluesky post lookup")
+	if err == nil {
+		return b.acceptPostRecord(ctx, accessToken, accountID, req, key, *found, gate)
+	}
+	var answer *HTTPError
+	if !errors.As(err, &answer) || answer.Code != "RecordNotFound" {
+		return pendingBlueskyPost(key), NotAboutWrite(fmt.Errorf("looking up bluesky post: %w", err))
+	}
+	record, err := b.preparePostRecord(ctx, accessToken, accountID, req)
+	if err != nil {
+		return pendingBlueskyPost(key), NotAboutWrite(err)
+	}
+	return b.createPostRecord(ctx, accessToken, accountID, req, key, record, gate)
+}
+
+func (b *BlueskyAdapter) preparePostRecord(ctx context.Context, accessToken, accountID string, req *PublishRequest) (map[string]interface{}, error) {
 	prepared := *req
 	prepared.Settings = copyPlatformSettings(req.Settings)
 	if err := b.resolveBlueskyComposerReferences(ctx, accessToken, &prepared); err != nil {
-		return "", err
+		return nil, err
 	}
 	record, err := b.buildPostRecord(accountID, &prepared, time.Now().UTC())
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	b.completeBlueskyLinkCard(ctx, accessToken, record)
+	return record, nil
+}
 
+type blueskyRecordRef struct {
+	URI string `json:"uri"`
+	CID string `json:"cid"`
+}
+
+func (b *BlueskyAdapter) createPostRecord(ctx context.Context, accessToken, accountID string, req *PublishRequest, key string, record map[string]interface{}, gate *blueskyGate) (PublishResult, error) {
 	payload := map[string]interface{}{
 		"repo":       accountID,
-		"collection": "app.bsky.feed.post",
+		"collection": blueskyPostCollection,
+		"rkey":       key,
 		"record":     record,
 	}
-
-	respBody, err := b.doJSON(ctx, "POST", b.pdsURL+"/xrpc/com.atproto.repo.createRecord", payload, map[string]string{
-		headerAuthorization: bearerPrefix + accessToken,
-	})
+	created, err := blueskyDoBearerJSON[blueskyRecordRef](ctx, b, http.MethodPost, b.pdsURL+"/xrpc/com.atproto.repo.createRecord", accessToken, payload, "bluesky post")
 	if err != nil {
-		return "", fmt.Errorf("posting to bluesky: %w", err)
+		return pendingBlueskyPost(key), fmt.Errorf("posting to bluesky: %w", err)
 	}
+	return b.acceptPostRecord(ctx, accessToken, accountID, req, key, *created, gate)
+}
 
-	var result struct {
-		URI string `json:"uri"`
-		CID string `json:"cid"`
+// acceptPostRecord saves the live post before anything else can fail. The
+// thread gate is a separate record, so its failure never concerns the post. The
+// write stays pending until the gate has its answer, so a worker that stops in
+// between sets it on resume instead of leaving replies open unnoticed.
+func (b *BlueskyAdapter) acceptPostRecord(ctx context.Context, accessToken, accountID string, req *PublishRequest, key string, post blueskyRecordRef, gate *blueskyGate) (PublishResult, error) {
+	if post.URI == "" || post.CID == "" {
+		return pendingBlueskyPost(key), errors.New("bluesky did not identify the post")
 	}
-	if err := json.Unmarshal(respBody, &result); err != nil {
-		return "", fmt.Errorf("decoding bluesky post: %w", err)
-	}
-	if err := b.putThreadGate(ctx, accessToken, accountID, result.URI, &prepared); err != nil {
-		return "", err
-	}
-
-	externalID, _ := json.Marshal(map[string]interface{}{
-		"uri":   result.URI,
-		"cid":   result.CID,
+	externalID, err := json.Marshal(map[string]interface{}{
+		"uri":   post.URI,
+		"cid":   post.CID,
 		"_root": getParentRoot(req.ReplyToID),
 	})
-	return string(externalID), nil
+	if err != nil {
+		return pendingBlueskyPost(key), fmt.Errorf("encoding bluesky post id: %w", err)
+	}
+	result := AcceptedPublishResult(string(externalID))
+	result.ProviderState = "create_record"
+	result.ProviderReference = key
+	if gate == nil {
+		return result, req.Checkpoint(result)
+	}
+	live := pendingBlueskyPost(key)
+	live.ExternalID = result.ExternalID
+	if err := req.Checkpoint(live); err != nil {
+		return result, err
+	}
+	if err := b.putThreadGate(ctx, accessToken, accountID, post.URI, gate); err != nil {
+		slog.WarnContext(ctx, "Bluesky post is live without its reply limit", "error", err)
+		result.RefusedParts = []PostPart{PartReplyLimit}
+	}
+	return result, nil
+}
+
+func pendingBlueskyPost(key string) PublishResult {
+	return PublishResult{
+		SubmissionState: PublishSubmissionPending, ProviderState: "create_record",
+		ProviderReference: key, RetrySafety: PublishRetryReconcileOnly,
+	}
+}
+
+const blueskyKeyAlphabet = "234567abcdefghijklmnopqrstuvwxyz"
+
+var blueskyRecordKeyPattern = regexp.MustCompile(`^[234567a-j][2-7a-z]{12}$`)
+
+// newBlueskyRecordKey returns an AT Protocol TID, the key format post records
+// require: 53 bits of microseconds and 10 random bits in sortable base32.
+func newBlueskyRecordKey(now time.Time) string {
+	value := uint64(now.UnixMicro())<<10 | uint64(rand.IntN(1<<10))
+	key := make([]byte, 13)
+	for i := len(key) - 1; i >= 0; i-- {
+		key[i] = blueskyKeyAlphabet[value&31]
+		value >>= 5
+	}
+	return string(key)
 }
 
 func (b *BlueskyAdapter) Repost(ctx context.Context, accessToken, targetAccountID string, req RepostRequest) (RepostResult, error) {
@@ -984,23 +1077,34 @@ func (b *BlueskyAdapter) resolveBlueskyHandle(ctx context.Context, accessToken, 
 	return result.DID, nil
 }
 
-func (b *BlueskyAdapter) putThreadGate(ctx context.Context, accessToken, accountID, postURI string, req *PublishRequest) error {
-	gate := textutil.FirstNonEmpty(settingString(req.Settings, "thread_gate"), settingString(req.Settings, "reply_gate"))
-	if gate == "" || gate == "everyone" || gate == "inherit" {
-		return nil
+type blueskyGate struct {
+	allow []map[string]string
+}
+
+// blueskyThreadGate reads who may reply. It returns nil when everyone may.
+func blueskyThreadGate(settings map[string]interface{}) (*blueskyGate, error) {
+	allow := func(rule string) *blueskyGate {
+		return &blueskyGate{allow: []map[string]string{{bskyRecordTypeField: "app.bsky.feed.threadgate#" + rule}}}
 	}
-	var allow []map[string]string
-	switch gate {
+	switch gate := textutil.FirstNonEmpty(settingString(settings, "thread_gate"), settingString(settings, "reply_gate")); gate {
+	case "", "everyone", "inherit":
+		return nil, nil
 	case "mentioned":
-		allow = []map[string]string{{bskyRecordTypeField: "app.bsky.feed.threadgate#mentionRule"}}
+		return allow("mentionRule"), nil
 	case "following":
-		allow = []map[string]string{{bskyRecordTypeField: "app.bsky.feed.threadgate#followingRule"}}
+		return allow("followingRule"), nil
 	case "followers":
-		allow = []map[string]string{{bskyRecordTypeField: "app.bsky.feed.threadgate#followerRule"}}
+		return allow("followerRule"), nil
 	case "nobody":
-		allow = []map[string]string{}
+		return &blueskyGate{allow: []map[string]string{}}, nil
 	default:
-		return fmt.Errorf("bluesky reply gate %q is not supported", gate)
+		return nil, fmt.Errorf("bluesky reply gate %q is not supported", gate)
+	}
+}
+
+func (b *BlueskyAdapter) putThreadGate(ctx context.Context, accessToken, accountID, postURI string, gate *blueskyGate) error {
+	if gate == nil {
+		return nil
 	}
 	parts := strings.Split(postURI, "/")
 	rkey := parts[len(parts)-1]
@@ -1011,7 +1115,7 @@ func (b *BlueskyAdapter) putThreadGate(ctx context.Context, accessToken, account
 		"record": map[string]interface{}{
 			bskyRecordTypeField: "app.bsky.feed.threadgate",
 			"post":              postURI,
-			"allow":             allow,
+			"allow":             gate.allow,
 			"createdAt":         time.Now().UTC().Format(time.RFC3339Nano),
 		},
 	}

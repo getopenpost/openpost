@@ -2,6 +2,7 @@ package engagement
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"testing"
@@ -9,6 +10,8 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/lifecycle"
+	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/stretchr/testify/require"
 )
@@ -31,18 +34,26 @@ func sendReply(t *testing.T, s *Service, message, operation string) string {
 	t.Helper()
 	id, err := s.QueueEngagementActionReceipt(t.Context(), Actor{UserID: "u"}, "c", "reply", message, operation)
 	require.NoError(t, err)
+	_ = runEngagementJob(t, s, id)
+	return id
+}
+
+// runEngagementJob runs a queued job once and ends it as the worker would.
+func runEngagementJob(t *testing.T, s *Service, id string) error {
+	t.Helper()
 	var job models.Job
 	require.NoError(t, s.db.NewSelect().Model(&job).Where("id=?", id).Scan(t.Context()))
 	job.Status, job.Attempts, job.LockedAt = "processing", 1, time.Now().UTC()
-	_, err = s.db.NewUpdate().Model(&job).Column("status", "attempts", "locked_at").WherePK().Exec(t.Context())
+	_, err := s.db.NewUpdate().Model(&job).Column("status", "attempts", "locked_at").WherePK().Exec(t.Context())
 	require.NoError(t, err)
 	status := "completed"
-	if s.HandleJob(providerwrite.WithJobExecution(t.Context(), job.ID, 1, job.LockedAt), job.Type, job.Payload) != nil {
+	result := s.HandleJob(providerwrite.WithJobExecution(t.Context(), job.ID, 1, job.LockedAt), job.Type, job.Payload)
+	if result != nil {
 		status = "failed"
 	}
 	_, err = s.db.NewUpdate().Model((*models.Job)(nil)).Set("status=?", status).Where("id=?", id).Exec(t.Context())
 	require.NoError(t, err)
-	return id
+	return result
 }
 
 func unresolvedReply(t *testing.T, s *Service) *UnresolvedReply {
@@ -130,6 +141,57 @@ func TestCollectionSettlesAnUnconfirmedReplyButNotARefusedOne(t *testing.T) {
 			_, err := s.db.NewUpdate().Model((*models.EngagementItem)(nil)).Set("replied_at=?", time.Now().UTC().Add(time.Minute)).Where("id='c'").Exec(t.Context())
 			require.NoError(t, err)
 			require.Equal(t, test.settled, unresolvedReply(t, s) == nil)
+		})
+	}
+}
+
+// The history of a post says "failed" only when the network holds no copy.
+func TestPublicationHistorySaysWhenACommentReplyIsNotConfirmed(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		err               error
+		eventType, status string
+		class             string
+	}{
+		"refused":      {&platform.HTTPError{StatusCode: http.StatusForbidden}, lifecycle.EventModerationActionFailed, lifecycle.StatusFailed, "provider_rejected"},
+		"server error": {&platform.HTTPError{StatusCode: http.StatusBadGateway}, lifecycle.EventProviderProcessing, lifecycle.StatusInfo, "ambiguous_provider_write"},
+		"lost answer":  {errors.New("connection reset"), lifecycle.EventProviderProcessing, lifecycle.StatusInfo, "ambiguous_provider_write"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := admissionTestService(t)
+			s.tokenSource = moderationTokens{}
+			s.notifications = notifications.NewService(s.db)
+			provider := &refusingReplyProvider{err: test.err}
+			s.SetProvider("bluesky", provider)
+			id, err := QueueProviderCommentAction(t.Context(), s.db, admissionGate{}, ProviderCommentActionInput{
+				WorkspaceID: "w", PublicationID: "p", RenditionID: "r", SocialAccountID: "a",
+				ProviderCommentID: "comment", Action: "reply", Message: "Yes, it is yours.", Actor: Actor{UserID: "u"},
+			})
+			require.NoError(t, err)
+			require.Error(t, runEngagementJob(t, s, id))
+			if test.status == lifecycle.StatusInfo {
+				require.Error(t, runEngagementJob(t, s, id))
+			}
+			require.Equal(t, 1, provider.calls, "an unknown reply is never sent again")
+
+			var events []models.PublicationLifecycleEvent
+			require.NoError(t, s.db.NewSelect().Model(&events).Where("publication_id='p'").Scan(t.Context()))
+			require.Len(t, events, 1)
+			require.Equal(t, test.eventType, events[0].Type)
+			require.Equal(t, test.status, events[0].Status)
+			var metadata map[string]any
+			require.NoError(t, json.Unmarshal([]byte(events[0].MetadataJSON), &metadata))
+			require.Equal(t, test.class, metadata["error_class"])
+
+			title := "Reply failed on Bluesky"
+			if test.status == lifecycle.StatusInfo {
+				title = "Reply not confirmed on Bluesky"
+			}
+			notices, err := s.notifications.List(t.Context(), "u", "w", "", "", 10)
+			require.NoError(t, err)
+			require.Len(t, notices.Items, 1)
+			require.Equal(t, title, notices.Items[0].Title)
 		})
 	}
 }

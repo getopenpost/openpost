@@ -101,9 +101,7 @@ func (d *DiscordAdapter) UploadMedia(context.Context, string, string, string, io
 }
 
 func (d *DiscordAdapter) Publish(ctx context.Context, webhookURL, _ string, req *PublishRequest) (PublishResult, error) {
-	return executePublishWrite(req, "execute_webhook", func() (string, error) {
-		return d.publish(ctx, webhookURL, req, nil)
-	})
+	return d.publish(ctx, webhookURL, req, nil)
 }
 
 func (d *DiscordAdapter) PublishWithMedia(ctx context.Context, webhookURL, _ string, req *PublishRequest, media []UploadMediaRequest) (PublishResult, error) {
@@ -113,15 +111,13 @@ func (d *DiscordAdapter) PublishWithMedia(ctx context.Context, webhookURL, _ str
 	if len(media) > 10 {
 		return PublishResult{}, fmt.Errorf("discord webhook messages support up to 10 attachments")
 	}
-	return executePublishWrite(req, "execute_webhook", func() (string, error) {
-		return d.publish(ctx, webhookURL, req, media)
-	})
+	return d.publish(ctx, webhookURL, req, media)
 }
 
-func (d *DiscordAdapter) publish(ctx context.Context, webhookURL string, req *PublishRequest, media []UploadMediaRequest) (string, error) {
+func (d *DiscordAdapter) publish(ctx context.Context, webhookURL string, req *PublishRequest, media []UploadMediaRequest) (PublishResult, error) {
 	parsed, _, err := validateDiscordWebhookURL(webhookURL)
 	if err != nil {
-		return "", err
+		return PublishResult{}, err
 	}
 	query := parsed.Query()
 	query.Set("wait", "true")
@@ -150,15 +146,22 @@ func (d *DiscordAdapter) publish(ctx context.Context, webhookURL string, req *Pu
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return "", fmt.Errorf("encoding discord webhook message: %w", err)
+		return PublishResult{}, fmt.Errorf("encoding discord webhook message: %w", err)
 	}
+	return executePublishWrite(req, "execute_webhook", func() (string, error) {
+		return executeDiscordWebhook(ctx, parsed.String(), body, media)
+	})
+}
+
+func executeDiscordWebhook(ctx context.Context, endpoint string, body []byte, media []UploadMediaRequest) (string, error) {
 	var response []byte
+	var err error
 	if len(media) == 0 {
-		response, err = DoRequestNoRedirect(ctx, http.MethodPost, parsed.String(), bytes.NewReader(body), map[string]string{
+		response, err = DoRequestNoRedirect(ctx, http.MethodPost, endpoint, bytes.NewReader(body), map[string]string{
 			headerContentType: contentTypeJSON,
 		})
 	} else {
-		response, err = doDiscordMultipart(ctx, parsed.String(), body, media)
+		response, err = doDiscordMultipart(ctx, endpoint, body, media)
 	}
 	if err != nil {
 		return "", fmt.Errorf("sending discord webhook message: %w", err)
@@ -182,7 +185,7 @@ func doDiscordMultipart(ctx context.Context, endpoint string, payload []byte, me
 func doDiscordMultipartWithHeaders(ctx context.Context, endpoint string, payload []byte, media []UploadMediaRequest, headers map[string]string) ([]byte, error) {
 	reader, writer := io.Pipe()
 	form := multipart.NewWriter(writer)
-	writeDone := make(chan error, 1)
+	writeDone := make(chan struct{})
 	go func() {
 		var writeErr error
 		defer func() {
@@ -190,7 +193,7 @@ func doDiscordMultipartWithHeaders(ctx context.Context, endpoint string, payload
 				writeErr = closeErr
 			}
 			_ = writer.CloseWithError(writeErr)
-			writeDone <- writeErr
+			close(writeDone)
 		}()
 		if writeErr = form.WriteField("payload_json", string(payload)); writeErr != nil {
 			return
@@ -217,14 +220,11 @@ func doDiscordMultipartWithHeaders(ctx context.Context, endpoint string, payload
 	if requestErr != nil {
 		_ = reader.CloseWithError(requestErr)
 	}
-	writeErr := <-writeDone
-	if requestErr != nil {
-		return nil, requestErr
-	}
-	if writeErr != nil {
-		return nil, fmt.Errorf("encoding discord webhook attachments: %w", writeErr)
-	}
-	return response, nil
+	<-writeDone
+	// A broken upload never completes the request, so requestErr reports it.
+	// Once Discord accepted the message, a late writer error means only that it
+	// answered early.
+	return response, requestErr
 }
 
 func discordFilename(filename string, index int) string {

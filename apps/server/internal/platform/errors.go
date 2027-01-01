@@ -29,20 +29,32 @@ type HTTPError struct {
 	TraceID    string
 	RetryAfter time.Duration
 
-	// providerStatus is the status before a Meta mapping replaced StatusCode
-	// with a recovery status. It is zero while no mapping replaced it, and
-	// survives repeated classification. Errors embedded in an HTTP 200 body
-	// start as 400.
-	providerStatus int
+	// raw is what the provider sent. Classification replaces the exported
+	// status and code with recovery values, and only ever reads raw.
+	raw providerFacts
+}
+
+// providerFacts are captured once, before anything overwrites them. Errors
+// embedded in an HTTP 200 body start with status 400.
+type providerFacts struct {
+	captured  bool
+	status    int
+	code      string
+	subcode   string
+	duplicate bool
+}
+
+// providerFacts returns what the provider sent. An error built without
+// NewHTTPError has not been classified yet, so its fields still are the facts.
+func (e *HTTPError) providerFacts() providerFacts {
+	if e.raw.captured {
+		return e.raw
+	}
+	return providerFacts{captured: true, status: e.StatusCode, code: e.Code, subcode: e.Subcode}
 }
 
 // providerHTTPStatus returns the status before Meta recovery mapping.
-func (e *HTTPError) providerHTTPStatus() int {
-	if e.providerStatus != 0 {
-		return e.providerStatus
-	}
-	return e.StatusCode
-}
+func (e *HTTPError) providerHTTPStatus() int { return e.providerFacts().status }
 
 func (e *HTTPError) Error() string {
 	trace := ""
@@ -70,7 +82,26 @@ func NewHTTPError(statusCode int, headers http.Header, responseBody []byte) erro
 		Subcode:    subcode,
 		TraceID:    traceID,
 		RetryAfter: retryAfter,
+		raw: providerFacts{
+			captured: true, status: statusCode, code: code, subcode: subcode,
+			duplicate: reportsDuplicatePost(responseBody),
+		},
 	}
+}
+
+// reportsDuplicatePost recognizes refusals that only name the duplicate in
+// their message, such as X's. The message itself is not kept.
+func reportsDuplicatePost(body []byte) bool {
+	if len(body) > 256*1024 {
+		return false
+	}
+	lower := strings.ToLower(string(body))
+	for _, phrase := range []string{"duplicate content", "duplicate post", "duplicate status", "status is a duplicate"} {
+		if strings.Contains(lower, phrase) {
+			return true
+		}
+	}
+	return false
 }
 
 func providerErrorMetadata(body []byte) (string, string, string) {
@@ -180,27 +211,41 @@ func normalizeThreadsPublishError(err error) error {
 	return err
 }
 
+// normalizeMetaPublishError replaces the status and code with Meta recovery
+// values. It reads only what Meta sent, so repeated passes change nothing. An
+// error that already carries another status or code was classified before, here
+// or by an adapter that knew more, and stays as it is.
 func normalizeMetaPublishError(err error) error {
 	var providerErr *HTTPError
 	if !errors.As(err, &providerErr) {
 		return err
 	}
-	code, subcode := providerErr.Code, providerErr.Subcode
-	if mapping, ok := metaExactMappings[metaCodeKey{code, subcode}]; ok {
-		applyMetaMapping(providerErr, mapping)
+	raw := providerErr.providerFacts()
+	if providerErr.StatusCode != raw.status || providerErr.Code != raw.code {
 		return err
 	}
-	if subcode != "" {
-		if mapping, ok := metaSubcodeMappings[subcode]; ok {
-			applyMetaMapping(providerErr, mapping)
-			return err
-		}
+	providerErr.raw = raw
+	providerErr.StatusCode, providerErr.Code = classifyMetaAnswer(raw)
+	return err
+}
+
+// classifyMetaAnswer returns the recovery status and code for a Meta answer.
+func classifyMetaAnswer(raw providerFacts) (int, string) {
+	status, code, subcode := raw.status, raw.code, raw.subcode
+	if strings.HasPrefix(code, "meta:") {
+		// Rebuilt from a stored attempt, which keeps the classified code.
+		return status, code
+	}
+	if mapping, ok := metaExactMappings[metaCodeKey{code, subcode}]; ok {
+		return mapping.apply(status)
+	}
+	if mapping, ok := metaSubcodeMappings[subcode]; ok {
+		return mapping.apply(status)
 	}
 	if mapping, ok := metaCodeMappings[code]; ok {
-		applyMetaMapping(providerErr, mapping)
-		return err
+		return mapping.apply(status)
 	}
-	if !isMetaTerminalMediaCode(code) && isMetaTerminalMediaCode(subcode) && !isMetaServerStatus(providerErr.StatusCode) {
+	if !isMetaTerminalMediaCode(code) && isMetaTerminalMediaCode(subcode) && !isMetaServerStatus(status) {
 		// Meta often sends a generic code and names the cause in the subcode,
 		// such as 9 with 2207042 for the daily limit.
 		code = subcode
@@ -208,25 +253,21 @@ func normalizeMetaPublishError(err error) error {
 	if isMetaTerminalMediaCode(code) {
 		// Other known Instagram container/media rejections from Postiz
 		// handleErrors. Terminal: the media or request must change.
-		providerErr.StatusCode = http.StatusBadRequest
-		providerErr.Code = "meta:media_rejected:" + code
-		return err
+		return http.StatusBadRequest, "meta:media_rejected:" + code
 	}
 	if code == "" {
 		// Postiz #2127: Meta outage pages ("Sorry, something went wrong")
 		// arrive as non-JSON bodies, so no code survives. A 429/5xx status
 		// is still a transient signal worth retrying.
-		if providerErr.StatusCode == http.StatusTooManyRequests ||
-			providerErr.StatusCode >= http.StatusInternalServerError {
-			providerErr.Code = "meta:transient"
+		if status == http.StatusTooManyRequests || status >= http.StatusInternalServerError {
+			code = "meta:transient"
 		}
-		return err
+		return status, code
 	}
-	if _, parseErr := strconv.Atoi(code); parseErr != nil {
-		return err
+	if _, parseErr := strconv.Atoi(code); parseErr == nil {
+		code = "meta:" + code
 	}
-	providerErr.Code = "meta:" + code
-	return err
+	return status, code
 }
 
 type metaCodeKey struct {
@@ -244,18 +285,14 @@ type metaMapping struct {
 	serverErrorCode string
 }
 
-func applyMetaMapping(providerErr *HTTPError, mapping metaMapping) {
-	if mapping.serverErrorCode != "" && isMetaServerStatus(providerErr.StatusCode) {
-		providerErr.Code = mapping.serverErrorCode
-		return
+func (mapping metaMapping) apply(status int) (int, string) {
+	if mapping.serverErrorCode != "" && isMetaServerStatus(status) {
+		return status, mapping.serverErrorCode
 	}
 	if mapping.status != 0 {
-		if providerErr.providerStatus == 0 {
-			providerErr.providerStatus = providerErr.StatusCode
-		}
-		providerErr.StatusCode = mapping.status
+		status = mapping.status
 	}
-	providerErr.Code = mapping.code
+	return status, mapping.code
 }
 
 // isMetaServerStatus reports a status that leaves the outcome of a write
@@ -387,7 +424,7 @@ var metaMediaRejectedMessages = map[string]string{
 	"2207023": "Instagram does not take this type of file. Replace it, then publish again.",
 	"2207027": "Instagram could not process the media. Try again later or contact support.",
 	"2207042": "Instagram has reached its daily post limit for this account. Publish again tomorrow.",
-	"2207051": "Instagram blocked this post and gave no other reason. Check the account in Instagram, then publish again.",
+	"2207051": "Instagram blocked this post, but it may be live anyway. Check Instagram before you publish again.",
 	"2207053": "Instagram rejected this video because it exceeded one or more video limits. Check the file size, resolution, bitrate, and format, then try again.",
 	"2207077": "Instagram could not download the video. Publish again.",
 	"36001":   "Instagram rejected the image's resolution. Use one up to 1920 x 1080 pixels, then publish again.",

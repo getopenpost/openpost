@@ -312,6 +312,7 @@ const fullPublicationFixture = `{
 			"external_id": "ext_1",
 			"external_url": "https://x.com/i/1",
 			"remote_unavailable_at": "2026-07-14T16:30:00Z",
+			"refused_parts": ["thumbnail"],
 			"error_message": "timeout",
 			"error_kind": "provider",
 			"error_code": "E_TIMEOUT",

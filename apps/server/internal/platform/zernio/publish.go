@@ -326,7 +326,7 @@ func (p *publisher) submit(ctx context.Context, req *platform.PublishRequest, bo
 		created = post{}
 		if location == "" {
 			if errors.Is(err, ErrUnauthorized) || errors.Is(err, ErrForbidden) {
-				unknown.SubmissionState = platform.PublishSubmissionRejected
+				return platform.RefusedResult(unknown), err
 			}
 			return unknown, err
 		}
@@ -336,8 +336,8 @@ func (p *publisher) submit(ctx context.Context, req *platform.PublishRequest, bo
 		return unknown, errResponse
 	}
 	result := pending(ref)
-	// An accepted but failed post must be finalized by reconciliation. The
-	// write service treats an initial rejection as safe to submit again.
+	// Zernio accepted this post. Save its reference first and let reconciliation
+	// settle a failure it already reports.
 	if outcome, _ := p.outcome(created, ref); outcome.SubmissionState == platform.PublishSubmissionAccepted {
 		result = outcome
 	}

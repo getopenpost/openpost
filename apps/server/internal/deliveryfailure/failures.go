@@ -184,7 +184,22 @@ func classifyAmbiguousWrite(err error) Failure {
 		failure.Message = "The connection to the provider dropped. OpenPost will try again without posting twice."
 		return failure
 	}
+	if platform.ReportsDuplicate(err) {
+		return unconfirmedDuplicate(err)
+	}
 	return Unconfirmed()
+}
+
+// unconfirmedDuplicate is an unknown outcome whose answer names an identical
+// post. That post may be this one, so changing the text is not the first step.
+func unconfirmedDuplicate(err error) Failure {
+	failure := failureForKind(KindDuplicateContent, KindDuplicateContent, 0, 0)
+	failure.Action = ActionProvider
+	var providerErr *platform.HTTPError
+	if errors.As(err, &providerErr) {
+		failure.HTTPStatus = providerErr.StatusCode
+	}
+	return failure
 }
 
 // Unconfirmed is the failure of a delivery that may have reached its provider.
@@ -356,6 +371,9 @@ type metaFailureSpec struct {
 	retryable bool
 }
 
+// metaPublishBlocked is an answer Meta has also given for posts that went live.
+const metaPublishBlocked = "meta:media_rejected:2207051"
+
 var metaFailureSpecs = map[string]metaFailureSpec{
 	"meta:checkpoint:190:459":                {kind: KindReconnectRequired},
 	"meta:checkpoint:instagram":              {kind: KindReconnectRequired},
@@ -394,10 +412,13 @@ func classifyMetaFailure(err error, providerErr *platform.HTTPError) (Failure, b
 	if message := platform.MetaFailureMessageForItem(providerErr.Code, platform.FailedMediaItem(err)); message != "" {
 		failure.Message = message
 	}
-	if providerErr.Code == "meta:missing_page_role:190:492" {
+	switch providerErr.Code {
+	case "meta:missing_page_role:190:492":
 		// The fix happens in the provider (Page admin grants a role) and
 		// completes with a reconnect, not by opening the provider post.
 		failure.Action = ActionReconnect
+	case metaPublishBlocked:
+		failure.Action = ActionProvider
 	}
 	failure.Subcode = providerErr.Subcode
 	failure.TraceID = providerErr.TraceID
@@ -450,7 +471,7 @@ func failureForKind(kind, code string, status int, retryAfter time.Duration) Fai
 		failure.Message = "Your plan does not cover this post. Upgrade in Billing, then publish again."
 		failure.Action = ActionBilling
 	case KindDuplicateContent:
-		failure.Message = "The provider rejected this as a repeat of a recent post. Change the text or media, then publish again."
+		failure.Message = "The provider says the same post already exists. Check it there before you post again."
 		failure.Action = ActionEdit
 	case KindRateLimited:
 		failure.Message = "The provider is limiting how often this account can post. OpenPost will try again."
@@ -525,11 +546,12 @@ func (f Failure) AwaitsProvider() bool {
 
 func pendingProviderFailure(err error, retryAfter time.Duration) Failure {
 	failure := failureForKind(KindProviderProcessing, CodeProviderPending, 0, retryAfter)
-	failure.Message = "The provider is still processing this post. OpenPost is checking and will not send it twice."
+	// Retryable schedules the next look. There is nothing for a person to send.
+	failure.Action = ActionProvider
+	failure.Message = "The provider has not confirmed this post yet. OpenPost is checking and will not send it twice."
 	var outcome *providerwrite.OutcomeError
 	if errors.As(err, &outcome) && outcome.ProviderState == "inbox_delivered" {
 		failure.Code = CodeTikTokInbox
-		failure.Action = ActionProvider
 		failure.Message = "Delivered to your TikTok inbox. Open TikTok to finish publishing. OpenPost will check for the published post."
 	}
 	return failure

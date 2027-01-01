@@ -44,6 +44,22 @@ type FirstCommentPoster interface {
 	PostFirstComment(ctx context.Context, accessToken, accountID, externalID, message string) (string, error)
 }
 
+// FirstCommentRefused reports whether the error proves that the provider did
+// not add the comment. Meta answers some writes it accepted with a rate limit,
+// and nothing waits to send a first comment again, so that answer stays open.
+func FirstCommentRefused(provider string, err error) bool {
+	if !ErrorProvesRefusal(err) {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case providerFacebook, providerInstagram:
+		var answer *HTTPError
+		return errors.As(err, &answer) && !answer.metaRateLimited()
+	default:
+		return true
+	}
+}
+
 func (d *DevNullAdapter) PostFirstComment(ctx context.Context, accessToken, accountID, externalID, message string) (string, error) {
 	message, target, err := requireFirstComment(message, externalID)
 	if err != nil {
@@ -103,7 +119,8 @@ func (l *LinkedInAdapter) PostFirstComment(ctx context.Context, accessToken, acc
 			select {
 			case <-ctx.Done():
 				timer.Stop()
-				return "", ctx.Err()
+				// LinkedIn refused every try so far and no other was sent.
+				return "", lastErr
 			case <-timer.C:
 			}
 		}

@@ -9,3 +9,9 @@ export function openComposer(params?: {
 }) {
   router.push({ pathname: "/compose", params: params ?? {} });
 }
+
+/** Leaves the composer. One opened by a link has no page behind it, so the app opens instead. */
+export function closeComposer() {
+  if (router.canGoBack()) router.back();
+  else router.replace("/");
+}

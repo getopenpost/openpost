@@ -1,4 +1,4 @@
-import { router, Stack } from "expo-router";
+import { Stack } from "expo-router";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { BackHandler, Linking, View } from "react-native";
 import { KeyboardController, KeyboardStickyView } from "react-native-keyboard-controller";
@@ -31,6 +31,7 @@ import type { SentPost } from "@/lib/composer/use-composer-delivery";
 import { usePublicationComposer } from "@/lib/composer/use-publication-composer";
 import { destinationNeedsAttention, destinationProblems } from "@/lib/destination-readiness";
 import { dayTitle, formatTime, platformLabel } from "@/lib/format";
+import { closeComposer } from "@/lib/open-composer";
 import { attachmentRequirement } from "@/lib/publication-renditions";
 import { useAccounts, useSocialSets } from "@/lib/queries";
 import type { Publication } from "@/lib/query-cache";
@@ -79,7 +80,7 @@ export function PostComposer(props: {
     <>
       <Stack.Screen options={{ gestureEnabled: sent !== null, headerShown: false }} />
       {sent ? (
-        <GoingOutScreen post={sent} onDone={() => router.back()} />
+        <GoingOutScreen post={sent} onDone={closeComposer} />
       ) : (
         <Writing {...props} onSent={setSent} />
       )}
@@ -208,13 +209,13 @@ function Writing({
   /** The words stay on this phone and are there when the post is opened again. */
   function leave() {
     keptEdits.keepNow();
-    router.back();
+    closeComposer();
   }
 
   function close() {
     const empty = !snapshot.id && !hasContent(draft);
     if (empty) keptEdits.forget();
-    if (empty || !draft.unsaved) router.back();
+    if (empty || !draft.unsaved) closeComposer();
     // The newer version is on the server, and these words are shown beside it next time.
     else if (delivery.failure === "changed") leave();
     else openSheet("close");
@@ -554,7 +555,7 @@ function Writing({
         confirmLabel="Discard"
         onConfirm={() => {
           keptEdits.forget();
-          router.back();
+          closeComposer();
         }}
         onDismiss={closeSheet}
       />

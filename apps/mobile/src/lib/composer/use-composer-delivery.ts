@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
 import { api, errorMessage, type Api } from "@/lib/api/client";
 import { errorHaptic, successHaptic } from "@/lib/haptics";
+import { closeComposer } from "@/lib/open-composer";
 import {
   cacheCreatedPublication,
   invalidatePublicationData,
@@ -170,7 +170,7 @@ export function useComposerDelivery({
       }
       onClosed();
       if (action === "save" || action === "delete") {
-        router.back();
+        closeComposer();
         return;
       }
       void successHaptic();
@@ -250,7 +250,7 @@ export function useComposerDelivery({
       if (running.current) throw new Error("A post action is already running.");
       if (!draft.snapshot.id) {
         onClosed();
-        router.back();
+        closeComposer();
         return;
       }
       running.current = "delete";

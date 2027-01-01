@@ -255,6 +255,9 @@ func (s *Service) persistAuthorization(
 				Where("installation_id IN (?) AND revoked_at IS NULL", bun.List(replacedInstallationIDs)).Exec(ctx); updateErr != nil {
 				return updateErr
 			}
+			if updateErr := endWebhookSubscriptions(ctx, tx, now, "", replacedInstallationIDs...); updateErr != nil {
+				return updateErr
+			}
 		}
 		if _, insertErr := tx.NewInsert().Model(&installation).Exec(ctx); insertErr != nil {
 			return insertErr
@@ -492,9 +495,11 @@ func (s *Service) RevokeApplication(ctx context.Context, applicationID string) e
 			Where("installation_id IN (?) AND revoked_at IS NULL", bun.List(installationIDs)).Exec(ctx); err != nil {
 			return err
 		}
-		_, err = tx.NewUpdate().Model((*models.ExternalRefreshToken)(nil)).Set("revoked_at = ?", now).
-			Where("installation_id IN (?) AND revoked_at IS NULL", bun.List(installationIDs)).Exec(ctx)
-		return err
+		if _, err = tx.NewUpdate().Model((*models.ExternalRefreshToken)(nil)).Set("revoked_at = ?", now).
+			Where("installation_id IN (?) AND revoked_at IS NULL", bun.List(installationIDs)).Exec(ctx); err != nil {
+			return err
+		}
+		return endWebhookSubscriptions(ctx, tx, now, "", installationIDs...)
 	})
 }
 
@@ -540,9 +545,11 @@ func (s *Service) RevokeInstallation(ctx context.Context, sponsorUserID, install
 			Where("installation_id = ? AND revoked_at IS NULL", installationID).Exec(ctx); err != nil {
 			return err
 		}
-		_, err = tx.NewUpdate().Model((*models.ExternalRefreshToken)(nil)).Set("revoked_at = ?", now).
-			Where("installation_id = ? AND revoked_at IS NULL", installationID).Exec(ctx)
-		return err
+		if _, err = tx.NewUpdate().Model((*models.ExternalRefreshToken)(nil)).Set("revoked_at = ?", now).
+			Where("installation_id = ? AND revoked_at IS NULL", installationID).Exec(ctx); err != nil {
+			return err
+		}
+		return endWebhookSubscriptions(ctx, tx, now, "", strings.TrimSpace(installationID))
 	})
 }
 
@@ -553,17 +560,36 @@ func (s *Service) RevokeWorkspaceGrant(ctx context.Context, sponsorUserID, insta
 		Scan(ctx); err != nil {
 		return err
 	}
-	result, err := s.db.NewUpdate().Model((*models.ExternalAppWorkspaceGrant)(nil)).Set("revoked_at = ?", s.now()).
-		Where("installation_id = ? AND workspace_id = ? AND revoked_at IS NULL", strings.TrimSpace(installationID), strings.TrimSpace(workspaceID)).
-		Exec(ctx)
-	if err != nil {
-		return err
+	now, workspaceID := s.now(), strings.TrimSpace(workspaceID)
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		result, err := tx.NewUpdate().Model((*models.ExternalAppWorkspaceGrant)(nil)).Set("revoked_at = ?", now).
+			Where("installation_id = ? AND workspace_id = ? AND revoked_at IS NULL", installation.ID, workspaceID).
+			Exec(ctx)
+		if err != nil {
+			return err
+		}
+		rows, _ := result.RowsAffected()
+		if rows != 1 {
+			return sql.ErrNoRows
+		}
+		return endWebhookSubscriptions(ctx, tx, now, workspaceID, installation.ID)
+	})
+}
+
+// endWebhookSubscriptions revokes the webhooks of installations that lost their
+// access, in one Workspace or in all of them when workspaceID is empty. Access
+// never comes back to the same installation, so nothing signs with these
+// secrets again. Waiting deliveries are cancelled when their job runs, before
+// it reads the secret. Both secret columns are NOT NULL.
+func endWebhookSubscriptions(ctx context.Context, tx bun.Tx, now time.Time, workspaceID string, installationIDs ...string) error {
+	query := tx.NewUpdate().Model((*models.ExternalWebhookSubscription)(nil)).Set("revoked_at = ?", now).
+		Set("secret_encrypted = ?", []byte{}).Set("secret_hash = ''").
+		Where("installation_id IN (?) AND revoked_at IS NULL", bun.List(installationIDs))
+	if workspaceID != "" {
+		query = query.Where("workspace_id = ?", workspaceID)
 	}
-	rows, _ := result.RowsAffected()
-	if rows != 1 {
-		return sql.ErrNoRows
-	}
-	return nil
+	_, err := query.Exec(ctx)
+	return err
 }
 
 func SupportedScopes() []string {

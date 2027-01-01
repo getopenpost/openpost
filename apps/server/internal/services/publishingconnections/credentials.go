@@ -12,6 +12,7 @@ import (
 
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/oauth2messaging"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -49,9 +50,14 @@ type connection struct {
 	RevokedAt            time.Time `bun:",nullzero"`
 }
 
+// Configured reports whether an admin has a connection to manage. A rejected
+// key is deleted, but its connection still waits to be replaced or removed.
+// Removal leaves neither enabled networks nor active accounts.
 func Configured(ctx context.Context, db bun.IDB, workspaceID string) (bool, error) {
 	return db.NewSelect().Model((*connection)(nil)).
-		Where("workspace_id = ? AND backend = ? AND NOT instance_managed AND (octet_length(credential_encrypted) > 0 OR server_key_fingerprint <> '')", workspaceID, backend).Exists(ctx)
+		Where("workspace_id = ? AND backend = ? AND NOT instance_managed", workspaceID, backend).
+		Where(`octet_length(credential_encrypted) > 0 OR server_key_fingerprint <> '' OR cardinality(enabled_platforms) > 0
+			OR EXISTS (SELECT 1 FROM social_accounts AS a WHERE a.publishing_connection_id = pc.id AND a.workspace_id = pc.workspace_id AND a.is_active)`).Exists(ctx)
 }
 
 func (s Service) key(c connection) (string, error) {
@@ -125,13 +131,17 @@ func (s Service) markRevoked(ctx context.Context, db bun.IDB, account models.Soc
 	})
 }
 
+// revoke ends a connection's key. No path can use a revoked credential again:
+// key refuses it, and only store, which always writes a fresh key, clears
+// revoked_at. So a rejected key is deleted as well as a removed one.
 func revoke(ctx context.Context, tx bun.IDB, workspaceID, id string, remove bool) error {
 	change := tx.NewUpdate().Model((*connection)(nil)).Set("revoked_at = CURRENT_TIMESTAMP").Set("generation = generation + 1").
+		Set("credential_encrypted = NULL").
 		Where("workspace_id = ? AND id = ? AND backend = ?", workspaceID, id, backend)
 	accounts := tx.NewUpdate().Model((*models.SocialAccount)(nil)).
 		Where("workspace_id = ? AND publishing_connection_id = ? AND is_active", workspaceID, id)
 	if remove {
-		change = change.Set("enabled_platforms = '{}'").Set("credential_encrypted = NULL").Set("server_key_fingerprint = ''")
+		change = change.Set("enabled_platforms = '{}'").Set("server_key_fingerprint = ''")
 		accounts = accounts.Set("is_active = FALSE").Set("error_message = ''")
 	} else {
 		message := "Zernio rejected the API key. Reconnect Zernio."
@@ -143,8 +153,11 @@ func revoke(ctx context.Context, tx bun.IDB, workspaceID, id string, remove bool
 	if _, err := change.Exec(ctx); err != nil {
 		return err
 	}
-	_, err := accounts.Exec(ctx)
-	return err
+	var ids []string
+	if err := accounts.Returning("id").Scan(ctx, &ids); err != nil || !remove {
+		return err
+	}
+	return oauth2messaging.EndAccounts(ctx, tx, ids...)
 }
 
 // AuthorizeManagement requires an unscoped browser session with admin

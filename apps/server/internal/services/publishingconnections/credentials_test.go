@@ -562,3 +562,58 @@ func TestZernioCannotClaimLegacyProfile(t *testing.T) {
 	require.ErrorIs(t, s.Configure(ctx, admin, "one", "", "p2", []string{"instagram"}), ErrConflict)
 	require.NoError(t, s.Configure(ctx, admin, "one", "", "p1", []string{"instagram"}))
 }
+
+// A rejected key can never be used again, so it is not worth keeping. The
+// connection itself stays manageable: an admin replaces the key or removes it.
+func TestRejectedKeyIsDeletedButTheConnectionStaysManageable(t *testing.T) {
+	s, actor, remote := setup(t)
+	ctx := t.Context()
+	accounts := configure(t, s, actor, "first-key")
+	remote.profiles = []zernio.Profile{{ID: "p3", Name: "Three"}}
+	require.NoError(t, s.Configure(ctx, actor, "two", "other-key", "p3", []string{"instagram"}))
+	remote.profiles = []zernio.Profile{{ID: "p1", Name: "One"}}
+
+	remote.err = zernio.ErrUnauthorized
+	_, err := s.Profiles(ctx, actor, "one", "")
+	require.ErrorIs(t, err, ErrCredential)
+	rejected, err := load(ctx, s.DB, "one")
+	require.NoError(t, err)
+	require.False(t, rejected.RevokedAt.IsZero())
+	require.Empty(t, rejected.CredentialEncrypted)
+	other, err := load(ctx, s.DB, "two")
+	require.NoError(t, err)
+	key, err := s.key(other)
+	require.NoError(t, err)
+	require.Equal(t, "other-key", key)
+
+	settings, err := s.Settings(ctx, actor, "one")
+	require.NoError(t, err)
+	require.True(t, settings.Configured)
+	configured, err := Configured(ctx, s.DB, "one")
+	require.NoError(t, err)
+	require.True(t, configured)
+
+	// The same key may be entered again, for example after Zernio restores it.
+	remote.err = nil
+	require.NoError(t, s.Configure(ctx, actor, "one", "first-key", "p1", []string{"instagram", "linkedin"}))
+	key, err = s.credential(ctx, s.DB, *accounts[0])
+	require.NoError(t, err)
+	require.Equal(t, "first-key", key)
+}
+
+func TestRemovingConnectionEndsDirectMessageTokens(t *testing.T) {
+	s, actor, _ := setup(t)
+	ctx := t.Context()
+	accounts := configure(t, s, actor, "first-key")
+	_, err := s.DB.NewInsert().Model(&models.SocialAccount{ID: "direct", WorkspaceID: "one", Platform: "x", AccountID: "333", Slug: "direct", AccessTokenEnc: []byte{}, IsActive: true}).Exec(ctx)
+	require.NoError(t, err)
+	for _, id := range []string{accounts[0].ID, "direct"} {
+		_, err := s.DB.ExecContext(ctx, `INSERT INTO x_messaging_grants(social_account_id, workspace_id, remote_user_id, client_id, access_token_encrypted, scopes, expires_at)
+			VALUES (?, 'one', ?, 'client', 'token', 'dm.read', CURRENT_TIMESTAMP)`, id, id)
+		require.NoError(t, err)
+	}
+	require.NoError(t, Disconnect(ctx, s.DB, actor, "one"))
+	var left []string
+	require.NoError(t, s.DB.NewSelect().Table("x_messaging_grants").Column("social_account_id").Scan(ctx, &left))
+	require.Equal(t, []string{"direct"}, left)
+}

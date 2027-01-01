@@ -109,8 +109,12 @@ func (s *AccountSaver) SaveAccountFromInput(ctx context.Context, input SaveAccou
 // key. This is also used when one OAuth grant connects several Pages or
 // organizations.
 //
+// alongside runs last inside that transaction. A caller that must change its
+// own rows together with the accounts does it there, and an error from it saves
+// nothing. It must only touch the database, because the workspace is locked.
+//
 //nolint:gocyclo // Validation, grant grouping, slug allocation, and writes share one transaction boundary.
-func (s *AccountSaver) SaveAccountsFromInputs(ctx context.Context, inputs []SaveAccountInput) ([]*models.SocialAccount, error) {
+func (s *AccountSaver) SaveAccountsFromInputs(ctx context.Context, inputs []SaveAccountInput, alongside ...func(context.Context, bun.Tx) error) ([]*models.SocialAccount, error) {
 	if len(inputs) == 0 {
 		return nil, fmt.Errorf("at least one account is required")
 	}
@@ -163,7 +167,7 @@ func (s *AccountSaver) SaveAccountsFromInputs(ctx context.Context, inputs []Save
 	}
 
 	cachedAvatars := s.cacheAccountAvatars(ctx, accounts, normalizedInputs)
-	retiredAvatars, err := s.persistSaveAccounts(ctx, first, accounts, isExisting, preparedGrants, cachedAvatars, now)
+	retiredAvatars, err := s.persistSaveAccounts(ctx, first, accounts, isExisting, preparedGrants, cachedAvatars, now, alongside)
 	if err != nil {
 		s.deleteUnusedAvatars(ctx, cachedAvatars)
 		return nil, err
@@ -269,7 +273,7 @@ func assembleSaveAccountRecords(inputs []SaveAccountInput, existingAccounts []*m
 	return accounts, isExisting, nil
 }
 
-func (s *AccountSaver) persistSaveAccounts(ctx context.Context, first SaveAccountInput, accounts []*models.SocialAccount, isExisting []bool, preparedGrants []preparedGrant, cachedAvatars []string, now time.Time) ([]string, error) {
+func (s *AccountSaver) persistSaveAccounts(ctx context.Context, first SaveAccountInput, accounts []*models.SocialAccount, isExisting []bool, preparedGrants []preparedGrant, cachedAvatars []string, now time.Time, alongside []func(context.Context, bun.Tx) error) ([]string, error) {
 	var retiredAvatars []string
 	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		if err := organizationguard.LockWorkspace(txCtx, tx, first.WorkspaceID); err != nil {
@@ -312,9 +316,21 @@ func (s *AccountSaver) persistSaveAccounts(ctx context.Context, first SaveAccoun
 				return err
 			}
 		}
-		return persistSaveAccountRows(txCtx, tx, first, accounts, isExisting, now)
+		if err := persistSaveAccountRows(txCtx, tx, first, accounts, isExisting, now); err != nil {
+			return err
+		}
+		return runAlongside(txCtx, tx, alongside)
 	})
 	return retiredAvatars, err
+}
+
+func runAlongside(ctx context.Context, tx bun.Tx, changes []func(context.Context, bun.Tx) error) error {
+	for _, change := range changes {
+		if err := change(ctx, tx); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func activeAccountSlugs(ctx context.Context, db bun.IDB, workspaceID string) (map[string]string, error) {

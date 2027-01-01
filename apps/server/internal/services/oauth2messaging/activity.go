@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/uptrace/bun"
@@ -25,6 +26,9 @@ import (
 const XActivityProvider = "x_activity"
 const InboundOperation = "dm_received"
 const InboundCostMicrousd int64 = 10_000
+
+// receiptSweepBatch bounds one maintenance pass over older receipts.
+const receiptSweepBatch = 500
 
 // AddPricing adds the official XAA inbound price to the existing policy. The
 // caller installs the result through usage.Service.SetProviderCostPolicy.
@@ -216,6 +220,12 @@ func (s *Service) storeReceipt(ctx context.Context, event activityData, encrypte
 		if err = tx.NewSelect().Model(&sub).Where("id = ? AND remote_user_id = ? AND event_type = ?", event.Tag, event.Filter.UserID, event.EventType).Scan(ctx); err != nil {
 			return err
 		}
+		// X can deliver until a removed account's subscription expires. Accept
+		// the event so X stops retrying, and keep nothing.
+		active, err := tx.NewSelect().Model((*models.SocialAccount)(nil)).Where("id = ? AND is_active", sub.SocialAccountID).Exists(ctx)
+		if err != nil || !active {
+			return err
+		}
 		// Validate identity and payload before consuming an allowance slot.
 		if _, err = normalizeLegacyPayload(event, sub.RemoteUserID); err != nil {
 			return err
@@ -295,7 +305,8 @@ func (s *Service) applyReceipt(ctx context.Context, apply ApplyMessages, row rec
 	if err = apply(ctx, row.SocialAccountID, batch); err != nil {
 		return err
 	}
-	if _, err = s.db.NewUpdate().Model(&row).Set("processed = ?", true).WherePK().Exec(ctx); err != nil {
+	// The event ID stays to recognize repeated deliveries. The message does not.
+	if _, err = s.db.NewUpdate().Model(&row).Set("processed = ?", true).Set("payload_encrypted = ?", []byte{}).WherePK().Exec(ctx); err != nil {
 		return err
 	}
 
@@ -385,14 +396,14 @@ func messagingBearer(tagged string) string {
 // Expiration is provider-enforced; reservations remain until reconciliation.
 func (s *Service) Maintain(ctx context.Context) error {
 	_, err := s.db.NewDelete().Model((*authRequest)(nil)).Where("expires_at < ?", s.now()).Exec(ctx)
-	if err != nil {
-		return err
-	}
+	// One failing cleanup must not keep the others, or the shutdowns, from running.
+	failures := errors.Join(err, s.endInactiveAccounts(ctx), s.clearProcessedPayloads(ctx), s.expireUnstoppable(ctx))
 	var subscriptions []subscription
-	if err = s.db.NewSelect().Model(&subscriptions).Where("state = ? AND (received >= event_limit OR expires_at <= ?) AND (last_stop_attempt_at IS NULL OR last_stop_attempt_at <= ?)", "active", s.now(), s.now().Add(-30*time.Second)).OrderExpr("COALESCE(last_stop_attempt_at, created_at) ASC").Limit(100).Scan(ctx); err != nil {
-		return err
+	if err = s.db.NewSelect().Model(&subscriptions).Where("state = ? AND (received >= event_limit OR expires_at <= ?) AND (last_stop_attempt_at IS NULL OR last_stop_attempt_at <= ?)", "active", s.now(), s.now().Add(-30*time.Second)).
+		Where("EXISTS (SELECT 1 FROM x_messaging_grants AS g WHERE g.social_account_id = subscription.social_account_id)").
+		OrderExpr("COALESCE(last_stop_attempt_at, created_at) ASC").Limit(100).Scan(ctx); err != nil {
+		return errors.Join(failures, err)
 	}
-	var failures error
 	for _, sub := range subscriptions {
 		if err = s.StopSubscription(ctx, sub.WorkspaceID, sub.ID); err != nil {
 			failures = errors.Join(failures, err)

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -126,6 +127,64 @@ func TestWebhookDeliveryStopsWhenSponsorLosesWorkspaceAdmin(t *testing.T) {
 	count, err := db.NewSelect().Model((*models.ExternalWebhookDelivery)(nil)).Count(ctx)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
+}
+
+func TestRevokedWebhookKeepsNoSecretAndSendsNothing(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := newWebhookTestDB(t)
+	now := time.Now().UTC()
+	for _, row := range []any{
+		&models.User{ID: "user-1", Email: "user@example.test", CreatedAt: now},
+		&models.Workspace{ID: "ws-1", Name: "One", CreatedAt: now},
+		&models.WorkspaceMember{WorkspaceID: "ws-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin, Status: models.WorkspaceMemberStatusActive},
+		&models.ExternalApplication{ID: "app-1", ClientID: "client-1", Name: "App", ClientType: "confidential", AllowedScopes: "events:subscribe", CreatedAt: now, UpdatedAt: now},
+		&models.ExternalAppInstallation{ID: "installation-1", ApplicationID: "app-1", SponsorUserID: "user-1", Scopes: "events:subscribe", TokenFamilyID: "family-1", CreatedAt: now, UpdatedAt: now},
+		&models.ExternalAppWorkspaceGrant{InstallationID: "installation-1", WorkspaceID: "ws-1", CreatedAt: now, UpdatedAt: now},
+	} {
+		_, err := db.NewInsert().Model(row).Exec(ctx)
+		require.NoError(t, err)
+	}
+	signatures := map[string]string{}
+	service := NewService(db, servicecrypto.NewTokenEncryptor("test-webhook-key"))
+	service.validateURL = func(context.Context, *url.URL) error { return nil }
+	service.httpClient = &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		body, err := io.ReadAll(request.Body)
+		require.NoError(t, err)
+		signatures[request.URL.Host] = request.Header.Get("X-OpenPost-Timestamp") + "|" + string(body) + "|" + request.Header.Get("X-OpenPost-Signature")
+		return &http.Response{StatusCode: http.StatusNoContent, Body: http.NoBody, Request: request}, nil
+	})}
+	// Two revoked rows prove the emptied columns may repeat.
+	create := func(host string) *CreateResult {
+		created, err := service.Create(ctx, CreateInput{InstallationID: "installation-1", WorkspaceID: "ws-1", URL: "https://" + host, EventTypes: []string{"published"}})
+		require.NoError(t, err)
+		return created
+	}
+	first, second, kept := create("first.test"), create("second.test"), create("kept.test")
+	require.NoError(t, EnqueueEvent(ctx, db, models.PublicationLifecycleEvent{ID: "event-1", WorkspaceID: "ws-1", Type: "published", MetadataJSON: `{}`, CreatedAt: now}))
+	require.NoError(t, service.Revoke(ctx, "installation-1", first.Subscription.ID))
+	require.NoError(t, service.Revoke(ctx, "installation-1", second.Subscription.ID))
+
+	for _, id := range []string{first.Subscription.ID, second.Subscription.ID} {
+		var row models.ExternalWebhookSubscription
+		require.NoError(t, db.NewSelect().Model(&row).Where("id = ?", id).Scan(ctx))
+		require.False(t, row.RevokedAt.IsZero())
+		require.Empty(t, row.SecretEncrypted)
+		require.Empty(t, row.SecretHash)
+	}
+	var jobs []models.Job
+	require.NoError(t, db.NewSelect().Model(&jobs).Scan(ctx))
+	require.Len(t, jobs, 3)
+	for _, job := range jobs {
+		require.NoError(t, service.HandleJob(ctx, job.Payload))
+	}
+	require.Len(t, signatures, 1, "only the live webhook receives the event")
+	sent := strings.Split(signatures["kept.test"], "|")
+	require.Len(t, sent, 3)
+	require.Equal(t, "v1="+Signature(kept.Secret, sent[0], sent[1]), sent[2])
+	cancelled, err := db.NewSelect().Model((*models.ExternalWebhookDelivery)(nil)).Where("status = ?", StatusCancelled).Count(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, cancelled)
 }
 
 type roundTripFunc func(*http.Request) (*http.Response, error)

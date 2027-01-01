@@ -62,12 +62,16 @@ func (s Service) Settings(ctx context.Context, actor workspaceaccess.ActorFacts,
 	if len(ids) == 1 {
 		c.ProfileID = ids[0]
 	}
+	configured, err := Configured(ctx, s.DB, workspace)
+	if err != nil {
+		return Settings{}, err
+	}
 	return Settings{
 		Platforms:        zernio.ConnectionPlatforms(),
 		EnabledPlatforms: append([]string{}, c.EnabledPlatforms...),
 		ProfileID:        c.ProfileID, ProfileName: c.ProfileName,
 		ExistingProfileRequired: len(ids) > 1,
-		Configured:              c.configured(), ServerKey: s.ServerKey.ForWorkspace(workspace) != "",
+		Configured:              configured, ServerKey: s.ServerKey.ForWorkspace(workspace) != "",
 	}, nil
 }
 

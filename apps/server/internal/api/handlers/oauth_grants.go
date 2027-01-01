@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/dataretention"
+	"github.com/openpost/backend/internal/services/oauth2messaging"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/publishingconnections"
 	"github.com/openpost/backend/internal/services/tokenmanager"
@@ -64,6 +65,9 @@ func (h *OAuthHandler) DisconnectAccount(api huma.API) {
 			}
 			if updated != 1 {
 				return sql.ErrNoRows
+			}
+			if err := oauth2messaging.EndAccounts(txCtx, tx, account.ID); err != nil {
+				return err
 			}
 			if account.Platform == "youtube" {
 				return dataretention.RetireYouTubeAccount(txCtx, tx, time.Now().UTC(), account.WorkspaceID, account.ID)
@@ -208,7 +212,7 @@ func revokeLegacyAccountGrant(ctx context.Context, db bun.IDB, account models.So
 	if err != nil {
 		return err
 	}
-	return nil
+	return oauth2messaging.EndAccounts(ctx, db, account.ID)
 }
 
 func revokeSharedAccountGrant(ctx context.Context, db bun.IDB, account models.SocialAccount, userID string, now time.Time) error {
@@ -246,11 +250,16 @@ func revokeSharedAccountGrant(ctx context.Context, db bun.IDB, account models.So
 			return sql.ErrNoRows
 		}
 	}
-	if _, err := db.NewUpdate().Model((*models.SocialAccount)(nil)).
+	var accountIDs []string
+	if err := db.NewUpdate().Model((*models.SocialAccount)(nil)).
 		Set("is_active = ?", false).
 		Set("error_message = ?", "Provider authorization revoked").
 		Where("oauth_grant_id = ? AND workspace_id = ?", account.OAuthGrantID, account.WorkspaceID).
-		Exec(ctx); err != nil {
+		Returning("id").
+		Scan(ctx, &accountIDs); err != nil {
+		return err
+	}
+	if err := oauth2messaging.EndAccounts(ctx, db, accountIDs...); err != nil {
 		return err
 	}
 	return tokenmanager.CancelGrantRefreshJobs(ctx, db, account.OAuthGrantID)

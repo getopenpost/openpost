@@ -22,6 +22,8 @@ import (
 	"github.com/uptrace/bun"
 )
 
+var errAccountSelectionGone = errors.New("account selection is no longer pending")
+
 func (h *OAuthHandler) redirectWithAccountSelection(platformName, connectionID string) (*huma.StreamResponse, error) {
 	location := h.frontendURL + "/accounts/callback?status=selection_required&platform=" + url.QueryEscape(platformName) + "&connection_id=" + url.QueryEscape(connectionID)
 	return &huma.StreamResponse{
@@ -329,7 +331,12 @@ func (h *OAuthHandler) persistAccountSelection(ctx context.Context, userID strin
 	); err != nil {
 		return nil, err
 	}
-	accounts, err := saver.SaveAccountsFromInputs(ctx, saveInputs)
+	accounts, err := saver.SaveAccountsFromInputs(ctx, saveInputs, func(txCtx context.Context, tx bun.Tx) error {
+		return deletePendingAccountSelection(txCtx, tx, pending.ID)
+	})
+	if errors.Is(err, errAccountSelectionGone) {
+		return nil, accountSelectionNotFound()
+	}
 	if err != nil {
 		log.Printf("[OAuth Selection] Failed to save selected accounts: %v", err)
 		return nil, huma.Error403Forbidden(accountConnectionErrorMessage(err))
@@ -340,24 +347,38 @@ func (h *OAuthHandler) persistAccountSelection(ctx context.Context, userID strin
 	}
 	firstConnection := accounts[0].ClaimedFirst
 	h.captureDestinationConnected(ctx, userID, pending.WorkspaceID, pending.Platform, len(accounts), firstConnection)
-	if err := h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		if _, err := tx.NewUpdate().Model((*models.OAuthAccountSelection)(nil)).
-			Set("consumed_at = ?", time.Now().UTC()).Where("id = ?", pending.ID).Exec(txCtx); err != nil {
-			return err
-		}
-		_, err := tx.NewDelete().Model((*models.OAuthAccountSelectionReservation)(nil)).
-			Where("selection_id = ?", pending.ID).Exec(txCtx)
-		return err
-	}); err != nil {
-		logAccountConnectionError(pending.Platform, "account_selection_completion_failed", err)
-		return nil, huma.Error500InternalServerError("failed to complete account selection")
-	}
 	return &CompleteAccountSelectionOutput{Body: AccountSelectionCompletionResponse{
 		AccountResponse:   accountResponse(*accounts[0], h.disableLinkedInThreadReplies),
 		WorkspaceID:       pending.WorkspaceID,
 		AccountIDs:        accountIDs,
 		OpenFreshComposer: firstConnection,
 	}}, nil
+}
+
+// deletePendingAccountSelection ends the selection in the transaction that saves
+// its accounts. The row holds the person's whole network sign-in, which reaches
+// further than the accounts they picked, so it must not outlive this step. A
+// missing row means another request already finished it.
+func deletePendingAccountSelection(ctx context.Context, tx bun.Tx, selectionID string) error {
+	result, err := tx.NewDelete().Model((*models.OAuthAccountSelection)(nil)).
+		Where("id = ? AND consumed_at IS NULL", selectionID).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	deleted, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if deleted != 1 {
+		return errAccountSelectionGone
+	}
+	_, err = tx.NewDelete().Model((*models.OAuthAccountSelectionReservation)(nil)).
+		Where("selection_id = ?", selectionID).Exec(ctx)
+	return err
+}
+
+func accountSelectionNotFound() error {
+	return huma.Error404NotFound("account selection not found or expired")
 }
 
 func (h *OAuthHandler) reservePendingAccountSelection(ctx context.Context, selectionID string) error {
@@ -379,7 +400,7 @@ func (h *OAuthHandler) reservePendingAccountSelection(ctx context.Context, selec
 		return huma.Error500InternalServerError("failed to reserve account selection")
 	}
 	if rows != 1 {
-		return huma.Error404NotFound("account selection not found or expired")
+		return accountSelectionNotFound()
 	}
 	return nil
 }
@@ -395,7 +416,7 @@ func (h *OAuthHandler) loadPendingAccountSelection(ctx context.Context, connecti
 		Scan(ctx)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, huma.Error404NotFound("account selection not found or expired")
+			return nil, accountSelectionNotFound()
 		}
 		return nil, huma.Error500InternalServerError("failed to fetch account selection")
 	}

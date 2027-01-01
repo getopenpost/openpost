@@ -18,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/openpost/backend/internal/services/secretlifecycle"
 	"github.com/uptrace/bun"
 )
 
@@ -48,7 +49,8 @@ func withConn(ctx context.Context, db *bun.DB, fn func(*pgx.Conn) error) error {
 }
 
 // WriteArchive writes every table with COPY from one repeatable-read
-// snapshot, plus the media folder, into a ZIP with a manifest.
+// snapshot, plus the media folder, into a ZIP with a manifest. Short-lived
+// credentials are left out.
 func WriteArchive(ctx context.Context, db *bun.DB, options ExportOptions, output io.Writer) (Manifest, error) {
 	if err := options.Paths.Validate(); err != nil {
 		return Manifest{}, err
@@ -109,6 +111,7 @@ func writeArchive(ctx context.Context, conn *pgx.Conn, options ExportOptions, ma
 	}
 
 	archive := zip.NewWriter(output)
+	shortLived := secretlifecycle.ShortLivedTables()
 	for _, table := range tables {
 		writer, err := archive.CreateHeader(&zip.FileHeader{Name: tablePrefix + table.Name + tableSuffix, Method: zip.Deflate, Modified: manifest.CreatedAt})
 		if err != nil {
@@ -116,7 +119,7 @@ func writeArchive(ctx context.Context, conn *pgx.Conn, options ExportOptions, ma
 		}
 		hash := sha256.New()
 		counter := &countingWriter{}
-		tag, err := tx.Conn().PgConn().CopyTo(ctx, io.MultiWriter(writer, hash, counter), copyStatement(table, "TO STDOUT"))
+		tag, err := tx.Conn().PgConn().CopyTo(ctx, io.MultiWriter(writer, hash, counter), exportStatement(table, shortLived[table.Name]))
 		if err != nil {
 			return fmt.Errorf("export table %s: %w", table.Name, err)
 		}
@@ -146,12 +149,27 @@ func (w *countingWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// exportStatement copies a table out. A table of short-lived credentials is
+// written without rows: a restore would only bring back sign-ins and codes that
+// have ended, and a copied archive must not hold live ones. Its empty entry
+// keeps the archive complete for restores that check every table.
+func exportStatement(table Table, withoutRows bool) string {
+	if !withoutRows {
+		return copyStatement(table, "TO STDOUT")
+	}
+	return fmt.Sprintf("COPY (SELECT %s FROM %s WHERE FALSE) TO STDOUT", quotedColumns(table), pgx.Identifier{table.Name}.Sanitize())
+}
+
 func copyStatement(table Table, direction string) string {
+	return fmt.Sprintf("COPY %s (%s) %s", pgx.Identifier{table.Name}.Sanitize(), quotedColumns(table), direction)
+}
+
+func quotedColumns(table Table) string {
 	columns := make([]string, len(table.Columns))
 	for i, column := range table.Columns {
 		columns[i] = pgx.Identifier{column}.Sanitize()
 	}
-	return fmt.Sprintf("COPY %s (%s) %s", pgx.Identifier{table.Name}.Sanitize(), strings.Join(columns, ", "), direction)
+	return strings.Join(columns, ", ")
 }
 
 // readSchema lists the applied schema versions and every table with its

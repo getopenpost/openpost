@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/platform"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/services/secretlifecycle"
 	"github.com/uptrace/bun"
 )
 
@@ -30,38 +30,35 @@ type columnTarget struct {
 	columns     []string
 }
 
-var columnTargets = []columnTarget{
-	{table: "provider_inbox_receipts", primaryKeys: []string{"id"}, columns: []string{"payload_encrypted"}},
-	{table: "zernio_webhook_receipts", primaryKeys: []string{"id"}, columns: []string{"payload_encrypted"}},
-	{table: "x_messaging_grants", primaryKeys: []string{"social_account_id"}, columns: []string{"access_token_encrypted", "refresh_token_encrypted"}},
-	{table: "x_messaging_auth_requests", primaryKeys: []string{"state"}, columns: []string{"verifier_encrypted"}},
-	{table: "x_messaging_receipts", primaryKeys: []string{"event_uuid"}, columns: []string{"payload_encrypted"}},
-	{table: "publishing_connections", primaryKeys: []string{"id"}, columns: []string{"credential_encrypted"}},
-	{table: "workflow_connections", primaryKeys: []string{"id"}, columns: []string{"ciphertext"}},
-	{table: "users", primaryKeys: []string{"id"}, columns: []string{"totp_secret_encrypted"}},
-	{table: "identity_providers", primaryKeys: []string{"id"}, columns: []string{"client_secret_encrypted"}},
-	{table: "oidc_auth_requests", primaryKeys: []string{"id"}, columns: []string{"pkce_verifier_encrypted"}},
-	{table: "oidc_native_handoffs", primaryKeys: []string{"id"}, columns: []string{"token_encrypted"}},
-	{table: "mastodon_instances", primaryKeys: []string{"id"}, columns: []string{"client_secret_encrypted"}},
-	{table: "provider_apps", primaryKeys: []string{"id"}, columns: []string{"client_secret_encrypted", "bot_token_encrypted", "webhook_secret_encrypted"}},
-	{table: "instance_settings", primaryKeys: []string{"key"}, columns: []string{"value_encrypted"}},
-	{table: "ai_prompt_overrides", primaryKeys: []string{"key"}, columns: []string{"value_encrypted"}},
-	{table: "oauth_grants", primaryKeys: []string{"id"}, columns: []string{"access_token_encrypted", "refresh_token_encrypted"}},
-	{table: "social_accounts", primaryKeys: []string{"id"}, columns: []string{"access_token_encrypted", "refresh_token_encrypted"}},
-	{table: "oauth_account_selections", primaryKeys: []string{"id"}, columns: []string{"access_token_encrypted", "refresh_token_encrypted"}},
-	{table: "rendition_media_deliveries", primaryKeys: []string{"rendition_id", "media_id"}, columns: []string{"session_state_encrypted"}},
-	{table: "external_webhook_subscriptions", primaryKeys: []string{"id"}, columns: []string{"secret_encrypted"}},
-}
-
 type jsonTarget struct {
 	table     string
 	typeValue string
 	field     string
 }
 
-var jsonTargets = []jsonTarget{
-	{table: "auth_challenges", typeValue: "totp_setup", field: "secret_encrypted"},
-	{table: "jobs", typeValue: jobregistry.TypeNotificationEmail, field: "accept_url_encrypted"},
+var columnTargets, jsonTargets = registeredTargets()
+
+// registeredTargets takes every encrypted value from the secret register, so a
+// value cannot be registered as encrypted and then be missed by a rotation.
+func registeredTargets() ([]columnTarget, []jsonTarget) {
+	var columns []columnTarget
+	var fields []jsonTarget
+	for _, table := range secretlifecycle.Tables() {
+		target := columnTarget{table: table.Name, primaryKeys: table.PrimaryKey}
+		for _, secret := range table.Secrets {
+			switch {
+			case secret.NotRotated != "":
+			case secret.Kind == secretlifecycle.Encrypted:
+				target.columns = append(target.columns, secret.Column)
+			case secret.Kind == secretlifecycle.EncryptedJSON:
+				fields = append(fields, jsonTarget{table: table.Name, typeValue: secret.RowType, field: secret.Field})
+			}
+		}
+		if len(target.columns) > 0 {
+			columns = append(columns, target)
+		}
+	}
+	return columns, fields
 }
 
 type encryptedRow struct {

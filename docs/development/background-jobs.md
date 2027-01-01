@@ -62,6 +62,8 @@ Each lane's maintenance loop runs beside the lane and recovers that lane's jobs 
 
 The general lane's maintenance loop prunes finished jobs hourly, by their last run time. Completed jobs are kept for 30 days and failed jobs for 90 days, because the Posts page lists failed delivery jobs. Completed runs of recurring collection, sweep and maintenance kinds (`recurringJobTypes` in `jobregistry/retention.go`) are kept for 48 hours: they repeat every few minutes and their outcome lives in the owning sync state. Pending and processing jobs are never pruned. Publications, renditions, lifecycle events, authorization receipts and provider write attempts keep the durable record of each post.
 
+The same hourly run deletes expired and used short-lived credentials, such as pending account selections, sign-in challenges and authorization codes. `services/secretlifecycle/register.go` holds the rule for each table. One failing table does not stop the others.
+
 ## Inspecting Jobs
 
 - Use `GET /api/v1/jobs?limit=50` for the operator-facing job feed, then pass `X-Next-Cursor` as `cursor` for the next page.

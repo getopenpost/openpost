@@ -115,7 +115,11 @@ func (s *Service) List(ctx context.Context, installationID string) ([]models.Ext
 }
 
 func (s *Service) Revoke(ctx context.Context, installationID, subscriptionID string) error {
-	result, err := s.db.NewUpdate().Model((*models.ExternalWebhookSubscription)(nil)).Set("revoked_at = ?", s.now()).Where("id = ? AND installation_id = ? AND revoked_at IS NULL", subscriptionID, installationID).Exec(ctx)
+	// Revocation is final and cancels waiting deliveries, so nothing signs with
+	// this secret again. Both columns are NOT NULL.
+	result, err := s.db.NewUpdate().Model((*models.ExternalWebhookSubscription)(nil)).Set("revoked_at = ?", s.now()).
+		Set("secret_encrypted = ?", []byte{}).Set("secret_hash = ''").
+		Where("id = ? AND installation_id = ? AND revoked_at IS NULL", subscriptionID, installationID).Exec(ctx)
 	if err != nil {
 		return err
 	}

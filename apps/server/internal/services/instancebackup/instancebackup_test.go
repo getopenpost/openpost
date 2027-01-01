@@ -172,6 +172,43 @@ func TestBackupRestoresTablesMediaAndKeepsARestorePoint(t *testing.T) {
 	}
 }
 
+func TestBackupLeavesShortLivedCredentialsOut(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "test-key")
+	f.exec(t, `INSERT INTO users (id, email, password_hash, created_at) VALUES ('u1', 'kept@example.com', 'hash', now())`)
+	f.exec(t, `INSERT INTO workspaces (id, name) VALUES ('w1', 'Workspace')`)
+	f.exec(t, `INSERT INTO oauth_account_selections (id, user_id, workspace_id, platform, access_token_encrypted, expires_at)
+		VALUES ('pending', 'u1', 'w1', 'facebook', 'broad-user-token', now() + interval '20 minutes')`)
+	f.exec(t, `INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at) VALUES ('reset', 'u1', 'reset-link-hash', now() + interval '1 hour')`)
+	archive := f.export(t)
+
+	reader, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sizes := map[string]uint64{}
+	for _, file := range reader.File {
+		sizes[file.Name] = file.UncompressedSize64
+	}
+	for _, name := range []string{"database/oauth_account_selections.copy", "database/password_reset_tokens.copy"} {
+		if size, present := sizes[name]; !present || size != 0 {
+			t.Fatalf("%s: present = %v, size = %d; want an empty entry", name, present, size)
+		}
+	}
+	if sizes["database/users.copy"] == 0 {
+		t.Fatal("users must still be exported")
+	}
+
+	f.restore(t, archive)
+	var pending int
+	if err := f.db.NewRaw("SELECT count(*) FROM oauth_account_selections").Scan(t.Context(), &pending); err != nil || pending != 0 {
+		t.Fatalf("selections after restore = %d, %v", pending, err)
+	}
+	if emails := f.emails(t); len(emails) != 1 {
+		t.Fatalf("users after restore = %v", emails)
+	}
+}
+
 func TestStageRefusesOtherKeysNewerSchemasAndTamperedTables(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "test-key")

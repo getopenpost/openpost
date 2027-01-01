@@ -43,6 +43,7 @@ import (
 	"github.com/openpost/backend/internal/services/publishrecovery"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
 	"github.com/openpost/backend/internal/services/repurpose"
+	"github.com/openpost/backend/internal/services/secretlifecycle"
 	"github.com/openpost/backend/internal/services/tokenmanager"
 	"github.com/openpost/backend/internal/services/trackedlinks"
 	"github.com/openpost/backend/internal/services/videoprocessing"
@@ -618,7 +619,7 @@ func scopeToLane[Q typeFilteredQuery[Q]](w *BackgroundWorker, query Q) Q {
 
 // runMaintenance recovers this lane's stale leases beside the lane, so a long
 // job cannot delay the recovery of a crashed one. The general lane also owns
-// retention of finished jobs.
+// retention of finished jobs and of short-lived credentials.
 func (w *BackgroundWorker) runMaintenance(ctx context.Context) {
 	recovery := time.NewTicker(staleRecoveryInterval)
 	defer recovery.Stop()
@@ -632,6 +633,7 @@ func (w *BackgroundWorker) runMaintenance(ctx context.Context) {
 	w.recoverStaleJobs(ctx)
 	if ownsRetention {
 		w.pruneFinishedJobs(ctx)
+		w.purgeExpiredSecrets(ctx)
 	}
 	for {
 		select {
@@ -643,6 +645,7 @@ func (w *BackgroundWorker) runMaintenance(ctx context.Context) {
 			w.recoverStaleJobs(ctx)
 		case <-retentionTicks:
 			w.pruneFinishedJobs(ctx)
+			w.purgeExpiredSecrets(ctx)
 		}
 	}
 }
@@ -661,6 +664,18 @@ func (w *BackgroundWorker) pruneFinishedJobs(ctx context.Context) {
 	}
 	if runs > 0 {
 		log.Printf("[Worker %s] pruned %d finished planning run(s) past retention\n", w.workerID, runs)
+	}
+}
+
+// purgeExpiredSecrets deletes sign-ins, codes and links that were used or
+// abandoned, as the secret register describes.
+func (w *BackgroundWorker) purgeExpiredSecrets(ctx context.Context) {
+	purged, err := secretlifecycle.PurgeExpired(ctx, w.db, time.Now().UTC())
+	if err != nil && ctx.Err() == nil {
+		log.Printf("[Worker %s] failed to purge expired credentials: %v\n", w.workerID, err)
+	}
+	if purged > 0 {
+		log.Printf("[Worker %s] purged %d expired credential row(s)\n", w.workerID, purged)
 	}
 }
 

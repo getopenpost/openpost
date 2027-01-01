@@ -253,3 +253,79 @@ func TestYouTubeRevocationCommitsBeforeRetryableCleanup(t *testing.T) {
 		})
 	}
 }
+
+// The confirmation dialog promises that removing a connection deletes its
+// saved credentials. X direct messages keep a second set per account.
+func TestRemovingXAccountsEndsTheirDirectMessageCredentials(t *testing.T) {
+	t.Parallel()
+	db := testdb.New(t)
+	ctx := t.Context()
+	seedHandlerUsers(t, db, "user-1")
+	for _, row := range []any{
+		&models.Organization{ID: "organization-1", Name: "OAuth"},
+		&models.Workspace{ID: "workspace-1", OrganizationID: "organization-1", Name: "OAuth"},
+		&models.WorkspaceMember{WorkspaceID: "workspace-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin},
+	} {
+		_, err := db.NewInsert().Model(row).Exec(ctx)
+		require.NoError(t, err)
+	}
+	for _, id := range []string{"shared", "other"} {
+		_, err := db.NewInsert().Model(&models.OAuthGrant{ID: id, WorkspaceID: "workspace-1", Provider: "x", ProviderProjectID: "x-app", ProviderSubject: id, AccessTokenEnc: []byte("token"), TokenVersion: 1, ValidationStatus: "valid", AuthorizationEvidence: "{}"}).Exec(ctx)
+		require.NoError(t, err)
+	}
+	for id, grantID := range map[string]string{"one": "shared", "two": "shared", "three": "shared", "other": "other", "legacy": ""} {
+		account := &models.SocialAccount{ID: id, WorkspaceID: "workspace-1", Platform: "x", AccountID: "remote-" + id, Slug: id, OAuthGrantID: grantID, AccessTokenEnc: []byte("token"), IsActive: true}
+		_, err := db.NewInsert().Model(account).Exec(ctx)
+		require.NoError(t, err)
+		for _, statement := range []string{
+			`INSERT INTO x_messaging_grants(social_account_id, workspace_id, remote_user_id, client_id, access_token_encrypted, refresh_token_encrypted, scopes, expires_at) VALUES (?0, 'workspace-1', ?0, 'client', 'access', 'refresh', 'dm.read', CURRENT_TIMESTAMP)`,
+			`INSERT INTO x_messaging_auth_requests(state, user_id, workspace_id, social_account_id, client_id, verifier_encrypted, expires_at) VALUES (?0, 'user-1', 'workspace-1', ?0, 'client', 'verifier', CURRENT_TIMESTAMP + interval '10 minutes')`,
+			`INSERT INTO x_messaging_subscriptions(id, social_account_id, workspace_id, remote_user_id, remote_subscription_id, event_type, event_limit, state, expires_at) VALUES (?0, ?0, 'workspace-1', ?0, ?0, 'dm.sent', 5, 'active', CURRENT_TIMESTAMP + interval '10 minutes')`,
+			`INSERT INTO x_messaging_receipts(event_uuid, subscription_id, social_account_id, payload_encrypted) VALUES (?0, ?0, ?0, 'message')`,
+		} {
+			_, err = db.ExecContext(ctx, statement, id)
+			require.NoError(t, err)
+		}
+	}
+	handler := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-key"), nil, testAuthenticator{}, false, "https://app.openpost.test")
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
+	handler.DisconnectAccount(api)
+	handler.RevokeAccountGrant(api)
+	remaining := func(want ...string) {
+		t.Helper()
+		for table, query := range map[string]string{
+			"grants":        "SELECT social_account_id FROM x_messaging_grants",
+			"auth requests": "SELECT social_account_id FROM x_messaging_auth_requests",
+			"payloads":      "SELECT social_account_id FROM x_messaging_receipts WHERE octet_length(payload_encrypted) > 0 AND NOT processed",
+			"accounts":      "SELECT id FROM social_accounts WHERE is_active",
+		} {
+			var ids []string
+			require.NoError(t, db.NewRaw(query).Scan(ctx, &ids))
+			require.ElementsMatch(t, want, ids, table)
+		}
+	}
+	remove := func(path string, status int) {
+		t.Helper()
+		response := oauthSelectionRequest(t, e, http.MethodDelete, "/api/v1/accounts/"+path, nil, true)
+		require.Equal(t, status, response.Code, response.Body.String())
+	}
+
+	remove("one", http.StatusNoContent)
+	remaining("two", "three", "other", "legacy")
+
+	// The credentials and the account's state change together or not at all.
+	failRowsWith(t, db, "x_messaging_grants", "BEFORE DELETE", "", "temporary failure")
+	remove("two/grant", http.StatusInternalServerError)
+	remaining("two", "three", "other", "legacy")
+	var shared models.OAuthGrant
+	require.NoError(t, db.NewSelect().Model(&shared).Where("id = ?", "shared").Scan(ctx))
+	require.True(t, shared.RevokedAt.IsZero())
+	_, err := db.ExecContext(ctx, "DROP FUNCTION fail_x_messaging_grants CASCADE")
+	require.NoError(t, err)
+
+	remove("two/grant", http.StatusNoContent)
+	remaining("other", "legacy")
+	remove("legacy/grant", http.StatusNoContent)
+	remaining("other")
+}

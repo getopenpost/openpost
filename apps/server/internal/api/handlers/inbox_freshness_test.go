@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	messagingservice "github.com/openpost/backend/internal/services/messaging"
 	"github.com/openpost/backend/internal/testdb"
@@ -64,5 +65,5 @@ func TestInboxChangesReturnsClientClosedWhenClientCancelsLongPoll(t *testing.T) 
 	pollRec := httptest.NewRecorder()
 	e.ServeHTTP(pollRec, pollReq)
 
-	require.Equal(t, statusClientClosedRequest, pollRec.Code, pollRec.Body.String())
+	require.Equal(t, middleware.StatusClientClosedRequest, pollRec.Code, pollRec.Body.String())
 }

@@ -280,6 +280,7 @@ func main() {
 	e.Server.IdleTimeout = 60 * time.Second
 	e.Use(echo.WrapMiddleware(telemetryRecorder.WrapHTTP))
 	e.Use(middleware.RequestID())
+	e.Use(apimiddleware.RecordClientClosedRequests())
 	e.Use(middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
 		LogLatency:      true,
 		LogRemoteIP:     true,

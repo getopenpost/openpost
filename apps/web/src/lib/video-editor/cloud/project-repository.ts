@@ -723,7 +723,7 @@ export class CloudVideoProjectRepository<TDocument extends object> {
 				params: { path: { id: entry.projectId } },
 				body: entry.batch
 			});
-			if ([400, 404, 409, 422].includes(response.status)) return { outcome: 'refused' };
+			if ([400, 404, 409, 413, 422].includes(response.status)) return { outcome: 'refused' };
 			if (error || !data) throw new UserFacingError(m.video_editor_save_failed_detail());
 			await this.invalidateProjectState(entry.projectId);
 			return data.outcome === 'conflict'

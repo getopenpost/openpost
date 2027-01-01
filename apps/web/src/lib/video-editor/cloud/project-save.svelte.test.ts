@@ -39,7 +39,7 @@ function transport() {
 	});
 	return { sent, status };
 }
-it.each([400, 404, 409, 422])(
+it.each([400, 404, 409, 413, 422])(
 	'keeps the document for a copy and retires a %i refusal',
 	async (code) => {
 		const { sent, status } = transport();

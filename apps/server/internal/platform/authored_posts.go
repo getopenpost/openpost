@@ -1,0 +1,156 @@
+package platform
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/openpost/backend/internal/weblink"
+)
+
+// AuthoredPostReader reads what an account's owner posted on the network
+// itself, complete enough to publish it on another network. NativePostReader
+// keeps a bounded excerpt for the read-only library and is not a source for
+// publishing.
+type AuthoredPostReader interface {
+	AuthoredPostSupport() AuthoredPostSupport
+	// ListAuthoredPosts returns the account's posts after input.Position, oldest
+	// first. It may return a post again; callers recognize it by ID.
+	ListAuthoredPosts(ctx context.Context, accessToken string, input AuthoredPostRequest) (AuthoredPostPage, error)
+	// ReadAuthoredThread returns the present version of one post followed by the
+	// author's own replies to it, in reading order. It returns
+	// ErrAuthoredPostGone when the author deleted the post.
+	ReadAuthoredThread(ctx context.Context, accessToken string, input AuthoredPostRequest, postID string) (AuthoredPostPage, error)
+}
+
+// ErrAuthoredPostGone reports that the network no longer shows a post.
+var ErrAuthoredPostGone = errors.New("the post no longer exists on its network")
+
+type AuthoredPostSupport struct {
+	Supported bool
+	// UnavailableReason is a sentence for people, set when Supported is false.
+	UnavailableReason string
+	RequiredScopes    []string
+	// MinInterval is the shortest polite time between two checks of one account.
+	MinInterval time.Duration
+	// ThreadQuiet is how long after the author's last part a thread counts as
+	// finished.
+	ThreadQuiet time.Duration
+	// Metered is set when the network charges for each post and file it returns.
+	// Callers then reserve MaxPosts before a read and settle with the counts of
+	// the page.
+	Metered bool
+}
+
+type AuthoredPostRequest struct {
+	AccountID     string
+	AccountHandle string
+	InstanceURL   string
+	// Position is the Next value of an earlier page. Empty starts at Since.
+	Position string
+	Since    time.Time
+	// MaxPosts bounds one read. Zero leaves it to the reader.
+	MaxPosts int
+}
+
+// AuthoredPostPage holds complete posts. Errors use NativePostError, so a
+// caller tells missing permission, a rate limit and an outage apart.
+type AuthoredPostPage struct {
+	Posts []AuthoredPost
+	// Next is the position after the newest post returned. Without new posts it
+	// repeats the request's position.
+	Next string
+	// More reports that newer posts remain. Reading again from Next returns them.
+	More bool
+	// BilledPosts and BilledMedia count what a metered network charged for,
+	// including posts this page left out.
+	BilledPosts int
+	BilledMedia int
+}
+
+type AuthoredPostKind string
+
+const (
+	AuthoredOriginal AuthoredPostKind = "original"
+	// AuthoredSelfReply continues a post of the same author.
+	AuthoredSelfReply AuthoredPostKind = "self_reply"
+	// AuthoredReply answers somebody else.
+	AuthoredReply  AuthoredPostKind = "reply"
+	AuthoredRepost AuthoredPostKind = "repost"
+	AuthoredQuote  AuthoredPostKind = "quote"
+)
+
+type AuthoredAudience string
+
+const (
+	AuthoredPublic  AuthoredAudience = "public"
+	AuthoredLimited AuthoredAudience = "limited"
+	// AuthoredAudienceUnknown must be treated like a limited audience.
+	AuthoredAudienceUnknown AuthoredAudience = ""
+)
+
+type AuthoredPost struct {
+	// ID has the form ownpostidentity compares, such as an AT URI on Bluesky.
+	ID string
+	// Aliases are other IDs the network itself confirms for this post.
+	Aliases  []string
+	RootID   string
+	ParentID string
+	Kind     AuthoredPostKind
+	Audience AuthoredAudience
+
+	URL       weblink.Link
+	CreatedAt time.Time
+	// EditedAt is zero when the post was never edited or the network does not say.
+	EditedAt time.Time
+	// Language is a BCP 47 tag, or empty.
+	Language string
+
+	// Text is what people read: plain text with its line breaks and hashtags,
+	// links written out instead of shortened, and without the address a network
+	// appends for the post's own pictures.
+	Text     string
+	Mentions []AuthoredMention
+	// LinkURL is the address of a preview card that the text does not contain.
+	LinkURL string
+	// ContentWarning is the author's warning text. Sensitive marks media the
+	// author asked to hide.
+	ContentWarning string
+	Sensitive      bool
+	Media          []AuthoredMedia
+	// HasPoll and OtherParts name what a copy cannot hold. OtherParts are words
+	// for people, such as "a live audio room".
+	HasPoll    bool
+	OtherParts []string
+}
+
+// AuthoredMention is a person named in Text, by UTF-8 byte offsets.
+type AuthoredMention struct {
+	Start       int
+	End         int
+	ProviderID  string
+	Handle      string
+	DisplayName string
+	ProfileURL  weblink.Link
+}
+
+type AuthoredMediaKind string
+
+const (
+	AuthoredImage AuthoredMediaKind = "image"
+	AuthoredVideo AuthoredMediaKind = "video"
+	// AuthoredGIF is a silent loop, often delivered as a video file.
+	AuthoredGIF AuthoredMediaKind = "gif"
+)
+
+// AuthoredMedia describes one attached file in its best available quality.
+type AuthoredMedia struct {
+	Kind AuthoredMediaKind
+	// URL may be signed and short-lived. Never store or log it. It is empty when
+	// the network does not hand out the file.
+	URL      string
+	AltText  string
+	Width    int
+	Height   int
+	Duration time.Duration
+}

@@ -73,16 +73,6 @@ func ValidateURL(ctx context.Context, remote *url.URL, policy URLPolicy) error {
 	return nil
 }
 
-func NewHTTPClient(timeout time.Duration, policy URLPolicy) *http.Client {
-	return &http.Client{
-		Timeout:   timeout,
-		Transport: NewTransport(policy),
-		CheckRedirect: func(req *http.Request, _ []*http.Request) error {
-			return ValidateURL(req.Context(), req.URL, policy)
-		},
-	}
-}
-
 func NewTransport(policy URLPolicy) *http.Transport {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil

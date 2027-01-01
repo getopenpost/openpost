@@ -99,7 +99,7 @@ func (h *PublicationHandler) listAssignedPublicationReviews(ctx context.Context,
 	}
 	// Only the publication's current, undecided epoch is actionable.
 	var reviews []models.PublicationReview
-	if err := h.db.NewSelect().Model(&reviews).
+	if err := h.db.NewSelect().Model(&reviews).Column(reviewListColumns...).
 		Join("JOIN publications AS publication ON publication.review_id = publication_review.id AND publication.review_epoch = publication_review.epoch").
 		Where("publication_review.workspace_id = ? AND publication.workspace_id = ?", workspaceID, workspaceID).
 		Where("publication_review.reviewer_id = ? AND publication_review.decision = ''", userID).

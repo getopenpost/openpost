@@ -34,11 +34,13 @@ type ImageEditorTemplateResponse struct {
 }
 
 type ListImageEditorTemplatesInput struct {
+	Cursor      string `query:"cursor" maxLength:"1024"`
 	WorkspaceID string `query:"workspace_id" required:"true"`
 }
 
 type ListImageEditorTemplatesOutput struct {
-	Body struct {
+	NextCursor string `header:"X-Next-Cursor" doc:"Pass as cursor to read the next 50 workspace templates"`
+	Body       struct {
 		Templates []ImageEditorTemplateResponse `json:"templates"`
 		CanEdit   bool                          `json:"can_edit"`
 	}
@@ -385,13 +387,28 @@ func (h *ImageEditorHandler) listTemplates(ctx context.Context, input *ListImage
 	}
 	out := &ListImageEditorTemplatesOutput{}
 	out.Body.CanEdit = canEdit
-	out.Body.Templates = builtinImageEditorTemplates()
+	cursor, err := decodeEditorRevisionCursor(input.Cursor)
+	if err != nil {
+		return nil, huma.Error400BadRequest("Invalid template cursor")
+	}
+	out.Body.Templates = []ImageEditorTemplateResponse{}
 	var templates []models.DesignTemplate
-	if err := h.db.NewSelect().Model(&templates).
+	query := h.db.NewSelect().Model(&templates).
+		Column("id", "workspace_id", "name", "category", "preset_key", "preview_media_id", "snapshot_json", "created_at", "updated_at").
 		Where("workspace_id = ?", input.WorkspaceID).
-		OrderExpr("updated_at DESC").
-		Scan(ctx); err != nil {
+		OrderExpr("updated_at DESC, id DESC").Limit(editorRevisionDefaultLimit + 1)
+	if cursor.ID == "" {
+		out.Body.Templates = builtinImageEditorTemplates()
+	} else {
+		query = query.Where("(updated_at, id) < (?, ?)", cursor.CreatedAt, cursor.ID)
+	}
+	if err := query.Scan(ctx); err != nil {
 		return nil, huma.Error500InternalServerError("failed to list OpenPost Image Editor templates")
+	}
+	if len(templates) > editorRevisionDefaultLimit {
+		templates = templates[:editorRevisionDefaultLimit]
+		last := templates[len(templates)-1]
+		out.NextCursor = encodeEditorRevisionCursor(last.UpdatedAt, last.ID)
 	}
 	for _, template := range templates {
 		var payload ImageEditorDocumentPayload

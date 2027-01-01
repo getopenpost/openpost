@@ -1,3 +1,3 @@
 ### Security
 
-- Image and video editors load version history in small pages. Cloud video projects now limit autosave storage while keeping the current version, named checkpoints and versions needed for unresolved conflicts.
+- Image and video editors load history in pages. Cloud video projects keep frequent recent saves and space older ones out, while protecting checkpoints and edits needed for recovery.

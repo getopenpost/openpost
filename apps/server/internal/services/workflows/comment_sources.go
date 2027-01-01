@@ -121,7 +121,7 @@ func commentWorkflowWins(ctx context.Context, db bun.IDB, current workflowRecord
 		return true, nil
 	}
 	var candidates []workflowRecord
-	if err := db.NewSelect().Model(&candidates).Where("workspace_id = ? AND enabled = ?", current.WorkspaceID, true).Order("created_at ASC", "id ASC").Limit(maxWorkflows).Scan(ctx); err != nil {
+	if err := db.NewSelect().Model(&candidates).Column("id", "published_json", "source_started_at").Where("workspace_id = ? AND enabled = ?", current.WorkspaceID, true).Order("created_at ASC", "id ASC").Limit(maxWorkflows).Scan(ctx); err != nil {
 		return false, err
 	}
 	winner := ""

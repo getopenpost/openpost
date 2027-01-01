@@ -512,7 +512,7 @@ func (s *Service) DeleteCheckpoint(ctx context.Context, actor workspaceaccess.Ac
 		if err != nil {
 			return err
 		}
-		return trimHistory(txCtx, tx, project.ID, maxHistoryBytes)
+		return trimHistory(txCtx, tx, project.ID, now, maxHistoryBytes)
 	})
 }
 
@@ -532,7 +532,7 @@ func (s *Service) RestoreRevision(ctx context.Context, actor workspaceaccess.Act
 		if err := authorize(txCtx, tx, actor, project.WorkspaceID, workspaceaccess.LevelEdit); err != nil {
 			return err
 		}
-		document, err := loadRevisionDocument(txCtx, tx, project.ID, revision, project.HeadRevision, s.now().UTC())
+		document, err := loadRevisionDocument(txCtx, tx, project.ID, revision, s.now().UTC())
 		if err != nil {
 			return err
 		}
@@ -810,7 +810,7 @@ func (s *Service) applyMutation(ctx context.Context, tx bun.Tx, actor workspacea
 }
 
 func (s *Service) createMutationConflict(ctx context.Context, tx bun.Tx, actor workspaceaccess.ActorFacts, input ApplyMutationInput, project *models.VideoProject, overlaps []string) (*MutationResult, error) {
-	baseDocument, err := loadRevisionDocument(ctx, tx, project.ID, input.BaseRevision, project.HeadRevision, s.now().UTC())
+	baseDocument, err := loadRevisionDocument(ctx, tx, project.ID, input.BaseRevision, s.now().UTC())
 	if errors.Is(err, ErrNotFound) {
 		return nil, ErrRevisionChanged
 	}
@@ -948,7 +948,7 @@ func (s *Service) resolveConflict(ctx context.Context, tx bun.Tx, actor workspac
 	if input.Resolution == ConflictUseBranch {
 		err = s.useConflictBranch(ctx, tx, actor, input.DeviceID, project, conflict, now)
 	} else {
-		err = trimHistory(ctx, tx, project.ID, maxHistoryBytes)
+		err = trimHistory(ctx, tx, project.ID, now, maxHistoryBytes)
 	}
 	return project, err
 }
@@ -1304,17 +1304,17 @@ func loadMutationReplay(ctx context.Context, db bun.IDB, projectID, mutationID s
 	return result, true, nil
 }
 
-func loadRevisionDocument(ctx context.Context, db bun.IDB, projectID string, revision, head int64, now time.Time) (json.RawMessage, error) {
-	var row models.VideoProjectRevision
-	if err := db.NewSelect().Model(&row).Column("document_json").
-		Where("project_id = ? AND revision = ? AND (expires_at IS NULL OR expires_at > ? OR revision = ?)", projectID, revision, now, head).
-		Scan(ctx); err != nil {
+func loadRevisionDocument(ctx context.Context, db bun.IDB, projectID string, revision int64, now time.Time) (json.RawMessage, error) {
+	var document string
+	if err := db.NewSelect().TableExpr("video_project_revisions AS r").Column("document_json").
+		Where("project_id = ? AND revision = ?", projectID, revision).Where(readableRevision, now).
+		Scan(ctx, &document); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
-	return json.RawMessage(row.DocumentJSON), nil
+	return json.RawMessage(document), nil
 }
 
 func projectSyncState(ctx context.Context, db bun.IDB, projectID string) (string, string, error) {

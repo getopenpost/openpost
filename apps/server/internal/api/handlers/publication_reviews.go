@@ -273,6 +273,9 @@ type PublicationReviewsInput struct {
 	PathID string `path:"id"`
 }
 
+// Both lists show the submitted snapshot. Fingerprints stay in the review transaction.
+var reviewListColumns = []string{"id", "publication_id", "workspace_id", "requested_by", "reviewer_id", "epoch", "includes_schedule", "snapshot_json", "note", "decision", "feedback", "created_at", "decided_at", "link_id", "decided_by_name"}
+
 func (h *PublicationHandler) listPublicationReviews(ctx context.Context, input *PublicationReviewsInput) (*PublicationReviewsOutput, error) {
 	userID := middleware.GetUserID(ctx)
 	var reviews []models.PublicationReview
@@ -284,12 +287,12 @@ func (h *PublicationHandler) listPublicationReviews(ctx context.Context, input *
 	if err != nil {
 		return nil, err
 	}
-	query := h.db.NewSelect().Model(&reviews).Where("publication_id = ?", post.ID)
+	query := h.db.NewSelect().Model(&reviews).Column(reviewListColumns...).Where("publication_id = ?", post.ID).Limit(50)
 	if reviewOnly {
 		// Versions sent to another client are earlier drafts of this post.
 		query = query.Where("reviewer_id = ?", userID)
 	}
-	if err := query.Order("created_at DESC").Limit(50).Scan(ctx); err != nil {
+	if err := query.Order("created_at DESC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	response := make([]PublicationReviewResponse, 0, len(reviews))

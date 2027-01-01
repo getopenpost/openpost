@@ -414,9 +414,10 @@ func imageEditorDocumentPayload(
 	}
 	var pages []models.DesignPage
 	if err := db.NewSelect().Model(&pages).
+		Column("id", "name", "background_color", "background_json", "scene_json", "preview_media_id", "latest_export_media_id").
 		Where("design_document_id = ?", document.ID).
-		OrderExpr("display_order ASC").
-		Scan(ctx); err != nil {
+		OrderExpr("display_order ASC").Limit(imageEditorMaxPages + 1).
+		Scan(ctx); err != nil || len(pages) > imageEditorMaxPages {
 		return payload, errors.New("failed to load OpenPost Image Editor pages")
 	}
 	payload.Pages = make([]ImageEditorPagePayload, 0, len(pages))
@@ -518,12 +519,15 @@ func syncImageEditorPages(ctx context.Context, tx bun.Tx, documentID string, pag
 		return err
 	}
 	var existing []models.DesignPage
-	if err := tx.NewSelect().Model(&existing).
+	if err := tx.NewSelect().Model(&existing).Column("id").
 		Where("design_document_id = ?", documentID).
-		OrderExpr("display_order ASC, id ASC").
+		OrderExpr("display_order ASC, id ASC").Limit(imageEditorMaxPages + 1).
 		For("UPDATE").
 		Scan(ctx); err != nil {
 		return err
+	}
+	if len(existing) > imageEditorMaxPages {
+		return errors.New("OpenPost Image Editor design has too many pages")
 	}
 	existingByID := make(map[string]models.DesignPage, len(existing))
 	for _, page := range existing {

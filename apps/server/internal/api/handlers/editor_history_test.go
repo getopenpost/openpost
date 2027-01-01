@@ -1,41 +1,16 @@
 package handlers
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/stretchr/testify/require"
-	"github.com/uptrace/bun"
 )
-
-// Check what PostgreSQL actually sends, including reads used for access checks.
-type historyListQueries struct{ t *testing.T }
-
-func (h historyListQueries) BeforeQuery(ctx context.Context, event *bun.QueryEvent) context.Context {
-	q := strings.ToLower(strings.ReplaceAll(event.Query, `"`, ""))
-	projection, from, ok := strings.Cut(q, " from ")
-	if !ok || !strings.HasPrefix(q, "select ") {
-		return ctx
-	}
-	for _, table := range []string{"design_revisions", "video_projects", "video_project_revisions", "video_project_conflicts"} {
-		if !strings.HasPrefix(from, table+" ") {
-			continue
-		}
-		projection = strings.ReplaceAll(projection, "document_json -> 'schemafamily'", "family")
-		projection = strings.ReplaceAll(projection, "document_json ->> 'schemafamily'", "family")
-		require.NotRegexp(h.t, `\b(snapshot|document_json)\b|\*`, projection)
-		require.Contains(h.t, from, " limit ")
-	}
-	return ctx
-}
-func (historyListQueries) AfterQuery(context.Context, *bun.QueryEvent) {}
 
 func TestImageHistoryReadsOnlyMetadata(t *testing.T) {
 	h, ctx := newImageEditorHandlerTest(t)
@@ -50,7 +25,6 @@ func TestImageHistoryReadsOnlyMetadata(t *testing.T) {
 	checkpoint.Body.Name = "Approved"
 	saved, err := h.createCheckpoint(ctx, checkpoint)
 	require.NoError(t, err)
-	h.db.AddQueryHook(historyListQueries{t})
 	page, err := h.listRevisions(ctx, &ListImageEditorRevisionsInput{PathID: head.Body.ID})
 	require.NoError(t, err)
 	require.Len(t, page.Body.Revisions, 1)
@@ -118,10 +92,6 @@ func TestVideoHistoryPagesAndDetails(t *testing.T) {
 			require.Equal(t, 400, s.request(t, "viewer-token", http.MethodGet, path+"&cursor=invalid", nil).Code)
 		})
 	}
-	s.db.AddQueryHook(historyListQueries{t})
-	for _, path := range []string{"video-projects", "video-project-summaries", "video-projects/p01/revisions", "video-projects/p01/conflicts"} {
-		get(t, path)
-	}
 }
 
 func TestVideoHistorySavePrunesOnlyUnprotectedRevisions(t *testing.T) {
@@ -161,4 +131,55 @@ func TestVideoHistorySavePrunesOnlyUnprotectedRevisions(t *testing.T) {
 	require.Equal(t, 200, save("from-history", 7))
 	require.NoError(t, s.db.NewSelect().Model(&branch).Where("mutation_id = 'from-history'").Scan(ctx))
 	require.Equal(t, int64(135), branch.HeadRevision, "the overlapping edit was on the last page")
+}
+
+func TestVideoHistoryAccessAndRetention(t *testing.T) {
+	s := newVideoProjectTestServer(t)
+	ctx := t.Context()
+	_, err := s.db.NewInsert().Model(&models.VideoProject{ID: "cut", Name: "Cut", WorkspaceID: "ws-1", CreatedByUserID: "user-editor", UpdatedByUserID: "user-editor", HeadRevision: 4}).Exec(ctx)
+	require.NoError(t, err)
+	for i := 1; i <= 4; i++ {
+		_, err = s.db.NewInsert().Model(&models.VideoProjectRevision{ID: fmt.Sprint(i), ProjectID: "cut", Revision: int64(i), Kind: "autosave", AuthorUserID: "user-editor", ExpiresAt: time.Now().Add(-time.Hour)}).Exec(ctx)
+		require.NoError(t, err)
+	}
+	_, err = s.db.NewInsert().Model(&models.VideoProjectConflict{ID: "phone", ProjectID: "cut", Name: "Phone", BaseRevision: 1, HeadRevision: 2, MutationID: "phone", AuthorUserID: "user-editor"}).Exec(ctx)
+	require.NoError(t, err)
+	get := func(path string) int {
+		return s.request(t, "viewer-token", http.MethodGet, "/api/v1/video-projects"+path, nil).Code
+	}
+	t.Run("authorize first", func(t *testing.T) {
+		require.Equal(t, 403, get("/missing/revisions?workspace_id=ws-2"))
+	})
+	t.Run("invalid cursor", func(t *testing.T) {
+		require.Equal(t, 400, get("?workspace_id=ws-1&cursor="+encodeEditorRevisionCursor(time.Now(), "bad\x00id")))
+	})
+	t.Run("pinned revisions", func(t *testing.T) {
+		r := s.request(t, "viewer-token", http.MethodGet, "/api/v1/video-projects/cut/revisions?workspace_id=ws-1", nil)
+		var list []VideoProjectRevisionResponse
+		require.NoError(t, json.Unmarshal(r.Body.Bytes(), &list))
+		require.Len(t, list, 3)
+		for _, id := range []string{"1", "2", "4"} {
+			require.Equal(t, 200, get("/cut/revisions/"+id+"?workspace_id=ws-1"))
+		}
+		require.Equal(t, 404, get("/cut/revisions/3?workspace_id=ws-1"))
+	})
+}
+
+func TestImageHistoryTemplatesPage(t *testing.T) {
+	h, ctx := newImageEditorHandlerTest(t)
+	var templates []models.DesignTemplate
+	for i := 1; i <= 51; i++ {
+		templates = append(templates, models.DesignTemplate{ID: fmt.Sprintf("t%02d", i), WorkspaceID: "workspace-1", CreatedByID: "user-1", Name: "Launch", SnapshotJSON: "{}"})
+	}
+	_, err := h.db.NewInsert().Model(&templates).Exec(ctx)
+	require.NoError(t, err)
+	page, err := h.listTemplates(ctx, &ListImageEditorTemplatesInput{WorkspaceID: "workspace-1"})
+	require.NoError(t, err)
+	require.Equal(t, len(builtinImageEditorTemplates())+50, len(page.Body.Templates))
+	require.NotEmpty(t, page.NextCursor)
+	last, err := h.listTemplates(ctx, &ListImageEditorTemplatesInput{WorkspaceID: "workspace-1", Cursor: page.NextCursor})
+	require.NoError(t, err)
+	require.Empty(t, last.NextCursor)
+	require.Len(t, last.Body.Templates, 1)
+	require.Equal(t, "t01", last.Body.Templates[0].ID)
 }

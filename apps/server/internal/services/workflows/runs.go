@@ -133,7 +133,8 @@ func (s *Service) listRuns(ctx context.Context, actor workspaceaccess.ActorFacts
 }
 
 func (s *Service) Runs(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, workflowID string) ([]Run, error) {
-	records, err := s.listRuns(ctx, actor, workspaceID, workflowID, s.db.NewSelect())
+	records, err := s.listRuns(ctx, actor, workspaceID, workflowID, s.db.NewSelect().
+		Column("id", "workflow_id", "workspace_id", "workflow_name", "workflow_revision", "mode", "state", "revision", "definition_json", "source_json", "results_json", "current_step_id", "error", "wake_at", "created_at", "updated_at"))
 	if err != nil {
 		return nil, err
 	}

@@ -47,7 +47,7 @@ type Conflict struct {
 }
 
 type Revision struct {
-	bun.BaseModel  `bun:"table:video_project_revisions"`
+	bun.BaseModel  `bun:"table:video_project_revisions,alias:r"`
 	Revision       int64
 	ParentRevision int64
 	Kind           string
@@ -61,16 +61,17 @@ type Revision struct {
 }
 
 func (s *Service) readProject(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, projectID string) (*ProjectSummary, error) {
+	workspaceID = strings.TrimSpace(workspaceID)
+	if err := authorize(ctx, s.db, actor, workspaceID, workspaceaccess.LevelRead); err != nil {
+		return nil, err
+	}
 	var project ProjectSummary
-	err := s.db.NewSelect().Model(&project).Column("id", "workspace_id", "head_revision").
-		Where("id = ? AND workspace_id = ? AND trashed_at IS NULL", strings.TrimSpace(projectID), strings.TrimSpace(workspaceID)).Limit(1).Scan(ctx)
+	err := s.db.NewSelect().Model(&project).Column("id", "workspace_id").
+		Where("id = ? AND workspace_id = ? AND trashed_at IS NULL", strings.TrimSpace(projectID), workspaceID).Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
-		return nil, err
-	}
-	if err := authorize(ctx, s.db, actor, project.WorkspaceID, workspaceaccess.LevelRead); err != nil {
 		return nil, err
 	}
 	return &project, nil
@@ -116,7 +117,7 @@ func (s *Service) ListRevisions(ctx context.Context, actor workspaceaccess.Actor
 	}
 	var rows []Revision
 	q := s.db.NewSelect().Model(&rows).Where("project_id = ?", project.ID).
-		Where("expires_at IS NULL OR expires_at > ? OR revision = ?", s.now().UTC(), project.HeadRevision)
+		Where(readableRevision, s.now().UTC())
 	if before > 0 {
 		q = q.Where("revision < ?", before)
 	}
@@ -147,7 +148,7 @@ func (s *Service) RevisionDocument(ctx context.Context, actor workspaceaccess.Ac
 	if err != nil {
 		return nil, err
 	}
-	return loadRevisionDocument(ctx, s.db, project.ID, revision, project.HeadRevision, s.now().UTC())
+	return loadRevisionDocument(ctx, s.db, project.ID, revision, s.now().UTC())
 }
 
 func (s *Service) ConflictDocument(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, projectID, conflictID string) (json.RawMessage, error) {

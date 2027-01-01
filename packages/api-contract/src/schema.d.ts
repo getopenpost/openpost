@@ -39804,6 +39804,7 @@ export interface operations {
     "list-image-editor-templates": {
         parameters: {
             query: {
+                cursor?: string;
                 workspace_id: string;
             };
             header?: never;
@@ -39815,6 +39816,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Next-Cursor"?: string;
                     [name: string]: unknown;
                 };
                 content: {

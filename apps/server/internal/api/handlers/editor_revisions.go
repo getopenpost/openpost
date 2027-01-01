@@ -45,7 +45,7 @@ func decodeEditorRevisionCursor(value string) (editorRevisionCursor, error) {
 		return editorRevisionCursor{}, errors.New("invalid editor revision cursor")
 	}
 	var payload editorRevisionCursorPayload
-	if err := json.Unmarshal(decoded, &payload); err != nil || strings.TrimSpace(payload.ID) == "" {
+	if err := json.Unmarshal(decoded, &payload); err != nil || strings.TrimSpace(payload.ID) == "" || strings.ContainsRune(payload.ID, 0) {
 		return editorRevisionCursor{}, errors.New("invalid editor revision cursor")
 	}
 	createdAt, err := time.Parse(time.RFC3339Nano, payload.CreatedAt)

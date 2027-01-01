@@ -70,7 +70,9 @@ func (s *Service) List(ctx context.Context, actor workspaceaccess.ActorFacts, wo
 		return nil, err
 	}
 	records := []workflowRecord{}
-	if err := s.db.NewSelect().Model(&records).Where("workspace_id = ?", workspaceID).Order("updated_at DESC").Limit(maxWorkflows).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&records).
+		Column("id", "workspace_id", "name", "description", "revision", "published_revision", "enabled", "draft_json", "published_json", "source_error", "last_checked_at", "created_at", "updated_at").
+		Where("workspace_id = ?", workspaceID).Order("updated_at DESC").Limit(maxWorkflows).Scan(ctx); err != nil {
 		return nil, err
 	}
 	lastRuns, err := s.lastLiveRuns(ctx, workspaceID)
@@ -98,7 +100,7 @@ func (s *Service) lastLiveRuns(ctx context.Context, workspaceID string) (map[str
 		ColumnExpr("(SELECT r.id FROM workflow_runs AS r WHERE r.workflow_id = w.id AND r.mode = ? ORDER BY r.created_at DESC, r.id DESC LIMIT 1)", ModeLive).
 		Where("w.workspace_id = ?", workspaceID)
 	rows := []runRecord{}
-	if err := s.db.NewSelect().Model(&rows).Column("id", "workflow_id", "state", "created_at").Where("workspace_id = ? AND id IN (?)", workspaceID, latest).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&rows).Column("id", "workflow_id", "state", "created_at").Where("workspace_id = ? AND id IN (?)", workspaceID, latest).Limit(maxWorkflows).Scan(ctx); err != nil {
 		return nil, err
 	}
 	result := make(map[string]WorkflowLastRun, len(rows))

@@ -142,42 +142,67 @@ func (s *Service) DeleteConnection(ctx context.Context, actor workspaceaccess.Ac
 		return err
 	}
 	return organizationguard.WithWorkspace(ctx, s.db, workspaceID, func(ctx context.Context, tx bun.IDB) error {
-		var records []workflowRecord
-		if err := tx.NewSelect().Model(&records).Column("draft_json", "published_json", "enabled").Where("workspace_id = ?", workspaceID).Scan(ctx); err != nil {
+		if err := checkConnectionReferences(ctx, tx, workspaceID, id); err != nil {
 			return err
-		}
-		for _, record := range records {
-			definitions := []string{record.DraftJSON}
-			if record.Enabled {
-				definitions = append(definitions, record.PublishedJSON)
-			}
-			for _, encoded := range definitions {
-				var definition Definition
-				if err := json.Unmarshal([]byte(encoded), &definition); err != nil {
-					return err
-				}
-				if definitionUsesConnection(definition, id) {
-					return invalid("remove this connection from its workflows and pause enabled revisions first")
-				}
-			}
-		}
-		var runs []runRecord
-		if err := tx.NewSelect().Model(&runs).Column("definition_json").Where("workspace_id = ? AND state IN (?)", workspaceID, bun.List(activeRunStates)).Scan(ctx); err != nil {
-			return err
-		}
-		for _, run := range runs {
-			var definition Definition
-			if err := json.Unmarshal([]byte(run.DefinitionJSON), &definition); err != nil {
-				return err
-			}
-			if definitionUsesConnection(definition, id) {
-				return invalid("this connection is used by an active run")
-			}
 		}
 		_, err := tx.NewDelete().Model((*connectionRecord)(nil)).Where("workspace_id = ? AND id = ?", workspaceID, id).Exec(ctx)
 		return err
 	})
 }
+
+// Check all pages under the workspace lock before allowing deletion.
+func checkConnectionReferences(ctx context.Context, tx bun.IDB, workspaceID, id string) error {
+	const pageSize = 50
+	check := func(raw string, message string) error {
+		var definition Definition
+		if err := json.Unmarshal([]byte(raw), &definition); err != nil {
+			return err
+		}
+		if definitionUsesConnection(definition, id) {
+			return invalid(message)
+		}
+		return nil
+	}
+	for cursor := ""; ; {
+		var records []workflowRecord
+		if err := tx.NewSelect().Model(&records).Column("id", "draft_json", "published_json", "enabled").
+			Where("workspace_id = ? AND id > ?", workspaceID, cursor).Order("id").Limit(pageSize).Scan(ctx); err != nil {
+			return err
+		}
+		for _, record := range records {
+			const message = "remove this connection from its workflows and pause enabled revisions first"
+			if err := check(record.DraftJSON, message); err != nil {
+				return err
+			}
+			if record.Enabled {
+				if err := check(record.PublishedJSON, message); err != nil {
+					return err
+				}
+			}
+			cursor = record.ID
+		}
+		if len(records) < pageSize {
+			break
+		}
+	}
+	for cursor := ""; ; {
+		var runs []runRecord
+		if err := tx.NewSelect().Model(&runs).Column("id", "definition_json").
+			Where("workspace_id = ? AND state IN (?) AND id > ?", workspaceID, bun.List(activeRunStates), cursor).Order("id").Limit(pageSize).Scan(ctx); err != nil {
+			return err
+		}
+		for _, run := range runs {
+			if err := check(run.DefinitionJSON, "this connection is used by an active run"); err != nil {
+				return err
+			}
+			cursor = run.ID
+		}
+		if len(runs) < pageSize {
+			return nil
+		}
+	}
+}
+
 func validateConnection(ctx context.Context, db bun.IDB, workspaceID, id string) error {
 	if id == "" {
 		return nil

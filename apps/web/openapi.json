@@ -56701,6 +56701,15 @@
 					{
 						"explode": false,
 						"in": "query",
+						"name": "cursor",
+						"schema": {
+							"maxLength": 1024,
+							"type": "string"
+						}
+					},
+					{
+						"explode": false,
+						"in": "query",
 						"name": "workspace_id",
 						"required": true,
 						"schema": {
@@ -56717,7 +56726,15 @@
 								}
 							}
 						},
-						"description": "OK"
+						"description": "OK",
+						"headers": {
+							"X-Next-Cursor": {
+								"schema": {
+									"description": "Pass as cursor to read the next 50 workspace templates",
+									"type": "string"
+								}
+							}
+						}
 					},
 					"400": {
 						"content": {

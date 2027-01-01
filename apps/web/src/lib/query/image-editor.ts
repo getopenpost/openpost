@@ -152,28 +152,35 @@ function createImageEditorQueryAPI(
 			};
 		},
 		async listTemplates(workspaceId, signal): Promise<ImageEditorTemplate[]> {
-			const { data } = await queryGET({
-				signal,
-				fallback: m.templates_load_failed(),
-				request: (requestSignal) =>
-					transport.GET('/image-editor/templates', {
-						params: { query: { workspace_id: workspaceId } },
-						signal: requestSignal
-					})
-			});
-			return (data.templates ?? []).map((template) => {
-				const mapped = imageEditorTemplate(template);
-				if (mapped.built_in && !mapped.workspace_id) return mapped;
-				if (mapped.workspace_id !== workspaceId) {
-					throw new OpenPostQueryError(
-						'This Image Editor resource is not in the selected workspace',
-						{
-							status: 404
-						}
-					);
+			// Template cards render the stored design and local search spans the workspace.
+			const templates = new Map<string, ImageEditorTemplate>();
+			const seen = new Set<string>();
+			let cursor: string | undefined;
+			do {
+				const { data, response } = await queryGET({
+					signal,
+					fallback: m.templates_load_failed(),
+					request: (requestSignal) =>
+						transport.GET('/image-editor/templates', {
+							params: { query: { workspace_id: workspaceId, cursor } },
+							signal: requestSignal
+						})
+				});
+				for (const template of data.templates ?? []) {
+					const mapped = imageEditorTemplate(template);
+					if (!(mapped.built_in && !mapped.workspace_id) && mapped.workspace_id !== workspaceId) {
+						throw new OpenPostQueryError(
+							'This Image Editor resource is not in the selected workspace',
+							{ status: 404 }
+						);
+					}
+					templates.set(mapped.id, mapped);
 				}
-				return mapped;
-			});
+				cursor = response.headers.get('X-Next-Cursor') || undefined;
+				if (cursor && seen.has(cursor)) throw new Error('Repeated template cursor');
+				if (cursor) seen.add(cursor);
+			} while (cursor);
+			return [...templates.values()];
 		},
 		async listPublicTemplates(signal): Promise<ImageEditorTemplate[]> {
 			const { data } = await queryGET({

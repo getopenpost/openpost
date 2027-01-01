@@ -756,3 +756,24 @@ func TestSweepIsolatesPollRunRecoveryAndApprovalExpiry(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, StateFailed, expiredRun.State, "expired approval wait must still expire")
 }
+
+func TestDeleteConnectionChecksLaterRunPages(t *testing.T) {
+	s, actor := workflowTestService(t, nil)
+	ctx := t.Context()
+	connection, err := s.SaveCredential(ctx, actor, "ws", WorkflowCredentialRequest{Name: "GitHub", Kind: "github", Token: "sample"})
+	require.NoError(t, err)
+	workflow := saveTestWorkflow(t, s, actor, []Step{{ID: "pause", Kind: KindWait, Inputs: map[string]Value{"minutes": literal(1)}}})
+	saved, err := json.Marshal(Definition{Source: Source{ConnectionID: connection.ID}})
+	require.NoError(t, err)
+	var rows []runRecord
+	for i := 1; i <= 51; i++ {
+		rows = append(rows, runRecord{ID: fmt.Sprintf("run-%02d", i), WorkflowID: workflow.ID, WorkspaceID: "ws", WorkflowName: workflow.Name, WorkflowRevision: workflow.Revision, Revision: 1, Mode: ModeLive, State: StateWaiting, DefinitionJSON: "{}", SourceJSON: "{}", AuthorityJSON: "{}", RemainingJSON: "[]", ResultsJSON: "[]", CreatedAt: time.Now(), UpdatedAt: time.Now()})
+	}
+	rows[50].DefinitionJSON = string(saved)
+	_, err = s.db.NewInsert().Model(&rows).Exec(ctx)
+	require.NoError(t, err)
+	require.ErrorIs(t, s.DeleteConnection(ctx, actor, "ws", connection.ID), ErrInvalid)
+	_, err = s.db.NewUpdate().Model((*runRecord)(nil)).Set("state = ?", StateSucceeded).Where("id = ?", "run-51").Exec(ctx)
+	require.NoError(t, err)
+	require.NoError(t, s.DeleteConnection(ctx, actor, "ws", connection.ID))
+}

@@ -52,7 +52,7 @@ const testDeploymentSecret = "one-secret-every-role-of-a-deployment-has"
 // acceptOwn delivers a report the way another role of this deployment does.
 func acceptOwn(ctx context.Context, in *Ingester, report Report) error {
 	body := []byte("{}")
-	return in.Accept(ctx, Submission{Report: report, Body: body, Proof: newDeployment(testDeploymentSecret).prove(body, in.now())})
+	return in.Accept(ctx, Submission{Report: report, Body: body, Proof: newDeployment(testDeploymentSecret).prove(observed, body, in.now())})
 }
 
 func (rec *alertRecorder) receiver() *Ingester {

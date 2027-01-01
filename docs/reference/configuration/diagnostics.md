@@ -72,20 +72,26 @@ Use the `_FILE` companions (`OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL_FILE`) for
 
 `POST /api/v1/diagnostics/ingest` accepts reports from any OpenPost instance when `OPENPOST_DIAGNOSTICS_INGEST_ENABLED=true`. It needs no account, because reporting instances hold none here. Strict schema validation and a 16 KB body cap apply to every report. What happens next depends on whether the report proves where it comes from.
 
-|        | First-party                                                   | Unverified                                                    |
-| ------ | ------------------------------------------------------------- | ------------------------------------------------------------- |
-| Sender | The deployment that runs the receiver                         | Everyone else, including all self-hosted instances            |
-| Proof  | A signature that only this deployment can make                | None                                                          |
-| Limits | 30 reports a minute, 60 an hour per installation              | 30 reports a minute together, 6 a minute per network          |
-| Effect | Opens, updates and reopens issues, and sends Discord messages | At most one labeled issue and one Discord message per failure |
+|        | First-party                                                   | From the browser                                              | Unverified                                                    |
+| ------ | ------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------- |
+| Sender | The deployment that runs the receiver                         | People signed in to that deployment, through its server       | Everyone else, including all self-hosted instances            |
+| Proof  | A signature that says the server saw the failure              | A signature that says the server passed the report on         | None                                                          |
+| Limits | 30 reports a minute, 60 an hour per installation              | 60 reports an hour together, 30 an hour per installation      | 30 reports a minute together, 6 a minute per network          |
+| Effect | Opens, updates and reopens issues, and sends Discord messages | Opens, updates and reopens issues of its own, without Discord | At most one labeled issue and one Discord message per failure |
 
-Each web process counts these limits itself. The two kinds share none of them, so a flood of unverified reports cannot hold back first-party ones.
+Each web process counts these limits itself. The three kinds share none of them, so a flood of one cannot hold back the others.
 
 ### First-party reports
 
 When `OPENPOST_DIAGNOSTICS_RECEIVER_URL` has the same origin as `OPENPOST_PUBLIC_URL`, OpenPost signs the exact body and the current time with a key derived from `OPENPOST_JWT_SECRET`. No setting is needed. It never sends the signature to another origin or through a redirect. The receiver accepts a signature for five minutes. A report with a wrong, missing or expired signature counts as unverified.
 
 The first actionable report opens a Discord message. Matching reports from the same installation update its count and observation times in place at most once every ten minutes. A different build, operation, error, provider, driver or top stack frame gets its own message. After an hour without a matching report, the next occurrence opens a new message.
+
+### Reports from the browser
+
+A signed-in browser reports to its own OpenPost server, which accepts only the two codes a browser can observe, `browser_uncaught` and `browser_unhandled_rejection`. One person can send 10 reports an hour. The server sends them on from a queue of their own, at most 30 an hour, after everything it observed itself.
+
+At its own receiver, the server signs these reports with a different key. That signature proves which deployment passed the report on, not that the server saw the failure. One report is enough to open an issue, because browser errors often start with one person. The issue has the source **Browser errors**, normal priority and no Discord message, and automatic priority never reviews it. On every other receiver these reports count as unverified.
 
 ### Unverified reports
 
@@ -99,7 +105,7 @@ A network is the sender's IP address after trusted proxies, shortened to a `/24`
 
 ### How issues are grouped
 
-The [Hosted owner console](../../development/owner-console.md) groups first-party reports in PostgreSQL by operation, surface, HTTP method and status, error category, error kind and provider. It stores a hash of the installation ID to count affected installations separately from occurrences. Repeated snapshots of a reporting window count only increases. If storage fails, the receiver responds with HTTP 503. Discord delivery remains best effort.
+The [Hosted owner console](../../development/owner-console.md) groups first-party and browser reports in PostgreSQL by operation, surface, HTTP method and status, error category, error kind and provider. It stores a hash of the installation ID to count affected installations separately from occurrences. Repeated snapshots of a reporting window count only increases. If storage fails, the receiver responds with HTTP 503. Discord delivery remains best effort.
 
 Resolving a first-party diagnostic silences matching reports from the same and older stable releases, including reports from other installations. Their counts still update. A newer release can reopen the issue without restarting alerts for old versions. A custom build newer than the receiver can only silence its exact version. Development builds with a known Git revision use its short hash.
 

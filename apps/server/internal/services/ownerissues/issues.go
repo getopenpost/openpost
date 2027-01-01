@@ -46,7 +46,7 @@ func clean(s string, limit int) string {
 }
 
 func (in *Input) normalize() error {
-	if !slices.Contains([]string{"github", "posthog", "diagnostic", "unverified", "feedback", "manual", "cloud"}, in.Source) ||
+	if !slices.Contains([]string{"github", "posthog", "diagnostic", "browser", "unverified", "feedback", "manual", "cloud"}, in.Source) ||
 		strings.TrimSpace(in.DedupeKey) == "" || len(in.DedupeKey) > 256 || strings.ContainsRune(in.DedupeKey, 0) ||
 		in.Occurrences < 0 || in.Impact < 0 {
 		return ErrInvalid

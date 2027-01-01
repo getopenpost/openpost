@@ -8,7 +8,7 @@ type BrowserErrorKind = NonNullable<
 >;
 
 export interface NormalizedBrowserFailure {
-	code: 'browser_uncaught' | 'browser_unhandled_rejection';
+	code: components['schemas']['SubmitDiagnosticsInputBody']['error_code'];
 	location: string;
 	errorKind?: BrowserErrorKind;
 	frames?: components['schemas']['SubmitDiagnosticsInputBody']['frames'];

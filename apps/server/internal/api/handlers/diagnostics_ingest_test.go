@@ -110,16 +110,21 @@ func (s *ingestTestServer) send(client string, body []byte, proof string) int {
 // ingestTestProof follows the documented format and shares no code with it.
 func ingestTestProof(t *testing.T, secret string, at time.Time, body []byte) string {
 	t.Helper()
-	key, err := hkdf.Key(sha256.New, []byte(secret), nil, "openpost diagnostics first-party v1", 32)
-	require.NoError(t, err)
-	mac := hmac.New(sha256.New, key)
-	fmt.Fprintf(mac, "v1.%d.%s", at.Unix(), body)
-	return fmt.Sprintf("v1.%d.%x", at.Unix(), mac.Sum(nil))
+	return ingestTestProofOf(t, "v1", "openpost diagnostics first-party v1", secret, at, body)
 }
 
-func (s *ingestTestServer) sendFirstParty(operation string) {
+func ingestTestProofOf(t *testing.T, version, label, secret string, at time.Time, body []byte) string {
+	t.Helper()
+	key, err := hkdf.Key(sha256.New, []byte(secret), nil, label, 32)
+	require.NoError(t, err)
+	mac := hmac.New(sha256.New, key)
+	fmt.Fprintf(mac, "%s.%d.%s", version, at.Unix(), body)
+	return fmt.Sprintf("%s.%d.%x", version, at.Unix(), mac.Sum(nil))
+}
+
+func (s *ingestTestServer) sendFirstParty() {
 	s.t.Helper()
-	body := s.body(1, operation)
+	body := s.body(1, "/api/v1/publications")
 	require.Equal(s.t, http.StatusOK, s.send("198.51.100.7:443", body, ingestTestProof(s.t, ingestTestSecret, s.now, body)))
 }
 
@@ -153,7 +158,7 @@ func TestIngestFloodFromOneNetworkNeitherReachesTheOwnerNorHidesOurOwnReports(t 
 		}
 	}
 	flood(0, 150)
-	s.sendFirstParty("/api/v1/publications")
+	s.sendFirstParty()
 	flood(150, 300)
 
 	require.Equal(t, 1, s.issues("diagnostic"), "our own report is stored")
@@ -192,7 +197,7 @@ func TestUnverifiedReportsLeaveVerifiedIssuesAlone(t *testing.T) {
 		t.Run(state, func(t *testing.T) {
 			t.Parallel()
 			s := newIngestTestServer(t)
-			s.sendFirstParty("/api/v1/publications")
+			s.sendFirstParty()
 			s.requireMessages(1)
 			_, err := s.db.ExecContext(t.Context(), "UPDATE owner_issues SET state=?, state_override=true", state)
 			require.NoError(t, err)
@@ -251,7 +256,7 @@ func TestThreeNetworksMakeOneLabelledUnverifiedIssue(t *testing.T) {
 	require.Equal(t, 1, s.issues("unverified"))
 	require.NoError(t, s.db.NewRaw("SELECT state FROM owner_issues").Scan(t.Context(), &state))
 	require.Equal(t, "resolved", state, "only the owner reopens it")
-	s.sendFirstParty("/api/v1/publications")
+	s.sendFirstParty()
 	require.Contains(t, s.requireMessages(2)[1], "/api/v1/publications", "the unverified issue is announced once")
 }
 

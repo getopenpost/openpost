@@ -12,15 +12,16 @@ CREATE TABLE unverified_reports (
 CREATE INDEX unverified_reports_seen ON unverified_reports (seen_at);
 
 -- They become issues of their own source, so they never meet a verified one.
+-- So do reports that a deployment passes on for the people signed in to it.
 -- The previous release keeps writing the sources it knows.
 ALTER TABLE owner_issues DROP CONSTRAINT owner_issues_source_check;
 ALTER TABLE owner_issues ADD CONSTRAINT owner_issues_source_check
-    CHECK (source IN ('github','posthog','diagnostic','unverified','feedback','manual','cloud'));
+    CHECK (source IN ('github','posthog','diagnostic','browser','unverified','feedback','manual','cloud'));
 
--- Nobody outside may steer what the decision model reads or raises. Every
--- release leaves an issue with a fixed priority alone, so these always have one,
--- also when a worker of the previous release writes them or the owner goes back
--- to the automatic priority.
+-- Strangers and account holders may not steer what the decision model reads or
+-- raises. Every release leaves an issue with a fixed priority alone, so these
+-- always have one, also when a worker of the previous release writes them or the
+-- owner goes back to the automatic priority.
 CREATE FUNCTION openpost_fix_owner_issue_priority() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = public, pg_catalog
@@ -33,5 +34,5 @@ $$;
 
 CREATE TRIGGER owner_issues_fix_priority
     BEFORE INSERT OR UPDATE ON owner_issues
-    FOR EACH ROW WHEN (NEW.source = 'unverified')
+    FOR EACH ROW WHEN (NEW.source IN ('browser', 'unverified'))
     EXECUTE FUNCTION openpost_fix_owner_issue_priority();

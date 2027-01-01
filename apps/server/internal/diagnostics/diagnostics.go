@@ -49,6 +49,11 @@ const (
 	CodeProviderOutage            = "provider_outage"
 )
 
+// BrowserErrorCodes is what a browser can observe, and so all that a person may
+// report. The API contract is generated from it, and the web app takes its codes
+// from the contract.
+var BrowserErrorCodes = []string{CodeBrowserUncaught, CodeBrowserUnhandledRejection}
+
 var allowedErrorCodes = map[string]struct{}{
 	CodeAPI5xx:                    {},
 	CodeHTTPStreamFailed:          {},

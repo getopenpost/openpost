@@ -60,7 +60,7 @@ type Filter struct {
 
 // chosenPriority tells whether the owner set the priority. Issues of some sources
 // always have a fixed one in the database, whoever set it.
-const chosenPriority = `(i.priority_override AND (i.source<>'unverified' OR i.priority<>i.source_priority))`
+const chosenPriority = `(i.priority_override AND (i.source NOT IN ('browser','unverified') OR i.priority<>i.source_priority))`
 
 func issues(db bun.IDB) *bun.SelectQuery {
 	return db.NewSelect().TableExpr("owner_issues AS i").
@@ -109,7 +109,7 @@ func Get(ctx context.Context, db bun.IDB, id string) (OwnerIssueDetail, error) {
 		Where("issue_id = ?", id).Order("id DESC").Limit(100).Scan(ctx, &d.Notes); err != nil {
 		return d, err
 	}
-	if d.Issue.Source == "diagnostic" {
+	if d.Issue.Source == "diagnostic" || d.Issue.Source == "browser" {
 		err := db.NewSelect().Table("owner_issue_samples").Column("version").
 			ColumnExpr("count(DISTINCT installation) AS impact, sum(occurrences) AS occurrences").
 			Where("issue_id = ?", id).Group("version").OrderExpr("max(last_seen) DESC, version").Limit(50).Scan(ctx, &d.Versions)

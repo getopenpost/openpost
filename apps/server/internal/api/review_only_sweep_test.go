@@ -431,6 +431,7 @@ func TestReviewOnlyClientIsRefusedEveryUnlistedOperation(t *testing.T) {
 // reviewOnlySweepReachable is every operation that answers a confined client
 // with something other than a refusal, and why that is acceptable.
 var reviewOnlySweepReachable = map[string]string{
+	"submit-diagnostics":                  "reports an error of their own browser, holds nothing of a workspace",
 	"unsubscribe-owner-email-form":        "public form with no account details or state change",
 	"unsubscribe-owner-email":             "only possession of the email's random token can stop founder emails for its recipient",
 	"preview-connection-link":             "public, only a valid single-use link reveals the destination name and allowed networks",
@@ -531,7 +532,7 @@ resend-email-change resend-email-verification reset-password resume-billing-chec
 retry-publication-build retry-repurpose-suggestions rollback-theme save-image-editor-effect-preset
 save-publication-option search-stock-media select-stock-media set-conversation-state
 set-engagement-state start-oidc-identity-link start-oidc-reauthentication
-stop-x-messaging-subscription submit-diagnostics submit-feedback subscribe-x-messaging
+stop-x-messaging-subscription submit-feedback subscribe-x-messaging
 unlink-oidc-identity update-image-editor-design update-image-editor-template
 update-notification-preferences update-series-concept update-theme-draft upload-theme-asset
 verify-login-recovery-code verify-login-totp

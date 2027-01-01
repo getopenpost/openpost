@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,6 +13,10 @@ import (
 )
 
 const stablePattern = `^v{0,1}[0-9]+[.][0-9]+[.][0-9]+$`
+
+// sampleSources never meet: "diagnostic" is what a server observed, and
+// "browser" what a person's browser reported.
+var sampleSources = []string{"diagnostic", "browser"}
 
 var stableRelease = regexp.MustCompile(stablePattern)
 
@@ -28,7 +33,7 @@ func releaseNumbers(version string) string {
 // delayed summary from an older window. It returns whether to alert the owner.
 // Never retain a raw installation ID.
 func RecordSample(ctx context.Context, db bun.IDB, in Input, installation string, received time.Time) (bool, error) {
-	if in.Source != "diagnostic" || installation == "" || in.FirstSeen.IsZero() {
+	if !slices.Contains(sampleSources, in.Source) || installation == "" || in.FirstSeen.IsZero() {
 		return false, ErrInvalid
 	}
 	if err := in.normalize(); err != nil {
@@ -49,10 +54,10 @@ func RecordSample(ctx context.Context, db bun.IDB, in Input, installation string
 			// Previous receivers did not distinguish 500 from e.g. 503. Retain
 			// notes and resolution on the original thread across the upgrade.
 			if _, err := tx.ExecContext(ctx, `UPDATE owner_issues SET dedupe_key=?,summary=?
-                WHERE source='diagnostic' AND dedupe_key=?
+                WHERE source=? AND dedupe_key=?
                 AND (summary NOT LIKE '% · HTTP %' OR summary=?) AND NOT EXISTS
-                (SELECT 1 FROM owner_issues WHERE source='diagnostic' AND dedupe_key=?)`,
-				in.DedupeKey, in.Summary, in.LegacyDedupeKey, in.Summary, in.DedupeKey); err != nil {
+                (SELECT 1 FROM owner_issues WHERE source=? AND dedupe_key=?)`,
+				in.DedupeKey, in.Summary, in.Source, in.LegacyDedupeKey, in.Summary, in.Source, in.DedupeKey); err != nil {
 				return err
 			}
 		}
@@ -61,11 +66,11 @@ func RecordSample(ctx context.Context, db bun.IDB, in Input, installation string
 		if err := tx.NewRaw(`
             INSERT INTO owner_issues AS i
               (source,dedupe_key,title,summary,category,version,priority,source_priority,state,occurrences,first_seen,last_seen)
-            VALUES ('diagnostic',?,?,?,?,?,?,?,?,0,?,?)
+            VALUES (?,?,?,?,?,?,?,?,?,0,?,?)
             ON CONFLICT (source,dedupe_key) DO UPDATE SET
               first_seen = LEAST(i.first_seen,excluded.first_seen),
               last_seen = GREATEST(i.last_seen,excluded.last_seen)
-            RETURNING id`, in.DedupeKey, in.Title, in.Summary, in.Category, in.Version, in.Priority, in.Priority, in.State, in.FirstSeen, in.LastSeen).Scan(ctx, &id); err != nil {
+            RETURNING id`, in.Source, in.DedupeKey, in.Title, in.Summary, in.Category, in.Version, in.Priority, in.Priority, in.State, in.FirstSeen, in.LastSeen).Scan(ctx, &id); err != nil {
 			return err
 		}
 		var knownInstall, covered bool

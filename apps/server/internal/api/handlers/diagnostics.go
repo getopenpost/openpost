@@ -15,7 +15,21 @@ import (
 // metadata only; anything larger is rejected before decoding.
 const maxDiagnosticsRequestBytes = 64 << 10
 
-var diagnosticsSubmitRule = ratelimit.Per("diagnostics-submit", 10, time.Minute)
+// The web app sends at most 10 reports per page load. An hour of this leaves
+// two thirds of the browser reports a server passes on to other people.
+var diagnosticsSubmitRule = ratelimit.Per("diagnostics-submit", 10, time.Hour)
+
+// BrowserErrorCode is an error code a person may report. Its schema lists the
+// codes a browser can observe, so the API refuses the ones only a server can.
+type BrowserErrorCode string
+
+func (BrowserErrorCode) Schema(huma.Registry) *huma.Schema {
+	codes := make([]any, 0, len(diagnostics.BrowserErrorCodes))
+	for _, code := range diagnostics.BrowserErrorCodes {
+		codes = append(codes, code)
+	}
+	return &huma.Schema{Type: huma.TypeString, Enum: codes}
+}
 
 // DiagnosticsHandler serves the instance-local diagnostics channel. Browsers
 // report to their own OpenPost instance; the instance administrator owns the
@@ -62,9 +76,9 @@ type DiagnosticsFrame struct {
 // forwarded. Timestamps the client cannot know (installation, build) are
 // stamped by the reporter, not accepted here.
 type SubmitDiagnosticsInputBody struct {
-	Surface      string             `json:"surface" enum:"browser,backend,worker" doc:"Surface where the failure was observed"`
+	Surface      string             `json:"surface" enum:"browser" doc:"Surface where the failure was observed"`
 	Operation    string             `json:"operation" maxLength:"160" doc:"Route template, job type, or operation name"`
-	ErrorCode    string             `json:"error_code" maxLength:"64" doc:"Normalized error code from the diagnostics catalog"`
+	ErrorCode    BrowserErrorCode   `json:"error_code" doc:"What the browser observed"`
 	ErrorKind    string             `json:"error_kind,omitempty" enum:"deadline_exceeded,canceled,not_found,permission_denied,connection_refused,connection_reset,unexpected_eof,dns_error,network_timeout,runtime_error,type_error,reference_error,range_error,syntax_error,quota_exceeded,security_error,not_supported,invalid_state,abort_error,network_error" doc:"Allowlisted error type, never message text"`
 	HTTPMethod   string             `json:"http_method,omitempty" enum:"GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS,CONNECT,TRACE" doc:"HTTP request method, when relevant"`
 	Provider     string             `json:"provider,omitempty" maxLength:"32" doc:"First-party platform, when relevant"`
@@ -111,7 +125,7 @@ func (h *DiagnosticsHandler) RegisterRoutes(api huma.API) {
 		Errors:       []int{400, 413, 429},
 	}, func(ctx context.Context, input *SubmitDiagnosticsInput) (*SubmitDiagnosticsOutput, error) {
 		if !h.limiter.Allow(diagnosticsSubmitRule, middleware.UserCaller(ctx)) {
-			return nil, huma.Error429TooManyRequests("diagnostics limit reached; wait a minute and try again")
+			return nil, huma.Error429TooManyRequests("diagnostics limit reached; try again in an hour")
 		}
 		frames := make([]diagnostics.Frame, 0, len(input.Body.Frames))
 		for _, frame := range input.Body.Frames {
@@ -126,7 +140,7 @@ func (h *DiagnosticsHandler) RegisterRoutes(api huma.API) {
 		report := diagnostics.Report{
 			Surface:      input.Body.Surface,
 			Operation:    input.Body.Operation,
-			ErrorCode:    input.Body.ErrorCode,
+			ErrorCode:    string(input.Body.ErrorCode),
 			ErrorKind:    input.Body.ErrorKind,
 			HTTPMethod:   input.Body.HTTPMethod,
 			Provider:     input.Body.Provider,
@@ -139,15 +153,11 @@ func (h *DiagnosticsHandler) RegisterRoutes(api huma.API) {
 		}
 		diagnostics.SanitizeReport(&report)
 		// The reporter stamps installation, build, and driver context, then
-		// revalidates before queueing. Surface "backend" is never accepted
-		// from the browser: backend failures are observed server-side.
-		if report.Surface != diagnostics.SurfaceBrowser {
-			return nil, huma.Error400BadRequest("surface must be browser")
-		}
+		// revalidates before queueing.
 		if err := diagnostics.ValidateReport(reportWithoutIdentity(report)); err != nil {
 			return nil, huma.Error400BadRequest(err.Error())
 		}
-		h.reporter.Report(report)
+		h.reporter.Relay(report)
 		output := &SubmitDiagnosticsOutput{}
 		output.Body.Accepted = true
 		output.Body.Enabled = h.reporter.Enabled()

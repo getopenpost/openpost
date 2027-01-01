@@ -58,11 +58,16 @@ type IngestConfig struct {
 // because refusing a flood must not cost a database write per report.
 var unverifiedBudget = ratelimit.Budget{Name: "diagnostics-unverified", Total: 30, PerCaller: 6, Window: time.Minute}
 
-// Ingester receives reports in two lanes that share no quota. A report with
-// the proof of this deployment is first-party: it opens and reopens issues and
-// reaches the maintainer Discord channel. Any other report is unverified and
-// can at most become an issue of its own, labelled as such. Discord delivery
-// never blocks the request. The zero value is disabled.
+// relayedBudget is what people signed in to this deployment may send through
+// it. One installation uses at most half, so every web server gets a part.
+var relayedBudget = ratelimit.Budget{Name: "diagnostics-relayed", Total: 60, PerCaller: 30, Window: time.Hour}
+
+// Ingester receives reports in three lanes that share no quota. A report that
+// this deployment proves it observed is first-party: it opens and reopens issues
+// and reaches the maintainer Discord channel. One that it only passed on for a
+// signed-in person becomes an issue of its own source and alerts nobody. Any
+// other report is unverified and needs several networks. Discord delivery never
+// blocks the request. The zero value is disabled.
 type Ingester struct {
 	mu          sync.Mutex
 	config      IngestConfig
@@ -75,7 +80,7 @@ type Ingester struct {
 	now         func() time.Time
 	alerts      map[alertKey]*incident
 	deployment  deployment
-	unverified  *ratelimit.Limiter
+	limiter     *ratelimit.Limiter
 }
 
 // NewIngester builds an ingester. A nil or disabled config yields an
@@ -100,7 +105,7 @@ func NewIngester(config IngestConfig) *Ingester {
 	deployment := newDeployment(config.DeploymentSecret)
 	return &Ingester{
 		deployment: deployment,
-		unverified: ratelimit.New(),
+		limiter:    ratelimit.New(),
 		config: IngestConfig{
 			DB:                     config.DB,
 			ReceiverVersion:        config.ReceiverVersion,
@@ -149,17 +154,53 @@ func (in *Ingester) Accept(ctx context.Context, submission Submission) error {
 	if err := ValidateReport(submission.Report); err != nil {
 		return err
 	}
-	if in.deployment.proves(submission.Proof, submission.Body, in.now()) {
+	switch {
+	case in.deployment.proves(observed, submission.Proof, submission.Body, in.now()):
 		return in.acceptFirstParty(ctx, submission.Report)
+	case in.deployment.proves(relayed, submission.Proof, submission.Body, in.now()):
+		return in.acceptRelayed(ctx, submission.Report)
+	default:
+		return in.acceptUnverified(ctx, submission.Report, submission.Client)
 	}
-	return in.acceptUnverified(ctx, submission.Report, submission.Client)
+}
+
+// acceptRelayed stores what a person's browser reported. One report is enough,
+// because browser failures usually start with one person. It stays at normal
+// priority and is never announced, because anyone with an account can write one.
+func (in *Ingester) acceptRelayed(ctx context.Context, report Report) error {
+	if report.Surface != SurfaceBrowser || !slices.Contains(BrowserErrorCodes, report.ErrorCode) {
+		return errors.New("only browser failures are passed on")
+	}
+	if !in.limiter.Spend(ratelimit.Token(report.InstallationID), relayedBudget) {
+		return ErrIngestQuota
+	}
+	if in.config.DB == nil {
+		return errors.New("browser reports need a database")
+	}
+	sample := issueSample(report)
+	sample.Source, sample.Priority = "browser", "normal"
+	_, err := in.record(ctx, sample, report.InstallationID)
+	return err
+}
+
+// record stores one window of a report with the proof of this deployment, and
+// returns whether the issue needs attention.
+func (in *Ingester) record(ctx context.Context, sample ownerissues.Input, installation string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	sample.ReceiverVersion = in.config.ReceiverVersion
+	attention, err := ownerissues.RecordSample(ctx, in.config.DB, sample, installation, in.now().UTC())
+	if err != nil {
+		log.Print("diagnostic report storage failed")
+	}
+	return attention, err
 }
 
 // acceptUnverified counts the networks that report a failure. Only the report
 // that completes the evidence is announced, once.
 func (in *Ingester) acceptUnverified(ctx context.Context, report Report, client netip.Addr) error {
 	network := reportingNetwork(client)
-	if !in.unverified.Spend(ratelimit.NetworkPrefix(network), unverifiedBudget) {
+	if !in.limiter.Spend(ratelimit.NetworkPrefix(network), unverifiedBudget) {
 		return ErrIngestQuota
 	}
 	if in.config.DB == nil {
@@ -202,28 +243,18 @@ func (in *Ingester) announceUnverified(report Report) {
 // acceptFirstParty applies quotas before storing an anonymized report. Discord
 // remains available for alerts if the receiver's database is unavailable.
 func (in *Ingester) acceptFirstParty(ctx context.Context, report Report) error {
-	now := in.now().UTC()
-	if !in.admit(report.InstallationID, now) {
+	if !in.admit(report.InstallationID, in.now().UTC()) {
 		return ErrIngestQuota
 	}
 	if in.config.DB == nil {
 		in.forwardAsync(report)
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	sample := issueSample(report)
-	sample.ReceiverVersion = in.config.ReceiverVersion
-	notify, err := ownerissues.RecordSample(ctx, in.config.DB, sample, report.InstallationID, now)
-	if err != nil {
-		log.Print("diagnostic report storage failed")
-		in.forwardAsync(report)
-		return err
-	}
-	if notify {
+	notify, err := in.record(ctx, issueSample(report), report.InstallationID)
+	if notify || err != nil {
 		in.forwardAsync(report)
 	}
-	return nil
+	return err
 }
 
 var developmentRevision = regexp.MustCompile(`^[a-fA-F0-9]{7,64}$`)

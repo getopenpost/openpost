@@ -170,6 +170,11 @@ func TestIssuesAnyoneCanCreateAreNeverReviewed(t *testing.T) {
 	_, err = RecordSample(ctx, db, ours, "installation", now)
 	require.NoError(t, err)
 
+	theirs := report
+	theirs.Source = "browser"
+	_, err = RecordSample(ctx, db, theirs, "installation", now)
+	require.NoError(t, err)
+
 	var inputs []string
 	a := NewAutomation(db, "cloud", "operator", testDecision(func(input string) (string, error) { inputs = append(inputs, input); return "urgent", nil }), "mock")
 	stranger := func() OwnerIssue {
@@ -181,10 +186,10 @@ func TestIssuesAnyoneCanCreateAreNeverReviewed(t *testing.T) {
 	}
 	requireSkipped := func() {
 		t.Helper()
+		require.NoError(t, a.Run(ctx, jobregistry.TypeOwnerTriage))
 		var selected []string
 		require.NoError(t, db.NewRaw(previousSelection).Scan(ctx, &selected))
-		require.NotContains(t, selected, "unverified", "an earlier worker skips it")
-		require.NoError(t, a.Run(ctx, jobregistry.TypeOwnerTriage))
+		require.Empty(t, selected, "an earlier worker skips them too")
 		require.Len(t, inputs, 1)
 		require.Contains(t, inputs[0], "diagnostic")
 	}

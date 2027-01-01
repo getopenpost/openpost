@@ -18,12 +18,22 @@ const (
 	// also runs the receiver.
 	ProofHeader = "X-OpenPost-Diagnostics-Proof"
 
-	proofVersion = "v1"
 	// proofLifetime allows for clocks that disagree and a slow delivery.
 	proofLifetime = 5 * time.Minute
 
-	firstPartyKeyLabel = "openpost diagnostics first-party v1"
-	networkKeyLabel    = "openpost diagnostics network v1 "
+	networkKeyLabel = "openpost diagnostics network v1 "
+)
+
+// origin is what a deployment can say about a report it sends. Each has its own
+// key, so a proof of one never passes for the other.
+type origin struct{ version, keyLabel string }
+
+var (
+	// observed means that this deployment saw the failure itself.
+	observed = origin{"v1", "openpost diagnostics first-party v1"}
+	// relayed means only that this deployment passed the report on for a
+	// signed-in person.
+	relayed = origin{"relayed-v1", "openpost diagnostics relayed v1"}
 )
 
 // deployment is the secret that every role of one deployment already shares.
@@ -50,19 +60,19 @@ func (d deployment) mac(label string, parts ...[]byte) []byte {
 }
 
 // prove signs the exact body for a short time. A proof is
-// v1.<unix seconds>.<hex HMAC-SHA256 of "v1.<unix seconds>." and the body>.
-func (d deployment) prove(body []byte, now time.Time) string {
-	prefix := fmt.Sprintf("%s.%d.", proofVersion, now.Unix())
-	return prefix + hex.EncodeToString(d.mac(firstPartyKeyLabel, []byte(prefix), body))
+// <version>.<unix seconds>.<hex HMAC-SHA256 of "<version>.<unix seconds>." and the body>.
+func (d deployment) prove(origin origin, body []byte, now time.Time) string {
+	prefix := fmt.Sprintf("%s.%d.", origin.version, now.Unix())
+	return prefix + hex.EncodeToString(d.mac(origin.keyLabel, []byte(prefix), body))
 }
 
-// proves reports whether proof was made by this deployment for this body
+// proves reports whether this deployment made proof for this origin and body
 // within proofLifetime of now.
-func (d deployment) proves(proof string, body []byte, now time.Time) bool {
+func (d deployment) proves(origin origin, proof string, body []byte, now time.Time) bool {
 	version, rest, _ := strings.Cut(proof, ".")
 	stamp, signature, _ := strings.Cut(rest, ".")
 	seconds, err := strconv.ParseInt(stamp, 10, 64)
-	if !d.known() || version != proofVersion || err != nil {
+	if !d.known() || version != origin.version || err != nil {
 		return false
 	}
 	if age := now.Sub(time.Unix(seconds, 0)); age > proofLifetime || age < -proofLifetime {
@@ -72,7 +82,7 @@ func (d deployment) proves(proof string, body []byte, now time.Time) bool {
 	if err != nil {
 		return false
 	}
-	return hmac.Equal(given, d.mac(firstPartyKeyLabel, []byte(version+"."+stamp+"."), body))
+	return hmac.Equal(given, d.mac(origin.keyLabel, []byte(version+"."+stamp+"."), body))
 }
 
 // networkTag stands for a network during one UTC day. The key changes with the

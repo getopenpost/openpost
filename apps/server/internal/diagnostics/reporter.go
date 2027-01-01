@@ -21,6 +21,8 @@ import (
 const (
 	defaultQueueSize          = 256
 	defaultSendsPerHour       = 120
+	relayQueueSize            = 64
+	relaySendsPerHour         = 30
 	defaultSendTimeout        = 5 * time.Second
 	defaultStartupSendTimeout = 2 * time.Second
 	maxReportBodyBytes        = 64 << 10
@@ -57,8 +59,8 @@ type Config struct {
 	Revision           string
 	DBDriver           string
 	StorageDriver      string
-	// QueueSize bounds in-memory reports; SendsPerHour caps delivery.
-	// Zero values select defaults.
+	// QueueSize bounds in-memory reports; SendsPerHour caps delivery. Both are
+	// for what the server observes itself. Zero values select defaults.
 	QueueSize    int
 	SendsPerHour int
 	HTTPClient   *http.Client
@@ -75,6 +77,42 @@ type Status struct {
 	Revision string `json:"revision"`
 }
 
+// lane is a queue with an allowance of its own.
+type lane struct {
+	origin      origin
+	dedupe      *Deduplicator
+	queue       []Report
+	size        int
+	perHour     int
+	sent        int
+	windowStart time.Time
+}
+
+func newLane(origin origin, size, perHour int) *lane {
+	return &lane{origin: origin, dedupe: NewDeduplicator(), size: size, perHour: perHour}
+}
+
+// push adds a report, or drops it when the lane is full.
+func (l *lane) push(report Report) {
+	if len(l.queue) < l.size {
+		l.queue = append(l.queue, report)
+	}
+}
+
+// pop takes the next report if the hour still has room for it.
+func (l *lane) pop(now time.Time) (Report, bool) {
+	if now.Sub(l.windowStart) >= time.Hour {
+		l.windowStart, l.sent = now.Truncate(time.Hour), 0
+	}
+	if len(l.queue) == 0 || l.sent >= l.perHour {
+		return Report{}, false
+	}
+	next := l.queue[0]
+	l.queue = l.queue[1:]
+	l.sent++
+	return next, true
+}
+
 // Reporter collects, deduplicates, and delivers diagnostic reports without
 // blocking application work. The zero value is a disabled no-op reporter.
 type Reporter struct {
@@ -82,14 +120,13 @@ type Reporter struct {
 	config         Config
 	installationID string
 	decided        bool
-	dedupe         *Deduplicator
-	queue          []Report
-	sendCount      int
-	windowStart    time.Time
-	stop           chan struct{}
-	stopped        chan struct{}
-	client         *http.Client
-	now            func() time.Time
+	// What people report never takes room from what the server sees itself.
+	observed *lane
+	relayed  *lane
+	stop     chan struct{}
+	stopped  chan struct{}
+	client   *http.Client
+	now      func() time.Time
 	// deployment is known only when this deployment runs the receiver.
 	deployment deployment
 }
@@ -111,15 +148,18 @@ func NewReporter(config Config) *Reporter {
 	if queueSize <= 0 {
 		queueSize = defaultQueueSize
 	}
+	sendsPerHour := config.SendsPerHour
+	if sendsPerHour <= 0 {
+		sendsPerHour = defaultSendsPerHour
+	}
 	reporter := &Reporter{
-		config:      config,
-		dedupe:      NewDeduplicator(),
-		queue:       make([]Report, 0, queueSize),
-		windowStart: now().UTC().Truncate(time.Hour),
-		stop:        make(chan struct{}),
-		stopped:     make(chan struct{}),
-		client:      client,
-		now:         now,
+		config:   config,
+		observed: newLane(observed, queueSize, sendsPerHour),
+		relayed:  newLane(relayed, relayQueueSize, relaySendsPerHour),
+		stop:     make(chan struct{}),
+		stopped:  make(chan struct{}),
+		client:   client,
+		now:      now,
 	}
 	if sameOrigin(config.ReceiverURL, config.PublicURL) {
 		reporter.deployment = newDeployment(config.DeploymentSecret)
@@ -133,7 +173,6 @@ func NewReporter(config Config) *Reporter {
 // diagnostics subsystem itself cannot be constructed.
 func DisabledReporter() *Reporter {
 	reporter := &Reporter{
-		dedupe:  NewDeduplicator(),
 		stop:    make(chan struct{}),
 		stopped: make(chan struct{}),
 		now:     time.Now,
@@ -176,10 +215,17 @@ func (r *Reporter) PublicConfig() Status {
 	}
 }
 
-// Report collects one failure. It sanitizes, validates, deduplicates, and
+// Report collects one failure this server observed. It sanitizes, validates, deduplicates and
 // enqueues without blocking; a full queue drops the incoming report. It is
 // safe to call when disabled.
-func (r *Reporter) Report(report Report) {
+func (r *Reporter) Report(report Report) { r.collect(r.observed, report) }
+
+// Relay passes on what a signed-in person's browser reported. It works like
+// Report with a queue and an hourly allowance of its own, and the receiver
+// learns that the server did not observe the failure itself.
+func (r *Reporter) Relay(report Report) { r.collect(r.relayed, report) }
+
+func (r *Reporter) collect(lane *lane, report Report) {
 	now := r.now().UTC()
 	r.mu.Lock()
 	if !r.decided {
@@ -207,16 +253,9 @@ func (r *Reporter) Report(report Report) {
 		log.Printf("diagnostics report rejected: %v", err)
 		return
 	}
-	decision, deliverable := r.dedupe.Observe(report)
-	if decision == DedupeAggregate {
-		r.mu.Unlock()
-		return
+	if decision, deliverable := lane.dedupe.Observe(report); decision != DedupeAggregate {
+		lane.push(deliverable)
 	}
-	if cap(r.queue) > 0 && len(r.queue) >= cap(r.queue) {
-		r.mu.Unlock()
-		return
-	}
-	r.queue = append(r.queue, deliverable)
 	r.mu.Unlock()
 }
 
@@ -252,7 +291,7 @@ func (r *Reporter) ReportStartupFailureSync(operation, errorCode string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), defaultStartupSendTimeout)
 	defer cancel()
-	_ = r.postReport(ctx, strings.TrimRight(config.ReceiverURL, "/"), report)
+	_ = r.postReport(ctx, strings.TrimRight(config.ReceiverURL, "/"), observed, report)
 }
 
 // Flush delivers pending reports synchronously with the normal per-report
@@ -295,24 +334,20 @@ func (r *Reporter) run() {
 
 func (r *Reporter) enqueueSummaries() {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	if !r.decided {
-		r.mu.Unlock()
 		return
 	}
-	summaries := r.dedupe.PendingSummaries()
-	for _, summary := range summaries {
-		summary.InstallationID = r.installationID
-		summary.Version = r.config.Version
-		summary.Revision = r.config.Revision
-		if err := ValidateReport(summary); err != nil {
-			continue
+	for _, lane := range []*lane{r.observed, r.relayed} {
+		for _, summary := range lane.dedupe.PendingSummaries() {
+			summary.InstallationID = r.installationID
+			summary.Version = r.config.Version
+			summary.Revision = r.config.Revision
+			if err := ValidateReport(summary); err == nil {
+				lane.push(summary)
+			}
 		}
-		if cap(r.queue) > 0 && len(r.queue) >= cap(r.queue) {
-			break
-		}
-		r.queue = append(r.queue, summary)
 	}
-	r.mu.Unlock()
 }
 
 func (r *Reporter) flush() {
@@ -321,12 +356,12 @@ func (r *Reporter) flush() {
 
 func (r *Reporter) sendPending(deadline time.Time, backoff bool) {
 	for {
-		next, receiver, ok := r.dequeueForSend(deadline)
+		next, origin, ok := r.dequeueForSend(deadline)
 		if !ok {
 			return
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), defaultSendTimeout)
-		err := r.postReport(ctx, receiver, next)
+		err := r.postReport(ctx, strings.TrimRight(r.config.ReceiverURL, "/"), origin, next)
 		cancel()
 		if err == nil {
 			continue
@@ -338,28 +373,20 @@ func (r *Reporter) sendPending(deadline time.Time, backoff bool) {
 	}
 }
 
-func (r *Reporter) dequeueForSend(deadline time.Time) (Report, string, bool) {
+// dequeueForSend takes what the server observed first.
+func (r *Reporter) dequeueForSend(deadline time.Time) (Report, origin, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if !r.decided || len(r.queue) == 0 {
-		return Report{}, "", false
-	}
 	now := r.now().UTC()
-	if now.Sub(r.windowStart) >= time.Hour {
-		r.windowStart = now.Truncate(time.Hour)
-		r.sendCount = 0
+	if !r.decided || (!deadline.IsZero() && now.After(deadline)) {
+		return Report{}, origin{}, false
 	}
-	limit := r.config.SendsPerHour
-	if limit <= 0 {
-		limit = defaultSendsPerHour
+	for _, lane := range []*lane{r.observed, r.relayed} {
+		if next, ok := lane.pop(now); ok {
+			return next, lane.origin, true
+		}
 	}
-	if r.sendCount >= limit || (!deadline.IsZero() && now.After(deadline)) {
-		return Report{}, "", false
-	}
-	next := r.queue[0]
-	r.queue = r.queue[1:]
-	r.sendCount++
-	return next, strings.TrimRight(r.config.ReceiverURL, "/"), true
+	return Report{}, origin{}, false
 }
 
 func (r *Reporter) waitForRetryBackoff() bool {
@@ -379,7 +406,7 @@ func (r *Reporter) waitForRetryBackoff() bool {
 //
 // A receiver treats every report as untrusted unless it carries the proof of
 // its own deployment; the installation ID is a counting aid, never identity.
-func (r *Reporter) postReport(ctx context.Context, receiver string, report Report) error {
+func (r *Reporter) postReport(ctx context.Context, receiver string, origin origin, report Report) error {
 	body, err := json.Marshal(report)
 	if err != nil {
 		return fmt.Errorf("encode diagnostics report: %w", err)
@@ -394,7 +421,7 @@ func (r *Reporter) postReport(ctx context.Context, receiver string, report Repor
 	request.Header.Set("Content-Type", "application/json")
 	client := r.client
 	if r.deployment.known() {
-		request.Header.Set(ProofHeader, r.deployment.prove(body, r.now()))
+		request.Header.Set(ProofHeader, r.deployment.prove(origin, body, r.now()))
 		// The proof is for our own origin, so never follow a redirect with it.
 		direct := *client
 		direct.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

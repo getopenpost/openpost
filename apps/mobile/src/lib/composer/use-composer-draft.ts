@@ -6,6 +6,7 @@ import type { RenditionTextEdits } from "@/lib/publication-renditions";
 import type { PendingAttachment } from "@/lib/media";
 import { anchoredTrackedLinks } from "@/lib/tracked-links";
 import type { Attachment } from "./attachments";
+import { carryEdits } from "./carry-edits";
 import type { KeptEdits } from "./kept-edits";
 
 function attachmentsFromPublication(pub: Publication): Attachment[] {
@@ -36,6 +37,20 @@ function selectedAccountsFromPublication(pub: Publication): Set<string> {
   );
 }
 
+type ComposerTextEdits = {
+  canonicalTextEdits: Record<string, PostTextValue>;
+  trackedLinks: KeptEdits["trackedLinks"];
+  renditionTextEdits: Record<string, RenditionTextEdits>;
+  annotatedRenditionEdits: Record<string, Record<string, PostTextValue>>;
+};
+type CarriedEdits = keyof ComposerTextEdits;
+const NO_TEXT_EDITS: ComposerTextEdits = {
+  canonicalTextEdits: {},
+  trackedLinks: {},
+  renditionTextEdits: {},
+  annotatedRenditionEdits: {},
+};
+
 export function useComposerDraft(
   publication: Publication,
   initialPendingAttachments: readonly PendingAttachment[],
@@ -44,6 +59,9 @@ export function useComposerDraft(
 ) {
   const hasInitialAttachments = initialPendingAttachments.length > 0;
   const editorDirty = useRef(kept !== null);
+  const [edited, setEdited] = useState(kept !== null);
+  const edits = useRef(0);
+  const acceptedRevision = useRef(publication.revision);
   const generation = useRef<AbortController | null>(null);
   const [snapshot, setSnapshot] = useState(publication);
   const [body, setBody] = useState(() => kept?.body ?? bodyFromPublication(publication));
@@ -86,14 +104,29 @@ export function useComposerDraft(
     })),
   ]);
 
-  function acceptSnapshot(next: Publication) {
+  function acceptSnapshot(next: Publication, previous: Publication = snapshot) {
+    acceptedRevision.current = next.revision;
     setSnapshot(next);
+    const carry =
+      <K extends CarriedEdits>(name: K) =>
+      (current: ComposerTextEdits[K]) =>
+        carryEdits(previous, next, { ...NO_TEXT_EDITS, [name]: current })[name];
+    setCanonicalTextEdits(carry("canonicalTextEdits"));
+    setTrackedLinks(carry("trackedLinks"));
+    setRenditionTextEdits(carry("renditionTextEdits"));
+    setAnnotatedRenditionEdits(carry("annotatedRenditionEdits"));
   }
 
   useEffect(() => {
     if (editorDirty.current || hasInitialAttachments) return;
+    // A read that left before the last save would put older words back on the screen.
+    if (publication.revision < acceptedRevision.current) return;
+    const known = publication.revision === acceptedRevision.current;
+    acceptedRevision.current = publication.revision;
     // Refresh all authored fields with the same response as the revision.
     setSnapshot(publication);
+    // These are the words on the screen already. Setting them again would move the cursor.
+    if (known) return;
     setBody(bodyFromPublication(publication));
     setScheduledAt(publication.scheduled_at ? new Date(publication.scheduled_at) : null);
     setSelectedSocialSetId(publication.social_set_id ?? "");
@@ -119,13 +152,26 @@ export function useComposerDraft(
 
   function markEditorDirty(acceptedGeneration?: AbortSignal) {
     editorDirty.current = true;
+    edits.current += 1;
+    setEdited(true);
     if (generation.current?.signal !== acceptedGeneration) generation.current?.abort();
     generation.current = null;
+  }
+
+  /** Everything up to `count` reached the server. Words typed since then are still unsaved. */
+  function markSaved(count: number) {
+    if (edits.current !== count) return;
+    editorDirty.current = false;
+    setEdited(false);
   }
 
   return {
     snapshot,
     acceptSnapshot,
+    editCount: () => edits.current,
+    markSaved,
+    /** Files still on this phone count, such as photos shared from another app. */
+    unsaved: edited || attachments.some((item) => !item.mediaId),
     beginGeneration,
     markEditorDirty,
     hasUnsavedChanges: () => editorDirty.current,

@@ -3,6 +3,7 @@ import type { paths } from "@openpost/api-contract";
 import createClient from "openapi-fetch";
 import { publicationDestinations, type KnownDestination } from "../destination-selection";
 import { captureWorkspaceQueryScope } from "../query-session";
+import type { DraftCreation } from "./persist-composer";
 import type { ComposerDraft } from "./use-composer-draft";
 
 mock.module("expo-secure-store", () => ({
@@ -34,6 +35,8 @@ function editor(capabilities: { account_id: string; output_profile: string }[] =
     markEditorDirty() {},
     acceptSnapshot() {},
   };
+  const creation: { current: DraftCreation | null } = { current: null };
+  const headers: (string | null)[] = [];
   const requests: string[] = [];
   const writes: unknown[] = [];
   const api = createClient<paths>({
@@ -41,9 +44,14 @@ function editor(capabilities: { account_id: string; output_profile: string }[] =
     fetch: async (request) => {
       const path = new URL(request.url).pathname;
       requests.push(`${request.method} ${path}`);
+      headers.push(request.headers.get("Idempotency-Key"));
       if (request.body) writes.push(await request.json());
       if (path === "/capabilities/resolve") return Response.json({ accounts: capabilities });
-      return Response.json({ ...snapshot, revision: snapshot.revision + requests.length });
+      return Response.json({
+        ...snapshot,
+        id: snapshot.id || "created",
+        revision: snapshot.revision + requests.length,
+      });
     },
   });
   const resolveAttachments = mock<Parameters<typeof composerPersistence>[0]["resolveAttachments"]>(
@@ -54,6 +62,7 @@ function editor(capabilities: { account_id: string; output_profile: string }[] =
       draft: draft as ComposerDraft,
       destinations: publicationDestinations(accounts, [], selected, setId, snapshot.renditions),
       resolveAttachments,
+      creation,
       readiness: {
         computeReadinessInput: (_, accountIds = []) => ({
           accountIds,
@@ -73,7 +82,7 @@ function editor(capabilities: { account_id: string; output_profile: string }[] =
       api,
     );
   }
-  return { draft, snapshot, requests, writes, resolveAttachments, save };
+  return { draft, headers, snapshot, requests, writes, resolveAttachments, save };
 }
 
 test("a saved messaging-only account stays in the draft without being updated or deleted", async () => {
@@ -180,4 +189,22 @@ test("a save writes tracked links for selected accounts and leaves the authored 
     source_text: body,
     segments: [{ body, settings: { tracked_links: [{ ...link, account_id: "old" }] } }],
   });
+});
+
+test("the first save creates the post, and asking again repeats the same request", async () => {
+  const { draft, headers, snapshot, requests, writes, save } = editor();
+  Object.assign(snapshot, { id: "", revision: 0, renditions: null });
+  draft.body = "First words";
+  await save([], []);
+  expect(requests).toEqual(["POST /publications", "PUT /publications/created"]);
+  expect(writes[0]).toMatchObject({ workspace_id: "workspace", source_text: "First words" });
+  expect(writes[1]).toMatchObject({ expected_revision: 1, source_text: "First words" });
+
+  // The answer never reached the editor, which has more words by now.
+  draft.body = "First words and more";
+  await save([], []);
+  expect(headers[0]).toBeTruthy();
+  expect(headers[2]).toBe(headers[0]!);
+  expect(writes[2]).toEqual(writes[0]);
+  expect(writes[3]).toMatchObject({ source_text: "First words and more" });
 });

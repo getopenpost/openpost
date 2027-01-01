@@ -83,6 +83,27 @@ export function composerAttachments({
     }
   }
 
+  /** Another file in the same place. The description was about the old picture, so it goes too. */
+  async function replaceAttachment(localId: string) {
+    try {
+      const result = await pickMedia({ source: "library", mediaTypes: ["images", "videos"] });
+      const [item] = normalizePickedAttachments(result);
+      if (!item) return;
+      const refusal = attachmentSizeError(item);
+      if (refusal) throw new Error(refusal);
+      markEditorDirty();
+      void selectionHaptic();
+      setAttachments((current) =>
+        current.map((old) =>
+          old.localId === localId ? { ...item, status: "local" as const, altText: "" } : old,
+        ),
+      );
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Could not replace it. Try again.");
+      void errorHaptic();
+    }
+  }
+
   function removeAttachment(localId: string) {
     markEditorDirty();
     setAttachments((current) => current.filter((item) => item.localId !== localId));
@@ -143,6 +164,7 @@ export function composerAttachments({
     appendAttachments,
     pickFromLibrary: () => pickAttachments("library"),
     takePhoto: () => pickAttachments("camera"),
+    replaceAttachment,
     removeAttachment,
     setAttachmentAlt,
     moveAttachment,

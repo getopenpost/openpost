@@ -302,7 +302,10 @@ function ThemedApplication({ hydrated }: { hydrated: boolean }) {
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="menu" options={{ title: "Menu" }} />
-        <Stack.Screen name="compose" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="compose"
+          options={{ headerShown: false, presentation: "fullScreenModal" }}
+        />
         <Stack.Screen name="links/index" options={{ title: "Links" }} />
         <Stack.Screen name="links/[id]" options={{ title: "Link" }} />
         <Stack.Screen name="media" options={{ title: "Media" }} />
@@ -323,7 +326,7 @@ function ThemedApplication({ hydrated }: { hydrated: boolean }) {
         <Stack.Screen
           name="publications/[id]/edit"
           options={{
-            presentation: "modal",
+            presentation: "fullScreenModal",
             title: "Edit post",
             headerShown: false,
           }}

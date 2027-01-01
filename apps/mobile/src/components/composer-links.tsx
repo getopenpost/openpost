@@ -1,4 +1,4 @@
-import { PressableRow, PressableSurface, RowGroup } from "@/components/pressable-row";
+import { PressableSurface } from "@/components/pressable-row";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -39,61 +39,11 @@ type Props = {
   accounts: readonly MobileAccount[];
   accountIds: readonly string[];
   disabled: boolean;
-  onChooseAccounts: () => void;
+  onDismiss: () => void;
 };
 
-/** Offers click tracking once the post contains a link. Nothing is created until asked. */
-export function ComposerLinks(props: Props) {
-  const { colors } = useNativeTheme().manifest;
-  const { draft, accountIds, disabled, onChooseAccounts } = props;
-  const [open, setOpen] = useState(false);
-  const rows = trackableLinks(draft, accountIds);
-  const hasLinks =
-    rows.length > 0 ||
-    linkSources(draft.snapshot).some(
-      (source, index) =>
-        linkRanges(
-          draft.canonicalTextEdits[source.key]?.body ?? (index === 0 ? draft.body : source.body),
-        ).length > 0,
-    );
-  if (!hasLinks) return null;
-  const tracked = rows.filter((row) => row.accounts.some(({ link }) => link)).length;
-  const summary = !accountIds.length
-    ? "Choose accounts first"
-    : tracked
-      ? `${tracked} of ${rows.length} tracked`
-      : "Count clicks with short links";
-  return (
-    <>
-      <View
-        style={{
-          borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: colors.outlineVariant,
-        }}
-      >
-        <RowGroup>
-          <PressableRow
-            chevron
-            disabled={disabled}
-            icon="link"
-            title="Link clicks"
-            detail={summary}
-            onPress={() => (accountIds.length ? setOpen(true) : onChooseAccounts())}
-          />
-        </RowGroup>
-      </View>
-      {open ? <TrackLinksDrawer {...props} onDismiss={() => setOpen(false)} /> : null}
-    </>
-  );
-}
-
-function TrackLinksDrawer({
-  draft,
-  accounts,
-  accountIds,
-  disabled,
-  onDismiss,
-}: Props & { onDismiss: () => void }) {
+/** Click tracking for the links in a post. Nothing is created until asked. */
+export function ComposerLinks({ draft, accounts, accountIds, disabled, onDismiss }: Props) {
   const { colors, spacing } = useNativeTheme().manifest;
   const library = useLinkLibrary();
   const create = useCreateLinks();
@@ -165,8 +115,21 @@ function TrackLinksDrawer({
     );
   }
 
+  const hasLinks = linkSources(draft.snapshot).some(
+    (source, index) =>
+      linkRanges(
+        draft.canonicalTextEdits[source.key]?.body ?? (index === 0 ? draft.body : source.body),
+      ).length > 0,
+  );
   return (
     <BottomDrawer open title="Link clicks" onDismiss={onDismiss}>
+      {!rows.length ? (
+        <BodyText>
+          {hasLinks && !accountIds.length
+            ? "Choose accounts first."
+            : "Add a link to the post, then count its clicks here."}
+        </BodyText>
+      ) : null}
       {!library.data ? (
         library.isError ? (
           linksUnsupported(library.error) ? (

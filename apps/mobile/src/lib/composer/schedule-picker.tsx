@@ -77,11 +77,7 @@ export function SchedulePicker({
   );
 }
 
-export function nextHour(): Date {
-  const date = new Date();
-  date.setHours(date.getHours() + 1, 0, 0, 0);
-  return date;
-}
+export { nextHour } from "./next-hour";
 
 export function isPast(date: Date): boolean {
   return date.getTime() <= Date.now();

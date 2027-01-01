@@ -5,11 +5,13 @@ import {
   checkPublishReadiness,
   destinationNeedsAttention,
   destinationNotices,
+  destinationProblems,
   readinessDebounceMs,
   readinessRequestSignature,
   resolveDestinationCapabilities,
   type ResolvedDestinationCapability,
 } from "@/lib/destination-readiness";
+import { platformLabel } from "@/lib/format";
 import { publicationReadinessSegments } from "@/lib/publication-content";
 import { renditionReadinessSegments } from "@/lib/publication-image-choices";
 import { mobileRenditionInput } from "@/lib/publication-renditions";
@@ -173,7 +175,13 @@ export function useComposerReadiness(
       computeReadinessInput(firstSegmentMediaIds, undefined, saved),
     );
     requireCurrentQuerySession(scope);
-    if (result.state !== "ready") throw new Error(result.message);
+    if (result.state === "ready") return;
+    const owner = selectableAccountIds.find((id) => {
+      const capability = readinessByAccount[id];
+      return capability && destinationProblems(capability).includes(result.message);
+    });
+    const platform = accounts?.find((account) => account.id === owner)?.platform;
+    throw new Error(platform ? `${platformLabel(platform)}: ${result.message}` : result.message);
   }
 
   const readinessByAccount = Object.fromEntries(

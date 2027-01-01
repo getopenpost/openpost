@@ -4,7 +4,7 @@ import { NativeText } from "@/components/native-text";
 import { ThemeIcon } from "@/components/theme-icon";
 import { useNativeTheme } from "@/theme";
 
-const FIGURE_SIZES = { small: 25, medium: 42, large: 54, huge: 180 } as const;
+const FIGURE_SIZES = { small: 25, medium: 42, large: 54 } as const;
 
 /** A number or a time as the largest thing on its card, in figures that do not shift width. */
 export function Figure({

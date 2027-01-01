@@ -10,6 +10,7 @@ import { api, errorMessage } from "@/lib/api/client";
 import { errorHaptic, successHaptic } from "@/lib/haptics";
 import { mobileRenditionGeneratedText } from "@/lib/publication-renditions";
 import { requireCurrentQueryActor, requireCurrentQuerySession } from "@/lib/query-session";
+import { plainReason } from "./plain-reason";
 import { workspaceScopeIsCurrent, type EditorMutationScope } from "./scope";
 import type { ComposerDraft } from "./use-composer-draft";
 
@@ -115,7 +116,7 @@ export function useComposerGeneration(
     },
     onError: (error, { scope, signal }) => {
       if (signal.aborted || !workspaceScopeIsCurrent(scope)) return;
-      setActionError(error.message);
+      setActionError(plainReason(error));
       void errorHaptic();
     },
   });

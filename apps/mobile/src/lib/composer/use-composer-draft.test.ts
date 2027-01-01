@@ -58,3 +58,44 @@ test("a refreshed publication hydrates a clean draft but cannot advance a dirty 
     await act(async () => screen.unmount());
   }
 });
+
+test("an autosave never undoes typing, and an older answer never replaces saved words", async () => {
+  let screen!: ReactTestRenderer;
+  let draft!: ComposerDraft;
+  function Probe({ publication }: { publication: Publication }) {
+    const current = useComposerDraft(publication, []);
+    useLayoutEffect(() => {
+      draft = current;
+    });
+    return null;
+  }
+  await act(async () => {
+    screen = create(createElement(Probe, { publication: response(4, "First") }));
+  });
+  try {
+    await act(async () => {
+      draft.markEditorDirty();
+      draft.setBody("First words ");
+    });
+    const sent = draft.editCount();
+    await act(async () => {
+      draft.markEditorDirty();
+      draft.setBody("First words typed on");
+    });
+    await act(async () => {
+      draft.acceptSnapshot(response(6, "First words"));
+      draft.markSaved(sent);
+    });
+    expect(draft.body).toBe("First words typed on");
+    expect(draft.unsaved).toBe(true);
+
+    await act(async () => draft.markSaved(draft.editCount()));
+    expect(draft.unsaved).toBe(false);
+    for (const late of [response(5, "Older"), response(6, "First words")])
+      await act(async () => screen.update(createElement(Probe, { publication: late })));
+    expect(draft.body).toBe("First words typed on");
+    expect(draft.snapshot.revision).toBe(6);
+  } finally {
+    await act(async () => screen.unmount());
+  }
+});

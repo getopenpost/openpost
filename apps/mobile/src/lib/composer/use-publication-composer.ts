@@ -1,12 +1,15 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { takePendingAttachments } from "@/lib/share";
 import { publicationDestinations } from "@/lib/destination-selection";
 import type { useAccounts, useSocialSets } from "@/lib/queries";
 import type { Publication } from "@/lib/query-cache";
+import { getQueryOnline, subscribeQueryOnline } from "@/lib/query-lifecycle";
 import { composerAttachments } from "./attachments";
-import { composerPersistence } from "./persist-composer";
+import { savesItself } from "./composer-state";
+import { keptEditsKey } from "./new-post";
+import { composerPersistence, type DraftCreation } from "./persist-composer";
 import { captureEditorMutationScope, publicationActivity } from "./scope";
-import { useComposerDelivery } from "./use-composer-delivery";
+import { type SentPost, useComposerDelivery } from "./use-composer-delivery";
 import { type ComposerDraft, useComposerDraft } from "./use-composer-draft";
 import { useComposerGeneration } from "./use-composer-generation";
 import { useComposerReadiness } from "./use-composer-readiness";
@@ -15,20 +18,20 @@ import { useKeepEdits } from "./use-keep-edits";
 
 export function usePublicationComposer({
   publication,
-  id,
   accounts,
   socialSets,
   buildOnOpen,
   celebrateOnOpen,
   kept,
+  onSent,
 }: {
   publication: Publication;
-  id: string;
   accounts: ReturnType<typeof useAccounts>;
   socialSets: ReturnType<typeof useSocialSets>;
   buildOnOpen: boolean;
   celebrateOnOpen: boolean;
   kept: KeptEdits | null;
+  onSent: (post: SentPost) => void;
 }) {
   const [sharedAttachments] = useState(takePendingAttachments);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -41,7 +44,9 @@ export function usePublicationComposer({
       edited.markEditorDirty(generation);
     },
   };
-  const forgetEdits = useKeepEdits(id, draft);
+  const online = useSyncExternalStore(subscribeQueryOnline, getQueryOnline);
+  const [creation] = useState<{ current: DraftCreation | null }>(() => ({ current: null }));
+  const keptEdits = useKeepEdits(keptEditsKey(draft.snapshot), draft);
   const { snapshot, selectionTouched, selectedAccounts, selectedSocialSetId, markEditorDirty } =
     draft;
   const destinations = publicationDestinations(
@@ -70,7 +75,7 @@ export function usePublicationComposer({
   function captureScope() {
     const activity = publicationActivity(snapshot.status);
     return captureEditorMutationScope(
-      id,
+      snapshot.id,
       activity,
       activity === "scheduled" || activity === "published",
     );
@@ -83,15 +88,7 @@ export function usePublicationComposer({
     destinations,
     readiness,
     resolveAttachments: media.resolveAttachments,
-  });
-  const delivery = useComposerDelivery({
-    draft,
-    destinationCount: destinationIds.length,
-    captureScope,
-    persist,
-    readiness,
-    setActionError,
-    onClosed: forgetEdits,
+    creation,
   });
   const generation = useComposerGeneration(
     draft,
@@ -101,9 +98,21 @@ export function usePublicationComposer({
     captureScope,
     setActionError,
   );
+  const delivery = useComposerDelivery({
+    draft,
+    autosave:
+      online && destinations.resolved && !generation.generatePost.pending && savesItself(draft),
+    captureScope,
+    persist,
+    readiness,
+    setActionError,
+    onClosed: keptEdits.forget,
+    onSent,
+  });
   return {
     draft,
-    forgetEdits,
+    online,
+    keptEdits,
     media,
     readiness,
     delivery,

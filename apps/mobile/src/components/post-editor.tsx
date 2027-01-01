@@ -1,16 +1,31 @@
 import { useMentionSession } from "@/lib/use-mention-session";
 import { useNativePostInput } from "@/lib/use-native-post-input";
-import { useEffect } from "react";
+import { useEffect, useImperativeHandle, type Ref, type RefObject } from "react";
 import { PressableRow } from "./pressable-row";
 import { ScrollView, View } from "react-native";
 import { useDrawerInputSpace } from "@/components/bottom-drawer";
-import { EnrichedTextInput } from "react-native-enriched-html";
+import { EnrichedTextInput, type EnrichedTextInputInstance } from "react-native-enriched-html";
 import { type PostTextValue } from "@openpost/platform-text/mentions";
 import { BodyText, Button } from "@/components/ui";
 import { useNativeTheme } from "@/theme";
 import type { PendingAttachment } from "@/lib/media";
 
+/** What the tools under a post do to its text. */
+export type PostEditorHandle = { mention: () => void };
+
+/** The ref and not the editor, because closing one with the keyboard up sends no blur. */
+let focused: RefObject<EnrichedTextInputInstance | null> | null = null;
+/** Puts the keyboard away. Keyboard.dismiss does not know this editor, which is a native view. */
+export function blurPostEditor() {
+  focused?.current?.blur();
+}
+
+const LARGE_TEXT = 21;
+
 export function PostEditor({
+  autoFocus = false,
+  handle,
+  large = false,
   value,
   onChange,
   accountId,
@@ -24,6 +39,10 @@ export function PostEditor({
   disabled = false,
   minHeight = 88,
 }: {
+  autoFocus?: boolean;
+  handle?: Ref<PostEditorHandle>;
+  /** The words are the screen, not a field on it. */
+  large?: boolean;
   workspaceId?: string;
   value: PostTextValue;
   onChange: (value: PostTextValue) => void;
@@ -54,6 +73,16 @@ export function PostEditor({
       rememberCandidate: session.rememberCandidate,
     });
   const error = editorError ?? session.error;
+  useImperativeHandle(
+    handle,
+    () => ({
+      mention: () => {
+        input.current?.focus();
+        input.current?.startMention("@");
+      },
+    }),
+    [input],
+  );
   useEffect(() => {
     if (!showingSuggestions || disabled) return;
     return () => reserveInputSpace(0);
@@ -62,6 +91,7 @@ export function PostEditor({
     <View style={{ gap: spacing.extraSmall }}>
       <EnrichedTextInput
         ref={input}
+        autoFocus={autoFocus}
         defaultValue={initial}
         accessibilityLabel={label}
         accessible={true}
@@ -77,7 +107,7 @@ export function PostEditor({
         style={{
           minHeight,
           color: colors.onSurface,
-          fontSize: typography.bodyLarge.fontSize,
+          fontSize: large ? LARGE_TEXT : typography.bodyLarge.fontSize,
           fontFamily: typography.bodyLarge.fontFamily,
           paddingVertical: spacing.small,
         }}
@@ -95,8 +125,14 @@ export function PostEditor({
           if (supported) setQuery(text);
         }}
         onEndMention={() => setQuery(null)}
-        onBlur={() => setQuery(null)}
         {...nativeEvents}
+        onFocus={() => {
+          focused = input;
+        }}
+        onBlur={() => {
+          if (focused === input) focused = null;
+          setQuery(null);
+        }}
       />
       {supported && platform === "linkedin" ? (
         <BodyText>Type @ followed by the exact company page vanity name.</BodyText>

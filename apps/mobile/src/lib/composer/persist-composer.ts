@@ -6,10 +6,17 @@ import type { publicationDestinations } from "@/lib/destination-selection";
 import type { Publication } from "@/lib/query-cache";
 import { trackedLinksForSave } from "@/lib/tracked-links";
 import { requireCurrentQueryActor } from "@/lib/query-session";
+import { carryEdits } from "./carry-edits";
 import { workspaceScopeIsCurrent, type EditorMutationScope } from "./scope";
 import type { ComposerDraft } from "./use-composer-draft";
 import type { ComposerAttachments } from "./attachments";
 import type { ComposerReadiness } from "./use-composer-readiness";
+
+/** The post moved on without this editor, so saving again can only fail the same way. */
+export class PostChangedError extends Error {}
+
+/** One new post, however often its creation has to be asked for. */
+export type DraftCreation = { key: string; text: string };
 
 export async function httpError(
   response: Response | undefined,
@@ -17,7 +24,9 @@ export async function httpError(
   problem: unknown,
 ): Promise<Error> {
   if (response?.status === 409) {
-    return new Error("This post changed elsewhere. Close and reopen it before trying again.");
+    return new PostChangedError(
+      "This post changed elsewhere. Close and open it again to see both versions.",
+    );
   }
   return new Error(errorMessage(response, fallback, problem));
 }
@@ -32,23 +41,38 @@ export function composerPersistence({
   destinations,
   resolveAttachments,
   readiness,
+  creation,
 }: {
   draft: ComposerDraft;
   destinations: ReturnType<typeof publicationDestinations>;
   resolveAttachments: ComposerAttachments["resolveAttachments"];
   readiness: Pick<ComposerReadiness, "computeReadinessInput" | "selectedImageIDs">;
+  creation: { current: DraftCreation | null };
 }) {
-  const {
-    body,
-    attachments,
-    scheduledAt,
-    canonicalTextEdits,
-    renditionTextEdits,
-    annotatedRenditionEdits,
-    acceptSnapshot,
-    snapshot,
-    markEditorDirty,
-  } = draft;
+  const { body, attachments, scheduledAt, acceptSnapshot, snapshot, markEditorDirty } = draft;
+
+  /** The same request again returns the same draft, so a lost answer never leaves two. */
+  async function create(scope: EditorMutationScope, requestApi: Api): Promise<Publication> {
+    creation.current ??= {
+      key: `mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
+      text: body,
+    };
+    const { data, error, response } = await requestApi.POST("/publications", {
+      params: { header: { "Idempotency-Key": creation.current.key } },
+      body: {
+        workspace_id: scope.workspaceId,
+        creation_preset: "post",
+        content_profile: "short_text",
+        title: "",
+        source_text: creation.current.text,
+      },
+    });
+    if (error) throw new Error(errorMessage(response, "Could not save", error));
+    requireCurrentQueryActor(scope);
+    const created = receivedPublication(data, "The server did not return the saved draft.");
+    if (workspaceScopeIsCurrent(scope)) acceptSnapshot(created, snapshot);
+    return created;
+  }
 
   async function persist(
     scope: EditorMutationScope,
@@ -61,8 +85,16 @@ export function composerPersistence({
     if (!destinations.resolved) throw new Error("Wait for destinations to load before saving.");
     const { selectable: destinationIds, activeSetId: activeSocialSetId } = destinations;
     let saved = snapshot;
+    const accept = (next: Publication) => {
+      if (workspaceScopeIsCurrent(scope)) acceptSnapshot(next, saved);
+      return next;
+    };
     const media = await resolveAttachments(scope, requestApi);
     requireCurrentQueryActor(scope);
+    if (!saved.id) saved = await create(scope, requestApi);
+    const publicationId = saved.id;
+    const edits = carryEdits(snapshot, saved, draft);
+    const { canonicalTextEdits, renditionTextEdits, annotatedRenditionEdits } = edits;
     // Explicit empty descriptions override the previous saved text.
     const baselineAlt = new Map(
       (saved.segments?.[0]?.media ?? saved.media ?? []).map((item) => [
@@ -114,7 +146,7 @@ export function composerPersistence({
           (recordedAccounts.get(id) ?? addedCapabilities[id]?.output_profile) === "snapchat.story",
       );
     const update = await requestApi.PUT("/publications/{id}", {
-      params: { path: { id: scope.publicationId } },
+      params: { path: { id: publicationId } },
       body: {
         expected_revision: saved.revision,
         ...publicationContentUpdate(
@@ -123,7 +155,7 @@ export function composerPersistence({
           mediaIds,
           altOverrides,
           canonicalTextEdits,
-          trackedLinksForSave(draft, destinations.selectedIds),
+          trackedLinksForSave({ ...edits, snapshot: saved }, destinations.selectedIds),
         ),
         ...(activeSocialSetId ? { social_set_id: activeSocialSetId } : {}),
         ...(scheduleChanged
@@ -135,12 +167,11 @@ export function composerPersistence({
     });
     if (update.error) throw await httpError(update.response, "Could not save", update.error);
     requireCurrentQueryActor(scope);
-    saved = receivedPublication(update.data, "The server did not return the saved draft.");
-    if (workspaceScopeIsCurrent(scope)) acceptSnapshot(saved);
+    saved = accept(receivedPublication(update.data, "The server did not return the saved draft."));
 
     if (destinationIds.length) {
       const upsert = await requestApi.PUT("/publications/{id}/renditions", {
-        params: { path: { id: scope.publicationId } },
+        params: { path: { id: publicationId } },
         body: {
           expected_revision: saved.revision,
           renditions: destinationIds.map((accountId) =>
@@ -163,15 +194,16 @@ export function composerPersistence({
       if (upsert.error)
         throw await httpError(upsert.response, "Could not update destinations", upsert.error);
       requireCurrentQueryActor(scope);
-      saved = receivedPublication(upsert.data, "The server did not return the saved destinations.");
-      if (workspaceScopeIsCurrent(scope)) acceptSnapshot(saved);
+      saved = accept(
+        receivedPublication(upsert.data, "The server did not return the saved destinations."),
+      );
     }
 
     for (const { social_account_id: accountId } of removed) {
       if (!accountId) continue;
       const removal = await requestApi.DELETE("/publications/{id}/renditions/{account_id}", {
         params: {
-          path: { id: scope.publicationId, account_id: accountId },
+          path: { id: publicationId, account_id: accountId },
           query: { confirm: true, expected_revision: saved.revision },
         },
       });
@@ -182,12 +214,11 @@ export function composerPersistence({
       if (revision === undefined || !Number.isSafeInteger(revision)) {
         throw new Error("The server did not return the saved destination revision.");
       }
-      saved = {
+      saved = accept({
         ...saved,
         revision,
         renditions: (saved.renditions ?? []).filter((item) => item.social_account_id !== accountId),
-      };
-      if (workspaceScopeIsCurrent(scope)) acceptSnapshot(saved);
+      });
     }
 
     return { publication: saved, mediaIds };

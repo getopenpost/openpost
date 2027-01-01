@@ -53,12 +53,8 @@ type ChooserProps = {
   onApplySet: (setId: string, accountIds: string[]) => void;
   onToggle: (accountId: string) => void;
   onConfirm: () => void;
-  /** Optional per-row trailing action, e.g. the composer Edit/Hide affordance. */
-  rowAction?: (accountId: string, selected: boolean) => ReactNode;
   /** Optional per-row note below the platform label, e.g. a readiness warning. */
   rowNote?: (accountId: string) => ReactNode;
-  /** Optional content below a selected row, e.g. per-account text overrides. */
-  expandedContent?: (accountId: string) => ReactNode;
 };
 
 function resolveDestinationCatalogue({
@@ -104,9 +100,7 @@ function DestinationChooserLayout({
   onApplySet,
   onToggle,
   onConfirm,
-  rowAction,
   rowNote,
-  expandedContent,
   catalog,
 }: Omit<ChooserProps, "accounts" | "socialSets" | "renditions" | "selectedIds"> & {
   catalog: ReturnType<typeof resolveDestinationCatalogue>;
@@ -131,9 +125,8 @@ function DestinationChooserLayout({
   const visibleAccounts = filterDestinationAccounts(orderedAccounts, search).filter(
     (account) => !selectedOnly || selectedIds.includes(account.id),
   );
-  // Inline account editors need the full drawer width. Narrow screens and
-  // enlarged text always keep a single reading column.
-  const columns = contentWidth >= 720 && fontScale <= 1.2 && !expandedContent ? 2 : 1;
+  // Narrow screens and enlarged text always keep a single reading column.
+  const columns = contentWidth >= 720 && fontScale <= 1.2 ? 2 : 1;
   const accountsLoadedEmpty = catalog.hasAccounts && !catalog.accounts.length;
 
   return (
@@ -228,8 +221,6 @@ function DestinationChooserLayout({
                   width={columns === 2 ? (contentWidth - 8) / 2 : undefined}
                   onToggle={() => onToggle(account.id)}
                   note={rowNote?.(account.id)}
-                  action={rowAction?.(account.id, selected)}
-                  expanded={selected ? expandedContent?.(account.id) : null}
                 />
               );
             })}
@@ -300,16 +291,12 @@ function DestinationAccountRow({
   width,
   onToggle,
   note,
-  action,
-  expanded,
 }: {
   account: DestinationChooserAccount;
   selected: boolean;
   width?: number;
   onToggle: () => void;
   note?: ReactNode;
-  action?: ReactNode;
-  expanded?: ReactNode;
 }) {
   const { colors, typography } = useNativeTheme().manifest;
   return (
@@ -362,9 +349,7 @@ function DestinationAccountRow({
             {note}
           </View>
         </PressableSurface>
-        {action}
       </View>
-      {expanded}
     </View>
   );
 }

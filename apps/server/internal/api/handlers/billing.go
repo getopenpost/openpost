@@ -890,9 +890,13 @@ func checkoutOutput(result billing.CheckoutResult) (*BillingURLOutput, error) {
 }
 
 func checkoutResponse(result billing.CheckoutResult) (BillingURLResponse, error) {
-	target, err := browserTarget(result.URL)
-	if err != nil {
-		return BillingURLResponse{}, err
+	// Checkout inside the page needs no address of its own.
+	var target weblink.Target
+	if result.URL != "" {
+		var err error
+		if target, err = browserTarget(result.URL); err != nil {
+			return BillingURLResponse{}, err
+		}
 	}
 	response := BillingURLResponse{
 		URL:             target,

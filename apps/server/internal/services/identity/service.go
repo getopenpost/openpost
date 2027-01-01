@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -29,6 +30,7 @@ import (
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/waitlist"
 	"github.com/openpost/backend/internal/usernames"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 	"golang.org/x/oauth2"
 )
@@ -118,12 +120,12 @@ type cachedRuntime struct {
 
 type ProviderRuntime struct {
 	// Issuer is the issuer this runtime was discovered from.
-	Issuer             string
-	Provider           *oidc.Provider
-	Verifier           *oidc.IDTokenVerifier
-	OAuth2             oauth2.Config
-	HTTPClient         *http.Client
-	EndSessionEndpoint string
+	Issuer     string
+	Provider   *oidc.Provider
+	Verifier   *oidc.IDTokenVerifier
+	OAuth2     oauth2.Config
+	HTTPClient *http.Client
+	endSession weblink.Target
 }
 
 type BeginInput struct {
@@ -139,7 +141,7 @@ type BeginInput struct {
 }
 
 type BeginResult struct {
-	AuthorizationURL string
+	AuthorizationURL weblink.Target
 	BrowserBinding   string
 	ExpiresAt        time.Time
 }
@@ -165,10 +167,6 @@ type Completion struct {
 	Identity    VerifiedIdentity
 	ReauthGrant string
 	NewUser     bool
-}
-
-type providerMetadata struct {
-	EndSessionEndpoint string `json:"end_session_endpoint"`
 }
 
 var hostedIssuerPolicy = netguard.URLPolicy{
@@ -369,8 +367,12 @@ func (s *Service) Begin(ctx context.Context, input BeginInput) (*BeginResult, er
 			oauth2.SetAuthURLParam("max_age", "0"),
 		)
 	}
+	authorizationURL, err := weblink.ParseTarget(runtime.OAuth2.AuthCodeURL(state, options...))
+	if err != nil {
+		return nil, err
+	}
 	return &BeginResult{
-		AuthorizationURL: runtime.OAuth2.AuthCodeURL(state, options...),
+		AuthorizationURL: authorizationURL,
 		BrowserBinding:   binding,
 		ExpiresAt:        request.ExpiresAt,
 	}, nil
@@ -1211,7 +1213,7 @@ func (s *Service) runtime(ctx context.Context, provider models.IdentityProvider)
 	s.mu.Unlock()
 
 	if client == nil {
-		if provider.Source == "environment" || provider.Source == "first_party" {
+		if operatorConfigured(provider) {
 			client = netguard.NewFixedHostClient(10*time.Second, netguard.WithCrossOriginGETRedirects())
 		} else {
 			issuerURL, err := url.Parse(provider.Issuer)
@@ -1229,8 +1231,9 @@ func (s *Service) runtime(ctx context.Context, provider models.IdentityProvider)
 	if err != nil {
 		return nil, netguard.SanitizeError(err)
 	}
-	var metadata providerMetadata
-	if err := discovered.Claims(&metadata); err != nil {
+	endpoints, err := checkedEndpoints(provider, discovered)
+	if err != nil {
+		slog.WarnContext(ctx, "Identity provider refused", "provider_id", provider.ID, "reason", err)
 		return nil, err
 	}
 	secret, err := s.providerSecret(provider)
@@ -1246,10 +1249,10 @@ func (s *Service) runtime(ctx context.Context, provider models.IdentityProvider)
 			ClientID:     provider.ClientID,
 			ClientSecret: secret,
 			RedirectURL:  s.callbackURL(provider.ID),
-			Endpoint:     discovered.Endpoint(),
+			Endpoint:     endpoints.oauth2,
 			Scopes:       normalizeScopes(strings.Fields(provider.Scopes)),
 		},
-		EndSessionEndpoint: strings.TrimSpace(metadata.EndSessionEndpoint),
+		endSession: endpoints.endSession,
 	}
 	s.mu.Lock()
 	s.runtimes[provider.ID] = cachedRuntime{value: runtime, loadedAt: s.now()}

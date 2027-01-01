@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/telemetry"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 const (
@@ -100,7 +101,7 @@ type OIDCAuthenticatedStartInput struct {
 type OIDCAuthenticatedStartOutput struct {
 	SetCookie string `header:"Set-Cookie"`
 	Body      struct {
-		AuthorizationURL string `json:"authorization_url"`
+		AuthorizationURL weblink.Target `json:"authorization_url"`
 	}
 }
 
@@ -166,7 +167,7 @@ type OIDCLogoutInput struct {
 type OIDCLogoutOutput struct {
 	SetCookie string `header:"Set-Cookie"`
 	Body      struct {
-		LogoutURL string `json:"logout_url,omitempty"`
+		LogoutURL weblink.Target `json:"logout_url,omitzero"`
 	}
 }
 
@@ -348,7 +349,7 @@ func (h *OIDCHandler) start(ctx context.Context, input *OIDCStartInput) (*huma.S
 	if err != nil {
 		return h.loginErrorRedirect(err)
 	}
-	return oidcRedirect(result.AuthorizationURL, oidcBindingCookie(result.BrowserBinding, result.ExpiresAt, middleware.IsSecureRequest(ctx))), nil
+	return oidcRedirect(result.AuthorizationURL.String(), oidcBindingCookie(result.BrowserBinding, result.ExpiresAt, middleware.IsSecureRequest(ctx))), nil
 }
 
 func purchaseChoiceReturnPath(raw string, choice billing.PurchaseChoice) string {
@@ -869,6 +870,8 @@ func oidcPublicError(err error) string {
 		return "Registrations are disabled for this OpenPost instance."
 	case errors.Is(err, identity.ErrProviderDisabled), errors.Is(err, identity.ErrProviderNotFound):
 		return "This identity provider is unavailable."
+	case errors.Is(err, identity.ErrProviderEndpoints):
+		return "This identity provider is set up incorrectly. Ask an administrator to check it."
 	case errors.Is(err, identity.ErrBrowserBinding), errors.Is(err, identity.ErrInvalidAuthRequest),
 		errors.Is(err, identity.ErrNonceMismatch):
 		return "This sign-in request is invalid or expired. Start again."
@@ -883,6 +886,8 @@ func oidcHumaError(err error) error {
 		return huma.Error404NotFound("identity provider not found")
 	case errors.Is(err, identity.ErrInvalidAuthRequest):
 		return huma.Error400BadRequest("invalid OIDC authentication request")
+	case errors.Is(err, identity.ErrProviderEndpoints):
+		return huma.Error502BadGateway("This identity provider is set up incorrectly. Ask an administrator to check it.")
 	default:
 		return huma.Error500InternalServerError("failed to start OIDC authentication")
 	}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/weblink"
 )
 
 type AssuranceInput struct {
@@ -314,29 +315,27 @@ func (s *Service) RevokeProviderSessions(ctx context.Context, providerID string)
 	return result.RowsAffected()
 }
 
-func (s *Service) RPLogoutURL(ctx context.Context, providerID, returnPath string) (string, error) {
+// RPLogoutURL returns where to end the session at the provider, or an empty
+// target when the provider does not offer that.
+func (s *Service) RPLogoutURL(ctx context.Context, providerID, returnPath string) (weblink.Target, error) {
 	provider, err := s.GetProvider(ctx, providerID)
 	if err != nil {
-		return "", err
+		return weblink.Target{}, err
 	}
 	runtime, err := s.runtime(ctx, *provider)
 	if err != nil {
-		return "", err
+		return weblink.Target{}, err
 	}
-	if runtime.EndSessionEndpoint == "" {
-		return "", nil
+	if runtime.endSession.IsZero() {
+		return weblink.Target{}, nil
 	}
-	parsed, err := url.Parse(runtime.EndSessionEndpoint)
-	allowedScheme := parsed != nil && parsed.Scheme == "https"
-	if provider.Source == "environment" {
-		allowedScheme = parsed != nil && (parsed.Scheme == "https" || parsed.Scheme == "http")
+	address, err := url.Parse(runtime.endSession.String())
+	if err != nil {
+		return weblink.Target{}, err
 	}
-	if err != nil || !allowedScheme || parsed.Host == "" {
-		return "", nil
-	}
-	query := parsed.Query()
+	query := address.Query()
 	query.Set("client_id", provider.ClientID)
 	query.Set("post_logout_redirect_uri", s.config.PublicURL+SafeReturnPath(returnPath))
-	parsed.RawQuery = query.Encode()
-	return parsed.String(), nil
+	address.RawQuery = query.Encode()
+	return weblink.ParseTarget(address.String())
 }

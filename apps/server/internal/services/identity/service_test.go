@@ -56,7 +56,7 @@ func newFakeOIDCIssuer(t *testing.T) *fakeOIDCIssuer {
 		audience: "openpost-client",
 	}
 	fake.rotate()
-	fake.server = httptest.NewServer(http.HandlerFunc(fake.serveHTTP))
+	fake.server = httptest.NewTLSServer(http.HandlerFunc(fake.serveHTTP))
 	t.Cleanup(fake.server.Close)
 	return fake
 }
@@ -217,8 +217,8 @@ func beginTestLogin(t *testing.T, service *Service, fake *fakeOIDCIssuer) (*Begi
 		ReturnPath: "/calendar?view=week",
 	})
 	require.NoError(t, err)
-	fake.configureAuthorization(result.AuthorizationURL)
-	parsed, err := url.Parse(result.AuthorizationURL)
+	fake.configureAuthorization(result.AuthorizationURL.String())
+	parsed, err := url.Parse(result.AuthorizationURL.String())
 	require.NoError(t, err)
 	return result, parsed.Query().Get("state")
 }
@@ -486,8 +486,8 @@ func TestPrivateSignupAdmitsOnlyInvitedOIDCCallback(t *testing.T) {
 		ctx := context.Background()
 		result, err := service.Begin(ctx, BeginInput{ProviderID: EnvironmentProviderID, Intent: models.OIDCIntentSignup, ReturnPath: "/onboarding"})
 		require.NoError(t, err)
-		fake.configureAuthorization(result.AuthorizationURL)
-		parsed, err := url.Parse(result.AuthorizationURL)
+		fake.configureAuthorization(result.AuthorizationURL.String())
+		parsed, err := url.Parse(result.AuthorizationURL.String())
 		require.NoError(t, err)
 		if admitted {
 			ctx = gate.WithSignupAccess(ctx, code)
@@ -590,7 +590,7 @@ func TestEnvironmentOIDCProviderAllowsCrossOriginDiscoveryRedirectAndKeepsIssuer
 
 		begin, err := svc.Begin(t.Context(), BeginInput{ProviderID: EnvironmentProviderID, Intent: models.OIDCIntentLogin})
 		require.NoError(t, err, "environment OIDC discovery GET may redirect to another host")
-		parsedAuth, err := url.Parse(begin.AuthorizationURL)
+		parsedAuth, err := url.Parse(begin.AuthorizationURL.String())
 		require.NoError(t, err)
 
 		_, err = svc.Complete(t.Context(), EnvironmentProviderID, parsedAuth.Query().Get("state"), "authorization-code", begin.BrowserBinding)

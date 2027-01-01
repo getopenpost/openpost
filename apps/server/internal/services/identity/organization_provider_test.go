@@ -110,8 +110,8 @@ func (o *organizationSSO) complete(t *testing.T, service *Service, fake *fakeOID
 	t.Helper()
 	started, err := service.Begin(t.Context(), input)
 	require.NoError(t, err)
-	fake.configureAuthorization(started.AuthorizationURL)
-	parsed, err := url.Parse(started.AuthorizationURL)
+	fake.configureAuthorization(started.AuthorizationURL.String())
+	parsed, err := url.Parse(started.AuthorizationURL.String())
 	require.NoError(t, err)
 	return service.Complete(t.Context(), organizationProviderID, parsed.Query().Get("state"), "authorization-code", started.BrowserBinding)
 }

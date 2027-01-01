@@ -63,7 +63,6 @@ type Config struct {
 	// for what the server observes itself. Zero values select defaults.
 	QueueSize    int
 	SendsPerHour int
-	HTTPClient   *http.Client
 	Now          func() time.Time
 }
 
@@ -140,10 +139,6 @@ func NewReporter(config Config) *Reporter {
 	if now == nil {
 		now = time.Now
 	}
-	client := config.HTTPClient
-	if client == nil {
-		client = netguard.NewFixedHostClient(defaultSendTimeout, netguard.WithNoRedirects())
-	}
 	queueSize := config.QueueSize
 	if queueSize <= 0 {
 		queueSize = defaultQueueSize
@@ -158,7 +153,7 @@ func NewReporter(config Config) *Reporter {
 		relayed:  newLane(relayed, relayQueueSize, relaySendsPerHour),
 		stop:     make(chan struct{}),
 		stopped:  make(chan struct{}),
-		client:   client,
+		client:   newReportClient(),
 		now:      now,
 	}
 	if sameOrigin(config.ReceiverURL, config.PublicURL) {
@@ -169,6 +164,12 @@ func NewReporter(config Config) *Reporter {
 	return reporter
 }
 
+// newReportClient never follows a redirect: a report may carry the proof of its
+// own deployment, which is meant for the receiver's address only.
+func newReportClient() *http.Client {
+	return netguard.NewFixedHostClient(defaultSendTimeout, netguard.WithNoRedirects())
+}
+
 // DisabledReporter returns a reporter that never sends. Use it when the
 // diagnostics subsystem itself cannot be constructed.
 func DisabledReporter() *Reporter {
@@ -176,7 +177,7 @@ func DisabledReporter() *Reporter {
 		stop:    make(chan struct{}),
 		stopped: make(chan struct{}),
 		now:     time.Now,
-		client:  netguard.NewFixedHostClient(defaultSendTimeout, netguard.WithNoRedirects()),
+		client:  newReportClient(),
 	}
 	close(reporter.stopped)
 	return reporter
@@ -419,15 +420,10 @@ func (r *Reporter) postReport(ctx context.Context, receiver string, origin origi
 		return fmt.Errorf("build diagnostics request: %w", netguard.SanitizeError(err))
 	}
 	request.Header.Set("Content-Type", "application/json")
-	client := r.client
 	if r.deployment.known() {
 		request.Header.Set(ProofHeader, r.deployment.prove(origin, body, r.now()))
-		// The proof is for our own origin, so never follow a redirect with it.
-		direct := *client
-		direct.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-		client = &direct
 	}
-	response, err := client.Do(request)
+	response, err := r.client.Do(request)
 	if err != nil {
 		return fmt.Errorf("deliver diagnostics report: %w", netguard.SanitizeError(err))
 	}

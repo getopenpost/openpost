@@ -72,14 +72,9 @@ func TestReporterGivesNoProofToAnotherDeployment(t *testing.T) {
 
 func TestReporterDoesNotFollowARedirectWithAProof(t *testing.T) {
 	t.Parallel()
-	redirect := func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/elsewhere" {
-			accepted(w, r)
-			return
-		}
+	seen := startupReport(t, func(receiver string) string { return receiver }, func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
-	}
-	require.Len(t, startupReport(t, func(receiver string) string { return receiver }, redirect), 1)
-	require.Len(t, startupReport(t, func(string) string { return "https://post.example.com" }, redirect), 2,
-		"without a proof a redirect is followed as before")
+	})
+	require.Len(t, seen, 1)
+	require.NotEmpty(t, seen[0].proof)
 }

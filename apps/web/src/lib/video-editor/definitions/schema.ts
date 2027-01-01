@@ -31,13 +31,22 @@ export type CheckedShaderDefinition = Extract<CheckedDefinition, ShaderDefinitio
 
 function markChecked(definition: CustomDefinition): CheckedDefinition {
 	Object.defineProperty(definition, CHECKED_DEFINITION, { value: true });
-	// SAFETY: CHECKED_DEFINITION was just defined as `true` on this freshly parsed definition.
+	const pending: object[] = [definition];
+	for (let at = 0; at < pending.length; at++) {
+		const current = pending[at]!;
+		if (Object.isFrozen(current)) continue;
+		Object.freeze(current);
+		for (const child of Object.values(current)) {
+			if (child instanceof Object) pending.push(child);
+		}
+	}
+	// SAFETY: CHECKED_DEFINITION was just defined as `true` on this deeply frozen parsed definition.
 	return definition as CheckedDefinition;
 }
 
-/** Runtime proof that `definition` came from `readDefinition` in this realm. */
+/** Runtime proof that `definition` came from `readDefinition` in this realm and cannot be mutated. */
 export function isCheckedDefinition(definition: CustomDefinition): definition is CheckedDefinition {
-	return CHECKED_DEFINITION in definition;
+	return CHECKED_DEFINITION in definition && Object.isFrozen(definition);
 }
 
 /** About 6 MB for all definitions of a project, well under a cloud document's 16 MB. */

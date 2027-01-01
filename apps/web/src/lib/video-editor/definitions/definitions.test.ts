@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { m } from '#lib/paraglide/messages.js';
 import { checkShader } from './glsl-check';
 import { BULLET, CIRCLE_LOGO, EFFECT_START, FILM_BURN, OUTLINES } from './examples';
 import { prepareDefinitions, registerDefinition } from './runtime';
@@ -68,6 +69,53 @@ describe('checkShader', () => {
 			'overloaded helper functions',
 			`float f(float x) { return x * 0.5; }\nvec2 f(vec2 p) { return vec2(f(p.x), f(p.y)); }\n${effect('uv = f(uv);')}`,
 			'effect'
+		],
+		[
+			'a lowp float precision directive without an unsafe loop',
+			`precision lowp float;\n${effect('uv.x += 0.1;')}`,
+			'effect'
+		],
+		[
+			'a mediump int precision directive with a small loop',
+			`precision mediump int;\n${effect('for (int i = 0; i < 8; i++) { uv.x += 0.01; }')}`,
+			'effect'
+		],
+		[
+			'an inline highp float declaration',
+			effect('highp float scale = 1.0; uv.x *= scale;'),
+			'effect'
+		],
+		[
+			'a macro with large numbers for colour scaling',
+			`#define COLOR_SCALE 1e9\n${effect('uv.x += 1.0 / COLOR_SCALE;')}`,
+			'effect'
+		],
+		[
+			'a four-element array sized with a shift or unsigned literal',
+			effect('float a[1 << 2]; float b[4u]; uv.x += a[0] + b[0];'),
+			'effect'
+		],
+		[
+			'a loop counter passed as the read-only first argument of modf',
+			effect(
+				'float whole = 0.0;\nfor (float i = 0.0; i < 8.0; i += 1.0) { uv.x += modf(i * 0.5, whole); }'
+			),
+			'effect'
+		],
+		[
+			'four iterations starting at 5000',
+			effect('for (int i = 5000; i < 5004; i++) { uv.x += 0.01; }'),
+			'effect'
+		],
+		[
+			'small float steps at default highp precision',
+			effect('for (float i = 0.0; i < 1.0; i += 0.001) { uv.x += 0.0001; }'),
+			'effect'
+		],
+		[
+			'an explicit highp float loop after mediump default',
+			`precision mediump float;\n${effect('for (highp float i = 0.0; i < 1.0; i += 0.001) { uv.x += 0.0001; }')}`,
+			'effect'
 		]
 	] as const)('accepts %s', (_name, source, kind) => {
 		const { source: body } = extractUniforms(source);
@@ -121,12 +169,49 @@ describe('checkShader', () => {
 		['an array sized with a hex literal', 'float a[0x10000];'],
 		['an array sized with an unsigned literal', 'float a[1000u];'],
 		['an array constructor with an unknown size', 'float[1 << 16] a;'],
+		[
+			'an inferred array constructor with 257 elements',
+			`float a[] = float[](${Array.from({ length: 257 }, () => '0.0').join(',')});`
+		],
+		[
+			'a highp float loop whose step disappears at 2^24',
+			'for (float i = 16777216.0; i < 16777220.0; i += 1.0) { uv.x += 0.01; }'
+		],
 		['a textureSize call', 'ivec2 s = textureSize(opFrom, 0);'],
-		['a lowp precision directive', 'precision lowp float;'],
 		['a texture read of its own', 'vec4 c = texture(getColor, uv);'],
 		['a macro that hides code', '#define LOOP while(true)']
 	])('refuses %s and names the line', (_name, statement) => {
-		expect(checkShader(effect(statement), 'effect')?.line).toBe(2);
+		const needsMediump = statement.includes('2048.0') || statement.includes('0.0001');
+		const source = needsMediump
+			? `precision mediump float;\nvec4 effect(vec2 uv) {\n${statement}\nreturn getColor(uv);\n}`
+			: effect(statement);
+		expect(checkShader(source, 'effect')?.line).toBe(needsMediump ? 3 : 2);
+	});
+
+	it('refuses a mediump int loop that wraps past 16-bit signed max', () => {
+		const source = `precision mediump int;
+vec4 effect(vec2 uv) {
+  for (int i = 32760; i < 32767; i += 10) { uv.x += 0.01; }
+  return getColor(uv);
+}`;
+		expect(checkShader(source, 'effect')?.line).toBe(3);
+	});
+
+	it('refuses a lowp float loop that exceeds lowp range', () => {
+		const source = `precision lowp float;
+vec4 effect(vec2 uv) {
+  for (float i = 0.0; i < 3.0; i += 0.5) { uv.x += 0.01; }
+  return getColor(uv);
+}`;
+		expect(checkShader(source, 'effect')?.line).toBe(3);
+	});
+
+	it('uses an upper bound for decimal float loops at the operation ceiling', () => {
+		// 28 iterations * 256 / 28 vs 29 iterations: with 9 picture reads per step,
+		// 28 * 9 = 252 <= 256, while 29 * 9 = 261 > 256.
+		const nineReads = Array.from({ length: 9 }, () => 'uv += getColor(uv).rg;').join(' ');
+		const source = effect(`for (float i = 0.0; i < 2.8; i += 0.1) { ${nineReads} }`);
+		expect(checkShader(source, 'effect')).not.toBeNull();
 	});
 
 	it('refuses empty nested loops that exceed the work limit', () => {
@@ -230,6 +315,15 @@ describe('readDefinition', () => {
 		expect(reading).toMatchObject({ ok: true });
 		if (reading.ok) {
 			expect(isCheckedDefinition(reading.definition)).toBe(true);
+			expect(Object.isFrozen(reading.definition)).toBe(true);
+			if (reading.definition.kind !== 'shape-transition') {
+				expect(Object.isFrozen(reading.definition.parameters)).toBe(true);
+				if (reading.definition.parameters[0])
+					expect(Object.isFrozen(reading.definition.parameters[0])).toBe(true);
+			} else {
+				expect(Object.isFrozen(reading.definition.shape)).toBe(true);
+				expect(Object.isFrozen(reading.definition.keyframes)).toBe(true);
+			}
 			// Crossing structuredClone or JSON storage drops the checked mark.
 			expect(isCheckedDefinition(structuredClone(reading.definition))).toBe(false);
 		}
@@ -302,7 +396,7 @@ describe('readDefinition', () => {
 		};
 		expect(unchecked).toBeInstanceOf(Function);
 
-		// Even if a caller bypasses TypeScript, registerDefinition checks again at runtime.
+		// Even if a caller bypasses TypeScript, registerDefinition runs readDefinition before compiling.
 		const unverified: CustomDefinition = {
 			...base,
 			id: 'bypass-attempt',
@@ -314,6 +408,18 @@ describe('readDefinition', () => {
 			// SAFETY: intentionally verifying the runtime fallback for unchecked definitions.
 			unverified as Parameters<typeof registerDefinition>[0]
 		);
-		expect(problems.length).toBeGreaterThan(0);
+		expect(problems).toEqual([{ line: 1, message: m.video_editor_definition_error_while() }]);
+
+		const badShape: CustomDefinition = {
+			...base,
+			id: 'bad-shape-bypass',
+			...BULLET,
+			shape: { type: 'path', paths: ['<script>alert(1)</script>'], viewBox: [0, 0, 100, 100] }
+		};
+		const shapeProblems = await registerDefinition(
+			// SAFETY: intentionally verifying the runtime fallback for unchecked shape definitions.
+			badShape as Parameters<typeof registerDefinition>[0]
+		);
+		expect(shapeProblems[0]?.message).toContain(m.video_editor_definition_error_path());
 	});
 });

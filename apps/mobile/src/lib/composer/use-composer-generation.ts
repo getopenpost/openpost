@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { throwIfAborted } from "@openpost/query-catalog";
 import {
@@ -19,7 +19,6 @@ type GenerationRequest = { scope: EditorMutationScope; signal: AbortSignal };
 export function useComposerGeneration(
   draft: ComposerDraft,
   destinationIds: string[],
-  buildOnOpen: boolean,
   celebrateOnOpen: boolean,
   captureScope: () => EditorMutationScope,
   setActionError: (message: string | null) => void,
@@ -39,7 +38,6 @@ export function useComposerGeneration(
   } = draft;
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [celebrationTrigger, setCelebrationTrigger] = useState(celebrateOnOpen ? 1 : 0);
-  const autoBuildStarted = useRef(false);
   const celebratedIdea = useRef(celebrateOnOpen);
 
   const generatePost = useMutation({
@@ -121,22 +119,15 @@ export function useComposerGeneration(
     },
   });
 
-  function generate(mode: "automatic" | "manual") {
-    autoBuildStarted.current = true;
-    const signal = beginGeneration(mode);
-    if (signal) generatePost.mutate({ scope: captureScope(), signal });
+  function generate() {
+    const signal = beginGeneration();
+    generatePost.mutate({ scope: captureScope(), signal });
   }
-
-  const generateOnOpen = useEffectEvent(() => generate("automatic"));
-  useEffect(() => {
-    if (!buildOnOpen || autoBuildStarted.current || destinationIds.length === 0) return;
-    generateOnOpen();
-  }, [buildOnOpen, destinationIds.length]);
 
   return {
     generatePost: {
       pending: generatePost.isPending,
-      run: () => generate("manual"),
+      run: generate,
     },
     statusMessage,
     celebrationTrigger,

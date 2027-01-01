@@ -62,7 +62,6 @@ function timeLabel(time: Date | null, now: boolean): string {
 /** One screen for writing a post, new or saved, and for watching it go out. */
 export function PostComposer(props: {
   autoFocus?: boolean;
-  buildOnOpen?: boolean;
   celebrateOnOpen?: boolean;
   kept: KeptEdits | null;
   publication: Publication;
@@ -90,7 +89,6 @@ export function PostComposer(props: {
 
 function Writing({
   autoFocus = false,
-  buildOnOpen = false,
   celebrateOnOpen = false,
   kept,
   onSent,
@@ -106,7 +104,6 @@ function Writing({
   const [outdated, setOutdated] = useState(() => (restored ? "" : (kept?.body ?? "")));
   const composer = usePublicationComposer({
     accounts,
-    buildOnOpen,
     celebrateOnOpen,
     kept: restored,
     onSent,

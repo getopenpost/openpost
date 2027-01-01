@@ -10,9 +10,8 @@ import { usePublication, useWorkspaceCapabilities } from "@/lib/queries";
 const COLD = { paddingHorizontal: 20, paddingTop: 72 };
 
 export default function EditPostScreen() {
-  const { id, build, celebrate } = useLocalSearchParams<{
+  const { id, celebrate } = useLocalSearchParams<{
     id: string;
-    build?: string;
     celebrate?: string;
   }>();
   const publication = usePublication(id);
@@ -69,7 +68,6 @@ export default function EditPostScreen() {
   return (
     <PostComposer
       key={id}
-      buildOnOpen={build === "1"}
       celebrateOnOpen={celebrate === "1"}
       kept={kept}
       publication={publication.data}

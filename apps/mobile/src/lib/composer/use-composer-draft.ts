@@ -143,8 +143,7 @@ export function useComposerDraft(
     ]);
   }, [publication, hasInitialAttachments]);
 
-  function beginGeneration(mode: "automatic" | "manual") {
-    if (mode === "automatic" && editorDirty.current) return null;
+  function beginGeneration() {
     generation.current?.abort();
     generation.current = new AbortController();
     return generation.current.signal;

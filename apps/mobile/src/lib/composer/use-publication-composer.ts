@@ -20,7 +20,6 @@ export function usePublicationComposer({
   publication,
   accounts,
   socialSets,
-  buildOnOpen,
   celebrateOnOpen,
   kept,
   onSent,
@@ -28,7 +27,6 @@ export function usePublicationComposer({
   publication: Publication;
   accounts: ReturnType<typeof useAccounts>;
   socialSets: ReturnType<typeof useSocialSets>;
-  buildOnOpen: boolean;
   celebrateOnOpen: boolean;
   kept: KeptEdits | null;
   onSent: (post: SentPost) => void;
@@ -93,7 +91,6 @@ export function usePublicationComposer({
   const generation = useComposerGeneration(
     draft,
     destinationIds,
-    buildOnOpen,
     celebrateOnOpen,
     captureScope,
     setActionError,

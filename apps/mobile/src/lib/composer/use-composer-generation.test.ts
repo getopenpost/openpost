@@ -63,7 +63,6 @@ async function openComposer() {
     const result = useComposerGeneration(
       current,
       ids,
-      true,
       false,
       () => captureEditorMutationScope("post", "draft", false),
       onError,
@@ -96,18 +95,20 @@ async function openComposer() {
   };
 }
 
-test("untouched drafts generate once when destinations arrive", async () => {
+test("opening a draft never generates until the person asks for it", async () => {
   const editor = await openComposer();
-  expect(editor.requests).toHaveLength(0);
   await editor.loadAccounts();
-  await editor.finish();
+  expect(editor.requests).toHaveLength(0);
+
+  await act(async () => editor.generation.generatePost.run());
   expect(editor.requests).toHaveLength(1);
   expect(editor.requests[0].signal.aborted).toBe(false);
+  await editor.finish();
   expect(editor.draft.body).toBe("Generated");
   expect(editor.generation.celebrationTrigger).toBe(1);
 });
 
-test("typing while destinations load cancels automatic generation but allows explicit generation", async () => {
+test("explicit generation sends the current edited text", async () => {
   const editor = await openComposer();
   await act(async () => {
     editor.draft.markEditorDirty();
@@ -124,9 +125,10 @@ test("typing while destinations load cancels automatic generation but allows exp
   expect(editor.draft.body).toBe("Generated");
 });
 
-test("a late automatic response cannot replace a manual edit or announce success", async () => {
+test("a late generation response cannot replace a manual edit or announce success", async () => {
   const editor = await openComposer();
   await editor.loadAccounts();
+  await act(async () => editor.generation.generatePost.run());
   expect(editor.requests).toHaveLength(1);
   await act(async () => {
     editor.draft.markEditorDirty();

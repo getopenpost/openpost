@@ -385,11 +385,11 @@ func TestSizeBudgetsEnforceFieldStepOutputAndRunLimits(t *testing.T) {
 	})
 
 	t.Run("stripHTMLText preserves untrimmed text for feeds and rejects overflow", func(t *testing.T) {
-		raw, err := stripHTMLText("<p>  Hello  </p><script>bad()</script>", bytebudget.New(1024))
+		raw, err := stripHTMLText(t.Context(), "<p>  Hello  </p><script>bad()</script>", bytebudget.New(1024))
 		require.NoError(t, err)
 		require.Equal(t, "  Hello  ", raw)
 
-		_, err = stripHTMLText("<p>"+strings.Repeat("a", 100)+"</p>", bytebudget.New(10))
+		_, err = stripHTMLText(t.Context(), "<p>"+strings.Repeat("a", 100)+"</p>", bytebudget.New(10))
 		require.ErrorIs(t, err, bytebudget.ErrExceeded)
 	})
 }
@@ -782,7 +782,7 @@ func TestDeepJSONHTTPAndRunSettling(t *testing.T) {
 	})
 }
 
-func TestFeedKeepsRawTextOnHTMLParseErrorAndFailsOnBudgetError(t *testing.T) {
+func TestFeedReadsTheTextOfHTMLThatIsTooDeepToParse(t *testing.T) {
 	t.Parallel()
 	// >512 open elements causes golang.org/x/net/html to return a parse error.
 	deepHTML := strings.Repeat("<div>", 520) + "deep entry" + strings.Repeat("</div>", 520)
@@ -805,8 +805,7 @@ func TestFeedKeepsRawTextOnHTMLParseErrorAndFailsOnBudgetError(t *testing.T) {
 	require.Len(t, items, 2)
 	require.Empty(t, items[0].URL)
 	require.EqualValues(t, "https://blog.example/2", items[1].URL)
-	require.Contains(t, items[0].Body, "<div>")
-	require.Contains(t, items[0].Body, "deep entry")
+	require.Equal(t, "deep entry", items[0].Body)
 	require.Equal(t, "Clean entry", items[1].Body)
 }
 

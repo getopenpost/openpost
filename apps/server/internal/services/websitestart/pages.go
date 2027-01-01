@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"encoding/xml"
 	"fmt"
 	"log"
 	"net/url"
@@ -15,10 +14,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/PuerkitoBio/goquery"
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/sourcecontext"
+	"github.com/openpost/backend/internal/webhtml"
 )
 
 const (
@@ -59,7 +58,7 @@ Return one JSON object that matches the response schema, without Markdown.`
 // withMorePages adds what the site says beyond its front page. The front page
 // sells. The others usually hold the story, and the writing, worth learning
 // from. A page that is missing or slow is left out.
-func (service *Service) withMorePages(ctx context.Context, site page, document *goquery.Document, pageURL *url.URL, choose bool, identity aiusage.EditorIdentity) page {
+func (service *Service) withMorePages(ctx context.Context, site page, document *webhtml.Document, pageURL *url.URL, choose bool, identity aiusage.EditorIdentity) page {
 	linked := service.linkedPages(ctx, document, pageURL)
 	var chosen []string
 	if choose && len(linked) > 0 {
@@ -122,7 +121,7 @@ func (service *Service) readMorePages(ctx context.Context, site page, pageURL *u
 }
 
 // linkedPages lists the site's own pages, what its feed announces first.
-func (service *Service) linkedPages(ctx context.Context, document *goquery.Document, pageURL *url.URL) []linkedPage {
+func (service *Service) linkedPages(ctx context.Context, document *webhtml.Document, pageURL *url.URL) []linkedPage {
 	var pages []linkedPage
 	seen := map[string]int{strings.Trim(pageURL.Path, "/"): -1}
 	siblings := map[string]int{}
@@ -154,11 +153,9 @@ func (service *Service) linkedPages(ctx context.Context, document *goquery.Docum
 	for _, item := range service.feedPosts(ctx, document, pageURL) {
 		add(item.address, item.title, true)
 	}
-	document.Find("a[href]").Each(func(_ int, link *goquery.Selection) {
-		href, _ := link.Attr("href")
-		label, _ := link.Attr("aria-label")
-		add(href, cmp.Or(strings.TrimSpace(nodeText(link.Nodes[0])), label), false)
-	})
+	for _, link := range document.Find("a[href]") {
+		add(webhtml.Attr(link, "href"), cmp.Or(strings.TrimSpace(nodeText(link)), webhtml.Attr(link, "aria-label")), false)
+	}
 	return pages
 }
 
@@ -178,8 +175,8 @@ func sameSite(target, site *url.URL) bool {
 }
 
 // feedPosts reads the titles and addresses of what the site published lately.
-func (service *Service) feedPosts(ctx context.Context, document *goquery.Document, pageURL *url.URL) []linkedPage {
-	href, _ := document.Find(`link[rel="alternate"][type="application/rss+xml"], link[rel="alternate"][type="application/atom+xml"]`).First().Attr("href")
+func (service *Service) feedPosts(ctx context.Context, document *webhtml.Document, pageURL *url.URL) []linkedPage {
+	href := document.Find(`link[rel="alternate"][type="application/rss+xml"], link[rel="alternate"][type="application/atom+xml"]`).Attr("href")
 	address := resolveReference(pageURL, href)
 	if address == "" {
 		return nil
@@ -193,35 +190,15 @@ func (service *Service) feedPosts(ctx context.Context, document *goquery.Documen
 	if err != nil {
 		return nil
 	}
-	var feed struct {
-		Items []struct {
-			Title string `xml:"title"`
-			Link  string `xml:"link"`
-		} `xml:"channel>item"`
-		Entries []struct {
-			Title string `xml:"title"`
-			Links []struct {
-				Rel  string `xml:"rel,attr"`
-				Href string `xml:"href,attr"`
-			} `xml:"link"`
-		} `xml:"entry"`
-	}
-	if err := xml.Unmarshal(resource.Body, &feed); err != nil {
+	items, err := webhtml.ParseFeed(ctx, resource.Body)
+	if err != nil {
 		return nil
 	}
-	var posts []linkedPage
-	for _, item := range feed.Items {
+	posts := make([]linkedPage, 0, maxFeedPosts)
+	for _, item := range items[:min(len(items), maxFeedPosts)] {
 		posts = append(posts, linkedPage{address: item.Link, title: item.Title})
 	}
-	for _, entry := range feed.Entries {
-		for _, link := range entry.Links {
-			if link.Rel == "" || link.Rel == "alternate" {
-				posts = append(posts, linkedPage{address: link.Href, title: entry.Title})
-				break
-			}
-		}
-	}
-	return posts[:min(len(posts), maxFeedPosts)]
+	return posts
 }
 
 func (service *Service) choosePages(ctx context.Context, site page, linked []linkedPage, identity aiusage.EditorIdentity) ([]string, error) {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -333,6 +334,28 @@ func TestInterruptedSweepIsRepeatedWithinTwoHours(t *testing.T) {
 	now = testNow.Add(2 * time.Hour)
 	require.NoError(t, service.refreshSiteIcons(t.Context()))
 	require.NotEmpty(t, sites.asked)
+}
+
+func TestReadSiteIconHandlesUnclosedFormattingTagsWithoutDOM(t *testing.T) {
+	t.Parallel()
+	var page strings.Builder
+	page.WriteString("<html><head><p>")
+	for i := range 250 {
+		fmt.Fprintf(&page, "<b a%d>", i)
+	}
+	for range 400 {
+		page.WriteString("<p>x")
+	}
+	page.WriteString(`<link rel="icon" sizes="64x64" href="/ok.png"></head></html>`)
+	require.Less(t, page.Len(), 20<<10)
+
+	sites := &fakeSites{resources: map[string]fakeResource{
+		"https://shop.example/":       {"text/html", []byte(page.String())},
+		"https://shop.example/ok.png": {"image/png", pngOf(t, 64, 64)},
+	}}
+	content, err := readSiteIcon(t.Context(), sites, "shop.example")
+	require.NoError(t, err)
+	require.NotEmpty(t, content)
 }
 
 type probeObservingVerifier struct {

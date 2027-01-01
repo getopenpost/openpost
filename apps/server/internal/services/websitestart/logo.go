@@ -16,10 +16,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/PuerkitoBio/goquery"
 	"github.com/disintegration/imaging"
 	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/services/sourcecontext"
+	"github.com/openpost/backend/internal/webhtml"
 	"golang.org/x/net/html"
 )
 
@@ -43,22 +43,19 @@ type logoCandidate struct {
 var iconSize = regexp.MustCompile(`^(\d{1,4})x\d{1,4}`)
 
 // logoCandidates lists what may be the logo, most reliable first.
-func logoCandidates(document *goquery.Document, pageURL *url.URL) []logoCandidate {
+func logoCandidates(ctx context.Context, document *webhtml.Document, pageURL *url.URL) []logoCandidate {
 	type icon struct {
 		href string
 		size int
 	}
 	var touch, icons []icon
-	document.Find("link[rel][href]").Each(func(_ int, selection *goquery.Selection) {
-		rel, _ := selection.Attr("rel")
-		href, _ := selection.Attr("href")
-		sizes, _ := selection.Attr("sizes")
-		mediaType, _ := selection.Attr("type")
+	for _, link := range document.Find("link[rel][href]") {
+		href, mediaType := webhtml.Attr(link, "href"), webhtml.Attr(link, "type")
 		size := 0
-		if match := iconSize.FindStringSubmatch(sizes); match != nil {
+		if match := iconSize.FindStringSubmatch(webhtml.Attr(link, "sizes")); match != nil {
 			size, _ = strconv.Atoi(match[1])
 		}
-		words := strings.Fields(strings.ToLower(rel))
+		words := strings.Fields(strings.ToLower(webhtml.Attr(link, "rel")))
 		switch {
 		case slices.Contains(words, "apple-touch-icon"), slices.Contains(words, "apple-touch-icon-precomposed"):
 			touch = append(touch, icon{href, max(size, 1)})
@@ -68,7 +65,7 @@ func logoCandidates(document *goquery.Document, pageURL *url.URL) []logoCandidat
 			}
 			icons = append(icons, icon{href, size})
 		}
-	})
+	}
 	bySize := func(a, b icon) int { return cmp.Compare(b.size, a.size) }
 	slices.SortStableFunc(touch, bySize)
 	slices.SortStableFunc(icons, bySize)
@@ -86,25 +83,42 @@ func logoCandidates(document *goquery.Document, pageURL *url.URL) []logoCandidat
 		add(icons[0].href, false)
 		icons = icons[1:]
 	}
-	header := document.Find(`header, nav, [class*="header"], [class*="navbar"]`)
-	header.Find(`img[src*="logo" i], img[alt*="logo" i], img[class*="logo" i], [class*="logo" i] img`).EachWithBreak(func(_ int, selection *goquery.Selection) bool {
-		href, _ := selection.Attr("src")
-		add(href, false)
-		return false
-	})
-	header.Find(`a[href="/"] svg, a[href="` + pageURL.Scheme + `://` + pageURL.Host + `"] svg, [class*="logo" i] svg, svg[class*="logo" i]`).EachWithBreak(func(_ int, selection *goquery.Selection) bool {
-		var markup bytes.Buffer
-		if err := html.Render(&markup, selection.Nodes[0]); err == nil {
-			candidates = append(candidates, logoCandidate{markup: markup.String()})
+	matcher := webhtml.NewMatcher(ctx)
+	if picture := headerLogo(matcher, document.Find("img"), `img[src*="logo" i]`, `img[alt*="logo" i]`, `img[class*="logo" i]`, `[class*="logo" i] img`); picture != nil {
+		add(webhtml.Attr(picture, "src"), false)
+	}
+	home := `a[href="` + pageURL.Scheme + `://` + pageURL.Host + `"] svg`
+	if drawing := headerLogo(matcher, document.Find("svg"), `a[href="/"] svg`, home, `[class*="logo" i] svg`, `svg[class*="logo" i]`); drawing != nil {
+		if markup, err := document.Drawing(ctx, drawing); err == nil {
+			candidates = append(candidates, logoCandidate{markup: markup})
 		}
-		return false
-	})
+	}
 	if len(icons) > 0 {
 		add(icons[0].href, false)
 	}
 	add(meta(document, "og:image"), true)
 	add("/favicon.ico", false)
 	return candidates[:min(len(candidates), maxLogoCandidates)]
+}
+
+// headerLogo returns the first of the elements that stands inside a page header
+// and that one of the selectors matches.
+func headerLogo(matcher *webhtml.Matcher, elements webhtml.Selection, selectors ...string) *html.Node {
+	compile := func(selectors ...string) []*webhtml.Selector {
+		compiled := make([]*webhtml.Selector, len(selectors))
+		for index, selector := range selectors {
+			compiled[index] = matcher.Compile(selector)
+		}
+		return compiled
+	}
+	headers, logos := compile("header *", "nav *", `[class*="header"] *`, `[class*="navbar"] *`), compile(selectors...)
+	for _, node := range elements {
+		matches := func(selector *webhtml.Selector) bool { return selector.Matches(node) }
+		if slices.ContainsFunc(logos, matches) && slices.ContainsFunc(headers, matches) {
+			return node
+		}
+	}
+	return nil
 }
 
 func resolveReference(pageURL *url.URL, href string) string {
@@ -127,8 +141,8 @@ func resolveReference(pageURL *url.URL, href string) string {
 }
 
 // readLogo returns the logo and the colors it is drawn in.
-func (service *Service) readLogo(ctx context.Context, caller imageprepare.Caller, document *goquery.Document, pageURL *url.URL) (*WebsiteLogo, []rgb) {
-	for _, candidate := range logoCandidates(document, pageURL) {
+func (service *Service) readLogo(ctx context.Context, caller imageprepare.Caller, document *webhtml.Document, pageURL *url.URL) (*WebsiteLogo, []rgb) {
+	for _, candidate := range logoCandidates(ctx, document, pageURL) {
 		if ctx.Err() != nil {
 			return nil, nil
 		}

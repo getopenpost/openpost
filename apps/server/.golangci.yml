@@ -49,6 +49,21 @@ linters:
               desc: "Decode BMP only through internal/imageprepare."
             - pkg: "golang.org/x/image/webp"
               desc: "Decode WebP only through internal/imageprepare."
+        # Parsers of HTML, feeds and selectors have no limits of their own.
+        # internal/webhtml puts a check in front of each of them.
+        outside-content:
+          files:
+            - "$all"
+            - "!**/internal/webhtml/*.go"
+          deny:
+            - pkg: "github.com/PuerkitoBio/goquery"
+              desc: "Use internal/webhtml.Parse."
+            - pkg: "github.com/andybalholm/cascadia"
+              desc: "Use internal/webhtml.Matcher."
+            - pkg: "github.com/mmcdole/gofeed"
+              desc: "Use internal/webhtml.ParseFeed."
+            - pkg: "codeberg.org/readeck/go-readability"
+              desc: "Use internal/webhtml.ExtractArticle."
     dupl:
       threshold: 100
     # Each rule names the one package that may do this. The exclusions below
@@ -99,6 +114,10 @@ linters:
         - pattern: '\.Decode(Config|IgnoreAlphaFlag)?$'
           pkg: '^github\.com/HugoSmits86/nativewebp$'
           msg: "Decode pictures through internal/imageprepare, which does it in a bounded worker process."
+        # HTML parsers have no limits of their own.
+        - pattern: '^html\.Parse(WithOptions|Fragment|FragmentWithOptions)?$'
+          pkg: '^golang\.org/x/net/html$'
+          msg: "Use internal/webhtml.Parse instead of html.Parse*."
     gocyclo:
       min-complexity: 15
     gocognit:
@@ -204,6 +223,11 @@ linters:
           - gocyclo
         path: internal/mediacodec/ico/internal/icondir/decoder\.go
         source: '^func decodePNGHeader\('
+      # internal/webhtml calls the parsers behind its checks.
+      - linters:
+          - forbidigo
+        path: ^internal/webhtml/
+        text: "Use internal/webhtml"
     paths:
       - third_party$
       - builtin$

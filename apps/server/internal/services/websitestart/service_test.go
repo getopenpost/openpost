@@ -25,6 +25,7 @@ import (
 	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/sourcecontext"
 	"github.com/openpost/backend/internal/testdb"
+	"github.com/openpost/backend/internal/webhtml"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -553,5 +554,86 @@ func TestFontShorthandNamesTheFamily(t *testing.T) {
 		family := ""
 		(&styleReader{}).setFamily(&family, value)
 		require.Equal(t, want, family, value)
+	}
+}
+
+func TestReadRefusesAPageThatWouldGrowWithoutLimit(t *testing.T) {
+	t.Parallel()
+	var body strings.Builder
+	body.WriteString("<!doctype html><title>Nested</title><p>")
+	for i := range 500 {
+		fmt.Fprintf(&body, "<b a%d>", i)
+	}
+	body.WriteString(strings.Repeat("<p>x", 2_000))
+	require.Less(t, body.Len(), 20<<10)
+
+	found, err := read(t, New(nil, siteFetcher{"https://nested.example": {contentType: "text/html", body: []byte(body.String())}}, nil, ""), "https://nested.example")
+	var failure *ReadError
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, FailureTooLarge, failure.Code)
+	require.Empty(t, found.order)
+}
+
+func TestReadUsesNoFeedThatIsTooDeep(t *testing.T) {
+	t.Parallel()
+	feed := func(levels int) string {
+		return `<rss><channel><item><title>Glazing day</title><link>https://kiln.example/glazing</link>` +
+			strings.Repeat("<x>", levels) + strings.Repeat("</x>", levels) + `</item></channel></rss>`
+	}
+	for levels, want := range map[int]int{2: 1, 520: 0} {
+		site := siteFetcher{"https://kiln.example/feed": {contentType: "application/rss+xml", body: []byte(feed(levels))}}
+		document, err := webhtml.Parse(t.Context(), []byte(`<link rel="alternate" type="application/rss+xml" href="/feed">`))
+		require.NoError(t, err)
+		address, err := url.Parse("https://kiln.example/")
+		require.NoError(t, err)
+		require.Len(t, New(nil, site, nil, "").feedPosts(t.Context(), document, address), want)
+	}
+}
+
+// A rule that is too costly to test on the page must not pass for one that was
+// tested and matches nothing.
+func TestReadTakesNoColorFromRulesItDidNotTest(t *testing.T) {
+	t.Parallel()
+	const page = `<body><h1>Kiln</h1><a class="btn" href="/buy">Buy</a>`
+	document, err := webhtml.Parse(t.Context(), []byte(page))
+	require.NoError(t, err)
+	rules := strings.Repeat("a:not(.x .y .z) { background: #4f39f6 }\n", 60)
+	colors, _ := readStyles(t.Context(), document, []string{rules}, nil)
+	require.Empty(t, colors)
+	colors, _ = readStyles(t.Context(), document, []string{`a:not(.x .y) { background: #4f39f6 }`}, nil)
+	require.Len(t, colors, 1)
+}
+
+func TestReadFindsTheLogoDrawnInTheHeaderItself(t *testing.T) {
+	t.Parallel()
+	const drawing = `<svg viewBox="0 0 64 64"><path fill="#0f766e" d="M0 0h64v64H0z"/></svg>`
+	for name, body := range map[string]string{
+		"class on the header":    `<div class="header-logo">` + drawing + `</div>`,
+		"link home":              `<nav><a href="/">` + drawing + `</a></nav>`,
+		"full address home":      `<header><div><a href="https://logo.example">` + drawing + `</a></div></header>`,
+		"after other drawings":   `<div class="logo"><svg viewBox="0 0 9 9"></svg></div><header><svg></svg><b class="SiteLogo">` + drawing + `</b></header>`,
+		"deep inside the header": `<header>` + strings.Repeat("<div>", 50) + `<i class="logo">` + drawing + `</i>` + strings.Repeat("</div>", 50) + `</header>`,
+	} {
+		site := siteFetcher{"https://logo.example": {contentType: "text/html", body: []byte("<title>Logo</title>" + body + "<h1>Logo</h1>")}}
+		found, err := read(t, New(nil, site, nil, ""), "https://logo.example")
+		require.NoError(t, err, name)
+		require.NotNil(t, found.logo, name)
+		require.NotEmpty(t, found.colors, name)
+		require.Equal(t, "#0f766e", found.colors[0].Value, name)
+	}
+}
+
+func TestReadFindsColorsBehindEverySelector(t *testing.T) {
+	t.Parallel()
+	for _, selector := range []string{
+		"a:link", "main section div p .go", ".page main .go", "p:nth-child(2) a", ".go:not(.quiet, .plain)", "p + p > a", "x, .go",
+	} {
+		body := `<title>Shop</title><style>` + selector + `{background:#0f766e}</style><body class="page">` + strings.Repeat("<div>", 40) +
+			`<main><section><div><p>One</p><p><a class="go" href="/start">Start</a></p></div></section></main>`
+		site := siteFetcher{"https://shop.example": {contentType: "text/html", body: []byte(body)}}
+		found, err := read(t, New(nil, site, nil, ""), "https://shop.example")
+		require.NoError(t, err, selector)
+		require.Len(t, found.colors, 1, selector)
+		require.Equal(t, "#0f766e", found.colors[0].Value, selector)
 	}
 }

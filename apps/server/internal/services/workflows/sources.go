@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/mmcdole/gofeed"
 	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/bytebudget"
 	"github.com/openpost/backend/internal/idempotency"
@@ -20,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/webhtml"
 	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
@@ -218,15 +218,18 @@ func (s *Service) feedItems(ctx context.Context, address string) ([]SourceItem, 
 	if err != nil {
 		return nil, err
 	}
-	feed, err := gofeed.NewParser().ParseString(string(data))
+	items, err := webhtml.ParseFeed(ctx, data)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	if err != nil {
 		return nil, errors.New("this address did not return a readable RSS or Atom feed")
 	}
-	if len(feed.Items) > maxSourceItems {
+	if len(items) > maxSourceItems {
 		return nil, errors.New("feed exceeds the 500 item limit")
 	}
-	result := make([]SourceItem, 0, len(feed.Items))
-	for _, item := range feed.Items {
+	result := make([]SourceItem, 0, len(items))
+	for _, item := range items {
 		key := item.GUID
 		if key == "" {
 			key = item.Link
@@ -241,9 +244,7 @@ func (s *Service) feedItems(ctx context.Context, address string) ([]SourceItem, 
 		if body == "" {
 			body = item.Description
 		}
-		if stripped, err := stripHTMLText(body, bytebudget.New(maxSourceBytes)); err == nil {
-			body = stripped
-		} else if errors.Is(err, bytebudget.ErrExceeded) {
+		if body, err = stripHTMLText(ctx, body, bytebudget.New(maxSourceBytes)); err != nil {
 			return nil, err
 		}
 		published := ""

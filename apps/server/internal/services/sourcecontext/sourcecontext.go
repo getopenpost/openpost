@@ -14,10 +14,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	readability "codeberg.org/readeck/go-readability/v2"
 	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/netguard"
-	"golang.org/x/net/html"
+	"github.com/openpost/backend/internal/webhtml"
 	"golang.org/x/net/html/charset"
 )
 
@@ -30,7 +29,6 @@ const (
 	defaultUserAgent   = "OpenPost/1.0"
 	maxURLCharacters   = 8_192
 	maxTitleCharacters = 300
-	maxHTMLNodes       = 100_000
 	maxTimeout         = 30 * time.Second
 	maxResponseBytes   = int64(8 << 20)
 	maxTextCharacters  = 200_000
@@ -434,169 +432,55 @@ func decodeText(data []byte, contentType string, maxResponseBytes int64) ([]byte
 	return decoded, nil
 }
 
+func (loader *URLLoader) resolveCanonical(ctx context.Context, candidate, fallback *url.URL) (string, error) {
+	if candidate != nil {
+		if err := loader.validateURL(ctx, candidate); err != nil {
+			if contextErr := safeContextError(ctx); contextErr != nil {
+				return "", contextErr
+			}
+			candidate = nil
+		}
+	}
+	if candidate != nil {
+		return normalizeURL(candidate).String(), nil
+	}
+	return fallback.String(), nil
+}
+
 func (loader *URLLoader) extractHTML(
 	ctx context.Context,
 	body []byte,
 	pageURL *url.URL,
 ) (string, string, string, error) {
-	fallbackTitle, canonicalURL := inspectHTML(body, pageURL)
-	if canonicalURL != nil {
-		if err := loader.validateURL(ctx, canonicalURL); err != nil {
-			if contextErr := safeContextError(ctx); contextErr != nil {
-				return "", "", "", contextErr
-			}
-			canonicalURL = nil
-		}
-	}
-	canonical := pageURL.String()
-	if canonicalURL != nil {
-		canonical = normalizeURL(canonicalURL).String()
-	}
-
-	parser := readability.NewParser()
-	parser.MaxElemsToParse = maxHTMLNodes
-	article, err := parser.Parse(bytes.NewReader(body), pageURL)
+	meta, _ := webhtml.InspectPageMetadata(ctx, body, pageURL, maxURLCharacters, maxTitleCharacters)
 	if contextErr := safeContextError(ctx); contextErr != nil {
 		return "", "", "", contextErr
 	}
-	if err == nil && article.Node != nil {
-		var rendered strings.Builder
-		if renderErr := article.RenderText(&rendered); renderErr == nil {
-			text := normalizeText(rendered.String())
-			if text != "" {
-				title := article.Title()
-				if strings.TrimSpace(title) == "" {
-					title = fallbackTitle
-				}
-				return title, canonical, text, nil
-			}
-		}
+	canonical, err := loader.resolveCanonical(ctx, meta.Canonical, pageURL)
+	if err != nil {
+		return "", "", "", err
 	}
-	text := fallbackHTMLText(body)
+
+	article, err := webhtml.ExtractArticle(ctx, body, pageURL)
 	if contextErr := safeContextError(ctx); contextErr != nil {
 		return "", "", "", contextErr
 	}
-	return fallbackTitle, canonical, text, nil
-}
-
-//nolint:gocyclo // The bounded token loop extracts title and canonical metadata without building a DOM.
-func inspectHTML(body []byte, pageURL *url.URL) (string, *url.URL) {
-	tokenizer := html.NewTokenizer(bytes.NewReader(body))
-	var title strings.Builder
-	var canonical *url.URL
-	inTitle := false
-	for count := 0; count < maxHTMLNodes; count++ {
-		tokenType := tokenizer.Next()
-		if tokenType == html.ErrorToken {
-			break
-		}
-		token := tokenizer.Token()
-		switch tokenType {
-		case html.StartTagToken, html.SelfClosingTagToken:
-			switch strings.ToLower(token.Data) {
-			case "title":
-				inTitle = true
-			case "link":
-				if canonical == nil && tokenHasRel(token, "canonical") {
-					if href := tokenAttribute(token, "href"); href != "" && utf8.RuneCountInString(href) <= maxURLCharacters {
-						if parsed, parseErr := url.Parse(href); parseErr == nil {
-							canonical = pageURL.ResolveReference(parsed)
-						}
-					}
-				}
+	if err == nil {
+		if text := normalizeText(article.Text); text != "" {
+			title := article.Title
+			if strings.TrimSpace(title) == "" {
+				title = meta.Title
 			}
-		case html.EndTagToken:
-			if strings.EqualFold(token.Data, "title") {
-				inTitle = false
-			}
-		case html.TextToken:
-			if inTitle && title.Len() < maxTitleCharacters*4 {
-				title.WriteString(token.Data)
-				title.WriteByte(' ')
-			}
+			return title, canonical, text, nil
 		}
 	}
-	return normalizeInlineText(title.String()), canonical
-}
-
-func fallbackHTMLText(body []byte) string {
-	tokenizer := html.NewTokenizer(bytes.NewReader(body))
-	var output strings.Builder
-	skipDepth := 0
-	for count := 0; count < maxHTMLNodes; count++ {
-		tokenType := tokenizer.Next()
-		if tokenType == html.ErrorToken {
-			break
-		}
-		token := tokenizer.Token()
-		if skipDepth > 0 {
-			switch tokenType {
-			case html.StartTagToken:
-				skipDepth++
-			case html.EndTagToken:
-				skipDepth--
-			}
-			continue
-		}
-		switch tokenType {
-		case html.StartTagToken:
-			if isSkippedElement(token.Data) {
-				skipDepth = 1
-				continue
-			}
-			if isBlockElement(token.Data) {
-				output.WriteByte('\n')
-			}
-		case html.SelfClosingTagToken:
-			if !isSkippedElement(token.Data) && isBlockElement(token.Data) {
-				output.WriteByte('\n')
-			}
-		case html.EndTagToken:
-			if isBlockElement(token.Data) {
-				output.WriteByte('\n')
-			}
-		case html.TextToken:
-			output.WriteString(token.Data)
-			output.WriteByte(' ')
-		}
+	// A page too complex for the article reader still gives its plain text, or
+	// the first part of it.
+	fallback, _ := webhtml.FallbackText(ctx, body)
+	if contextErr := safeContextError(ctx); contextErr != nil {
+		return "", "", "", contextErr
 	}
-	return normalizeText(output.String())
-}
-
-func isSkippedElement(name string) bool {
-	switch strings.ToLower(name) {
-	case "head", "script", "style", "noscript", "template", "svg", "canvas", "nav", "aside", "header", "footer", "form", "button":
-		return true
-	default:
-		return false
-	}
-}
-
-func isBlockElement(name string) bool {
-	switch strings.ToLower(name) {
-	case "address", "article", "blockquote", "br", "div", "dl", "fieldset", "figure", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "li", "main", "ol", "p", "pre", "section", "table", "tr", "ul":
-		return true
-	default:
-		return false
-	}
-}
-
-func tokenHasRel(token html.Token, expected string) bool {
-	for _, rel := range strings.Fields(strings.ToLower(tokenAttribute(token, "rel"))) {
-		if rel == expected {
-			return true
-		}
-	}
-	return false
-}
-
-func tokenAttribute(token html.Token, name string) string {
-	for _, attr := range token.Attr {
-		if strings.EqualFold(attr.Key, name) {
-			return strings.TrimSpace(attr.Val)
-		}
-	}
-	return ""
+	return meta.Title, canonical, normalizeText(fallback), nil
 }
 
 func normalizeURL(remote *url.URL) *url.URL {

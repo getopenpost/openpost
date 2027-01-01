@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -56,4 +57,23 @@ func TestMastodonGrowthRelationshipFilteringFollowsViewer(t *testing.T) {
 	require.Len(t, candidates, 1)
 	require.Equal(t, "300", candidates[0].RemoteID)
 	require.True(t, candidates[0].FollowedBy)
+}
+
+func TestMastodonHTMLToTextAndStatusText(t *testing.T) {
+	t.Parallel()
+	require.Equal(t, "First line\nSecond line\n\nNext & final", mastodonStatusText(t.Context(), `<p>First line<br>Second line</p><p>Next &amp; final</p>`))
+	require.Equal(t, "One\n\nTwo", mastodonStatusText(t.Context(), `<p>One<p>Two`))
+	require.Equal(t, "Builder of tools Sails weekends", mastodonHTMLToText(t.Context(), `<p>Builder of <strong>tools</strong></p><div>Sails<br/>weekends</div>`))
+
+	var nested strings.Builder
+	nested.WriteString("<p>")
+	for i := range 250 {
+		fmt.Fprintf(&nested, "<b a%d>", i)
+	}
+	for range 400 {
+		nested.WriteString("<p>x")
+	}
+	require.Less(t, nested.Len(), 20<<10)
+	require.Contains(t, mastodonStatusText(t.Context(), nested.String()), "x\n\nx")
+	require.Contains(t, mastodonHTMLToText(t.Context(), nested.String()), "x x")
 }

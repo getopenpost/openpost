@@ -2,6 +2,7 @@ package sourcecontext
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -123,4 +124,54 @@ func TestFetchKeepsLoaderLimits(t *testing.T) {
 	require.ErrorAs(t, err, &status)
 	require.Equal(t, http.StatusForbidden, status.Code)
 	require.ErrorIs(t, err, ErrHTTPStatus)
+}
+
+func TestLoadReadsPagesWithUnclosedTags(t *testing.T) {
+	t.Parallel()
+
+	var nested strings.Builder
+	nested.WriteString("<!doctype html><html><head><title>Nested</title></head><body><p>")
+	for i := range 500 {
+		fmt.Fprintf(&nested, "<b a%d>", i)
+	}
+	nested.WriteString(strings.Repeat("<p>word ", 1_200))
+	nested.WriteString("</body></html>")
+	require.Less(t, nested.Len(), 20<<10)
+
+	article := `<!doctype html><html><head><title>Launch Post</title><link rel="canonical" href="https://studio.example/launch"/></head><body>
+		<article><h1>Launch Post</h1>
+		<p>OpenPost keeps every scheduled post and destination variant inspectable in one workspace.</p>
+		<p>You can edit each network's copy without losing track of the original idea or schedule.</p>
+		<p>Failures record what happened and let you fix only the destinations that did not go live.</p>
+		<noscript>` + nested.String()[:8<<10] + `</noscript></article></body></html>`
+	require.Less(t, len(article), 20<<10)
+
+	public := resolverFunc(func(_ context.Context, host string) ([]net.IPAddr, error) {
+		if address := net.ParseIP(host); address != nil {
+			return []net.IPAddr{{IP: address}}, nil
+		}
+		return []net.IPAddr{{IP: net.ParseIP("93.184.216.34")}}, nil
+	})
+	loader, err := newURLLoader(Config{}, public, roundTripperFunc(func(request *http.Request) (*http.Response, error) {
+		body := article
+		if request.URL.Path == "/nested" {
+			body = nested.String()
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/html; charset=utf-8"}},
+			Body: io.NopCloser(strings.NewReader(body)), ContentLength: -1, Request: request,
+		}, nil
+	}))
+	require.NoError(t, err)
+
+	doc, err := loader.Load(t.Context(), "https://studio.example/article")
+	require.NoError(t, err)
+	require.Equal(t, "Launch Post", doc.Title)
+	require.Equal(t, "https://studio.example/launch", doc.CanonicalURL)
+	require.Contains(t, doc.Text, "inspectable in one workspace")
+
+	nestedDoc, err := loader.Load(t.Context(), "https://studio.example/nested")
+	require.NoError(t, err)
+	require.Equal(t, "Nested", nestedDoc.Title)
+	require.Equal(t, 1_200, strings.Count(nestedDoc.Text, "word"), "a page too complex for a tree still gives its text")
 }

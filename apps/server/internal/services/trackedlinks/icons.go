@@ -1,7 +1,6 @@
 package trackedlinks
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -16,9 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/PuerkitoBio/goquery"
 	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/services/sourcecontext"
+	"github.com/openpost/backend/internal/webhtml"
 	"github.com/uptrace/bun"
 )
 
@@ -139,8 +138,8 @@ func readSiteIcon(ctx context.Context, sites siteFetcher, host string) ([]byte, 
 	candidates := []string{}
 	page, err := sites.Fetch(ctx, root.String(), sourcecontext.FetchOptions{Accept: "text/html", MediaTypes: []string{"text/html"}, MaxBytes: maxIconPageBytes})
 	if err == nil {
-		if document, parseErr := goquery.NewDocumentFromReader(bytes.NewReader(page.Body)); parseErr == nil {
-			candidates = iconCandidates(document, page.URL)
+		if links, parseErr := webhtml.LinkTags(ctx, page.Body); parseErr == nil {
+			candidates = iconCandidates(links, page.URL)
 		}
 		root = page.URL
 	}
@@ -163,50 +162,60 @@ func readSiteIcon(ctx context.Context, sites siteFetcher, host string) ([]byte, 
 	return nil, errNoSiteIcon
 }
 
+type iconCandidate struct {
+	source   string
+	distance int
+}
+
 // iconCandidates lists the raster icons a page declares, closest to the size
 // shown first. Drawings are left out: an SVG is a document, not a picture.
-func iconCandidates(document *goquery.Document, pageURL *url.URL) []string {
-	type candidate struct {
-		source   string
-		distance int
+func iconCandidates(links []webhtml.LinkTag, pageURL *url.URL) []string {
+	var found []iconCandidate
+	for _, link := range links {
+		if candidate, ok := iconCandidateForLink(link, pageURL); ok {
+			found = append(found, candidate)
+		}
 	}
-	var found []candidate
-	document.Find("link[rel][href]").Each(func(_ int, selection *goquery.Selection) {
-		rel := strings.Fields(strings.ToLower(selection.AttrOr("rel", "")))
-		touch := slices.Contains(rel, "apple-touch-icon") || slices.Contains(rel, "apple-touch-icon-precomposed")
-		if !touch && !slices.Contains(rel, "icon") {
-			return
-		}
-		reference, err := url.Parse(strings.TrimSpace(selection.AttrOr("href", "")))
-		if err != nil {
-			return
-		}
-		source := pageURL.ResolveReference(reference)
-		if source.Scheme != "http" && source.Scheme != "https" || strings.Contains(selection.AttrOr("type", ""), "svg") || strings.HasSuffix(strings.ToLower(source.Path), ".svg") {
-			return
-		}
-		size := 32
-		if touch {
-			size = 180
-		}
-		if width, _, ok := strings.Cut(strings.ToLower(selection.AttrOr("sizes", "")), "x"); ok {
-			if declared, err := strconv.Atoi(width); err == nil {
-				size = declared
-			}
-		}
-		// Shrinking looks better than stretching.
-		distance := size - iconSide
-		if distance < 0 {
-			distance *= -4
-		}
-		found = append(found, candidate{source.String(), distance})
-	})
-	slices.SortStableFunc(found, func(a, b candidate) int { return cmp.Compare(a.distance, b.distance) })
+	slices.SortStableFunc(found, func(a, b iconCandidate) int { return cmp.Compare(a.distance, b.distance) })
 	sources := make([]string, 0, maxIconCandidates)
 	for _, item := range found[:min(len(found), maxIconCandidates)] {
 		sources = append(sources, item.source)
 	}
 	return sources
+}
+
+func iconCandidateForLink(link webhtml.LinkTag, pageURL *url.URL) (iconCandidate, bool) {
+	if link.Rel == "" || link.Href == "" {
+		return iconCandidate{}, false
+	}
+	rel := strings.Fields(strings.ToLower(link.Rel))
+	touch := slices.Contains(rel, "apple-touch-icon") || slices.Contains(rel, "apple-touch-icon-precomposed")
+	if !touch && !slices.Contains(rel, "icon") {
+		return iconCandidate{}, false
+	}
+	reference, err := url.Parse(strings.TrimSpace(link.Href))
+	if err != nil {
+		return iconCandidate{}, false
+	}
+	source := pageURL.ResolveReference(reference)
+	if source.Scheme != "http" && source.Scheme != "https" || strings.Contains(link.Type, "svg") || strings.HasSuffix(strings.ToLower(source.Path), ".svg") {
+		return iconCandidate{}, false
+	}
+	size := 32
+	if touch {
+		size = 180
+	}
+	if width, _, ok := strings.Cut(strings.ToLower(link.Sizes), "x"); ok {
+		if declared, err := strconv.Atoi(width); err == nil {
+			size = declared
+		}
+	}
+	// Shrinking looks better than stretching.
+	distance := size - iconSide
+	if distance < 0 {
+		distance *= -4
+	}
+	return iconCandidate{source.String(), distance}, true
 }
 
 // encodeSiteIcon decodes in the bounded worker before trusting pixels. Only

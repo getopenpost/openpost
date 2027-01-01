@@ -9,9 +9,8 @@ import (
 	"strings"
 
 	"github.com/openpost/backend/internal/textutil"
+	"github.com/openpost/backend/internal/webhtml"
 	"github.com/openpost/backend/internal/weblink"
-
-	"golang.org/x/net/html"
 )
 
 const (
@@ -181,7 +180,7 @@ func (m *MastodonAdapter) DiscoverGrowthCandidates(ctx context.Context, input Gr
 			continue
 		}
 
-		bio := mastodonHTMLToText(acct.Note)
+		bio := mastodonHTMLToText(ctx, acct.Note)
 
 		followedBy := false
 		following := false
@@ -370,74 +369,14 @@ func (m *MastodonAdapter) fetchMastodonRelationships(ctx context.Context, access
 	return result, nil
 }
 
-//nolint:gocyclo
-func mastodonHTMLToText(s string) string {
+func mastodonHTMLToText(ctx context.Context, s string) string {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return ""
 	}
-	doc, err := html.Parse(strings.NewReader(s))
+	text, err := webhtml.InlineText(ctx, s)
 	if err != nil {
-		// Fallback: strip tags via simple replacement
-		return strings.TrimSpace(stripHTMLTags(s))
+		return ""
 	}
-	var sb strings.Builder
-	var walk func(*html.Node)
-	walk = func(n *html.Node) {
-		switch n.Type {
-		case html.TextNode:
-			sb.WriteString(n.Data)
-		case html.ElementNode:
-			tag := strings.ToLower(n.Data)
-			if tag == "br" {
-				sb.WriteString("\n")
-			}
-			for c := n.FirstChild; c != nil; c = c.NextSibling {
-				walk(c)
-			}
-			if tag == "p" || tag == "div" || tag == "h1" || tag == "h2" || tag == "h3" || tag == "li" || tag == "tr" {
-				sb.WriteString("\n")
-			}
-			return
-		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			walk(c)
-		}
-	}
-	walk(doc)
-	text := sb.String()
-	// Decode entities already handled by html parser? Text nodes are decoded.
-	// Collapse excessive whitespace but preserve line breaks.
-	lines := strings.Split(text, "\n")
-	for i, line := range lines {
-		lines[i] = strings.TrimSpace(line)
-	}
-	// Remove empty lines collapse to single break, then rejoin
-	var cleaned []string
-	for _, line := range lines {
-		if line == "" {
-			continue
-		}
-		cleaned = append(cleaned, line)
-	}
-	text = strings.Join(cleaned, "\n")
-	// Collapse multiple spaces
-	text = strings.Join(strings.Fields(text), " ")
-	return strings.TrimSpace(text)
-}
-
-func stripHTMLTags(s string) string {
-	var sb strings.Builder
-	inTag := false
-	for _, r := range s {
-		switch {
-		case r == '<':
-			inTag = true
-		case r == '>':
-			inTag = false
-		case !inTag:
-			sb.WriteRune(r)
-		}
-	}
-	return html.UnescapeString(sb.String())
+	return text
 }

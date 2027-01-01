@@ -1,7 +1,6 @@
 package websitestart
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"log"
@@ -12,12 +11,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/PuerkitoBio/goquery"
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/sourcecontext"
+	"github.com/openpost/backend/internal/webhtml"
 	"github.com/uptrace/bun"
 )
 
@@ -86,7 +85,7 @@ func (service *Service) Read(ctx context.Context, input Input, emit func(Event))
 	})
 	parts.Go(func() {
 		stylesheets := service.loadStylesheets(ctx, document, resource.URL)
-		colors, fonts := readStyles(document, stylesheets, <-drawn)
+		colors, fonts := readStyles(ctx, document, stylesheets, <-drawn)
 		report(Event{Type: EventColors, Colors: colors})
 		report(Event{Type: EventFonts, Fonts: fonts})
 	})
@@ -101,7 +100,7 @@ func (service *Service) Read(ctx context.Context, input Input, emit func(Event))
 	return ctx.Err()
 }
 
-func (service *Service) openPage(ctx context.Context, rawURL string) (sourcecontext.Resource, *goquery.Document, error) {
+func (service *Service) openPage(ctx context.Context, rawURL string) (sourcecontext.Resource, *webhtml.Document, error) {
 	resource, err := service.fetcher.Fetch(ctx, normalizeAddress(rawURL), sourcecontext.FetchOptions{
 		Accept: "text/html", MediaTypes: []string{"text/html", "application/xhtml+xml"}, MaxBytes: maxPageBytes,
 	})
@@ -112,7 +111,7 @@ func (service *Service) openPage(ctx context.Context, rawURL string) (sourcecont
 	if err != nil {
 		return resource, nil, readFailure(err)
 	}
-	document, err := goquery.NewDocumentFromReader(bytes.NewReader(decoded))
+	document, err := webhtml.Parse(ctx, decoded)
 	if err != nil {
 		return resource, nil, readFailure(err)
 	}
@@ -152,7 +151,7 @@ func profileAddress(address string) bool {
 	})
 }
 
-func challengePage(document *goquery.Document) bool {
+func challengePage(document *webhtml.Document) bool {
 	title := strings.ToLower(strings.TrimSpace(document.Find("title").First().Text()))
 	return strings.HasPrefix(title, "just a moment") || strings.HasPrefix(title, "attention required! | cloudflare")
 }
@@ -174,7 +173,7 @@ func readFailure(err error) error {
 		}
 	case errors.Is(err, errLoginPage):
 		code = FailureLogin
-	case errors.Is(err, sourcecontext.ErrResponseTooLarge):
+	case errors.Is(err, sourcecontext.ErrResponseTooLarge), errors.Is(err, webhtml.ErrTooComplex):
 		code = FailureTooLarge
 	case errors.Is(err, sourcecontext.ErrUnsupportedContentType), errors.Is(err, sourcecontext.ErrUnreadable):
 		code = FailureNotAPage
@@ -188,16 +187,16 @@ func readFailure(err error) error {
 	return &ReadError{Code: code, cause: err}
 }
 
-func (service *Service) loadStylesheets(ctx context.Context, document *goquery.Document, pageURL *url.URL) []string {
+func (service *Service) loadStylesheets(ctx context.Context, document *webhtml.Document, pageURL *url.URL) []string {
 	var links []string
-	document.Find(`link[rel~="stylesheet"][href]`).Each(func(_ int, selection *goquery.Selection) {
-		media, _ := selection.Attr("media")
-		href, _ := selection.Attr("href")
+	for _, link := range document.Find(`link[rel~="stylesheet"][href]`) {
+		media, href := webhtml.Attr(link, "media"), webhtml.Attr(link, "href")
 		if source := resolveReference(pageURL, href); source != "" && media != "print" && len(links) < maxStylesheets {
 			links = append(links, source)
 		}
-	})
-	stylesheets := make([]string, len(links))
+	}
+	written := document.Find("style")
+	stylesheets := make([]string, len(links), len(links)+len(written))
 	var loads sync.WaitGroup
 	for index, link := range links {
 		loads.Go(func() {
@@ -210,15 +209,15 @@ func (service *Service) loadStylesheets(ctx context.Context, document *goquery.D
 		})
 	}
 	loads.Wait()
-	document.Find("style").Each(func(_ int, selection *goquery.Selection) {
-		stylesheets = append(stylesheets, selection.Text())
-	})
+	for _, style := range written {
+		stylesheets = append(stylesheets, webhtml.Selection{style}.Text())
+	}
 	return stylesheets
 }
 
 // write reads the site's other pages, reports the voice as soon as it is known,
 // then returns the posts.
-func (service *Service) write(ctx context.Context, site page, document *goquery.Document, pageURL *url.URL, input Input, report func(Event)) (*WebsiteVoice, []WebsitePost) {
+func (service *Service) write(ctx context.Context, site page, document *webhtml.Document, pageURL *url.URL, input Input, report func(Event)) (*WebsiteVoice, []WebsitePost) {
 	identity := aiusage.EditorIdentity{WorkspaceID: input.WorkspaceID, UserID: input.UserID, RunID: "website:" + uuid.NewString()}
 	canWrite := service.canWrite(ctx, input.WorkspaceID)
 	site = service.withMorePages(ctx, site, document, pageURL, canWrite, identity)

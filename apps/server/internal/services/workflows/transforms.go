@@ -12,9 +12,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/PuerkitoBio/goquery"
 	"github.com/openpost/backend/internal/bytebudget"
-	"golang.org/x/net/html"
+	"github.com/openpost/backend/internal/webhtml"
 )
 
 const maxListItems = 1000
@@ -39,7 +38,7 @@ func transform(ctx context.Context, kind string, inputs map[string]any) (map[str
 	case KindJSON:
 		output, err = transformJSON(inputs)
 	case KindText:
-		output, err = transformText(inputs)
+		output, err = transformText(ctx, inputs)
 	case KindFilter, KindSort, KindLimit:
 		output, err = transformList(kind, inputs)
 	case KindMerge:
@@ -83,7 +82,7 @@ func transformJSON(inputs map[string]any) (map[string]any, error) {
 	return map[string]any{"data": data}, nil
 }
 
-func transformText(inputs map[string]any) (map[string]any, error) {
+func transformText(ctx context.Context, inputs map[string]any) (map[string]any, error) {
 	budget := bytebudget.NewScoped("output", maxStepOutputBytes)
 	// Reserve the {"text":"","length":0} envelope before allocating output text.
 	if err := budget.Reserve(24); err != nil {
@@ -102,7 +101,7 @@ func transformText(inputs map[string]any) (map[string]any, error) {
 	case "replace":
 		text, err = bytebudget.ReplaceAll(budget, text, textInput(inputs, "find"), textInput(inputs, "replacement"))
 	case "strip_html":
-		text, err = stripHTMLText(text, budget)
+		text, err = stripHTMLText(ctx, text, budget)
 		text = strings.TrimSpace(text)
 	case "truncate":
 		limit, numErr := number(inputs["limit"])
@@ -122,40 +121,17 @@ func transformText(inputs map[string]any) (map[string]any, error) {
 	return map[string]any{"text": text, "length": utf8.RuneCountInString(text)}, nil
 }
 
-// stripHTMLText strips HTML tags (excluding script and style elements) into a
-// budgeted builder, matching goquery's Remove("script,style") + Text().
-func stripHTMLText(raw string, budget *bytebudget.Budget) (string, error) {
+// stripHTMLText returns the text of raw without scripts and styles, as long as
+// the budget has room for it.
+func stripHTMLText(ctx context.Context, raw string, budget *bytebudget.Budget) (string, error) {
 	if err := budget.Check(0); err != nil {
 		return "", err
 	}
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(raw))
+	text, err := webhtml.BodyText(ctx, raw)
 	if err != nil {
 		return "", err
 	}
-	out := bytebudget.NewBuilder(budget)
-	var walk func(*html.Node) error
-	walk = func(n *html.Node) error {
-		if n.Type == html.ElementNode && (n.Data == "script" || n.Data == "style") {
-			return nil
-		}
-		if n.Type == html.TextNode {
-			if err := out.WriteString(n.Data); err != nil {
-				return err
-			}
-		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			if err := walk(c); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	for _, root := range doc.Nodes {
-		if err := walk(root); err != nil {
-			return "", err
-		}
-	}
-	return out.String(), nil
+	return text, budget.Reserve(int64(len(text)))
 }
 
 func transformMerge(inputs map[string]any) (map[string]any, error) {

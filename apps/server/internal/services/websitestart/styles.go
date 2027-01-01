@@ -2,18 +2,19 @@ package websitestart
 
 import (
 	"cmp"
+	"context"
 	"regexp"
 	"slices"
 	"strings"
 	"unicode"
 
-	"github.com/PuerkitoBio/goquery"
+	"github.com/openpost/backend/internal/webhtml"
+	"golang.org/x/net/html"
 )
 
 const (
 	maxStyleRules      = 40_000
 	maxMatchedRules    = 4_000
-	maxSelectorLength  = 240
 	maxActionElements  = 300
 	maxCountedMatches  = 6
 	maxAccentColors    = 4
@@ -143,11 +144,12 @@ type weighedColor struct {
 }
 
 type styleReader struct {
-	document  *goquery.Document
-	root      *goquery.Selection
-	title     *goquery.Selection
-	buttons   *goquery.Selection
-	links     *goquery.Selection
+	document  *webhtml.Document
+	root      webhtml.Selection
+	title     webhtml.Selection
+	buttons   webhtml.Selection
+	links     webhtml.Selection
+	matcher   *webhtml.Matcher
 	variables map[string]string
 	alerts    []rgb
 	colors    []weighedColor
@@ -160,10 +162,10 @@ type styleReader struct {
 // readStyles finds the colors people press and read on this page. Stylesheets
 // carry whole palettes, so use on real buttons and links decides, not presence.
 // The logo settles it: a color that is in the logo too is the brand's own.
-func readStyles(document *goquery.Document, stylesheets []string, logo []rgb) ([]WebsiteColor, []string) {
+func readStyles(ctx context.Context, document *webhtml.Document, stylesheets []string, logo []rgb) ([]WebsiteColor, []string) {
 	reader := styleReader{
 		document: document, root: document.Find("body").First(), title: document.Find("h1").First(),
-		variables: map[string]string{},
+		matcher: webhtml.NewMatcher(ctx), variables: map[string]string{},
 	}
 	reader.findActions()
 	rules := make([]styleRule, 0, 256)
@@ -193,21 +195,19 @@ func readStyles(document *goquery.Document, stylesheets []string, logo []rgb) ([
 }
 
 func (reader *styleReader) findActions() {
-	buttonSelector := `button, input[type="submit"], [role="button"], a[class*="btn"], a[class*="button"], a[class*="Button"], a[class*="cta"]`
+	buttons := reader.document.Find(`button, input[type="submit"], [role="button"], a[class*="btn"], a[class*="button"], a[class*="Button"], a[class*="cta"]`)
 	// Links to other sites, such as the badges of social networks, wear the colors of those sites.
-	elsewhere := reader.document.Find("a[href]").FilterFunction(func(_ int, link *goquery.Selection) bool {
-		href, _ := link.Attr("href")
-		return profileAddress(href)
-	})
-	reader.buttons = limitSelection(reader.document.Find(buttonSelector).NotSelection(elsewhere), maxActionElements)
-	reader.links = limitSelection(reader.document.Find("a").NotSelection(elsewhere).NotSelection(reader.buttons), maxActionElements)
-}
-
-func limitSelection(selection *goquery.Selection, limit int) *goquery.Selection {
-	if selection.Length() <= limit {
-		return selection
+	elsewhere := func(element *html.Node) bool {
+		return element.Data == "a" && profileAddress(webhtml.Attr(element, "href"))
 	}
-	return selection.Slice(0, limit)
+	buttons = slices.DeleteFunc(buttons, elsewhere)
+	reader.buttons = buttons[:min(len(buttons), maxActionElements)]
+	used := make(map[*html.Node]bool, len(reader.buttons))
+	for _, button := range reader.buttons {
+		used[button] = true
+	}
+	links := slices.DeleteFunc(reader.document.Find("a"), func(link *html.Node) bool { return used[link] || elsewhere(link) })
+	reader.links = links[:min(len(links), maxActionElements)]
 }
 
 func (reader *styleReader) collectVariables(rule styleRule) {
@@ -322,7 +322,7 @@ func (reader *styleReader) readRule(rule styleRule) bool {
 	}
 	checked := false
 	for _, selector := range rule.selectors {
-		if selector == "" || len(selector) > maxSelectorLength || statePseudo.MatchString(selector) {
+		if selector == "" || len(selector) > webhtml.MaxSelectorLength || statePseudo.MatchString(selector) {
 			continue
 		}
 		checked = true
@@ -340,16 +340,17 @@ func (reader *styleReader) readSelector(selector string, style declaredStyle) {
 	case "h1", "h2":
 		reader.setFamily(&reader.heading, style.family)
 	}
-	if style.family != "" && reader.heading == "" && reader.title.Is(selector) {
+	matching := reader.matcher.Compile(selector)
+	if style.family != "" && reader.heading == "" && matching.Matches(reader.title...) {
 		reader.setFamily(&reader.heading, style.family)
 	}
-	if reader.root.Is(selector) {
+	if matching.Matches(reader.root...) {
 		if reader.body == "" {
 			reader.setFamily(&reader.body, style.family)
 		}
 		reader.setPage(style)
 	}
-	reader.weighActions(selector, style)
+	reader.weighActions(matching, style)
 }
 
 func (reader *styleReader) setPage(style declaredStyle) {
@@ -361,13 +362,17 @@ func (reader *styleReader) setPage(style declaredStyle) {
 	}
 }
 
-func (reader *styleReader) weighActions(selector string, style declaredStyle) {
+func (reader *styleReader) weighActions(matching *webhtml.Selector, style declaredStyle) {
 	background, foreground, border := style.background, style.foreground, style.border
 	if background == nil && foreground == nil && border == nil {
 		return
 	}
-	buttons := float64(min(maxCountedMatches, reader.buttons.Filter(selector).Length()))
-	links := float64(min(maxCountedMatches, reader.links.Filter(selector).Length()))
+	onButtons, buttonsKnown := matching.Count(reader.buttons, maxCountedMatches)
+	onLinks, linksKnown := matching.Count(reader.links, maxCountedMatches)
+	if !buttonsKnown || !linksKnown {
+		return // a rule nobody tested says nothing about the page
+	}
+	buttons, links := float64(onButtons), float64(onLinks)
 	if background != nil {
 		// A link with its own background is a button in everything but name.
 		reader.add(background.color, 5*buttons+4*links+0.2, background.name)
@@ -381,9 +386,8 @@ func (reader *styleReader) weighActions(selector string, style declaredStyle) {
 }
 
 func (reader *styleReader) readInlineStyles() {
-	reader.buttons.AddSelection(reader.links).Each(func(_ int, selection *goquery.Selection) {
-		style, _ := selection.Attr("style")
-		for _, item := range parseDeclarations(style) {
+	for _, element := range slices.Concat(reader.buttons, reader.links) {
+		for _, item := range parseDeclarations(webhtml.Attr(element, "style")) {
 			color, ok := parseColor(reader.resolve(item.value))
 			if !ok {
 				continue
@@ -395,7 +399,7 @@ func (reader *styleReader) readInlineStyles() {
 				reader.add(color, 1, "")
 			}
 		}
-	})
+	}
 }
 
 var (

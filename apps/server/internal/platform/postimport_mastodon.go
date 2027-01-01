@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/webhtml"
 	"github.com/openpost/backend/internal/weblink"
-	"golang.org/x/net/html"
 )
 
 type mastodonNativeStatus struct {
@@ -79,10 +79,11 @@ func (m *MastodonAdapter) listNativeStatuses(
 	if statuses == nil || *statuses == nil {
 		return NativePostPage{}, NewNativePostError(NativePostFailed, "empty_provider_response", 0)
 	}
-	return buildMastodonNativePage(*statuses, input, instanceURL, instanceOrigin, fallbackURL)
+	return buildMastodonNativePage(ctx, *statuses, input, instanceURL, instanceOrigin, fallbackURL)
 }
 
 func buildMastodonNativePage(
+	ctx context.Context,
 	statuses []mastodonNativeStatus,
 	input NativePostRequest,
 	instanceURL string,
@@ -113,7 +114,7 @@ func buildMastodonNativePage(
 			page.NextCursor = ""
 			return page, nil
 		}
-		item, ok := normalizeMastodonNativeItem(status, id, publishedAt, instanceURL, instanceOrigin, fallbackURL)
+		item, ok := normalizeMastodonNativeItem(ctx, status, id, publishedAt, instanceURL, instanceOrigin, fallbackURL)
 		if !ok {
 			continue
 		}
@@ -151,6 +152,7 @@ func isMastodonOriginalStatus(status mastodonNativeStatus, accountID string, see
 }
 
 func normalizeMastodonNativeItem(
+	ctx context.Context,
 	status mastodonNativeStatus,
 	id string,
 	publishedAt time.Time,
@@ -162,7 +164,7 @@ func normalizeMastodonNativeItem(
 	if !validURL {
 		return NativePostItem{}, false
 	}
-	text := mastodonStatusText(status.Content)
+	text := mastodonStatusText(ctx, status.Content)
 	if spoiler := strings.TrimSpace(status.Spoiler); spoiler != "" {
 		text = strings.TrimSpace(spoiler + "\n\n" + text)
 	}
@@ -224,30 +226,11 @@ func pixelfedNativeFallbackURL(instanceURL, username, id string) string {
 // as. Mastodon renders each paragraph as <p> and each line break as <br>, so
 // only removing the tags ran paragraphs and lines together ("first linesecond
 // line"). A <br> becomes a newline and a paragraph ends with a blank line;
-// entities are decoded by the parser.
-func mastodonStatusText(content string) string {
-	doc, err := html.Parse(strings.NewReader(content))
+// entities are decoded by the tokenizer without building a DOM tree.
+func mastodonStatusText(ctx context.Context, content string) string {
+	text, err := webhtml.ParagraphText(ctx, content)
 	if err != nil {
-		return strings.TrimSpace(stripHTMLTags(content))
+		return ""
 	}
-	var sb strings.Builder
-	var walk func(*html.Node)
-	walk = func(n *html.Node) {
-		switch {
-		case n.Type == html.TextNode:
-			sb.WriteString(n.Data)
-			return
-		case n.Type == html.ElementNode && n.Data == "br":
-			sb.WriteString("\n")
-			return
-		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			walk(c)
-		}
-		if n.Type == html.ElementNode && n.Data == "p" {
-			sb.WriteString("\n\n")
-		}
-	}
-	walk(doc)
-	return strings.TrimSpace(sb.String())
+	return text
 }

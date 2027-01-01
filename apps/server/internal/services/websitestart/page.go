@@ -9,7 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/PuerkitoBio/goquery"
+	"github.com/openpost/backend/internal/webhtml"
 	"golang.org/x/net/html"
 )
 
@@ -39,7 +39,7 @@ type page struct {
 	more []string
 }
 
-func readPage(document *goquery.Document, pageURL *url.URL) (page, error) {
+func readPage(document *webhtml.Document, pageURL *url.URL) (page, error) {
 	result := page{WebsitePage: WebsitePage{
 		URL: pageURL.String(), Host: strings.TrimPrefix(pageURL.Hostname(), "www."),
 	}}
@@ -48,7 +48,7 @@ func readPage(document *goquery.Document, pageURL *url.URL) (page, error) {
 	for _, item := range result.lines {
 		result.words += countWords(item.text)
 	}
-	if document.Find(`input[type="password"]`).Length() > 0 && result.words < loginPageWords {
+	if len(document.Find(`input[type="password"]`)) > 0 && result.words < loginPageWords {
 		return page{}, errLoginPage
 	}
 	result.Name = siteName(document, title, result.Host)
@@ -58,12 +58,15 @@ func readPage(document *goquery.Document, pageURL *url.URL) (page, error) {
 	return result, nil
 }
 
-func meta(document *goquery.Document, names ...string) string {
+func meta(document *webhtml.Document, names ...string) string {
+	tags := document.Find("meta")
 	for _, name := range names {
 		for _, attribute := range []string{"property", "name"} {
-			value, _ := document.Find(`meta[` + attribute + `="` + name + `"]`).First().Attr("content")
-			if value = strings.TrimSpace(value); value != "" {
-				return value
+			named := func(tag *html.Node) bool { return webhtml.Attr(tag, attribute) == name }
+			if first := slices.IndexFunc(tags, named); first >= 0 {
+				if value := strings.TrimSpace(webhtml.Attr(tags[first], "content")); value != "" {
+					return value
+				}
 			}
 		}
 	}
@@ -74,7 +77,7 @@ var titleSeparator = regexp.MustCompile(`\s+[|·•–—-]\s+|:\s+`)
 
 const maxTitleNameWords = 4
 
-func siteName(document *goquery.Document, title, host string) string {
+func siteName(document *webhtml.Document, title, host string) string {
 	label := strings.Split(host, ".")[0]
 	key := letters(label)
 	named := func(parts []string) string {
@@ -112,16 +115,12 @@ func siteName(document *goquery.Document, title, host string) string {
 	return strings.ToUpper(label[:1]) + label[1:]
 }
 
-func headline(document *goquery.Document, title string) string {
-	for _, selector := range []string{"h1", "h2"} {
-		var found string
-		document.Find(selector).EachWithBreak(func(_ int, selection *goquery.Selection) bool {
-			if !skipped(selection.Nodes[0]) {
-				found = inline(nodeText(selection.Nodes[0]), maxHeadlineCharacters)
-			}
-			return found == ""
-		})
-		if found != "" {
+func headline(document *webhtml.Document, title string) string {
+	for _, heading := range slices.Concat(document.Find("h1"), document.Find("h2")) {
+		if skipped(heading) {
+			continue
+		}
+		if found := inline(nodeText(heading), maxHeadlineCharacters); found != "" {
 			return found
 		}
 	}
@@ -130,9 +129,8 @@ func headline(document *goquery.Document, title string) string {
 
 var languageTag = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
 
-func language(document *goquery.Document) string {
-	value, _ := document.Find("html").First().Attr("lang")
-	value = strings.ReplaceAll(strings.TrimSpace(value), "_", "-")
+func language(document *webhtml.Document) string {
+	value := strings.ReplaceAll(strings.TrimSpace(document.Find("html").Attr("lang")), "_", "-")
 	if !languageTag.MatchString(value) || len(value) > 20 {
 		return ""
 	}
@@ -141,9 +139,9 @@ func language(document *goquery.Document) string {
 
 // visibleLines returns the page's own sentences in reading order. Menus, forms,
 // consent notices and text hidden from readers are not the site speaking.
-func visibleLines(document *goquery.Document) []line {
+func visibleLines(document *webhtml.Document) []line {
 	collector := lineCollector{seen: map[string]struct{}{}}
-	for _, body := range document.Find("body").Nodes {
+	for _, body := range document.Find("body") {
 		collector.walk(body, false)
 	}
 	collector.flush(false)

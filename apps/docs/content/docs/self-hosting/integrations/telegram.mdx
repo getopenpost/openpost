@@ -84,9 +84,12 @@ Keep Telegram unavailable to workspace members until its records and tests pass.
     Enter the numeric chat ID, then select **Get connection command**. OpenPost shows a one-time
     `/connect` command, valid for 15 minutes.
   </Step>
-  <Step title="Send the command in that exact chat.">
-    Post it as a message in the channel or group, not in a private chat with the bot. Then select
-    **Reload accounts** to confirm the chat appears.
+  <Step title="Send the command in that exact chat as an administrator.">
+    Post it directly as a message in the channel or group, not in a private chat with the bot. In a
+    group or supergroup, the sender must be a chat creator, an administrator with chat-management
+    rights, or an anonymous administrator; forwarded messages, edited messages, and automatic
+    forwards from a linked channel are ignored. Then select **Reload accounts** to confirm the chat
+    appears.
   </Step>
   <Step title="Publish a short text post.">
     An administrator can run the first tests with `certification_test` intent, then record local and
@@ -115,7 +118,7 @@ Use the exact number from the target chat. Do not paste a `t.me` link or channel
 
 ### The command does nothing
 
-It works once, for the chat ID entered, and expires after 15 minutes. Generate a new command and send it in that chat.
+It works once, for the chat ID entered, and expires after 15 minutes. In a group or supergroup, only a chat administrator can redeem it; non-administrator messages are refused without using up the code, and repeated failed attempts in one chat are rate-limited. Generate a new command if it expired and post it directly (not forwarded or edited) in that chat.
 
 ### The account connects but cannot publish
 

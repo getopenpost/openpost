@@ -43,6 +43,7 @@ type MemberCountBotAPI interface {
 
 type User struct {
 	ID       int64  `json:"id"`
+	IsBot    bool   `json:"is_bot"`
 	Username string `json:"username"`
 }
 
@@ -60,7 +61,10 @@ type Chat struct {
 
 type ChatMember struct {
 	Status          string `json:"status"`
+	User            *User  `json:"user,omitempty"`
+	IsAnonymous     bool   `json:"is_anonymous"`
 	IsMember        bool   `json:"is_member"`
+	CanManageChat   bool   `json:"can_manage_chat"`
 	CanPostMessages bool   `json:"can_post_messages"`
 	CanSendMessages bool   `json:"can_send_messages"`
 }

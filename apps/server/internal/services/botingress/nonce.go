@@ -26,10 +26,12 @@ const (
 )
 
 type Service struct {
-	db         *bun.DB
-	signingKey []byte
-	now        func() time.Time
-	processors processorRegistry
+	db            *bun.DB
+	signingKey    []byte
+	now           func() time.Time
+	processors    processorRegistry
+	attemptLimit  int
+	attemptWindow time.Duration
 }
 
 type IssueNonceInput struct {
@@ -122,7 +124,7 @@ func (s *Service) consumeClaims(ctx context.Context, db bun.IDB, claims credenti
 		Where("id = ? AND provider = ? AND nonce_hash = ?", claims.ID, claims.Provider, hashNonce(claims.Nonce)).
 		Where("consumed_at IS NULL AND expires_at > ?", now).
 		Where("(expected_subject_reference = '' OR expected_subject_reference = ?)", subjectReference).
-		Returning("*").
+		Returning("id, provider, workspace_id, created_by_user_id, nonce_hash, expected_subject_reference, expires_at, consumed_at, created_at").
 		Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, s.classifyNonceRejection(ctx, db, claims, now, subjectReference)

@@ -11,10 +11,18 @@ import (
 	"github.com/openpost/backend/internal/services/botingress"
 )
 
+const (
+	ActorKindUser           = "user"
+	ActorKindAnonymousAdmin = "anonymous_admin"
+	ActorKindChannelPost    = "channel_post"
+)
+
 type update struct {
 	UpdateID             int64                `json:"update_id"`
 	Message              *message             `json:"message"`
+	EditedMessage        *message             `json:"edited_message"`
 	ChannelPost          *message             `json:"channel_post"`
+	EditedChannelPost    *message             `json:"edited_channel_post"`
 	MyChatMember         *membershipUpdate    `json:"my_chat_member"`
 	MessageReactionCount *reactionCountUpdate `json:"message_reaction_count"`
 }
@@ -22,6 +30,11 @@ type update struct {
 type chatReference struct {
 	ID   int64  `json:"id"`
 	Type string `json:"type"`
+}
+
+type userReference struct {
+	ID    int64 `json:"id"`
+	IsBot bool  `json:"is_bot"`
 }
 
 type membershipUpdate struct {
@@ -33,13 +46,24 @@ type membershipUpdate struct {
 }
 
 type message struct {
-	MessageID int64         `json:"message_id"`
-	Date      int64         `json:"date"`
-	Text      string        `json:"text"`
-	Caption   string        `json:"caption"`
-	Chat      chatReference `json:"chat"`
-	Photo     []struct{}    `json:"photo"`
-	Video     *struct{}     `json:"video"`
+	MessageID          int64           `json:"message_id"`
+	Date               int64           `json:"date"`
+	EditDate           int64           `json:"edit_date"`
+	From               *userReference  `json:"from"`
+	SenderChat         *chatReference  `json:"sender_chat"`
+	IsAutomaticForward bool            `json:"is_automatic_forward"`
+	ForwardOrigin      json.RawMessage `json:"forward_origin"`
+	ForwardDate        int64           `json:"forward_date"`
+	ForwardFrom        json.RawMessage `json:"forward_from"`
+	ForwardFromChat    json.RawMessage `json:"forward_from_chat"`
+	ForwardSenderName  string          `json:"forward_sender_name"`
+	MigrateToChatID    int64           `json:"migrate_to_chat_id"`
+	MigrateFromChatID  int64           `json:"migrate_from_chat_id"`
+	Text               string          `json:"text"`
+	Caption            string          `json:"caption"`
+	Chat               chatReference   `json:"chat"`
+	Photo              []struct{}      `json:"photo"`
+	Video              *struct{}       `json:"video"`
 }
 
 type reactionCountUpdate struct {
@@ -59,19 +83,31 @@ func NewUpdateNormalizer(botUsername string) *UpdateNormalizer {
 	return &UpdateNormalizer{botUsername: strings.TrimPrefix(strings.ToLower(strings.TrimSpace(botUsername)), "@")}
 }
 
-//nolint:gocyclo // Update-shape exclusivity and chat-type checks form one authentication-adjacent parser boundary.
+//nolint:gocyclo // Update-shape exclusivity, sender attribution, and chat-type checks form one authentication-adjacent parser boundary.
 func (normalizer *UpdateNormalizer) Normalize(body []byte) (botingress.NormalizedEvent, error) {
 	var incoming update
 	if err := json.Unmarshal(body, &incoming); err != nil || incoming.UpdateID <= 0 {
 		return botingress.NormalizedEvent{}, ErrInvalidUpdate
 	}
 	shapes := 0
-	for _, present := range []bool{incoming.Message != nil, incoming.ChannelPost != nil, incoming.MyChatMember != nil, incoming.MessageReactionCount != nil} {
+	for _, present := range []bool{
+		incoming.Message != nil,
+		incoming.EditedMessage != nil,
+		incoming.ChannelPost != nil,
+		incoming.EditedChannelPost != nil,
+		incoming.MyChatMember != nil,
+		incoming.MessageReactionCount != nil,
+	} {
 		if present {
 			shapes++
 		}
 	}
 	if shapes != 1 {
+		return botingress.NormalizedEvent{}, ErrInvalidUpdate
+	}
+	// Edited messages and edited channel posts never connect a chat or emit
+	// observation events.
+	if incoming.EditedMessage != nil || incoming.EditedChannelPost != nil {
 		return botingress.NormalizedEvent{}, ErrInvalidUpdate
 	}
 	if incoming.MyChatMember != nil {
@@ -81,28 +117,53 @@ func (normalizer *UpdateNormalizer) Normalize(body []byte) (botingress.Normalize
 		return normalizeReactionCount(incoming.UpdateID, incoming.MessageReactionCount)
 	}
 
+	isChannelPost := incoming.ChannelPost != nil
 	item := incoming.Message
-	if incoming.ChannelPost != nil {
+	if isChannelPost {
 		item = incoming.ChannelPost
 	}
 	if item == nil || item.Chat.ID == 0 || item.MessageID <= 0 {
 		return botingress.NormalizedEvent{}, ErrInvalidUpdate
 	}
 	chatType := strings.ToLower(strings.TrimSpace(item.Chat.Type))
-	if incoming.ChannelPost != nil && chatType != "channel" {
+	if isChannelPost && chatType != "channel" {
 		return botingress.NormalizedEvent{}, ErrInvalidUpdate
 	}
-	if incoming.Message != nil && chatType != "group" && chatType != "supergroup" {
+	if !isChannelPost && chatType != "group" && chatType != "supergroup" {
 		return botingress.NormalizedEvent{}, ErrUnsupportedChat
 	}
-	if credential, ok := normalizer.connectionCredential(item.Text); ok {
+	if !isChannelPost && chatType == "group" && item.MigrateToChatID != 0 {
+		if item.MigrateToChatID == item.Chat.ID {
+			return botingress.NormalizedEvent{}, ErrInvalidUpdate
+		}
 		return botingress.NormalizedEvent{
-			ProviderEventID: strconv.FormatInt(incoming.UpdateID, 10), Kind: "telegram.connection_requested",
-			SubjectReference: strconv.FormatInt(item.Chat.ID, 10), ParentReference: chatType,
-			OccurredAt: telegramUpdateTime(item.Date), ConnectionCredential: credential,
+			ProviderEventID:  strconv.FormatInt(incoming.UpdateID, 10),
+			Kind:             "telegram.chat_migrated",
+			SubjectReference: strconv.FormatInt(item.Chat.ID, 10),
+			ParentReference:  strconv.FormatInt(item.MigrateToChatID, 10),
+			OccurredAt:       telegramUpdateTime(item.Date),
 		}, nil
 	}
-	if incoming.Message != nil {
+	if credential, ok := normalizer.connectionCredential(item.Text); ok {
+		if item.EditDate != 0 || item.MigrateToChatID != 0 || item.MigrateFromChatID != 0 || isForwardedMessage(item) {
+			return botingress.NormalizedEvent{}, ErrInvalidUpdate
+		}
+		actorRef, actorKind, err := connectionActor(isChannelPost, item, chatType)
+		if err != nil {
+			return botingress.NormalizedEvent{}, err
+		}
+		return botingress.NormalizedEvent{
+			ProviderEventID:      strconv.FormatInt(incoming.UpdateID, 10),
+			Kind:                 "telegram.connection_requested",
+			SubjectReference:     strconv.FormatInt(item.Chat.ID, 10),
+			ParentReference:      chatType,
+			ActorReference:       actorRef,
+			ActorKind:            actorKind,
+			OccurredAt:           telegramUpdateTime(item.Date),
+			ConnectionCredential: credential,
+		}, nil
+	}
+	if !isChannelPost {
 		// Ordinary group conversation is deliberately outside analytics and ingress.
 		return botingress.NormalizedEvent{}, ErrInvalidUpdate
 	}
@@ -115,6 +176,75 @@ func (normalizer *UpdateNormalizer) Normalize(body []byte) (botingress.Normalize
 		SubjectReference: strconv.FormatInt(item.Chat.ID, 10), ParentReference: strconv.FormatInt(item.MessageID, 10),
 		ContentProfile: telegramMessageProfile(item), ContentText: text, OccurredAt: telegramUpdateTime(item.Date),
 	}, nil
+}
+
+// connectionActor extracts the acting sender from a Telegram connection
+// command according to the Telegram Bot API Message specification
+// (https://core.telegram.org/bots/api#message, checked 2026-04).
+//
+// In groups and supergroups:
+//   - When sender_chat is present and sender_chat.id == chat.id (and not an
+//     automatic forward), Telegram guarantees the sender is an anonymous
+//     administrator acting on behalf of the group.
+//   - Any other sender_chat (such as a linked channel or another channel) is
+//     not proof of group administration and is refused.
+//   - Otherwise, from must identify a non-bot user whose status is verified
+//     through getChatMember.
+//
+// In channels:
+//   - Only channel administrators with posting rights can emit a channel_post.
+//   - When sender_chat is present, sender_chat.id must match chat.id and type
+//     must be channel.
+func connectionActor(isChannelPost bool, item *message, chatType string) (string, string, error) {
+	chatID := strconv.FormatInt(item.Chat.ID, 10)
+	if isChannelPost {
+		return channelConnectionActor(item, chatID)
+	}
+	return groupConnectionActor(item, chatID, chatType)
+}
+
+func channelConnectionActor(item *message, chatID string) (string, string, error) {
+	if item.SenderChat != nil {
+		senderType := strings.ToLower(strings.TrimSpace(item.SenderChat.Type))
+		if item.SenderChat.ID != item.Chat.ID || (senderType != "" && senderType != "channel") {
+			return "", "", ErrNotChatAdmin
+		}
+	}
+	if item.From != nil {
+		if item.From.IsBot || item.From.ID <= 0 {
+			return "", "", ErrNotChatAdmin
+		}
+		return strconv.FormatInt(item.From.ID, 10), ActorKindUser, nil
+	}
+	return "channel:" + chatID, ActorKindChannelPost, nil
+}
+
+func groupConnectionActor(item *message, chatID, chatType string) (string, string, error) {
+	if item.SenderChat != nil {
+		senderType := strings.ToLower(strings.TrimSpace(item.SenderChat.Type))
+		if item.SenderChat.ID != item.Chat.ID || (senderType != "" && senderType != chatType) {
+			return "", "", ErrNotChatAdmin
+		}
+		return "anonymous:" + chatID, ActorKindAnonymousAdmin, nil
+	}
+	if item.From == nil || item.From.ID <= 0 || item.From.IsBot {
+		return "", "", ErrNotChatAdmin
+	}
+	return strconv.FormatInt(item.From.ID, 10), ActorKindUser, nil
+}
+
+func isForwardedMessage(item *message) bool {
+	return item.IsAutomaticForward ||
+		item.ForwardDate != 0 ||
+		strings.TrimSpace(item.ForwardSenderName) != "" ||
+		hasJSONValue(item.ForwardOrigin) ||
+		hasJSONValue(item.ForwardFrom) ||
+		hasJSONValue(item.ForwardFromChat)
+}
+
+func hasJSONValue(raw json.RawMessage) bool {
+	trimmed := strings.TrimSpace(string(raw))
+	return trimmed != "" && trimmed != "null"
 }
 
 func normalizeReactionCount(updateID int64, reaction *reactionCountUpdate) (botingress.NormalizedEvent, error) {

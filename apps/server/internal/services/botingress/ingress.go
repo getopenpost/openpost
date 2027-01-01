@@ -65,6 +65,8 @@ type NormalizedEvent struct {
 	SocialAccountID      string
 	SubjectReference     string
 	ParentReference      string
+	ActorReference       string
+	ActorKind            string
 	ContentProfile       string
 	ContentText          string
 	MetricsJSON          string
@@ -91,8 +93,24 @@ type AcceptResult struct {
 	BodyAuthenticated bool `json:"body_authenticated"`
 }
 
+// Accept ingests a verified non-connection webhook event. Connection
+// credentials cannot be redeemed through Accept; callers must verify the
+// acting destination administrator and call RedeemConnection instead.
 func (s *Service) Accept(ctx context.Context, request AcceptRequest) (AcceptResult, error) {
-	event, claims, now, err := s.prepareEvent(request)
+	return s.accept(ctx, request, nil)
+}
+
+// RedeemConnection redeems a signed one-time connection credential after the
+// provider has verified that the acting person administers the destination.
+func (s *Service) RedeemConnection(ctx context.Context, request AcceptRequest, admin VerifiedDestinationAdmin) (AcceptResult, error) {
+	if !admin.Valid() {
+		return AcceptResult{}, ErrAdminProofRequired
+	}
+	return s.accept(ctx, request, &admin)
+}
+
+func (s *Service) accept(ctx context.Context, request AcceptRequest, admin *VerifiedDestinationAdmin) (AcceptResult, error) {
+	event, claims, now, err := s.prepareEvent(ctx, request, admin)
 	if err != nil {
 		return AcceptResult{}, err
 	}
@@ -126,7 +144,8 @@ func verifierAuthenticatesBody(verifier SignatureVerifier) bool {
 	}
 }
 
-func (s *Service) prepareEvent(request AcceptRequest) (*models.BotIngressEvent, credentialClaims, time.Time, error) {
+//nolint:gocyclo // Signature, normalization, admin proof, rate limit, and credential checks form one intake boundary.
+func (s *Service) prepareEvent(ctx context.Context, request AcceptRequest, admin *VerifiedDestinationAdmin) (*models.BotIngressEvent, credentialClaims, time.Time, error) {
 	provider := normalizeProvider(request.Provider)
 	if s.db == nil || !validProvider(provider) || request.Verifier == nil || request.Normalizer == nil {
 		return nil, credentialClaims{}, time.Time{}, ErrIngressUnavailable
@@ -154,6 +173,24 @@ func (s *Service) prepareEvent(request AcceptRequest) (*models.BotIngressEvent, 
 		return nil, credentialClaims{}, time.Time{}, ErrInvalidEvent
 	}
 
+	if admin == nil {
+		if normalized.ConnectionCredential != "" {
+			return nil, credentialClaims{}, time.Time{}, ErrAdminProofRequired
+		}
+	} else {
+		if normalized.ConnectionCredential == "" {
+			return nil, credentialClaims{}, time.Time{}, ErrInvalidEvent
+		}
+		if !admin.matchesEvent(provider, normalized, now) {
+			return nil, credentialClaims{}, time.Time{}, ErrAdminProofRequired
+		}
+		if err := s.recordConnectionAttempt(ctx, provider, normalized.SubjectReference, now); err != nil {
+			return nil, credentialClaims{}, time.Time{}, err
+		}
+		normalized.ActorReference = admin.ActorReference()
+		normalized.ActorKind = admin.ActorKind()
+	}
+
 	claims, err := s.connectionClaims(normalized.ConnectionCredential, provider, now)
 	if err != nil {
 		return nil, credentialClaims{}, time.Time{}, err
@@ -162,7 +199,8 @@ func (s *Service) prepareEvent(request AcceptRequest) (*models.BotIngressEvent, 
 		ID: uuid.NewString(), Provider: provider, ProviderEventID: normalized.ProviderEventID,
 		Kind: normalized.Kind, WorkspaceID: normalized.WorkspaceID,
 		SocialAccountID: normalized.SocialAccountID, SubjectReference: normalized.SubjectReference,
-		ParentReference: normalized.ParentReference, ContentProfile: normalized.ContentProfile,
+		ParentReference: normalized.ParentReference, ActorReference: normalized.ActorReference,
+		ActorKind: normalized.ActorKind, ContentProfile: normalized.ContentProfile,
 		ContentText: normalized.ContentText, MetricsJSON: normalized.MetricsJSON, OccurredAt: normalized.OccurredAt,
 		CreatedAt: now,
 	}
@@ -254,6 +292,8 @@ func normalizeEvent(event NormalizedEvent) NormalizedEvent {
 	event.SocialAccountID = strings.TrimSpace(event.SocialAccountID)
 	event.SubjectReference = strings.TrimSpace(event.SubjectReference)
 	event.ParentReference = strings.TrimSpace(event.ParentReference)
+	event.ActorReference = strings.TrimSpace(event.ActorReference)
+	event.ActorKind = strings.ToLower(strings.TrimSpace(event.ActorKind))
 	event.ContentProfile = strings.TrimSpace(event.ContentProfile)
 	event.ContentText = strings.TrimSpace(event.ContentText)
 	event.MetricsJSON = strings.TrimSpace(event.MetricsJSON)
@@ -271,6 +311,7 @@ func validNormalizedEvent(event NormalizedEvent) bool {
 	return validReference(event.ProviderEventID, 200, true) && validKind(event.Kind) &&
 		validReference(event.WorkspaceID, 200, false) && validReference(event.SocialAccountID, 200, false) &&
 		validReference(event.SubjectReference, 500, false) && validReference(event.ParentReference, 500, false) &&
+		validReference(event.ActorReference, 200, false) && (event.ActorKind == "" || validKind(event.ActorKind)) &&
 		validReference(event.ContentProfile, 64, false) && validReference(event.ContentText, 10000, false) &&
 		validReference(event.MetricsJSON, 2000, true)
 }
@@ -317,10 +358,10 @@ func (s *Service) HandleJob(ctx context.Context, jobType, payload string) error 
 	processor := s.processors.items[event.Provider]
 	s.processors.mu.RUnlock()
 	if processor == nil {
-		return s.recordProcessingFailure(ctx, event.ID, ErrProcessorMissing)
+		return s.recordProcessingFailure(ctx, event.ID, ErrProcessorMissing, false)
 	}
 	if err := processor.Process(ctx, event); err != nil {
-		return s.recordProcessingFailure(ctx, event.ID, safeProcessorError(err))
+		return s.recordProcessingFailure(ctx, event.ID, safeProcessorError(err), isTerminalProcessorError(err))
 	}
 	now := s.now().UTC()
 	if _, err := s.db.NewUpdate().Model((*models.BotIngressEvent)(nil)).
@@ -336,6 +377,15 @@ type safeCodedError interface {
 	SafeCode() string
 }
 
+type terminalProcessorError interface {
+	Terminal() bool
+}
+
+func isTerminalProcessorError(err error) bool {
+	var terminal terminalProcessorError
+	return errors.As(err, &terminal) && terminal.Terminal()
+}
+
 func safeProcessorError(err error) *SafeError {
 	var coded safeCodedError
 	if errors.As(err, &coded) {
@@ -347,11 +397,22 @@ func safeProcessorError(err error) *SafeError {
 	return ErrProcessingFailed
 }
 
-func (s *Service) recordProcessingFailure(ctx context.Context, eventID string, safe *SafeError) error {
-	if _, err := s.db.NewUpdate().Model((*models.BotIngressEvent)(nil)).
+func (s *Service) recordProcessingFailure(ctx context.Context, eventID string, safe *SafeError, terminal bool) error {
+	update := s.db.NewUpdate().Model((*models.BotIngressEvent)(nil)).
 		Set("safe_error_code = ?", safe.Code()).
-		Set("processing_attempts = processing_attempts + 1").Where("id = ?", eventID).Exec(ctx); err != nil {
+		Set("processing_attempts = processing_attempts + 1").
+		Where("id = ?", eventID)
+	if terminal {
+		// Terminal refusals seal the event so a later retry cannot replay a
+		// rejected connection attempt after chat ownership or roles change.
+		update = update.Set("processed_at = ?", s.now().UTC()).
+			Set("content_text = ''").Set("content_profile = ''").Set("metrics_json = '{}'")
+	}
+	if _, err := update.Exec(ctx); err != nil {
 		return ErrProcessingFailed
+	}
+	if terminal {
+		return safe
 	}
 	var attempts int
 	if err := s.db.NewSelect().Model((*models.BotIngressEvent)(nil)).Column("processing_attempts").Where("id = ?", eventID).Scan(ctx, &attempts); err != nil {

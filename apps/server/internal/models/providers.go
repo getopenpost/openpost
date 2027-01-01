@@ -427,6 +427,8 @@ type BotIngressEvent struct {
 	ConnectionNonceID  string    `bun:"connection_nonce_id,notnull,default:''" json:"connection_nonce_id,omitempty"`
 	SubjectReference   string    `bun:"subject_reference,notnull,default:''" json:"subject_reference,omitempty"`
 	ParentReference    string    `bun:"parent_reference,notnull,default:''" json:"parent_reference,omitempty"`
+	ActorReference     string    `bun:"actor_reference,notnull,default:''" json:"actor_reference,omitempty"`
+	ActorKind          string    `bun:"actor_kind,notnull,default:''" json:"actor_kind,omitempty"`
 	ContentProfile     string    `bun:"content_profile,notnull,default:''" json:"content_profile,omitempty"`
 	ContentText        string    `bun:"content_text,notnull,default:''" json:"content_text,omitempty"`
 	MetricsJSON        string    `bun:"metrics_json,notnull,default:'{}'" json:"metrics_json,omitempty"`
@@ -458,6 +460,8 @@ type TelegramConnection struct {
 	WorkspaceID           string    `bun:"workspace_id,notnull" json:"workspace_id"`
 	ChatID                string    `bun:"chat_id,unique,notnull" json:"chat_id"`
 	ChatType              string    `bun:"chat_type,notnull" json:"chat_type"`
+	ConnectedByActor      string    `bun:"connected_by_actor,notnull,default:''" json:"connected_by_actor,omitempty"`
+	ConnectedByKind       string    `bun:"connected_by_kind,notnull,default:''" json:"connected_by_kind,omitempty"`
 	InstalledAt           time.Time `bun:"installed_at,notnull" json:"installed_at"`
 	CoverageStartedAt     time.Time `bun:"coverage_started_at,notnull" json:"coverage_started_at"`
 	CoverageKind          string    `bun:"coverage_kind,notnull" json:"coverage_kind"`

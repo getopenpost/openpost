@@ -34,7 +34,10 @@ type issueCodeBotAPI struct{}
 func (issueCodeBotAPI) GetMe(context.Context) (telegramservice.User, error) {
 	return telegramservice.User{}, nil
 }
-func (issueCodeBotAPI) GetChat(context.Context, string) (telegramservice.Chat, error) {
+func (issueCodeBotAPI) GetChat(_ context.Context, chatID string) (telegramservice.Chat, error) {
+	if chatID == "-1001" {
+		return telegramservice.Chat{ID: -1001, Type: "channel", Title: "Launch"}, nil
+	}
 	return telegramservice.Chat{}, nil
 }
 func (issueCodeBotAPI) GetChatMember(context.Context, string, int64) (telegramservice.ChatMember, error) {

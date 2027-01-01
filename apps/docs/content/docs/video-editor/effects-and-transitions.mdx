@@ -40,7 +40,7 @@ Start with **Circle logo**, **Bullet** or **Film burn**. Name and save your vers
 
 Edits create versions. Existing clips keep theirs until **Update clips**. Deleting hides the gallery entry and leaves clips unchanged.
 
-**Import** loads shared files. Imported code can draw only, with no network, file or page access. Loops must use fixed constant bounds and steps inside a safe range, and every shader is checked again when loaded from storage, the library or an export worker. OpenPost rejects code that is slow at any point or could freeze the graphics card. Unsupported devices show a plain cut.
+**Import** loads shared files. Imported code can draw only, with no network, file or page access. Loops must use fixed constant bounds that cannot wrap or stall at their precision, and every shader is checked again when loaded from storage, the library or an export worker. OpenPost rejects code that is slow at any point or could freeze the graphics card; refused items stay in your project and gallery with the reason so you can edit or delete them while their clips play without them. Unsupported devices show a plain cut.
 
 ## If something goes wrong
 

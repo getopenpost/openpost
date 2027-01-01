@@ -20,6 +20,8 @@ export interface WorkerRenderStartBase {
 	/** Workers do not see the fonts the page loaded. */
 	fonts: TextFontFace[];
 	workspaceRoot: FileSystemDirectoryHandle;
+	/** Custom definition references the page already timed and accepted. */
+	vettedDefinitions?: string[];
 	profiling?: boolean;
 }
 

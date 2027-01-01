@@ -7,6 +7,7 @@ import { isAudioEqStageActive } from '../audio/audio-eq';
 import { isNoiseReductionActive } from '../audio/audio-noise-reduction';
 import { prepareVoiceMix } from '../audio/bounded-audio-mixer';
 import { resolveEntriesRecordingLevelsParallel } from '../audio/mix-check-pool';
+import { vettedDefinitions } from '../definitions/runtime';
 import { exportStorageRoot } from '../workspace-fs/export-storage';
 import { ensureAudioEncoder } from './audio-encoders';
 import { audioPacketRanges } from './audio-ranges';
@@ -154,6 +155,7 @@ export function startRenderWorkerMessage(
 		media: dependencies.media().map((entry) => cloneMedia(entry, false)),
 		fonts: pageFontFaces(),
 		workspaceRoot,
+		vettedDefinitions: vettedDefinitions(project.definitions),
 		profiling: isProfilingEnabled()
 	};
 }
@@ -239,6 +241,7 @@ export function segmentWorkerOpener(
 				media: cachedMedia,
 				fonts: cachedFonts,
 				workspaceRoot,
+				vettedDefinitions: vettedDefinitions(cachedTrimmedProject.definitions),
 				profiling: isProfilingEnabled(),
 				mode: 'video-segments',
 				settings: job.settings

@@ -27,6 +27,7 @@
 	import DefinitionTools from './definitions/definition-tools.svelte';
 	import { definitionIsReady } from '#lib/video-editor/definitions/runtime.ts';
 	import { yourDefinitions } from '#lib/video-editor/definitions/project.ts';
+	import { definitionStatus } from '#lib/video-editor/definitions/status.svelte.ts';
 	import {
 		definitionReference,
 		isTransitionDefinition,
@@ -94,7 +95,14 @@
 			.filter(isTransitionDefinition)
 			.map((custom) => {
 				const reference = definitionReference(custom);
-				return { id: reference, label: custom.name, presentation: reference, custom };
+				const reason = definitionStatus.reasonOf(reference);
+				return {
+					id: reference,
+					label: custom.name,
+					presentation: reference,
+					custom,
+					...(reason && { disabledReason: reason })
+				};
 			})
 	});
 
@@ -187,7 +195,13 @@
 </script>
 
 {#snippet thumb(item: TransitionItem, active: boolean)}
-	{#if definitionIsReady(item.presentation)}
+	{#if item.disabledReason}
+		<span
+			class="flex size-full items-center justify-center bg-[var(--video-editor-surface)] px-1.5 text-center text-[10px] leading-3 text-[var(--video-editor-danger,var(--video-editor-muted))]"
+		>
+			<span class="line-clamp-3">{item.disabledReason}</span>
+		</span>
+	{:else if definitionIsReady(item.presentation)}
 		<TransitionThumbnail presentationId={item.presentation} direction={item.direction} {active} />
 	{/if}
 {/snippet}

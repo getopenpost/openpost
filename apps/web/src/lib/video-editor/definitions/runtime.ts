@@ -3,6 +3,7 @@
  * the export worker look transitions and effects up in the same two
  * registries, so registering a definition there is all it takes.
  */
+import stringify from 'safe-stable-stringify';
 import { m } from '#lib/paraglide/messages.js';
 import { customGpuEffects } from '../effects/gpu/registry';
 import type { GpuProgramDefinition } from '../effects/gpu/types';
@@ -190,26 +191,66 @@ export function definitionIsReady(reference: string): boolean {
 /** Registered content by reference, so an unchanged definition keeps its programs. */
 const registered = new Map<string, string>();
 
+/** Removes a custom transition or effect from every renderer. */
+export function unregisterDefinition(reference: string): void {
+	registered.delete(reference);
+	customGpuEffects.delete(reference);
+	transitionRegistry.removeCustom(reference);
+	definitionStatus.changed();
+}
+
+/** Clears every custom registration and status before opening another project. */
+export function clearRegisteredDefinitions(): void {
+	for (const reference of [...registered.keys()]) {
+		customGpuEffects.delete(reference);
+		transitionRegistry.removeCustom(reference);
+	}
+	registered.clear();
+	definitionStatus.clear();
+}
+
+/** References the page has already vetted and registered with matching content. */
+export function vettedDefinitions(definitions: readonly CustomDefinition[] | undefined): string[] {
+	if (!definitions?.length) return [];
+	return definitions
+		.filter((definition) => {
+			const reference = definitionReference(definition);
+			return (
+				registered.get(reference) === stringify(definition) &&
+				!definitionStatus.problemsOf(reference)
+			);
+		})
+		.map(definitionReference);
+}
+
 /** Problems that keep a definition from running here, or none once it is registered. */
 export async function registerDefinition(
-	definition: CheckedDefinition
+	definition: CheckedDefinition,
+	options?: { skipTiming?: boolean }
 ): Promise<DefinitionProblem[]> {
+	const reference = definitionReference(definition);
 	if (!isCheckedDefinition(definition)) {
 		const reading = readDefinition(definition);
-		if (!reading.ok) return reading.problems;
+		if (!reading.ok) {
+			unregisterDefinition(reference);
+			return reading.problems;
+		}
 		definition = reading.definition;
 	}
-	const reference = definitionReference(definition);
-	const content = JSON.stringify(definition);
+	const content = stringify(definition);
 	if (registered.get(reference) === content) return definitionStatus.problemsOf(reference) ?? [];
-	if (definitionHasCode(definition)) {
+	if (definitionHasCode(definition) && !options?.skipTiming) {
 		const verdict = vetShader(definition);
-		if (!verdict.ok) return verdict.problems;
+		if (!verdict.ok) {
+			unregisterDefinition(reference);
+			return verdict.problems;
+		}
 	}
 	try {
 		if (isTransitionDefinition(definition)) await registerTransition(definition);
 		else registerEffect(definition);
 	} catch {
+		unregisterDefinition(reference);
 		return [{ message: m.video_editor_definition_error_picture() }];
 	}
 	registered.set(reference, content);
@@ -219,10 +260,15 @@ export async function registerDefinition(
 }
 
 /** Registers checked definitions; what cannot run is reported and shows a plain cut. */
-export async function prepareDefinitions(definitions: readonly CheckedDefinition[]): Promise<void> {
+export async function prepareDefinitions(
+	definitions: readonly CheckedDefinition[],
+	options?: { skipTiming?: ReadonlySet<string> }
+): Promise<void> {
 	for (const definition of definitions) {
-		const problems = await registerDefinition(definition);
-		if (problems.length > 0)
-			definitionStatus.refuse(definitionReference(definition), definition.name, problems);
+		const reference = definitionReference(definition);
+		const problems = await registerDefinition(definition, {
+			skipTiming: options?.skipTiming?.has(reference)
+		});
+		if (problems.length > 0) definitionStatus.refuse(reference, definition.name, problems);
 	}
 }

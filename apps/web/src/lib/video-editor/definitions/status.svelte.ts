@@ -15,6 +15,14 @@ export const definitionStatus = {
 	problemsOf(reference: string): DefinitionProblem[] | undefined {
 		return problems.get(reference);
 	},
+	/** First failure message for a refused definition, including its line number when known. */
+	reasonOf(reference: string): string | undefined {
+		const first = problems.get(reference)?.[0];
+		if (!first) return undefined;
+		return first.line
+			? m.video_editor_definition_line({ line: first.line, message: first.message })
+			: first.message;
+	},
 	changed(): void {
 		revision += 1;
 	},
@@ -22,11 +30,16 @@ export const definitionStatus = {
 	refuse(reference: string, name: string, reasons: DefinitionProblem[]): void {
 		if (problems.has(reference)) return;
 		problems.set(reference, reasons);
+		revision += 1;
 		// Export workers have no page to show it on; the page tests the same shader itself.
 		if (typeof document !== 'undefined')
 			showToast(m.video_editor_definition_refused({ name }), 'error');
 	},
 	accept(reference: string): void {
-		problems.delete(reference);
+		if (problems.delete(reference)) revision += 1;
+	},
+	clear(): void {
+		problems.clear();
+		revision += 1;
 	}
 };

@@ -247,11 +247,9 @@ class EditorSession {
 		}
 		const migration = cloudProject ? migrateProjectDocument(project) : null;
 		if (migration) project = migration.project;
-		if (project.definitions?.length) {
-			const { openDefinitions } = await import('./definitions/open');
-			if (generation !== this.loadGeneration) return;
-			project = { ...project, definitions: openDefinitions(project) };
-		}
+		const { openDefinitions } = await import('./definitions/open');
+		if (generation !== this.loadGeneration) return;
+		openDefinitions(project);
 		this.restoreTimeline(project, cloudProject, projectId, cloudWorkspaceId);
 		await this.restoreMedia(projectId, project, generation);
 		if (generation !== this.loadGeneration) return;

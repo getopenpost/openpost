@@ -31,6 +31,7 @@
 	import DefinitionTools from './definitions/definition-tools.svelte';
 	import { definitionIsReady } from '#lib/video-editor/definitions/runtime.ts';
 	import { yourDefinitions } from '#lib/video-editor/definitions/project.ts';
+	import { definitionStatus } from '#lib/video-editor/definitions/status.svelte.ts';
 	import {
 		definitionReference,
 		type CustomDefinition
@@ -102,12 +103,14 @@
 			.filter(({ kind }) => kind === 'shader-effect')
 			.map((custom): EffectItem => {
 				const effectId = definitionReference(custom);
+				const reason = definitionStatus.reasonOf(effectId);
 				return {
 					id: effectId,
 					label: custom.name,
 					effects: [{ kind: 'gpu', effectId }],
 					effectId,
-					custom
+					custom,
+					...(reason && { disabledReason: reason })
 				};
 			});
 		return [
@@ -186,7 +189,13 @@
 </script>
 
 {#snippet thumb(item: EffectItem, active: boolean)}
-	{#if item.effects.every(({ effectId }) => definitionIsReady(effectId))}
+	{#if item.disabledReason}
+		<span
+			class="flex size-full items-center justify-center bg-[var(--video-editor-surface)] px-1.5 text-center text-[10px] leading-3 text-[var(--video-editor-danger,var(--video-editor-muted))]"
+		>
+			<span class="line-clamp-3">{item.disabledReason}</span>
+		</span>
+	{:else if item.effects.every(({ effectId }) => definitionIsReady(effectId))}
 		<EffectThumbnail
 			effectId={item.effectId}
 			effects={item.effectId ? undefined : item.effects}

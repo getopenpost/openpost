@@ -6,18 +6,24 @@ import type { LibraryRecipe } from './types';
 
 /** Lets saved items show a picture before they are used; the project's own versions win. */
 export async function showDefinitions(recipes: readonly LibraryRecipe[]): Promise<void> {
-	const carried = recipes.flatMap((recipe) =>
-		recipe.kind === 'transition' || recipe.kind === 'effects' ? (recipe.definitions ?? []) : []
+	const hasCarried = recipes.some(
+		(recipe) =>
+			(recipe.kind === 'transition' || recipe.kind === 'effects') &&
+			Boolean(recipe.definitions?.length)
 	);
-	if (carried.length === 0) return;
+	if (!hasCarried) return;
 	const [{ prepareDefinitions }, { readDefinitions }] = await Promise.all([
 		import('../definitions/runtime'),
 		import('../definitions/schema')
 	]);
+	// Check each saved library recipe under its own size limit rather than one combined cap.
+	const checked = recipes.flatMap((recipe) =>
+		recipe.kind === 'transition' || recipe.kind === 'effects'
+			? readDefinitions(recipe.definitions)
+			: []
+	);
 	await prepareDefinitions(
-		readDefinitions(carried).filter(
-			(definition) => !definitionByReference(definitionReference(definition))
-		)
+		checked.filter((definition) => !definitionByReference(definitionReference(definition)))
 	);
 }
 

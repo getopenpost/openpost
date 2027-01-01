@@ -694,4 +694,160 @@ describe('transitions and effects made by hand', () => {
 		expect(definitionIsReady(definitionReference(bad))).toBe(false);
 		expect(definitionIsReady(definitionReference(good))).toBe(true);
 	});
+
+	it('keeps refused definitions in the project and gallery without running them', async () => {
+		const { definitionIsReady } = await import('./runtime');
+		const { definitionStatus } = await import('./status.svelte');
+		const refused = {
+			id: 'kept-refused',
+			version: 1,
+			name: 'Broken wipe',
+			createdAt: 1,
+			kind: 'shader-transition' as const,
+			parameters: [],
+			source: 'vec4 transition(vec2 uv) { while (uv.x < -1.0) {} return getToColor(uv); }'
+		};
+		const valid = {
+			id: 'kept-valid',
+			version: 1,
+			name: 'Clean wipe',
+			createdAt: 2,
+			kind: 'shader-transition' as const,
+			parameters: [],
+			source: 'vec4 transition(vec2 uv) { return mix(getFromColor(uv), getToColor(uv), progress); }'
+		};
+		const reopened = openDefinitions({
+			...editorSession.project!,
+			definitions: [refused, valid]
+		});
+		// Every saved definition stays in the project so the next save cannot drop it.
+		expect(reopened).toEqual([refused, valid]);
+		expect(definitionIsReady(definitionReference(refused))).toBe(false);
+		expect(definitionStatus.problemsOf(definitionReference(refused))?.length).toBeGreaterThan(0);
+
+		editorSession.setDefinitions(reopened);
+		const onapply = vi.fn();
+		await page.viewport(480, 800);
+		const gallery = render(TransitionsGallery, { onapply });
+		const card = page.getByRole('button', { name: 'Broken wipe', exact: true });
+		await expect.element(card).toHaveAttribute('aria-disabled', 'true');
+		await userEvent.click(page.getByRole('button', { name: 'More actions for Broken wipe' }));
+		await expect.element(page.getByRole('menuitem', { name: 'Edit' })).toBeVisible();
+		await userEvent.click(page.getByRole('menuitem', { name: 'Delete' }));
+		expect(yourDefinitions().map(({ name }) => name)).toEqual(['Clean wipe']);
+		await gallery.unmount();
+	});
+
+	it('clears an earlier project registration when a new project opens with a refused or empty one', async () => {
+		const { definitionIsReady } = await import('./runtime');
+		const first = {
+			id: 'same-family',
+			version: 1,
+			name: 'Green tint',
+			createdAt: 1,
+			kind: 'shader-effect' as const,
+			parameters: [],
+			source: 'vec4 effect(vec2 uv) { return vec4(0.0, 1.0, 0.0, 1.0); }'
+		};
+		const secondRefused = {
+			...first,
+			name: 'Bad tint',
+			source: 'vec4 effect(vec2 uv) { while (uv.x < -1.0) {} return vec4(1.0, 0.0, 0.0, 1.0); }'
+		};
+		const admitted = await admitDefinition(first);
+		expect(admitted.ok).toBe(true);
+		expect(definitionIsReady(definitionReference(first))).toBe(true);
+
+		openDefinitions({ ...editorSession.project!, definitions: [secondRefused] });
+		expect(definitionIsReady(definitionReference(secondRefused))).toBe(false);
+	});
+
+	it('checks each library recipe independently so large earlier items do not drop later ones', async () => {
+		const { showDefinitions } = await import('../library/definitions');
+		const { definitionIsReady } = await import('./runtime');
+		const largeImage = `data:image/png;base64,${'A'.repeat(1_300_000)}`;
+		const heavyRecipes = Array.from({ length: 5 }, (_, index) => ({
+			kind: 'transition' as const,
+			presentation: `custom-heavy-lib-${index}-v1`,
+			definitions: [
+				{
+					id: `heavy-lib-${index}`,
+					version: 1,
+					name: `Heavy ${index}`,
+					createdAt: index + 1,
+					kind: 'shape-transition' as const,
+					shape: {
+						type: 'image' as const,
+						channel: 'alpha' as const,
+						image: { data: largeImage, width: 10, height: 10 }
+					},
+					reveal: 'inside' as const,
+					fit: 'contain' as const,
+					softness: 0,
+					keyframes: [{ at: 0, x: 0.5, y: 0.5, scale: 1, rotation: 0 }]
+				}
+			]
+		}));
+		const later = {
+			id: 'later-library-effect',
+			version: 1,
+			name: 'Later effect',
+			createdAt: 10,
+			kind: 'shader-effect' as const,
+			parameters: [],
+			source: 'vec4 effect(vec2 uv) { return vec4(getColor(uv).bgr, 1.0); }'
+		};
+		await showDefinitions([
+			...heavyRecipes,
+			{
+				kind: 'effects',
+				effects: [{ kind: 'gpu', effectId: definitionReference(later), params: {} }],
+				definitions: [later]
+			}
+		]);
+		expect(definitionIsReady(definitionReference(later))).toBe(true);
+	});
+
+	it('skips re-timing definitions the page already vetted when registering in a busy worker', async () => {
+		const { clearRegisteredDefinitions, definitionIsReady, prepareDefinitions, vettedDefinitions } =
+			await import('./runtime');
+		const { readDefinitions } = await import('./schema');
+		const effectDef = {
+			id: 'worker-vetted-effect',
+			version: 1,
+			name: 'Page vetted',
+			createdAt: 1,
+			kind: 'shader-effect' as const,
+			parameters: [],
+			source: 'vec4 effect(vec2 uv) { return vec4(getColor(uv).gbr, 1.0); }'
+		};
+		const admitted = await admitDefinition(effectDef);
+		expect(admitted.ok).toBe(true);
+		const vetted = vettedDefinitions([effectDef]);
+		expect(vetted).toEqual([definitionReference(effectDef)]);
+
+		// Simulate a fresh worker under heavy CPU load where timing would exceed 60ms.
+		clearRegisteredDefinitions();
+		const originalDraw = TransitionShaderRunner.prototype.draw;
+		let now = 0;
+		const perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+		const drawSpy = vi.spyOn(TransitionShaderRunner.prototype, 'draw').mockImplementation(function (
+			this: TransitionShaderRunner,
+			...args
+		) {
+			originalDraw.apply(this, args);
+			now += 120;
+		});
+		try {
+			await prepareDefinitions(readDefinitions([structuredClone(effectDef)]), {
+				skipTiming: new Set(vetted)
+			});
+			expect(definitionIsReady(definitionReference(effectDef))).toBe(true);
+			// The worker never ran vetShader timing draws for a page-vetted definition.
+			expect(drawSpy).not.toHaveBeenCalled();
+		} finally {
+			drawSpy.mockRestore();
+			perfSpy.mockRestore();
+		}
+	});
 });

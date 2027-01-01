@@ -132,7 +132,9 @@ async function openProject(message: WorkerRenderStartBase): Promise<boolean> {
 			import('../definitions/runtime'),
 			import('../definitions/schema')
 		]);
-		await prepareDefinitions(readDefinitions(message.project.definitions));
+		await prepareDefinitions(readDefinitions(message.project.definitions), {
+			skipTiming: message.vettedDefinitions ? new Set(message.vettedDefinitions) : undefined
+		});
 	}
 	const { loadTextFonts, registerFontFaces } = await import('../typography/text-fonts.svelte');
 	registerFontsOnce(message.fonts, registerFontFaces);

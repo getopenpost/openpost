@@ -9,6 +9,7 @@
 	let { reference, onedit }: { reference: string; onedit: () => void } = $props();
 
 	const refused = $derived(definitionStatus.problemsOf(reference));
+	const reason = $derived(definitionStatus.reasonOf(reference));
 	const newer = $derived(newerDefinition(reference));
 
 	async function update(id: string): Promise<void> {
@@ -21,9 +22,13 @@
 	<InlineNotice
 		tone="error"
 		size="compact"
-		message={m.video_editor_definition_refused({
-			name: definitionByReference(reference)?.name ?? reference
-		})}
+		message={reason
+			? `${m.video_editor_definition_refused({
+					name: definitionByReference(reference)?.name ?? reference
+				})} ${reason}`
+			: m.video_editor_definition_refused({
+					name: definitionByReference(reference)?.name ?? reference
+				})}
 	/>
 {/if}
 {#if newer}

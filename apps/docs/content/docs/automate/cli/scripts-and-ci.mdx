@@ -70,7 +70,7 @@ Use RFC 3339 times to avoid confirmation prompts for phrases like `"tomorrow 2pm
 
 ## Review and revoke tokens
 
-`openpost auth token list` shows scope, last use and expiry. Revoke unused tokens with `openpost auth token revoke <id>`.
+Review scopes, last use and expiry, and revoke tokens in **Settings → You → Developer access**. From the CLI, `openpost auth token revoke <id>` can revoke the active token itself, and `openpost auth logout` removes the stored credential locally.
 
 <WhatsNext>
   <Card

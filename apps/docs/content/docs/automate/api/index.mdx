@@ -66,9 +66,23 @@ curl https://app.openpo.st/api/v1/workspaces \
   </Step>
 </Steps>
 
+## Choose token reach and scopes
+
+Pick the narrowest scope and workspace boundary your client needs:
+
+| Scope       | What it can call                                                                         |
+| ----------- | ---------------------------------------------------------------------------------------- |
+| `api:read`  | Read operations in the automation catalog.                                               |
+| `api:write` | Read and write operations in the automation catalog.                                     |
+| `cli:full`  | Workspace automation, plus organization operations such as billing when left unbound.    |
+
+A token restricted to one workspace can access only that workspace and cannot call organization-level endpoints.
+
+API tokens cannot open or change personal account settings (profile, sign-in email, password, sessions, export, or deletion), personal decisions (device approval, workspace invitations, ownership transfers), connected applications, other API tokens, or instance administration (`/admin`). Those endpoints require a signed-in OpenPost session. Every API token can still read who it belongs to (`GET /auth/me`) and revoke itself (`DELETE /api-tokens/{id}`).
+
 ## Choose token expiry
 
-**Expiration** offers 30 days, 90 days, 1 year, a custom date or **Never**. For `POST /api-tokens`, choose one option.
+**Expiration** offers 30 days, 90 days, 1 year, a custom date or **Never**. When creating a token from a signed-in session with `POST /api-tokens`, choose one option.
 
 | Choice  | Request                          | Expiry              |
 | ------- | -------------------------------- | ------------------- |
@@ -76,7 +90,7 @@ curl https://app.openpo.st/api/v1/workspaces \
 | Date    | Set `expires_at`                 | Up to one year away |
 | Never   | Set `never_expires: true`        | On revocation       |
 
-Sending both fields returns `400`. An organization lifetime limit overrides **Never**. The CLI shows non-expiring tokens as `never` in `openpost auth token list`.
+Sending both fields returns `400`. An organization lifetime limit overrides **Never**. Review token scopes, last use and expiry in **Settings → You → Developer access**.
 
 ## Store credentials
 

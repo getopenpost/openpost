@@ -11,8 +11,12 @@ import (
 // Encoding and decoded-image admission finished inside the killable worker.
 // The upload owner persists those bytes with the ordinary storage lifecycle.
 func (h *MediaHandler) persistPreparedThumbnails(ctx context.Context, mediaID string, prepared *imageprepare.Prepared) Thumbnails {
+	return h.persistImageThumbnails(ctx, mediaID, prepared.Thumbnails)
+}
+
+func (h *MediaHandler) persistImageThumbnails(ctx context.Context, mediaID string, items []imageprepare.Thumbnail) Thumbnails {
 	var thumbnails Thumbnails
-	for _, thumbnail := range prepared.Thumbnails {
+	for _, thumbnail := range items {
 		extension := ".jpg"
 		if thumbnail.MIME == "image/png" {
 			extension = ".png"

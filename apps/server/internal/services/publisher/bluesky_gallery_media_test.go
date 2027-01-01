@@ -26,11 +26,12 @@ func blueskyGalleryStoredMedia(count int) []models.MediaAttachment {
 	media := make([]models.MediaAttachment, count)
 	for i := range media {
 		media[i] = models.MediaAttachment{
-			ID:       fmt.Sprintf("image-%d", i),
-			MimeType: "image/png",
-			FilePath: fmt.Sprintf("image-%d.png", i),
-			Width:    32,
-			Height:   17,
+			ID:          fmt.Sprintf("image-%d", i),
+			WorkspaceID: "ws-1",
+			MimeType:    "image/png",
+			FilePath:    fmt.Sprintf("image-%d.png", i),
+			Width:       32,
+			Height:      17,
 		}
 	}
 	return media
@@ -273,7 +274,7 @@ func TestBlueskyPreflightUsesDisplayedDimensionsOfRotatedJPEG(t *testing.T) {
 		return io.NopCloser(bytes.NewReader(rotated)), nil
 	}
 	photo := func(width, height int) models.MediaAttachment {
-		return models.MediaAttachment{ID: "photo", MimeType: "image/jpeg", FilePath: "photo.jpg", Width: width, Height: height, Size: int64(len(rotated))}
+		return models.MediaAttachment{ID: "photo", WorkspaceID: "ws-1", MimeType: "image/jpeg", FilePath: "photo.jpg", Width: width, Height: height, Size: int64(len(rotated))}
 	}
 	for _, count := range []int{1, 5} {
 		for _, stored := range [][2]int{{60, 40}, {40, 60}} {
@@ -287,4 +288,18 @@ func TestBlueskyPreflightUsesDisplayedDimensionsOfRotatedJPEG(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestBlueskyGalleryTemporaryInspectFailureIsRetryable(t *testing.T) {
+	media := blueskyGalleryStoredMedia(5)
+	pngBytes := blueskyGalleryPNG(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	open := func(context.Context, models.MediaAttachment) (io.ReadCloser, error) {
+		cancel()
+		return io.NopCloser(bytes.NewReader(pngBytes)), nil
+	}
+	err := checkBlueskyGalleryMedia(ctx, media, open)
+	require.ErrorIs(t, err, context.Canceled)
+	require.NotContains(t, err.Error(), "corrupt or truncated")
+	require.True(t, deliveryfailure.Classify(err).Retryable, "temporary image worker failures must stay retryable")
 }

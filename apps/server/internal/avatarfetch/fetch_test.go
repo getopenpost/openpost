@@ -1,10 +1,13 @@
 package avatarfetch
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -109,4 +112,17 @@ func TestFetchTimeoutIncludesNameResolution(t *testing.T) {
 	})
 	_, err := Fetch(t.Context(), "https://cdn.example/photo", Bounds{Resolver: resolver, Timeout: time.Second})
 	require.Error(t, err)
+}
+
+func TestFetchAcceptsAVIFWithinMaxPixels(t *testing.T) {
+	avifData, err := os.ReadFile(filepath.Join("..", "services", "themes", "testdata", "valid-rotated.avif"))
+	require.NoError(t, err)
+	client := &http.Client{Transport: roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(avifData))}, nil
+	})}
+	result, err := Fetch(t.Context(), "https://cdn.example/avatar.avif", Bounds{
+		Resolver: publicResolver(), Client: client, MaxPixels: 16_000_000,
+	})
+	require.NoError(t, err)
+	require.Equal(t, avifData, result.Data)
 }

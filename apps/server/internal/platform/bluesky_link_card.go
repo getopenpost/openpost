@@ -34,7 +34,7 @@ var (
 // when it unfurls a link: the page's title, description and image. Fields set
 // on the variant win. A page or image that cannot be read leaves the card as it
 // is, so the post still publishes.
-func (b *BlueskyAdapter) completeBlueskyLinkCard(ctx context.Context, accessToken string, record map[string]interface{}) {
+func (b *BlueskyAdapter) completeBlueskyLinkCard(ctx context.Context, accessToken, workspaceID string, record map[string]interface{}) {
 	embed, _ := record["embed"].(map[string]interface{})
 	if embed == nil || embed[bskyRecordTypeField] != "app.bsky.embed.external" {
 		return
@@ -59,17 +59,17 @@ func (b *BlueskyAdapter) completeBlueskyLinkCard(ctx context.Context, accessToke
 	if _, hasThumb := external["thumb"]; hasThumb || preview.ImageURL == "" {
 		return
 	}
-	if thumb, err := b.uploadLinkThumb(ctx, accessToken, preview.ImageURL); err == nil {
+	if thumb, err := b.uploadLinkThumb(ctx, accessToken, workspaceID, preview.ImageURL); err == nil {
 		external["thumb"] = thumb
 	}
 }
 
-func (b *BlueskyAdapter) uploadLinkThumb(ctx context.Context, accessToken, imageURL string) (map[string]interface{}, error) {
+func (b *BlueskyAdapter) uploadLinkThumb(ctx context.Context, accessToken, workspaceID, imageURL string) (map[string]interface{}, error) {
 	content, err := fetchLinkImageFunc(ctx, imageURL)
 	if err != nil {
 		return nil, err
 	}
-	thumb, mime, err := prepareBlueskyLinkThumbFunc(ctx, content)
+	thumb, mime, err := prepareBlueskyLinkThumbFunc(ctx, imageprepare.WorkspaceCaller(workspaceID), content)
 	if err != nil {
 		return nil, err
 	}
@@ -118,8 +118,8 @@ func fetchLinkImage(ctx context.Context, rawURL string) ([]byte, error) {
 
 // prepareBlueskyLinkThumb decodes the untrusted image in the bounded worker and
 // fits it under the thumb limit, as the Bluesky app compresses card images.
-func prepareBlueskyLinkThumb(ctx context.Context, content []byte) ([]byte, string, error) {
-	prepared, err := imageprepare.Prepare(ctx, content, imageprepare.Limits{
+func prepareBlueskyLinkThumb(ctx context.Context, caller imageprepare.Caller, content []byte) ([]byte, string, error) {
+	prepared, err := imageprepare.Prepare(ctx, caller, content, imageprepare.Limits{
 		AllowedMIMEs: []string{"image/jpeg"},
 		MaxSizeBytes: blueskyExternalThumbMaxBytes,
 		MaxWidth:     2000,

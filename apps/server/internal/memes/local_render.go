@@ -3,6 +3,7 @@ package memes
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -11,7 +12,6 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
-	"io/fs"
 	"math"
 	"math/rand"
 	"regexp"
@@ -21,6 +21,8 @@ import (
 
 	"github.com/HugoSmits86/nativewebp"
 	"github.com/disintegration/imaging"
+	"github.com/openpost/backend/internal/imageprepare"
+	"github.com/openpost/backend/internal/inflight"
 	"golang.org/x/image/colornames"
 	xfont "golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
@@ -70,7 +72,7 @@ func (p *BuiltinProvider) Render(ctx context.Context, request RenderRequest) (Re
 		return RenderedImage{}, err
 	}
 
-	overlays, err := decodeBuiltinOverlays(request.OverlayImages)
+	overlays, err := decodeBuiltinOverlays(ctx, request.Caller, request.OverlayImages)
 	if err != nil {
 		return RenderedImage{}, err
 	}
@@ -83,11 +85,7 @@ func (p *BuiltinProvider) Render(ctx context.Context, request RenderRequest) (Re
 	var mimeType string
 	var renderedExtension string
 	if extension == "gif" && strings.HasSuffix(strings.ToLower(asset), ".gif") {
-		data, readErr := fs.ReadFile(p.files, assetPath)
-		if readErr != nil {
-			return RenderedImage{}, &ProviderError{Kind: ErrorKindInvalidResponse, Operation: "render", Cause: readErr}
-		}
-		rendered, err = p.renderBuiltinGIF(ctx, template, data, request.Text, overlays, height)
+		rendered, err = p.renderBuiltinGIF(ctx, template, assetPath, request.Text, overlays, height)
 		mimeType, renderedExtension = "image/gif", "gif"
 	} else {
 		canvas, baseErr := p.staticBaseCanvas(assetPath, height)
@@ -133,22 +131,6 @@ func nrgbaToRenderCanvas(frame *image.NRGBA) stddraw.Image {
 	return frame
 }
 
-func (p *BuiltinProvider) loadDecodedAsset(assetPath string) (image.Image, error) {
-	if cached, ok := p.decodedAssets.Load(assetPath); ok {
-		return cached.(image.Image), nil
-	}
-	data, err := fs.ReadFile(p.files, assetPath)
-	if err != nil {
-		return nil, err
-	}
-	decoded, err := imaging.Decode(bytes.NewReader(data), imaging.AutoOrientation(true))
-	if err != nil {
-		return nil, err
-	}
-	actual, _ := p.decodedAssets.LoadOrStore(assetPath, decoded)
-	return actual.(image.Image), nil
-}
-
 func (p *BuiltinProvider) staticBaseCanvas(assetPath string, height int) (stddraw.Image, error) {
 	if height <= 0 {
 		height = builtinRenderHeight
@@ -176,14 +158,29 @@ func (p *BuiltinProvider) staticBaseCanvas(assetPath string, height int) (stddra
 	return nrgbaToRenderCanvas(frame), nil
 }
 
-func decodeBuiltinOverlays(values []OverlayImage) ([]image.Image, error) {
+func decodeBuiltinOverlays(ctx context.Context, caller imageprepare.Caller, values []OverlayImage) ([]image.Image, error) {
+	if len(values) == 0 {
+		return nil, nil
+	}
 	result := make([]image.Image, 0, len(values))
 	for _, value := range values {
 		if len(value.Data) == 0 {
 			return nil, ErrInvalidRequest
 		}
-		decoded, err := imaging.Decode(bytes.NewReader(value.Data), imaging.AutoOrientation(true))
+		decoded, _, err := imageprepare.DecodeBounded(ctx, caller, value.Data, imageprepare.PNGOptions{
+			AllowedFormats: []string{"png", "jpeg", "gif", "webp"},
+			AutoOrient:     true,
+			MaxPixels:      16_000_000,
+			FitWidth:       builtinRenderMaxHeight,
+			FitHeight:      builtinRenderMaxHeight,
+		})
 		if err != nil {
+			if errors.Is(err, inflight.ErrBusy) {
+				return nil, ErrRateLimited
+			}
+			if imageprepare.IsTemporary(err) {
+				return nil, ErrUnavailable
+			}
 			return nil, ErrInvalidRequest
 		}
 		result = append(result, decoded)
@@ -771,14 +768,14 @@ func encodeBuiltinStatic(frame image.Image, extension string) ([]byte, string, s
 func (p *BuiltinProvider) renderBuiltinGIF(
 	ctx context.Context,
 	template builtinTemplateManifest,
-	data []byte,
+	assetPath string,
 	lines []string,
 	overlays []image.Image,
 	height int,
 ) ([]byte, error) {
-	source, err := gif.DecodeAll(bytes.NewReader(data))
+	source, err := p.decodeBuiltinGIFAsset(assetPath)
 	if err != nil {
-		return nil, fmt.Errorf("decode animated meme template: %w", err)
+		return nil, err
 	}
 	if len(source.Image) == 0 {
 		return nil, fmt.Errorf("animated meme template contains no frames")

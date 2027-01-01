@@ -618,7 +618,7 @@ func (h *MediaHandler) validateReusableImage(ctx context.Context, media models.M
 		return false, nil
 	}
 	content, err := readUploadBuffer(ctx, stored, media.Size)
-	return err == nil && validateMediaImageContent(media.MimeType, content) == nil, nil
+	return err == nil && h.validateMediaImageContent(ctx, media.WorkspaceID, media.MimeType, content) == nil, nil
 }
 
 // An explicit library upload promotes a temporary copy. Attaching the

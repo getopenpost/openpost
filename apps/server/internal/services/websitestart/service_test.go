@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/sourcecontext"
@@ -523,12 +524,22 @@ func TestCleanSVGRefusesActiveAndOutsideContent(t *testing.T) {
 
 func TestAdmitLogoRefusesSharePicturesAndTinyIcons(t *testing.T) {
 	t.Parallel()
-	_, _, err := admitLogo("image/png", pngImage(t, 1200, 630), true)
+	caller := imageprepare.UserCaller("test-logo")
+	_, _, err := admitLogo(t.Context(), caller, "image/png", pngImage(t, 1200, 630), true)
 	require.Error(t, err)
-	_, _, err = admitLogo("image/png", pngImage(t, 16, 16), false)
+	_, _, err = admitLogo(t.Context(), caller, "image/png", pngImage(t, 16, 16), false)
 	require.Error(t, err)
-	_, _, err = admitLogo("image/png", []byte("<html>not an image</html>"), false)
+	_, _, err = admitLogo(t.Context(), caller, "image/png", []byte("<html>not an image</html>"), false)
 	require.Error(t, err)
+}
+
+func TestAdmitLogoAcceptsAVIF(t *testing.T) {
+	avifData, err := os.ReadFile(filepath.Join("..", "themes", "testdata", "valid-rotated.avif"))
+	require.NoError(t, err)
+	logo, _, err := admitLogo(t.Context(), imageprepare.UserCaller("test-logo-avif"), "image/avif", avifData, false)
+	require.NoError(t, err)
+	require.NotNil(t, logo)
+	require.True(t, strings.HasPrefix(logo.DataURL, "data:image/png;base64,"))
 }
 
 func TestFontShorthandNamesTheFamily(t *testing.T) {

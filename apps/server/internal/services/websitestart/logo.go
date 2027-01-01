@@ -9,9 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	_ "image/gif" // Site icons use every web image format.
-	_ "image/jpeg"
-	"image/png"
 	"io"
 	"net/url"
 	"regexp"
@@ -21,9 +18,8 @@ import (
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/disintegration/imaging"
-	"github.com/openpost/backend/internal/mediacodec/ico"
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/services/sourcecontext"
-	_ "golang.org/x/image/webp" // registers WebP for image.Decode
 	"golang.org/x/net/html"
 )
 
@@ -131,7 +127,7 @@ func resolveReference(pageURL *url.URL, href string) string {
 }
 
 // readLogo returns the logo and the colors it is drawn in.
-func (service *Service) readLogo(ctx context.Context, document *goquery.Document, pageURL *url.URL) (*WebsiteLogo, []rgb) {
+func (service *Service) readLogo(ctx context.Context, caller imageprepare.Caller, document *goquery.Document, pageURL *url.URL) (*WebsiteLogo, []rgb) {
 	for _, candidate := range logoCandidates(document, pageURL) {
 		if ctx.Err() != nil {
 			return nil, nil
@@ -143,8 +139,12 @@ func (service *Service) readLogo(ctx context.Context, document *goquery.Document
 				continue
 			}
 		}
-		if logo, colors, err := admitLogo(contentType, content, candidate.squareOnly); err == nil {
+		logo, colors, err := admitLogo(ctx, caller, contentType, content, candidate.squareOnly)
+		if err == nil {
 			return logo, colors
+		}
+		if imageprepare.IsTemporary(err) {
+			return nil, nil
 		}
 	}
 	return nil, nil
@@ -172,8 +172,9 @@ func (service *Service) loadLogo(ctx context.Context, source string) (string, []
 
 var errLogoRefused = errors.New("image is not a usable logo")
 
-// admitLogo decodes before it trusts. Nothing the site sent is passed on as is.
-func admitLogo(contentType string, content []byte, squareOnly bool) (*WebsiteLogo, []rgb, error) {
+// admitLogo decodes in the bounded worker before trusting pixels. Nothing the
+// site sent is passed on as is.
+func admitLogo(ctx context.Context, caller imageprepare.Caller, contentType string, content []byte, squareOnly bool) (*WebsiteLogo, []rgb, error) {
 	if strings.HasPrefix(contentType, "image/svg") {
 		clean, err := cleanSVG(content)
 		if err != nil {
@@ -181,34 +182,26 @@ func admitLogo(contentType string, content []byte, squareOnly bool) (*WebsiteLog
 		}
 		return &WebsiteLogo{DataURL: "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString(clean), Filename: "logo.svg"}, svgColors(clean), nil
 	}
-	isIcon := bytes.HasPrefix(content, []byte{0, 0, 1, 0})
-	var config image.Config
-	var err error
-	if isIcon {
-		config, err = ico.DecodeConfig(content)
-	} else {
-		config, _, err = image.DecodeConfig(bytes.NewReader(content))
+	opts := imageprepare.PNGOptions{
+		AllowICO:  true,
+		MinWidth:  minLogoSide,
+		MinHeight: minLogoSide,
+		MaxPixels: maxLogoPixels,
+		FitWidth:  logoSide,
+		FitHeight: logoSide,
 	}
-	if err != nil || config.Width < minLogoSide || config.Height < minLogoSide || config.Width*config.Height > maxLogoPixels {
-		return nil, nil, errLogoRefused
+	if squareOnly {
+		opts.MaxAspectNum = 3
+		opts.MaxAspectDen = 2
 	}
-	if squareOnly && max(config.Width, config.Height)*2 > min(config.Width, config.Height)*3 {
-		return nil, nil, errLogoRefused
-	}
-	var decoded image.Image
-	if isIcon {
-		decoded, err = ico.Decode(content)
-	} else {
-		decoded, _, err = image.Decode(bytes.NewReader(content))
-	}
+	decoded, pngBytes, err := imageprepare.DecodeBounded(ctx, caller, content, opts)
 	if err != nil {
+		if imageprepare.IsTemporary(err) {
+			return nil, nil, err
+		}
 		return nil, nil, errLogoRefused
 	}
-	var encoded bytes.Buffer
-	if err := png.Encode(&encoded, imaging.Fit(decoded, logoSide, logoSide, imaging.Lanczos)); err != nil {
-		return nil, nil, err
-	}
-	return &WebsiteLogo{DataURL: "data:image/png;base64," + base64.StdEncoding.EncodeToString(encoded.Bytes()), Filename: "logo.png"}, pictureColors(decoded), nil
+	return &WebsiteLogo{DataURL: "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes), Filename: "logo.png"}, pictureColors(decoded), nil
 }
 
 const (

@@ -3,15 +3,17 @@ package snapchat
 
 import (
 	"bytes"
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
 	"errors"
-	"image/jpeg"
+	"fmt"
 	"io"
 	"mime/multipart"
 
 	"github.com/openpost/backend/internal/bounded"
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/providerlimits"
 )
 
@@ -23,7 +25,7 @@ type Image struct {
 
 // EncryptJPEG follows Snap's AES-256-CBC and PKCS#7 OpenSSL format. The file
 // stays below the single-part limit even after padding.
-func EncryptJPEG(reader io.Reader, size int64) (Image, error) {
+func EncryptJPEG(ctx context.Context, caller imageprepare.Caller, reader io.Reader, size int64) (Image, error) {
 	if reader == nil || size <= 0 || size > providerlimits.SnapchatStoryMaxBytes {
 		return Image{}, errors.New("use a JPEG of 8 MiB or less for Snapchat")
 	}
@@ -34,12 +36,23 @@ func EncryptJPEG(reader io.Reader, size int64) (Image, error) {
 	if int64(len(data)) != size {
 		return Image{}, errors.New("unexpected Snapchat image size")
 	}
-	cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
-	if err != nil || !providerlimits.SnapchatStoryDimensions(cfg.Width, cfg.Height) || int64(cfg.Width)*int64(cfg.Height) > 64_000_000 {
-		return Image{}, errors.New("use a 9:16 JPEG for Snapchat Stories")
+	info, err := imageprepare.Inspect(ctx, caller, data, imageprepare.InspectOptions{
+		DeclaredMIME:   "image/jpeg",
+		AllowedFormats: []string{"jpeg"},
+		MaxPixels:      64_000_000,
+	})
+	if err != nil {
+		switch {
+		case imageprepare.IsTemporary(err):
+			return Image{}, fmt.Errorf("prepare Snapchat JPEG: %w", err)
+		case errors.Is(err, imageprepare.ErrBadHeader), errors.Is(err, imageprepare.ErrFormat), errors.Is(err, imageprepare.ErrDimensions):
+			return Image{}, errors.New("use a 9:16 JPEG for Snapchat Stories")
+		default:
+			return Image{}, errors.New("invalid Snapchat JPEG")
+		}
 	}
-	if _, err := jpeg.Decode(bytes.NewReader(data)); err != nil {
-		return Image{}, errors.New("invalid Snapchat JPEG")
+	if !providerlimits.SnapchatStoryDimensions(info.RawWidth, info.RawHeight) {
+		return Image{}, errors.New("use a 9:16 JPEG for Snapchat Stories")
 	}
 	key, iv := make([]byte, 32), make([]byte, aes.BlockSize)
 	rand.Read(key)

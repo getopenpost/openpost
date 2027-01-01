@@ -3,7 +3,6 @@ package imageprepare
 import (
 	"bytes"
 	"context"
-	"encoding/binary"
 	"errors"
 	"image"
 	"image/color"
@@ -17,9 +16,7 @@ import (
 
 	"github.com/HugoSmits86/nativewebp"
 	"github.com/disintegration/imaging"
-
-	// Register the bounded WebP decoder used after DecodeConfig admission.
-	_ "golang.org/x/image/webp"
+	"github.com/openpost/backend/internal/imageorient"
 )
 
 type Limits struct {
@@ -88,17 +85,18 @@ func fit(ctx context.Context, input []byte, limits Limits) ([]byte, string, erro
 }
 
 func decodeFitImage(ctx context.Context, input []byte) (image.Image, error) {
-	config, format, err := image.DecodeConfig(bytes.NewReader(input))
+	config, format, err := DecodeHeader(input)
 	if err != nil || !slices.Contains([]string{"png", "jpeg", "webp"}, format) || !fitDimensionsSafe(config.Width, config.Height) {
 		return nil, ErrCannotFit
 	}
-	if animated(input, format) {
+	if isAnimatedImage(input, format) {
 		return nil, ErrAnimated
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	source, err := imaging.Decode(bytes.NewReader(input), imaging.AutoOrientation(true))
+	orientation := imageorient.Orientation(input)
+	source, err := decodeWorkerImage(input, format, true, orientation)
 	if err != nil {
 		return nil, ErrCannotFit
 	}
@@ -183,39 +181,6 @@ func fitCanvas(w, h int, limits Limits) (int, int) {
 		}
 	}
 	return cw, ch
-}
-
-func animated(input []byte, format string) bool {
-	if format == "png" {
-		for pos := 8; pos+12 <= len(input); {
-			length := uint64(binary.BigEndian.Uint32(input[pos:]))
-			if length+12 > uint64(len(input)-pos) {
-				return true
-			}
-			kind := string(input[pos+4 : pos+8])
-			if kind == "acTL" {
-				return true
-			}
-			if kind == "IEND" {
-				break
-			}
-			pos += int(length) + 12
-		}
-	}
-	if format == "webp" {
-		for pos := 12; pos+8 <= len(input); {
-			length := uint64(binary.LittleEndian.Uint32(input[pos+4:]))
-			if length+8 > uint64(len(input)-pos) {
-				return true
-			}
-			kind := string(input[pos : pos+4])
-			if kind == "ANIM" || kind == "ANMF" || kind == "VP8X" && length > 0 && input[pos+8]&2 != 0 {
-				return true
-			}
-			pos += int(length) + 8 + int(length%2)
-		}
-	}
-	return false
 }
 
 func nearestFitRatio(w, h int, ratios []string) float64 {

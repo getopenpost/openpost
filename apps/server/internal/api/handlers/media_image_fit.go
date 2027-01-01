@@ -79,8 +79,11 @@ func (h *MediaHandler) prepareImage(ctx context.Context, userID, mediaID string,
 	if err != nil {
 		return nil, err
 	}
-	prepared, err := imageprepare.Prepare(ctx, content, limits)
+	prepared, err := imageprepare.Prepare(ctx, imageprepare.CallerFor(userID, original.WorkspaceID), content, limits)
 	if err != nil {
+		if imageprepare.IsTemporary(err) {
+			return nil, mediaImageTemporaryHTTPError(err)
+		}
 		if errors.Is(err, imageprepare.ErrAnimated) {
 			return nil, huma.Error422UnprocessableEntity("Animated images cannot be fitted without losing frames")
 		}

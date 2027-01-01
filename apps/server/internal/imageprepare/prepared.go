@@ -1,13 +1,8 @@
 package imageprepare
 
 import (
-	"bytes"
 	"crypto/sha256"
-	"image"
 	"slices"
-
-	"github.com/disintegration/imaging"
-	"github.com/openpost/backend/internal/imagethumbnail"
 )
 
 const ThumbnailSizeSM = 150
@@ -35,29 +30,30 @@ func (p *Prepared) Matches(content []byte, mime string) bool {
 }
 
 func completePreparation(content []byte, mime string) (*Prepared, error) {
-	decoded, format, err := image.Decode(bytes.NewReader(content))
+	cfg, format, err := DecodeHeader(content)
 	if err != nil || !slices.Contains([]string{"png", "jpeg", "webp"}, format) {
+		return nil, ErrCannotFit
+	}
+	if !fitDimensionsSafe(cfg.Width, cfg.Height) {
+		return nil, ErrCannotFit
+	}
+	decoded, err := decodeWorkerImage(content, format, false, 0)
+	if err != nil {
 		return nil, ErrCannotFit
 	}
 	width, height := decoded.Bounds().Dx(), decoded.Bounds().Dy()
 	if !fitDimensionsSafe(width, height) {
 		return nil, ErrCannotFit
 	}
-	result := &Prepared{Content: content, MIME: mime, Width: width, Height: height}
-	thumbnailFormat, thumbnailMIME := imaging.JPEG, "image/jpeg"
-	if opaque, ok := decoded.(interface{ Opaque() bool }); ok && !opaque.Opaque() {
-		thumbnailFormat, thumbnailMIME = imaging.PNG, "image/png"
+	thumbs, err := encodeThumbnails(decoded, imageHasTransparency(decoded))
+	if err != nil {
+		return nil, err
 	}
-	for _, variant := range []struct {
-		name string
-		size int
-	}{{"sm", ThumbnailSizeSM}, {"md", ThumbnailSizeMD}} {
-		thumbnail := imagethumbnail.Square(decoded, variant.size)
-		var encoded bytes.Buffer
-		if err := imaging.Encode(&encoded, thumbnail, thumbnailFormat); err != nil {
-			return nil, err
-		}
-		result.Thumbnails = append(result.Thumbnails, Thumbnail{Size: variant.name, MIME: thumbnailMIME, Data: encoded.Bytes()})
-	}
-	return result, nil
+	return &Prepared{
+		Content:    content,
+		MIME:       mime,
+		Width:      width,
+		Height:     height,
+		Thumbnails: thumbs,
+	}, nil
 }

@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/platform/snapchat"
 )
 
@@ -55,8 +56,8 @@ func snapchatPost(ctx context.Context, token, path, contentType string, body io.
 	return response, nil
 }
 
-func stageSnapchatImage(ctx context.Context, token, profile string, media UploadMediaRequest) (string, error) {
-	image, err := snapchat.EncryptJPEG(media.Reader, media.Size)
+func stageSnapchatImage(ctx context.Context, token, profile, workspaceID string, media UploadMediaRequest) (string, error) {
+	image, err := snapchat.EncryptJPEG(ctx, imageprepare.WorkspaceCaller(workspaceID), media.Reader, media.Size)
 	if err != nil {
 		return "", err
 	}
@@ -105,7 +106,7 @@ func (*snapchatAdapter) PublishWithMedia(ctx context.Context, token, accountID s
 		return PublishResult{}, errSnapchatStory
 	}
 	profile := snapchatProfiles + accountID
-	mediaID, err := stageSnapchatImage(ctx, token, profile, media[0])
+	mediaID, err := stageSnapchatImage(ctx, token, profile, req.WorkspaceID, media[0])
 	if err != nil {
 		return PublishResult{}, err
 	}

@@ -28,5 +28,11 @@ func Square(source image.Image, size int) *image.NRGBA {
 	} else {
 		source = imaging.CropCenter(source, side, side)
 	}
+	// An opaque RGBA shares the exact byte layout of NRGBA (every alpha byte
+	// is 255). Passing an NRGBA view avoids a full-frame copy inside Resize,
+	// halving peak worker memory for large opaque PNGs.
+	if rgba, ok := source.(*image.RGBA); ok && rgba.Opaque() {
+		source = &image.NRGBA{Pix: rgba.Pix, Stride: rgba.Stride, Rect: rgba.Rect}
+	}
 	return imaging.Resize(source, size, size, imaging.Lanczos)
 }

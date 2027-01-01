@@ -12,8 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	_ "image/gif" // Decode connected-account avatars.
-	_ "image/png"
 	"log"
 	"path"
 	"runtime"
@@ -24,13 +22,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/avatarfetch"
 	"github.com/openpost/backend/internal/bounded"
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/textcards"
 	"github.com/uptrace/bun"
-	_ "golang.org/x/image/webp" // Decode connected-account avatars.
 )
 
 // Rendering includes avatar I/O and image buffers. Share slots across REST,
@@ -141,7 +139,7 @@ func (s *Service) render(ctx context.Context, account models.SocialAccount, body
 		return nil, avatarFailed, ErrRenderBusy
 	}
 
-	avatar, outcome := s.avatar(ctx, account.AccountAvatarURL)
+	avatar, outcome := s.avatar(ctx, account.WorkspaceID, account.AccountAvatarURL)
 	images, err := textcards.Render(ctx, body, output, style, Identity(account), avatar, attachments)
 	if err != nil {
 		return nil, avatarFailed, err
@@ -149,7 +147,7 @@ func (s *Service) render(ctx context.Context, account models.SocialAccount, body
 	return images, outcome, nil
 }
 
-func (s *Service) avatar(ctx context.Context, raw string) (image.Image, string) {
+func (s *Service) avatar(ctx context.Context, workspaceID, raw string) (image.Image, string) {
 	if raw == "" {
 		return nil, avatarMissing
 	}
@@ -164,7 +162,13 @@ func (s *Service) avatar(ctx context.Context, raw string) (image.Image, string) 
 	if !ok {
 		return nil, avatarFailed
 	}
-	photo, _, err := image.Decode(bytes.NewReader(data))
+	// Fit to the exact rendered avatar size inside the worker so only a tiny
+	// server-produced PNG is decoded and cached in the web process.
+	photo, _, err := imageprepare.DecodeBounded(ctx, imageprepare.WorkspaceCaller(workspaceID), data, imageprepare.PNGOptions{
+		AllowedFormats: []string{"png", "jpeg", "gif", "webp", "avif"},
+		MaxPixels:      16_000_000,
+		SquareSize:     78,
+	})
 	if err != nil {
 		return nil, avatarFailed
 	}
@@ -194,9 +198,6 @@ func (s *Service) avatarBytes(ctx context.Context, raw string) ([]byte, bool) {
 		defer reader.Close()
 		data, err := bounded.Prefix(reader, 4*1024*1024+1)
 		if err != nil || len(data) > 4*1024*1024 {
-			return nil, false
-		}
-		if config, _, err := image.DecodeConfig(bytes.NewReader(data)); err != nil || config.Width <= 0 || config.Height <= 0 || int64(config.Width)*int64(config.Height) > 16_000_000 {
 			return nil, false
 		}
 		return data, true

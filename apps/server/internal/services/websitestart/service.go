@@ -15,6 +15,7 @@ import (
 	"github.com/PuerkitoBio/goquery"
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/sourcecontext"
 	"github.com/uptrace/bun"
@@ -79,7 +80,7 @@ func (service *Service) Read(ctx context.Context, input Input, emit func(Event))
 	var parts sync.WaitGroup
 	drawn := make(chan []rgb, 1)
 	parts.Go(func() {
-		logo, colors := service.readLogo(ctx, document, resource.URL)
+		logo, colors := service.readLogo(ctx, imageprepare.CallerFor(input.UserID, input.WorkspaceID), document, resource.URL)
 		report(Event{Type: EventLogo, Logo: logo})
 		drawn <- colors
 	})

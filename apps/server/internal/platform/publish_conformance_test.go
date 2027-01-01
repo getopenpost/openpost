@@ -250,6 +250,7 @@ func (run *conformanceRun) execute() {
 	}
 	bind := func(control *providerwrite.Control) *platform.PublishRequest {
 		request := run.request
+		request.WorkspaceID = run.input.WorkspaceID
 		request.RenditionID = run.input.RenditionID
 		control.BindPublishRequest(&request)
 		return &request

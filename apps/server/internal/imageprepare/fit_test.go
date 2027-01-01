@@ -8,7 +8,6 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"io"
 	"os"
 	"testing"
 
@@ -29,6 +28,7 @@ func fitTestImage(t *testing.T) []byte {
 }
 
 func TestFitRejectsAnimationUnsafeDimensionsAndImpossibleLimits(t *testing.T) {
+	caller := UserCaller("fit-test")
 	source := fitTestImage(t)
 	chunk := make([]byte, 20)
 	binary.BigEndian.PutUint32(chunk, 8)
@@ -37,30 +37,30 @@ func TestFitRejectsAnimationUnsafeDimensionsAndImpossibleLimits(t *testing.T) {
 	binary.BigEndian.PutUint32(chunk[16:], crc32.ChecksumIEEE(chunk[4:16]))
 	animatedPNG := append(bytes.Clone(source[:33]), chunk...)
 	animatedPNG = append(animatedPNG, source[33:]...)
-	_, err := Prepare(t.Context(), animatedPNG, Limits{})
+	_, err := Prepare(t.Context(), caller, animatedPNG, Limits{})
 	require.ErrorIs(t, err, ErrAnimated)
 	huge := bytes.Clone(source)
 	binary.BigEndian.PutUint32(huge[16:], 100000)
 	binary.BigEndian.PutUint32(huge[20:], 100000)
 	binary.BigEndian.PutUint32(huge[29:], crc32.ChecksumIEEE(huge[12:29]))
-	_, err = Prepare(t.Context(), huge, Limits{})
+	_, err = Prepare(t.Context(), caller, huge, Limits{})
 	require.ErrorIs(t, err, ErrCannotFit)
 	for _, limits := range []Limits{
 		{AllowedMIMEs: []string{"video/mp4"}}, {MinWidth: 200, MaxWidth: 100}, {MaxImageSizeBytes: 1},
 	} {
-		_, err = Prepare(t.Context(), source, limits)
+		_, err = Prepare(t.Context(), caller, source, limits)
 		require.ErrorIs(t, err, ErrCannotFit)
 	}
-	ctx, cancel := context.WithCancel(t.Context())
+	canceledCtx, cancel := context.WithCancel(t.Context())
 	cancel()
-	_, err = Prepare(ctx, source, Limits{})
+	_, err = Prepare(canceledCtx, caller, source, Limits{})
 	require.ErrorIs(t, err, context.Canceled)
 }
 
 func TestFitNarrowImageRespectsPixelBudget(t *testing.T) {
 	var input bytes.Buffer
 	require.NoError(t, png.Encode(&input, image.NewNRGBA(image.Rect(0, 0, 10000, 1))))
-	prepared, err := Prepare(t.Context(), input.Bytes(), Limits{MaxPixels: 1000})
+	prepared, err := Prepare(t.Context(), UserCaller("fit-narrow"), input.Bytes(), Limits{MaxPixels: 1000})
 	require.NoError(t, err)
 	config, _, err := image.DecodeConfig(bytes.NewReader(prepared.Content))
 	require.NoError(t, err)
@@ -74,15 +74,10 @@ func TestMain(m *testing.M) {
 		}
 		return
 	}
+	if handleFaultyTestWorker(os.Args[1:]) {
+		return
+	}
 	os.Exit(m.Run())
-}
-
-func TestWorkerOutputLimitAppliesToStreamCopies(t *testing.T) {
-	output := &workerBuffer{remaining: 4}
-	// Hide WriterTo, as happens when os/exec copies from a pipe.
-	_, err := io.Copy(output, io.LimitReader(bytes.NewReader([]byte("12345")), 5))
-	require.ErrorIs(t, err, ErrCannotFit)
-	require.LessOrEqual(t, output.buf.Len(), 4)
 }
 
 func TestFitKeepsUnscaledPixelsCentered(t *testing.T) {

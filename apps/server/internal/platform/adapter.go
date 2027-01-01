@@ -22,6 +22,7 @@ func WriteKey(ctx context.Context) string {
 }
 
 type PublishRequest struct {
+	WorkspaceID      string
 	Content          string
 	RenditionID      string
 	Profile          string

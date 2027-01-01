@@ -121,7 +121,7 @@ func (s *Service) executeThreadPlan(ctx context.Context, plan *deliveryPlan, pro
 	}
 	first := posts[0].request
 	root := &platform.PublishRequest{
-		Content: first.Content, RenditionID: rendition.ID, Profile: rendition.Profile, OutputProfile: rendition.OutputProfile,
+		WorkspaceID: publication.WorkspaceID, Content: first.Content, RenditionID: rendition.ID, Profile: rendition.Profile, OutputProfile: rendition.OutputProfile,
 		Title: first.Title, Description: first.Description,
 	}
 	scope := plan.writeScope(rendition.ID, "publish")
@@ -249,6 +249,7 @@ func (s *Service) prepareSegmentRequest(
 		message, metadata["segment_id"], metadata["position"] = "rendition segment publish started", segment.id, segment.row.Position
 	}
 	req := &platform.PublishRequest{
+		WorkspaceID:      publication.WorkspaceID,
 		Content:          segment.body,
 		RenditionID:      rendition.ID,
 		Profile:          rendition.Profile,
@@ -283,6 +284,7 @@ func (s *Service) publishRenditionReply(
 		return fmt.Errorf("publication not found: %w", err)
 	}
 	req := &platform.PublishRequest{
+		WorkspaceID:   publication.WorkspaceID,
 		Content:       body,
 		Profile:       rendition.Profile,
 		OutputProfile: rendition.OutputProfile,

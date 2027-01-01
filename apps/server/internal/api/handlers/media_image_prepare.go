@@ -65,8 +65,11 @@ func (h *MediaHandler) optimizeMediaImage(ctx context.Context, input *OptimizeMe
 	if err != nil {
 		return nil, err
 	}
-	optimized, err := imageprepare.OptimizePNG(ctx, content)
+	optimized, err := imageprepare.OptimizePNG(ctx, imageCaller(ctx, original.WorkspaceID), content)
 	if err != nil {
+		if imageprepare.IsTemporary(err) {
+			return nil, mediaImageTemporaryHTTPError(err)
+		}
 		return nil, huma.Error422UnprocessableEntity("Could not optimize this image without changing it")
 	}
 	if bytes.Equal(optimized, content) {

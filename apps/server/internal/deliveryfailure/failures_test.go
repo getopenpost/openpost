@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/imageprepare"
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/stretchr/testify/require"
@@ -181,4 +183,13 @@ func TestXDuplicateNamedOnlyInItsMessageIsADuplicate(t *testing.T) {
 	failure := Classify(unconfirmed(answer))
 	require.Equal(t, KindDuplicateContent, failure.Kind)
 	require.Equal(t, ActionProvider, failure.Action)
+}
+
+func TestTemporaryImageWorkerFailureIsRetryable(t *testing.T) {
+	t.Parallel()
+	for _, err := range []error{imageprepare.ErrUnavailable, inflight.ErrBusy} {
+		failure := Classify(fmt.Errorf("bluesky gallery preflight: %w", err))
+		require.True(t, failure.Retryable, "%v must be retryable", err)
+		require.Equal(t, ActionRetry, failure.Action)
+	}
 }

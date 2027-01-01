@@ -81,10 +81,11 @@ type mediaUploadBytesInput struct {
 }
 
 type mediaUploadInspection struct {
-	Content  []byte
-	Prefix   []byte
-	Size     int64
-	FileHash string
+	Content        []byte
+	Prefix         []byte
+	Size           int64
+	FileHash       string
+	InspectedImage *imageprepare.Inspected
 }
 
 func NewMediaHandler(

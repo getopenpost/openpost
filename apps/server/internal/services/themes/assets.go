@@ -8,12 +8,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"image"
-
-	// Register the standard JPEG decoder used by image.DecodeConfig.
-	_ "image/jpeg"
-	// Register the standard PNG decoder used by image.DecodeConfig.
-	_ "image/png"
 	"io"
 	"net/url"
 	"path"
@@ -21,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gen2brain/avif"
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
@@ -29,9 +23,6 @@ import (
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
-
-	// Register the maintained WebP decoder used by image.DecodeConfig.
-	_ "golang.org/x/image/webp"
 )
 
 const (
@@ -191,7 +182,7 @@ func (s *Service) UploadAsset(ctx context.Context, actor workspaceaccess.ActorFa
 			return ThemeAssetRecord{}, err
 		}
 	} else {
-		width, height, err = validateRasterDimensions(mediaType, content)
+		width, height, err = validateRasterDimensions(ctx, imageprepare.UserCaller(actor.UserID), mediaType, content)
 		if err != nil {
 			return ThemeAssetRecord{}, err
 		}
@@ -451,34 +442,32 @@ func validRasterHeader(mediaType string, content []byte) bool {
 	}
 }
 
-func validateRasterDimensions(mediaType string, content []byte) (int, int, error) {
+func validateRasterDimensions(ctx context.Context, caller imageprepare.Caller, mediaType string, content []byte) (int, int, error) {
 	if !validRasterHeader(mediaType, content) {
 		return 0, 0, fmt.Errorf("%w: content does not match its raster media type", ErrInvalidAsset)
 	}
-	var config image.Config
-	var err error
-	if mediaType == "image/avif" {
-		config, err = avif.DecodeConfig(bytes.NewReader(content))
-	} else {
-		config, _, err = image.DecodeConfig(bytes.NewReader(content))
-	}
+	expectedFormat := strings.TrimPrefix(mediaType, "image/")
+	inspected, err := imageprepare.Inspect(ctx, caller, content, imageprepare.InspectOptions{
+		DeclaredMIME:   mediaType,
+		AllowedFormats: []string{expectedFormat},
+		MaxWidth:       8192,
+		MaxHeight:      8192,
+		MaxPixels:      32_000_000,
+		AutoOrient:     false,
+	})
 	if err != nil {
-		return 0, 0, fmt.Errorf("%w: raster image could not be decoded", ErrInvalidAsset)
+		switch {
+		case imageprepare.IsTemporary(err):
+			return 0, 0, fmt.Errorf("%w: image processing is temporarily unavailable", ErrUnavailable)
+		case errors.Is(err, imageprepare.ErrBadHeader), errors.Is(err, imageprepare.ErrFormat), errors.Is(err, imageprepare.ErrTIFF):
+			return 0, 0, fmt.Errorf("%w: raster image could not be decoded", ErrInvalidAsset)
+		case errors.Is(err, imageprepare.ErrDimensions):
+			return 0, 0, fmt.Errorf("%w: raster dimensions must be at most 8192px per side and 32 megapixels", ErrInvalidAsset)
+		default:
+			return 0, 0, fmt.Errorf("%w: raster image content is incomplete or invalid", ErrInvalidAsset)
+		}
 	}
-	width, height := config.Width, config.Height
-	if width < 1 || height < 1 || width > 8192 || height > 8192 || int64(width)*int64(height) > 32_000_000 {
-		return 0, 0, fmt.Errorf("%w: raster dimensions must be at most 8192px per side and 32 megapixels", ErrInvalidAsset)
-	}
-	var decoded image.Image
-	if mediaType == "image/avif" {
-		decoded, err = avif.Decode(bytes.NewReader(content))
-	} else {
-		decoded, _, err = image.Decode(bytes.NewReader(content))
-	}
-	if err != nil || decoded.Bounds().Dx() != width || decoded.Bounds().Dy() != height {
-		return 0, 0, fmt.Errorf("%w: raster image content is incomplete or invalid", ErrInvalidAsset)
-	}
-	return width, height, nil
+	return inspected.RawWidth, inspected.RawHeight, nil
 }
 
 func (s *Service) assetFromRow(row assetRow) ThemeAssetRecord {

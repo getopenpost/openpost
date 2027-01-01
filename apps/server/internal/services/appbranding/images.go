@@ -5,10 +5,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"image"
-	_ "image/jpeg" // Accept JPEG uploads before normalizing them to PNG.
-	"image/png"
 	"net/url"
 	"path"
 	"strings"
@@ -16,12 +14,12 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/bounded"
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
-	_ "golang.org/x/image/webp" // Accept WebP uploads before normalizing them to PNG.
 )
 
 const MaxImageBytes = 1024 * 1024
@@ -50,20 +48,20 @@ func removedKeys(organizationID string, old, next Profile) []string {
 	}
 	return nil
 }
-func (s *Service) prepare(ctx context.Context, organizationID string, input ProfileInput, old Profile, created *[]string) (Profile, error) {
+func (s *Service) prepare(ctx context.Context, organizationID string, caller imageprepare.Caller, input ProfileInput, old Profile, created *[]string) (Profile, error) {
 	name, err := normalizedName(input.DisplayName)
 	if err != nil {
 		return Profile{}, err
 	}
 	result := Profile{DisplayName: name}
 	if input.Logo != nil {
-		if result.Logo, err = s.prepareLogo(ctx, organizationID, input.Logo, old, created); err != nil {
+		if result.Logo, err = s.prepareLogo(ctx, organizationID, caller, input.Logo, old, created); err != nil {
 			return Profile{}, err
 		}
 	}
 	return result, nil
 }
-func (s *Service) prepareLogo(ctx context.Context, organizationID string, input *ImageInput, old Profile, created *[]string) (*Image, error) {
+func (s *Service) prepareLogo(ctx context.Context, organizationID string, caller imageprepare.Caller, input *ImageInput, old Profile, created *[]string) (*Image, error) {
 	if input.ID != "" && input.ContentBase64 != "" {
 		return nil, fmt.Errorf("%w: keep the current logo or upload a new one", ErrInvalid)
 	}
@@ -83,10 +81,7 @@ func (s *Service) prepareLogo(ctx context.Context, organizationID string, input 
 	if err != nil || len(data) == 0 || len(data) > MaxImageBytes {
 		return nil, fmt.Errorf("%w: upload a PNG, JPEG or WebP up to 1 MiB", ErrInvalid)
 	}
-	if err = validateImage(data); err != nil {
-		return nil, err
-	}
-	normalized, err := normalizeImage(data)
+	normalized, err := normalizeImage(ctx, caller, data)
 	if err != nil {
 		return nil, err
 	}
@@ -100,35 +95,32 @@ func (s *Service) prepareLogo(ctx context.Context, organizationID string, input 
 	return &Image{ID: id}, nil
 }
 
-func validateImage(data []byte) error {
-	config, format, err := image.DecodeConfig(bytes.NewReader(data))
+func normalizeImage(ctx context.Context, caller imageprepare.Caller, data []byte) ([]byte, error) {
+	result, err := imageprepare.ToPNG(ctx, caller, data, imageprepare.PNGOptions{
+		AllowedFormats: []string{"png", "jpeg", "webp"},
+		MinWidth:       1,
+		MinHeight:      1,
+		MaxWidth:       2048,
+		MaxHeight:      2048,
+		MaxPixels:      2048 * 2048,
+		SquareOnly:     true,
+		MaxOutputBytes: MaxImageBytes,
+	})
 	if err != nil {
-		return fmt.Errorf("%w: image cannot be decoded", ErrInvalid)
+		switch {
+		case imageprepare.IsTemporary(err):
+			return nil, err
+		case errors.Is(err, imageprepare.ErrFormat):
+			return nil, fmt.Errorf("%w: upload a PNG, JPEG or WebP", ErrInvalid)
+		case errors.Is(err, imageprepare.ErrDimensions):
+			return nil, fmt.Errorf("%w: use a square logo up to 2048 pixels per side", ErrInvalid)
+		case errors.Is(err, imageprepare.ErrOutputTooLarge):
+			return nil, fmt.Errorf("%w: normalized image exceeds 1 MiB", ErrInvalid)
+		default:
+			return nil, fmt.Errorf("%w: image cannot be decoded", ErrInvalid)
+		}
 	}
-	switch format {
-	case "png", "jpeg", "webp":
-	default:
-		return fmt.Errorf("%w: upload a PNG, JPEG or WebP", ErrInvalid)
-	}
-	if config.Width < 1 || config.Height < 1 || config.Width > 2048 || config.Height > 2048 || config.Width != config.Height {
-		return fmt.Errorf("%w: use a square logo up to 2048 pixels per side", ErrInvalid)
-	}
-	return nil
-}
-
-func normalizeImage(data []byte) ([]byte, error) {
-	decoded, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, fmt.Errorf("%w: image cannot be decoded", ErrInvalid)
-	}
-	var normalized bytes.Buffer
-	if err = png.Encode(&normalized, decoded); err != nil {
-		return nil, err
-	}
-	if normalized.Len() > MaxImageBytes {
-		return nil, fmt.Errorf("%w: normalized image exceeds 1 MiB", ErrInvalid)
-	}
-	return normalized.Bytes(), nil
+	return result.PNG, nil
 }
 
 func (s *Service) cleanupUncommitted(ctx context.Context, keys []string) {

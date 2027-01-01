@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -10,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image"
 	"io"
 	"log"
 	"net"
@@ -23,12 +21,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	// Register native WebP decoding for bounded preview validation.
-	_ "github.com/HugoSmits86/nativewebp"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/bounded"
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/memes"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/contentreview"
@@ -589,6 +586,7 @@ func (h *MemeHandler) getTemplateThumbnail(
 			TemplateID: template.ID,
 			Text:       make([]string, template.Lines),
 			Extension:  "jpg",
+			Caller:     imageCaller(ctx, ""),
 		})
 	}
 	if err != nil {
@@ -939,7 +937,7 @@ func (h *MemeHandler) render(ctx context.Context, input memeRenderParameters) (m
 	rendered, err := h.provider.Render(ctx, memes.RenderRequest{
 		TemplateID: template.ID, Text: append([]string(nil), input.Captions...),
 		OverlayImages: overlayImages, Extension: normalizedMemeExtension(input.Format),
-		Height: input.Height,
+		Height: input.Height, Caller: imageCaller(ctx, input.WorkspaceID),
 	})
 	if err != nil {
 		return memes.RenderedImage{}, memes.Template{}, memes.Catalog{}, memeProviderError(err)
@@ -1066,7 +1064,7 @@ func (h *MemeHandler) loadOverlayImages(ctx context.Context, workspaceID string,
 		if loadedTotalBytes > maxMemeOverlayTotalBytes {
 			return nil, huma.Error400BadRequest("combined overlay images are too large for meme rendering")
 		}
-		config, _, decodeErr := image.DecodeConfig(bytes.NewReader(data))
+		config, _, decodeErr := imageprepare.DecodeHeader(data)
 		actualPixels := int64(config.Width) * int64(config.Height)
 		if decodeErr != nil || config.Width <= 0 || config.Height <= 0 || actualPixels <= 0 {
 			return nil, huma.Error400BadRequest("overlay media must contain a valid bounded image")
@@ -1316,7 +1314,7 @@ func validateMemeRenderedImage(rendered memes.RenderedImage, templateID string) 
 	if !ok || strings.ToLower(strings.TrimSpace(rendered.MIMEType)) != expected {
 		return huma.Error502BadGateway("meme renderer returned an invalid image format")
 	}
-	config, format, err := image.DecodeConfig(bytes.NewReader(rendered.Data))
+	config, format, err := imageprepare.DecodeHeader(rendered.Data)
 	if err != nil || !memeImageFormatMatchesMIME(format, expected) {
 		return huma.Error502BadGateway("meme renderer returned an invalid image")
 	}
@@ -1330,7 +1328,7 @@ func validateMemeRenderedImage(rendered memes.RenderedImage, templateID string) 
 }
 
 func validateMemeThumbnailImage(data []byte) error {
-	config, _, err := image.DecodeConfig(bytes.NewReader(data))
+	config, _, err := imageprepare.DecodeHeader(data)
 	if err != nil {
 		return huma.Error502BadGateway("meme renderer returned an invalid template thumbnail")
 	}

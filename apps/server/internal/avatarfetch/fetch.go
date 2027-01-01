@@ -5,13 +5,8 @@
 package avatarfetch
 
 import (
-	"bytes"
 	"context"
 	"fmt"
-	"image"
-	_ "image/gif"  // register GIF decoding for bounded profile photos
-	_ "image/jpeg" // register JPEG decoding for bounded profile photos
-	_ "image/png"  // register PNG decoding for bounded profile photos
 	"io"
 	"net/http"
 	"net/url"
@@ -19,8 +14,8 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/bounded"
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/netguard"
-	_ "golang.org/x/image/webp" // register WebP decoding for bounded profile photos
 )
 
 // Bounds are the caller's own fetch limits. MaxPixels of zero skips the
@@ -166,7 +161,7 @@ func checkPixelBounds(data []byte, label string, maxPixels int64) error {
 	if maxPixels <= 0 {
 		return nil
 	}
-	config, _, err := image.DecodeConfig(bytes.NewReader(data))
+	config, _, err := imageprepare.DecodeHeader(data)
 	if err != nil || config.Width <= 0 || config.Height <= 0 || int64(config.Width)*int64(config.Height) > maxPixels {
 		return fmt.Errorf("%s image dimensions are out of bounds", label)
 	}

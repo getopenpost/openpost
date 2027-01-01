@@ -13,6 +13,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/diagnostics"
+	"github.com/openpost/backend/internal/imageprepare"
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/posttext"
 	"github.com/openpost/backend/internal/providerlimits"
@@ -184,6 +186,15 @@ func classifyLocalFailure(err error) (Failure, bool) {
 	var classified ClassifiedError
 	if errors.As(err, &classified) {
 		return classified.DeliveryFailure(), true
+	}
+	if errors.Is(err, imageprepare.ErrUnavailable) || errors.Is(err, inflight.ErrBusy) {
+		return Failure{
+			Kind:      KindProviderProcessing,
+			Code:      "image_processing_unavailable",
+			Retryable: true,
+			Action:    ActionRetry,
+			Message:   "Image processing was busy. OpenPost will try again by itself.",
+		}, true
 	}
 	var recovered *diagnostics.PanicError
 	if errors.As(err, &recovered) {

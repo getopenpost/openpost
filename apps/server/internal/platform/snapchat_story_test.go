@@ -137,7 +137,7 @@ func TestSnapchatStoryDurableSubmission(t *testing.T) {
 			input := providerwrite.Input{OperationID: "story-op", AuthorizationID: "authorization", WorkspaceID: "workspace", PublicationID: "publication", RenditionID: "rendition", SocialAccountID: "account", TargetKey: "snapchat:account", Provider: "snapchat", Operation: "publish", PayloadFingerprint: fingerprint}
 			seedMetaWriteParents(t, db, input)
 			send := func(ctx context.Context, c *providerwrite.Control) (platform.PublishResult, error) {
-				req := &platform.PublishRequest{Profile: "story", OutputProfile: "snapchat.story"}
+				req := &platform.PublishRequest{WorkspaceID: "workspace", Profile: "story", OutputProfile: "snapchat.story"}
 				c.BindPublishRequest(req)
 				return adapter.PublishWithMedia(ctx, "fixture", snapProfile, req, fixture.media())
 			}
@@ -168,7 +168,7 @@ func TestSnapchatStoryRejectsInvalidMediaBeforePublishing(t *testing.T) {
 				fixture.jpeg = b.Bytes()
 			}
 			media := fixture.media()
-			req := &platform.PublishRequest{Profile: "story"}
+			req := &platform.PublishRequest{WorkspaceID: "workspace", Profile: "story"}
 			req.SetWriteFence(func(platform.PublishResult) error { t.Fatal("unexpected Story write"); return nil }, nil)
 			var expected []string
 			switch scenario {

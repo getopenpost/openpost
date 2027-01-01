@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
@@ -213,7 +214,7 @@ func (s *Service) Save(ctx context.Context, actor Actor, workspaceID string, inp
 		if row.Revision != input.ExpectedRevision {
 			return ErrConflict
 		}
-		next, err := s.prepare(txCtx, organizationID, input.Profile, old, &created)
+		next, err := s.prepare(txCtx, organizationID, imageprepare.CallerFor(actor.UserID, workspaceID), input.Profile, old, &created)
 		if err != nil {
 			return err
 		}

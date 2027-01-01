@@ -826,7 +826,7 @@ func (b *BlueskyAdapter) preparePostRecord(ctx context.Context, accessToken, acc
 	if err != nil {
 		return nil, err
 	}
-	b.completeBlueskyLinkCard(ctx, accessToken, record)
+	b.completeBlueskyLinkCard(ctx, accessToken, req.WorkspaceID, record)
 	return record, nil
 }
 

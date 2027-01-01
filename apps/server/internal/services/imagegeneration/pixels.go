@@ -5,24 +5,24 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"image"
-	"image/png"
 	"slices"
 
-	"github.com/disintegration/imaging"
 	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediastore"
 )
 
 const (
-	maxInputBytes = 32 << 20
+	maxInputBytes  = 32 << 20
+	maxInputPixels = 16_000_000
+	maxMaskBase64  = 5592408
 	// A lossless PNG can be larger than its compressed source.
 	maxPNGBytes = 50 << 20
 )
 
-func validate(r ImageGenerationRequest) error {
+func validate(ctx context.Context, caller imageprepare.Caller, r ImageGenerationRequest) error {
 	if err := validateRequestContext(r); err != nil {
 		return err
 	}
@@ -44,7 +44,7 @@ func validate(r ImageGenerationRequest) error {
 		}
 		return nil
 	}
-	_, err := decodeMask(r.MaskPNG)
+	_, err := decodeMask(ctx, caller, r.MaskPNG)
 	return err
 }
 
@@ -65,56 +65,56 @@ func validateImageOptions(r ImageGenerationRequest) error {
 	return nil
 }
 
-func decodeBoundedImage(data []byte) (image.Image, error) {
-	if len(data) == 0 || len(data) > maxInputBytes {
-		return nil, ErrInvalid
-	}
-	config, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || !slices.Contains([]string{"png", "jpeg", "webp"}, format) || config.Width < 1 || config.Height < 1 || int64(config.Width)*int64(config.Height) > 16_000_000 {
-		return nil, ErrInvalid
-	}
-	decoded, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, ErrInvalid
-	}
-	return decoded, nil
-}
-
-func decodeMask(encoded string) (image.Image, error) {
-	if len(encoded) == 0 || len(encoded) > 5592408 {
+func decodeMaskBytes(encoded string) ([]byte, error) {
+	if len(encoded) == 0 || len(encoded) > maxMaskBase64 {
 		return nil, ErrInvalid
 	}
 	data, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil || !bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
 		return nil, ErrInvalid
 	}
-	mask, err := decodeBoundedImage(data)
-	if err != nil {
-		return nil, err
-	}
-	selected := false
-	for y := mask.Bounds().Min.Y; y < mask.Bounds().Max.Y && !selected; y++ {
-		for x := mask.Bounds().Min.X; x < mask.Bounds().Max.X; x++ {
-			_, _, _, alpha := mask.At(x, y).RGBA()
-			if alpha < 65535 {
-				selected = true
-				break
-			}
-		}
-	}
-	if !selected {
-		return nil, ErrInvalid
-	}
-	return mask, nil
+	return data, nil
 }
 
-func pngBytes(img image.Image) ([]byte, error) {
-	var output bytes.Buffer
-	err := png.Encode(&output, img)
-	return output.Bytes(), err
+type decodedMask struct {
+	data          []byte
+	width, height int
+}
+
+func decodeMask(ctx context.Context, caller imageprepare.Caller, encoded string) (decodedMask, error) {
+	data, err := decodeMaskBytes(encoded)
+	if err != nil {
+		return decodedMask{}, err
+	}
+	width, height, err := imageprepare.ValidateAlphaMask(ctx, caller, data, maxInputPixels)
+	if err != nil {
+		if imageprepare.IsTemporary(err) {
+			return decodedMask{}, err
+		}
+		return decodedMask{}, ErrInvalid
+	}
+	return decodedMask{data: data, width: width, height: height}, nil
+}
+
+func normalizeSourcePNG(ctx context.Context, caller imageprepare.Caller, data []byte) (imageprepare.NormalizedPNG, error) {
+	if len(data) == 0 || len(data) > maxInputBytes {
+		return imageprepare.NormalizedPNG{}, ErrInvalid
+	}
+	result, err := imageprepare.ToPNG(ctx, caller, data, imageprepare.PNGOptions{
+		AllowedFormats: []string{"png", "jpeg", "webp"},
+		MaxPixels:      maxInputPixels,
+	})
+	if err != nil {
+		if imageprepare.IsTemporary(err) {
+			return imageprepare.NormalizedPNG{}, err
+		}
+		return imageprepare.NormalizedPNG{}, ErrInvalid
+	}
+	return result, nil
 }
 
 func (s *Service) providerInput(ctx context.Context, userID string, request ImageGenerationRequest) (ai.ImageRequest, error) {
+	caller := imageprepare.CallerFor(userID, request.WorkspaceID)
 	input := ai.ImageRequest{Endpoint: ai.ImageEndpoint(request.Model, request.Operation != "generate"), Prompt: request.Prompt, Quality: request.Quality, Size: request.Size, Background: request.Background}
 	if request.Operation == "generate" {
 		return input, nil
@@ -141,51 +141,49 @@ func (s *Service) providerInput(ctx context.Context, userID string, request Imag
 	if err != nil {
 		return input, err
 	}
-	source, err := decodeBoundedImage(data)
+	source, err := normalizeSourcePNG(ctx, caller, data)
 	if err != nil {
 		return input, err
 	}
-	input.Source, err = pngBytes(source)
-	if err != nil {
-		return input, err
-	}
+	input.Source = source.PNG
 	if request.Operation == "fill" {
-		mask, err := decodeMask(request.MaskPNG)
-		if err != nil || mask.Bounds().Size() != source.Bounds().Size() {
-			return input, ErrInvalid
-		}
-		input.Mask, err = base64.StdEncoding.DecodeString(request.MaskPNG)
+		mask, err := decodeMask(ctx, caller, request.MaskPNG)
 		if err != nil {
+			return input, err
+		}
+		if mask.width != source.Width || mask.height != source.Height {
 			return input, ErrInvalid
 		}
+		input.Mask = mask.data
 	}
 	return input, nil
 }
 
 // The provider mask guides inference. Clipping the output separately is what
 // guarantees that a fill never changes pixels outside the author's selection.
-func outputPNG(data []byte, request ImageGenerationRequest) ([]byte, error) {
-	output, err := decodeBoundedImage(data)
-	if err != nil {
-		return nil, err
+func outputPNG(ctx context.Context, caller imageprepare.Caller, data []byte, request ImageGenerationRequest) ([]byte, error) {
+	if len(data) == 0 || len(data) > maxInputBytes {
+		return nil, ErrInvalid
 	}
 	if request.Operation != "fill" {
-		return pngBytes(output)
+		normalized, err := normalizeSourcePNG(ctx, caller, data)
+		if err != nil {
+			return nil, err
+		}
+		return normalized.PNG, nil
 	}
-	mask, err := decodeMask(request.MaskPNG)
+	maskBytes, err := decodeMaskBytes(request.MaskPNG)
 	if err != nil {
 		return nil, err
 	}
-	size := mask.Bounds().Size()
-	result := imaging.Resize(output, size.X, size.Y, imaging.Lanczos)
-	for y := 0; y < size.Y; y++ {
-		for x := 0; x < size.X; x++ {
-			_, _, _, protected := mask.At(x, y).RGBA()
-			offset := result.PixOffset(x, y)
-			result.Pix[offset+3] = uint8(uint32(result.Pix[offset+3]) * (65535 - protected) / 65535)
+	clipped, err := imageprepare.ApplyAlphaMask(ctx, caller, data, maskBytes, maxInputPixels)
+	if err != nil {
+		if imageprepare.IsTemporary(err) {
+			return nil, err
 		}
+		return nil, ErrInvalid
 	}
-	return pngBytes(result)
+	return clipped, nil
 }
 
 func recipeJSON(request ImageGenerationRequest, receipt string) string {

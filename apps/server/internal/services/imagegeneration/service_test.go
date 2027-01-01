@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/aiusage"
@@ -77,6 +78,12 @@ func (i *imageImporter) ImportGeneratedImage(ctx context.Context, input MediaImp
 	_, err := i.db.NewInsert().Model(&media).On("CONFLICT DO NOTHING").Exec(ctx)
 	return media, err
 }
+func pngBytes(img image.Image) ([]byte, error) {
+	var output bytes.Buffer
+	err := png.Encode(&output, img)
+	return output.Bytes(), err
+}
+
 func testImageService(t *testing.T) (*Service, *imageProvider, *imageImporter, workspaceaccess.ActorFacts) {
 	t.Helper()
 	db := testdb.New(t)
@@ -203,7 +210,7 @@ func TestImageFillClipsReturnedPixelsAndRejectsInvalidMasks(t *testing.T) {
 	}
 	data, err := pngBytes(output)
 	require.NoError(t, err)
-	result, err := outputPNG(data, r)
+	result, err := outputPNG(t.Context(), imageprepare.WorkspaceCaller(r.WorkspaceID), data, r)
 	require.NoError(t, err)
 	decoded, err := png.Decode(bytes.NewReader(result))
 	require.NoError(t, err)
@@ -213,7 +220,7 @@ func TestImageFillClipsReturnedPixelsAndRejectsInvalidMasks(t *testing.T) {
 		_, _, _, alpha := decoded.At(point.X, point.Y).RGBA()
 		require.Zero(t, alpha)
 	}
-	_, err = decodeMask(base64.StdEncoding.EncodeToString(data))
+	_, err = decodeMask(t.Context(), imageprepare.WorkspaceCaller(r.WorkspaceID), base64.StdEncoding.EncodeToString(data))
 	require.ErrorIs(t, err, ErrInvalid)
 }
 

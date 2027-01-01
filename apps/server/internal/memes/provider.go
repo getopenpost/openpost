@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/openpost/backend/internal/imageprepare"
 )
 
 const BuiltinProviderKey = "openpost"
@@ -146,7 +148,8 @@ type RenderRequest struct {
 	// Height is the rendered image height in pixels. Zero uses the provider
 	// default. Saving a meme requests a larger height than a candidate
 	// preview so published output is not upscaled by the composer or provider.
-	Height int `json:"height,omitempty"`
+	Height int                 `json:"height,omitempty"`
+	Caller imageprepare.Caller `json:"-"`
 }
 
 // OverlayImage keeps workspace media inside OpenPost's process. The built-in

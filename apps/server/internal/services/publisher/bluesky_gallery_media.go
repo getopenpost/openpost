@@ -1,21 +1,17 @@
 package publisher
 
 import (
-	"bytes"
 	"context"
+	"errors"
 	"fmt"
-	"image"
-	"image/jpeg"
-	"image/png"
 	"io"
 	"strings"
 
 	"github.com/openpost/backend/internal/bounded"
-	"github.com/openpost/backend/internal/imageorient"
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/providerlimits"
 	"github.com/openpost/backend/internal/services/mediastore"
-	"golang.org/x/image/webp"
 )
 
 type openMediaFunc = func(context.Context, models.MediaAttachment) (io.ReadCloser, error)
@@ -103,7 +99,7 @@ func correctBlueskyImageOrientation(
 	if err != nil {
 		return
 	}
-	if width, height, err := imageorient.DisplaySize(header); err == nil && width > 0 && height > 0 {
+	if width, height, err := imageprepare.DisplaySize(header); err == nil && width > 0 && height > 0 {
 		media.Width, media.Height = width, height
 	}
 }
@@ -126,8 +122,7 @@ func checkBlueskyExclusiveMedia(mimeType string, size int64, count int) error {
 }
 
 // verifyBlueskyGalleryObject reads at most one byte beyond the 2 MB provider
-// limit. DecodeConfig establishes an upper bound on pixel allocation before
-// the full, size-bounded image decode detects corrupt or truncated image data.
+// limit and validates the stored object inside the isolated image worker.
 func verifyBlueskyGalleryObject(
 	ctx context.Context,
 	media *models.MediaAttachment,
@@ -161,59 +156,54 @@ func verifyBlueskyGalleryObject(
 		return fmt.Errorf("stored object size does not match recorded metadata")
 	}
 
-	config, err := decodeStoredBlueskyGalleryImage(content, media.MimeType)
+	inspected, err := inspectStoredBlueskyGalleryImage(ctx, *media, content)
 	if err != nil {
 		return err
 	}
 	// Rows recorded before uploads applied EXIF orientation hold the raw
 	// pixel size; either orientation of the actual size is consistent.
-	width, height := imageorient.Apply(content, config.Width, config.Height)
 	if (media.Width > 0 || media.Height > 0) &&
-		[2]int{media.Width, media.Height} != [2]int{width, height} &&
-		[2]int{media.Width, media.Height} != [2]int{config.Width, config.Height} {
+		[2]int{media.Width, media.Height} != [2]int{inspected.Width, inspected.Height} &&
+		[2]int{media.Width, media.Height} != [2]int{inspected.RawWidth, inspected.RawHeight} {
 		return fmt.Errorf("stored image dimensions do not match recorded metadata")
 	}
-	media.Width = width
-	media.Height = height
+	media.Width = inspected.Width
+	media.Height = inspected.Height
 	media.Size = size
 	return nil
 }
 
-// decodeStoredBlueskyGalleryImage validates payload integrity after checking
-// both byte and pixel ceilings. A header-only check cannot reject truncation.
-func decodeStoredBlueskyGalleryImage(content []byte, mimeType string) (image.Config, error) {
-	var config image.Config
-	var err error
-	switch mimeType {
+func inspectStoredBlueskyGalleryImage(ctx context.Context, media models.MediaAttachment, content []byte) (*imageprepare.Inspected, error) {
+	var format string
+	switch media.MimeType {
 	case "image/jpeg":
-		config, err = jpeg.DecodeConfig(bytes.NewReader(content))
+		format = "jpeg"
 	case "image/png":
-		config, err = png.DecodeConfig(bytes.NewReader(content))
+		format = "png"
 	case "image/webp":
-		config, err = webp.DecodeConfig(bytes.NewReader(content))
+		format = "webp"
 	default:
-		return config, fmt.Errorf("unsupported image MIME type")
+		return nil, fmt.Errorf("unsupported image MIME type")
 	}
-	if err != nil || config.Width <= 0 || config.Height <= 0 {
-		return config, fmt.Errorf("invalid image header or MIME/content mismatch")
+	inspected, err := imageprepare.Inspect(ctx, imageprepare.WorkspaceCaller(media.WorkspaceID), content, imageprepare.InspectOptions{
+		DeclaredMIME:   media.MimeType,
+		AllowedFormats: []string{format},
+		MaxPixels:      64_000_000,
+		AutoOrient:     false,
+	})
+	if err != nil {
+		switch {
+		case imageprepare.IsTemporary(err):
+			return nil, fmt.Errorf("image processing is temporarily unavailable: %w", err)
+		case errors.Is(err, imageprepare.ErrBadHeader), errors.Is(err, imageprepare.ErrFormat), errors.Is(err, imageprepare.ErrTIFF):
+			return nil, fmt.Errorf("invalid image header or MIME/content mismatch")
+		case errors.Is(err, imageprepare.ErrDimensions):
+			return nil, fmt.Errorf("dimensions exceed the supported pixel limit")
+		default:
+			return nil, fmt.Errorf("stored image is corrupt or truncated")
+		}
 	}
-	const maxPixels int64 = 64_000_000
-	if int64(config.Width) > maxPixels/int64(config.Height) {
-		return config, fmt.Errorf("dimensions exceed the supported pixel limit")
-	}
-	var decoded image.Image
-	switch mimeType {
-	case "image/jpeg":
-		decoded, err = jpeg.Decode(bytes.NewReader(content))
-	case "image/png":
-		decoded, err = png.Decode(bytes.NewReader(content))
-	case "image/webp":
-		decoded, err = webp.Decode(bytes.NewReader(content))
-	}
-	if err != nil || decoded == nil || decoded.Bounds().Dx() != config.Width || decoded.Bounds().Dy() != config.Height {
-		return config, fmt.Errorf("stored image is corrupt or truncated")
-	}
-	return config, nil
+	return inspected, nil
 }
 
 // galleryStorageError keeps storage details out of the visible message while

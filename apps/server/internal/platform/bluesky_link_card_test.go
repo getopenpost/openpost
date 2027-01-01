@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/stretchr/testify/require"
 )
 
@@ -30,7 +31,8 @@ func stubBlueskyLinkCard(t *testing.T, preview LinkPreview, previewErr error) (*
 		require.Equal(t, "https://openpo.st/og.png", imageURL)
 		return []byte("large png"), nil
 	}
-	prepareBlueskyLinkThumbFunc = func(_ context.Context, content []byte) ([]byte, string, error) {
+	prepareBlueskyLinkThumbFunc = func(_ context.Context, caller imageprepare.Caller, content []byte) ([]byte, string, error) {
+		require.Equal(t, imageprepare.WorkspaceCaller("ws-1"), caller)
 		require.Equal(t, "large png", string(content))
 		return []byte("thumb"), "image/jpeg", nil
 	}
@@ -58,7 +60,7 @@ func TestCompleteBlueskyLinkCardFillsPageMetadataAndThumb(t *testing.T) {
 		"link_title": "Our launch",
 	})
 
-	adapter.completeBlueskyLinkCard(t.Context(), "token", record)
+	adapter.completeBlueskyLinkCard(t.Context(), "token", "ws-1", record)
 
 	external := record["embed"].(map[string]interface{})["external"].(map[string]interface{})
 	require.Equal(t, "Our launch", external["title"], "a title set on the variant wins")
@@ -76,7 +78,7 @@ func TestCompleteBlueskyLinkCardKeepsCardWhenPageIsUnreadable(t *testing.T) {
 	adapter, uploads := stubBlueskyLinkCard(t, LinkPreview{}, errors.New("timeout"))
 	record := blueskyCardRecord(t, adapter, map[string]interface{}{"link_url": "https://openpo.st"})
 
-	adapter.completeBlueskyLinkCard(t.Context(), "token", record)
+	adapter.completeBlueskyLinkCard(t.Context(), "token", "ws-1", record)
 
 	external := record["embed"].(map[string]interface{})["external"].(map[string]interface{})
 	require.Equal(t, "", external["title"])

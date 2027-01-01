@@ -1,25 +1,14 @@
-// Package imageorient reports the size at which an image is displayed. A
-// camera JPEG often stores landscape pixels with an EXIF Orientation tag that
-// tells viewers to rotate it upright, so its header width and height are
-// swapped relative to what people and providers' CDNs show.
+// Package imageorient reads JPEG EXIF orientation headers so callers can
+// report displayed dimensions. A camera JPEG often stores landscape pixels
+// with an EXIF Orientation tag that tells viewers to rotate it upright, so its
+// header width and height are swapped relative to what people and providers'
+// CDNs show.
 package imageorient
 
 import (
 	"bytes"
 	"encoding/binary"
-	"image"
 )
-
-// DisplaySize returns the width and height of content after applying its EXIF
-// orientation. Decoders for the formats in use must be registered by callers.
-func DisplaySize(content []byte) (int, int, error) {
-	config, _, err := image.DecodeConfig(bytes.NewReader(content))
-	if err != nil {
-		return 0, 0, err
-	}
-	width, height := Apply(content, config.Width, config.Height)
-	return width, height, nil
-}
 
 // Apply swaps stored pixel dimensions when content's EXIF orientation rotates
 // the image by a quarter turn.

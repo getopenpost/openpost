@@ -1,15 +1,12 @@
 package handlers
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
-	_ "image/jpeg" // Decode template photos and avatars.
-	_ "image/png"
 	"log"
 	"runtime"
 	"strings"
@@ -19,11 +16,11 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/bounded"
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/screenshottemplates"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/uptrace/bun"
-	_ "golang.org/x/image/webp" // Decode template photos and avatars.
 )
 
 const (
@@ -274,12 +271,16 @@ func (r *ScreenshotTemplateRenderer) loadImage(ctx context.Context, workspaceID,
 	if readErr != nil || closeErr != nil || len(data) > maxTemplateImageBytes {
 		return nil, huma.Error500InternalServerError("failed to read template image")
 	}
-	config, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || int64(config.Width)*int64(config.Height) > maxTemplateImagePixels {
-		return nil, huma.Error400BadRequest("a template image could not be decoded")
-	}
-	img, _, err := image.Decode(bytes.NewReader(data))
+	img, _, err := imageprepare.DecodeBounded(ctx, imageCaller(ctx, workspaceID), data, imageprepare.PNGOptions{
+		AllowedFormats: []string{"png", "jpeg", "webp"},
+		MaxPixels:      maxTemplateImagePixels,
+		FitWidth:       2160,
+		FitHeight:      2160,
+	})
 	if err != nil {
+		if imageprepare.IsTemporary(err) {
+			return nil, mediaImageTemporaryHTTPError(err)
+		}
 		return nil, huma.Error400BadRequest("a template image could not be decoded")
 	}
 	return img, nil

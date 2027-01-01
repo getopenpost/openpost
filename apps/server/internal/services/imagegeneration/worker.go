@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -152,6 +153,9 @@ func (s *Service) submit(ctx context.Context, stored *record, request ImageGener
 		return ErrPending
 	}
 	if err != nil {
+		if imageprepare.IsTemporary(err) {
+			return err
+		}
 		return s.fail(ctx, stored, "The source image or selection is no longer available or exceeds the image limits.")
 	}
 	model, operation := stored.Endpoint, request.Operation
@@ -213,8 +217,11 @@ func (s *Service) importResult(ctx context.Context, stored *record, request Imag
 }
 
 func (s *Service) importPixels(ctx context.Context, stored *record, request ImageGenerationRequest, authority workspaceaccess.StoredAuthority, content []byte, reservationID string) error {
-	content, err := outputPNG(content, request)
+	content, err := outputPNG(ctx, imageprepare.CallerFor(stored.UserID, stored.WorkspaceID), content, request)
 	if err != nil {
+		if imageprepare.IsTemporary(err) {
+			return s.deliveryFailure(ctx, stored)
+		}
 		return s.fail(ctx, stored, "The generated image could not be safely decoded.")
 	}
 	decision, err := workspaceaccess.NewAuthorizer(s.db).AuthorizeStored(ctx, authority, workspaceaccess.LevelEdit)

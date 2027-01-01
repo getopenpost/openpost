@@ -9,10 +9,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"image"
-	_ "image/gif" // Site icons use every web image format.
-	_ "image/jpeg"
-	"image/png"
 	"net/url"
 	"slices"
 	"strconv"
@@ -21,11 +17,9 @@ import (
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
-	"github.com/disintegration/imaging"
-	"github.com/openpost/backend/internal/mediacodec/ico"
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/services/sourcecontext"
 	"github.com/uptrace/bun"
-	_ "golang.org/x/image/webp" // registers WebP for image.Decode
 )
 
 const (
@@ -111,6 +105,9 @@ func (s *Service) refreshSiteIcon(ctx context.Context, host string, now time.Tim
 		return ctx.Err()
 	}
 	if err != nil {
+		if imageprepare.IsTemporary(err) {
+			return err
+		}
 		_, err = s.db.ExecContext(ctx, "UPDATE link_site_icons SET checked_at = ?, check_after = ? WHERE host = ?", now, now.Add(iconMissLifetime), host)
 		return err
 	}
@@ -140,8 +137,12 @@ func readSiteIcon(ctx context.Context, sites siteFetcher, host string) ([]byte, 
 		if err != nil {
 			continue
 		}
-		if content, err := encodeSiteIcon(resource.Body); err == nil {
+		content, err := encodeSiteIcon(ctx, resource.Body)
+		if err == nil {
 			return content, nil
+		}
+		if imageprepare.IsTemporary(err) {
+			return nil, err
 		}
 	}
 	return nil, errNoSiteIcon
@@ -193,31 +194,24 @@ func iconCandidates(document *goquery.Document, pageURL *url.URL) []string {
 	return sources
 }
 
-// encodeSiteIcon decodes before it trusts. Only pixels drawn here are stored.
-func encodeSiteIcon(content []byte) ([]byte, error) {
-	isIcon := bytes.HasPrefix(content, []byte{0, 0, 1, 0})
-	var config image.Config
-	var err error
-	if isIcon {
-		config, err = ico.DecodeConfig(content)
-	} else {
-		config, _, err = image.DecodeConfig(bytes.NewReader(content))
-	}
-	if err != nil || min(config.Width, config.Height) < minIconSide || max(config.Width, config.Height) > maxIconPixels || config.Width*config.Height > maxIconPixels {
-		return nil, errNoSiteIcon
-	}
-	var decoded image.Image
-	if isIcon {
-		decoded, err = ico.Decode(content)
-	} else {
-		decoded, _, err = image.Decode(bytes.NewReader(content))
-	}
+// encodeSiteIcon decodes in the bounded worker before trusting pixels. Only
+// re-encoded PNG bytes from the worker are stored.
+func encodeSiteIcon(ctx context.Context, content []byte) ([]byte, error) {
+	normalized, err := imageprepare.ToPNG(ctx, imageprepare.BackgroundCaller(), content, imageprepare.PNGOptions{
+		AllowICO:  true,
+		MinWidth:  minIconSide,
+		MinHeight: minIconSide,
+		MaxWidth:  maxIconPixels,
+		MaxHeight: maxIconPixels,
+		MaxPixels: maxIconPixels,
+		FitWidth:  iconSide,
+		FitHeight: iconSide,
+	})
 	if err != nil {
+		if imageprepare.IsTemporary(err) {
+			return nil, err
+		}
 		return nil, errNoSiteIcon
 	}
-	var encoded bytes.Buffer
-	if err := png.Encode(&encoded, imaging.Fit(decoded, iconSide, iconSide, imaging.Lanczos)); err != nil {
-		return nil, err
-	}
-	return encoded.Bytes(), nil
+	return normalized.PNG, nil
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/labstack/echo/v4"
 	echoMiddleware "github.com/labstack/echo/v4/middleware"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/entitlements"
@@ -264,7 +265,7 @@ func (h *MediaHandler) uploadMedia(c echo.Context) error {
 	})
 	if err != nil {
 		var status huma.StatusError
-		if errors.As(err, &status) && status.GetStatus() == http.StatusTooManyRequests {
+		if errors.As(err, &status) {
 			return writeProblemError(c, err)
 		}
 		return writeProblem(c, http.StatusBadRequest, "", err.Error())
@@ -490,6 +491,7 @@ func (h *MediaHandler) processStreamUpload(
 		return nil, errors.New("uploaded media size does not match declared size")
 	}
 	input.Size = counter.count
+	var inspected *imageprepare.Inspected
 	if strings.HasPrefix(mimeType, "image/") {
 		if input.Size > MaxBufferedMediaUploadBytes {
 			return nil, userMessageError("The image is larger than 50 MB. Upload a smaller image.")
@@ -504,7 +506,7 @@ func (h *MediaHandler) processStreamUpload(
 		if err != nil {
 			return nil, err
 		}
-		if err := validateMediaImageContent(mimeType, input.Content); err != nil {
+		if inspected, err = h.inspectMediaImage(ctx, input.WorkspaceID, mimeType, input.Content, true); err != nil {
 			return nil, err
 		}
 	}
@@ -523,7 +525,7 @@ func (h *MediaHandler) processStreamUpload(
 		}
 	}
 	keep = true // saveUploadedMedia owns rollback from this point.
-	return h.finishUpload(ctx, input, media)
+	return h.finishUpload(ctx, input, media, inspected)
 }
 
 // Keep retryable failures typed through streaming and storage cleanup without
@@ -606,12 +608,17 @@ func (h *MediaHandler) processUploadBytes(ctx context.Context, input mediaUpload
 	fileHash := hex.EncodeToString(hash[:])
 
 	mimeType := detectedMediaMimeType(input.Content, input.DeclaredMimeType, input.Filename)
+	var inspected *imageprepare.Inspected
 	if input.PreparedImage != nil {
 		if input.Source != "image_fit" || !input.PreparedImage.Matches(input.Content, mimeType) {
 			return nil, errors.New("invalid image preparation receipt")
 		}
-	} else if err := validateMediaImageContent(mimeType, input.Content); err != nil {
-		return nil, err
+	} else if strings.HasPrefix(mimeType, "image/") {
+		var inspectErr error
+		inspected, inspectErr = h.inspectMediaImage(ctx, input.WorkspaceID, mimeType, input.Content, true)
+		if inspectErr != nil {
+			return nil, inspectErr
+		}
 	}
 
 	var existing models.MediaAttachment
@@ -661,12 +668,11 @@ func (h *MediaHandler) processUploadBytes(ctx context.Context, input mediaUpload
 	}
 
 	media := h.newUploadedMedia(input, mediaID, savedPath, mimeType, fileHash)
-	return h.finishUpload(ctx, input, media)
+	return h.finishUpload(ctx, input, media, inspected)
 }
 
-func (h *MediaHandler) finishUpload(ctx context.Context, input mediaUploadBytesInput, media *models.MediaAttachment) (map[string]interface{}, error) {
+func (h *MediaHandler) finishUpload(ctx context.Context, input mediaUploadBytesInput, media *models.MediaAttachment, inspected *imageprepare.Inspected) (map[string]interface{}, error) {
 	mediaID, mimeType := media.ID, media.MimeType
-	var err error
 	width, height := 0, 0
 	var thumbnails Thumbnails
 
@@ -674,11 +680,9 @@ func (h *MediaHandler) finishUpload(ctx context.Context, input mediaUploadBytesI
 		if input.PreparedImage != nil {
 			width, height = input.PreparedImage.Width, input.PreparedImage.Height
 			thumbnails = h.persistPreparedThumbnails(ctx, mediaID, input.PreparedImage)
-		} else {
-			width, height, thumbnails, err = h.processImage(ctx, input.Content, mediaID, mimeType)
-			if err != nil {
-				width, height = h.getImageDimensions(input.Content)
-			}
+		} else if inspected != nil {
+			width, height = inspected.Width, inspected.Height
+			thumbnails = h.persistImageThumbnails(ctx, mediaID, inspected.Thumbnails)
 		}
 		media.Width = width
 		media.Height = height

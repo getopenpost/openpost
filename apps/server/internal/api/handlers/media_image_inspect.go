@@ -1,61 +1,103 @@
 package handlers
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"image"
+	"net/http"
 	"path/filepath"
 	"strings"
 
-	"github.com/disintegration/imaging"
-	"github.com/gen2brain/avif"
-	"github.com/openpost/backend/internal/imageorient"
-	"github.com/openpost/backend/internal/imagethumbnail"
-	"github.com/openpost/backend/internal/mediacodec/ico"
-	"github.com/openpost/backend/internal/services/mediastore"
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/imageprepare"
+	"github.com/openpost/backend/internal/inflight"
 )
 
-// decodeMediaImageConfig reads image dimensions with the decoder admission
-// uses for the declared type. ICO keeps its dedicated seekable driver.
-func decodeMediaImageConfig(mimeType string, content []byte) (image.Config, error) {
-	switch mimeType {
-	case "image/x-icon", "image/vnd.microsoft.icon":
-		return ico.DecodeConfig(content)
-	case "image/avif":
-		return avif.DecodeConfig(bytes.NewReader(content))
-	default:
-		config, _, err := image.DecodeConfig(bytes.NewReader(content))
-		return config, err
-	}
+// imageCaller binds a fair-use identity from the authenticated user (never a
+// token ID, so multiple API tokens of one user share one quota) or workspace.
+func imageCaller(ctx context.Context, workspaceID string) imageprepare.Caller {
+	return imageprepare.CallerFor(middleware.GetUserID(ctx), workspaceID)
 }
 
-func validateMediaImageContent(mimeType string, content []byte) error {
+// inspectMediaImage validates an uploaded image and optionally generates its
+// thumbnails in one decode inside a bounded worker process.
+func (h *MediaHandler) inspectMediaImage(
+	ctx context.Context,
+	workspaceID string,
+	mimeType string,
+	content []byte,
+	withThumbnails bool,
+) (*imageprepare.Inspected, error) {
 	if !strings.HasPrefix(mimeType, "image/") {
-		return nil
+		return nil, nil
 	}
-	config, err := decodeMediaImageConfig(mimeType, content)
+	inspected, err := imageprepare.Inspect(ctx, imageCaller(ctx, workspaceID), content, imageprepare.InspectOptions{
+		DeclaredMIME: mimeType,
+		MaxPixels:    mediaUploadMaxImagePixels,
+		AutoOrient:   true,
+		Thumbnails:   withThumbnails,
+	})
 	if err != nil {
-		return errors.New("image file could not be decoded")
+		return nil, mapMediaImageInspectError(err)
 	}
-	if config.Width <= 0 || config.Height <= 0 || int64(config.Width) > mediaUploadMaxImagePixels/int64(config.Height) {
+	return inspected, nil
+}
+
+func (h *MediaHandler) validateMediaImageContent(ctx context.Context, workspaceID, mimeType string, content []byte) error {
+	_, err := h.inspectMediaImage(ctx, workspaceID, mimeType, content, false)
+	return err
+}
+
+func (h *MediaHandler) inspectMediaImageDimensions(ctx context.Context, workspaceID, mimeType string, content []byte) (int, int, error) {
+	if mimeType != "image/x-icon" && mimeType != "image/vnd.microsoft.icon" {
+		if width, height, err := imageprepare.DisplaySize(content); err == nil && width > 0 && height > 0 {
+			return width, height, nil
+		}
+	}
+	inspected, err := h.inspectMediaImage(ctx, workspaceID, mimeType, content, false)
+	if err != nil {
+		if isTemporaryMediaImageError(err) {
+			return 0, 0, err
+		}
+		return 0, 0, errors.New("image file could not be decoded")
+	}
+	if inspected == nil {
+		return 0, 0, errors.New("image file could not be decoded")
+	}
+	return inspected.Width, inspected.Height, nil
+}
+
+func mediaImageTemporaryHTTPError(err error) error {
+	if errors.Is(err, inflight.ErrBusy) {
+		return huma.Error429TooManyRequests("image processing is busy; try again shortly")
+	}
+	return huma.Error503ServiceUnavailable("image processing is temporarily unavailable; try again shortly")
+}
+
+func isTemporaryMediaImageError(err error) bool {
+	if imageprepare.IsTemporary(err) {
+		return true
+	}
+	var statusErr huma.StatusError
+	if errors.As(err, &statusErr) {
+		status := statusErr.GetStatus()
+		return status == http.StatusTooManyRequests || status == http.StatusServiceUnavailable
+	}
+	return false
+}
+
+func mapMediaImageInspectError(err error) error {
+	switch {
+	case imageprepare.IsTemporary(err):
+		return mediaImageTemporaryHTTPError(err)
+	case errors.Is(err, imageprepare.ErrTIFF):
+		return errors.New("TIFF images are not supported; convert the image to JPEG or PNG")
+	case errors.Is(err, imageprepare.ErrDimensions):
 		return fmt.Errorf("image cannot exceed %d pixels", mediaUploadMaxImagePixels)
-	}
-	// Keep the seekable reader for ICO; its directory offsets must not cause
-	// allocation from untrusted entry-size fields before pixel validation.
-	switch mimeType {
-	case "image/x-icon", "image/vnd.microsoft.icon":
-		_, err = ico.Decode(content)
-	case "image/avif":
-		_, err = avif.Decode(bytes.NewReader(content))
 	default:
-		_, err = imaging.Decode(bytes.NewReader(content))
-	}
-	if err != nil {
 		return errors.New("image file could not be decoded")
 	}
-	return nil
 }
 
 // decodedAsImage reports whether an upload declared as this type is decoded as
@@ -69,67 +111,7 @@ func decodedAsImage(declaredMimeType string) bool {
 // library with a known crash on crafted files (GHSA-q7pp-wcgr-pffx), and no
 // destination accepts TIFF.
 func hasTIFFSignature(content []byte) bool {
-	return bytes.HasPrefix(content, []byte("II*\x00")) || bytes.HasPrefix(content, []byte("MM\x00*"))
-}
-
-func (h *MediaHandler) processImage(ctx context.Context, content []byte, mediaID, mimeType string) (int, int, Thumbnails, error) {
-	reader := bytes.NewReader(content)
-
-	var img image.Image
-	var err error
-
-	switch strings.ToLower(mimeType) {
-	case "image/x-icon", "image/vnd.microsoft.icon":
-		img, err = ico.Decode(content)
-	case "image/avif":
-		img, err = avif.Decode(reader)
-	case "image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp", "image/bmp":
-		// Apply EXIF orientation so dimensions and thumbnails match what
-		// viewers and provider CDNs display (camera photos store rotated pixels).
-		img, err = imaging.Decode(reader, imaging.AutoOrientation(true))
-	default:
-		return 0, 0, Thumbnails{}, errors.New("unsupported image format")
-	}
-
-	if err != nil {
-		return 0, 0, Thumbnails{}, err
-	}
-
-	bounds := img.Bounds()
-	width := bounds.Dx()
-	height := bounds.Dy()
-
-	thumbnails := Thumbnails{}
-	thumbFormat := imaging.JPEG
-	thumbExtension := ".jpg"
-	thumbContentType := "image/jpeg"
-	if imageHasTransparency(img) {
-		thumbFormat = imaging.PNG
-		thumbExtension = ".png"
-		thumbContentType = "image/png"
-	}
-
-	smThumb := imagethumbnail.Square(img, ThumbnailSizeSM)
-	smFilename := "sm_" + mediaID + thumbExtension
-	if err := h.saveThumbnail(ctx, smFilename, smThumb, thumbFormat, thumbContentType); err == nil {
-		thumbnails.SM = smFilename
-	}
-
-	mdThumb := imagethumbnail.Square(img, ThumbnailSizeMD)
-	mdFilename := "md_" + mediaID + thumbExtension
-	if err := h.saveThumbnail(ctx, mdFilename, mdThumb, thumbFormat, thumbContentType); err == nil {
-		thumbnails.MD = mdFilename
-	}
-
-	return width, height, thumbnails, nil
-}
-
-// imageHasTransparency decides whether a thumbnail needs PNG encoding. JPEG
-// would flatten transparent uploads onto black, so transparency has to survive
-// into every derived size.
-func imageHasTransparency(img image.Image) bool {
-	opaque, ok := img.(interface{ Opaque() bool })
-	return ok && !opaque.Opaque()
+	return imageprepare.HasTIFFSignature(content)
 }
 
 func thumbnailContentType(filename string) string {
@@ -137,24 +119,4 @@ func thumbnailContentType(filename string) string {
 		return "image/png"
 	}
 	return "image/jpeg"
-}
-
-func (h *MediaHandler) saveThumbnail(ctx context.Context, filename string, img image.Image, format imaging.Format, contentType string) error {
-	var buf bytes.Buffer
-	if err := imaging.Encode(&buf, img, format); err != nil {
-		return err
-	}
-	if _, err := mediastore.SaveWithContentType(ctx, h.storage, filename, &buf, contentType); err != nil {
-		_ = mediastore.DeleteForCleanup(ctx, h.storage, filename)
-		return err
-	}
-	return nil
-}
-
-func (h *MediaHandler) getImageDimensions(content []byte) (int, int) {
-	width, height, err := imageorient.DisplaySize(content)
-	if err != nil {
-		return 0, 0
-	}
-	return width, height
 }

@@ -15,10 +15,18 @@ const maxFilteredBytes = 128 * 1024 * 1024
 
 var signature = []byte("\x89PNG\r\n\x1a\n")
 
-// OptimizePNG recompresses the existing filtered pixels. It retains every other
-// chunk verbatim, including color profiles, orientation and animation frames.
-// A non-PNG or an image that cannot be made smaller is returned unchanged.
-func OptimizePNG(ctx context.Context, input []byte) ([]byte, error) {
+// OptimizePNG recompresses the existing filtered pixels inside the bounded
+// worker process. It retains every other chunk verbatim, including color
+// profiles, orientation and animation frames. A non-PNG or an image that
+// cannot be made smaller is returned unchanged.
+func OptimizePNG(ctx context.Context, caller Caller, input []byte) ([]byte, error) {
+	if !bytes.HasPrefix(input, signature) {
+		return input, nil
+	}
+	return defaultRunner.optimizePNG(ctx, caller, input)
+}
+
+func optimizePNGLocal(ctx context.Context, input []byte) ([]byte, error) {
 	if !bytes.HasPrefix(input, signature) {
 		return input, nil
 	}

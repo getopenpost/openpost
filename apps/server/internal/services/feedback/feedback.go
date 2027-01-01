@@ -1,16 +1,12 @@
 package feedback
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image"
-	_ "image/jpeg" // Register the JPEG decoder used by screenshot validation.
-	_ "image/png"  // Register the PNG decoder used by screenshot validation.
 	"net"
 	"net/url"
 	"regexp"
@@ -18,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/uptrace/bun"
@@ -436,7 +433,7 @@ func validateScreenshot(screenshot *Screenshot) error {
 	if len(data) > maxScreenshotBytes {
 		return fmt.Errorf("screenshot must be at most %d bytes", maxScreenshotBytes)
 	}
-	config, format, err := image.DecodeConfig(bytes.NewReader(data))
+	config, format, err := imageprepare.DecodeHeader(data)
 	if err != nil {
 		return errors.New("screenshot data is invalid")
 	}

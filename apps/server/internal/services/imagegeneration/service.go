@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediastore"
@@ -82,7 +83,10 @@ func (s *Service) Create(ctx context.Context, actor workspaceaccess.ActorFacts, 
 		return ImageGenerationRun{}, ErrUnavailable
 	}
 	request.Prompt = strings.TrimSpace(request.Prompt)
-	if err := validate(request); err != nil || len(key) < 8 || len(key) > 160 {
+	if err := validate(ctx, imageprepare.CallerFor(actor.UserID, request.WorkspaceID), request); err != nil {
+		return ImageGenerationRun{}, err
+	}
+	if len(key) < 8 || len(key) > 160 {
 		return ImageGenerationRun{}, ErrInvalid
 	}
 	encoded, err := json.Marshal(request)

@@ -434,10 +434,15 @@ func (h *MediaHandler) finishDirectMediaUpload(ctx context.Context, userID strin
 		return result, huma.Error400BadRequest(err.Error())
 	}
 
-	if err := validateMediaImageContent(detectedMediaMimeType(inspection.Prefix, media.MimeType, media.OriginalFilename), validationContent); err != nil {
+	inspected, err := h.inspectMediaImage(ctx, workspaceID, detectedMediaMimeType(inspection.Prefix, media.MimeType, media.OriginalFilename), validationContent, true)
+	if err != nil {
+		if isTemporaryMediaImageError(err) {
+			return result, err
+		}
 		h.discardInvalidDirectUpload(ctx, &media)
 		return result, huma.Error400BadRequest(err.Error())
 	}
+	inspection.InspectedImage = inspected
 
 	if duplicate, found, err := h.deduplicateDirectMediaUpload(ctx, media, object, inspection); err != nil {
 		return result, err
@@ -624,8 +629,7 @@ func (h *MediaHandler) repairDimensionlessDirectUploadDuplicate(
 		return fmt.Errorf("validated image bytes are unavailable")
 	}
 	mimeType := strings.ToLower(strings.TrimSpace(strings.Split(existing.MimeType, ";")[0]))
-	config, err := decodeMediaImageConfig(mimeType, inspectedContent)
-	width, height := config.Width, config.Height
+	width, height, err := h.inspectMediaImageDimensions(ctx, existing.WorkspaceID, mimeType, inspectedContent)
 	if err != nil || width <= 0 || height <= 0 {
 		return fmt.Errorf("duplicate image dimensions are invalid")
 	}
@@ -818,23 +822,30 @@ func (h *MediaHandler) restoreMissingObject(ctx context.Context, existing, uploa
 // directUploadImageMetadata measures an uploaded image. A ready image with
 // zero dimensions cannot be used in a Bluesky gallery, so such an upload is
 // never finalized as publishable.
-func (h *MediaHandler) directUploadImageMetadata(ctx context.Context, mediaID, mimeType string, content []byte) (int, int, Thumbnails, error) {
+func (h *MediaHandler) directUploadImageMetadata(ctx context.Context, workspaceID, mediaID, mimeType string, inspection mediaUploadInspection) (int, int, Thumbnails, error) {
 	if !strings.HasPrefix(mimeType, "image/") {
 		return 0, 0, Thumbnails{}, nil
 	}
-	width, height, thumbnails, err := h.processImage(ctx, content, mediaID, mimeType)
-	if err != nil {
-		width, height = h.getImageDimensions(content)
+	inspected := inspection.InspectedImage
+	if inspected == nil {
+		var err error
+		inspected, err = h.inspectMediaImage(ctx, workspaceID, mimeType, inspection.Content, true)
+		if err != nil {
+			if isTemporaryMediaImageError(err) {
+				return 0, 0, Thumbnails{}, err
+			}
+			return 0, 0, Thumbnails{}, errDirectUploadImageDimensions
+		}
 	}
-	if width <= 0 || height <= 0 {
-		return 0, 0, thumbnails, errDirectUploadImageDimensions
+	if inspected == nil || inspected.Width <= 0 || inspected.Height <= 0 {
+		return 0, 0, Thumbnails{}, errDirectUploadImageDimensions
 	}
-	return width, height, thumbnails, nil
+	return inspected.Width, inspected.Height, h.persistImageThumbnails(ctx, mediaID, inspected.Thumbnails), nil
 }
 
 func (h *MediaHandler) finalizeDirectMediaUploadRecord(ctx context.Context, media models.MediaAttachment, object *medialifecycle.UploadObject, inspection mediaUploadInspection) (models.MediaAttachment, error) {
 	mimeType := detectedMediaMimeType(inspection.Prefix, media.MimeType, media.OriginalFilename)
-	width, height, thumbnails, err := h.directUploadImageMetadata(ctx, media.ID, mimeType, inspection.Content)
+	width, height, thumbnails, err := h.directUploadImageMetadata(ctx, media.WorkspaceID, media.ID, mimeType, inspection)
 	if err != nil {
 		return media, err
 	}

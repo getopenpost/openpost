@@ -8,11 +8,14 @@ import (
 	"image/color"
 	"image/png"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/sourcecontext"
 	"github.com/stretchr/testify/require"
@@ -174,6 +177,60 @@ func TestCanceledSweepDoesNotRecordAMiss(t *testing.T) {
 	service.sites = &fakeSites{}
 	cancel()
 	require.True(t, errors.Is(service.refreshSiteIcon(ctx, "shop.example.com", testNow), context.Canceled))
+}
+
+func TestReadSiteIconAcceptsAVIF(t *testing.T) {
+	avifData, err := os.ReadFile(filepath.Join("..", "themes", "testdata", "valid-rotated.avif"))
+	require.NoError(t, err)
+	sites := &fakeSites{resources: map[string]fakeResource{
+		"https://avif.example/favicon.ico": {contentType: "image/avif", body: avifData},
+	}}
+	content, err := readSiteIcon(t.Context(), sites, "avif.example")
+	require.NoError(t, err)
+	require.NotEmpty(t, content)
+}
+
+func TestBusyImageWorkerDoesNotRecordThreeDaySiteIconMiss(t *testing.T) {
+	service, db, _ := newTestService(t, Config{})
+	now := testNow
+	service.now = func() time.Time { return now }
+
+	icon := pngOf(t, 64, 64)
+	const hosts = 10
+	resources := make(map[string]fakeResource, hosts)
+	hostNames := make([]string, hosts)
+	for i := range hosts {
+		host := "busy-" + string(rune('a'+i)) + ".example.com"
+		hostNames[i] = host
+		resources["https://"+host+"/favicon.ico"] = fakeResource{contentType: "image/png", body: icon}
+		_, err := db.ExecContext(t.Context(), "INSERT INTO link_site_icons (host, check_after) VALUES (?, ?)", host, now.Add(-time.Minute))
+		require.NoError(t, err)
+	}
+	service.sites = &fakeSites{resources: resources}
+
+	// BackgroundCaller allows 1 running + 4 queued workers (5 total). Launching
+	// 10 simultaneous icon refreshes guarantees some hit inflight.ErrBusy.
+	errs := make([]error, hosts)
+	var wg sync.WaitGroup
+	for i, host := range hostNames {
+		wg.Go(func() {
+			errs[i] = service.refreshSiteIcon(t.Context(), host, now)
+		})
+	}
+	wg.Wait()
+
+	sawBusy := false
+	for i, err := range errs {
+		if !errors.Is(err, inflight.ErrBusy) {
+			require.NoError(t, err)
+			continue
+		}
+		sawBusy = true
+		var checkAfter time.Time
+		require.NoError(t, db.NewRaw("SELECT check_after FROM link_site_icons WHERE host = ?", hostNames[i]).Scan(t.Context(), &checkAfter))
+		require.True(t, checkAfter.Before(now), "busy icon worker must not push %s out by 3 days (got %v)", hostNames[i], checkAfter)
+	}
+	require.True(t, sawBusy, "expected at least one concurrent background icon refresh to hit inflight.ErrBusy")
 }
 
 func TestLibraryShowsDailyClicksAndWhereALinkWasUsed(t *testing.T) {

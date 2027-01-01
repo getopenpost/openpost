@@ -113,6 +113,24 @@ function useStagedResources(contract: NativeResolvedThemeContract | null) {
     : { resources: null, failed: false };
 }
 
+export function purgeWorkspaceThemeFiles() {
+  let files;
+  try {
+    files = Paths.cache.list();
+  } catch {
+    return;
+  }
+  for (const file of files) {
+    if (file instanceof File && file.name.startsWith("theme-")) {
+      try {
+        file.delete();
+      } catch {
+        // The operating system may already have evicted this file.
+      }
+    }
+  }
+}
+
 function resourceAdapter(revision: string): NativeThemeResourceStageAdapter {
   return {
     async download(request) {
@@ -132,8 +150,9 @@ function resourceAdapter(revision: string): NativeThemeResourceStageAdapter {
             Authorization: `Bearer ${token}`,
           },
         });
-        if (result.status !== 200) {
+        if (result.status !== 200 || token !== getToken()) {
           await FileSystem.deleteAsync(partial, { idempotent: true });
+          if (token !== getToken()) throw new Error("Signed out while loading the theme");
           throw new Error(`Theme file answered ${result.status}`);
         }
         await FileSystem.moveAsync({ from: partial, to: file.uri });

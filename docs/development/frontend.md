@@ -8,6 +8,12 @@ Import controls directly from `@openpost/ui/components/<name>` in web and market
 
 Check [product screenshots](screenshots.md) when a change affects a captured screen.
 
+## Browser storage
+
+Give each browser key, database, store, folder and cache a `sign_out` decision in [the privacy inventory](../../packages/legal-policy/src/privacy-inventory.json). Name the parent `database` for stores. Run `bun scripts/generate-sign-out-storage.mjs` after edits and `bun run check -- legal-policy` to check coverage and the generated list.
+
+Sign-out, account deletion and a change of account clear private data. Session expiry keeps unfinished work for the same account. A first sign-in keeps drafts brought in from free tools. Guest designs, their media and local project folders stay on the device. The video library and recoverable recordings also stay because they may be the only copy. Only their owner sees them in the app. The first signed-in account to open older items without an owner claims them.
+
 ## Browser baseline
 
 The normal application baseline is Safari 16.4 and equivalents. Tailwind 4

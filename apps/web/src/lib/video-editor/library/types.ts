@@ -38,6 +38,7 @@ export interface LibraryTextSlot {
 }
 
 export interface LibraryEntry {
+	owner?: string;
 	slots?: LibraryTextSlot[];
 	id: string;
 	scope: string;

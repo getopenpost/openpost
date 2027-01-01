@@ -1,4 +1,4 @@
-import { clear, createStore, del, get, set } from 'idb-keyval';
+import { createStore, del, get, set } from 'idb-keyval';
 import { z } from 'zod';
 
 // Composer text the server has not confirmed yet, kept on this device so a
@@ -75,14 +75,5 @@ export async function removeUnsavedDraft(
 		await del(draftKey(actor, workspace, publicationId), draftStore());
 	} catch {
 		// Nothing to remove when storage is unavailable.
-	}
-}
-
-/** Signing out removes every unsaved draft kept on this device. */
-export async function purgeUnsavedDrafts(): Promise<void> {
-	try {
-		await clear(draftStore());
-	} catch {
-		// Storage unavailable: nothing was kept.
 	}
 }

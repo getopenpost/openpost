@@ -21,7 +21,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { queryClient } from "@/lib/query-client";
 import { nativeTelemetry } from "@/lib/telemetry";
-import { WorkspaceTheme } from "@/lib/workspace-theme";
+import { purgeWorkspaceThemeFiles, WorkspaceTheme } from "@/lib/workspace-theme";
 import { CrashPage } from "@/components/menu/crash-page";
 import { useReduceMotion } from "@/components/use-reduce-motion";
 import { NativeTelemetryRuntime } from "@/components/native-telemetry-runtime";
@@ -83,6 +83,7 @@ const purgeDeviceData = async () => {
     purgeVideoProjectDeviceData(),
     purgeInboxDeviceData(),
     purgeKeptEdits(),
+    purgeWorkspaceThemeFiles(),
     forgetStartAnswers(),
   ]);
 };

@@ -92,6 +92,17 @@ export type BrowserStorageEntry = Readonly<{
   technology: BrowserStorageTechnology;
   owner: string;
   identifier_kind: "exact" | "prefix";
+  sign_out:
+    | "remove"
+    | "remove_cloud"
+    | "preference"
+    | "public_files"
+    | "local_work"
+    | "only_copy"
+    | "server_cookie"
+    | "analytics";
+  database?: string;
+  directory?: string;
   identifier: string;
   purpose: string;
   scope: string;

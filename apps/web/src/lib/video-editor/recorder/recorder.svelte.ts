@@ -9,6 +9,7 @@
  * Blob[] accumulation.
  */
 
+import { captureQueryAuthorizationIdentity } from '#lib/query/authorization-boundary.ts';
 import { createLogger } from '@openpost/editor-shared/workspace';
 import {
 	estimateBytesPerMinute as estimateBytesPerMinutePure,
@@ -345,7 +346,20 @@ export class ScreenCaptureRecorder {
 	elapsedMs = $state(0);
 	countdownRemaining = $state<number | null>(null);
 	error = $state<RecorderErrorCode | null>(null);
-	lastArtifacts = $state<CaptureArtifact[]>([]);
+	private artifacts = $state<CaptureArtifact[]>([]);
+	private artifactOwner = '';
+	private recordingOwner = '';
+
+	get lastArtifacts(): CaptureArtifact[] {
+		return this.artifactOwner === (captureQueryAuthorizationIdentity()?.userID ?? '')
+			? this.artifacts
+			: [];
+	}
+
+	set lastArtifacts(value: CaptureArtifact[]) {
+		this.artifactOwner = captureQueryAuthorizationIdentity()?.userID ?? '';
+		this.artifacts = value;
+	}
 	counters = $state<Record<RecorderKind, { chunks: number; bytes: number }>>({
 		screen: { chunks: 0, bytes: 0 },
 		camera: { chunks: 0, bytes: 0 },
@@ -401,6 +415,7 @@ export class ScreenCaptureRecorder {
 			throw new Error('Unsupported');
 		}
 		const generation = ++this.generation;
+		this.recordingOwner = captureQueryAuthorizationIdentity()?.userID ?? '';
 		this.clearError();
 		this.resetCounters();
 		this.status = 'requesting';
@@ -832,6 +847,7 @@ export class ScreenCaptureRecorder {
 		if (durableEntries.length === 0) return null;
 		return {
 			version: 1,
+			owner: this.recordingOwner,
 			sessionId,
 			createdAt: this.activeRecoveryCreatedAt,
 			status,
@@ -1146,7 +1162,8 @@ export class ScreenCaptureRecorder {
 			this.activeRecoverySessionId = null;
 			this.activeRecoveryCreatedAt = 0;
 
-			if (artifacts.length > 0) {
+			const sameOwner = this.recordingOwner === (captureQueryAuthorizationIdentity()?.userID ?? '');
+			if (artifacts.length > 0 && sameOwner) {
 				const scratchIds = new Set(artifacts.map((artifact) => artifact.scratchId));
 				this.lastArtifacts = [
 					...this.lastArtifacts.filter((artifact) => !scratchIds.has(artifact.scratchId)),
@@ -1168,7 +1185,7 @@ export class ScreenCaptureRecorder {
 				this.setError('start-failed');
 			}
 
-			return artifacts;
+			return sameOwner ? artifacts : [];
 		})();
 
 		this.stopPromise = promise;

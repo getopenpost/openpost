@@ -141,8 +141,3 @@ export async function removeCloudProjectOfflineCopy(
 		cache.delete(manifestURL(workspaceId, projectId))
 	]);
 }
-
-export function purgeCloudVideoProjectOfflineData(): void {
-	if (!browser || !('caches' in window)) return;
-	void caches.delete(CACHE_NAME);
-}

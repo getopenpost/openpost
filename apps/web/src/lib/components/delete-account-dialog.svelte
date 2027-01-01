@@ -88,9 +88,6 @@
 			await onDeleted();
 		} finally {
 			auth.clearLocal();
-			localStorage.removeItem('oauth_workspace_id');
-			localStorage.removeItem('oauth_mastodon_server');
-			localStorage.removeItem('oauth_mastodon_instance_url');
 		}
 	}
 </script>

@@ -28,32 +28,32 @@ it('keeps saved library items across reads and isolates workspace collections', 
 		}
 	};
 	try {
-		await putLibraryEntry(entry);
+		await putLibraryEntry(entry, 'one');
 		entry.name = 'Unsaved change';
-		const restored = await listLibraryEntries(entry.scope);
+		const restored = await listLibraryEntries(entry.scope, 'one');
 		expect(restored[0]).toMatchObject({
 			name: 'My timer',
 			collection: 'Tutorials',
 			favorite: true,
 			recipe: { timer: { warningSound: true } }
 		});
-		expect(await listLibraryEntries(`other:${id}`)).toEqual([]);
+		expect(await listLibraryEntries(`other:${id}`, 'one')).toEqual([]);
 		await Promise.all([
-			patchLibraryEntry(id, { name: 'Renamed' }),
-			patchLibraryEntry(id, { favorite: false })
+			patchLibraryEntry(id, 'one', { name: 'Renamed' }),
+			patchLibraryEntry(id, 'one', { favorite: false })
 		]);
-		expect((await listLibraryEntries(entry.scope))[0]).toMatchObject({
+		expect((await listLibraryEntries(entry.scope, 'one'))[0]).toMatchObject({
 			name: 'Renamed',
 			favorite: false
 		});
-		await deleteLibraryEntry(id);
-		expect(await listLibraryEntries(entry.scope)).toEqual([]);
+		await deleteLibraryEntry(id, 'one');
+		expect(await listLibraryEntries(entry.scope, 'one')).toEqual([]);
 	} finally {
-		await deleteLibraryEntry(id);
+		await deleteLibraryEntry(id, 'one');
 	}
 });
 
-it('does not transfer a favorite when a deleted recipe is restored after an account change', async () => {
+it('only lets the owner restore a deleted recipe and its favorite', async () => {
 	const priorScope = videoLibrary.scope;
 	const scope = `favorite-undo:${crypto.randomUUID()}`;
 	await videoLibrary.load(scope, '', 'first-user');
@@ -63,12 +63,14 @@ it('does not transfer a favorite when a deleted recipe is restored after an acco
 		await videoLibrary.remove(deleted);
 		await videoLibrary.load(scope, '', 'second-user');
 		await videoLibrary.restore(deleted);
-		expect(videoLibrary.entries).toHaveLength(1);
-		expect(videoLibrary.entries[0].favorite).toBe(false);
+		expect(videoLibrary.entries).toEqual([]);
 		await videoLibrary.load(scope, '', 'second-user');
-		expect(videoLibrary.entries[0].favorite).toBe(false);
+		expect(videoLibrary.entries).toEqual([]);
+		await videoLibrary.load(scope, '', 'first-user');
+		await videoLibrary.restore(deleted);
+		expect(videoLibrary.entries[0].favorite).toBe(true);
 	} finally {
-		await deleteLibraryEntry(deleted.id);
+		await deleteLibraryEntry(deleted.id, 'first-user');
 		await videoLibrary.load(priorScope);
 	}
 });

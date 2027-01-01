@@ -1,3 +1,4 @@
+import { syncSignOutStorage } from "./generate-sign-out-storage.mjs";
 import { readFileSync, readdirSync } from "node:fs";
 import { extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,6 +7,7 @@ const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
 const inventoryPath = join(repositoryRoot, "packages/legal-policy/src/privacy-inventory.json");
 const sourceRoots = [
   "apps/web/src",
+  "packages/editor-shared/src",
   "apps/marketing/src",
   "apps/docs/app",
   "apps/docs/components",
@@ -40,14 +42,20 @@ const importBlockPattern = /\bimport\s*\{([\s\S]*?)\}\s*from\s*["'][^"']+["']/gu
 const localStoragePattern = /(?:globalThis\.|window\.)?localStorage/u;
 const sessionStoragePattern = /(?:globalThis\.|window\.)?sessionStorage/u;
 const storageCandidatePattern =
-  /getItem|setItem|removeItem|indexedDB|createObjectStore|caches\s*\.\s*open|getDirectoryHandle|cacheName|cookie|Cookie|KEYS|PREFIXES|_STORES/u;
+  /getItem|setItem|removeItem|writeLocalStorage|writeSessionStorage|createStore|indexedDB|createObjectStore|caches\s*\.\s*open|getDirectoryHandle|cacheName|cookie|Cookie|KEYS|PREFIXES|_STORES/u;
 const expressionSource =
   "(`(?:\\\\[\\s\\S]|[^`\\\\])*`|'(?:\\\\[\\s\\S]|[^'\\\\])*'|\"(?:\\\\[\\s\\S]|[^\"\\\\])*\"|[A-Za-z_$][\\w$]*(?:\\(\\))?)";
 const keyCallPattern = new RegExp(
   `((?:(?:window|globalThis)\\.)?(?:localStorage|sessionStorage)|[A-Za-z_$][\\w$]*)\\s*\\.\\s*(?:getItem|setItem|removeItem)\\s*\\(\\s*${expressionSource}`,
   "gu",
 );
+const keyvalPattern = new RegExp(
+  "\\bcreateStore\\s*\\(\\s*" + expressionSource + "\\s*,\\s*" + expressionSource,
+  "gu",
+);
 const typedStorageCallPatterns = [
+  ["localStorage", new RegExp("\\bwriteLocalStorage\\s*\\(\\s*" + expressionSource, "gu")],
+  ["sessionStorage", new RegExp("\\bwriteSessionStorage\\s*\\(\\s*" + expressionSource, "gu")],
   ["IndexedDB", new RegExp(`\\bindexedDB\\s*\\.\\s*open\\s*\\(\\s*${expressionSource}`, "gu")],
   ["IndexedDB", new RegExp(`\\bcreateObjectStore\\s*\\(\\s*${expressionSource}`, "gu")],
   ["Cache Storage", new RegExp(`\\bcaches\\s*\\.\\s*open\\s*\\(\\s*${expressionSource}`, "gu")],
@@ -255,6 +263,20 @@ export function extractBrowserStorageIdentifiers(
     );
   }
 
+  if (source.includes("idb-keyval")) {
+    for (const match of source.matchAll(keyvalPattern)) {
+      for (const value of match.slice(1)) {
+        addDiscovery(
+          discoveries,
+          file,
+          "IndexedDB",
+          resolveExpression(value, bindings),
+          lineAt(source, match.index),
+        );
+      }
+    }
+  }
+
   for (const [technology, pattern] of typedStorageCallPatterns) {
     for (const match of source.matchAll(pattern)) {
       addDiscovery(
@@ -403,6 +425,7 @@ function main() {
     process.exitCode = 1;
     return;
   }
+  syncSignOutStorage(inventory.browser_storage, true);
   const patterns = new Set(
     discoveries.map(
       ({ technology, identifier_kind, identifier }) =>

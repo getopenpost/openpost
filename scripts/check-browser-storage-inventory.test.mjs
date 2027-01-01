@@ -16,7 +16,8 @@ test("the CLI checks the current source layout without an obsolete Pages functio
   try {
     for (const directory of [
       "scripts",
-      "apps/web/src",
+      "apps/web/src/lib",
+      "packages/editor-shared/src",
       "apps/marketing/src",
       "apps/docs/app",
       "apps/docs/components",
@@ -41,6 +42,19 @@ test("the CLI checks the current source layout without an obsolete Pages functio
         cwd: root,
         encoding: "utf8",
       });
+    for (const file of [
+      "scripts/generate-sign-out-storage.mjs",
+      "scripts/bun-fmt.mjs",
+      "apps/web/.oxfmtrc.json",
+    ]) {
+      copyFileSync(file, path.join(root, file));
+    }
+    const generate = () =>
+      spawnSync("bun", ["scripts/generate-sign-out-storage.mjs"], {
+        cwd: root,
+        encoding: "utf8",
+      });
+    assert.equal(generate().status, 0);
     const clean = run();
     assert.equal(clean.status, 0, clean.stdout + clean.stderr);
     writeFileSync(
@@ -53,6 +67,33 @@ test("the CLI checks the current source layout without an obsolete Pages functio
       dirty.stderr,
       /apps\/marketing\/src\/storage\.ts:1 localStorage exact "unlisted-key"/u,
     );
+    writeFileSync(
+      path.join(root, "packages/legal-policy/src/privacy-inventory.json"),
+      JSON.stringify({
+        browser_storage: [
+          { technology: "localStorage", identifier_kind: "exact", identifier: "unlisted-key" },
+        ],
+      }),
+    );
+    const undecided = run();
+    assert.equal(undecided.status, 1, "listed keys without a sign-out decision must fail");
+    assert.match(undecided.stderr, /sign_out/u);
+    writeFileSync(
+      path.join(root, "packages/legal-policy/src/privacy-inventory.json"),
+      JSON.stringify({
+        browser_storage: [
+          {
+            technology: "localStorage",
+            identifier_kind: "exact",
+            identifier: "unlisted-key",
+            sign_out: "remove",
+          },
+        ],
+      }),
+    );
+    assert.match(run().stderr, /stale/u);
+    assert.equal(generate().status, 0);
+    assert.equal(run().status, 0);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -208,4 +249,19 @@ test("an exact or matching prefix inventory row covers only its technology", () 
       ["localStorage", "openpost:handoff:token"],
     ],
   );
+});
+
+test("covers browser storage helpers as well as native calls", () => {
+  const keys = extractBrowserStorageIdentifiers(`
+    import { createStore } from 'idb-keyval';
+    createStore('openpost-imports', 'drafts');
+    writeLocalStorage("workspace", id);
+    writeSessionStorage(\`reply:\${id}\`, text);
+  `);
+  assert.deepEqual(keys.map(({ identifier }) => identifier).sort(), [
+    "drafts",
+    "openpost-imports",
+    "reply:",
+    "workspace",
+  ]);
 });

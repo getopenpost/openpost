@@ -1937,7 +1937,11 @@ export class RenderAheadPieceStore {
 				await this.withStoreLock(async () => {
 					const root = await this.adapter.getRoot();
 					if (!root) return;
-					const manifest = await this.freshManifestLocked(root);
+					// A full reconciliation can discard local pieces on a missing or outdated
+					// manifest. Leave those checks to the next normal use of the cache.
+					const { manifest, versionMatched } = await this.readManifestFromDisk(root);
+					this.manifest = versionMatched ? manifest : null;
+					if (!versionMatched) this.initPromise = null;
 					const cloudScopes = new Set<string>();
 					for (const [key, project] of Object.entries(manifest.projects)) {
 						if (project.scope !== LOCAL_RENDER_AHEAD_SCOPE && !key.startsWith(localPrefix)) {
@@ -1965,7 +1969,8 @@ export class RenderAheadPieceStore {
 							// Already removed.
 						}
 					}
-					await this.saveManifest(root, manifest);
+					if (versionMatched) await this.saveManifest(root, manifest);
+					else await root.removeEntry(MANIFEST_FILE).catch(() => undefined);
 				});
 			});
 		await this.writeChain;

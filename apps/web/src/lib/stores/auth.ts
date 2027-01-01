@@ -13,6 +13,7 @@ import {
 } from '@openpost/query-catalog';
 import type { QueryClient } from '@tanstack/svelte-query';
 import { appBootstrapQueryAPI } from '#lib/query/bootstrap.ts';
+import { settleDeviceOwner, watchDeviceOwner } from '#lib/device-data.ts';
 import { forgetStartAnswers } from '#lib/start-answers.ts';
 import {
 	registerQueryAuthorizationBoundary,
@@ -135,6 +136,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 	const bootstrapRoot = openPostBootstrapQueryKeys.appRoot();
 	const settleIdentity = (userID: string | null, supersedeAuthActions = false) => {
 		initializeGeneration += 1;
+		if (browser && userID && userID !== activeUserID) settleDeviceOwner(userID, activeUserID);
 		const identityChanged = identitySettled && activeUserID !== userID;
 		if (!identitySettled || activeUserID !== userID) {
 			identityEpoch += 1;
@@ -588,14 +590,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 			}
 		},
 		clearLocal() {
-			void purgeCloudVideoProjectDeviceData();
-			// Loaded on demand so signed-out pages never download draft storage.
-			void import('#lib/composer/unsaved-draft-storage.ts')
-				.then(({ purgeUnsavedDrafts }) => purgeUnsavedDrafts())
-				.catch(() => undefined);
-			void import('#lib/voice-note/device-data.ts')
-				.then(({ purgeVoiceRecordings }) => purgeVoiceRecordings())
-				.catch(() => undefined);
+			if (browser) settleDeviceOwner(null, activeUserID);
 			clearAccountState();
 		},
 		/** The page opened with a session this browser remembered and the server no longer knows. */
@@ -608,13 +603,11 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 		},
 		/** The person chose the sign-in page over signing in again in place. */
 		endExpiredSession() {
-			void purgeCloudVideoProjectDeviceData();
 			clearAccountState();
 		},
 		setUser(user: User | null) {
 			if (!user) {
-				void purgeCloudVideoProjectDeviceData();
-				clearAccountState();
+				this.clearLocal();
 				return;
 			}
 			if (user.id === activeUserID) {
@@ -671,6 +664,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 }
 
 export const auth = createAuthStore();
+if (browser) watchDeviceOwner(() => auth.dropRememberedSession());
 
 export function registerAuthQueryAuthorizationBoundary(
 	store: Pick<
@@ -801,15 +795,4 @@ function emailVerificationResult(data: {
 		emailVerificationEmail: data.email_verification_email,
 		emailDeliveryStatus: data.email_delivery_status
 	};
-}
-
-/** Loaded on demand so startup and signed-out pages never download video-editor cloud storage. */
-async function purgeCloudVideoProjectDeviceData(): Promise<void> {
-	try {
-		const { purgeCloudVideoProjectDeviceData: purge } =
-			await import('#lib/video-editor/cloud/device-data.ts');
-		purge();
-	} catch {
-		// Device cleanup is best-effort and must not block sign-out.
-	}
 }

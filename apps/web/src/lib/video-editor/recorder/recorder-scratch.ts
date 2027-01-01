@@ -1,3 +1,4 @@
+import { captureQueryAuthorizationIdentity } from '#lib/query/authorization-boundary.ts';
 import { recordingExtension } from './record-mime';
 import { createLogger } from '@openpost/editor-shared/workspace';
 import { openScratchWriter, type ScratchWriter } from './scratch-writer';
@@ -24,6 +25,7 @@ export interface ScratchRecoveryArtifact {
 }
 
 export interface ScratchRecoveryManifest {
+	owner?: string;
 	version: typeof RECOVERY_MANIFEST_VERSION;
 	sessionId: string;
 	createdAt: number;
@@ -285,20 +287,6 @@ export async function holdScratchRecoveryLock(sessionId: string): Promise<() => 
 	return releaseLock;
 }
 
-async function hasLiveScratchRecoveryOwner(sessionId: string): Promise<boolean> {
-	const locks = globalThis.navigator?.locks;
-	if (!locks) return false;
-	let liveOwner = false;
-	await locks.request(
-		recoveryLockName(sessionId),
-		{ ifAvailable: true, mode: 'exclusive' },
-		(lock) => {
-			liveOwner = lock === null;
-		}
-	);
-	return liveOwner;
-}
-
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion -- Recorder recovery manifests are untrusted OPFS JSON. This parser checks every field before returning the domain type. */
 function isScratchKind(value: unknown): value is ScratchKind {
 	return value === 'screen' || value === 'camera' || value === 'microphone';
@@ -313,6 +301,7 @@ function parseRecoveryManifest(value: unknown): ScratchRecoveryManifest | null {
 	const candidate = value as Partial<ScratchRecoveryManifest>;
 	if (
 		candidate.version !== RECOVERY_MANIFEST_VERSION ||
+		(candidate.owner !== undefined && typeof candidate.owner !== 'string') ||
 		typeof candidate.sessionId !== 'string' ||
 		!/^[a-zA-Z0-9-]+$/.test(candidate.sessionId) ||
 		!finiteNonNegative(candidate.createdAt) ||
@@ -357,6 +346,7 @@ function parseRecoveryManifest(value: unknown): ScratchRecoveryManifest | null {
 	}
 	return {
 		version: RECOVERY_MANIFEST_VERSION,
+		owner: candidate.owner,
 		sessionId: candidate.sessionId,
 		createdAt: candidate.createdAt,
 		status: candidate.status,
@@ -383,10 +373,19 @@ async function readRecoveryManifest(
 export async function writeScratchRecoveryManifest(
 	manifest: ScratchRecoveryManifest
 ): Promise<void> {
-	const normalized = parseRecoveryManifest(manifest);
+	const normalized = parseRecoveryManifest({
+		...manifest,
+		owner: manifest.owner ?? captureQueryAuthorizationIdentity()?.userID ?? ''
+	});
 	if (!normalized) throw new Error('Invalid recorder recovery manifest');
 	const dir = await getOpfsDir();
-	if (!dir) return;
+	if (dir) await persistRecoveryManifest(dir, normalized);
+}
+
+async function persistRecoveryManifest(
+	dir: FileSystemDirectoryHandle,
+	normalized: ScratchRecoveryManifest
+) {
 	const handle = await dir.getFileHandle(recoveryManifestName(normalized.sessionId), {
 		create: true
 	});
@@ -404,7 +403,33 @@ export async function writeScratchRecoveryManifest(
 	}
 }
 
+async function ownedManifest(dir: FileSystemDirectoryHandle, name: string, owner: string) {
+	const locks = globalThis.navigator?.locks;
+	const sessionId = name.slice(RECOVERY_MANIFEST_PREFIX.length, -RECOVERY_MANIFEST_SUFFIX.length);
+	const read = async () => {
+		const manifest = await readRecoveryManifest(dir, name);
+		if (!manifest || manifest.sessionId !== sessionId) return null;
+		if (manifest.owner === undefined) {
+			// A legacy session belongs to the first signed-in account that can claim it.
+			if (!owner || !locks) return null;
+			manifest.owner = owner;
+			try {
+				await persistRecoveryManifest(dir, manifest);
+			} catch {
+				// Try again when storage is writable. Never show an item before the claim commits.
+				return null;
+			}
+		}
+		return manifest.owner === owner ? manifest : null;
+	};
+	if (!locks) return read();
+	return locks.request(recoveryLockName(sessionId), { ifAvailable: true }, (lock) =>
+		lock ? read() : null
+	);
+}
+
 export async function loadRecoverableScratchSessions(): Promise<RecoveredScratchSession[]> {
+	const owner = captureQueryAuthorizationIdentity()?.userID ?? '';
 	const dir = await getOpfsDir();
 	if (!dir) return [];
 	const sessions: RecoveredScratchSession[] = [];
@@ -416,14 +441,8 @@ export async function loadRecoverableScratchSessions(): Promise<RecoveredScratch
 		) {
 			continue;
 		}
-		const manifest = await readRecoveryManifest(dir, name);
+		const manifest = await ownedManifest(dir, name, owner);
 		if (!manifest) continue;
-		if (
-			manifest.status === 'recording' &&
-			(await hasLiveScratchRecoveryOwner(manifest.sessionId))
-		) {
-			continue;
-		}
 		const artifacts: RecoveredScratchArtifact[] = [];
 		for (const artifact of manifest.artifacts) {
 			try {
@@ -454,6 +473,7 @@ export async function loadRecoverableScratchSessions(): Promise<RecoveredScratch
 		}
 		if (artifacts.length > 0) sessions.push({ manifest, artifacts });
 	}
+	if (owner !== (captureQueryAuthorizationIdentity()?.userID ?? '')) return [];
 	return sessions.sort((left, right) => left.manifest.createdAt - right.manifest.createdAt);
 }
 

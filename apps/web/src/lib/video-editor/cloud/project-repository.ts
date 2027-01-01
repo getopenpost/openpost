@@ -33,11 +33,9 @@ import {
 	offlineMediaURL,
 	readOfflineCloudProject
 } from './offline-project-cache';
-import {
-	VIDEO_PROJECT_DEVICE_KEY as DEVICE_KEY,
-	VIDEO_PROJECT_OUTBOX_DATABASE as OUTBOX_DATABASE
-} from './device-data';
 
+const DEVICE_KEY = 'openpost:video-project-device-id:v1';
+const OUTBOX_DATABASE = 'openpost-video-project-sync';
 const OUTBOX_STORE = 'state';
 const OUTBOX_KEY = 'mutation-outbox-v1';
 

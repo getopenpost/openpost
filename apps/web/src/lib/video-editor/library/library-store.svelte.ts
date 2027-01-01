@@ -39,7 +39,7 @@ export const videoLibrary = {
 		workspaceId = nextWorkspaceId;
 		userId = nextUserId;
 		entries = [];
-		const loaded = await listLibraryEntries(nextScope);
+		const loaded = await listLibraryEntries(nextScope, nextUserId);
 		if (generation === revision)
 			entries = loaded
 				.map((entry) => ({
@@ -59,8 +59,13 @@ export const videoLibrary = {
 					entries.find((entry) => entry.id === favorite.entry_id) ??
 					catalog.find((entry) => entry.id === favorite.entry_id);
 				if (!current) continue;
-				const next = { ...current, favorite: favorite.favorite, favoriteOwnerID: nextUserId };
-				await putLibraryEntry(next);
+				const next = {
+					...current,
+					owner: nextUserId,
+					favorite: favorite.favorite,
+					favoriteOwnerID: nextUserId
+				};
+				await putLibraryEntry(next, nextUserId);
 				if (generation !== revision) return;
 				entries = [...entries.filter((entry) => entry.id !== next.id), next];
 			}
@@ -80,6 +85,7 @@ export const videoLibrary = {
 		const targetWorkspaceId = workspaceId;
 		const targetUserId = userId;
 		const entry: LibraryEntry = {
+			owner: targetUserId,
 			id,
 			slots,
 			scope,
@@ -90,7 +96,7 @@ export const videoLibrary = {
 			favoriteOwnerID: targetUserId,
 			position: Date.now()
 		};
-		await putLibraryEntry(entry);
+		await putLibraryEntry(entry, targetUserId);
 		if (entry.scope === scope && targetWorkspaceId === workspaceId && targetUserId === userId) {
 			entries = [...entries.filter((value) => value.id !== id), entry];
 			syncFavorite(entry, targetWorkspaceId);
@@ -115,7 +121,7 @@ export const videoLibrary = {
 		const targetUserId = userId;
 		const current = entries.find((value) => value.id === entry.id);
 		if (!current) return;
-		const next = await patchLibraryEntry(current.id, {
+		const next = await patchLibraryEntry(current.id, targetUserId, {
 			...patch,
 			favorite: patch.favorite ?? current.favorite,
 			favoriteOwnerID: targetUserId
@@ -128,6 +134,7 @@ export const videoLibrary = {
 		}
 	},
 	async restore(entry: LibraryEntry): Promise<void> {
+		if (entry.owner !== userId || entry.scope !== scope) return;
 		revision++;
 		const targetWorkspaceId = workspaceId;
 		const targetUserId = userId;
@@ -136,7 +143,7 @@ export const videoLibrary = {
 			favorite: (entry.favoriteOwnerID ?? '') === targetUserId && entry.favorite,
 			favoriteOwnerID: targetUserId
 		};
-		await putLibraryEntry(restored);
+		await putLibraryEntry(restored, targetUserId);
 		if (entry.scope === scope && targetWorkspaceId === workspaceId && targetUserId === userId) {
 			entries = [...entries.filter((value) => value.id !== entry.id), restored].toSorted(
 				(a, b) => a.position - b.position
@@ -148,7 +155,7 @@ export const videoLibrary = {
 		revision++;
 		const targetWorkspaceId = workspaceId;
 		const targetUserId = userId;
-		await deleteLibraryEntry(entry.id);
+		await deleteLibraryEntry(entry.id, targetUserId);
 		if (targetUserId === userId) syncFavorite({ ...entry, favorite: false }, targetWorkspaceId);
 		if (targetWorkspaceId !== workspaceId || targetUserId !== userId || entry.scope !== scope)
 			return;

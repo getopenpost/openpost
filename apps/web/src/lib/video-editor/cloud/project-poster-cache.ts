@@ -46,8 +46,3 @@ export async function readCloudProjectPoster(
 		return null;
 	}
 }
-
-export function purgeCloudProjectPosters(): void {
-	if (!available()) return;
-	void caches.delete(CACHE_NAME);
-}

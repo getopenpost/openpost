@@ -1,0 +1,78 @@
+{
+	"localStorage": {
+		"exact": [
+			"openpost:voice-notes",
+			"openpost:video-project-device-id:v1",
+			"openpost:video-project-local-imports:v1",
+			"openpost_current_workspace",
+			"openpost:review-name",
+			"oauth_workspace_id",
+			"oauth_mastodon_server",
+			"oauth_mastodon_instance_url",
+			"oauth_fediverse_provider",
+			"oauth_fediverse_server",
+			"oauth_fediverse_instance_url",
+			"openpost-command-palette-recent",
+			"openpost-start-theme",
+			"openpost-start-answers",
+			"openpost:device-owner"
+		],
+		"prefix": [
+			"openpost:video-editor:poster:",
+			"openpost:create:accounts:",
+			"openpost:scratchpad:",
+			"openpost:repurpose:"
+		]
+	},
+	"sessionStorage": {
+		"exact": [
+			"openpost-composer-open",
+			"openpost:client-connection",
+			"openpost:review-link",
+			"openpost.feedback-diagnostics",
+			"openpost_reauth_pending_action",
+			"openpost_reauth_grants",
+			"openpost:x-messaging-authorization",
+			"openpost:device-owner"
+		],
+		"prefix": [
+			"openpost:search:",
+			"openpost:inbox:",
+			"openpost:editor-handoff:return:",
+			"openpost-image-editor-export-v1:",
+			"openpost:writing:",
+			"openpost:working:",
+			"openpost:reply:",
+			"openpost:scratchpad:",
+			"openpost:ideate:",
+			"openpost:plan-week:",
+			"openpost:inbox-send:",
+			"openpost_account_setup_handled:",
+			"openpost-first-post:",
+			"openpost-website-start:",
+			"openpost:departures:",
+			"openpost:series:"
+		]
+	},
+	"databases": [
+		"openpost-voice-notes",
+		"openpost-video-project-sync",
+		"openpost-unsaved-drafts",
+		"openpost-tool-drafts"
+	],
+	"stores": [{ "database": "openpost-studio", "store": "documents" }],
+	"directories": [
+		"openpost-video-exports",
+		"openpost-source-transcripts",
+		"openpost-video-streams",
+		"openpost-video-cache-v1",
+		"interpolation-tmp",
+		"upscale-tmp",
+		"openpost-export-scratch"
+	],
+	"caches": {
+		"exact": ["openpost-cloud-video-projects-v1", "openpost-cloud-video-project-posters-v1"],
+		"prefix": []
+	},
+	"cloudRenderAhead": true
+}

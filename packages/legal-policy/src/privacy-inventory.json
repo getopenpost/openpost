@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "reviewed_on": "2026-11-02",
-  "next_review_on": "2026-12-01",
+  "reviewed_on": "2027-01-01",
+  "next_review_on": "2027-02-01",
   "summary_notice": "This plain-language summary is a guide, not a replacement for the Privacy Policy. If it differs from the full policy, the full policy controls.",
   "summary_points": [
     "The managed service stores the account, workspace, publishing, media, security, billing, and support data needed to provide OpenPost.",
@@ -404,6 +404,7 @@
       "purpose": "Keeps a recording you made with Say it until its text is saved, so a reload, a crash or a failed download does not lose it. The sound never leaves the browser.",
       "scope": "Application origin and browser profile; each recording is kept for one signed-in user and Workspace.",
       "duration": "Each recording is removed once its text is saved or you discard it, on sign-out, or when site data is cleared.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": [
         "apps/web/src/lib/voice-note/recordings.ts",
@@ -419,6 +420,8 @@
       "purpose": "Holds the start time, length and unsaved text of each waiting recording inside the openpost-voice-notes database.",
       "scope": "Application origin and browser profile; each recording is kept for one signed-in user and Workspace.",
       "duration": "Removed with the recording.",
+      "sign_out": "remove",
+      "database": "openpost-voice-notes",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/voice-note/recordings.ts"]
     },
@@ -431,6 +434,8 @@
       "purpose": "Holds the sound of each waiting recording inside the openpost-voice-notes database.",
       "scope": "Application origin and browser profile.",
       "duration": "Removed with the recording.",
+      "sign_out": "remove",
+      "database": "openpost-voice-notes",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/voice-note/recordings.ts"]
     },
@@ -443,6 +448,7 @@
       "purpose": "Marks that a recording is waiting to become text. It holds no sound or text.",
       "scope": "Application origin and browser profile.",
       "duration": "Until no recording waits, on sign-out, or when site data is cleared.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/voice-note/device-data.ts"]
     },
@@ -454,7 +460,8 @@
       "identifier": "openpost:search:",
       "purpose": "Keeps the last six results you opened from a search, so they are offered again.",
       "scope": "Application origin and browser tab, separated by signed-in user and Workspace.",
-      "duration": "Until the tab closes or site data is cleared.",
+      "duration": "Until you sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/search/recent-findings.svelte.ts"]
     },
@@ -466,9 +473,10 @@
       "identifier": "openpost:inbox:",
       "purpose": "Keeps replies and notes about a person that you have not sent or saved, so a reload does not lose them.",
       "scope": "Application origin and browser tab, separated by signed-in user and Workspace.",
-      "duration": "Until they are sent, saved or erased, or the tab closes.",
+      "duration": "Until you send, save or erase the text, sign out, switch accounts or close the tab.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
-      "source_refs": ["apps/web/src/routes/inbox/kept-map.svelte.ts"]
+      "source_refs": ["apps/web/src/lib/kept-map.svelte.ts"]
     },
     {
       "id": "local-video-project-outbox",
@@ -478,7 +486,8 @@
       "identifier": "openpost-video-project-sync",
       "purpose": "Keeps authored project mutations until the managed service accepts them, including while the browser is offline.",
       "scope": "Application origin and browser profile; the mutation-outbox-v1 record includes Workspace and project identifiers.",
-      "duration": "Each entry is removed after the server accepts it, or when site data is cleared.",
+      "duration": "Until the server accepts the changes, you sign out, switch accounts or clear site data.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/video-editor/cloud/project-repository.ts"]
     },
@@ -491,6 +500,7 @@
       "purpose": "Keeps composer text and media references the server has not confirmed yet, so a lost session, a reload or a closed tab does not lose typing.",
       "scope": "Application origin and browser profile; each record is keyed by user, Workspace and post.",
       "duration": "Each record is removed once the server confirms the save, after 7 days, on sign-out, or when site data is cleared.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/composer/unsaved-draft-storage.ts"]
     },
@@ -502,7 +512,8 @@
       "identifier": "openpost:video-project-device-id:v1",
       "purpose": "Labels revision authorship and conflict branches with a stable browser installation identifier.",
       "scope": "Application origin and browser profile.",
-      "duration": "Until site data is cleared.",
+      "duration": "Until you sign out, switch accounts or clear site data.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/cloud/project-repository.ts"]
     },
@@ -514,7 +525,8 @@
       "identifier": "openpost:video-project-local-imports:v1",
       "purpose": "Keeps one generated cloud project ID for each Workspace and Local-only project pair so a resumed import updates the same Cloud Video Project instead of creating a duplicate.",
       "scope": "Application origin and current browser profile; keys contain Workspace and Local-only project IDs, and values are generated cloud project IDs.",
-      "duration": "Until site data is cleared.",
+      "duration": "Until you sign out, switch accounts or clear site data.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/cloud/import-local-project.ts"]
     },
@@ -527,6 +539,7 @@
       "purpose": "Keeps a validated Cloud Video Project document and its required source media available when the user chooses offline access.",
       "scope": "Application origin and current browser profile; entries are separated by Workspace, project, and media ID.",
       "duration": "Until the user removes the offline copy, signs out, or clears site data.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/cloud/offline-project-cache.ts"]
     },
@@ -538,7 +551,9 @@
       "identifier": "state",
       "purpose": "Stores the mutation-outbox-v1 record inside the openpost-video-project-sync database while authored Cloud Video Project changes are waiting for the managed service.",
       "scope": "Application origin and current browser profile; the record includes Workspace and project identifiers.",
-      "duration": "Accepted mutations are removed from the record. The database is removed on sign-out or when site data is cleared.",
+      "duration": "Accepted changes leave the record. Signing out, switching accounts or clearing site data removes the record.",
+      "sign_out": "remove",
+      "database": "openpost-video-project-sync",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/video-editor/cloud/project-repository.ts"]
     },
@@ -551,6 +566,7 @@
       "purpose": "Authenticates a browser session without exposing the token to application JavaScript.",
       "scope": "Application origin; Path=/; HttpOnly; SameSite=Lax; Secure on HTTPS.",
       "duration": "Seven days unless logout, revocation, password reset, or account deletion ends it sooner.",
+      "sign_out": "server_cookie",
       "necessity": "strictly_necessary",
       "source_refs": [
         "apps/server/internal/api/handlers/auth.go",
@@ -566,6 +582,7 @@
       "purpose": "Lets people who open a private Hosted signup link continue registration while the public waitlist is active.",
       "scope": "Application origin, limited to /api/v1/auth over HTTPS. SameSite=Lax. The registration page sets it from the link fragment.",
       "duration": "Two hours after opening the link or until browser site data is cleared.",
+      "sign_out": "server_cookie",
       "necessity": "strictly_necessary",
       "source_refs": [
         "apps/web/src/app.html",
@@ -582,6 +599,7 @@
       "purpose": "Binds an OIDC sign-in, link, or reauthentication callback to the browser that started it.",
       "scope": "Application origin; Path=/api/v1/auth/oidc/; HttpOnly; SameSite=Lax; Secure on HTTPS.",
       "duration": "Expires after ten minutes and is cleared after a successfully completed callback; browser site-data clearing can remove it sooner.",
+      "sign_out": "server_cookie",
       "necessity": "strictly_necessary",
       "source_refs": [
         "apps/server/internal/api/handlers/oidc.go",
@@ -597,6 +615,7 @@
       "purpose": "Keeps the selected interface language across visits.",
       "scope": "Application and marketing origins separately; Path=/; readable by the page.",
       "duration": "400 days or until the user changes the language or clears site data.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": [
         "apps/web/project.inlang/settings.json",
@@ -613,6 +632,7 @@
       "purpose": "Keeps the application sidebar expanded or collapsed.",
       "scope": "Application origin; Path=/; readable by the page.",
       "duration": "Seven days after the last sidebar change or until site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": [
         "apps/web/src/lib/components/ui/sidebar/constants.ts",
@@ -628,6 +648,7 @@
       "purpose": "Keeps the visitor\u2019s persistent, cookieless, or fully off browser-analytics choice, and whether it was made since page recordings were described, and prevents repeated prompts.",
       "scope": "Hosted OpenPost sibling subdomains through Domain=.openpo.st; host-only on self-hosted domains; Path=/; SameSite=Lax; Secure on HTTPS.",
       "duration": "One year after the latest choice, or until the visitor changes the choice or clears site data.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["packages/telemetry/src/index.ts"]
     },
@@ -640,6 +661,7 @@
       "purpose": "Keeps first-party visitor and session identity across OpenPost sibling subdomains only after the visitor allows analytics cookies.",
       "scope": "Hosted OpenPost sibling subdomains through Domain=.openpo.st; host-only on self-hosted domains; used only in persistent analytics mode.",
       "duration": "Up to one year under the PostHog SDK setting, or until full opt-out, site-data clearing, or SDK expiry removes it.",
+      "sign_out": "analytics",
       "necessity": "analytics",
       "source_refs": ["packages/telemetry/src/index.ts"]
     },
@@ -652,6 +674,7 @@
       "purpose": "Keeps the light, dark, or system color-mode preference.",
       "scope": "Application and marketing origins separately.",
       "duration": "Until the preference is changed or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": [
         "apps/web/src/routes/+layout.svelte",
@@ -668,6 +691,7 @@
       "purpose": "Keeps the user's choice to show or hide the sidebar calendar.",
       "scope": "Application origin and current browser profile.",
       "duration": "Until the preference is changed or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/stores/sidebar-preferences.svelte.ts"]
     },
@@ -680,6 +704,7 @@
       "purpose": "Keeps the page someone chose to open OpenPost on: a new post, Today or Posts.",
       "scope": "Application origin and current browser profile.",
       "duration": "Until the preference is changed or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": [
         "apps/web/src/app.html",
@@ -695,6 +720,7 @@
       "purpose": "Remembers where the post editor sits, its text style and its hint, so the text box shown while OpenPost loads is in the same place. It never stores words someone writes.",
       "scope": "Application origin and current browser profile.",
       "duration": "Until the next start replaces it or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/app.html", "apps/web/src/lib/start-writing.ts"]
     },
@@ -707,6 +733,7 @@
       "purpose": "Keeps the user's choice to show or hide the wide-screen post preview. It stores only an on/off preference.",
       "scope": "Application origin and current browser profile.",
       "duration": "Until the preference is changed or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/components/compose-text-post.svelte"]
     },
@@ -718,7 +745,8 @@
       "identifier": "openpost-composer-open",
       "purpose": "Keeps an explicitly opened composer available in the current tab instead of redirecting to the user's default start page. It does not store post content.",
       "scope": "Application origin in the current browser tab.",
-      "duration": "Until the user leaves the composer, opens OpenPost again, clears site data, or the browser ends the tab session.",
+      "duration": "Until you leave the composer, reopen OpenPost, sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": [
         "apps/web/src/app.html",
@@ -734,6 +762,7 @@
       "purpose": "Library-owned theme name storage; OpenPost currently uses the default unnamed theme.",
       "scope": "Application and marketing origins separately.",
       "duration": "Until the theme changes, the library removes the key, or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": [
         "apps/web/src/routes/+layout.svelte",
@@ -749,6 +778,7 @@
       "purpose": "Keeps the documentation site's light, dark, or system color-mode preference.",
       "scope": "Documentation origin and current browser profile.",
       "duration": "Until the preference changes or documentation site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/docs/components/providers.tsx"]
     },
@@ -761,6 +791,7 @@
       "purpose": "Remembers the last release you opened or dismissed so the update reminder stays hidden until the next version.",
       "scope": "Per account and application origin in this browser.",
       "duration": "Until a newer version replaces it or browser site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/stores/releases.svelte.ts"]
     },
@@ -773,6 +804,7 @@
       "purpose": "Restores the last selected workspace and its safe display metadata.",
       "scope": "Application origin for the current browser profile.",
       "duration": "Until another workspace is selected, the account loses access, logout/account cleanup removes it, or site data is cleared.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/stores/workspace.svelte.ts"]
     },
@@ -785,6 +817,7 @@
       "purpose": "Keeps the interface-sound on or off preference.",
       "scope": "Application and marketing origins separately.",
       "duration": "Until the preference changes or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/stores/sound-preferences.svelte.ts"]
     },
@@ -797,6 +830,7 @@
       "purpose": "Keeps the choice to show composer destination tabs as account pictures only.",
       "scope": "Application origin.",
       "duration": "Until the preference changes or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/stores/composer-preferences.svelte.ts"]
     },
@@ -808,7 +842,8 @@
       "identifier": "openpost:client-connection",
       "purpose": "A random value binds account review and confirmation to the tab that started the provider sign-in. It contains no account details or connection link.",
       "scope": "Application origin in the current browser tab.",
-      "duration": "Removed on confirmation or cancellation. Otherwise replaced at the next sign-in from a link or cleared when the tab closes.",
+      "duration": "Until confirmation, cancellation, a new sign-in link, sign-out, an account change or the end of the tab session.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/routes/connect/+page.svelte"]
     },
@@ -820,7 +855,8 @@
       "identifier": "openpost:review-link",
       "purpose": "Keeps the opened review link and unsent words in the tab, so a reload shows the same posts. The link itself is removed from the address.",
       "scope": "Application origin in the current browser tab.",
-      "duration": "Removed when the link ends. Otherwise cleared when the tab closes.",
+      "duration": "Until the link ends, you sign out, switch accounts or close the tab.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/routes/approve/review-link.ts"]
     },
@@ -832,7 +868,8 @@
       "identifier": "openpost:review-name",
       "purpose": "Remembers the name someone typed when answering through a review link, so they type it once.",
       "scope": "Application origin.",
-      "duration": "Until site data is cleared or the name is changed.",
+      "duration": "Until you change the name, sign out, switch accounts or clear site data.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/routes/approve/review-link.ts"]
     },
@@ -844,7 +881,8 @@
       "identifier": "oauth_workspace_id",
       "purpose": "Carries the selected workspace through browser-staged Fediverse code exchanges. Other social OAuth starts currently also write this key but rely on server callback state.",
       "scope": "Application origin.",
-      "duration": "Removed after a successful Fediverse exchange or account-data cleanup; otherwise retained until replaced or site data is cleared.",
+      "duration": "Until the exchange succeeds, the value is replaced, you sign out, switch accounts or clear site data.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": [
         "apps/web/src/lib/account-management-route.ts",
@@ -860,7 +898,8 @@
       "identifier": "oauth_mastodon_server",
       "purpose": "Restores the named configured Mastodon server after its OAuth redirect.",
       "scope": "Application origin.",
-      "duration": "Removed after a successful exchange, when another Mastodon connection mode replaces it, or when account/site data is cleared.",
+      "duration": "Until the exchange succeeds, the value is replaced, you sign out, switch accounts or clear site data.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": [
         "apps/web/src/lib/account-management-route.ts",
@@ -875,7 +914,8 @@
       "identifier": "oauth_mastodon_instance_url",
       "purpose": "Restores a custom Mastodon instance URL after its OAuth redirect.",
       "scope": "Application origin.",
-      "duration": "Removed after a successful exchange, when another Mastodon connection mode replaces it, or when account/site data is cleared.",
+      "duration": "Until the exchange succeeds, the value is replaced, you sign out, switch accounts or clear site data.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": [
         "apps/web/src/lib/account-management-route.ts",
@@ -890,7 +930,8 @@
       "identifier": "oauth_fediverse_provider",
       "purpose": "Restores whether a browser-staged Fediverse code exchange is connecting Mastodon or Pixelfed.",
       "scope": "Application origin.",
-      "duration": "Removed after a successful exchange or account-data cleanup; otherwise retained until replaced or site data is cleared.",
+      "duration": "Until the exchange succeeds, the value is replaced, you sign out, switch accounts or clear site data.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/account-management-route.ts"]
     },
@@ -902,7 +943,8 @@
       "identifier": "oauth_fediverse_server",
       "purpose": "Restores the named preconfigured Mastodon or Pixelfed server after its OAuth redirect.",
       "scope": "Application origin.",
-      "duration": "Removed after a successful exchange, when another Fediverse connection mode replaces it, or when account/site data is cleared.",
+      "duration": "Until the exchange succeeds, the value is replaced, you sign out, switch accounts or clear site data.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/account-management-route.ts"]
     },
@@ -914,7 +956,8 @@
       "identifier": "oauth_fediverse_instance_url",
       "purpose": "Restores a custom Mastodon or Pixelfed instance URL after its OAuth redirect.",
       "scope": "Application origin.",
-      "duration": "Removed after a successful exchange, when another Fediverse connection mode replaces it, or when account/site data is cleared.",
+      "duration": "Until the exchange succeeds, the value is replaced, you sign out, switch accounts or clear site data.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/account-management-route.ts"]
     },
@@ -927,6 +970,7 @@
       "purpose": "Prevents replaying the first-connected-account celebration for the same workspace.",
       "scope": "Application origin; one suffix per workspace ID.",
       "duration": "Until site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/routes/accounts/callback/+page.svelte"]
     },
@@ -939,6 +983,7 @@
       "purpose": "Keeps Image Editor tool sizes, tolerances, smoothing, pressure, sampling, and related preferences.",
       "scope": "Application origin and public Image Editor on that origin.",
       "duration": "Until preferences are replaced or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/image-editor/components/image-editor-shell.svelte"]
     },
@@ -951,6 +996,7 @@
       "purpose": "Records that first-edit guidance was dismissed.",
       "scope": "Application origin and public Image Editor on that origin.",
       "duration": "Until site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/image-editor/components/image-editor-shell.svelte"]
     },
@@ -963,6 +1009,7 @@
       "purpose": "Keeps up to eight recent Image Editor color choices.",
       "scope": "Application origin and public Image Editor on that origin.",
       "duration": "Until colors are replaced or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": [
         "apps/web/src/lib/image-editor/editor.svelte.ts",
@@ -978,6 +1025,7 @@
       "purpose": "Keeps the last Image Editor export destination and scale, so Export opens on them.",
       "scope": "Application origin and public Image Editor on that origin.",
       "duration": "Until the choice is replaced or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/image-editor/components/image-editor-export-dialog.svelte"]
     },
@@ -990,6 +1038,7 @@
       "purpose": "Keeps Image Editor asset, inspector, and layer panel sizes.",
       "scope": "Application origin and public Image Editor on that origin.",
       "duration": "Until layout values are replaced or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/image-editor/components/image-editor-shell.svelte"]
     },
@@ -1002,6 +1051,7 @@
       "purpose": "Records whether the Image Editor Edit workspace layer pane has a user-chosen height.",
       "scope": "Application origin and public Image Editor on that origin.",
       "duration": "Until the Edit workspace layout is reset or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/image-editor/components/image-editor-shell.svelte"]
     },
@@ -1014,6 +1064,7 @@
       "purpose": "Keeps the user-chosen Image Editor Color workspace layer pane height.",
       "scope": "Application origin and public Image Editor on that origin.",
       "duration": "Until the Color workspace layout is reset or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/image-editor/components/image-editor-shell.svelte"]
     },
@@ -1026,6 +1077,7 @@
       "purpose": "Keeps Image Editor snapping, rulers, guides, and grid preferences.",
       "scope": "Application origin and public Image Editor on that origin.",
       "duration": "Until view values are replaced or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/image-editor/components/image-editor-shell.svelte"]
     },
@@ -1038,6 +1090,7 @@
       "purpose": "Remembers which editor panel sections are open or collapsed.",
       "scope": "Application origin.",
       "duration": "Until preferences are replaced or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/components/editor-density/section-state.ts"]
     },
@@ -1050,6 +1103,7 @@
       "purpose": "Remembers whether new videos are saved to OpenPost or to this device.",
       "scope": "Application origin.",
       "duration": "Until preferences are replaced or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/project/project-operations.ts"]
     },
@@ -1062,6 +1116,7 @@
       "purpose": "Remembers how fast exports ran on this device so the export time estimate matches it.",
       "scope": "Application origin.",
       "duration": "Until site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/export/export-speed.ts"]
     },
@@ -1074,6 +1129,7 @@
       "purpose": "Remembers whether this device's hardware video encoder works and how fast it is, so exports use it only when it helps.",
       "scope": "Application origin.",
       "duration": "Up to 24 hours, or until site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/media/hardware-export-probe.ts"]
     },
@@ -1085,7 +1141,8 @@
       "identifier": "openpost-cloud-video-project-posters-v1",
       "purpose": "Keeps poster frames of Cloud Video Projects for the project list on this device.",
       "scope": "Application origin and the signed-in Workspace.",
-      "duration": "Until the project is deleted, the poster is replaced, or site data is cleared.",
+      "duration": "Until the project is deleted, the poster is replaced, you sign out, switch accounts or clear site data.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/cloud/project-poster-cache.ts"]
     },
@@ -1097,7 +1154,8 @@
       "identifier": "openpost:video-editor:poster:",
       "purpose": "Records which project version each poster frame was made from, so posters are only regenerated after edits.",
       "scope": "Application origin.",
-      "duration": "Until the project changes or site data is cleared.",
+      "duration": "Until the project changes, you sign out, switch accounts or clear site data.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/project/project-poster-runtime.ts"]
     },
@@ -1110,6 +1168,7 @@
       "purpose": "Keeps the Video Editor preview zoom, monitor volume, mute and safe-area overlay settings.",
       "scope": "Application origin and current browser profile.",
       "duration": "Until the settings are replaced or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/preview/playback-settings.svelte.ts"]
     },
@@ -1122,6 +1181,7 @@
       "purpose": "Keeps the user's selected Color scope, such as RGB Parade, waveform, vectorscope, or histogram.",
       "scope": "Application origin and current browser profile.",
       "duration": "Until the scope is replaced or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/components/color-scopes.svelte"]
     },
@@ -1134,6 +1194,7 @@
       "purpose": "Keeps the Color scopes in the single-scope or grid layout the user last selected.",
       "scope": "Application origin and current browser profile.",
       "duration": "Until the layout is replaced or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/components/color-scopes.svelte"]
     },
@@ -1146,6 +1207,7 @@
       "purpose": "Keeps the user's named color-grade presets for reuse across browser-local Video Editor projects.",
       "scope": "Application origin and current browser profile; at most 64 presets.",
       "duration": "Until a preset is removed or replaced, or site data is cleared.",
+      "sign_out": "local_work",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/effects/color-grade-presets.ts"]
     },
@@ -1158,6 +1220,7 @@
       "purpose": "Keeps the user's named visual-effect presets for reuse across browser-local Video Editor projects.",
       "scope": "Application origin and current browser profile; the stored catalogue and each preset are size-bounded.",
       "duration": "Until a preset is removed or replaced, or site data is cleared.",
+      "sign_out": "local_work",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/effects/effect-presets.ts"]
     },
@@ -1170,6 +1233,7 @@
       "purpose": "Keeps the user's performance-overlay and clip-timing-overlay choices. It does not store project names, media identifiers, clip labels, or file paths.",
       "scope": "Application origin and current browser profile.",
       "duration": "Until the choices are replaced or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/preview/diagnostics.svelte.ts"]
     },
@@ -1182,6 +1246,7 @@
       "purpose": "Keeps voiceover input, noise suppression, automatic gain, timeline mute, and sync-offset preferences. It does not store recorded audio.",
       "scope": "Application origin and current browser profile.",
       "duration": "Until the preferences are replaced or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/recorder/voiceover-recorder.svelte.ts"]
     },
@@ -1194,6 +1259,7 @@
       "purpose": "Keeps the user's named cubic-Bezier and spring easing presets for reuse across browser-local Video Editor projects.",
       "scope": "Application origin and current browser profile.",
       "duration": "Until a preset is removed or replaced, or site data is cleared.",
+      "sign_out": "local_work",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/timeline/custom-easing-presets.ts"]
     },
@@ -1206,6 +1272,7 @@
       "purpose": "Keeps first-party analytics state on the current origin only after the visitor allows persistent analytics.",
       "scope": "Current application, marketing, or documentation origin; used only in persistent analytics mode and synchronized through the cookie identity.",
       "duration": "Until full opt-out, site-data clearing, browser eviction, or SDK expiry removes the state.",
+      "sign_out": "analytics",
       "necessity": "analytics",
       "source_refs": ["packages/telemetry/src/index.ts"]
     },
@@ -1218,6 +1285,7 @@
       "purpose": "Retries transient Vite chunk load failures with exponential back-off and a session retry budget so a stale deployment or first-load dev race recovers without an infinite reload loop.",
       "scope": "Application and marketing origins separately, within the current browser tab session.",
       "duration": "Entries older than 15 seconds are treated as expired; the budget allows three retries and ends after a successful application load, when the tab session ends, or when site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": [
         "apps/web/src/hooks.client.ts",
@@ -1232,7 +1300,8 @@
       "identifier": "openpost.feedback-diagnostics",
       "purpose": "Keeps the tab's recent page paths, failed API requests (method, path without query, status and timing) and sanitized page error messages across reloads, so an error that prompted a reload can still be included in a feedback report. It is sent only when the user ticks diagnostics and sends feedback.",
       "scope": "Application origin and current browser tab session.",
-      "duration": "Holds at most the last 10 page paths, 15 failed requests and 10 errors; removed when the tab session ends or site data is cleared.",
+      "duration": "Up to 10 page paths, 15 failed requests and 10 errors, until you sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/feedback-diagnostics.ts"]
     },
@@ -1244,7 +1313,8 @@
       "identifier": "openpost_reauth_pending_action",
       "purpose": "Matches an OIDC reauthentication return to the sensitive action that requested it.",
       "scope": "Application origin and current browser tab session.",
-      "duration": "Removed after the returned grant is stored or when the start request fails; otherwise removed when the tab session ends or site data is cleared.",
+      "duration": "Until the grant is stored, the request fails, you sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/auth/reauth.ts"]
     },
@@ -1256,7 +1326,8 @@
       "identifier": "openpost_reauth_grants",
       "purpose": "Temporarily holds action-bound reauthentication grants until the requested sensitive action consumes them.",
       "scope": "Application origin and current browser tab session.",
-      "duration": "Each grant is accepted for at most five minutes and is removed when consumed; storage also ends with the tab session or site-data clearing.",
+      "duration": "Grants work for up to five minutes. They are removed on use, sign-out, an account change, tab closure or site-data clearing.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/auth/reauth.ts"]
     },
@@ -1268,7 +1339,8 @@
       "identifier": "openpost:editor-handoff:return:",
       "purpose": "Restores the composer destination and unsaved snapshot after an Image or Video Editor handoff.",
       "scope": "Application origin and current browser tab session; one random-token suffix per handoff.",
-      "duration": "It becomes unusable at its stored expiry and is removed on a later read. Explicit clearing, the end of the tab session, or site-data clearing can remove it sooner.",
+      "duration": "Removed when read after expiry, explicitly cleared, or when you sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/editor-handoff.ts"]
     },
@@ -1280,7 +1352,8 @@
       "identifier": "openpost-image-editor-export-v1:",
       "purpose": "Resumes a multi-page Image Editor save or attachment without re-uploading successful pages.",
       "scope": "Application origin and current tab; suffix contains design ID, export mode, and format.",
-      "duration": "Removed after the export is cleared or when the tab session ends or site data is cleared.",
+      "duration": "Until you clear the export, sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/image-editor/components/image-editor-shell.svelte"]
     },
@@ -1293,6 +1366,7 @@
       "purpose": "Keeps the visitor's pause or play choice for marketing-page motion during the current tab session.",
       "scope": "Marketing origin and current browser tab session.",
       "duration": "Until the tab session ends or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/marketing/src/routes/_components/HeroResultsCarousel.svelte"]
     },
@@ -1304,7 +1378,8 @@
       "identifier": "openpost-studio",
       "purpose": "Stores unsynced authenticated recovery documents and public Image Editor designs and media in the documents, guest-designs, and guest-media object stores.",
       "scope": "Application origin; browser profile. The original database name is retained for compatibility.",
-      "duration": "Authenticated recovery becomes unusable after seven days and is removed on a later load; a newer recovery or explicit clear can remove it sooner. Guest designs remain until the user deletes them, the browser evicts data, or site data is cleared.",
+      "duration": "Signed-in recovery copies expire after seven days and are removed on the next read, sign-out or account change. Guest designs remain until you delete them, the browser evicts them or you clear site data.",
+      "sign_out": "local_work",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/image-editor/local-persistence.ts"]
     },
@@ -1315,10 +1390,15 @@
       "identifier_kind": "exact",
       "identifier": "documents",
       "purpose": "Stores authenticated unsynced Image Editor recovery documents inside the openpost-studio database.",
-      "scope": "Application origin; openpost-studio database.",
-      "duration": "A recovery becomes unusable after seven days and is removed on a later load. A newer recovery, explicit clear, browser eviction, or site-data clearing can remove it sooner.",
+      "scope": "This browser profile, separated by account and design.",
+      "duration": "Recovery copies expire after seven days and are removed on the next read. A new copy, sign-out, an account change, browser eviction or clearing site data can remove them sooner.",
+      "sign_out": "remove",
+      "database": "openpost-studio",
       "necessity": "functional",
-      "source_refs": ["apps/web/src/lib/image-editor/local-persistence.ts"]
+      "source_refs": [
+        "apps/web/src/lib/image-editor/local-persistence.ts",
+        "apps/web/src/lib/image-editor/recovery.ts"
+      ]
     },
     {
       "id": "idb-image-guest-designs-store",
@@ -1329,6 +1409,8 @@
       "purpose": "Stores public Image Editor design documents inside the openpost-studio database.",
       "scope": "Application origin; openpost-studio database.",
       "duration": "Until the user deletes the design, the browser evicts data, or site data is cleared.",
+      "sign_out": "local_work",
+      "database": "openpost-studio",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/image-editor/local-persistence.ts"]
     },
@@ -1341,6 +1423,8 @@
       "purpose": "Indexes public Image Editor media and its IndexedDB or OPFS storage location inside the openpost-studio database.",
       "scope": "Application origin; openpost-studio database.",
       "duration": "Until the linked guest design or media is deleted, the browser evicts data, or site data is cleared.",
+      "sign_out": "local_work",
+      "database": "openpost-studio",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/image-editor/local-persistence.ts"]
     },
@@ -1351,8 +1435,9 @@
       "identifier_kind": "exact",
       "identifier": "openpost-video-library",
       "purpose": "Stores saved elements, reusable blocks, copied source files, favorites, collections, and recent use on this device.",
-      "scope": "Application origin and browser profile; records are separated by Workspace or local-only use.",
-      "duration": "Until the user removes a library item, the browser evicts the database, or site data is cleared.",
+      "scope": "This browser profile, separated by account and by Workspace or local-only use.",
+      "duration": "Until the user removes a library item, the browser evicts the database, or site data is cleared. Signing out keeps this device’s only copy for your account. The first account to open older items without an owner keeps them.",
+      "sign_out": "only_copy",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/library/repository.ts"]
     },
@@ -1363,8 +1448,10 @@
       "identifier_kind": "exact",
       "identifier": "entries",
       "purpose": "Stores reusable library records and their copied source files inside the openpost-video-library database.",
-      "scope": "Application origin; openpost-video-library database, separated by Workspace or local-only use.",
-      "duration": "Until the user removes the library item, the browser evicts the database, or site data is cleared.",
+      "scope": "This browser profile, separated by account and by Workspace or local-only use.",
+      "duration": "Until the user removes the library item, the browser evicts the database, or site data is cleared. Signing out keeps this device’s only copy for your account. The first account to open older items without an owner keeps them.",
+      "sign_out": "only_copy",
+      "database": "openpost-video-library",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/library/repository.ts"]
     },
@@ -1377,6 +1464,7 @@
       "purpose": "Stores browser permission handles and metadata for local Video Editor workspaces, media, and project folders so the editor can reopen user-selected files.",
       "scope": "Application origin and browser profile; access remains subject to browser file-permission checks.",
       "duration": "Until the user removes the related workspace, media, or project, the browser evicts the database, or site data is cleared.",
+      "sign_out": "local_work",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/workspace-fs/handles-db.ts"]
     },
@@ -1389,6 +1477,8 @@
       "purpose": "Stores local workspace, media, and project-folder handle records inside the openpost-video-handles-db database.",
       "scope": "Application origin; openpost-video-handles-db database and the browser profile that granted file access.",
       "duration": "Until the related record is removed, the browser evicts the database, or site data is cleared.",
+      "sign_out": "local_work",
+      "database": "openpost-video-handles-db",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/workspace-fs/handles-db.ts"]
     },
@@ -1401,6 +1491,7 @@
       "purpose": "Workbox stores URL timestamps in its cache-entries object store to enforce the declared PWA cache limits.",
       "scope": "Application origin service worker.",
       "duration": "Metadata follows the related runtime-cache entry and is removed when Workbox expires or deletes that cache metadata, or when site data is cleared.",
+      "sign_out": "public_files",
       "necessity": "functional",
       "source_refs": ["apps/web/vite.config.ts"]
     },
@@ -1413,6 +1504,8 @@
       "purpose": "Stores runtime-cache URL timestamps inside the workbox-expiration database.",
       "scope": "Application origin; workbox-expiration database.",
       "duration": "Metadata follows the related runtime-cache entry and is removed during Workbox expiry or site-data clearing.",
+      "sign_out": "public_files",
+      "database": "workbox-expiration",
       "necessity": "functional",
       "source_refs": ["apps/web/vite.config.ts"]
     },
@@ -1425,6 +1518,7 @@
       "purpose": "Stores browser-local media blobs for public Image Editor designs when OPFS is available.",
       "scope": "Application origin and browser profile.",
       "duration": "A media file is removed with its guest design; otherwise it remains until browser eviction or site-data clearing.",
+      "sign_out": "local_work",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/image-editor/local-persistence.ts"]
     },
@@ -1437,6 +1531,7 @@
       "purpose": "Describes the browser-generated media files stored beneath the Image Editor OPFS root.",
       "scope": "Application origin and browser profile; one generated filename per guest-media record.",
       "duration": "A file is removed with its guest design or media; otherwise it remains until browser eviction or site-data clearing.",
+      "sign_out": "local_work",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/image-editor/local-persistence.ts"]
     },
@@ -1448,7 +1543,8 @@
       "identifier": "openpost-video-exports",
       "purpose": "Keeps completed Cloud Video Project exports available to download from this browser.",
       "scope": "Application origin and browser profile; exports are grouped by Workspace and project.",
-      "duration": "Until the export is deleted, the browser evicts it, or site data is cleared.",
+      "duration": "Until you delete the export, sign out, switch accounts or clear site data, or the browser evicts it.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/workspace-fs/export-storage.ts"]
     },
@@ -1460,7 +1556,8 @@
       "identifier": "openpost-source-transcripts",
       "purpose": "Stores source words, timing, transcription settings, and media identity so Cloud projects can reuse speech analysis in this browser.",
       "scope": "Application origin and browser profile, separated by user and Workspace.",
-      "duration": "Until the transcript is deleted, the browser evicts it, or site data is cleared.",
+      "duration": "Until you delete the transcript, sign out, switch accounts or clear site data, or the browser evicts it.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/workspace-fs/source-transcripts.ts"]
     },
@@ -1473,6 +1570,7 @@
       "purpose": "Probes OPFS subdirectory create-and-delete support before the video editor loads; removed immediately after the round-trip succeeds.",
       "scope": "Application origin and browser profile.",
       "duration": "Removed right after the capability check; a leftover probe from an interrupted check is removed on the next check, and site-data clearing also removes it.",
+      "sign_out": "public_files",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/gate/browser-capabilities.ts"]
     },
@@ -1484,7 +1582,8 @@
       "identifier": "openpost-video-streams",
       "purpose": "Holds partial streamed video exports when the browser cannot keep the full result in memory.",
       "scope": "Application origin and browser profile.",
-      "duration": "Removed when the export is discarded; files older than 24 hours are removed opportunistically when another streamed output starts; site-data clearing also removes them.",
+      "duration": "Removed on discard, sign-out, an account change or site-data clearing. Starting another export also removes files older than 24 hours.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/video/stream-target.ts"]
     },
@@ -1497,6 +1596,7 @@
       "purpose": "Holds parts of the next video export, prepared while the editor is idle, so exporting finishes sooner.",
       "scope": "Application origin and browser profile; parts are grouped by Workspace and project.",
       "duration": "Parts are replaced as the project changes and the oldest are removed above 4 GB or a tenth of the available storage. Parts of Cloud projects are removed at sign-out; browser eviction or site-data clearing removes them all.",
+      "sign_out": "remove_cloud",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/export/render-ahead/piece-store.ts"]
     },
@@ -1508,7 +1608,8 @@
       "identifier": "openpost-video-cache-v1",
       "purpose": "Caches derived waveform samples and filmstrip frames so local Video Editor projects reopen and scrub without repeating media analysis.",
       "scope": "Application origin and browser profile; entries are grouped by derived-media kind and local media identifier.",
-      "duration": "Until the browser evicts the cache, site data is cleared, or a later cache version replaces it. The source media remains in the user-selected workspace and does not enter this cache.",
+      "duration": "Until you sign out, switch accounts or clear site data, the browser evicts the cache or a new version replaces it. Source media stays in your project.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/video-editor/media/opfs-cache.ts"]
     },
@@ -1520,7 +1621,8 @@
       "identifier": "interpolation-tmp",
       "purpose": "Temporarily holds generated frame-interpolation output while the editor imports it into the current project.",
       "scope": "Application origin and current browser profile; one generated file per active interpolation job.",
-      "duration": "The job removes its file after import, cancellation, or failure when possible. Browser eviction or site-data clearing also removes it.",
+      "duration": "Removed after import, cancellation or failure when possible. Sign-out, account changes, browser eviction and site-data clearing also remove it.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": [
         "apps/web/src/lib/video-editor/media/processing/interpolation/frame-interpolation-service.svelte.ts"
@@ -1534,7 +1636,8 @@
       "identifier": "upscale-tmp",
       "purpose": "Temporarily holds generated video-upscale output while the editor imports it into the current project.",
       "scope": "Application origin and current browser profile; one generated file per active upscale job.",
-      "duration": "The job removes its file after import, cancellation, or failure when possible. Browser eviction or site-data clearing also removes it.",
+      "duration": "Removed after import, cancellation or failure when possible. Sign-out, account changes, browser eviction and site-data clearing also remove it.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": [
         "apps/web/src/lib/video-editor/media/processing/upscale/upscale-service.svelte.ts"
@@ -1548,7 +1651,8 @@
       "identifier": "openpost-export-scratch",
       "purpose": "Copies of local exports kept by earlier versions. Exports are now written straight into the project folder.",
       "scope": "Application origin and current browser profile; no new files are added.",
-      "duration": "Removed when the next export starts; browser eviction or site-data clearing can remove them sooner.",
+      "duration": "Removed at the next export, sign-out, account change, browser eviction or site-data clearing.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/video-editor/media/export-target.ts"]
     },
@@ -1560,7 +1664,8 @@
       "identifier": "recorder-scratch",
       "purpose": "Holds bounded screen, camera, and microphone recording chunks plus recovery manifests until the editor imports or discards the capture.",
       "scope": "Application origin and current browser profile; generated names are tied to a recorder session when recovery is enabled.",
-      "duration": "Imported, discarded, and rejected captures are removed when possible. Recoverable sessions remain until the user recovers or discards them, the browser evicts them, or site data is cleared.",
+      "duration": "Imported, discarded, and rejected captures are removed when possible. Recoverable sessions remain until the user recovers or discards them, the browser evicts them, or site data is cleared. Signing out keeps this device’s only copy for your account. The first account to open older items without an owner keeps them.",
+      "sign_out": "only_copy",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/video-editor/recorder/recorder-scratch.ts"]
     },
@@ -1572,7 +1677,9 @@
       "identifier": "openpost-video-streams/render-",
       "purpose": "Describes timestamped and randomly suffixed partial video-export files beneath the streaming-output OPFS root.",
       "scope": "Application origin and browser profile; one generated file per streamed export.",
-      "duration": "Removed when discarded; files older than 24 hours are removed when another streamed output starts; site-data clearing also removes them.",
+      "duration": "Removed on discard, sign-out, an account change or site-data clearing. Starting another export also removes files older than 24 hours.",
+      "sign_out": "remove",
+      "directory": "openpost-video-streams",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/video/stream-target.ts"]
     },
@@ -1585,6 +1692,7 @@
       "purpose": "Remembers that the desktop installation invitation was shown so it is not repeated.",
       "scope": "Application origin and browser profile.",
       "duration": "Until site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/components/pwa-manager.svelte"]
     },
@@ -1597,6 +1705,7 @@
       "purpose": "Opens the start page at once and provides a short offline fallback for recently visited application pages.",
       "scope": "Application origin service worker; at most 32 entries.",
       "duration": "Up to seven days, subject to entry-count eviction, service-worker replacement, browser pressure, or site-data clearing.",
+      "sign_out": "public_files",
       "necessity": "functional",
       "source_refs": ["apps/web/vite.config.ts"]
     },
@@ -1609,6 +1718,7 @@
       "purpose": "Caches immutable application JavaScript, CSS, and assets for faster repeat loads and offline use.",
       "scope": "Application origin service worker; at most 400 entries.",
       "duration": "Up to 30 days, subject to entry-count eviction, service-worker replacement, browser pressure, or site-data clearing.",
+      "sign_out": "public_files",
       "necessity": "functional",
       "source_refs": ["apps/web/vite.config.ts"]
     },
@@ -1621,6 +1731,7 @@
       "purpose": "Caches Image Editor background-removal model and runtime files after the related tool is used.",
       "scope": "Application origin service worker; at most 32 entries.",
       "duration": "Up to 365 days, subject to versioned-cache replacement, entry-count eviction, browser pressure, or site-data clearing.",
+      "sign_out": "public_files",
       "necessity": "functional",
       "source_refs": ["apps/web/vite.config.ts"]
     },
@@ -1633,6 +1744,7 @@
       "purpose": "Stores model, tokenizer, and configuration files downloaded for local transcription, captions, semantic and visual search, voice generation, and the on-device editing assistant.",
       "scope": "Application origin and current browser profile; cache entries are separated by model URL.",
       "duration": "A model remains until the user clears that local model, the browser evicts it, its version changes, or site data is cleared.",
+      "sign_out": "public_files",
       "necessity": "functional",
       "source_refs": [
         "apps/web/src/lib/video-editor/agent/storage.ts",
@@ -1648,6 +1760,7 @@
       "purpose": "Stores ONNX model files downloaded for local transcription, frame interpolation, and voice generation.",
       "scope": "Application origin and current browser profile; cache entries are separated by model URL.",
       "duration": "A model remains until the user clears that local model, the browser evicts it, the cache version changes, or site data is cleared.",
+      "sign_out": "public_files",
       "necessity": "functional",
       "source_refs": [
         "apps/web/src/lib/video-editor/local-ai/model-cache.ts",
@@ -1663,6 +1776,7 @@
       "purpose": "Workbox's scope-suffixed cache for the application icon and web app manifest needed by the installed PWA.",
       "scope": "Application origin service worker; suffix is the service-worker registration scope.",
       "duration": "Entries are replaced by a new service-worker build and outdated Workbox precaches are deleted during activation; browser pressure or site-data clearing can remove them earlier.",
+      "sign_out": "public_files",
       "necessity": "functional",
       "source_refs": ["apps/web/vite.config.ts"]
     },
@@ -1674,7 +1788,8 @@
       "identifier": "openpost-command-palette-recent",
       "purpose": "Lists the ids of the last few command palette items run, so Recent shows them first.",
       "scope": "Application origin for the current browser profile.",
-      "duration": "Until a newer item replaces it or site data is cleared.",
+      "duration": "Until a newer item replaces it or you sign out, switch accounts or clear site data.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/components/command-palette/palette-store.svelte.ts"]
     },
@@ -1686,7 +1801,8 @@
       "identifier": "openpost-start-theme",
       "purpose": "Keeps the workspace's theme colors so a reload opens in them.",
       "scope": "Application origin for the current browser profile.",
-      "duration": "Until the workspace theme changes or site data is cleared.",
+      "duration": "Until the workspace theme changes or you sign out, switch accounts or clear site data.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/themes/start-theme.ts", "apps/web/src/app.html"]
     },
@@ -1699,6 +1815,7 @@
       "purpose": "Keeps your profile, workspaces, connected account names, Social Sets and publishing limits from the last visit, so OpenPost opens at once while it asks the server for the current ones. It holds no posts, passwords or access tokens.",
       "scope": "Application origin for the current browser profile and the last workspace.",
       "duration": "Until you sign out, the session ends or site data is cleared. A copy from an earlier version or older than seven days is not used, and the next visit removes it.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/start-answers.ts"]
     },
@@ -1711,6 +1828,7 @@
       "purpose": "Records when the app last reloaded itself to replace an out-of-date copy, so it does not do so repeatedly.",
       "scope": "The current browser tab.",
       "duration": "Until the tab closes.",
+      "sign_out": "preference",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/app.html"]
     },
@@ -1723,6 +1841,7 @@
       "purpose": "Counts the automatic reloads after the app failed to download, so they stop after two.",
       "scope": "The current browser tab.",
       "duration": "Until the app starts, or the tab closes.",
+      "sign_out": "preference",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/app.html"]
     },
@@ -1734,7 +1853,8 @@
       "identifier": "openpost:create:accounts:",
       "purpose": "Remembers the accounts you last wrote for in Create.",
       "scope": "Application origin, separated by signed-in user and workspace.",
-      "duration": "Until you choose other accounts or clear site data.",
+      "duration": "Until you choose other accounts, sign out, switch accounts or clear site data.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/scratchpad/writer.svelte"]
     },
@@ -1747,6 +1867,7 @@
       "purpose": "Remembers how wide the input and output of an automation step are.",
       "scope": "Application origin for the current browser profile.",
       "duration": "Until you resize them again, or clear site data.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/workflows/view-storage.ts"]
     },
@@ -1759,6 +1880,7 @@
       "purpose": "Restores the last selected List or Calendar view of Publications.",
       "scope": "Application origin for the current browser profile.",
       "duration": "Until the view changes or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/stores/publication-view.svelte.ts"]
     },
@@ -1771,6 +1893,7 @@
       "purpose": "Restores the selected Scheduled, Published, Failed, or Drafts tab in the Publications list.",
       "scope": "Application origin for the current browser profile.",
       "duration": "Until the tab changes or site data is cleared.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/stores/publication-view.svelte.ts"]
     },
@@ -1783,6 +1906,7 @@
       "purpose": "Remembers whether you chose Write, Board, Gallery or Week in Create.",
       "scope": "Application origin, separated by signed-in user and workspace.",
       "duration": "Until you change the view or clear site data.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/scratchpad/scratchpad.svelte"]
     },
@@ -1795,6 +1919,7 @@
       "purpose": "Remembers your posting days and weekly post goal on this device.",
       "scope": "Application origin, separated by signed-in user and workspace.",
       "duration": "Until you change your preferences or clear site data.",
+      "sign_out": "preference",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/calendar/week-plan.svelte.ts"]
     },
@@ -1806,7 +1931,8 @@
       "identifier": "openpost:writing:",
       "purpose": "Keeps the item ID and writing mode so you can resume editing after a reload.",
       "scope": "Application origin and browser tab, separated by signed-in user and workspace.",
-      "duration": "Until you close the editor, open another item, close the tab or clear site data.",
+      "duration": "Until you close the editor, open another item, sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/scratchpad/scratchpad.svelte"]
     },
@@ -1818,7 +1944,8 @@
       "identifier": "openpost:working:",
       "purpose": "Protects unsaved notes, drafts, source details, linked item and media IDs, voice choice, planned date and revision so you can recover edits after a reload.",
       "scope": "Application origin and browser tab, separated by signed-in user and workspace.",
-      "duration": "Until your changes save, you discard them, close the tab or clear site data.",
+      "duration": "Until your changes save, you discard them, sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/scratchpad/working-copy.svelte.ts"]
     },
@@ -1830,7 +1957,8 @@
       "identifier": "openpost:reply:",
       "purpose": "Keeps your unfinished response to a saved source while you use Adapt.",
       "scope": "Application origin and browser tab, separated by signed-in user and workspace.",
-      "duration": "Until you create a draft from the response, erase it, close the tab or clear site data.",
+      "duration": "Until you turn the response into a draft, erase it, sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/scratchpad/writer.svelte"]
     },
@@ -1842,7 +1970,8 @@
       "identifier": "openpost:scratchpad:",
       "purpose": "Keeps the identifier of your Brainstorm request so you can return to its suggestions after closing the tab.",
       "scope": "Application origin, separated by signed-in user and workspace.",
-      "duration": "Until you save or dismiss the suggestions, replace the request, or clear site data.",
+      "duration": "Until you save or dismiss the suggestions, replace the request, sign out, switch accounts or clear site data.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/scratchpad/scratchpad.svelte"]
     },
@@ -1854,7 +1983,8 @@
       "identifier": "openpost:scratchpad:",
       "purpose": "Keeps unfinished text, the original author's name, the inspiration setting and whether you brought a previous idea into Scratchpad.",
       "scope": "Application origin and browser tab, separated by signed-in user and workspace.",
-      "duration": "Unfinished input clears when you save it. The import marker and any remaining input last until you close the tab or clear site data.",
+      "duration": "Unfinished input clears when saved. The import marker and any remaining input last until you sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/scratchpad/scratchpad.svelte"]
     },
@@ -1866,7 +1996,8 @@
       "identifier": "openpost:ideate:",
       "purpose": "Retains the current idea, source context, build identity, pending edits and open state so a dismissed or reloaded Ideate dialog can resume without repeating generation.",
       "scope": "Application origin and browser tab, separated by signed-in actor, Workspace and entry context.",
-      "duration": "Until the tab closes, the stored session is replaced, or site data is cleared.",
+      "duration": "Until the stored session is replaced or you sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": [
         "apps/web/src/lib/components/post-builder/ideate-host.svelte",
@@ -1881,7 +2012,8 @@
       "identifier": "openpost:plan-week:",
       "purpose": "Keeps an unfinished Plan my week arrangement while a post in it is opened and fixed.",
       "scope": "Application origin and browser tab, separated by signed-in actor and Workspace.",
-      "duration": "Until the plan is scheduled or cancelled, the tab closes, or site data is cleared.",
+      "duration": "Until you schedule or cancel the plan, sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/calendar/week-plan.svelte.ts"]
     },
@@ -1893,7 +2025,8 @@
       "identifier": "openpost:x-messaging-authorization",
       "purpose": "Binds a returned X messaging authorization state to the signed-in actor, workspace and social account. Contains no access token.",
       "scope": "Application origin and current browser tab session.",
-      "duration": "Consumed on authorization return; expires after ten minutes, or ends with the tab session or site-data clearing.",
+      "duration": "Removed on authorization return, after ten minutes, or when you sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/auth/x-messaging.ts"]
     },
@@ -1905,9 +2038,311 @@
       "identifier": "openpost:inbox-send:",
       "purpose": "Keeps an operation identifier and message digest for retries, without storing message text.",
       "scope": "Signed-in actor, workspace and conversation in the current browser tab session.",
-      "duration": "Removed after confirmed completion, when the tab session ends, or when site data is cleared.",
+      "duration": "Until completion is confirmed or you sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/inbox-send-operation.ts"]
+    },
+    {
+      "id": "local-device-owner",
+      "technology": "localStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "exact",
+      "identifier": "openpost:device-owner",
+      "purpose": "Remembers an account ID so an account change clears the previous account’s data, even after a reload.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Until you sign out, switch accounts or clear site data.",
+      "sign_out": "remove",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/lib/device-data.ts"]
+    },
+    {
+      "id": "session-device-owner",
+      "technology": "sessionStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "exact",
+      "identifier": "openpost:device-owner",
+      "purpose": "Remembers an account ID so an account change clears the previous account’s data, even after a reload.",
+      "scope": "This browser tab.",
+      "duration": "Until you sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/lib/device-data.ts"]
+    },
+    {
+      "id": "tool-drafts",
+      "technology": "IndexedDB",
+      "owner": "OpenPost",
+      "identifier_kind": "exact",
+      "identifier": "openpost-tool-drafts",
+      "purpose": "Keeps drafts and attachments from free tools until the composer saves them.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Removed after the draft saves, on sign-out, an account change or site-data clearing. Expired drafts are removed on access after 24 hours.",
+      "sign_out": "remove",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/lib/composer/tool-draft-storage.ts"]
+    },
+    {
+      "id": "openpost-tool-drafts-store",
+      "technology": "IndexedDB",
+      "owner": "OpenPost",
+      "identifier_kind": "exact",
+      "identifier": "drafts",
+      "purpose": "Holds draft records in openpost-tool-drafts.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Removed with the draft.",
+      "sign_out": "remove",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/lib/composer/tool-draft-storage.ts"],
+      "database": "openpost-tool-drafts"
+    },
+    {
+      "id": "openpost-unsaved-drafts-store",
+      "technology": "IndexedDB",
+      "owner": "OpenPost",
+      "identifier_kind": "exact",
+      "identifier": "drafts",
+      "purpose": "Holds draft records in openpost-unsaved-drafts.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Removed with the draft.",
+      "sign_out": "remove",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/lib/composer/unsaved-draft-storage.ts"],
+      "database": "openpost-unsaved-drafts"
+    },
+    {
+      "id": "session-account-setup",
+      "technology": "sessionStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "prefix",
+      "identifier": "openpost_account_setup_handled:",
+      "purpose": "Remembers which account setup questions you skipped.",
+      "scope": "This browser tab.",
+      "duration": "Until you sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/lib/account-feature-setup.ts"]
+    },
+    {
+      "id": "session-first-post",
+      "technology": "sessionStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "prefix",
+      "identifier": "openpost-first-post:",
+      "purpose": "Keeps text until the composer opens.",
+      "scope": "This browser tab.",
+      "duration": "Until you sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/lib/first-post.ts"]
+    },
+    {
+      "id": "session-website-start",
+      "technology": "sessionStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "prefix",
+      "identifier": "openpost-website-start:",
+      "purpose": "Keeps suggestions found on your website.",
+      "scope": "This browser tab.",
+      "duration": "Until you sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/lib/website-start/start.svelte.ts"]
+    },
+    {
+      "id": "session-departures",
+      "technology": "sessionStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "prefix",
+      "identifier": "openpost:departures:",
+      "purpose": "Remembers posts whose progress you are following.",
+      "scope": "This browser tab.",
+      "duration": "Until you sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/lib/departures/departures.svelte.ts"]
+    },
+    {
+      "id": "session-series",
+      "technology": "sessionStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "prefix",
+      "identifier": "openpost:series:",
+      "purpose": "Keeps selected ideas and edits to titles and briefs in a series.",
+      "scope": "This browser tab.",
+      "duration": "Until you sign out, switch accounts, close the tab or clear site data.",
+      "sign_out": "remove",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/lib/components/post-builder/series-results.svelte"]
+    },
+    {
+      "id": "local-first-steps",
+      "technology": "localStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "prefix",
+      "identifier": "openpost-first-steps-hidden:",
+      "purpose": "Remembers whether you hid the first steps.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Until you replace it or clear site data.",
+      "sign_out": "preference",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/routes/publications/first-steps.svelte.ts"]
+    },
+    {
+      "id": "local-link-paste",
+      "technology": "localStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "prefix",
+      "identifier": "openpost:links-ask-on-paste:",
+      "purpose": "Remembers whether to ask about tracking pasted links.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Until you replace it or clear site data.",
+      "sign_out": "preference",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/components/compose/link-tracking.svelte.ts"]
+    },
+    {
+      "id": "local-workflow-layout",
+      "technology": "localStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "prefix",
+      "identifier": "openpost-workflow-canvas-v1:",
+      "purpose": "Remembers the positions of steps in a workflow.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Until you replace it or clear site data.",
+      "sign_out": "preference",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/workflows/view-storage.ts"]
+    },
+    {
+      "id": "local-repurpose",
+      "technology": "localStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "prefix",
+      "identifier": "openpost:repurpose:",
+      "purpose": "Keeps your clip choices while you review suggestions.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Until you sign out, switch accounts or clear site data.",
+      "sign_out": "remove",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/lib/video-editor/repurpose/find-clips-review.svelte.ts"]
+    },
+    {
+      "id": "local-sequence",
+      "technology": "localStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "prefix",
+      "identifier": "openpost-video-editor-active-sequence-v1:",
+      "purpose": "Remembers the active sequence in a project.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Until you replace it or clear site data.",
+      "sign_out": "preference",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/video-editor/sequences/sequence-view-storage.ts"]
+    },
+    {
+      "id": "local-last-export",
+      "technology": "localStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "exact",
+      "identifier": "openpost:video-editor:last-export-settings-v1",
+      "purpose": "Remembers export settings for each video project.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Until you replace it or clear site data.",
+      "sign_out": "preference",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/video-editor/export/render-ahead/last-export-settings.ts"]
+    },
+    {
+      "id": "local-shortcuts",
+      "technology": "localStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "exact",
+      "identifier": "openpost-video-editor-shortcuts-v1",
+      "purpose": "Remembers your Video Editor keyboard shortcuts.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Until you replace it or clear site data.",
+      "sign_out": "preference",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/video-editor/settings/keyboard-shortcuts.svelte.ts"]
+    },
+    {
+      "id": "local-settings",
+      "technology": "localStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "exact",
+      "identifier": "openpost-video-editor-settings-v1",
+      "purpose": "Remembers Video Editor settings.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Until you replace it or clear site data.",
+      "sign_out": "preference",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/video-editor/settings/editor-settings.svelte.ts"]
+    },
+    {
+      "id": "local-workspace",
+      "technology": "localStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "exact",
+      "identifier": "openpost-video-editor-workspace-v1",
+      "purpose": "Remembers your Video Editor layout.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Until you replace it or clear site data.",
+      "sign_out": "preference",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/video-editor/workspaces/editor-workspace.svelte.ts"]
+    },
+    {
+      "id": "local-recorder",
+      "technology": "localStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "exact",
+      "identifier": "openpost-video-editor-recorder-v1",
+      "purpose": "Remembers recording inputs and quality settings.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Until you replace it or clear site data.",
+      "sign_out": "preference",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/video-editor/recorder/recorder-preferences.svelte.ts"]
+    },
+    {
+      "id": "local-bento",
+      "technology": "localStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "exact",
+      "identifier": "openpost-video-editor-bento-presets-v1",
+      "purpose": "Keeps your custom video layouts.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Until you replace it or clear site data.",
+      "sign_out": "local_work",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/video-editor/timeline/bento-presets.ts"]
+    },
+    {
+      "id": "local-tts",
+      "technology": "localStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "exact",
+      "identifier": "openpost-video-editor-tts-engine-v1",
+      "purpose": "Remembers your choice of local speech engine.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Until you replace it or clear site data.",
+      "sign_out": "preference",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/video-editor/local-ai/tts/preferences.ts"]
+    },
+    {
+      "id": "local-sidebar-drafts",
+      "technology": "localStorage",
+      "owner": "OpenPost",
+      "identifier_kind": "exact",
+      "identifier": "openpost-sidebar-drafts",
+      "purpose": "Remembers whether you show drafts in the sidebar and calendar.",
+      "scope": "Application origin and browser profile.",
+      "duration": "Until you change the setting or clear site data.",
+      "sign_out": "preference",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/stores/sidebar-preferences.svelte.ts"]
     }
   ]
 }

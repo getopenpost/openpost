@@ -32,18 +32,49 @@ async function transact<T>(
 	}
 }
 
-export function listLibraryEntries(scope: string): Promise<LibraryEntry[]> {
-	return transact('readonly', (store) => store.index('scope').getAll(scope));
+// Array keys share the existing store without colliding with pre-account string keys.
+// Keep the original ID in the recipe because the server uses it for favorites.
+function stored(entry: LibraryEntry, owner: string) {
+	return { ...entry, owner, id: [owner, entry.id], scope: [owner, entry.scope] };
 }
-export async function putLibraryEntry(entry: LibraryEntry): Promise<void> {
-	await transact('readwrite', (store) => store.put(entry));
+
+type StoredEntry = ReturnType<typeof stored>;
+
+function unpack(entry: StoredEntry): LibraryEntry {
+	return { ...entry, id: entry.id[1], scope: entry.scope[1] };
 }
-export async function deleteLibraryEntry(id: string): Promise<void> {
-	await transact('readwrite', (store) => store.delete(id));
+
+export async function listLibraryEntries(scope: string, owner: string): Promise<LibraryEntry[]> {
+	// Claim old items in the same transaction that reads them. Two tabs cannot both claim one.
+	const claimed: StoredEntry[] = [];
+	const rows: StoredEntry[] = await transact('readwrite', (store) => {
+		const index = store.index('scope');
+		const legacy: IDBRequest<LibraryEntry[]> = index.getAll(scope);
+		const result: IDBRequest<StoredEntry[]> = index.getAll([owner, scope]);
+		legacy.onsuccess = () => {
+			if (!owner) return;
+			for (const entry of legacy.result) {
+				const row = stored(entry, owner);
+				store.add(row);
+				claimed.push(row);
+				store.delete(entry.id);
+			}
+		};
+		return result;
+	});
+	return [...rows, ...claimed].map(unpack);
+}
+
+export async function putLibraryEntry(entry: LibraryEntry, owner: string): Promise<void> {
+	await transact('readwrite', (store) => store.put(stored(entry, owner)));
+}
+export async function deleteLibraryEntry(id: string, owner: string): Promise<void> {
+	await transact('readwrite', (store) => store.delete([owner, id]));
 }
 
 export async function patchLibraryEntry(
 	id: string,
+	owner: string,
 	patch: Partial<
 		Pick<
 			LibraryEntry,
@@ -56,12 +87,12 @@ export async function patchLibraryEntry(
 		return await new Promise((resolve, reject) => {
 			const tx = db.transaction(STORE, 'readwrite');
 			const store = tx.objectStore(STORE);
-			const request: IDBRequest<LibraryEntry | undefined> = store.get(id);
+			const request: IDBRequest<StoredEntry | undefined> = store.get([owner, id]);
 			let next: LibraryEntry | undefined;
 			request.onsuccess = () => {
 				if (!request.result) return;
-				next = { ...request.result, ...patch };
-				store.put(next);
+				next = { ...unpack(request.result), ...patch };
+				store.put(stored(next, owner));
 			};
 			tx.oncomplete = () => resolve(next);
 			tx.onerror = () => reject(tx.error ?? request.error);

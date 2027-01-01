@@ -1,6 +1,10 @@
 # Platform Adapters
 
-Provider integrations live in `apps/server/internal/platform/`. See [the adapter registry](../../apps/server/internal/platform/registry.go) for the current provider builders and instance-specific adapters. Server startup calls `platform.BuildAdapterRegistry` with the configured provider applications.
+Provider integrations live in `apps/server/internal/platform/`. See [the adapter registry](../../apps/server/internal/platform/registry.go) for the current provider builders and instance-specific adapters. At startup, each process builds the configured adapters with `platform.BuildAdapterRegistry` and shares one [account registry](../../apps/server/internal/platform/account_registry.go) across its handlers and services.
+
+Use `Registry.ForAccount` for native accounts and `Registry.Publisher` when the caller also supports installation credentials such as Telegram. Keep connector installations on their own path. `AccountProviderKey` identifies the network, server or login mode. The configured catalogue supplies connection choices. It does not need to list every server a customer uses.
+
+The registry builds instance adapters on demand and keeps up to 256 in memory. Web and worker processes can resolve newly connected servers independently. For Mastodon and Pixelfed, only a connection request can register an app. Lookups check stored credentials and block status even on cache hits. The account selects the network, so accounts on the same server can share registration credentials without changing one another’s adapters. The default HTTPS port is optional, including for registrations stored with `:443`.
 
 Publishing uses the base `platform.Adapter`. Other features use optional interfaces:
 

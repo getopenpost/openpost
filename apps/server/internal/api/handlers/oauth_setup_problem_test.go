@@ -38,9 +38,9 @@ func TestConnectingANetworkSaysWhenOnlyTheServerCanFixIt(t *testing.T) {
 	insertOAuthReadinessWorkspaceMember(t, db)
 
 	xAdapter := &xSignInFailure{XAdapter: platform.NewXAdapter("x-app", "x-app-secret", "https://app.openpost.test/api/v1/accounts/x/callback")}
-	handler := NewOAuthHandler(db, crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef"), map[string]platform.Adapter{
+	handler := NewOAuthHandler(db, crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef"), platform.NewRegistry(map[string]platform.Adapter{
 		"x": xAdapter,
-	}, testAuthenticator{}, false, "https://app.openpost.test")
+	}, nil), testAuthenticator{}, false, "https://app.openpost.test")
 	handler.SetProviderReadiness(oauthConnectionReadiness(
 		t,
 		&oauthReadinessLedger{control: providerreadiness.RuntimeControlStateEnabled, approved: true},

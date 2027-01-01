@@ -130,7 +130,7 @@ func (s *Service) queueMessageWithDB(ctx context.Context, db bun.IDB, conversati
 	if !s.isMessagingEnabledWithDB(ctx, db, account.ID) {
 		return nil, ErrMessagingOff
 	}
-	provider := s.provider(account)
+	provider := s.providerWithDB(ctx, db, account)
 	if provider == nil || !provider.MessagingSupport().CanSend {
 		return nil, fmt.Errorf("messages can't be sent to this network from OpenPost")
 	}
@@ -198,7 +198,7 @@ func (s *Service) sendMessage(ctx context.Context, job subjectJob) error {
 		s.recordSendFailure(ctx, message, conversation, account, ErrMessagingOff)
 		return ErrMessagingOff
 	}
-	provider := s.provider(account)
+	provider := s.provider(ctx, account)
 	if provider == nil || !provider.MessagingSupport().CanSend {
 		sendErr := fmt.Errorf("messages can't be sent to this network from OpenPost")
 		s.recordSendFailure(ctx, message, conversation, account, sendErr)

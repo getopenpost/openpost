@@ -44,7 +44,7 @@ func (h *DestinationOptionsHandler) lookupAccountMentions(ctx context.Context, i
 	if !validAccountMentionQuery(account, input.Query) {
 		return nil, huma.Error400BadRequest("Type 2 to 100 characters to search for a mention.")
 	}
-	adapter, ok := h.adapterForDestinationAccount(account).(platform.MentionLookupAdapter)
+	adapter, ok := h.providers.ForAccount(ctx, h.db, account).(platform.MentionLookupAdapter)
 	if !ok {
 		return nil, huma.Error400BadRequest("This destination does not support account mention lookup")
 	}

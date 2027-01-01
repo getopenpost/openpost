@@ -7,6 +7,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/stretchr/testify/require"
 )
@@ -33,7 +34,7 @@ func externalXFixture(t *testing.T) (*Service, models.SocialAccount, *paidXFixtu
 	_, err := s.db.NewUpdate().Model(&a).Column("platform", "account_id", "granted_scopes").WherePK().Exec(t.Context())
 	require.NoError(t, err)
 	x := &paidXFixture{fakeAnalyticsAdapter: h.fakeAnalyticsAdapter}
-	s.SetProvider("x", x)
+	platformtest.Add(&s.Adapters, "x", x)
 	now := time.Date(2026, 1, 7, 8, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	return s, a, x

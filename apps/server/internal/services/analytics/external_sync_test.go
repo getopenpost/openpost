@@ -8,6 +8,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/weblink"
 	"github.com/stretchr/testify/require"
 )
@@ -30,7 +31,7 @@ func historyFixture(t *testing.T) (*Service, models.SocialAccount, *historyAdapt
 	h := &historyAdapter{fakeAnalyticsAdapter: &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Content: true}, content: platform.AnalyticsValues{platform.MetricLikes: 42}}}
 	s := NewService(db, staticTokenSource{})
 	s.SetFeatureGate(alwaysEnabledGate{})
-	s.SetProvider("test", h)
+	platformtest.Add(&s.Adapters, "test", h)
 	return s, a, h
 }
 func historyItem(id string, at time.Time) platform.NativePostItem {
@@ -229,7 +230,7 @@ func TestExternalLinkChecksOnlyTheConnectedAccountsListing(t *testing.T) {
 	ctx := t.Context()
 	s, a, h := historyFixture(t)
 	a.Platform = "youtube"
-	s.SetProvider("youtube", h)
+	platformtest.Add(&s.Adapters, "youtube", h)
 	_, err := s.db.NewUpdate().Model(&a).Column("platform").WherePK().Exec(ctx)
 	require.NoError(t, err)
 	_, err = s.TrackExternal(ctx, a.WorkspaceID, a.ID, "http://127.0.0.1/secret")
@@ -267,7 +268,7 @@ func TestExternalYouTubeRefreshesSelectedMetadataWithoutWideningWindow(t *testin
 	ctx := t.Context()
 	s, a, h := historyFixture(t)
 	a.Platform = "youtube"
-	s.SetProvider("youtube", h)
+	platformtest.Add(&s.Adapters, "youtube", h)
 	_, err := s.db.NewUpdate().Model(&a).Column("platform").WherePK().Exec(ctx)
 	require.NoError(t, err)
 	now := time.Now().UTC().Truncate(time.Second)
@@ -329,7 +330,7 @@ func TestExternalLinkKeepsPaginationFilterUntilTheEnd(t *testing.T) {
 	ctx := t.Context()
 	s, a, h := historyFixture(t)
 	a.Platform = "threads"
-	s.SetProvider("threads", h)
+	platformtest.Add(&s.Adapters, "threads", h)
 	_, err := s.db.NewUpdate().Model(&a).Column("platform").WherePK().Exec(ctx)
 	require.NoError(t, err)
 	now := time.Now().UTC().Truncate(time.Second)
@@ -367,7 +368,7 @@ func TestExternalHistoryAfterChangingConnection(t *testing.T) {
 			seedExternalAccounts(t, s.db, network)
 			_, err = s.db.ExecContext(ctx, "UPDATE social_accounts SET granted_scopes='read' WHERE id=?", network)
 			require.NoError(t, err)
-			s.SetProvider(platform.AccountProviderKey(network, "", ""), h)
+			platformtest.Add(&s.Adapters, platform.AccountProviderKey(network, "", ""), h)
 			now := time.Now().UTC().Truncate(time.Second)
 			at := now.Add(-48 * time.Hour)
 			pub := seedAnalyticsPublication(t, s.db, previous.WorkspaceID, "original", at)

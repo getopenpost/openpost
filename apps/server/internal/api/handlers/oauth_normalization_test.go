@@ -35,8 +35,8 @@ func newNormServer(t *testing.T, providers map[string]platform.Adapter) (*echo.E
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	enc := crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef")
-	handler := NewOAuthHandler(db, enc, providers, testAuthenticator{}, false, "https://app.openpost.test")
-	af := accountfeatures.NewService(db, providers, nil)
+	handler := NewOAuthHandler(db, enc, platform.NewRegistry(providers, nil), testAuthenticator{}, false, "https://app.openpost.test")
+	af := accountfeatures.NewService(db, platform.NewRegistry(providers, nil), nil)
 	handler.SetAccountFeaturesService(af)
 	apps := make([]platform.AppConfig, 0, len(providers))
 	for p := range providers {

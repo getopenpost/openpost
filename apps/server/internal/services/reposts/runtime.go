@@ -116,7 +116,7 @@ func (s *Service) repostCandidates(ctx context.Context, source repostSource, pol
 
 func (s *Service) scheduleSource(ctx context.Context, source repostSource, policiesByWorkspace map[string][]PolicyResponse, admitted map[string]bool) error {
 	account := models.SocialAccount{ID: source.SourceAccountID, Platform: source.Platform, InstanceURL: source.InstanceURL, CapabilityState: source.CapabilityStateJSON}
-	if !SupportsPlatform(source.Platform) || s.repostAdapter(account) == nil {
+	if !SupportsPlatform(source.Platform) || s.repostAdapter(ctx, account) == nil {
 		return nil
 	}
 
@@ -155,7 +155,7 @@ func (s *Service) repostTarget(ctx context.Context, source repostSource, targetI
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
-	if err != nil || s.repostAdapter(target) == nil {
+	if err != nil || s.repostAdapter(ctx, target) == nil {
 		return nil, err
 	}
 	if target.WorkspaceID != source.WorkspaceID {
@@ -507,7 +507,7 @@ func (s *Service) execute(ctx context.Context, executionID string) error {
 	if err := s.db.NewSelect().Model(&target).Where("id = ? AND is_active = ?", execution.TargetAccountID, true).Scan(ctx); err != nil {
 		return s.finishExecution(ctx, execution, "target_unavailable", "The target account is no longer active.")
 	}
-	adapter := s.repostAdapter(target)
+	adapter := s.repostAdapter(ctx, target)
 	if adapter == nil {
 		return s.finishExecution(ctx, execution, "provider_unsupported", "The target provider no longer supports native reposts.")
 	}
@@ -893,7 +893,7 @@ func (s *Service) executionUnavailableReason(ctx context.Context, execution mode
 		}
 		return "", err
 	}
-	if source.Platform != target.Platform || s.repostAdapter(source) == nil || s.repostAdapter(target) == nil {
+	if source.Platform != target.Platform || s.repostAdapter(ctx, source) == nil || s.repostAdapter(ctx, target) == nil {
 		return "The source and target no longer support the same native repost action.", nil
 	}
 	if target.WorkspaceID != execution.WorkspaceID {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -89,7 +90,7 @@ func TestTrendsAddUpAccountsAndTopPostsNamesWhatMovedThem(t *testing.T) {
 	service := NewService(db, nil)
 	service.now = func() time.Time { return now }
 	for _, name := range []string{"test-a", "test-b"} {
-		service.SetProvider(name, &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true, Content: true}})
+		platformtest.Add(&service.Adapters, name, &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true, Content: true}})
 	}
 
 	overview, err := service.OverviewWithOptions(t.Context(), "workspace-1", 7, OverviewOptions{})

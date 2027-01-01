@@ -33,13 +33,7 @@ type activityAuthority struct {
 	GrantConsentedAt time.Time
 }
 
-func (s *Service) SetActivityProvider(name string, adapter platform.AccountActivityAdapter) {
-	s.providersMu.Lock()
-	defer s.providersMu.Unlock()
-	s.activityProviders[name] = adapter
-}
-
-func (s *Service) activityAdapter(account models.SocialAccount) platform.AccountActivityAdapter {
+func (s *Service) activityAdapter(ctx context.Context, db bun.IDB, account models.SocialAccount) platform.AccountActivityAdapter {
 	if account.PublishingConnectionID != "" {
 		adapter, _ := s.ConnectionFeatures.For(account).(platform.AccountActivityAdapter)
 		return adapter
@@ -47,9 +41,8 @@ func (s *Service) activityAdapter(account models.SocialAccount) platform.Account
 	if account.Platform == "x" {
 		return nil
 	}
-	s.providersMu.RLock()
-	defer s.providersMu.RUnlock()
-	return s.activityProviders[engagementProviderKey(account)]
+	adapter, _ := s.Adapters.ForAccount(ctx, db, account).(platform.AccountActivityAdapter)
+	return adapter
 }
 
 func activityFeed(adapter platform.AccountActivityAdapter, feed string) (platform.AccountActivitySupport, bool) {
@@ -64,10 +57,7 @@ func activityFeed(adapter platform.AccountActivityAdapter, feed string) (platfor
 }
 
 func (s *Service) refreshAccountActivity(ctx context.Context, workspaceID string, force bool) (int, error) {
-	s.providersMu.RLock()
-	configured := len(s.activityProviders) > 0 || s.ConnectionFeatures != nil
-	s.providersMu.RUnlock()
-	if !configured {
+	if s.Adapters == nil && s.ConnectionFeatures == nil {
 		return 0, nil
 	}
 	var accounts []models.SocialAccount
@@ -77,7 +67,7 @@ func (s *Service) refreshAccountActivity(ctx context.Context, workspaceID string
 	queued := 0
 	var combined error
 	for _, account := range accounts {
-		adapter := s.activityAdapter(account)
+		adapter := s.activityAdapter(ctx, s.db, account)
 		if adapter == nil {
 			continue
 		}
@@ -302,7 +292,7 @@ func (s *Service) activityCheckpoint(ctx context.Context, db bun.IDB, input acco
 	if err != nil {
 		return state, authority, nil, err
 	}
-	adapter := s.activityAdapter(authority.Account)
+	adapter := s.activityAdapter(ctx, db, authority.Account)
 	support, found := activityFeed(adapter, input.Feed)
 	if !found || !support.HasRequiredScopes(authority.Account.GrantedScopes) {
 		return state, authority, adapter, errActivityChanged

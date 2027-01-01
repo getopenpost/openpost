@@ -644,7 +644,7 @@ func TestMCPCommentMutationRejectsCredentialBoundToAnotherWorkspace(t *testing.T
 	require.NoError(t, err)
 	_, err = srv.db.NewInsert().Model(&models.Rendition{ID: "rendition-comment-boundary", PublicationID: "publication-comment-boundary", SocialAccountID: "account-1", Platform: "x", Profile: models.ContentProfileShortText, Body: "Launch", SettingsJSON: "{}", Status: models.RenditionStatusPublished, ExternalID: "external-1"}).Exec(ctx)
 	require.NoError(t, err)
-	srv.handler.SetProviderCatalog(map[string]platform.Adapter{"x": fakeCommentAdapter{}}, false)
+	srv.handler.SetAdapters(platform.NewRegistry(map[string]platform.Adapter{"x": fakeCommentAdapter{}}, nil))
 	commentID, err := encodeCommentReference(commentReference{RenditionID: "rendition-comment-boundary", ProviderCommentID: "provider-comment-1"})
 	require.NoError(t, err)
 

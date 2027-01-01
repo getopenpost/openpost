@@ -72,18 +72,29 @@ func (c *ConfigurationCatalog) Register(app RuntimeApp) error {
 	if c == nil {
 		return errors.New("provider configuration catalog is unavailable")
 	}
+	resolved, err := runtimeConfiguration(app)
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.apps[catalogKey(app.Config)] = resolved
+	return nil
+}
+
+func runtimeConfiguration(app RuntimeApp) (RuntimeConfiguration, error) {
 	config := platform.NormalizeAppConfig(app.Config)
 	if !providerPattern.MatchString(config.Provider) || !validConfigurationSource(app.Source) ||
 		!validProviderEnvironment(app.ProviderEnvironment) {
-		return errors.New("runtime provider app configuration is invalid")
+		return RuntimeConfiguration{}, errors.New("runtime provider app configuration is invalid")
 	}
 	fingerprint, err := AppFingerprint(config)
 	if err != nil {
-		return err
+		return RuntimeConfiguration{}, err
 	}
 	instanceFingerprint, err := InstanceFingerprint(config.InstanceURL)
 	if err != nil {
-		return err
+		return RuntimeConfiguration{}, err
 	}
 	resolved := RuntimeConfiguration{
 		Provider:            config.Provider,
@@ -96,10 +107,7 @@ func (c *ConfigurationCatalog) Register(app RuntimeApp) error {
 			AppFingerprint: fingerprint,
 		},
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.apps[catalogKey(config)] = resolved
-	return nil
+	return resolved, nil
 }
 
 // catalogKey is the one lookup key for registration and resolution. Instance
@@ -172,25 +180,12 @@ func (c *ConfigurationCatalog) Resolve(provider, instanceURL string, environment
 	}
 }
 
-// ContainsSubject reports whether the exact non-secret provider-app identity
-// represented by a certification subject is still present in the effective
-// runtime configuration. It deliberately compares fingerprints rather than
-// accepting a provider name or adapter registration as configuration proof.
-func (c *ConfigurationCatalog) ContainsSubject(subject Subject) bool {
-	if c == nil {
-		return false
-	}
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	for _, configured := range c.apps {
-		if configured.Provider == subject.Provider &&
-			configured.AppFingerprint == subject.AppFingerprint &&
-			configured.InstanceFingerprint == subject.InstanceFingerprint &&
-			configured.ProviderEnvironment == subject.ProviderEnvironment {
-			return true
-		}
-	}
-	return false
+func (c RuntimeConfiguration) matches(subject Subject) bool {
+	return c.Evidence.State == ConfigurationStateConfigured &&
+		c.Provider == subject.Provider &&
+		c.AppFingerprint == subject.AppFingerprint &&
+		c.InstanceFingerprint == subject.InstanceFingerprint &&
+		c.ProviderEnvironment == subject.ProviderEnvironment
 }
 
 // AppFingerprint binds certification to the provider app identity and callback

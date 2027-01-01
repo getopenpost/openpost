@@ -8,6 +8,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -141,7 +142,7 @@ func TestCredentialFailureTransitionDeduplicatesConnectorWhoIsAdmin(t *testing.T
 
 	service := NewService(db, preflightTokens{}, notifications.NewService(db))
 	service.now = func() time.Time { return now }
-	service.SetProvider("x", &preflightAdapter{err: &platform.HTTPError{StatusCode: 401, Code: "invalid_token"}})
+	platformtest.Add(&service.Adapters, "x", &preflightAdapter{err: &platform.HTTPError{StatusCode: 401, Code: "invalid_token"}})
 
 	require.NoError(t, service.HandleJob(t.Context(), JobType))
 	requirePreflightAccountState(t, db, 1, "authentication")
@@ -172,7 +173,7 @@ func TestTransientChecksDoNotHideOrRepeatCredentialFailureNotifications(t *testi
 	}
 	for index, step := range steps {
 		service.now = func() time.Time { return now.Add(time.Duration(index) * (checkCadence + time.Minute)) }
-		service.SetProvider("x", &preflightAdapter{err: step.err})
+		platformtest.Add(&service.Adapters, "x", &preflightAdapter{err: step.err})
 		require.NoError(t, service.HandleJob(t.Context(), JobType))
 		requirePreflightAccountState(t, db, step.generation, step.failure)
 		requirePreflightNotifications(t, db, "connector-1", int(step.generation), "one notification per confirmed credential break")
@@ -203,7 +204,7 @@ func TestCredentialFailureClaimCommitsWithItsReconnectNotifications(t *testing.T
 	recorder := &flakyNotifications{Service: notifications.NewService(db), failures: 1}
 	service := NewService(db, preflightTokens{}, recorder)
 	service.now = func() time.Time { return now }
-	service.SetProvider("x", &preflightAdapter{err: &platform.HTTPError{StatusCode: 401, Code: "invalid_token"}})
+	platformtest.Add(&service.Adapters, "x", &preflightAdapter{err: &platform.HTTPError{StatusCode: 401, Code: "invalid_token"}})
 
 	require.Error(t, service.HandleJob(t.Context(), JobType))
 	requirePreflightAccountState(t, db, 0, "")
@@ -236,7 +237,7 @@ func TestOneAccountCheckWarnsEveryAtRiskPublication(t *testing.T) {
 	adapter := &preflightAdapter{err: &platform.HTTPError{StatusCode: 401, Code: "invalid_token"}}
 	service := NewService(db, preflightTokens{}, notifications.NewService(db))
 	service.now = func() time.Time { return now }
-	service.SetProvider("x", adapter)
+	platformtest.Add(&service.Adapters, "x", adapter)
 
 	require.NoError(t, service.HandleJob(t.Context(), JobType))
 	require.Equal(t, 1, adapter.calls, "one provider check covers the account")
@@ -276,7 +277,7 @@ func TestLaterDestinationIsCheckedWhileItsPostIsUnderWay(t *testing.T) {
 			adapter := &preflightAdapter{}
 			service := NewService(db, preflightTokens{}, nil)
 			service.now = func() time.Time { return now }
-			service.SetProvider("x", adapter)
+			platformtest.Add(&service.Adapters, "x", adapter)
 
 			require.NoError(t, service.HandleJob(t.Context(), JobType))
 			require.Equal(t, 1, adapter.calls)
@@ -323,7 +324,7 @@ func TestASlowNetworkDoesNotDelayTheOtherAccounts(t *testing.T) {
 	require.NoError(t, err)
 	service := NewService(db, preflightTokens{}, nil)
 	service.now = func() time.Time { return now }
-	service.SetProvider("x", &meetingAdapter{arrived: make(chan struct{}, 1), both: make(chan struct{})})
+	platformtest.Add(&service.Adapters, "x", &meetingAdapter{arrived: make(chan struct{}, 1), both: make(chan struct{})})
 
 	require.NoError(t, service.HandleJob(t.Context(), JobType))
 	healthy, err := db.NewSelect().Model((*models.SocialAccount)(nil)).

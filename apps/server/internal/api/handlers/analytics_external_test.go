@@ -14,6 +14,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/analytics"
 	"github.com/stretchr/testify/require"
 )
@@ -36,7 +37,7 @@ func TestExternalAnalyticsRequiresEditorAndWorkspaceAccount(t *testing.T) {
 	}
 	service := analytics.NewService(db, analyticsHandlerTokenSource{})
 	service.SetFeatureGate(externalTestGate{})
-	service.SetProvider("youtube", platform.NewYouTubeAdapter("", "", ""))
+	platformtest.Add(&service.Adapters, "youtube", platform.NewYouTubeAdapter("", "", ""))
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0"))
 	NewAnalyticsHandler(db, testAuthenticator{}, service).RegisterRoutes(api)

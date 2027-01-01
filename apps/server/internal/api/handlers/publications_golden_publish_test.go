@@ -18,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/queue"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/mediastore"
@@ -149,8 +150,8 @@ func (s goldenServer) networkAdapter() platform.Adapter {
 func (s goldenServer) startWorker(t *testing.T, adapter platform.Adapter) {
 	t.Helper()
 	key := platform.AccountProviderKey(s.account.Platform, s.account.InstanceURL, s.account.CapabilityState)
-	s.tokens.SetProvider(key, adapter)
-	s.service.SetProvider(key, adapter)
+	platformtest.Add(&s.tokens.Adapters, key, adapter)
+	platformtest.Add(&s.service.Adapters, key, adapter)
 	worker := queue.NewWorker(s.db, "golden-publish", 10*time.Millisecond, queue.Services{Publisher: s.service, Tokens: s.tokens})
 	worker.SetLane(jobregistry.LanePublish)
 	go worker.Start(t.Context())

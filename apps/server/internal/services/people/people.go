@@ -60,12 +60,12 @@ type Service struct {
 	now func() time.Time
 	// readsHistory reports whether an account's conversations may have older
 	// messages on the network.
-	readsHistory func(models.SocialAccount) bool
+	readsHistory func(context.Context, models.SocialAccount) bool
 }
 
-func New(db *bun.DB, readsHistory func(models.SocialAccount) bool) *Service {
+func New(db *bun.DB, readsHistory func(context.Context, models.SocialAccount) bool) *Service {
 	if readsHistory == nil {
-		readsHistory = func(models.SocialAccount) bool { return false }
+		readsHistory = func(context.Context, models.SocialAccount) bool { return false }
 	}
 	return &Service{db: db, now: time.Now, readsHistory: readsHistory}
 }
@@ -307,7 +307,7 @@ func (s *Service) describe(ctx context.Context, workspaceID string, accounts ros
 		if found.FirstAccountID == "" || accounts.ours(found.identity, found.Handle) {
 			continue
 		}
-		person := found.person(s.unfinished(accounts, found.MessageAccountIDs))
+		person := found.person(s.unfinished(ctx, accounts, found.MessageAccountIDs))
 		var err error
 		if person.FirstTime, err = s.firstTime(ctx, workspaceID, found); err != nil {
 			return nil, err
@@ -326,8 +326,8 @@ func columns(identities []identity) (platforms, scopes, remoteIDs []string) {
 
 // unfinished is true while a conversation may have older messages that were
 // never read, so its count and its first day are not known.
-func (s *Service) unfinished(accounts roster, accountIDs []string) bool {
-	return slices.ContainsFunc(accountIDs, func(id string) bool { return s.readsHistory(accounts.byID[id]) })
+func (s *Service) unfinished(ctx context.Context, accounts roster, accountIDs []string) bool {
+	return slices.ContainsFunc(accountIDs, func(id string) bool { return s.readsHistory(ctx, accounts.byID[id]) })
 }
 
 func (r record) person(unfinished bool) Person {

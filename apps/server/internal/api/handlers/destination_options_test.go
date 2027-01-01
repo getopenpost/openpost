@@ -76,9 +76,9 @@ func TestThreadsLocationOptionsRequireLocationTaggingScope(t *testing.T) {
 	tokenSource := &destinationOptionsTokenSource{}
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
-	NewDestinationOptionsHandler(db, testAuthenticator{}, map[string]platform.Adapter{
+	NewDestinationOptionsHandler(db, testAuthenticator{}, platform.NewRegistry(map[string]platform.Adapter{
 		"threads": adapter,
-	}, tokenSource).RegisterRoutes(api)
+	}, nil), tokenSource).RegisterRoutes(api)
 
 	emptyReq := httptest.NewRequestWithContext(
 		t.Context(),
@@ -142,7 +142,7 @@ func TestZernioPinterestBoardsUseTheConnection(t *testing.T) {
 	boards := &connectionBoardsProvider{}
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
-	handler := NewDestinationOptionsHandler(db, testAuthenticator{}, map[string]platform.Adapter{"pinterest": direct}, tokens)
+	handler := NewDestinationOptionsHandler(db, testAuthenticator{}, platform.NewRegistry(map[string]platform.Adapter{"pinterest": direct}, nil), tokens)
 	handler.ConnectionOptions = func(_ context.Context, account models.SocialAccount) (platform.DestinationOptionsProvider, error) {
 		require.Equal(t, "pin-1", account.ID)
 		return boards, nil

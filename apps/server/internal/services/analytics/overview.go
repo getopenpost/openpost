@@ -338,7 +338,7 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 		return Overview{}, err
 	}
 
-	result.Accounts = s.buildAccountOverviews(activeAccounts, stateByID, followers.current, followerBaselines(followers.earlier, start, location))
+	result.Accounts = s.buildAccountOverviews(ctx, activeAccounts, stateByID, followers.current, followerBaselines(followers.earlier, start, location))
 	selectedAccounts := filterOverviewAccounts(result.Accounts, options.AccountIDs)
 	// YouTube API Services policies III.E.2 and III.E.4(h) restrict aggregation
 	// and derived metrics. Preserve provider values on their source rows only.
@@ -577,15 +577,17 @@ func (s *Service) loadFollowerHistory(
 	return history, nil
 }
 
-func (s *Service) buildAccountOverviews(
+func (s *Service) buildAccountOverviews(ctx context.Context,
 	accounts []models.SocialAccount,
 	stateByID map[string]models.AnalyticsSyncState,
 	history map[string][]SeriesPoint,
 	baselines map[string]*SeriesPoint,
 ) []AccountOverview {
+	listing := *s
+	listing.Adapters = s.Adapters.ForListing(ctx, s.db, slices.Values(accounts))
 	overviews := make([]AccountOverview, 0, len(accounts))
 	for _, account := range accounts {
-		overview := s.buildAccountOverview(account, stateByID[stateID(subjectAccount, account.ID)])
+		overview := listing.buildAccountOverview(ctx, account, stateByID[stateID(subjectAccount, account.ID)])
 		if account.Platform == "youtube" {
 			overview.FollowerSeries = append(overview.FollowerSeries, history[account.ID]...)
 		} else {
@@ -598,7 +600,7 @@ func (s *Service) buildAccountOverviews(
 	return overviews
 }
 
-func (s *Service) buildAccountOverview(account models.SocialAccount, state models.AnalyticsSyncState) AccountOverview {
+func (s *Service) buildAccountOverview(ctx context.Context, account models.SocialAccount, state models.AnalyticsSyncState) AccountOverview {
 	overview := AccountOverview{
 		ID:                   account.ID,
 		Platform:             account.Platform,
@@ -612,7 +614,7 @@ func (s *Service) buildAccountOverview(account models.SocialAccount, state model
 		MissingContentScopes: []string{},
 	}
 	var support platform.AnalyticsSupport
-	adapter := s.analyticsAdapter(account)
+	adapter := s.analyticsAdapter(ctx, account)
 	if adapter == nil {
 		overview.Status = string(platform.AnalyticsStatusUnsupported)
 		overview.ErrorMessage = "Analytics are not available for this provider."

@@ -122,7 +122,7 @@ func (h *MCPHandler) moderateComment(ctx context.Context, userID, operation stri
 			return nil, rpcErr
 		}
 	}
-	if _, rpcErr := h.commentProvider(account); rpcErr != nil {
+	if _, rpcErr := h.commentProvider(ctx, account); rpcErr != nil {
 		return nil, rpcErr
 	}
 	message, action := "", ""
@@ -234,7 +234,7 @@ func (h *MCPHandler) loadMCPCommentContext(ctx context.Context, userID, renditio
 }
 
 func (h *MCPHandler) commentAdapter(ctx context.Context, account *models.SocialAccount) (platform.CommentAdapter, string, *mcpError) {
-	commenter, rpcErr := h.commentProvider(account)
+	commenter, rpcErr := h.commentProvider(ctx, account)
 	if rpcErr != nil {
 		return nil, "", rpcErr
 	}
@@ -258,8 +258,8 @@ func (h *MCPHandler) commentAdapter(ctx context.Context, account *models.SocialA
 	return commenter, token, nil
 }
 
-func (h *MCPHandler) commentProvider(account *models.SocialAccount) (platform.CommentAdapter, *mcpError) {
-	commenter, ok := resolveAccountCommentProvider(account, h.connectionFeatures, h.providers, &h.providersMu)
+func (h *MCPHandler) commentProvider(ctx context.Context, account *models.SocialAccount) (platform.CommentAdapter, *mcpError) {
+	commenter, ok := resolveAccountCommentProvider(ctx, h.db, account, h.connectionFeatures, h.providers)
 	if !ok {
 		return nil, &mcpError{Code: -32603, Message: fmt.Sprintf("comments are not supported for %s", account.Platform)}
 	}

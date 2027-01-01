@@ -9,6 +9,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/accountfeatures"
 	growthservice "github.com/openpost/backend/internal/services/growth"
 	messagingservice "github.com/openpost/backend/internal/services/messaging"
@@ -78,9 +79,9 @@ func TestFeatureGateGrowEnforcement(t *testing.T) {
 	require.NoError(t, err)
 
 	growFake := &countingGrowthProvider{}
-	af := accountfeatures.NewService(db, map[string]platform.Adapter{"bluesky": growFake}, nil)
+	af := accountfeatures.NewService(db, platform.NewRegistry(map[string]platform.Adapter{"bluesky": growFake}, nil), nil)
 	growSvc := growthservice.NewService(db, staticTokenSourceFeature{}, nil)
-	growSvc.SetProvider("bluesky", growFake)
+	platformtest.Add(&growSvc.Adapters, "bluesky", growFake)
 	growSvc.SetFeatureGate(af)
 
 	// Disabled: refresh should fail
@@ -164,9 +165,9 @@ func TestFeatureGateUnknownMissingFailClosed(t *testing.T) {
 	_, err := db.NewInsert().Model(&models.SocialAccount{ID: "acc-unk", WorkspaceID: "ws-1", Platform: "facebook", AccountID: "remote-unk", Slug: "acc-unk", AccessTokenEnc: []byte("tok"), CapabilityState: `{"messages_enabled":"true"}`, IsActive: true, CreatedAt: time.Now().UTC()}).Exec(ctx)
 	require.NoError(t, err)
 	msgFake := &countingMessagingProvider{support: platform.MessagingSupport{Enabled: true, CanSend: true, RequiresOptIn: true}}
-	af := accountfeatures.NewService(db, map[string]platform.Adapter{"facebook": msgFake}, nil)
+	af := accountfeatures.NewService(db, platform.NewRegistry(map[string]platform.Adapter{"facebook": msgFake}, nil), nil)
 	msgSvc := messagingservice.NewService(db, staticTokenSourceFeature{}, nil)
-	msgSvc.SetProvider("facebook", msgFake)
+	platformtest.Add(&msgSvc.Adapters, "facebook", msgFake)
 	msgSvc.SetFeatureGate(af)
 
 	// No preference -> disabled
@@ -186,10 +187,10 @@ func TestFeatureGateUnknownMissingFailClosed(t *testing.T) {
 
 	// Missing scope -> add required scope but not granted, then enabled but still ineffective
 	providersWithScope := map[string]platform.Adapter{"facebook": &countingMessagingProvider{support: platform.MessagingSupport{Enabled: true, CanSend: true, RequiresOptIn: true, RequiredScopes: []string{"pages_messaging"}}}}
-	af2 := accountfeatures.NewService(db, providersWithScope, nil)
+	af2 := accountfeatures.NewService(db, platform.NewRegistry(providersWithScope, nil), nil)
 	msgProvider := providersWithScope["facebook"].(*countingMessagingProvider)
 	msgSvc2 := messagingservice.NewService(db, staticTokenSourceFeature{}, nil)
-	msgSvc2.SetProvider("facebook", msgProvider)
+	platformtest.Add(&msgSvc2.Adapters, "facebook", msgProvider)
 	msgSvc2.SetFeatureGate(af2)
 	_, err = af2.BatchSave(ctx, "ws-1", workspaceAccessActor(), []accountfeatures.ChoiceInput{{AccountID: "acc-unk", Feature: "messaging", Enabled: true}})
 	require.NoError(t, err)
@@ -232,7 +233,7 @@ func TestFeatureGateGrowNeverQueuesAutomaticFollow(t *testing.T) {
 	_, err := db.NewInsert().Model(&models.SocialAccount{ID: "acc-grow-follow", WorkspaceID: "ws-1", Platform: "bluesky", AccountID: "did:plc:follow", Slug: "acc-grow-follow", AccessTokenEnc: []byte("tok"), IsActive: true, CreatedAt: time.Now().UTC()}).Exec(ctx)
 	require.NoError(t, err)
 	growFake := &countingGrowthProvider{}
-	af := accountfeatures.NewService(db, map[string]platform.Adapter{"bluesky": growFake}, nil)
+	af := accountfeatures.NewService(db, platform.NewRegistry(map[string]platform.Adapter{"bluesky": growFake}, nil), nil)
 	// Enable grow should queue discovery but not follow
 	_, err = af.BatchSave(ctx, "ws-1", workspaceAccessActor(), []accountfeatures.ChoiceInput{{AccountID: "acc-grow-follow", Feature: "grow", Enabled: true}})
 	require.NoError(t, err)
@@ -245,7 +246,7 @@ func TestFeatureGateGrowNeverQueuesAutomaticFollow(t *testing.T) {
 
 	// Also via service HandleJob discovery should not queue follow
 	growSvc := growthservice.NewService(db, staticTokenSourceFeature{}, nil)
-	growSvc.SetProvider("bluesky", growFake)
+	platformtest.Add(&growSvc.Adapters, "bluesky", growFake)
 	growSvc.SetFeatureGate(af)
 	// Discovery execution must succeed, reach the provider, and persist the
 	// discovered candidate before the "never follows" assertions mean anything.

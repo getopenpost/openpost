@@ -85,7 +85,7 @@ func (s *Service) externalSource(ctx context.Context, workspaceID, accountID str
 		}
 		a.GrantedScopes = grant.GrantedScopes
 	}
-	src.adapter = s.analyticsAdapter(*a)
+	src.adapter = s.analyticsAdapter(ctx, *a)
 	if src.adapter == nil {
 		return src, "unsupported", nil
 	}

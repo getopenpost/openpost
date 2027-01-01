@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -259,7 +260,7 @@ func TestPersistWebhookCommentWritesSingleInboxChange(t *testing.T) {
 	}), "fixture")
 	require.NoError(t, s.SetTriageEnabled(ctx, actor, "w", true))
 
-	s.SetProvider("instagram", &fakeNativeEngagementProvider{})
+	platformtest.Add(&s.Adapters, "instagram", &fakeNativeEngagementProvider{})
 	_, err := s.db.NewUpdate().Model((*models.SocialAccount)(nil)).Set("platform = 'instagram'").Where("id = 'a'").Exec(ctx)
 	require.NoError(t, err)
 	_, err = s.db.NewInsert().Model(&models.AccountFeature{
@@ -582,7 +583,7 @@ func TestWebhookUpdateMergesSubjectJSONWithoutClobberingExistingFields(t *testin
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 
-	s.SetProvider("instagram", &fakeNativeEngagementProvider{})
+	platformtest.Add(&s.Adapters, "instagram", &fakeNativeEngagementProvider{})
 	_, err := s.db.NewUpdate().Model((*models.SocialAccount)(nil)).Set("platform = 'instagram'").Where("id = 'a'").Exec(ctx)
 	require.NoError(t, err)
 	_, err = s.db.NewInsert().Model(&models.AccountFeature{

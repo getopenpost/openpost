@@ -102,7 +102,7 @@ func TestBrandingBusyIsRetryable(t *testing.T) {
 
 func TestImagePreparationSharesCallerBudget(t *testing.T) {
 	srv := newMediaDirectUploadTestServer(t, mediastore.NewLocalStorage(t.TempDir(), "/media"), entitlements.NewSelfHostedService())
-	srv.handler.SetCapabilityResolver(NewCapabilityResolverHandler(srv.db, nil, map[string]platform.Adapter{"bluesky": xCapabilityResolverAdapter{result: platform.AccountCapabilityResult{Constraints: map[string]any{"allowed_mimes": []string{"image/jpeg"}}}}}, capabilityResolverTokenSource{}))
+	srv.handler.SetCapabilityResolver(NewCapabilityResolverHandler(srv.db, nil, platform.NewRegistry(map[string]platform.Adapter{"bluesky": xCapabilityResolverAdapter{result: platform.AccountCapabilityResult{Constraints: map[string]any{"allowed_mimes": []string{"image/jpeg"}}}}}, nil), capabilityResolverTokenSource{}))
 	_, err := srv.db.NewInsert().Model(&models.SocialAccount{ID: "destination", WorkspaceID: "ws-1", Platform: "bluesky", AccountID: "remote", Slug: "destination", AccessTokenEnc: []byte("test"), IsActive: true}).Exec(t.Context())
 	require.NoError(t, err)
 	var data bytes.Buffer

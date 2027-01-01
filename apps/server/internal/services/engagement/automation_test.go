@@ -10,6 +10,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/workflows"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/services/workspaceaccess/authoritytest"
@@ -56,7 +57,7 @@ func campaignTest(t *testing.T) (*Service, AutomationReplyRequest, *campaignProv
 	_, err = s.db.NewRaw(`INSERT INTO workflow_runs(id,workflow_id,workspace_id,workflow_name,workflow_revision,mode,state,definition_json,authority_json,source_json,remaining_json,created_at,updated_at) VALUES('run','wf','w','Playbook',1,'live','running','{}','{}','{}','[]',?,?)`, now, now).Exec(t.Context())
 	require.NoError(t, err)
 	provider := &campaignProvider{}
-	s.SetProvider("instagram", provider)
+	platformtest.Add(&s.Adapters, "instagram", provider)
 	s.tokenSource = moderationTokens{}
 	return s, AutomationReplyRequest{Authority: workspaceaccess.StoredAuthority{UserID: "u", WorkspaceID: "w", OrganizationID: "o", AssuredAt: now}, WorkflowID: "wf", RunID: "run", StepID: "send", ItemID: "c", Channel: "private", Body: "Your playbook: https://example.test/book", Delivery: "automatic"}, provider
 }
@@ -227,7 +228,7 @@ func TestExternalReelCommentUsesCanonicalInboxIdentityAndCurrentGrantFence(t *te
 	t.Parallel()
 	s, _, _ := campaignTest(t)
 	provider := &campaignWebhookProvider{}
-	s.SetProvider("instagram", provider)
+	platformtest.Add(&s.Adapters, "instagram", provider)
 	_, err := s.SetExternalCommentSetting(t.Context(), "w", "a", "u", true)
 	require.NoError(t, err)
 	event := json.RawMessage(`{"field":"comments","value":{"id":"outside-comment","media":{"id":"outside-reel"}}}`)

@@ -24,11 +24,11 @@ import (
 func TestGetMastodonProviderReturnsConfiguredInstanceURL(t *testing.T) {
 	t.Parallel()
 	const instanceURL = "https://social.example"
-	handler := &OAuthHandler{providers: map[string]platform.Adapter{
+	handler := &OAuthHandler{providers: platform.NewRegistry(map[string]platform.Adapter{
 		"mastodon:OpenPost E2E": platform.NewMastodonAdapter(
 			"client", "secret", "https://openpost.example/callback", instanceURL,
 		),
-	}}
+	}, nil)}
 
 	adapter, readinessInstanceURL, err := handler.getCompatProvider(
 		context.Background(), mastodonProvider, "OpenPost E2E", "",
@@ -71,16 +71,6 @@ func TestGetAuthURLRegistersDynamicMastodonInstance(t *testing.T) {
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	encryptor := crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef")
 	providerCatalog := map[string]platform.Adapter{}
-	handler := NewOAuthHandler(db, encryptor, providerCatalog, testAuthenticator{}, false, "https://app.openpost.test")
-	handler.SetProviderReadiness(oauthDynamicRegistrationReadiness(
-		t,
-		&oauthReadinessLedger{control: providerreadiness.RuntimeControlStateEnabled},
-		mastodonProvider,
-	))
-	registeredProviders := map[string]platform.Adapter{}
-	handler.SetProviderRegistrars(func(key string, adapter platform.Adapter) {
-		registeredProviders[key] = adapter
-	})
 	mastodonAppService := mastodonapps.NewService(db, encryptor, mastodonapps.Options{
 		RedirectURI: "urn:ietf:wg:oauth:2.0:oob",
 		HTTPClient:  instanceServer.Client(),
@@ -89,7 +79,13 @@ func TestGetAuthURLRegistersDynamicMastodonInstance(t *testing.T) {
 			return nil
 		},
 	})
-	handler.SetMastodonAppService(mastodonAppService)
+	handler := NewOAuthHandler(db, encryptor, platform.NewRegistry(providerCatalog, mastodonAppService), testAuthenticator{}, false, "https://app.openpost.test")
+	handler.SetProviderReadiness(oauthDynamicRegistrationReadiness(
+		t,
+		&oauthReadinessLedger{control: providerreadiness.RuntimeControlStateEnabled},
+		mastodonProvider,
+	))
+
 	handler.GetAuthURL(api)
 
 	req := httptest.NewRequestWithContext(
@@ -128,21 +124,18 @@ func TestGetAuthURLRegistersDynamicMastodonInstance(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal([]byte(state.Payload), &statePayload))
 	require.Equal(t, instanceServer.URL, statePayload.ServerName)
-	require.Contains(t, registeredProviders, "mastodon:"+instanceServer.URL)
+	account := models.SocialAccount{Platform: "mastodon", InstanceURL: instanceServer.URL}
+	require.IsType(t, &platform.MastodonAdapter{}, handler.providers.ForAccount(ctx, db, account))
 	require.NotContains(t, providerCatalog, "mastodon:"+instanceServer.URL)
 
-	restartedHandler := NewOAuthHandler(db, encryptor, map[string]platform.Adapter{}, testAuthenticator{}, false, "https://app.openpost.test")
-	restartedRegistrations := map[string]platform.Adapter{}
-	restartedHandler.SetProviderRegistrars(func(key string, adapter platform.Adapter) {
-		restartedRegistrations[key] = adapter
-	})
-	restartedHandler.SetMastodonAppService(mastodonAppService)
+	restartedHandler := NewOAuthHandler(db, encryptor, platform.NewRegistry(map[string]platform.Adapter{}, mastodonAppService), testAuthenticator{}, false, "https://app.openpost.test")
+
 	adapter, canonicalURL, err := restartedHandler.getCompatProvider(ctx, mastodonProvider, instanceServer.URL, "")
 	require.NoError(t, err)
 	require.NotNil(t, adapter)
 	require.Equal(t, instanceServer.URL, canonicalURL)
 	require.Equal(t, 1, registrationCalls)
-	require.Same(t, adapter, restartedRegistrations["mastodon:"+instanceServer.URL])
+	require.Same(t, adapter, restartedHandler.providers.ForAccount(ctx, db, account))
 }
 
 // Regression for #575: a pure dynamic-registration install connects with the
@@ -174,11 +167,11 @@ func TestMastodonExchangeAcceptsDynamicInstanceTypedWithoutScheme(t *testing.T) 
 		Validator:   func(context.Context, *url.URL) error { return nil },
 	})
 	newHandler := func() *echo.Echo {
-		handler := NewOAuthHandler(db, encryptor, map[string]platform.Adapter{}, testAuthenticator{}, false, "https://app.openpost.test")
+		handler := NewOAuthHandler(db, encryptor, platform.NewRegistry(map[string]platform.Adapter{}, mastodonAppService), testAuthenticator{}, false, "https://app.openpost.test")
 		handler.SetProviderReadiness(oauthDynamicRegistrationReadiness(
 			t, &oauthReadinessLedger{control: providerreadiness.RuntimeControlStateEnabled}, mastodonProvider,
 		))
-		handler.SetMastodonAppService(mastodonAppService)
+
 		e := echo.New()
 		api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 		handler.GetAuthURL(api)

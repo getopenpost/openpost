@@ -9,7 +9,6 @@ import (
 	"net"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/openpost/backend/internal/textutil"
@@ -45,8 +44,7 @@ type TokenManager struct {
 	db            *bun.DB
 	crypto        *crypto.TokenEncryptor
 	notifications *notifications.Service
-	providerMu    sync.RWMutex
-	providers     map[string]platform.Adapter
+	Adapters      *platform.Registry
 	leaseDuration time.Duration
 	waitInterval  time.Duration
 }
@@ -55,7 +53,6 @@ func NewTokenManager(db *bun.DB, encryptor *crypto.TokenEncryptor) *TokenManager
 	return &TokenManager{
 		db:            db,
 		crypto:        encryptor,
-		providers:     make(map[string]platform.Adapter),
 		leaseDuration: defaultRefreshLeaseDuration,
 		waitInterval:  defaultRefreshWaitInterval,
 	}
@@ -63,12 +60,6 @@ func NewTokenManager(db *bun.DB, encryptor *crypto.TokenEncryptor) *TokenManager
 
 func (tm *TokenManager) SetNotifications(service *notifications.Service) {
 	tm.notifications = service
-}
-
-func (tm *TokenManager) SetProvider(platformName string, adapter platform.Adapter) {
-	tm.providerMu.Lock()
-	defer tm.providerMu.Unlock()
-	tm.providers[platformName] = adapter
 }
 
 func (tm *TokenManager) GetValidAccessToken(ctx context.Context, accountID string) (string, error) {
@@ -92,7 +83,7 @@ func (tm *TokenManager) GetValidAccessToken(ctx context.Context, accountID strin
 
 	now := time.Now().UTC()
 	if grant.AccessTokenExpiresAt.Before(now.Add(refreshLeadTime)) {
-		provider, err := tm.providerForAccount(account)
+		provider, err := tm.providerForAccount(ctx, account)
 		if err != nil {
 			return "", err
 		}
@@ -154,7 +145,7 @@ func (tm *TokenManager) forceRefreshGrant(ctx context.Context, account *models.S
 	if token, handled, err := tm.upgradeGrantCredential(ctx, account, grant); handled {
 		return token, err
 	}
-	provider, err := tm.providerForAccount(account)
+	provider, err := tm.providerForAccount(ctx, account)
 	if err != nil {
 		return "", err
 	}
@@ -206,12 +197,9 @@ func activeCredentialError(account *models.SocialAccount, grant *models.OAuthGra
 	return nil
 }
 
-func (tm *TokenManager) providerForAccount(account *models.SocialAccount) (platform.Adapter, error) {
-	providerKey := platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)
-	tm.providerMu.RLock()
-	provider, ok := tm.providers[providerKey]
-	tm.providerMu.RUnlock()
-	if !ok {
+func (tm *TokenManager) providerForAccount(ctx context.Context, account *models.SocialAccount) (platform.Adapter, error) {
+	provider := tm.Adapters.ForAccount(ctx, tm.db, *account)
+	if provider == nil {
 		return nil, fmt.Errorf("unsupported platform for token refresh: %s (instance: %s)", account.Platform, account.InstanceURL)
 	}
 	return provider, nil
@@ -571,7 +559,7 @@ func (tm *TokenManager) getValidLegacyAccessToken(ctx context.Context, account *
 	}
 	now := time.Now().UTC()
 	if account.TokenExpiresAt.Before(now.Add(refreshLeadTime)) {
-		provider, err := tm.providerForAccount(account)
+		provider, err := tm.providerForAccount(ctx, account)
 		if err != nil {
 			return "", err
 		}
@@ -588,7 +576,7 @@ func (tm *TokenManager) getValidLegacyAccessToken(ctx context.Context, account *
 }
 
 func (tm *TokenManager) forceRefreshLegacyAccessToken(ctx context.Context, account *models.SocialAccount) (string, error) {
-	provider, err := tm.providerForAccount(account)
+	provider, err := tm.providerForAccount(ctx, account)
 	if err != nil {
 		return "", err
 	}

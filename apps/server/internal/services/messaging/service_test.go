@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/workspaceaccess/authoritytest"
 	"github.com/openpost/backend/internal/testdb"
@@ -27,6 +28,8 @@ type testToken struct{}
 func (testToken) GetValidAccessToken(context.Context, string) (string, error) { return "token", nil }
 
 type testProvider struct {
+	platform.Adapter
+
 	window time.Duration
 	fetch  func() (platform.FetchMessagesResult, error)
 	send   func(context.Context) (platform.SendMessageResult, error)
@@ -88,7 +91,7 @@ func TestSendReconcilesEchoBeforeAcceptance(t *testing.T) {
 		ReadStates: []platform.ProviderReadState{{ConversationID: "remote-thread", MessageID: "remote-message", ActorRemoteID: "friend", ReadAt: readAt}},
 	}
 	var queued *models.DirectMessage
-	s.SetProvider("bluesky", testProvider{send: func(ctx context.Context) (platform.SendMessageResult, error) {
+	platformtest.Add(&s.Adapters, "bluesky", testProvider{send: func(ctx context.Context) (platform.SendMessageResult, error) {
 		// Both copies may already own reactions. Merging must deduplicate their
 		// shared reaction without discarding either copy's distinct reaction.
 		_, err := db.NewRaw(`INSERT INTO message_reactions(message_id,actor_remote_id,value) VALUES(?,?,?),(?,?,?)`, queued.ID, "friend", "heart", queued.ID, "viewer", "like").Exec(ctx)
@@ -224,7 +227,7 @@ func TestRetryNeverReplaysAnAmbiguousProviderWrite(t *testing.T) {
 	s, db, _, actor := messagingFixture(t)
 	s.notifications = notifications.NewService(db)
 	calls := 0
-	s.SetProvider("bluesky", testProvider{send: func(context.Context) (platform.SendMessageResult, error) {
+	platformtest.Add(&s.Adapters, "bluesky", testProvider{send: func(context.Context) (platform.SendMessageResult, error) {
 		calls++
 		return platform.SendMessageResult{}, context.DeadlineExceeded
 	}})
@@ -255,7 +258,7 @@ func TestRetryNeverReplaysAnAmbiguousProviderWrite(t *testing.T) {
 func TestForegroundEntryWakesColdAccountAndCoalescesDevices(t *testing.T) {
 	t.Parallel()
 	s, db, account, actor := messagingFixture(t)
-	s.SetProvider("bluesky", testProvider{})
+	platformtest.Add(&s.Adapters, "bluesky", testProvider{})
 	_, err := db.NewRaw(`INSERT INTO message_event_checkpoints(social_account_id,next_poll_at) VALUES(?,?)`, account.ID, s.now().Add(time.Hour)).Exec(t.Context())
 	require.NoError(t, err)
 	for _, clientID := range []string{"phone", "browser"} {
@@ -275,11 +278,11 @@ func TestReplyWindowRequiresInboundEvidence(t *testing.T) {
 	t.Parallel()
 	s, db, _, actor := messagingFixture(t)
 	query := MessageQuery{WorkspaceID: "workspace", ConversationID: "conversation"}
-	s.SetProvider("bluesky", testProvider{})
+	platformtest.Add(&s.Adapters, "bluesky", testProvider{})
 	page, err := s.ListMessages(t.Context(), actor, query)
 	require.NoError(t, err)
 	require.False(t, page.ReplyWindowRequired)
-	s.SetProvider("bluesky", testProvider{window: 24 * time.Hour})
+	platformtest.Add(&s.Adapters, "bluesky", testProvider{window: 24 * time.Hour})
 	page, err = s.ListMessages(t.Context(), actor, query)
 	require.NoError(t, err)
 	require.True(t, page.ReplyWindowRequired)
@@ -331,7 +334,7 @@ func TestCollectionRejectsSnapshotAfterDisconnect(t *testing.T) {
 	t.Parallel()
 	s, db, account, _ := messagingFixture(t)
 	ctx := t.Context()
-	s.SetProvider(account.Platform, testProvider{fetch: func() (platform.FetchMessagesResult, error) {
+	platformtest.Add(&s.Adapters, account.Platform, testProvider{fetch: func() (platform.FetchMessagesResult, error) {
 		_, err := db.ExecContext(ctx, "UPDATE social_accounts SET is_active=false WHERE id=?", account.ID)
 		require.NoError(t, err)
 		return platform.FetchMessagesResult{NextCursor: "older", Conversations: []platform.ProviderConversation{{
@@ -380,7 +383,7 @@ func TestSnapshotReplayReadsConversationOncePerPage(t *testing.T) {
 func TestConnectionForegroundCadence(t *testing.T) {
 	t.Parallel()
 	s, _, account, actor := messagingFixture(t)
-	s.SetProvider("bluesky", testProvider{})
+	platformtest.Add(&s.Adapters, "bluesky", testProvider{})
 	account.PublishingConnectionID = "connection"
 	require.Equal(t, 15*time.Minute, s.collectionCadence(t.Context(), account, 15*time.Minute))
 	require.NoError(t, s.Heartbeat(t.Context(), actor, Activity{WorkspaceID: "workspace", ClientID: "phone", View: "conversation", ConversationID: "conversation"}))
@@ -393,7 +396,7 @@ func TestSweepContinuesAfterFailuresAndSchedulesNextSweep(t *testing.T) {
 	ctx := t.Context()
 	now := time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
-	s.SetProvider("bluesky", testProvider{})
+	platformtest.Add(&s.Adapters, "bluesky", testProvider{})
 
 	// Seed a second healthy account in the same workspace and another workspace,
 	// plus an in-flight processing sweep like the worker holds while running.
@@ -460,7 +463,7 @@ func TestStoredWorkMessages(t *testing.T) {
 		s, db, account, _ := messagingFixture(t)
 		actor, apply := change.Submitter(t, db, "user", account.WorkspaceID, account.ID)
 		sent, read := 0, 0
-		s.SetProvider("bluesky", historyTestProvider{testProvider: testProvider{send: func(context.Context) (platform.SendMessageResult, error) {
+		platformtest.Add(&s.Adapters, "bluesky", historyTestProvider{testProvider: testProvider{send: func(context.Context) (platform.SendMessageResult, error) {
 			sent++
 			return platform.SendMessageResult{RemoteMessageID: "message"}, nil
 		}}, beforeFetch: func() { read++ }})

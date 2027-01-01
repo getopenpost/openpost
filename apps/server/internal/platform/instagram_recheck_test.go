@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/providerwrite"
@@ -73,7 +74,7 @@ func newRecheckRun(t *testing.T) *recheckRun {
 	run := &recheckRun{t: t, db: testdb.New(t), graph: &recheckGraph{containers: map[string]storyAnswer{}}}
 	platform.ReplaceHTTPClientForTest(t, &http.Client{Transport: run.graph})
 	run.service = publishrecheck.NewService(run.db, recheckTokens{}, notifications.NewService(run.db))
-	run.service.SetProvider("instagram", platform.NewInstagramAdapter("", "", ""))
+	platformtest.Add(&run.service.Adapters, "instagram", platform.NewInstagramAdapter("", "", ""))
 	run.insert(
 		&models.User{ID: "user-1", Email: "user-1@example.test"},
 		&models.Organization{ID: "organization-1", Name: "Organization", CreatedByID: "user-1"},

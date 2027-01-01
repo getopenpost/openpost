@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/config"
+	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publishingconnections"
@@ -48,77 +49,32 @@ func (h *OAuthHandler) getProvider(provider, serverName string) (platform.Adapte
 }
 
 func (h *OAuthHandler) getCompatProvider(ctx context.Context, provider, serverName, instanceURL string) (platform.Adapter, string, error) {
-	if strings.TrimSpace(instanceURL) != "" {
-		return h.getDynamicCompatProvider(ctx, provider, instanceURL)
+	raw := strings.TrimSpace(instanceURL)
+	if raw == "" {
+		raw = serverName
 	}
-	adapter, err := h.getProvider(provider, serverName)
+	// Operator names are login aliases only. Once resolved, use the same
+	// server and block check as a worker handling this account.
+	configured, err := h.getProvider(provider, raw)
 	if err == nil {
-		return adapter, mastodonInstanceURL(adapter), nil
-	}
-	if strings.Contains(serverName, "://") {
-		requestedInstanceURL := platform.CanonicalServerURL(serverName)
-		for key, candidate := range h.providerSnapshot() {
-			if !strings.HasPrefix(key, provider+":") {
-				continue
-			}
-			if configuredInstanceURL := strings.TrimRight(mastodonInstanceURL(candidate), "/"); configuredInstanceURL == requestedInstanceURL {
-				return candidate, configuredInstanceURL, nil
-			}
+		server := mastodonInstanceURL(configured)
+		if !h.providers.DynamicRegistration() {
+			return configured, server, nil
 		}
+		if adapter := h.providers.ForAccount(ctx, h.db, models.SocialAccount{Platform: provider, InstanceURL: server}); adapter != nil {
+			return adapter, server, nil
+		}
+		return nil, "", fmt.Errorf("%s instance app is unavailable", provider)
 	}
-	if h.mastodonApps != nil && strings.Contains(serverName, "://") {
-		return h.getDynamicCompatProvider(ctx, provider, serverName)
-	}
-	return nil, "", err
-}
-
-func (h *OAuthHandler) getDynamicCompatProvider(ctx context.Context, provider, instanceURL string) (platform.Adapter, string, error) {
-	if h.mastodonApps == nil {
-		return nil, "", fmt.Errorf("dynamic %s instance registration is not configured", provider)
-	}
-	adapter, canonicalURL, err := h.mastodonApps.AdapterForInstance(ctx, provider, instanceURL)
-	if err != nil {
+	if instanceURL == "" && !strings.Contains(serverName, "://") {
+		// Earlier versions listed registered servers by hostname.
+		server := providerreadiness.CanonicalInstanceURL(provider, serverName)
+		if adapter := h.providers.ForAccount(ctx, h.db, models.SocialAccount{Platform: provider, InstanceURL: server}); adapter != nil {
+			return adapter, server, nil
+		}
 		return nil, "", err
 	}
-	h.registerProvider(platform.AccountProviderKey(provider, canonicalURL, ""), adapter)
-	if h.readiness != nil {
-		configs, listErr := h.mastodonApps.ListActiveAppConfigs(ctx)
-		if listErr != nil {
-			return nil, "", fmt.Errorf("load dynamic %s readiness configuration: %w", provider, listErr)
-		}
-		for _, config := range configs {
-			if strings.TrimRight(config.InstanceURL, "/") != canonicalURL {
-				continue
-			}
-			if registerErr := h.readiness.RegisterRuntimeApp(providerreadiness.RuntimeApp{
-				Config:              config,
-				Source:              providerreadiness.ConfigurationSourceDynamic,
-				ProviderEnvironment: h.readiness.ProviderEnvironment(),
-			}); registerErr != nil {
-				return nil, "", fmt.Errorf("register dynamic %s readiness configuration: %w", provider, registerErr)
-			}
-			break
-		}
-	}
-	return adapter, canonicalURL, nil
-}
-
-func (h *OAuthHandler) registerProvider(key string, adapter platform.Adapter) {
-	h.providersMu.Lock()
-	if h.providers == nil {
-		h.providers = map[string]platform.Adapter{}
-	}
-	h.providers[key] = adapter
-	h.providersMu.Unlock()
-	for _, registrar := range h.providerRegistrars {
-		if registrar != nil {
-			registrar(key, adapter)
-		}
-	}
-}
-
-func (h *OAuthHandler) isDynamicMastodonConfigured() bool {
-	return h.mastodonApps != nil
+	return h.providers.ConnectInstance(ctx, provider, raw)
 }
 
 // fediverseCapabilityState records the detected server software alongside a
@@ -163,7 +119,7 @@ func (h *OAuthHandler) ListProviders(api huma.API) {
 		infos := applyProviderAvailabilityReadiness(
 			ctx,
 			readiness,
-			providerAvailability(h.providerSnapshot(), h.isDynamicMastodonConfigured()),
+			providerAvailability(h.providers.Catalog(), h.providers.DynamicRegistration()),
 		)
 		if input.WorkspaceID != "" {
 			if err := requireWorkspaceLevel(ctx, h.db, input.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
@@ -361,7 +317,7 @@ func dynamicCompatInfo(provider string) ProviderInfo {
 }
 
 func (h *OAuthHandler) configuredMastodonServers() []MastodonServerInfo {
-	return configuredCompatServers(h.providerSnapshot(), mastodonProvider)
+	return configuredCompatServers(h.providers.Catalog(), mastodonProvider)
 }
 
 func configuredCompatServers(providers map[string]platform.Adapter, provider string) []MastodonServerInfo {
@@ -413,7 +369,7 @@ func (h *OAuthHandler) ListPixelfedServers(api huma.API) {
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, func(_ context.Context, _ *struct{}) (*ListPixelfedServersOutput, error) {
-		return &ListPixelfedServersOutput{Body: configuredCompatServers(h.providerSnapshot(), pixelfedProvider)}, nil
+		return &ListPixelfedServersOutput{Body: configuredCompatServers(h.providers.Catalog(), pixelfedProvider)}, nil
 	})
 }
 

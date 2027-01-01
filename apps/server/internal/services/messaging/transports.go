@@ -31,7 +31,7 @@ func (s *Service) ProcessMetaReceipt(ctx context.Context, event providerinbox.Ev
 	if !s.isMessagingEnabled(ctx, account.ID) {
 		return nil
 	}
-	adapter, ok := s.provider(account).(platform.MetaMessagingWebhookAdapter)
+	adapter, ok := s.provider(ctx, account).(platform.MetaMessagingWebhookAdapter)
 	if !ok {
 		return errors.New("provider callback adapter is unavailable")
 	}
@@ -76,7 +76,7 @@ func (s *Service) RunTransports(ctx context.Context, ingress *providerinbox.Serv
 			if _, running := streams[account.ID]; running {
 				continue
 			}
-			adapter, ok := s.provider(account).(platform.MessageStreamAdapter)
+			adapter, ok := s.provider(ctx, account).(platform.MessageStreamAdapter)
 			if !ok || !s.isMessagingEnabled(ctx, account.ID) {
 				continue
 			}
@@ -122,7 +122,11 @@ func (s *Service) runAccountStream(streamCtx context.Context, ingress *provideri
 func (s *Service) repairStreamGap(ctx context.Context, account models.SocialAccount, token string) error {
 	cursor := ""
 	for page := 0; page < 100; page++ {
-		snapshot, err := s.provider(account).FetchMessages(ctx, token, platform.FetchMessagesRequest{AccountID: account.AccountID, Cursor: cursor, Limit: 100})
+		provider := s.provider(ctx, account)
+		if provider == nil {
+			return errors.New("provider history adapter is unavailable")
+		}
+		snapshot, err := provider.FetchMessages(ctx, token, platform.FetchMessagesRequest{AccountID: account.AccountID, Cursor: cursor, Limit: 100})
 		if err != nil {
 			return err
 		}

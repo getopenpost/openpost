@@ -79,7 +79,7 @@ func TestPublicationBuildOutputProfilesFreezeLiveMastodonInstanceLimits(t *testi
 	account := models.SocialAccount{
 		ID: "mastodon-account", Platform: capabilities.ProviderMastodon, InstanceURL: "https://social.example",
 	}
-	resolver := NewCapabilityResolverHandler(nil, nil, map[string]platform.Adapter{
+	resolver := NewCapabilityResolverHandler(nil, nil, platform.NewRegistry(map[string]platform.Adapter{
 		capabilities.ProviderMastodon + ":" + account.InstanceURL: xCapabilityResolverAdapter{result: platform.AccountCapabilityResult{
 			Revision: "mastodon-instance-1",
 			Constraints: map[string]any{
@@ -88,7 +88,7 @@ func TestPublicationBuildOutputProfilesFreezeLiveMastodonInstanceLimits(t *testi
 				"allowed_mimes":   []string{"image/png", "video/webm"},
 			},
 		}},
-	}, capabilityResolverTokenSource{})
+	}, nil), capabilityResolverTokenSource{})
 	handler := NewPublicationBuildHandler(nil, publicationBuildTestAuthenticator{}, nil)
 	handler.SetCapabilityResolver(resolver)
 

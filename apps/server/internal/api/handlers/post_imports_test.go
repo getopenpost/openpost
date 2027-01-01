@@ -12,6 +12,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/postimport"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -44,7 +45,9 @@ func testPostImportsLifecycle(t *testing.T, db *bun.DB) {
 	}
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
-	NewPostImportHandler(db, postimport.NewService(db, nil), testAuthenticator{}).RegisterRoutes(api)
+	imports := postimport.NewService(db, nil)
+	imports.Adapters = platform.NewRegistry(map[string]platform.Adapter{"bluesky": platform.NewBlueskyAdapter("")}, nil)
+	NewPostImportHandler(db, imports, testAuthenticator{}).RegisterRoutes(api)
 	request := func(method, path string, body any) *httptest.ResponseRecorder {
 		var data bytes.Buffer
 		if body != nil {

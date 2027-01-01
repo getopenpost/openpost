@@ -85,11 +85,11 @@ func TestXAccountCapabilityResolutionFailsClosedAndUpgradesVerifiedPremium(t *te
 		Intent:   capabilities.IntentPost,
 		Segments: segments,
 	})
-	handler = NewCapabilityResolverHandler(nil, nil, map[string]platform.Adapter{
+	handler = NewCapabilityResolverHandler(nil, nil, platform.NewRegistry(map[string]platform.Adapter{
 		capabilities.ProviderX: xCapabilityResolverAdapter{
 			result: platform.XPublishingCapabilities(platform.XSubscriptionTypePremium),
 		},
-	}, capabilityResolverTokenSource{})
+	}, nil), capabilityResolverTokenSource{})
 	handler.mergeAccountCapability(t.Context(), account, "", "", nil, segments, &premium)
 	require.Equal(t, platform.XPremiumTextLimit, premium.TextLimit)
 	require.True(t, premium.Compatible)
@@ -115,9 +115,9 @@ func TestDynamicDiscordCapabilityKeepsSavedChannelAndCanonicalReadinessContract(
 			"discord_channels": {{Value: "channel-1", Label: "#updates"}},
 		},
 	}}
-	handler := NewCapabilityResolverHandler(nil, nil, map[string]platform.Adapter{
+	handler := NewCapabilityResolverHandler(nil, nil, platform.NewRegistry(map[string]platform.Adapter{
 		"discord:bot": provider,
-	}, capabilityResolverTokenSource{})
+	}, nil), capabilityResolverTokenSource{})
 	readiness := providerreadiness.NewService(nil, providerreadiness.ServiceOptions{})
 	handler.SetProviderReadiness(readiness)
 	handler.mergeAccountCapability(t.Context(), account, "en-US", "US", settings, segments, &resolved)
@@ -149,14 +149,14 @@ func TestDynamicDiscordCapabilityReportsMissingChannelOnce(t *testing.T) {
 		CreationPreset: capabilities.IntentPost,
 		Segments:       segments,
 	})
-	handler := NewCapabilityResolverHandler(nil, nil, map[string]platform.Adapter{
+	handler := NewCapabilityResolverHandler(nil, nil, platform.NewRegistry(map[string]platform.Adapter{
 		"discord:bot": xCapabilityResolverAdapter{result: platform.AccountCapabilityResult{
 			Constraints: map[string]any{"text_limit": 1000},
 			Options: map[string][]platform.DestinationOption{
 				"discord_channels": {{Value: "channel-1", Label: "#updates"}},
 			},
 		}},
-	}, capabilityResolverTokenSource{})
+	}, nil), capabilityResolverTokenSource{})
 	handler.mergeAccountCapability(t.Context(), account, "en-US", "US", nil, segments, &resolved)
 
 	require.False(t, resolved.Compatible)
@@ -243,9 +243,9 @@ func TestDiscordUnavailableMentionSettingsExplainWhatTheBotNeeds(t *testing.T) {
 			"mention_role_ids": "Make a role mentionable.",
 		},
 	}}
-	handler := NewCapabilityResolverHandler(nil, nil, map[string]platform.Adapter{
+	handler := NewCapabilityResolverHandler(nil, nil, platform.NewRegistry(map[string]platform.Adapter{
 		"discord:bot": provider,
-	}, capabilityResolverTokenSource{})
+	}, nil), capabilityResolverTokenSource{})
 	handler.mergeAccountCapability(t.Context(), account, "en-US", "US", settings, segments, &resolved)
 
 	reasons := map[string]string{}

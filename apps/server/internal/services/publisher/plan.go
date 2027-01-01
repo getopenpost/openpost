@@ -121,12 +121,10 @@ func (s *Service) connectorForAccount(ctx context.Context, account *models.Socia
 	return nil, fmt.Errorf("connector installation %q does not support output profile %q", binding.InstallationID, outputProfile)
 }
 
-func (s *Service) nativeProvider(account *models.SocialAccount) (platform.Publisher, string, error) {
+func (s *Service) nativeProvider(ctx context.Context, account *models.SocialAccount) (platform.Publisher, string, error) {
 	providerKey := platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)
-	s.providerMu.RLock()
-	provider, ok := s.providers[providerKey]
-	s.providerMu.RUnlock()
-	if !ok {
+	provider := s.Adapters.Publisher(ctx, s.db, *account)
+	if provider == nil {
 		return nil, providerKey, fmt.Errorf("unsupported platform: %s (instance: %s)", account.Platform, account.InstanceURL)
 	}
 	return provider, providerKey, nil
@@ -220,7 +218,7 @@ func (s *Service) resolveDeliveryTarget(
 	case connector != nil:
 		target.provider, target.providerKey = connector.publisher, connector.installationID
 	default:
-		if target.provider, target.providerKey, err = s.nativeProvider(account); err != nil {
+		if target.provider, target.providerKey, err = s.nativeProvider(ctx, account); err != nil {
 			return nil, err
 		}
 		_, usesInstanceCredential := target.provider.(platform.InstanceCredentialPublisher)

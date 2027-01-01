@@ -40,9 +40,9 @@ func TestMentionLookupAcceptsBareDiscordBotQuery(t *testing.T) {
 	bluesky := &mentionLookupTestAdapter{}
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
-	h := NewDestinationOptionsHandler(db, testAuthenticator{}, map[string]platform.Adapter{
+	h := NewDestinationOptionsHandler(db, testAuthenticator{}, platform.NewRegistry(map[string]platform.Adapter{
 		"discord:bot": discord, "bluesky": bluesky,
-	}, &destinationOptionsTokenSource{})
+	}, nil), &destinationOptionsTokenSource{})
 	h.RegisterRoutes(api)
 	for _, tt := range []struct {
 		path string
@@ -78,7 +78,7 @@ func TestMentionLookupHonorsCurrentDelegatedAccountGrantsBeforeProviderIO(t *tes
 	tokens := &destinationOptionsTokenSource{}
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
-	h := NewDestinationOptionsHandler(db, mentionExternalAuthenticator{}, map[string]platform.Adapter{"bluesky": adapter}, tokens)
+	h := NewDestinationOptionsHandler(db, mentionExternalAuthenticator{}, platform.NewRegistry(map[string]platform.Adapter{"bluesky": adapter}, nil), tokens)
 	h.RegisterRoutes(api)
 	invoke := func() *httptest.ResponseRecorder {
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/accounts/bsky/mentions?query=alice", nil)
@@ -126,7 +126,7 @@ func TestZernioAccountMentionLookupReturnsUnsupportedWithoutTokenRead(t *testing
 	tokens := &destinationOptionsTokenSource{}
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
-	h := NewDestinationOptionsHandler(db, testAuthenticator{}, map[string]platform.Adapter{"bluesky": adapter}, tokens)
+	h := NewDestinationOptionsHandler(db, testAuthenticator{}, platform.NewRegistry(map[string]platform.Adapter{"bluesky": adapter}, nil), tokens)
 	h.RegisterRoutes(api)
 
 	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/accounts/bsky-zernio/mentions?query=alice", nil)

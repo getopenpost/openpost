@@ -144,7 +144,7 @@ func newCommentsTestServer(t *testing.T, providers map[string]platform.Adapter) 
 
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
-	handler := NewCommentHandler(db, testAuthenticator{}, providers, encryptor)
+	handler := NewCommentHandler(db, testAuthenticator{}, platform.NewRegistry(providers, nil), encryptor)
 	handler.SetFeatureGate(alwaysEnabledCommentsGate{})
 	handler.RegisterRoutes(api)
 	return &commentsTestServer{echo: e, db: db, providers: providers}
@@ -183,11 +183,7 @@ func (s *commentsTestServer) runQueuedCommentJob(t *testing.T) error {
 		Order("created_at DESC").Limit(1).Scan(t.Context()))
 	service := engagementservice.NewService(s.db, commentsTokenSource{}, nil)
 	service.SetFeatureGate(alwaysEnabledCommentsGate{})
-	for name, adapter := range s.providers {
-		if engagementAdapter, ok := adapter.(platform.EngagementAdapter); ok {
-			service.SetProvider(name, engagementAdapter)
-		}
-	}
+	service.Adapters = platform.NewRegistry(s.providers, nil)
 	job.Status, job.Attempts, job.LockedAt = "processing", 1, time.Now().UTC()
 	_, err := s.db.NewUpdate().Model(&job).Column("status", "attempts", "locked_at").WherePK().Exec(t.Context())
 	require.NoError(t, err)
@@ -327,7 +323,7 @@ func TestZernioAccountCommentsWorkViaRESTAndMCPWithoutOAuthToken(t *testing.T) {
 
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
-	commentHandler := NewCommentHandler(db, testAuthenticator{}, nativeProviders, nil)
+	commentHandler := NewCommentHandler(db, testAuthenticator{}, platform.NewRegistry(nativeProviders, nil), nil)
 	commentHandler.SetTokenSource(tokens)
 	commentHandler.SetConnectionFeatures(resolver)
 	commentHandler.SetFeatureGate(alwaysEnabledCommentsGate{})
@@ -366,7 +362,7 @@ func TestZernioAccountCommentsWorkViaRESTAndMCPWithoutOAuthToken(t *testing.T) {
 
 	// MCP list_variant_comments and reply_comment work identically for Zernio Facebook.
 	mcp := NewMCPHandler(db, testAuthenticator{})
-	mcp.SetProviderCatalog(nativeProviders, false)
+	mcp.SetAdapters(platform.NewRegistry(nativeProviders, nil))
 	mcp.SetTokenSource(tokens)
 	mcp.SetConnectionFeatures(resolver)
 	mcp.SetFeatureGate(alwaysEnabledCommentsGate{})
@@ -418,7 +414,7 @@ func TestListRenditionCommentsHandlesTruncatedThreads(t *testing.T) {
 		require.Equal(t, "provider-comment-2", out.Comments[1].ProviderCommentID)
 
 		mcp := NewMCPHandler(srv.db, testAuthenticator{})
-		mcp.SetProviderCatalog(providers, false)
+		mcp.SetAdapters(platform.NewRegistry(providers, nil))
 		mcp.SetTokenSource(commentsTokenSource{})
 		mcp.SetFeatureGate(alwaysEnabledCommentsGate{})
 
@@ -450,7 +446,7 @@ func TestListRenditionCommentsHandlesTruncatedThreads(t *testing.T) {
 		require.Equal(t, http.StatusBadGateway, resp.Code, resp.Body.String())
 
 		mcp := NewMCPHandler(srv.db, testAuthenticator{})
-		mcp.SetProviderCatalog(providers, false)
+		mcp.SetAdapters(platform.NewRegistry(providers, nil))
 		mcp.SetTokenSource(commentsTokenSource{})
 		mcp.SetFeatureGate(alwaysEnabledCommentsGate{})
 
@@ -475,7 +471,7 @@ func TestListRenditionCommentsHandlesTruncatedThreads(t *testing.T) {
 		require.Equal(t, http.StatusBadGateway, resp.Code, resp.Body.String())
 
 		mcp := NewMCPHandler(srv.db, testAuthenticator{})
-		mcp.SetProviderCatalog(providers, false)
+		mcp.SetAdapters(platform.NewRegistry(providers, nil))
 		mcp.SetTokenSource(commentsTokenSource{})
 		mcp.SetFeatureGate(alwaysEnabledCommentsGate{})
 

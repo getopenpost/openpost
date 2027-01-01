@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/lifecycle"
@@ -220,9 +221,9 @@ func newProviderLifecycleTestServer(t *testing.T, db *bun.DB, adapter platform.A
 	require.NoError(t, err)
 
 	manager := tokenmanager.NewTokenManager(db, encryptor)
-	manager.SetProvider(provider, adapter)
+	platformtest.Add(&manager.Adapters, provider, adapter)
 	service := NewService(db, manager)
-	service.SetProvider(provider, adapter)
+	service.Adapters = manager.Adapters
 	catalog, err := providerreadiness.NewConfigurationCatalog(providerreadiness.RuntimeApps(
 		[]platform.AppConfig{{
 			Provider: provider, ClientID: provider + "-client",
@@ -381,7 +382,7 @@ func TestScheduledThreadsVideoChecksStoredFileBeforePublishing(t *testing.T) {
 				// The receipt remains authoritative if the file disappears
 				// after the provider has received the post.
 				pending := &pendingPublisherAdapter{fakePublisherAdapter: adapter}
-				srv.service.SetProvider("threads", pending)
+				platformtest.Add(&srv.service.Adapters, "threads", pending)
 				var continuation *RetryableError
 				require.ErrorAs(t, srv.publishPublication(t), &continuation)
 				require.Equal(t, "provider_submission_pending", continuation.Failure.Code)

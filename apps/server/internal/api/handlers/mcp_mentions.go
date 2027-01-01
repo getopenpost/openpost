@@ -32,10 +32,7 @@ func (h *MCPHandler) lookupMCPMentions(ctx context.Context, userID string, args 
 	if err := h.db.NewSelect().Model(&account).Where("id = ? AND workspace_id = ?", input.AccountID, input.WorkspaceID).Scan(ctx); err != nil {
 		return nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "connected account not found in this workspace"}
 	}
-	h.providersMu.RLock()
-	providers := cloneProviderAdapters(h.providers)
-	h.providersMu.RUnlock()
-	handler := NewDestinationOptionsHandler(h.db, h.auth, providers, h.tokenSource)
+	handler := NewDestinationOptionsHandler(h.db, h.auth, h.providers, h.tokenSource)
 	output, err := handler.lookupAccountMentions(ctx, &MentionLookupInput{AccountID: input.AccountID, Query: input.Query}, userID)
 	if err != nil {
 		return nil, &mcpError{Code: -32602, Message: err.Error()}

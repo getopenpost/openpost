@@ -38,9 +38,9 @@ func newXOAuth2TestEcho(t *testing.T, db *bun.DB, adapter platform.Adapter, regi
 	t.Helper()
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
-	handler := NewOAuthHandler(db, crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef"), map[string]platform.Adapter{
+	handler := NewOAuthHandler(db, crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef"), platform.NewRegistry(map[string]platform.Adapter{
 		"x": adapter,
-	}, testAuthenticator{}, false, "https://app.openpost.test")
+	}, nil), testAuthenticator{}, false, "https://app.openpost.test")
 	handler.SetProviderReadiness(oauthConnectionReadiness(
 		t,
 		&oauthReadinessLedger{control: providerreadiness.RuntimeControlStateEnabled, approved: true},

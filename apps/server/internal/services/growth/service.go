@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,8 +41,7 @@ type Service struct {
 	db          *bun.DB
 	tokenSource TokenSource
 	telemetry   telemetry.Recorder
-	providersMu sync.RWMutex
-	providers   map[string]platform.Adapter
+	Adapters    *platform.Registry
 	now         func() time.Time
 	featureGate FeatureGate
 }
@@ -53,19 +51,8 @@ func NewService(db *bun.DB, ts TokenSource, rec telemetry.Recorder) *Service {
 		db:          db,
 		tokenSource: ts,
 		telemetry:   rec,
-		providers:   make(map[string]platform.Adapter),
 		now:         func() time.Time { return time.Now().UTC() },
 	}
-}
-
-func (s *Service) SetProvider(name string, adapter platform.Adapter) {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return
-	}
-	s.providersMu.Lock()
-	defer s.providersMu.Unlock()
-	s.providers[name] = adapter
 }
 
 func (s *Service) SetFeatureGate(g FeatureGate) {
@@ -118,16 +105,13 @@ func (s *Service) resolveAccount(ctx context.Context, workspaceID, socialAccount
 	return acct, nil
 }
 
-func (s *Service) growthDiscovererForAccount(acct models.SocialAccount) (platform.GrowthDiscoverer, error) {
+func (s *Service) growthDiscovererForAccount(ctx context.Context, acct models.SocialAccount) (platform.GrowthDiscoverer, error) {
 	if acct.PublishingConnectionID != "" {
 		return nil, ErrUnsupported
 	}
 	key := providerKeyForAccount(acct)
-	s.providersMu.RLock()
-	adapter, ok := s.providers[key]
-	s.providersMu.RUnlock()
-	if !ok {
-		// fallback: try plain platform name for mastodon without instance? but spec says exact instance-aware key required
+	adapter := s.Adapters.ForAccount(ctx, s.db, acct)
+	if adapter == nil {
 		return nil, fmt.Errorf("growth discovery provider not configured for %q", key)
 	}
 	discoverer, ok := adapter.(platform.GrowthDiscoverer)
@@ -137,15 +121,13 @@ func (s *Service) growthDiscovererForAccount(acct models.SocialAccount) (platfor
 	return discoverer, nil
 }
 
-func (s *Service) growthFollowerForAccount(acct models.SocialAccount) (platform.GrowthFollower, error) {
+func (s *Service) growthFollowerForAccount(ctx context.Context, acct models.SocialAccount) (platform.GrowthFollower, error) {
 	if acct.PublishingConnectionID != "" {
 		return nil, ErrUnsupported
 	}
 	key := providerKeyForAccount(acct)
-	s.providersMu.RLock()
-	adapter, ok := s.providers[key]
-	s.providersMu.RUnlock()
-	if !ok {
+	adapter := s.Adapters.ForAccount(ctx, s.db, acct)
+	if adapter == nil {
 		return nil, fmt.Errorf("growth follow provider not configured for %q", key)
 	}
 	follower, ok := adapter.(platform.GrowthFollower)
@@ -197,7 +179,7 @@ func (s *Service) prepareRefreshAccount(ctx context.Context, workspaceID, social
 	if !s.isGrowEnabled(ctx, acct.ID) {
 		return models.SocialAccount{}, ErrFeatureDisabled
 	}
-	if _, err := s.growthDiscovererForAccount(acct); err != nil {
+	if _, err := s.growthDiscovererForAccount(ctx, acct); err != nil {
 		return models.SocialAccount{}, err
 	}
 	return acct, nil

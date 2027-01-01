@@ -9,6 +9,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -101,7 +102,7 @@ func attachGrant(t *testing.T, s *Service, db *bun.DB, a models.SocialAccount) m
 func TestUnauthorizedProfileRetiresAtDeadline(t *testing.T) {
 	s, db, a := fixture(t)
 	a = attachGrant(t, s, db, a)
-	s.SetProvider("youtube", profileAdapter{err: &platform.HTTPError{StatusCode: 401}})
+	platformtest.Add(&s.Adapters, "youtube", profileAdapter{err: &platform.HTTPError{StatusCode: 401}})
 	require.Error(t, s.HandleJob(t.Context(), jobregistry.TypeYouTubeProfileAccount, `{"account_id":"a"}`))
 	var got models.SocialAccount
 	require.NoError(t, db.NewSelect().Model(&got).Where("id = ?", a.ID).Scan(t.Context()))
@@ -116,7 +117,7 @@ func TestUnauthorizedProfileRetiresAtDeadline(t *testing.T) {
 func TestOldUnauthorizedResponseCannotInvalidateRotatedGrant(t *testing.T) {
 	s, db, a := fixture(t)
 	a = attachGrant(t, s, db, a)
-	s.SetProvider("youtube", profileAdapter{err: &platform.HTTPError{StatusCode: 401}, hook: func() {
+	platformtest.Add(&s.Adapters, "youtube", profileAdapter{err: &platform.HTTPError{StatusCode: 401}, hook: func() {
 		_, err := db.NewUpdate().Model((*models.OAuthGrant)(nil)).Set("token_version = token_version + 1").Where("id = ?", a.OAuthGrantID).Exec(t.Context())
 		require.NoError(t, err)
 	}})
@@ -137,7 +138,7 @@ func TestUnauthorizedBeforeDeadlineDoesNotRetireOrRenewProfile(t *testing.T) {
 	_, err := db.NewUpdate().Model(&a).Column("profile_fetched_at").WherePK().Exec(t.Context())
 	require.NoError(t, err)
 	a = attachGrant(t, s, db, a)
-	s.SetProvider("youtube", profileAdapter{err: &platform.HTTPError{StatusCode: 401}})
+	platformtest.Add(&s.Adapters, "youtube", profileAdapter{err: &platform.HTTPError{StatusCode: 401}})
 	require.Error(t, s.HandleJob(t.Context(), jobregistry.TypeYouTubeProfileAccount, `{"account_id":"a"}`))
 	var grant models.OAuthGrant
 	require.NoError(t, db.NewSelect().Model(&grant).Where("id = ?", a.OAuthGrantID).Scan(t.Context()))
@@ -151,7 +152,7 @@ func TestUnauthorizedBeforeDeadlineDoesNotRetireOrRenewProfile(t *testing.T) {
 func TestMissingPermissionDoesNotInvalidateGrant(t *testing.T) {
 	s, db, a := fixture(t)
 	a = attachGrant(t, s, db, a)
-	s.SetProvider("youtube", profileAdapter{err: &platform.HTTPError{StatusCode: 403}})
+	platformtest.Add(&s.Adapters, "youtube", profileAdapter{err: &platform.HTTPError{StatusCode: 403}})
 	require.Error(t, s.HandleJob(t.Context(), jobregistry.TypeYouTubeProfileAccount, `{"account_id":"a"}`))
 	var grant models.OAuthGrant
 	require.NoError(t, db.NewSelect().Model(&grant).Where("id = ?", a.OAuthGrantID).Scan(t.Context()))
@@ -165,7 +166,7 @@ func TestMissingPermissionDoesNotInvalidateGrant(t *testing.T) {
 func TestOldUnauthorizedResponseCannotInvalidateFreshProfile(t *testing.T) {
 	s, db, a := fixture(t)
 	a = attachGrant(t, s, db, a)
-	s.SetProvider("youtube", profileAdapter{err: &platform.HTTPError{StatusCode: 401}, hook: func() {
+	platformtest.Add(&s.Adapters, "youtube", profileAdapter{err: &platform.HTTPError{StatusCode: 401}, hook: func() {
 		_, err := db.NewUpdate().Model((*models.SocialAccount)(nil)).Set("profile_fetched_at = ?", s.now()).Where("id = ?", a.ID).Exec(t.Context())
 		require.NoError(t, err)
 	}})
@@ -245,7 +246,7 @@ func TestSweepAndAccountJobSkipZernioYouTubeAccounts(t *testing.T) {
 		t.Fatal("Zernio YouTube account must not request a direct OAuth token")
 		return "", nil
 	})
-	s.SetProvider("youtube", profileAdapter{profile: &platform.UserProfile{ID: "ch-zernio", Username: "Refreshed"}})
+	platformtest.Add(&s.Adapters, "youtube", profileAdapter{profile: &platform.UserProfile{ID: "ch-zernio", Username: "Refreshed"}})
 
 	require.NoError(t, s.HandleJob(ctx, jobregistry.TypeYouTubeProfileSweep, "{}"))
 	var jobs []models.Job
@@ -280,7 +281,7 @@ func TestYouTubeProfileWithoutGrantUsesWorkspaceForAvatar(t *testing.T) {
 	s.tokens = profileTokenSource(func(context.Context, string) (string, error) { return "token", nil })
 	cache := &profileAvatarCache{}
 	s.SetAvatarCache(cache)
-	s.SetProvider("youtube", profileAdapter{profile: &platform.UserProfile{ID: a.AccountID, Username: "New", AvatarURL: "https://cdn.example/avatar.png"}})
+	platformtest.Add(&s.Adapters, "youtube", profileAdapter{profile: &platform.UserProfile{ID: a.AccountID, Username: "New", AvatarURL: "https://cdn.example/avatar.png"}})
 	require.NoError(t, s.HandleJob(t.Context(), jobregistry.TypeYouTubeProfileAccount, `{"account_id":"a"}`))
 	require.Equal(t, a.WorkspaceID, cache.caller)
 	require.NoError(t, db.NewSelect().Model(&a).WherePK().Scan(t.Context()))

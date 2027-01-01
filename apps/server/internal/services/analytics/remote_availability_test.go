@@ -8,6 +8,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/weblink"
 	"github.com/stretchr/testify/require"
 )
@@ -29,7 +30,7 @@ func TestRemoteAvailabilityPreservesPublishedHistory(t *testing.T) {
 	service.now = func() time.Time { return now }
 	service.SetFeatureGate(alwaysEnabledGate{})
 	adapter := &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Content: true}, content: platform.AnalyticsValues{"likes": 4}}
-	service.SetProvider(account.Platform, adapter)
+	platformtest.Add(&service.Adapters, account.Platform, adapter)
 
 	check := func(failure error, expectedURL weblink.Link) {
 		t.Helper()

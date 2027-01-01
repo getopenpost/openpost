@@ -232,7 +232,7 @@ func (s *Service) reviewActionAuthority(ctx context.Context, item models.Engagem
 	if err != nil {
 		return activityAuthority{}, nil, err
 	}
-	adapter := s.activityAdapter(authority.Account)
+	adapter := s.activityAdapter(ctx, s.db, authority.Account)
 	support, found := activityFeed(adapter, "reviews")
 	if !found || !support.HasRequiredScopes(authority.Account.GrantedScopes) {
 		return activityAuthority{}, nil, fmt.Errorf("review reply permission is missing")

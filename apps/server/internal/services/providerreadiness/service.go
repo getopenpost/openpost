@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/uptrace/bun"
 )
 
 type ServiceOptions struct {
@@ -21,6 +22,7 @@ type ServiceOptions struct {
 	DynamicRegistrationProviders []string
 	DefaultControl               RuntimeControlState
 	Configurations               *ConfigurationCatalog
+	InstanceApps                 platform.InstanceApps
 	ManagedProduction            bool
 	EnforceCertification         bool
 	CurrentRevision              string
@@ -37,6 +39,7 @@ type Service struct {
 	dynamicRegistration       map[string]struct{}
 	defaultControl            RuntimeControlState
 	configurations            *ConfigurationCatalog
+	instanceApps              platform.InstanceApps
 	managedProduction         bool
 	enforceCertification      bool
 	currentRevision           string
@@ -87,6 +90,7 @@ func NewService(ledger Ledger, options ServiceOptions) *Service {
 		dynamicRegistration:       dynamicRegistration,
 		defaultControl:            defaultControl,
 		configurations:            options.Configurations,
+		instanceApps:              options.InstanceApps,
 		managedProduction:         options.ManagedProduction,
 		enforceCertification:      options.EnforceCertification,
 		currentRevision:           strings.TrimSpace(options.CurrentRevision),
@@ -160,7 +164,7 @@ func (s *Service) ResolveCertificationContext(
 	} else if strings.TrimSpace(outputProfile) != "" {
 		return CertificationContext{}, errors.New("account read certification does not use an output profile")
 	}
-	configuration := s.resolveConfiguration(account.Platform, accountConfigurationRef(account))
+	configuration := s.accountConfiguration(ctx, account.Platform, accountConfigurationRef(account))
 	if configuration.Evidence.State != ConfigurationStateConfigured {
 		return CertificationContext{}, errors.New("provider certification account is not exactly configured")
 	}
@@ -299,7 +303,7 @@ func (s *Service) DecideAccountOperation(ctx context.Context, account models.Soc
 	if account.PublishingConnectionID != "" {
 		return UnavailableDecision(operation)
 	}
-	configuration := s.resolveConfiguration(account.Platform, accountConfigurationRef(account))
+	configuration := s.accountConfiguration(ctx, account.Platform, accountConfigurationRef(account))
 	accountKind := AccountKind(account)
 	policyMode := account.Platform + "." + string(operation)
 	contract, _ := s.certificationContract(account.Platform, capabilities.Capability{}, operation, accountKind, policyMode)
@@ -344,7 +348,7 @@ func accountConfigurationRef(account models.SocialAccount) string {
 }
 
 func (s *Service) decidePublication(ctx context.Context, input PublicationDecisionInput, authorizationErr error) Decision {
-	configuration := s.resolveConfiguration(input.Provider, input.InstanceURL)
+	configuration := s.accountConfiguration(ctx, input.Provider, input.InstanceURL)
 	outputProfile := strings.TrimSpace(input.Capability.OutputProfile)
 	if outputProfile == "" {
 		outputProfile = strings.TrimSpace(input.Capability.Profile)
@@ -372,15 +376,6 @@ func (s *Service) decidePublication(ctx context.Context, input PublicationDecisi
 	return s.Decide(ctx, request)
 }
 
-// RegisterRuntimeApp adds a dynamically discovered provider application to the
-// same catalog used by all readiness decisions.
-func (s *Service) RegisterRuntimeApp(app RuntimeApp) error {
-	if s == nil || s.configurations == nil {
-		return errors.New("provider configuration catalog is unavailable")
-	}
-	return s.configurations.Register(app)
-}
-
 func (s *Service) ProviderEnvironment() ProviderEnvironment {
 	if s == nil {
 		return ProviderEnvironmentUnknown
@@ -390,6 +385,31 @@ func (s *Service) ProviderEnvironment() ProviderEnvironment {
 
 func (s *Service) Configuration(provider, instanceURL string) RuntimeConfiguration {
 	return s.resolveConfiguration(provider, instanceURL)
+}
+
+// A worker can see the account before it has seen the registration. Use the
+// current app identity for the same certification checks as configured apps.
+func (s *Service) accountConfiguration(ctx context.Context, provider, server string) RuntimeConfiguration {
+	configured := s.resolveConfiguration(provider, server)
+	if s == nil || s.instanceApps == nil || !instanceKeyedProvider(provider) || server == "" {
+		return configured
+	}
+	var db bun.IDB
+	if repo, ok := s.ledger.(*Repository); ok {
+		db = repo.db
+	}
+	app, err := s.instanceApps.InstanceApp(ctx, db, CanonicalInstanceURL(provider, server))
+	if err == nil && configured.Evidence.State == ConfigurationStateConfigured && configured.Evidence.Source != ConfigurationSourceDynamic {
+		return configured
+	}
+	if err == nil && app.InstanceURL != "" {
+		app.Provider = provider
+		resolved, err := runtimeConfiguration(RuntimeApp{Config: app, Source: ConfigurationSourceDynamic, ProviderEnvironment: s.providerEnv})
+		if err == nil {
+			return resolved
+		}
+	}
+	return (*ConfigurationCatalog)(nil).Resolve(provider, server, s.providerEnv)
 }
 
 func (s *Service) resolveConfiguration(provider, instanceURL string) RuntimeConfiguration {
@@ -593,20 +613,23 @@ func (s *Service) AppendApprovalReview(ctx context.Context, review ApprovalRevie
 	return s.ledger.AppendApprovalReview(ctx, review)
 }
 
-func (s *Service) AppendCertification(ctx context.Context, approvalReviewID string, evidence CertificationEvidence) error {
+func (s *Service) AppendCertification(ctx context.Context, approvalReviewID string, account models.SocialAccount, evidence CertificationEvidence) error {
 	if s == nil || s.ledger == nil {
 		return errors.New("provider readiness ledger is unavailable")
 	}
-	if err := s.validateCertificationContract(evidence); err != nil {
+	// Recheck the account's app before appending evidence. A registration
+	// can change on another replica after the subject was resolved.
+	config := s.accountConfiguration(ctx, account.Platform, accountConfigurationRef(account))
+	if err := s.validateCertificationContract(config, evidence); err != nil {
 		return err
 	}
 	return s.ledger.AppendCertification(ctx, approvalReviewID, evidence)
 }
 
 //nolint:gocyclo // Validation keeps read and publish evidence bound to their independently derived contracts.
-func (s *Service) validateCertificationContract(evidence CertificationEvidence) error {
+func (s *Service) validateCertificationContract(config RuntimeConfiguration, evidence CertificationEvidence) error {
 	if evidence.Subject.DeploymentEnvironment != s.deployment ||
-		s.configurations == nil || !s.configurations.ContainsSubject(evidence.Subject) {
+		!config.matches(evidence.Subject) {
 		return errors.New("provider certification subject is not configured in this runtime")
 	}
 	if !evidence.Subject.Operation.IsPublish() && !evidence.Subject.Operation.IsAccountRead() {

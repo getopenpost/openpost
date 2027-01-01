@@ -8,7 +8,6 @@ import (
 	"log"
 	"maps"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/openpost/backend/internal/connectors"
@@ -36,8 +35,7 @@ type Service struct {
 	connectionPublisher          func(context.Context, models.SocialAccount) (platform.Publisher, error)
 	db                           *bun.DB
 	tm                           *tokenmanager.TokenManager
-	providerMu                   sync.RWMutex
-	providers                    map[string]platform.Publisher
+	Adapters                     *platform.Registry
 	connectorRegistry            *connectors.Registry
 	connectorStore               *connectors.Store
 	disableLinkedInThreadReplies bool
@@ -62,7 +60,6 @@ func NewService(db *bun.DB, tm *tokenmanager.TokenManager) *Service {
 	return &Service{
 		db:              db,
 		tm:              tm,
-		providers:       make(map[string]platform.Publisher),
 		usage:           usage.NewService(db),
 		quota:           entitlements.NewSelfHostedService(),
 		userResolutions: provideruserresolutions.NewService(db),
@@ -115,12 +112,6 @@ func (s *Service) SetProviderReadiness(service *providerreadiness.Service) {
 
 func (s *Service) SetTelemetry(recorder telemetry.Recorder) {
 	s.telemetry = recorder
-}
-
-func (s *Service) SetProvider(platformName string, publisher platform.Publisher) {
-	s.providerMu.Lock()
-	defer s.providerMu.Unlock()
-	s.providers[platformName] = publisher
 }
 
 // SetConnectionPublisher installs the workspace publishing connection resolver.

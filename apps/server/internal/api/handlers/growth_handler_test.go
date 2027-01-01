@@ -14,6 +14,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	growthservice "github.com/openpost/backend/internal/services/growth"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -42,8 +43,8 @@ func newGrowthTestServer(t *testing.T) *growthTestServer {
 	require.NoError(t, err)
 	svc := growthservice.NewService(db, staticGrowthTokenSource{}, nil)
 	svc.SetFeatureGate(alwaysEnabledGrowthGate{})
-	svc.SetProvider("bluesky", &fakeGrowthHandlerAdapter{})
-	svc.SetProvider("mastodon:https://mastodon.example", &fakeGrowthHandlerAdapter{})
+	platformtest.Add(&svc.Adapters, "bluesky", &fakeGrowthHandlerAdapter{})
+	platformtest.Add(&svc.Adapters, "mastodon:https://mastodon.example", &fakeGrowthHandlerAdapter{})
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	h := NewGrowthHandler(svc, testAuthenticator{})

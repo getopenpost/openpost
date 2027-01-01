@@ -7,6 +7,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -29,7 +30,7 @@ func TestCancelledCollectionBoundsCleanupAndReleasesLease(t *testing.T) {
 	s, db, account, _ := messagingFixture(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	s.SetProvider(account.Platform, testProvider{fetch: func() (platform.FetchMessagesResult, error) {
+	platformtest.Add(&s.Adapters, account.Platform, testProvider{fetch: func() (platform.FetchMessagesResult, error) {
 		cancel()
 		return platform.FetchMessagesResult{}, context.Canceled
 	}})
@@ -45,7 +46,7 @@ func TestCancelledCollectionBoundsCleanupAndReleasesLease(t *testing.T) {
 func TestBootstrapRechecksOptInBeforeSavingMessagesAndCursor(t *testing.T) {
 	t.Parallel()
 	s, db, account, _ := messagingFixture(t)
-	s.SetProvider(account.Platform, failingIncrementalProvider{
+	platformtest.Add(&s.Adapters, account.Platform, failingIncrementalProvider{
 		fetchEvents: func() (platform.FetchMessageEventsResult, error) {
 			return platform.FetchMessageEventsResult{Bootstrap: true, NextCursor: "head"}, nil
 		},
@@ -115,7 +116,7 @@ func TestCollectorStopsWhenEventsDoNotAdvance(t *testing.T) {
 	t.Parallel()
 	s, db, account, _ := messagingFixture(t)
 	inbox := &stuckEventProvider{}
-	s.SetProvider(account.Platform, inbox)
+	platformtest.Add(&s.Adapters, account.Platform, inbox)
 	_, err := db.ExecContext(t.Context(), `INSERT INTO message_event_checkpoints (social_account_id,cursor,initialized) VALUES (?, 'stuck', true)`, account.ID)
 	require.NoError(t, err)
 	err = s.HandleJob(t.Context(), JobTypeMessagesSync, `{"id":"account"}`)

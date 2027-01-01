@@ -110,9 +110,9 @@ func TestSocialSetNameEditKeepsUnchangedDefaultsDuringProviderOutage(t *testing.
 	var emptySet SocialSetResponse
 	require.NoError(t, json.Unmarshal(empty.Body.Bytes(), &emptySet))
 	calls := 0
-	server.socialSets.SetCapabilityResolver(NewCapabilityResolverHandler(server.db, testAuthenticator{}, map[string]platform.Adapter{
+	server.socialSets.SetCapabilityResolver(NewCapabilityResolverHandler(server.db, testAuthenticator{}, platform.NewRegistry(map[string]platform.Adapter{
 		"x": unavailableAccountCapabilityAdapter{calls: &calls},
-	}, capabilityResolverTokenSource{}))
+	}, nil), capabilityResolverTokenSource{}))
 	updated := server.request(t, http.MethodPut, "/api/v1/social-sets/"+set.ID, map[string]any{
 		"name": "After", "is_default": true,
 		"accounts": []map[string]any{{"social_account_id": "acc-1", "default_output_profile": "x.post", "default_settings": map[string]any{"reply_settings": "following"}}},

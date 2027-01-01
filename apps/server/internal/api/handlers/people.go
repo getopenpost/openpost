@@ -62,7 +62,7 @@ type peopleHandler struct{ service *people.Service }
 
 // RegisterPeopleRoutes serves who someone is to the workspace. readsHistory
 // reports whether an account's conversations may have older messages to read.
-func RegisterPeopleRoutes(api huma.API, db *bun.DB, auth middleware.Authenticator, readsHistory func(models.SocialAccount) bool) {
+func RegisterPeopleRoutes(api huma.API, db *bun.DB, auth middleware.Authenticator, readsHistory func(context.Context, models.SocialAccount) bool) {
 	h := peopleHandler{service: people.New(db, readsHistory)}
 	operation := func(id, method, path, summary string, errors ...int) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{tagEngagement},

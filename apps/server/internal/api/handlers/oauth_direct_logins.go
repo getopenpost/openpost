@@ -64,9 +64,6 @@ func (h *OAuthHandler) BlueskyLogin(api huma.API) {
 		); err != nil {
 			return nil, err
 		}
-		if providerKey := platform.AccountProviderKey("bluesky", connection.Identity.Instance(), ""); providerKey != "bluesky" {
-			h.registerProvider(providerKey, connection.Adapter)
-		}
 
 		account, err := h.accountSaver.SaveAccountFromInput(ctx, account_saver.SaveAccountInput{
 			Actor:            workspaceActor(ctx, userID),
@@ -225,11 +222,10 @@ func (h *OAuthHandler) fediverseLogin(ctx context.Context, provider string, body
 		return nil, err
 	}
 
-	adapter, ok := platform.NewInstanceAdapter(provider, instanceURL)
-	if !ok {
+	adapter := h.providers.ForAccount(ctx, h.db, models.SocialAccount{Platform: provider, InstanceURL: instanceURL})
+	if adapter == nil {
 		return nil, huma.Error400BadRequest(fmt.Sprintf("%s does not support instance credentials", provider))
 	}
-	h.registerProvider(platform.AccountProviderKey(provider, instanceURL, ""), adapter)
 
 	identity, tokenResp, profile, err := platform.VerifyLogin(ctx, provider, adapter, strings.TrimSpace(body.Body.Username), body.Body.Password)
 	if err != nil {

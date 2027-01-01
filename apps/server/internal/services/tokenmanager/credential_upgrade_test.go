@@ -10,6 +10,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -66,7 +67,7 @@ func newUpgradeTest(t *testing.T, upgradeErr error) (*TokenManager, *upgradingAd
 	seedOAuth1XGrant(t, db, encryptor)
 	adapter := &upgradingAdapter{upgradeErr: upgradeErr}
 	manager := NewTokenManager(db, encryptor)
-	manager.SetProvider("x", adapter)
+	platformtest.Add(&manager.Adapters, "x", adapter)
 	return manager, adapter, db, encryptor
 }
 

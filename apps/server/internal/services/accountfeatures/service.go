@@ -6,9 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/openpost/backend/internal/textutil"
@@ -75,34 +75,23 @@ type engagementSupporter interface {
 	EngagementSupport() platform.EngagementSupport
 }
 
-type SupportResolver struct {
-	Providers map[string]platform.Adapter
-}
-
 type Service struct {
 	ConnectionFeatures platform.FeatureResolver
 	db                 bun.IDB
-	providersMu        sync.RWMutex
-	providers          map[string]platform.Adapter
-	analyticsSources   map[string]platform.AnalyticsAdapter
+	Adapters           *platform.Registry
 	planPolicy         PlanPolicy
 	now                func() time.Time
 }
 
-func NewService(db bun.IDB, providers map[string]platform.Adapter, policy PlanPolicy) *Service {
+func NewService(db bun.IDB, providers *platform.Registry, policy PlanPolicy) *Service {
 	if policy == nil {
 		policy = AlwaysAllowedPolicy{}
 	}
-	providerSnapshot := make(map[string]platform.Adapter, len(providers))
-	for name, adapter := range providers {
-		providerSnapshot[name] = adapter
-	}
 	return &Service{
-		db:               db,
-		providers:        providerSnapshot,
-		analyticsSources: make(map[string]platform.AnalyticsAdapter),
-		planPolicy:       policy,
-		now:              func() time.Time { return time.Now().UTC() },
+		db:         db,
+		Adapters:   providers,
+		planPolicy: policy,
+		now:        func() time.Time { return time.Now().UTC() },
 	}
 }
 
@@ -110,21 +99,6 @@ func (s *Service) SetPlanPolicy(p PlanPolicy) {
 	if p != nil {
 		s.planPolicy = p
 	}
-}
-
-func (s *Service) SetAnalyticsSource(name string, adapter platform.AnalyticsAdapter) {
-	if adapter != nil {
-		s.analyticsSources[strings.ToLower(strings.TrimSpace(name))] = adapter
-	}
-}
-
-func (s *Service) SetProvider(name string, adapter platform.Adapter) {
-	s.providersMu.Lock()
-	defer s.providersMu.Unlock()
-	if s.providers == nil {
-		s.providers = map[string]platform.Adapter{}
-	}
-	s.providers[name] = adapter
 }
 
 func IsValidFeature(f string) bool {
@@ -270,6 +244,8 @@ func (s *Service) buildResolvedFeatures(ctx context.Context, byID map[string]mod
 		allowed bool
 		reason  string
 	}
+	listing := *s
+	listing.Adapters = s.Adapters.ForListing(ctx, s.db, maps.Values(byID))
 	plans := map[planKey]planDecision{}
 	result := make([]ResolvedFeature, 0, len(ids)*len(ValidFeatures))
 	for _, id := range ids {
@@ -281,7 +257,7 @@ func (s *Service) buildResolvedFeatures(ctx context.Context, byID map[string]mod
 				plan.allowed, plan.reason = s.planAllows(ctx, acc.WorkspaceID, feature)
 				plans[key] = plan
 			}
-			result = append(result, s.resolveWith(ctx, acc, feature, choices[choiceKey{acc.ID, feature}], plan.allowed, plan.reason))
+			result = append(result, listing.resolveWith(ctx, acc, feature, choices[choiceKey{acc.ID, feature}], plan.allowed, plan.reason))
 		}
 	}
 	return result, nil
@@ -402,9 +378,11 @@ func (s *Service) buildSupportCache(ctx context.Context, byID map[string]models.
 		missing   []string
 		allowed   bool
 	}, len(deduped))
+	listing := *s
+	listing.Adapters = s.Adapters.ForListing(ctx, s.db, maps.Values(byID))
 	for _, in := range deduped {
 		acc := byID[in.AccountID]
-		_, missing, _, supported := s.supportFor(ctx, acc, in.Feature)
+		_, missing, _, supported := listing.supportFor(ctx, acc, in.Feature)
 		allowed := true
 		if s.planPolicy != nil {
 			allowed, _ = s.planPolicy.Allowed(ctx, acc.WorkspaceID, in.Feature)
@@ -644,7 +622,7 @@ func extractPreferenceMeta(pref *models.AccountFeature) (*time.Time, string, str
 	return &t, pref.DecidedByUserID, pref.Source
 }
 
-func (s *Service) supportFor(_ context.Context, account models.SocialAccount, feature string) ([]string, []string, string, bool) {
+func (s *Service) supportFor(ctx context.Context, account models.SocialAccount, feature string) ([]string, []string, string, bool) {
 	if account.PublishingConnectionID != "" {
 		adapter := s.ConnectionFeatures.For(account)
 		switch feature {
@@ -659,12 +637,10 @@ func (s *Service) supportFor(_ context.Context, account models.SocialAccount, fe
 		}
 	}
 	if feature == FeatureAnalytics {
-		if source := s.analyticsSources[strings.ToLower(strings.TrimSpace(account.Platform))]; source != nil {
-			return s.supportForAnalytics(account, source)
-		}
+		return s.supportForAnalytics(account, s.Adapters.Publisher(ctx, s.db, account))
 	}
-	adapter, ok := s.resolveAdapter(platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState))
-	if !ok || adapter == nil {
+	adapter := s.Adapters.ForAccount(ctx, s.db, account)
+	if adapter == nil {
 		return nil, nil, "", false
 	}
 	switch feature {
@@ -672,33 +648,11 @@ func (s *Service) supportFor(_ context.Context, account models.SocialAccount, fe
 		return s.supportForMessaging(account, adapter)
 	case FeatureEngagement:
 		return s.supportForEngagement(account, adapter)
-	case FeatureAnalytics:
-		return s.supportForAnalytics(account, adapter)
 	case FeatureGrow:
 		return s.supportForGrow(adapter)
 	default:
 		return nil, nil, "", false
 	}
-}
-
-func (s *Service) resolveAdapter(providerKey string) (platform.Adapter, bool) {
-	s.providersMu.RLock()
-	defer s.providersMu.RUnlock()
-	adapter, ok := s.providers[providerKey]
-	if ok {
-		return adapter, true
-	}
-	if prefix, _, ok := strings.Cut(providerKey, ":"); ok {
-		for k, v := range s.providers {
-			if k == providerKey {
-				continue
-			}
-			if k == prefix || strings.HasPrefix(k, prefix+":") {
-				return v, true
-			}
-		}
-	}
-	return nil, false
 }
 
 func (s *Service) supportForMessaging(account models.SocialAccount, adapter any) ([]string, []string, string, bool) {
@@ -800,16 +754,11 @@ func missingScopes(granted string, required []string) []string {
 // Opening a second connection here would hold an extra pooled connection
 // while the caller's transaction is open and would not see its uncommitted writes.
 func (s *Service) IsEffectiveEnabledWithDB(ctx context.Context, db bun.IDB, accountID, feature string) (bool, error) {
-	s.providersMu.RLock()
 	policy := s.planPolicy
 	if scoped, ok := policy.(interface{ WithDB(bun.IDB) PlanPolicy }); ok {
 		policy = scoped.WithDB(db)
 	}
-	scoped := NewService(db, s.providers, policy)
+	scoped := NewService(db, s.Adapters, policy)
 	scoped.ConnectionFeatures = s.ConnectionFeatures
-	for name, source := range s.analyticsSources {
-		scoped.analyticsSources[name] = source
-	}
-	s.providersMu.RUnlock()
 	return scoped.IsEffectiveEnabled(ctx, accountID, feature)
 }

@@ -148,7 +148,7 @@ func newAccountMetadataTestServer(t *testing.T, adapter platform.Adapter) *accou
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler := &OAuthHandler{
-		db: db, auth: testAuthenticator{}, providers: map[string]platform.Adapter{"x": adapter},
+		db: db, auth: testAuthenticator{}, providers: platform.NewRegistry(map[string]platform.Adapter{"x": adapter}, nil),
 		tokenSource: accountMetadataTokenSource{},
 	}
 	handler.UpdateAccount(api)

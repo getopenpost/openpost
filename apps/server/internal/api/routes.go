@@ -36,7 +36,6 @@ import (
 	"github.com/openpost/backend/internal/services/imagecaption"
 	"github.com/openpost/backend/internal/services/imagegeneration"
 	"github.com/openpost/backend/internal/services/instancesettings"
-	"github.com/openpost/backend/internal/services/mastodonapps"
 	"github.com/openpost/backend/internal/services/mcpoauth"
 	"github.com/openpost/backend/internal/services/mediasigner"
 	"github.com/openpost/backend/internal/services/mediastore"
@@ -122,11 +121,9 @@ type RouteDeps struct {
 	PurchaseChoiceRequired       bool
 	PublicProfilesEnabled        bool
 	AccountPolicy                handlers.AccountPolicy
-	Providers                    map[string]platform.Adapter
+	Providers                    *platform.Registry
 	ConnectionFeatures           platform.FeatureResolver
 	ProviderApps                 []platform.AppConfig
-	ProviderRegistrars           []func(string, platform.Adapter)
-	MastodonAppService           *mastodonapps.Service
 	TrackedLinks                 trackedlinks.Config
 	FrontendURL                  string
 	PublicURL                    string
@@ -180,7 +177,6 @@ type RouteDeps struct {
 }
 
 func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
-	providerRegistrars := append([]func(string, platform.Adapter){}, deps.ProviderRegistrars...)
 	profileHandler := deps.ProfileHandler
 	if profileHandler == nil {
 		profileHandler = handlers.NewProfileHandler(deps.DB, deps.Authenticator, deps.MediaStorage)
@@ -339,13 +335,11 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	}
 	capabilityResolverHandler := publications.resolver
 	mediaHandler.SetCapabilityResolver(capabilityResolverHandler)
-	providerRegistrars = append(providerRegistrars, capabilityResolverHandler.SetProvider, publications.publication.SetProvider)
 	capabilityResolverHandler.RegisterRoutes(api)
-	handlers.NewProviderReadinessHandler(deps.DB, deps.Authenticator, deps.ProviderReadinessService, deps.Providers).RegisterRoutes(api)
+	handlers.NewProviderReadinessHandler(deps.DB, deps.Authenticator, deps.ProviderReadinessService).RegisterRoutes(api)
 	handlers.NewProviderReadinessAdminHandler(deps.DB, deps.Authenticator, deps.ProviderReadinessService).RegisterRoutes(api)
 	destinationOptionsHandler := handlers.NewDestinationOptionsHandler(deps.DB, deps.Authenticator, deps.Providers, deps.TokenSource)
 	destinationOptionsHandler.ConnectionOptions = publishingconnections.NewOptionsResolver(deps.DB, deps.TokenEncryptor, deps.Zernio)
-	providerRegistrars = append(providerRegistrars, destinationOptionsHandler.SetProvider)
 	if deps.TelegramService != nil {
 		destinationOptionsHandler.SetTelegramChatOptions(deps.TelegramService)
 	}
@@ -373,7 +367,6 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	handlers.NewEditorAgentAssistantHandler(deps.DB, deps.Authenticator, deps.Entitlement, deps.EditorAgentGenerator, deps.EditorAgentModel, deps.Edition).RegisterRoutes(api)
 	handlers.NewRepostHandler(deps.DB, deps.RepostService, deps.Authenticator).RegisterRoutes(api)
 	commentHandler := handlers.NewCommentHandler(deps.DB, deps.Authenticator, deps.Providers, deps.TokenEncryptor)
-	providerRegistrars = append(providerRegistrars, commentHandler.SetProvider)
 	commentHandler.SetTokenSource(deps.TokenSource)
 	commentHandler.SetConnectionFeatures(deps.ConnectionFeatures)
 	commentHandler.RegisterRoutes(api)
@@ -460,7 +453,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 
 	promptHandler := handlers.NewPromptHandler(deps.DB, deps.Authenticator)
 	handlers.RegisterSavedMentionRoutes(api, deps.DB, deps.Authenticator)
-	var readsHistory func(models.SocialAccount) bool
+	var readsHistory func(context.Context, models.SocialAccount) bool
 	if deps.MessagingService != nil {
 		readsHistory = deps.MessagingService.ReadsHistory
 	}
@@ -490,14 +483,12 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 		deps.FrontendURL,
 	)
 	oauthHandler.SetEntitlement(deps.Entitlement)
-	oauthHandler.SetMastodonAppService(deps.MastodonAppService)
 	oauthHandler.SetProviderReadiness(deps.ProviderReadinessService)
 	oauthHandler.SetConnectorRegistry(deps.ConnectorRegistry, deps.ConnectorStore)
 	if deps.MCPHandler != nil {
 		deps.MCPHandler.SetTrackedLinks(deps.TrackedLinks)
 		deps.MCPHandler.SetAnalytics(deps.AnalyticsService)
 		deps.MCPHandler.SetPublishingHandlers(capabilityResolverHandler, destinationOptionsHandler)
-		providerRegistrars = append(providerRegistrars, deps.MCPHandler.SetProvider)
 	}
 	oauthHandler.SetTelemetry(deps.Telemetry)
 	oauthHandler.SetTokenSource(deps.TokenSource)
@@ -531,14 +522,13 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 		if deps.Entitlement != nil {
 			policy = &accountfeatures.EntitlementPlanPolicy{Entitlements: deps.Entitlement}
 		}
-		afhService = accountfeatures.NewService(deps.DB, oauthHandler.ProviderMap(), policy)
+		afhService = accountfeatures.NewService(deps.DB, deps.Providers, policy)
 	}
 	afhHandler := handlers.NewAccountFeaturesHandler(afhService, deps.Authenticator)
 	afhHandler.ReadFeatures(api)
 	afhHandler.SaveFeatures(api)
 	handlers.NewExternalCommentsHandler(deps.DB, deps.Authenticator, deps.EngagementService).RegisterRoutes(api)
 	oauthHandler.SetAccountFeaturesService(afhService)
-	oauthHandler.SetProviderRegistrars(append(providerRegistrars, afhService.SetProvider)...)
 
 	commentHandler.SetFeatureGate(afhService)
 	analyticsHandler.SetFeatureGate(afhService)

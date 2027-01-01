@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
@@ -39,7 +40,7 @@ func admissionTestService(t *testing.T) *Service {
 func TestManualCommentRefreshReturnsScopedCollectionReceipts(t *testing.T) {
 	t.Parallel()
 	s := admissionTestService(t)
-	s.SetProvider("bluesky", &moderationProvider{})
+	platformtest.Add(&s.Adapters, "bluesky", &moderationProvider{})
 	_, err := s.db.NewUpdate().Model((*models.Rendition)(nil)).Set("external_id='remote-post'").Where("id='r'").Exec(t.Context())
 	require.NoError(t, err)
 	actor := Actor{UserID: "u"}

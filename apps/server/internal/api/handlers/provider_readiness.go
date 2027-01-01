@@ -20,20 +20,14 @@ type ProviderReadinessHandler struct {
 	db        *bun.DB
 	auth      middleware.Authenticator
 	readiness *providerreadiness.Service
-	providers map[string]platform.Adapter
 }
 
 func NewProviderReadinessHandler(
 	db *bun.DB,
 	auth middleware.Authenticator,
 	readiness *providerreadiness.Service,
-	providers ...map[string]platform.Adapter,
 ) *ProviderReadinessHandler {
-	handler := &ProviderReadinessHandler{db: db, auth: auth, readiness: readiness}
-	if len(providers) > 0 {
-		handler.providers = providers[0]
-	}
-	return handler
+	return &ProviderReadinessHandler{db: db, auth: auth, readiness: readiness}
 }
 
 type ProviderReadinessInput struct {

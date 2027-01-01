@@ -7,6 +7,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/stretchr/testify/require"
 )
@@ -17,7 +18,7 @@ func TestLinkDuringBackfillKeepsCursorAndOriginalWindow(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	s.now = func() time.Time { return now }
 	a.Platform = "threads"
-	s.SetProvider("threads", h)
+	platformtest.Add(&s.Adapters, "threads", h)
 	_, err := s.db.NewUpdate().Model(&a).Column("platform").WherePK().Exec(ctx)
 	require.NoError(t, err)
 	_, err = s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})

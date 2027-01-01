@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/inboxactivity"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/workspaceaccess/authoritytest"
 	"github.com/stretchr/testify/require"
@@ -20,6 +21,8 @@ const reviewLocation = "accounts/123/locations/456"
 const reviewName = reviewLocation + "/reviews/customer"
 
 type reviewProvider struct {
+	platform.Adapter
+
 	reply                  *inboxactivity.ReviewReply
 	listingReply           *inboxactivity.ReviewReply
 	ambiguous              bool
@@ -88,7 +91,7 @@ func reviewTestService(t *testing.T) (*Service, *reviewProvider) {
 	_, err = s.db.NewInsert().Model(&models.EngagementItem{ID: "review", WorkspaceID: "w", SocialAccountID: "a", Platform: "googlebusiness", Kind: "review", RemoteID: reviewName, SubjectJSON: string(subject), Body: remote.Text, CanReply: true, LastSeenAt: time.Now().UTC()}).Exec(t.Context())
 	require.NoError(t, err)
 	provider := &reviewProvider{}
-	s.SetActivityProvider("googlebusiness", provider)
+	platformtest.Add(&s.Adapters, "googlebusiness", provider)
 	return s, provider
 }
 

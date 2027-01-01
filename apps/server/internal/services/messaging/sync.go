@@ -127,7 +127,7 @@ func (s *Service) syncIncrementalState(ctx context.Context, account models.Socia
 }
 
 func (s *Service) syncProvider(ctx context.Context, account models.SocialAccount) (Provider, error) {
-	provider := s.provider(account)
+	provider := s.provider(ctx, account)
 	if provider == nil || !provider.MessagingSupport().Enabled {
 		return nil, s.states.record(ctx, syncStateUpdate{
 			account: account, status: syncStateUnsupported,

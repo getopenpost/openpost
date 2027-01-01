@@ -28,9 +28,9 @@ func startAccountSelection(t *testing.T) (*bun.DB, *echo.Echo, string) {
 		WorkspaceID: "ws-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin,
 	}).Exec(t.Context())
 	require.NoError(t, err)
-	handler := NewOAuthHandler(db, crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef"), map[string]platform.Adapter{
+	handler := NewOAuthHandler(db, crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef"), platform.NewRegistry(map[string]platform.Adapter{
 		"facebook": &selectionTestAdapter{},
-	}, testAuthenticator{}, false, "https://app.openpost.test")
+	}, nil), testAuthenticator{}, false, "https://app.openpost.test")
 	handler.SetProviderReadiness(oauthConnectionReadiness(t,
 		&oauthReadinessLedger{control: providerreadiness.RuntimeControlStateEnabled},
 		platform.AppConfig{

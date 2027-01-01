@@ -18,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/apitokens"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
 	"github.com/openpost/backend/internal/testdb"
@@ -123,9 +124,8 @@ func newExternalCommentsTestServer(t *testing.T) *externalCommentsTestServer {
 	svc := engagementservice.NewService(db, commentsTokenSource{}, nil)
 	svc.SetFeatureGate(alwaysEnabledCommentsGate{})
 	threadsAdapter := platform.NewThreadsAdapter("client", "secret", "https://app.example/callback")
-	svc.SetProvider("threads", threadsAdapter)
-	svc.SetActivityProvider("threads", threadsAdapter)
-	svc.SetProvider("youtube", platform.NewYouTubeAdapter("client", "secret", "https://app.example/callback"))
+	platformtest.Add(&svc.Adapters, "threads", threadsAdapter)
+	platformtest.Add(&svc.Adapters, "youtube", platform.NewYouTubeAdapter("client", "secret", "https://app.example/callback"))
 
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))

@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/openpost/backend/internal/api/middleware"
@@ -18,7 +17,6 @@ import (
 	"github.com/openpost/backend/internal/services/accountfeatures"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/entitlements"
-	"github.com/openpost/backend/internal/services/mastodonapps"
 	"github.com/openpost/backend/internal/services/oauthstate"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/telemetry"
@@ -78,14 +76,11 @@ type OAuthHandler struct {
 	zernio                       config.ZernioKey
 	db                           *bun.DB
 	crypto                       *crypto.TokenEncryptor
-	providers                    map[string]platform.Adapter
-	providersMu                  sync.RWMutex
-	providerRegistrars           []func(string, platform.Adapter)
+	providers                    *platform.Registry
 	auth                         middleware.Authenticator
 	disableLinkedInThreadReplies bool
 	accountSaver                 *account_saver.AccountSaver
 	accountFeatures              *accountfeatures.Service
-	mastodonApps                 *mastodonapps.Service
 	oauthStates                  *oauthstate.Store
 	readiness                    *providerreadiness.Service
 	connectorRegistry            *connectors.Registry
@@ -111,13 +106,12 @@ func mastodonInstanceURL(adapter platform.Adapter) string {
 func NewOAuthHandler(
 	db *bun.DB,
 	encryptor *crypto.TokenEncryptor,
-	providers map[string]platform.Adapter,
+	providers *platform.Registry,
 	authenticator middleware.Authenticator,
 	disableLinkedInThreadReplies bool,
 	frontendURL string,
 ) *OAuthHandler {
-	providers = cloneProviderAdapters(providers)
-	if xProvider, ok := providers["x"]; ok {
+	if xProvider, ok := providers.Configured("x"); ok {
 		if xAdapter, castOk := xProvider.(*platform.XAdapter); castOk {
 			xAdapter.SetRequestStore(newXRequestStore(db, encryptor))
 		}
@@ -136,26 +130,8 @@ func NewOAuthHandler(
 	}
 }
 
-// provider guards reads that can race dynamic PDS registration.
 func (h *OAuthHandler) provider(key string) (platform.Adapter, bool) {
-	h.providersMu.RLock()
-	defer h.providersMu.RUnlock()
-	adapter, ok := h.providers[key]
-	return adapter, ok
-}
-
-func (h *OAuthHandler) providerSnapshot() map[string]platform.Adapter {
-	h.providersMu.RLock()
-	defer h.providersMu.RUnlock()
-	return cloneProviderAdapters(h.providers)
-}
-
-func cloneProviderAdapters(providers map[string]platform.Adapter) map[string]platform.Adapter {
-	cloned := make(map[string]platform.Adapter, len(providers))
-	for key, adapter := range providers {
-		cloned[key] = adapter
-	}
-	return cloned
+	return h.providers.Configured(key)
 }
 
 func authorizationGrantInput(adapter platform.Adapter) account_saver.AuthorizationGrantInput {
@@ -177,10 +153,6 @@ func (h *OAuthHandler) SetEntitlement(entitlement entitlements.Service) {
 	}
 }
 
-func (h *OAuthHandler) SetMastodonAppService(service *mastodonapps.Service) {
-	h.mastodonApps = service
-}
-
 func (h *OAuthHandler) SetProviderReadiness(service *providerreadiness.Service) {
 	h.readiness = service
 }
@@ -188,10 +160,6 @@ func (h *OAuthHandler) SetProviderReadiness(service *providerreadiness.Service) 
 func (h *OAuthHandler) SetConnectorRegistry(registry *connectors.Registry, store *connectors.Store) {
 	h.connectorRegistry = registry
 	h.connectorStore = store
-}
-
-func (h *OAuthHandler) SetProviderRegistrars(registrars ...func(string, platform.Adapter)) {
-	h.providerRegistrars = registrars
 }
 
 func (h *OAuthHandler) SetTelemetry(recorder telemetry.Recorder) {
@@ -204,10 +172,6 @@ func (h *OAuthHandler) SetAccountFeaturesService(svc *accountfeatures.Service) {
 
 func (h *OAuthHandler) SetTokenSource(source AccessTokenSource) {
 	h.tokenSource = source
-}
-
-func (h *OAuthHandler) ProviderMap() map[string]platform.Adapter {
-	return h.providerSnapshot()
 }
 
 type MastodonServerInfo struct {

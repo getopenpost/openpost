@@ -8,6 +8,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -25,7 +26,7 @@ func TestCollectionSchedulingPreservesStoredPermissionDeadline(t *testing.T) {
 	s, db, account, actor := messagingBackendFixture(t)
 	now := time.Now().UTC().Truncate(time.Second)
 	s.now = func() time.Time { return now }
-	s.SetProvider("bluesky", testProvider{})
+	platformtest.Add(&s.Adapters, "bluesky", testProvider{})
 	owner, acquired, err := s.acquireCollection(t.Context(), account.ID)
 	require.NoError(t, err)
 	require.True(t, acquired)
@@ -67,9 +68,9 @@ func TestPermanentProviderRefusalRecordsStateWithoutFailingTheJob(t *testing.T) 
 			provider := testProvider{fetch: func() (platform.FetchMessagesResult, error) {
 				return platform.FetchMessagesResult{}, tc.failure
 			}}
-			s.SetProvider("bluesky", provider)
+			platformtest.Add(&s.Adapters, "bluesky", provider)
 			if tc.incremental {
-				s.SetProvider("bluesky", failingIncrementalProvider{testProvider: provider, fetchEvents: func() (platform.FetchMessageEventsResult, error) {
+				platformtest.Add(&s.Adapters, "bluesky", failingIncrementalProvider{testProvider: provider, fetchEvents: func() (platform.FetchMessageEventsResult, error) {
 					return platform.FetchMessageEventsResult{}, tc.failure
 				}})
 				_, err := db.NewRaw(`INSERT INTO message_event_checkpoints(social_account_id,initialized) VALUES(?,?)`, account.ID, true).Exec(t.Context())

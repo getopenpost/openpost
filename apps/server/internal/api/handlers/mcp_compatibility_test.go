@@ -135,7 +135,7 @@ func TestMCPDiscordBotMentionLookupAllowsOmittingQuery(t *testing.T) {
 		Where("id = ?", "account-other-workspace").Exec(t.Context())
 	require.NoError(t, err)
 	adapter := &mentionLookupTestAdapter{target: posttext.MentionTarget{Provider: "discord", Kind: "role", ID: "555"}}
-	srv.handler.SetProviderCatalog(map[string]platform.Adapter{"discord:bot": adapter}, false)
+	srv.handler.SetAdapters(platform.NewRegistry(map[string]platform.Adapter{"discord:bot": adapter}, nil))
 	srv.handler.SetTokenSource(&destinationOptionsTokenSource{})
 	response := srv.request(t, "web-token", map[string]any{
 		"jsonrpc": "2.0", "id": "discord-mentions", "method": "tools/call",
@@ -153,7 +153,7 @@ func TestMCPMentionLookupAndAuthoredThreadRoundTrip(t *testing.T) {
 	target := posttext.MentionTarget{Provider: "bluesky", Kind: "person", ID: "did:plc:ewvi7nxzyoun6zhxrhs64oiz"}
 	adapter := &mentionLookupTestAdapter{target: target}
 	tokens := &destinationOptionsTokenSource{}
-	srv.handler.SetProviderCatalog(map[string]platform.Adapter{"bluesky": adapter}, false)
+	srv.handler.SetAdapters(platform.NewRegistry(map[string]platform.Adapter{"bluesky": adapter}, nil))
 	srv.handler.SetTokenSource(tokens)
 	call := func(name string, args map[string]any) map[string]any {
 		response := srv.request(t, "web-token", map[string]any{"jsonrpc": "2.0", "id": name, "method": "tools/call", "params": map[string]any{"name": name, "arguments": args}})

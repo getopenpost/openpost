@@ -7,6 +7,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
@@ -22,7 +23,7 @@ func followerWeek(t *testing.T, accounts map[string]map[string]int64) Overview {
 	}
 	for id, readings := range accounts {
 		rows = append(rows, &models.SocialAccount{ID: id, WorkspaceID: "ws", Slug: id, Platform: id, AccountID: id, AccountUsername: id, AccessTokenEnc: []byte("token"), IsActive: true})
-		service.SetProvider(id, &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true}})
+		platformtest.Add(&service.Adapters, id, &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true}})
 		for date, followers := range readings {
 			day, err := time.Parse(time.DateOnly, date)
 			require.NoError(t, err)

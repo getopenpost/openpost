@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
@@ -32,8 +31,7 @@ type DestinationOptionsHandler struct {
 
 	db          *bun.DB
 	auth        middleware.Authenticator
-	providers   map[string]platform.Adapter
-	providersMu sync.RWMutex
+	providers   *platform.Registry
 	tokenSource AccessTokenSource
 	telegram    TelegramChatOptionSource
 }
@@ -42,20 +40,11 @@ func (h *DestinationOptionsHandler) SetTelegramChatOptions(source TelegramChatOp
 	h.telegram = source
 }
 
-func (h *DestinationOptionsHandler) SetProvider(name string, adapter platform.Adapter) {
-	h.providersMu.Lock()
-	defer h.providersMu.Unlock()
-	if h.providers == nil {
-		h.providers = map[string]platform.Adapter{}
-	}
-	h.providers[name] = adapter
-}
-
-func NewDestinationOptionsHandler(db *bun.DB, auth middleware.Authenticator, providers map[string]platform.Adapter, tokenSource AccessTokenSource) *DestinationOptionsHandler {
+func NewDestinationOptionsHandler(db *bun.DB, auth middleware.Authenticator, providers *platform.Registry, tokenSource AccessTokenSource) *DestinationOptionsHandler {
 	return &DestinationOptionsHandler{
 		db:          db,
 		auth:        auth,
-		providers:   cloneProviderAdapters(providers),
+		providers:   providers,
 		tokenSource: tokenSource,
 	}
 }
@@ -126,7 +115,7 @@ func (h *DestinationOptionsHandler) RegisterRoutes(api huma.API) {
 			return h.connectionDestinationOptions(ctx, account, input)
 		}
 
-		adapter := h.adapterForDestinationAccount(account)
+		adapter := h.providers.ForAccount(ctx, h.db, account)
 		if adapter == nil {
 			return nil, huma.Error400BadRequest("This network is not set up on this server. Ask your OpenPost admin.")
 		}
@@ -195,7 +184,7 @@ func (h *DestinationOptionsHandler) searchPublishingOptions(ctx context.Context,
 	if account.PublishingConnectionID != "" {
 		return h.connectionPublishingOptions(ctx, account, input)
 	}
-	adapter := h.adapterForDestinationAccount(account)
+	adapter := h.providers.ForAccount(ctx, h.db, account)
 	if adapter == nil {
 		return nil, huma.Error400BadRequest("This network is not set up on this server. Ask your OpenPost admin.")
 	}
@@ -367,16 +356,6 @@ func (h *DestinationOptionsHandler) loadDestinationAccount(ctx context.Context, 
 		return models.SocialAccount{}, err
 	}
 	return account, nil
-}
-
-func (h *DestinationOptionsHandler) adapterForDestinationAccount(account models.SocialAccount) platform.Adapter {
-	if account.PublishingConnectionID != "" {
-		return nil
-	}
-	key := platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)
-	h.providersMu.RLock()
-	defer h.providersMu.RUnlock()
-	return h.providers[key]
 }
 
 func paginatePublishingOptions(options []platform.DestinationOption, search, cursor string, limit int) platform.PublishingOptionsPage {

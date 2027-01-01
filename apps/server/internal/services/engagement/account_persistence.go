@@ -123,7 +123,7 @@ func buildAccountActivityItem(account models.SocialAccount, existing models.Enga
 // Reply moderation can change without changing the customer's review timestamp.
 // Recheck at most two pending replies per cycle, independently of page coverage.
 func (s *Service) recheckReviewReplies(ctx context.Context, authority activityAuthority, token string, input accountActivityJob, ids []string) error {
-	reader, ok := s.activityAdapter(authority.Account).(platform.ReviewAdapter)
+	reader, ok := s.activityAdapter(ctx, s.db, authority.Account).(platform.ReviewAdapter)
 	if !ok {
 		return fmt.Errorf("review reads are unavailable")
 	}

@@ -3,6 +3,7 @@ package messaging
 import (
 	"testing"
 
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/stretchr/testify/require"
 )
@@ -11,7 +12,7 @@ func TestInboxMessageReadAndSendPreserveNewerNotificationsOnReplay(t *testing.T)
 	t.Parallel()
 	ctx := t.Context()
 	s, db, account, actor := messagingFixture(t)
-	s.SetProvider(account.Platform, testProvider{})
+	platformtest.Add(&s.Adapters, account.Platform, testProvider{})
 	bell := notifications.NewService(db)
 	receive := func(conversation, id string) {
 		t.Helper()

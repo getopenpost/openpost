@@ -11,6 +11,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -121,7 +122,7 @@ func exerciseConcurrentSiblingRefresh(t *testing.T, db *bun.DB) {
 	adapter := &blockingRefreshAdapter{started: make(chan struct{}), release: make(chan struct{})}
 	manager := NewTokenManager(db, encryptor)
 	manager.waitInterval = time.Millisecond
-	manager.SetProvider("linkedin", adapter)
+	platformtest.Add(&manager.Adapters, "linkedin", adapter)
 
 	type result struct {
 		token string
@@ -187,7 +188,7 @@ func TestRevocationWinsRefreshCompareAndSwap(t *testing.T) {
 	seedSharedGrant(t, db, encryptor)
 	adapter := &blockingRefreshAdapter{started: make(chan struct{}), release: make(chan struct{})}
 	manager := NewTokenManager(db, encryptor)
-	manager.SetProvider("linkedin", adapter)
+	platformtest.Add(&manager.Adapters, "linkedin", adapter)
 
 	result := make(chan error, 1)
 	go func() {

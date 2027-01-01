@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -202,10 +201,8 @@ type MCPHandler struct {
 	publicURL          string
 	uploadURL          string
 	allowedOrigins     map[string]bool
-	providers          map[string]platform.Adapter
-	providersMu        sync.RWMutex
+	providers          *platform.Registry
 	connectionFeatures platform.FeatureResolver
-	dynamicMastodon    bool
 	tokenEncryptor     *servicecrypto.TokenEncryptor
 	tokenSource        AccessTokenSource
 	readiness          *providerreadiness.Service
@@ -310,30 +307,8 @@ func (h *MCPHandler) SetAllowedOrigins(origins []string) {
 	}
 }
 
-func (h *MCPHandler) SetProviderCatalog(providers map[string]platform.Adapter, dynamicMastodon bool) {
-	h.providersMu.Lock()
-	defer h.providersMu.Unlock()
-	h.providers = cloneProviderAdapters(providers)
-	h.dynamicMastodon = dynamicMastodon
-}
-
-func (h *MCPHandler) SetProvider(name string, adapter platform.Adapter) {
-	h.providersMu.Lock()
-	defer h.providersMu.Unlock()
-	if h.providers == nil {
-		h.providers = map[string]platform.Adapter{}
-	}
-	h.providers[name] = adapter
-}
-
-func (h *MCPHandler) providerMapSnapshot() map[string]platform.Adapter {
-	h.providersMu.RLock()
-	defer h.providersMu.RUnlock()
-	snapshot := make(map[string]platform.Adapter, len(h.providers))
-	for name, adapter := range h.providers {
-		snapshot[name] = adapter
-	}
-	return snapshot
+func (h *MCPHandler) SetAdapters(providers *platform.Registry) {
+	h.providers = providers
 }
 
 func (h *MCPHandler) SetTokenEncryptor(encryptor *servicecrypto.TokenEncryptor) {
@@ -362,7 +337,7 @@ func (h *MCPHandler) publicationHandler() *PublicationHandler {
 	if h.usage != nil {
 		handler.SetUsage(h.usage)
 	}
-	handler.providers = h.providerMapSnapshot()
+	handler.providers = h.providers
 	handler.tokenSource = h.tokenSource
 	handler.readiness = h.readiness
 	handler.SetPublicMediaVerifier(h.publicMedia)

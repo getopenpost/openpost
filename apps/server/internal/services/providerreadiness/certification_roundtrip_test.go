@@ -127,7 +127,7 @@ func testCertificationRoundTrip(t *testing.T, provider, profile string, operatio
 	}
 	checks = append(checks, refresh)
 	evidence := CertificationEvidence{ID: "evidence-1", Kind: EvidenceKindLive, Subject: resolved.Subject, AccountReferenceHash: resolved.AccountReferenceHash, TestedRevision: service.CurrentRevision(), ContractDigest: digest, TestedAt: now, ExpiresAt: now.Add(time.Hour), ApprovalStateAtTest: review.Evidence.State, ApprovalTierAtTest: review.Evidence.Tier, RequiredScopes: resolved.Contract.Requirements.RequiredScopes, GrantedScopes: resolved.Authorization.GrantedScopes, Checks: checks, OperatorRef: "operator-1"}
-	if err := service.AppendCertification(t.Context(), review.ID, evidence); err != nil {
+	if err := service.AppendCertification(t.Context(), review.ID, account, evidence); err != nil {
 		t.Fatal(err)
 	}
 	// A request-scoped copy reads the whole ledger at once and must decide the same.
@@ -152,7 +152,7 @@ func testCertificationRoundTrip(t *testing.T, provider, profile string, operatio
 	}
 	evidence.ID = "evidence-local"
 	evidence.Kind = EvidenceKindLocal
-	if err := service.AppendCertification(t.Context(), review.ID, evidence); err != nil {
+	if err := service.AppendCertification(t.Context(), review.ID, account, evidence); err != nil {
 		t.Fatal(err)
 	}
 	decision = decide()

@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/apitokens"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
 	"github.com/openpost/backend/internal/testdb"
@@ -248,7 +249,7 @@ func newRepostCredentialTestServer(
 
 	db := testdb.New(t)
 	service := repostservice.NewService(db, nil)
-	service.SetProvider("x", &repostCredentialAdapter{})
+	platformtest.Add(&service.Adapters, "x", &repostCredentialAdapter{})
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	NewRepostHandler(db, service, authenticator).RegisterRoutes(api)

@@ -28,9 +28,9 @@ func resolveTikTokWithModes(t *testing.T, modes platform.TikTokScopeCapabilities
 		Segments: segments,
 		Settings: settings,
 	})
-	handler := NewCapabilityResolverHandler(nil, nil, map[string]platform.Adapter{
+	handler := NewCapabilityResolverHandler(nil, nil, platform.NewRegistry(map[string]platform.Adapter{
 		capabilities.ProviderTikTok: platform.NewTikTokAdapterWithCapabilities("key", "secret", "", modes),
-	}, capabilityResolverTokenSource{})
+	}, nil), capabilityResolverTokenSource{})
 	account := models.SocialAccount{ID: "tiktok-account", Platform: capabilities.ProviderTikTok}
 	handler.mergeAccountCapability(t.Context(), account, "", "", settings, segments, &resolved)
 	return resolved

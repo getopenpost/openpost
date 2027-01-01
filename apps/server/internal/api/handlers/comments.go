@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
@@ -34,16 +33,15 @@ type CommentFeatureGate interface {
 type CommentHandler struct {
 	db                 *bun.DB
 	auth               middleware.Authenticator
-	providers          map[string]platform.Adapter
-	providersMu        sync.RWMutex
+	providers          *platform.Registry
 	connectionFeatures platform.FeatureResolver
 	encryptor          *servicecrypto.TokenEncryptor
 	tokenSource        AccessTokenSource
 	featureGate        CommentFeatureGate
 }
 
-func NewCommentHandler(db *bun.DB, authenticator middleware.Authenticator, providers map[string]platform.Adapter, encryptor *servicecrypto.TokenEncryptor) *CommentHandler {
-	return &CommentHandler{db: db, auth: authenticator, providers: cloneProviderAdapters(providers), encryptor: encryptor}
+func NewCommentHandler(db *bun.DB, authenticator middleware.Authenticator, providers *platform.Registry, encryptor *servicecrypto.TokenEncryptor) *CommentHandler {
+	return &CommentHandler{db: db, auth: authenticator, providers: providers, encryptor: encryptor}
 }
 
 func (h *CommentHandler) SetConnectionFeatures(resolver platform.FeatureResolver) {
@@ -52,15 +50,6 @@ func (h *CommentHandler) SetConnectionFeatures(resolver platform.FeatureResolver
 
 func (h *CommentHandler) SetFeatureGate(g CommentFeatureGate) {
 	h.featureGate = g
-}
-
-func (h *CommentHandler) SetProvider(name string, adapter platform.Adapter) {
-	h.providersMu.Lock()
-	defer h.providersMu.Unlock()
-	if h.providers == nil {
-		h.providers = map[string]platform.Adapter{}
-	}
-	h.providers[name] = adapter
 }
 
 func (h *CommentHandler) SetTokenSource(source AccessTokenSource) {
@@ -205,7 +194,7 @@ func (h *CommentHandler) replyToComment(api huma.API) {
 		if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
 			return nil, err
 		}
-		if _, err := h.commentProvider(account); err != nil {
+		if _, err := h.commentProvider(ctx, account); err != nil {
 			return nil, err
 		}
 		jobID, err := engagementservice.QueueProviderCommentAction(ctx, h.db, h.featureGate, engagementservice.ProviderCommentActionInput{
@@ -249,7 +238,7 @@ func (h *CommentHandler) hideComment(api huma.API) {
 		if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
 			return nil, err
 		}
-		if _, err := h.commentProvider(account); err != nil {
+		if _, err := h.commentProvider(ctx, account); err != nil {
 			return nil, err
 		}
 		jobID, err := engagementservice.QueueProviderCommentAction(ctx, h.db, h.featureGate, engagementservice.ProviderCommentActionInput{
@@ -292,7 +281,7 @@ func (h *CommentHandler) deleteComment(api huma.API) {
 		if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
 			return nil, err
 		}
-		if _, err := h.commentProvider(account); err != nil {
+		if _, err := h.commentProvider(ctx, account); err != nil {
 			return nil, err
 		}
 		jobID, err := engagementservice.QueueProviderCommentAction(ctx, h.db, h.featureGate, engagementservice.ProviderCommentActionInput{
@@ -328,7 +317,7 @@ func (h *CommentHandler) loadCommentContext(ctx context.Context, renditionID, us
 }
 
 func (h *CommentHandler) commentAdapter(ctx context.Context, account *models.SocialAccount) (platform.CommentAdapter, string, error) {
-	commenter, err := h.commentProvider(account)
+	commenter, err := h.commentProvider(ctx, account)
 	if err != nil {
 		return nil, "", err
 	}
@@ -352,8 +341,8 @@ func (h *CommentHandler) commentAdapter(ctx context.Context, account *models.Soc
 	return commenter, token, nil
 }
 
-func (h *CommentHandler) commentProvider(account *models.SocialAccount) (platform.CommentAdapter, error) {
-	commenter, ok := resolveAccountCommentProvider(account, h.connectionFeatures, h.providers, &h.providersMu)
+func (h *CommentHandler) commentProvider(ctx context.Context, account *models.SocialAccount) (platform.CommentAdapter, error) {
+	commenter, ok := resolveAccountCommentProvider(ctx, h.db, account, h.connectionFeatures, h.providers)
 	if !ok {
 		return nil, huma.NewError(http.StatusNotImplemented, fmt.Sprintf("comments are not supported for %s", account.Platform))
 	}
@@ -361,10 +350,10 @@ func (h *CommentHandler) commentProvider(account *models.SocialAccount) (platfor
 }
 
 func resolveAccountCommentProvider(
+	ctx context.Context, db *bun.DB,
 	account *models.SocialAccount,
 	connectionFeatures platform.FeatureResolver,
-	providers map[string]platform.Adapter,
-	providersMu *sync.RWMutex,
+	providers *platform.Registry,
 ) (platform.CommentAdapter, bool) {
 	if account == nil {
 		return nil, false
@@ -380,10 +369,7 @@ func resolveAccountCommentProvider(
 		commenter, ok := features.(platform.CommentAdapter)
 		return commenter, ok && commenter != nil
 	}
-	key := platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)
-	providersMu.RLock()
-	provider := providers[key]
-	providersMu.RUnlock()
+	provider := providers.ForAccount(ctx, db, *account)
 	commenter, ok := provider.(platform.CommentAdapter)
 	return commenter, ok && commenter != nil
 }

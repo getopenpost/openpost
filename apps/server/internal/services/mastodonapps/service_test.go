@@ -104,14 +104,15 @@ func TestSharedRegistrationKeepsItsProviderAndBlockAcrossSpellings(t *testing.T)
 		})},
 		Validator: func(context.Context, *url.URL) error { return nil },
 	})
+	registry := platform.NewRegistry(nil, service)
 	const origin = "https://social.example"
-	_, canonical, err := service.AdapterForInstance(ctx, "mastodon", origin+":443/")
+	_, canonical, err := registry.ConnectInstance(ctx, "mastodon", origin+":443/")
 	require.NoError(t, err)
 	require.Equal(t, origin, canonical)
 	// Older installations stored the explicit default port.
 	_, err = db.NewUpdate().Model((*models.MastodonInstance)(nil)).Set("instance_url = ?", origin+":443").Where("instance_url = ?", origin).Exec(ctx)
 	require.NoError(t, err)
-	adapter, canonical, err := service.AdapterForInstance(ctx, "pixelfed", origin)
+	adapter, canonical, err := registry.ConnectInstance(ctx, "pixelfed", origin)
 	require.NoError(t, err)
 	require.IsType(t, &platform.PixelfedAdapter{}, adapter)
 	require.Equal(t, origin, canonical)
@@ -121,7 +122,7 @@ func TestSharedRegistrationKeepsItsProviderAndBlockAcrossSpellings(t *testing.T)
 	require.Equal(t, "mastodon", row.Provider)
 
 	service.redirectURI = "https://app.example/callback"
-	_, _, err = service.AdapterForInstance(ctx, "pixelfed", origin)
+	_, _, err = registry.ConnectInstance(ctx, "pixelfed", origin)
 	require.NoError(t, err)
 	require.Equal(t, 2, registrations)
 	require.NoError(t, db.NewSelect().Model(&row).WherePK().Scan(ctx))
@@ -129,7 +130,7 @@ func TestSharedRegistrationKeepsItsProviderAndBlockAcrossSpellings(t *testing.T)
 	_, err = db.NewUpdate().Model(&row).Set("blocked_at = now()").WherePK().Exec(ctx)
 	require.NoError(t, err)
 	service.redirectURI = "https://other.example/callback"
-	_, _, err = service.AdapterForInstance(ctx, "mastodon", origin)
+	_, _, err = registry.ConnectInstance(ctx, "mastodon", origin)
 	require.ErrorContains(t, err, "blocked")
 	require.Equal(t, 2, registrations)
 }

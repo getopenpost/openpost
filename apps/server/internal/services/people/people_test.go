@@ -1,6 +1,7 @@
 package people
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -147,7 +148,7 @@ func TestPersonCountsWhatIsStillThere(t *testing.T) {
 func TestMessagesAreNotCountedWhileOlderOnesMayExist(t *testing.T) {
 	t.Parallel()
 	in := newInbox(t)
-	in.readsHistory = func(models.SocialAccount) bool { return true }
+	in.readsHistory = func(context.Context, models.SocialAccount) bool { return true }
 	in.conversation(t, "shop", "marta", 1, received(daysAgo(3)))
 	person, err := in.Of(t.Context(), as("viewer"), "w", "", "dm")
 	require.NoError(t, err)

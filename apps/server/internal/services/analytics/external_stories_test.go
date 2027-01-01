@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -38,7 +39,7 @@ func TestActiveStoriesDuringBackfillStopAtExpiry(t *testing.T) {
 	_, err := s.db.NewUpdate().Model(&a).Column("platform").WherePK().Exec(ctx)
 	require.NoError(t, err)
 	ig := &storyHistoryAdapter{historyAdapter: h}
-	s.SetProvider(platform.AccountProviderKey(a.Platform, "", ""), ig)
+	platformtest.Add(&s.Adapters, platform.AccountProviderKey(a.Platform, "", ""), ig)
 	h.page = func(req platform.NativePostRequest) platform.NativePostPage {
 		if req.Cursor == "" {
 			return platform.NativePostPage{NextCursor: "feed", Coverage: platform.NativePostPartial}

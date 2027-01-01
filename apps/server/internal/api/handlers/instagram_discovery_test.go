@@ -32,7 +32,7 @@ func TestInstagramProfessionalLookupUsesConnectedAccountAndGrant(t *testing.T) {
 	token := &destinationOptionsTokenSource{}
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
-	NewDestinationOptionsHandler(db, testAuthenticator{}, map[string]platform.Adapter{"instagram": adapter}, token).RegisterRoutes(api)
+	NewDestinationOptionsHandler(db, testAuthenticator{}, platform.NewRegistry(map[string]platform.Adapter{"instagram": adapter}, nil), token).RegisterRoutes(api)
 	invoke := func(search string) *httptest.ResponseRecorder {
 		req := httptest.NewRequestWithContext(t.Context(), "GET", "/api/v1/accounts/ig/publishing-options/instagram_professional_accounts?context=123&search="+search, nil)
 		req.Header.Set("Authorization", "Bearer web-token")

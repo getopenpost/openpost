@@ -6,6 +6,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -20,7 +21,7 @@ func TestManualAnalyticsRefreshCollectsOlderPublishedRenditions(t *testing.T) {
 	service := NewService(db, staticTokenSource{})
 	service.now = func() time.Time { return now }
 	service.SetFeatureGate(alwaysEnabledGate{})
-	service.SetProvider("test", &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true, Content: true}})
+	platformtest.Add(&service.Adapters, "test", &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true, Content: true}})
 	_, err = service.RefreshWorkspace(t.Context(), account.WorkspaceID)
 	require.NoError(t, err)
 	var jobs []models.Job

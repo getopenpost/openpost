@@ -7,6 +7,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/stretchr/testify/require"
 )
@@ -21,7 +22,7 @@ func TestChannelUpdatesTrackOnlyOptedInVerifiedDestinations(t *testing.T) {
 	ctx := t.Context()
 	s, a, _ := historyFixture(t)
 	s.readiness = readyChannel{}
-	s.SetExternalSource("telegram", &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true, Content: true}})
+	platformtest.Add(&s.Adapters, "telegram", &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true, Content: true}})
 	a.Platform = "telegram"
 	a.AccountID = "-100123"
 	a.CapabilityState = `{"chat_type":"channel","connection_mode":"bot"}`

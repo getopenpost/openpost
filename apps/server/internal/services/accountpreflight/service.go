@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/openpost/backend/internal/jobregistry"
@@ -49,21 +48,14 @@ type Service struct {
 	tokens        TokenSource
 	notifications NotificationRecorder
 	now           func() time.Time
-	providersMu   sync.RWMutex
-	providers     map[string]platform.Adapter
+	Adapters      *platform.Registry
 }
 
 func NewService(db *bun.DB, tokens TokenSource, notificationRecorder NotificationRecorder) *Service {
 	return &Service{
 		db: db, tokens: tokens, notifications: notificationRecorder,
-		now: func() time.Time { return time.Now().UTC() }, providers: make(map[string]platform.Adapter),
+		now: func() time.Time { return time.Now().UTC() },
 	}
-}
-
-func (s *Service) SetProvider(name string, adapter platform.Adapter) {
-	s.providersMu.Lock()
-	defer s.providersMu.Unlock()
-	s.providers[name] = adapter
 }
 
 func (s *Service) Schedule(ctx context.Context, runAt time.Time) error {
@@ -196,7 +188,7 @@ func (s *Service) checkAccount(ctx context.Context, group []upcomingCandidate, n
 	if !candidate.IsActive {
 		return s.handleFailure(ctx, group, now, fmt.Errorf("account is disconnected"))
 	}
-	adapter := s.provider(candidate)
+	adapter := s.Adapters.ForAccount(ctx, s.db, models.SocialAccount{Platform: candidate.Platform, InstanceURL: candidate.InstanceURL, CapabilityState: candidate.CapabilityState})
 	if adapter == nil || s.tokens == nil {
 		return s.recordCheck(ctx, candidate.SocialAccountID, now, "unsupported", false)
 	}
@@ -214,15 +206,6 @@ func (s *Service) checkAccount(ctx context.Context, group []upcomingCandidate, n
 		return s.recordCheck(ctx, candidate.SocialAccountID, now, "unknown", false)
 	}
 	return s.recordCheck(ctx, candidate.SocialAccountID, now, "", true)
-}
-
-// provider resolves the adapter registered for the candidate's
-// account-specific provider key, or nil when none matches.
-func (s *Service) provider(candidate upcomingCandidate) platform.Adapter {
-	key := platform.AccountProviderKey(candidate.Platform, candidate.InstanceURL, candidate.CapabilityState)
-	s.providersMu.RLock()
-	defer s.providersMu.RUnlock()
-	return s.providers[key]
 }
 
 func (s *Service) handleFailure(ctx context.Context, group []upcomingCandidate, now time.Time, err error) error {

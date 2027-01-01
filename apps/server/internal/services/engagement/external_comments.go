@@ -115,10 +115,10 @@ type zernioCommentedPostsReader interface {
 	ListCommentedPosts(context.Context, time.Time, string) (zernio.CommentedPostsPage, error)
 }
 
-// ExternalCommentsSupport reports whether external-post comment intake is
+// externalCommentsSupport reports whether external-post comment intake is
 // supported for account and its default opt-in posture for newly connected
 // accounts.
-func (s *Service) ExternalCommentsSupport(account models.SocialAccount) ExternalCommentSupport {
+func (s *Service) externalCommentsSupport(ctx context.Context, db bun.IDB, account models.SocialAccount) ExternalCommentSupport {
 	if account.PublishingConnectionID != "" {
 		features := s.ConnectionFeatures.For(account)
 		if features == nil || !features.EngagementSupport().Enabled {
@@ -136,14 +136,14 @@ func (s *Service) ExternalCommentsSupport(account models.SocialAccount) External
 	if account.Platform == "x" {
 		return ExternalCommentSupport{Supported: false, Reason: "x_external_unsupported"}
 	}
-	adapter := s.adapter(account)
+	adapter := s.adapterWithDB(ctx, db, account)
 	if adapter == nil || !adapter.EngagementSupport().Enabled {
 		return ExternalCommentSupport{Supported: false, Reason: "external_comments_unsupported"}
 	}
 	if _, ok := adapter.(platform.CommentAdapter); !ok {
 		return ExternalCommentSupport{Supported: false, Reason: "external_comments_unsupported"}
 	}
-	hasReplyFeed := s.externalReplyActivityAdapter(account) != nil
+	hasReplyFeed := externalReplyActivityAdapter(adapter) != nil
 	hasNativeReader := nativePostReaderSupported(account, adapter)
 	if !hasReplyFeed && !hasNativeReader {
 		return ExternalCommentSupport{Supported: false, Reason: "external_comments_unsupported"}
@@ -154,14 +154,8 @@ func (s *Service) ExternalCommentsSupport(account models.SocialAccount) External
 	}
 }
 
-func (s *Service) externalReplyActivityAdapter(account models.SocialAccount) platform.ExternalReplyActivityAdapter {
-	if account.PublishingConnectionID != "" {
-		return nil
-	}
-	if ext, ok := s.adapter(account).(platform.ExternalReplyActivityAdapter); ok && ext.SupportsExternalReplyFeed() {
-		return ext
-	}
-	if ext, ok := s.activityAdapter(account).(platform.ExternalReplyActivityAdapter); ok && ext.SupportsExternalReplyFeed() {
+func externalReplyActivityAdapter(adapter platform.EngagementAdapter) platform.ExternalReplyActivityAdapter {
+	if ext, ok := adapter.(platform.ExternalReplyActivityAdapter); ok && ext.SupportsExternalReplyFeed() {
 		return ext
 	}
 	return nil
@@ -228,8 +222,10 @@ func (s *Service) GetExternalCommentSettings(ctx context.Context, workspaceID st
 	for _, row := range stored {
 		byAccount[row.SocialAccountID] = row
 	}
+	listing := *s
+	listing.Adapters = s.Adapters.ForListing(ctx, s.db, slices.Values(accounts))
 	for _, account := range accounts {
-		support := s.ExternalCommentsSupport(account)
+		support := listing.externalCommentsSupport(ctx, s.db, account)
 		row, storedExists := byAccount[account.ID]
 		engagementOn := account.IsActive && s.isEngagementEnabled(ctx, account.ID)
 		result[account.ID] = ExternalCommentSettingState{
@@ -344,7 +340,7 @@ func (s *Service) SetExternalCommentSetting(ctx context.Context, workspaceID, ac
 			}
 			return fmt.Errorf("load social account: %w", err)
 		}
-		support := s.ExternalCommentsSupport(account)
+		support := s.externalCommentsSupport(txCtx, tx, account)
 		if enabled && !support.Supported {
 			return ErrExternalCommentsUnsupported
 		}
@@ -403,7 +399,7 @@ func (s *Service) isExternalCommentsEffective(ctx context.Context, db bun.IDB, a
 	if err != nil || !engagementOn {
 		return models.AccountExternalCommentSetting{}, false, err
 	}
-	if !s.ExternalCommentsSupport(account).Supported {
+	if !s.externalCommentsSupport(ctx, db, account).Supported {
 		return models.AccountExternalCommentSetting{}, false, nil
 	}
 	var setting models.AccountExternalCommentSetting
@@ -617,7 +613,7 @@ func (s *Service) prepareExternalDiscoveryStateTx(
 	state.GrantConsentedAt = authority.GrantConsentedAt
 	state.FeatureDecidedAt = authority.FeatureDecidedAt
 
-	hasScopes := s.hasExternalDiscoveryScopes(authority.Account)
+	hasScopes := s.hasExternalDiscoveryScopes(ctx, tx, authority.Account)
 	if state.Status == "permission_required" && hasScopes && (state.ErrorCode == "missing_scope" || force || !state.NextSyncAt.After(s.now())) {
 		state.Status, state.ErrorCode, state.ErrorMessage = "pending", "", ""
 		state.NextSyncAt = time.Time{}
@@ -646,18 +642,18 @@ func (s *Service) prepareExternalDiscoveryStateTx(
 	return state, err
 }
 
-func (s *Service) hasExternalDiscoveryScopes(account models.SocialAccount) bool {
+func (s *Service) hasExternalDiscoveryScopes(ctx context.Context, db bun.IDB, account models.SocialAccount) bool {
 	if account.PublishingConnectionID != "" {
 		return true
 	}
-	adapter := s.adapter(account)
+	adapter := s.adapterWithDB(ctx, db, account)
 	if adapter == nil {
 		return false
 	}
 	if missing := platform.MissingAnalyticsScopes(account.GrantedScopes, adapter.EngagementSupport().RequiredScopes); len(missing) > 0 {
 		return false
 	}
-	if extReply := s.externalReplyActivityAdapter(account); extReply != nil {
+	if extReply := externalReplyActivityAdapter(adapter); extReply != nil {
 		for _, sup := range extReply.AccountActivitySupport() {
 			if !sup.HasRequiredScopes(account.GrantedScopes) {
 				return false
@@ -820,10 +816,11 @@ func (s *Service) syncExternalCommentsDiscovery(ctx context.Context, input accou
 	if authority.Account.PublishingConnectionID != "" {
 		return s.syncZernioExternalDiscovery(ctx, authority, setting, genToken, ownIDs)
 	}
-	if extReply := s.externalReplyActivityAdapter(authority.Account); extReply != nil {
+	adapter := s.adapter(ctx, authority.Account)
+	if extReply := externalReplyActivityAdapter(adapter); extReply != nil {
 		return s.syncDirectExternalReplyFeed(ctx, authority, setting, genToken, extReply, ownIDs)
 	}
-	if reader, ok := s.adapter(authority.Account).(platform.NativePostReader); ok {
+	if reader, ok := adapter.(platform.NativePostReader); ok {
 		return s.syncDirectNativePostDiscovery(ctx, authority, setting, genToken, reader, ownIDs)
 	}
 	return nil
@@ -1653,7 +1650,7 @@ func (s *Service) prepareExternalPostCommentRead(
 	setting models.AccountExternalCommentSetting,
 ) (platform.EngagementAdapter, string, context.Context, bool, error) {
 	account := authority.Account
-	commenter := s.adapter(account)
+	commenter := s.adapter(ctx, account)
 	if commenter == nil || !commenter.EngagementSupport().Enabled {
 		return nil, "", ctx, false, nil
 	}

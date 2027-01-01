@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/openpost/backend/internal/jobregistry"
@@ -54,8 +53,7 @@ type Service struct {
 	tokens                TokenSource
 	notifications         *notifications.Service
 	states                stateRepository
-	providersMu           sync.RWMutex
-	providers             map[string]Provider
+	Adapters              *platform.Registry
 	receiptDrainer        func(context.Context) error
 	now                   func() time.Time
 	featureGate           FeatureGate
@@ -64,15 +62,9 @@ type Service struct {
 func NewService(db *bun.DB, tokens TokenSource, notificationService *notifications.Service) *Service {
 	return &Service{
 		db: db, tokens: tokens, notifications: notificationService,
-		states: newStateRepository(db), providers: make(map[string]Provider),
-		now: func() time.Time { return time.Now().UTC() },
+		states: newStateRepository(db),
+		now:    func() time.Time { return time.Now().UTC() },
 	}
-}
-
-func (s *Service) SetProvider(name string, provider Provider) {
-	s.providersMu.Lock()
-	defer s.providersMu.Unlock()
-	s.providers[strings.ToLower(strings.TrimSpace(name))] = provider
 }
 
 func (s *Service) SetFeatureGate(g FeatureGate) {
@@ -90,13 +82,16 @@ func (s *Service) isMessagingEnabled(ctx context.Context, accountID string) bool
 	return enabled
 }
 
-func (s *Service) provider(account models.SocialAccount) Provider {
+func (s *Service) provider(ctx context.Context, account models.SocialAccount) Provider {
+	return s.providerWithDB(ctx, s.db, account)
+}
+
+func (s *Service) providerWithDB(ctx context.Context, db bun.IDB, account models.SocialAccount) Provider {
 	if account.PublishingConnectionID != "" {
 		return s.ConnectionFeatures.For(account)
 	}
-	s.providersMu.RLock()
-	defer s.providersMu.RUnlock()
-	return s.providers[providerKey(account)]
+	adapter, _ := s.Adapters.ForAccount(ctx, db, account).(Provider)
+	return adapter
 }
 
 func (s *Service) authorize(ctx context.Context, workspaceID string, actor Actor, level workspaceaccess.Level) error {
@@ -230,7 +225,7 @@ func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, forc
 			})
 			continue
 		}
-		provider := s.provider(account)
+		provider := s.provider(ctx, account)
 		if provider == nil || !provider.MessagingSupport().Enabled {
 			continue
 		}

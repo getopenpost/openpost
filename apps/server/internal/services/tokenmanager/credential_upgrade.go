@@ -29,7 +29,7 @@ type credentialUpgrader interface {
 // a failed upgrade. A dead OAuth 1.0a credential is caught by the normal
 // unauthorized path when it is used.
 func (tm *TokenManager) upgradeGrantCredential(ctx context.Context, account *models.SocialAccount, grant *models.OAuthGrant) (string, bool, error) {
-	provider, err := tm.providerForAccount(account)
+	provider, err := tm.providerForAccount(ctx, account)
 	if err != nil {
 		return "", false, nil
 	}

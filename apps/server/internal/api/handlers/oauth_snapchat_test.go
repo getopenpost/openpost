@@ -16,7 +16,7 @@ func TestSnapchatConnectionRequiresConfiguredAdapter(t *testing.T) {
 	require.False(t, slices.ContainsFunc(listAccountProviders(t, handler), isSnapchat))
 	adapters, _, err := platform.BuildAdapterRegistry([]platform.AppConfig{app}, platform.RegistryOptions{})
 	require.NoError(t, err)
-	handler.providers = adapters
+	handler.providers = platform.NewRegistry(adapters, nil)
 	providers := listAccountProviders(t, handler)
 	index := slices.IndexFunc(providers, isSnapchat)
 	require.NotEqual(t, -1, index)

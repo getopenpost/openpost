@@ -29,7 +29,7 @@ func (s *Service) QueueHistory(ctx context.Context, actor Actor, workspaceID, co
 	if err := s.db.NewSelect().Model(&account).Where("id=? AND workspace_id=? AND is_active=?", c.SocialAccountID, workspaceID, true).Scan(ctx); err != nil {
 		return err
 	}
-	if _, ok := s.provider(account).(platform.MessageHistoryAdapter); !ok {
+	if _, ok := s.provider(ctx, account).(platform.MessageHistoryAdapter); !ok {
 		return nil
 	}
 	if !s.isMessagingEnabled(ctx, account.ID) {
@@ -53,7 +53,7 @@ func (s *Service) syncHistory(ctx context.Context, job subjectJob) error {
 	if err := job.authorize(ctx, s.db, account, workspaceaccess.LevelRead); err != nil {
 		return err
 	}
-	provider, ok := s.provider(account).(platform.MessageHistoryAdapter)
+	provider, ok := s.provider(ctx, account).(platform.MessageHistoryAdapter)
 	if !ok {
 		return nil
 	}

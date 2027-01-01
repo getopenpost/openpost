@@ -8,6 +8,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -31,7 +32,7 @@ func TestSweepStoresADisabledAccountOnceAndKeepsItsCursor(t *testing.T) {
 	s := admissionTestService(t)
 	gate := &switchGate{}
 	s.SetFeatureGate(gate)
-	s.SetProvider("bluesky", &moderationProvider{})
+	platformtest.Add(&s.Adapters, "bluesky", &moderationProvider{})
 	clock := time.Now().UTC().Truncate(time.Second)
 	s.now = func() time.Time { return clock }
 	insert := func(row any) {
@@ -103,8 +104,10 @@ func TestRefreshWorkspaceContinuesPastSinglePostOrAccountError(t *testing.T) {
 	clock := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return clock }
 	s.SetFeatureGate(&selectiveGate{enabled: map[string]bool{"a": true, "a2": true, "a-disabled": false}})
-	s.SetProvider("bluesky", &moderationProvider{})
-	s.SetActivityProvider("bluesky", &activityProvider{pages: map[string]platform.AccountActivityPage{"": {}}})
+	platformtest.Add(&s.Adapters, "bluesky", struct {
+		*moderationProvider
+		platform.AccountActivityAdapter
+	}{&moderationProvider{}, &activityProvider{pages: map[string]platform.AccountActivityPage{"": {}}}})
 
 	for _, row := range []any{
 		&models.SocialAccount{ID: "a2", WorkspaceID: "w", Platform: "bluesky", AccountID: "remote-2", Slug: "remote-2", AccessTokenEnc: []byte("token"), IsActive: true},

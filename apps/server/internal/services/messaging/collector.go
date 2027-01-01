@@ -81,7 +81,7 @@ func (s *Service) enqueueActiveAccounts(ctx context.Context) error {
 		if !s.isMessagingEnabled(ctx, account.ID) {
 			continue
 		}
-		provider := s.provider(account)
+		provider := s.provider(ctx, account)
 		if provider == nil || !provider.MessagingSupport().Enabled {
 			continue
 		}

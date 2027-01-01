@@ -187,7 +187,7 @@ func (h *ProviderReadinessAdminHandler) appendCertification(
 		return nil, huma.Error500InternalServerError("provider certification contract could not be derived")
 	}
 	id := uuid.NewString()
-	err = h.readiness.AppendCertification(ctx, input.Body.ApprovalReviewID, providerreadiness.CertificationEvidence{
+	err = h.readiness.AppendCertification(ctx, input.Body.ApprovalReviewID, account, providerreadiness.CertificationEvidence{
 		ID: id, Kind: input.Body.Kind, Subject: resolved.Subject,
 		AccountReferenceHash: resolved.AccountReferenceHash,
 		TestedRevision:       h.readiness.CurrentRevision(), ContractDigest: contractDigest,

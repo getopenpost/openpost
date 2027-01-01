@@ -490,13 +490,6 @@ func main() {
 		Website:     cfg.PublicURL,
 	})
 
-	dynamicMastodonApps, err := mastodonAppService.ListActiveAppConfigs(context.Background())
-	if err != nil {
-		fatalfWithDiagnostics(diagnosticsReporter, "failed to load dynamic mastodon app registry from database: %v", err)
-	}
-	if len(dynamicMastodonApps) > 0 {
-		log.Printf("Loaded %d dynamic mastodon app config(s) from database", len(dynamicMastodonApps))
-	}
 	dbProviderApps, err := providerapps.NewService(db, tokenEncryptor).ListActiveAppConfigs(context.Background())
 	if err != nil {
 		fatalfWithDiagnostics(diagnosticsReporter, "failed to load provider app registry from database: %v", err)
@@ -504,10 +497,9 @@ func main() {
 	if len(dbProviderApps) > 0 {
 		log.Printf("Loaded %d provider app config(s) from database", len(dbProviderApps))
 	}
-	providerAppConfigs := platform.MergeAppConfigs(dynamicMastodonApps, dbProviderApps...)
 	// Direct and file-backed environment values are the operator-owned layer
 	// and remain authoritative over administrator-managed database fallbacks.
-	providerAppConfigs = platform.MergeAppConfigs(providerAppConfigs, cfg.ProviderApps...)
+	providerAppConfigs := platform.MergeAppConfigs(dbProviderApps, cfg.ProviderApps...)
 	botIngressService := botingress.New(db, []byte("openpost:bot-connection:v1:"+cfg.JWTSecret))
 	var telegramConnectionService *telegramservice.Service
 	for _, app := range providerAppConfigs {
@@ -524,9 +516,6 @@ func main() {
 		if err := botIngressService.RegisterProcessor("telegram", telegramConnectionService); err != nil {
 			fatalWithDiagnostics(diagnosticsReporter, "failed to register Telegram ingress processor")
 		}
-		// The same credential-safe boundary owns Telegram publishing. The
-		// instance bot token never enters a Workspace SocialAccount or job.
-		publishSvc.SetProvider(capabilities.ProviderTelegram, telegramConnectionService)
 		break
 	}
 	providerEnvironment := providerreadiness.ProviderEnvironmentDevelopment
@@ -540,7 +529,6 @@ func main() {
 		defaultProviderControl = providerreadiness.RuntimeControlStateUnknown
 	}
 	providerConfigurationCatalog, err := providerreadiness.NewConfigurationCatalog(
-		providerreadiness.RuntimeApps(dynamicMastodonApps, providerreadiness.ConfigurationSourceDynamic, providerEnvironment),
 		providerreadiness.RuntimeApps(dbProviderApps, providerreadiness.ConfigurationSourceDatabase, providerEnvironment),
 		providerreadiness.OperatorRuntimeApps(cfg.ProviderApps, providerEnvironment),
 	)
@@ -553,6 +541,7 @@ func main() {
 			ZernioKeyFingerprint:         cfg.Zernio.Fingerprint(),
 			ZernioInstanceFingerprint:    cfg.Zernio.InstanceFingerprint(),
 			Configurations:               providerConfigurationCatalog,
+			InstanceApps:                 mastodonAppService,
 			ManagedProduction:            managedProviderProduction,
 			EnforceCertification:         enforceProviderCertification,
 			CurrentRevision:              runningBuildRevision(),
@@ -577,7 +566,7 @@ func main() {
 			cancelConfigure()
 		}
 	}
-	providers, providerEntries, err := platform.BuildAdapterRegistry(providerAppConfigs, platform.RegistryOptions{
+	configured, providerEntries, err := platform.BuildAdapterRegistry(providerAppConfigs, platform.RegistryOptions{
 		LinkedInAuthMode:              cfg.LinkedInAuthMode,
 		DisableLinkedInThreadReplies:  cfg.DisableLinkedInThreadReplies,
 		EnableLinkedInOrganizations:   cfg.EnableLinkedInOrganizations,
@@ -591,22 +580,12 @@ func main() {
 	if err != nil {
 		fatalfWithDiagnostics(diagnosticsReporter, "failed to build provider app registry: %v", err)
 	}
-	blueskyPDSEntries, err := blueskyPDSRegistryEntries(context.Background(), db, providers)
-	if err != nil {
-		fatalfWithDiagnostics(diagnosticsReporter, "failed to load bluesky PDS registry from database: %v", err)
+	providers := platform.NewRegistry(configured, mastodonAppService)
+	if telegramConnectionService != nil {
+		providers.Telegram = telegramConnectionService
 	}
-	for _, entry := range blueskyPDSEntries {
-		providers[entry.Key] = entry.Adapter
-	}
-	providerEntries = append(providerEntries, blueskyPDSEntries...)
-	fediverseInstanceEntries, err := fediverseInstanceRegistryEntries(context.Background(), db, providers)
-	if err != nil {
-		fatalfWithDiagnostics(diagnosticsReporter, "failed to load fediverse instance registry from database: %v", err)
-	}
-	for _, entry := range fediverseInstanceEntries {
-		providers[entry.Key] = entry.Adapter
-	}
-	providerEntries = append(providerEntries, fediverseInstanceEntries...)
+	tokenManager.Adapters = providers
+	publishSvc.Adapters = providers
 	connectorConfig, err := connectors.LoadConfig(cfg.ConnectorsFile)
 	if err != nil {
 		fatalfWithDiagnostics(diagnosticsReporter, "failed to load connector configuration: %v", err)
@@ -624,7 +603,7 @@ func main() {
 	}
 	publishSvc.SetConnectorRegistry(connectorRegistry, connectorStore)
 	if cfg.Edition == config.EditionCloud {
-		if _, xEnabled := providers[usage.ProviderX]; xEnabled {
+		if _, xEnabled := providers.Configured(usage.ProviderX); xEnabled {
 			if err := usageService.SetProviderCostPolicy(oauth2messaging.AddPricing(usage.NewXProviderCostPolicy(
 				cfg.XMonthlyBudgetMicrousd,
 				cfg.XPostCreateCostMicrousd,
@@ -657,30 +636,38 @@ func main() {
 	publishSvc.SetTelemetry(telemetryRecorder)
 
 	youtubeProfileService := youtubeprofile.NewService(db, tokenManager, nil)
+	youtubeProfileService.Adapters = providers
 	analyticsService := analyticsservice.NewService(db, tokenManager)
+	analyticsService.Adapters = providers
 	analyticsService.SetCursorSigningKey(cfg.JWTSecret)
 	analyticsService.SetUsage(usageService)
 	analyticsService.SetProviderReadiness(providerReadinessService)
 	if telegramConnectionService != nil {
-		analyticsService.SetExternalSource(capabilities.ProviderTelegram, telegramConnectionService)
 		telegramConnectionService.SetChannelObserver(analyticsService)
 	}
 	repostService := repostservice.NewService(db, tokenManager)
+	repostService.Adapters = providers
 	repostService.SetUsage(usageService)
 	repostService.SetEntitlement(entitlementService)
 	growthService := growthservice.NewService(db, tokenManager, telemetryRecorder)
+	growthService.Adapters = providers
 	postImportService := postimportservice.NewService(db, tokenManager)
+	postImportService.Adapters = providers
 	notificationService := notifications.NewService(db, notifications.Options{
 		EmailDelivery: authMailSender, Encryptor: tokenEncryptor, PublicURL: cfg.PublicURL,
 	})
 	tokenManager.SetNotifications(notificationService)
 	accountPreflightService := accountpreflightservice.NewService(db, tokenManager, notificationService)
+	accountPreflightService.Adapters = providers
 	publishRecheckService := publishrecheck.NewService(db, tokenManager, notificationService)
+	publishRecheckService.Adapters = providers
 	publishSvc.SetNotificationService(notificationService)
 	publishSvc.SetRepostScheduler(repostService)
 	engagementService := engagementservice.NewService(db, tokenManager, notificationService)
+	engagementService.Adapters = providers
 	engagementService.SetXDailyReadBudget(cfg.XEngagementDailyReadBudget)
 	messagingService := messagingservice.NewService(db, tokenManager, notificationService)
+	messagingService.Adapters = providers
 	if cfg.Edition != config.EditionCloud && xMessagingConfig.MonthlyBudgetMicrousd > 0 {
 		if err := usageService.SetProviderCostPolicy(oauth2messaging.AddPricing(usage.ProviderCostPolicy{}, xMessagingConfig.MonthlyBudgetMicrousd)); err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "X messaging cost policy is invalid: %v", err)
@@ -726,31 +713,8 @@ func main() {
 		return errors.Join(errs...)
 	}
 	messagingService.SetReceiptDrainer(drainInbox)
-	registerRuntimeProvider := func(name string, adapter platform.Adapter) {
-		if x, ok := adapter.(*platform.XAdapter); ok {
-			x.SetMessagingQuotaGate(xMessagingService)
-		}
-		tokenManager.SetProvider(name, adapter)
-		publishSvc.SetProvider(name, adapter)
-		youtubeProfileService.SetProvider(name, adapter)
-		analyticsService.SetProvider(name, adapter)
-		postImportService.SetProvider(name, adapter)
-		if engagementAdapter, ok := adapter.(platform.EngagementAdapter); ok {
-			engagementService.SetProvider(name, engagementAdapter)
-		}
-		if activityAdapter, ok := adapter.(platform.AccountActivityAdapter); ok {
-			engagementService.SetActivityProvider(name, activityAdapter)
-		}
-		if messagingAdapter, ok := adapter.(platform.MessagingAdapter); ok {
-			messagingService.SetProvider(name, messagingAdapter)
-		}
-		repostService.SetProvider(name, adapter)
-		growthService.SetProvider(name, adapter)
-		accountPreflightService.SetProvider(name, adapter)
-		publishRecheckService.SetProvider(name, adapter)
-	}
-	for name, adapter := range providers {
-		registerRuntimeProvider(name, adapter)
+	if x, ok := configured[usage.ProviderX].(*platform.XAdapter); ok {
+		x.SetMessagingQuotaGate(xMessagingService)
 	}
 	mediaSnapshotMu := &sync.RWMutex{}
 	storage, err := mediastore.New(context.Background(), mediastore.Config{
@@ -961,9 +925,6 @@ func main() {
 	workflowService.SetAILimits(cfg.WorkflowsAIEnabled, cfg.WorkflowsAIMonthlyCalls)
 	workflowService.SetDecisionAI(decisionGenerator, cfg.EffectiveDecisionModel())
 	features := accountfeatures.NewService(db, providers, &accountfeatures.EntitlementPlanPolicy{Entitlements: entitlementService})
-	if telegramConnectionService != nil {
-		features.SetAnalyticsSource(capabilities.ProviderTelegram, telegramConnectionService)
-	}
 	connectionFeatures := publishingconnections.NewFeatureResolver(db, tokenEncryptor, cfg.Zernio)
 	features.ConnectionFeatures = connectionFeatures
 	analyticsService.ConnectionFeatures = connectionFeatures
@@ -1118,7 +1079,7 @@ func main() {
 		mcpHandler.SetPublicURL(cfg.PublicURL)
 		mcpHandler.SetUploadURL(cfg.UploadURL)
 		mcpHandler.SetAllowedOrigins(cfg.CORSOrigins)
-		mcpHandler.SetProviderCatalog(providers, mastodonAppService != nil)
+		mcpHandler.SetAdapters(providers)
 		mcpHandler.SetProviderReadiness(providerReadinessService)
 		mcpHandler.SetTokenEncryptor(tokenEncryptor)
 		mcpHandler.SetTokenSource(tokenManager)
@@ -1222,8 +1183,6 @@ func main() {
 			ProviderReadinessService:     providerReadinessService,
 			ConnectorRegistry:            connectorRegistry,
 			ConnectorStore:               connectorStore,
-			ProviderRegistrars:           []func(string, platform.Adapter){registerRuntimeProvider},
-			MastodonAppService:           mastodonAppService,
 			TrackedLinks:                 linkConfig,
 			FrontendURL:                  cfg.FrontendURL,
 			PublicURL:                    cfg.PublicURL,
@@ -1847,89 +1806,4 @@ func runningBuildRevision() string {
 		return revision + "-dirty"
 	}
 	return revision
-}
-
-// Bluesky has no instance table like Mastodon's, so the connected accounts are
-// the record of which PDSes need an adapter after a restart.
-func fediverseInstanceRegistryEntries(ctx context.Context, db *bun.DB, providers map[string]platform.Adapter) ([]platform.RegistryEntry, error) {
-	// Credential-connected Fediverse instances (PeerTube, Lemmy, PieFed)
-	// need no stored OAuth client: the adapter is stateless besides the
-	// instance URL, so distinct connected instances re-register here at
-	// startup exactly like Bluesky PDS entries.
-	constructors := map[string]func(string) platform.Adapter{
-		capabilities.ProviderPeerTube: func(instanceURL string) platform.Adapter { return platform.NewPeerTubeAdapter(instanceURL) },
-		capabilities.ProviderLemmy:    func(instanceURL string) platform.Adapter { return platform.NewLemmyAdapter(instanceURL) },
-		capabilities.ProviderPieFed:   func(instanceURL string) platform.Adapter { return platform.NewPieFedAdapter(instanceURL) },
-	}
-	entries := make([]platform.RegistryEntry, 0)
-	seen := map[string]struct{}{}
-	for provider, construct := range constructors {
-		if _, ok := providers[provider]; !ok {
-			continue
-		}
-		var instanceURLs []string
-		if err := db.NewSelect().
-			ColumnExpr("DISTINCT instance_url").
-			TableExpr("social_accounts").
-			Where("platform = ?", provider).
-			Where("is_active = ?", true).
-			Where("instance_url IS NOT NULL AND instance_url <> ?", "").
-			Scan(ctx, &instanceURLs); err != nil {
-			return nil, err
-		}
-		for _, instanceURL := range instanceURLs {
-			key := platform.AccountProviderKey(provider, instanceURL, "")
-			if _, exists := providers[key]; exists {
-				continue
-			}
-			if _, duplicate := seen[key]; duplicate {
-				continue
-			}
-			seen[key] = struct{}{}
-			entries = append(entries, platform.RegistryEntry{
-				Key:         key,
-				Provider:    provider,
-				Name:        instanceURL,
-				InstanceURL: instanceURL,
-				Adapter:     construct(instanceURL),
-			})
-		}
-	}
-	return entries, nil
-}
-
-func blueskyPDSRegistryEntries(ctx context.Context, db *bun.DB, providers map[string]platform.Adapter) ([]platform.RegistryEntry, error) {
-	if _, ok := providers[capabilities.ProviderBluesky]; !ok {
-		return nil, nil
-	}
-	var instanceURLs []string
-	if err := db.NewSelect().
-		ColumnExpr("DISTINCT instance_url").
-		TableExpr("social_accounts").
-		Where("platform = ?", capabilities.ProviderBluesky).
-		Where("is_active = ?", true).
-		Where("instance_url IS NOT NULL AND instance_url <> ?", "").
-		Scan(ctx, &instanceURLs); err != nil {
-		return nil, err
-	}
-	entries := make([]platform.RegistryEntry, 0, len(instanceURLs))
-	seen := map[string]struct{}{}
-	for _, instanceURL := range instanceURLs {
-		key := platform.AccountProviderKey(capabilities.ProviderBluesky, instanceURL, "")
-		if _, exists := providers[key]; exists {
-			continue
-		}
-		if _, duplicate := seen[key]; duplicate {
-			continue
-		}
-		seen[key] = struct{}{}
-		entries = append(entries, platform.RegistryEntry{
-			Key:         key,
-			Provider:    capabilities.ProviderBluesky,
-			Name:        instanceURL,
-			InstanceURL: instanceURL,
-			Adapter:     platform.NewResolvedBlueskyAdapter(instanceURL),
-		})
-	}
-	return entries, nil
 }

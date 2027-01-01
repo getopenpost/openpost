@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"sync"
 	"time"
 
 	"github.com/openpost/backend/internal/jobregistry"
@@ -36,24 +35,18 @@ type TokenSource interface {
 	GetValidAccessToken(context.Context, string) (string, error)
 }
 type Service struct {
-	db        *bun.DB
-	tokens    TokenSource
-	avatars   accountavatar.Cache
-	mu        sync.RWMutex
-	providers map[string]platform.Adapter
-	now       func() time.Time
+	db       *bun.DB
+	tokens   TokenSource
+	avatars  accountavatar.Cache
+	Adapters *platform.Registry
+	now      func() time.Time
 }
 
 func NewService(db *bun.DB, tokens TokenSource, avatars accountavatar.Cache) *Service {
-	return &Service{db: db, tokens: tokens, avatars: avatars, providers: map[string]platform.Adapter{}, now: func() time.Time { return time.Now().UTC() }}
+	return &Service{db: db, tokens: tokens, avatars: avatars, now: func() time.Time { return time.Now().UTC() }}
 }
 func (s *Service) SetAvatarCache(avatars accountavatar.Cache) { s.avatars = avatars }
 
-func (s *Service) SetProvider(key string, adapter platform.Adapter) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.providers[key] = adapter
-}
 func (s *Service) ScheduleSweep(ctx context.Context, at time.Time) error {
 	return s.enqueue(ctx, jobregistry.TypeYouTubeProfileSweep, "", "", at)
 }
@@ -138,9 +131,7 @@ func (s *Service) refreshAuthorizedAccount(ctx context.Context, account models.S
 	if account.PublishingConnectionID != "" {
 		return nil
 	}
-	s.mu.RLock()
-	adapter := s.providers[platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)]
-	s.mu.RUnlock()
+	adapter := s.Adapters.ForAccount(ctx, s.db, account)
 	if adapter == nil || s.tokens == nil {
 		return fmt.Errorf("YouTube profile provider unavailable")
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/contentfreshness"
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/testdb"
@@ -93,8 +94,8 @@ func TestFacebookOverviewReportsMissingInsightsAlongsideSyncedEngagement(t *test
 	for _, enabled := range []bool{false, true} {
 		adapters, _, err := platform.BuildAdapterRegistry([]platform.AppConfig{{Provider: "facebook", ClientID: "app"}}, platform.RegistryOptions{DisableFacebookInsights: !enabled})
 		require.NoError(t, err)
-		service.SetProvider("facebook", adapters["facebook"])
-		overview := service.buildAccountOverview(account, state)
+		platformtest.Add(&service.Adapters, "facebook", adapters["facebook"])
+		overview := service.buildAccountOverview(t.Context(), account, state)
 		require.Equal(t, "ok", overview.Status)
 		require.Equal(t, int64(27), overview.Metrics[platform.MetricFollowers])
 		require.Equal(t, []string{"read_insights"}, overview.MissingContentScopes)
@@ -106,7 +107,7 @@ func TestFacebookOverviewReportsMissingInsightsAlongsideSyncedEngagement(t *test
 		}
 	}
 	account.GrantedScopes += " read_insights"
-	overview := service.buildAccountOverview(account, state)
+	overview := service.buildAccountOverview(t.Context(), account, state)
 	require.Empty(t, overview.MissingContentScopes)
 	require.Empty(t, overview.ErrorMessage)
 }
@@ -132,7 +133,7 @@ func TestPinterestAnalyticsReadinessFailsClosedBeforeProviderCallAndPreservesHis
 		account: platform.AnalyticsValues{platform.MetricImpressions: 99},
 	}
 	service := NewService(db, staticTokenSource{})
-	service.SetProvider("pinterest", adapter)
+	platformtest.Add(&service.Adapters, "pinterest", adapter)
 	service.SetFeatureGate(alwaysEnabledGate{})
 	service.now = func() time.Time { return now }
 
@@ -208,7 +209,7 @@ func TestXAnalyticsUsesDailyCadenceAndDoesNotRepeatForcedReads(t *testing.T) {
 	require.NoError(t, err)
 	adapter := &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true, Content: true}, content: platform.AnalyticsValues{platform.MetricLikes: 3}}
 	service := NewService(db, staticTokenSource{})
-	service.SetProvider("x", adapter)
+	platformtest.Add(&service.Adapters, "x", adapter)
 	service.SetFeatureGate(alwaysEnabledGate{})
 	service.now = func() time.Time { return now }
 	require.NoError(t, service.syncRendition(t.Context(), rendition.ID))
@@ -245,7 +246,7 @@ func TestXAnalyticsReservesReadBudgetBeforeProviderRequest(t *testing.T) {
 		reservedBeforeFetch = true
 	}
 	service := NewService(db, staticTokenSource{})
-	service.SetProvider("x", adapter)
+	platformtest.Add(&service.Adapters, "x", adapter)
 	service.SetFeatureGate(alwaysEnabledGate{})
 	service.SetUsage(meter)
 	// Pin the clock mid-month: the X budget window is the calendar month of the
@@ -435,7 +436,7 @@ func TestAnalyticsEnqueueWorkspaceContinuesPastSingleFailure(t *testing.T) {
 	require.NoError(t, err)
 
 	service := NewService(db, staticTokenSource{})
-	service.SetProvider("test", &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true, Content: true}})
+	platformtest.Add(&service.Adapters, "test", &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true, Content: true}})
 	service.SetFeatureGate(alwaysEnabledGate{})
 	service.now = func() time.Time { return now }
 
@@ -473,7 +474,7 @@ func TestAnalyticsSubjectDueObeysBackoffAndRecoversOnReconnectOrClearedGate(t *t
 		contentErr: platform.NewAnalyticsError(platform.AnalyticsStatusUnsupported, "no_local_post_insights"),
 	}
 	service := NewService(db, staticTokenSource{})
-	service.SetProvider("test", adapter)
+	platformtest.Add(&service.Adapters, "test", adapter)
 	service.SetFeatureGate(alwaysEnabledGate{})
 	service.now = func() time.Time { return now }
 

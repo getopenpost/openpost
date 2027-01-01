@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -157,8 +159,10 @@ func (s *Service) ReplacePolicies(
 			return SettingsResponse{}, err
 		}
 	}
+	listing := *s
+	listing.Adapters = s.Adapters.ForListing(ctx, s.db, maps.Values(accounts))
 	for _, input := range normalized {
-		if err := s.validatePolicyAccounts(ctx, workspaceID, input, accounts, disconnected, access); err != nil {
+		if err := listing.validatePolicyAccounts(ctx, workspaceID, input, accounts, disconnected, access); err != nil {
 			return SettingsResponse{}, err
 		}
 	}
@@ -256,9 +260,11 @@ func (s *Service) ValidateOverride(ctx context.Context, workspaceID string, acto
 	if err != nil {
 		return Override{}, err
 	}
+	listing := *s
+	listing.Adapters = s.Adapters.ForListing(ctx, s.db, maps.Values(accounts))
 	for _, accountID := range normalized.TargetAccountIDs {
 		account, ok := accounts[accountID]
-		if !ok || !SupportsPlatform(account.Platform) || s.repostAdapter(account) == nil {
+		if !ok || !SupportsPlatform(account.Platform) || listing.repostAdapter(ctx, account) == nil {
 			return Override{}, invalidInputf("repost target account %q is unavailable", accountID)
 		}
 		if account.WorkspaceID != workspaceID {
@@ -494,9 +500,11 @@ func (s *Service) listAvailableAccounts(
 	if err != nil {
 		return nil, err
 	}
+	listing := *s
+	listing.Adapters = s.Adapters.ForListing(ctx, s.db, maps.Values(accountByID))
 	result := make([]AccountOption, 0, len(accountByID))
 	for _, account := range accountByID {
-		supported := account.IsActive && SupportsPlatform(account.Platform) && s.repostAdapter(account) != nil
+		supported := account.IsActive && SupportsPlatform(account.Platform) && listing.repostAdapter(ctx, account) != nil
 		reason := ""
 		if !account.IsActive {
 			reason = "Reconnect this account to use it for reposts."
@@ -621,8 +629,10 @@ func (s *Service) validatePolicyAccounts(
 		if err := s.db.NewSelect().Model(&sources).Where("workspace_id = ? AND is_active = ?", workspaceID, true).Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
+		listing := *s
+		listing.Adapters = s.Adapters.ForListing(ctx, s.db, slices.Values(sources))
 		for _, source := range sources {
-			if SupportsPlatform(source.Platform) && s.repostAdapter(source) != nil {
+			if SupportsPlatform(source.Platform) && listing.repostAdapter(ctx, source) != nil {
 				sourcePlatforms[source.Platform] = true
 			}
 		}
@@ -633,7 +643,7 @@ func (s *Service) validatePolicyAccounts(
 				continue
 			}
 			account, ok := accounts[accountID]
-			if !ok || account.WorkspaceID != workspaceID || !SupportsPlatform(account.Platform) || s.repostAdapter(account) == nil {
+			if !ok || account.WorkspaceID != workspaceID || !SupportsPlatform(account.Platform) || s.repostAdapter(ctx, account) == nil {
 				return invalidInputf("repost rule %q has an unavailable source account", input.Name)
 			}
 			sourcePlatforms[account.Platform] = true
@@ -644,7 +654,7 @@ func (s *Service) validatePolicyAccounts(
 			continue
 		}
 		account, ok := accounts[accountID]
-		if !ok || !SupportsPlatform(account.Platform) || s.repostAdapter(account) == nil {
+		if !ok || !SupportsPlatform(account.Platform) || s.repostAdapter(ctx, account) == nil {
 			return invalidInputf("repost rule %q has an unavailable target account", input.Name)
 		}
 		if !sourcePlatforms[account.Platform] {
@@ -820,14 +830,11 @@ func ruleFromPolicy(policy models.RepostPolicy) (Rule, error) {
 	return normalized, nil
 }
 
-func (s *Service) repostAdapter(account models.SocialAccount) platform.RepostAdapter {
+func (s *Service) repostAdapter(ctx context.Context, account models.SocialAccount) platform.RepostAdapter {
 	if account.PublishingConnectionID != "" {
 		return nil
 	}
-	key := repostProviderKey(account)
-	s.providersMu.RLock()
-	adapter := s.providers[key]
-	s.providersMu.RUnlock()
+	adapter := s.Adapters.ForAccount(ctx, s.db, account)
 	repost, _ := adapter.(platform.RepostAdapter)
 	return repost
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -31,7 +32,7 @@ func TestCollectionProblemsCoverOnlyPostsStillCollected(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			s := admissionTestService(t)
-			s.SetProvider("bluesky", &moderationProvider{})
+			platformtest.Add(&s.Adapters, "bluesky", &moderationProvider{})
 			ctx, actor := t.Context(), Actor{UserID: "u"}
 			for _, change := range []struct {
 				query string
@@ -103,7 +104,7 @@ func TestTikTokPublishReceiptDefersCommentSyncUntilVideoIDResolved(t *testing.T)
 	s := admissionTestService(t)
 	s.tokenSource = moderationTokens{}
 	provider := &recordingCommentProvider{}
-	s.SetProvider("tiktok", provider)
+	platformtest.Add(&s.Adapters, "tiktok", provider)
 	ctx := t.Context()
 
 	_, err := s.db.NewUpdate().Model((*models.SocialAccount)(nil)).

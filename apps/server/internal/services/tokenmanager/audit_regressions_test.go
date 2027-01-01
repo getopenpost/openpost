@@ -6,6 +6,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/stretchr/testify/require"
@@ -54,7 +55,7 @@ func TestPermanentRefreshFailureNotifiesConnectorAndAdminOncePerGeneration(t *te
 		},
 		refreshErr: &platform.HTTPError{StatusCode: 401, Code: "invalid_grant"},
 	}
-	manager.SetProvider("linkedin", adapter)
+	platformtest.Add(&manager.Adapters, "linkedin", adapter)
 
 	// First permanent failure claims generation 1 and notifies connector + admin.
 	_, err = manager.ForceRefreshGrant(t.Context(), "grant-shared")

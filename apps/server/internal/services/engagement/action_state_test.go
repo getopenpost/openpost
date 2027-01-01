@@ -6,10 +6,14 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/stretchr/testify/require"
 )
 
-type moderationProvider struct{ calls int }
+type moderationProvider struct {
+	platform.Adapter
+	calls int
+}
 
 func (*moderationProvider) EngagementSupport() platform.EngagementSupport {
 	return platform.EngagementSupport{Enabled: true, CanHide: true, CanDelete: true, CanLike: true}
@@ -54,7 +58,7 @@ func TestQueuedMentionReplyHonorsRoleRevocationBeforeSend(t *testing.T) {
 	s := admissionTestService(t)
 	s.tokenSource = moderationTokens{}
 	provider := &mentionReplyProvider{}
-	s.SetProvider("bluesky", provider)
+	platformtest.Add(&s.Adapters, "bluesky", provider)
 	_, err := s.db.NewUpdate().Model((*models.EngagementItem)(nil)).Set("kind='mention'").Where("id='c'").Exec(t.Context())
 	require.NoError(t, err)
 	jobID, err := s.QueueEngagementActionReceipt(t.Context(), Actor{UserID: "u"}, "c", "reply", "Queued reply", "revoke")

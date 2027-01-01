@@ -11,7 +11,6 @@ import (
 	"log"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -59,9 +58,7 @@ type Service struct {
 	ConnectionFeatures platform.FeatureResolver
 	db                 *bun.DB
 	tokenSource        TokenSource
-	providersMu        sync.RWMutex
-	providers          map[string]platform.Adapter
-	sources            map[string]platform.AnalyticsAdapter
+	Adapters           *platform.Registry
 	now                func() time.Time
 	featureGate        FeatureGate
 	readiness          analyticsReadiness
@@ -78,8 +75,6 @@ func NewService(db *bun.DB, tokenSource TokenSource) *Service {
 	return &Service{
 		db:               db,
 		tokenSource:      tokenSource,
-		providers:        make(map[string]platform.Adapter),
-		sources:          make(map[string]platform.AnalyticsAdapter),
 		now:              func() time.Time { return time.Now().UTC() },
 		cursorSigningKey: cursorSigningKey,
 	}
@@ -95,22 +90,6 @@ func (s *Service) SetCursorSigningKey(secret string) {
 	}
 	digest := sha256.Sum256([]byte("openpost:analytics-cursor:" + secret))
 	s.cursorSigningKey = append([]byte(nil), digest[:]...)
-}
-
-func (s *Service) SetProvider(name string, adapter platform.Adapter) {
-	s.providersMu.Lock()
-	defer s.providersMu.Unlock()
-	s.providers[name] = adapter
-}
-
-// SetExternalSource registers the analytics adapter for a platform that has
-// no OAuth provider adapter. Telegram is bot-based, so its connection service
-// serves account analytics (member counts) through this side channel. There
-// is no generic external-source registry: operator-configured sources are gone.
-func (s *Service) SetExternalSource(platformName string, adapter platform.AnalyticsAdapter) {
-	s.providersMu.Lock()
-	defer s.providersMu.Unlock()
-	s.sources[strings.ToLower(strings.TrimSpace(platformName))] = adapter
 }
 
 func (s *Service) SetFeatureGate(g FeatureGate) {
@@ -275,7 +254,7 @@ func (s *Service) enqueueAccountJob(ctx context.Context, account models.SocialAc
 	if !s.isProviderOperationEnabled(ctx, account) {
 		return false, s.recordUnavailable(ctx, subjectAccount, account.ID, account, platform.AnalyticsStatusPermissionRequired, "provider_readiness_blocked", "Provider analytics readiness is disabled.")
 	}
-	adapter := s.analyticsAdapter(account)
+	adapter := s.analyticsAdapter(ctx, account)
 	if adapter == nil {
 		return false, s.recordUnavailable(ctx, subjectAccount, account.ID, account, platform.AnalyticsStatusUnsupported, "analytics_not_supported", "This provider does not expose account analytics in OpenPost.")
 	}
@@ -371,7 +350,7 @@ func (s *Service) enqueueRenditionJob(
 	if !s.isProviderOperationEnabled(ctx, account) {
 		return false, s.recordUnavailable(ctx, subjectRendition, rendition.ID, account, platform.AnalyticsStatusPermissionRequired, "provider_readiness_blocked", "Provider analytics readiness is disabled.")
 	}
-	adapter := s.analyticsAdapter(account)
+	adapter := s.analyticsAdapter(ctx, account)
 	if adapter == nil {
 		return false, s.recordUnavailable(ctx, subjectRendition, rendition.ID, account, platform.AnalyticsStatusUnsupported, "analytics_not_supported", "This provider does not expose content analytics in OpenPost.")
 	}
@@ -424,7 +403,7 @@ func (s *Service) syncAccount(ctx context.Context, accountID string) error {
 	if due, dueErr := s.isDirectXSyncDue(ctx, subjectAccount, account.ID, account); dueErr != nil || !due {
 		return dueErr
 	}
-	adapter := s.analyticsAdapter(account)
+	adapter := s.analyticsAdapter(ctx, account)
 	if adapter == nil {
 		return s.recordUnavailable(ctx, subjectAccount, account.ID, account, platform.AnalyticsStatusUnsupported, "analytics_not_supported", "")
 	}
@@ -562,7 +541,7 @@ func (s *Service) syncRendition(ctx context.Context, renditionID string) error {
 			return nil
 		}
 	}
-	adapter := s.analyticsAdapter(account)
+	adapter := s.analyticsAdapter(ctx, account)
 	if adapter == nil {
 		return s.recordUnavailable(ctx, subjectRendition, rendition.ID, account, platform.AnalyticsStatusUnsupported, "analytics_not_supported", "")
 	}
@@ -1065,25 +1044,11 @@ func (s *Service) enqueue(ctx context.Context, workspaceID, jobType, payload str
 	return inserted, nil
 }
 
-func (s *Service) analyticsAdapter(account models.SocialAccount) platform.AnalyticsAdapter {
+func (s *Service) analyticsAdapter(ctx context.Context, account models.SocialAccount) platform.AnalyticsAdapter {
 	if account.PublishingConnectionID != "" {
 		return s.ConnectionFeatures.For(account)
 	}
-	s.providersMu.RLock()
-	if adapter := s.sources[strings.ToLower(strings.TrimSpace(account.Platform))]; adapter != nil {
-		s.providersMu.RUnlock()
-		return adapter
-	}
-	s.providersMu.RUnlock()
-
-	key := platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)
-	s.providersMu.RLock()
-	adapter := s.providers[key]
-	s.providersMu.RUnlock()
-	if adapter == nil {
-		return nil
-	}
-	analyticsAdapter, _ := adapter.(platform.AnalyticsAdapter)
+	analyticsAdapter, _ := s.Adapters.Publisher(ctx, s.db, account).(platform.AnalyticsAdapter)
 	return analyticsAdapter
 }
 

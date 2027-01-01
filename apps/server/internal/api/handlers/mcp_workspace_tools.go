@@ -81,7 +81,7 @@ func (h *MCPHandler) listProviderCatalog(ctx context.Context) any {
 	providers := applyProviderAvailabilityReadiness(
 		ctx,
 		h.readiness,
-		providerAvailability(h.providerMapSnapshot(), h.dynamicMastodon),
+		providerAvailability(h.providers.Catalog(), h.providers.DynamicRegistration()),
 	)
 	available := make([]string, 0)
 	needsConfiguration := make([]string, 0)
@@ -286,7 +286,7 @@ func (h *MCPHandler) providerReadiness(ctx context.Context, userID string, args 
 	if rpcErr := h.ensureWorkspaceAccess(ctx, userID, input.WorkspaceID); rpcErr != nil {
 		return nil, rpcErr
 	}
-	handler := &ProviderReadinessHandler{db: h.db, providers: h.providerMapSnapshot(), readiness: h.readiness}
+	handler := &ProviderReadinessHandler{db: h.db, readiness: h.readiness}
 	accounts, err := handler.loadReadinessAccounts(ctx, input.WorkspaceID)
 	if err != nil {
 		return nil, &mcpError{Code: -32603, Message: "failed to load connected accounts"}

@@ -11,6 +11,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -21,7 +22,7 @@ func TestThreadsEngagementRefreshRequiresReplyReadGrant(t *testing.T) {
 	seedFeatureUserWorkspace(t, db)
 	svc := engagementservice.NewService(db, commentsTokenSource{}, nil)
 	svc.SetFeatureGate(alwaysEnabledCommentsGate{})
-	svc.SetProvider("threads", platform.NewThreadsAdapter("client", "secret", "https://app.example/callback"))
+	platformtest.Add(&svc.Adapters, "threads", platform.NewThreadsAdapter("client", "secret", "https://app.example/callback"))
 	account := &models.SocialAccount{ID: "threads", Slug: "threads", WorkspaceID: "ws-1", Platform: "threads", AccountID: "remote-threads", IsActive: true, AccessTokenEnc: []byte("synthetic"), GrantedScopes: "threads_basic threads_content_publish threads_manage_replies threads_manage_insights"}
 	_, err := db.NewInsert().Model(account).Exec(t.Context())
 	require.NoError(t, err)
@@ -81,7 +82,7 @@ func TestEngagementCollectionPreservesProviderTimestamps(t *testing.T) {
 			seedFeatureUserWorkspace(t, db)
 			svc := engagementservice.NewService(db, commentsTokenSource{}, nil)
 			svc.SetFeatureGate(alwaysEnabledCommentsGate{})
-			svc.SetProvider("threads", fakeCommentAdapter{comments: []platform.Comment{{ID: "remote-reply", Text: "A reply", CreatedAt: tc.created, UpdatedAt: tc.updated}}})
+			platformtest.Add(&svc.Adapters, "threads", fakeCommentAdapter{comments: []platform.Comment{{ID: "remote-reply", Text: "A reply", CreatedAt: tc.created, UpdatedAt: tc.updated}}})
 			account := &models.SocialAccount{ID: "threads", Slug: "threads", WorkspaceID: "ws-1", Platform: "threads", AccountID: "remote-threads", IsActive: true, AccessTokenEnc: []byte("synthetic")}
 			_, err = db.NewInsert().Model(account).Exec(t.Context())
 			require.NoError(t, err)

@@ -7,6 +7,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/stretchr/testify/require"
 )
@@ -57,7 +58,7 @@ func TestForceRefreshAccessTokenMarksGrantFailedAfterPermanentProviderFailure(t 
 		},
 		refreshErr: &platform.HTTPError{StatusCode: 401, Code: "invalid_grant"},
 	}
-	manager.SetProvider("linkedin", adapter)
+	platformtest.Add(&manager.Adapters, "linkedin", adapter)
 
 	_, err := manager.ForceRefreshAccessToken(t.Context(), "destination-person")
 	require.Error(t, err)
@@ -92,7 +93,7 @@ func TestLegacyRefreshNamesTheStoredAccount(t *testing.T) {
 		tokenResp:  &platform.TokenResult{AccessToken: "next", ExpiresIn: 3600},
 	}
 	manager := NewTokenManager(db, encryptor)
-	manager.SetProvider("bluesky", adapter)
+	platformtest.Add(&manager.Adapters, "bluesky", adapter)
 
 	token, err := manager.ForceRefreshAccessToken(t.Context(), "legacy")
 	require.NoError(t, err)

@@ -7,6 +7,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -84,7 +85,7 @@ func TestSyncAccountStoresAndUpsertsDailyReports(t *testing.T) {
 	}
 
 	service := NewService(db, staticTokenSource{})
-	service.SetProvider("youtube", adapter)
+	platformtest.Add(&service.Adapters, "youtube", adapter)
 	service.SetFeatureGate(alwaysEnabledGate{})
 	service.now = func() time.Time { return now }
 
@@ -489,7 +490,7 @@ func TestSyncAccountDailyNotFoundKeepsLifetimeSnapshotAndRetrySchedule(t *testin
 		dailyErr: platform.NewAnalyticsError(platform.AnalyticsStatusNotFound, "report_not_found"),
 	}
 	service := NewService(db, staticTokenSource{})
-	service.SetProvider("youtube", adapter)
+	platformtest.Add(&service.Adapters, "youtube", adapter)
 	service.SetFeatureGate(alwaysEnabledGate{})
 	service.now = func() time.Time { return now }
 
@@ -511,7 +512,7 @@ func TestIndependentLinkedInReports(t *testing.T) {
 	now := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	adapter := &fakeDailyAnalyticsAdapter{fakeAnalyticsAdapter: fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true}, account: platform.AnalyticsValues{platform.MetricFollowers: 123}}, dailyErr: platform.NewAnalyticsError(platform.AnalyticsStatusFailed, "bad_daily")}
-	s.SetProvider("linkedin", adapter)
+	platformtest.Add(&s.Adapters, "linkedin", adapter)
 	require.NoError(t, s.syncAccount(ctx, a.ID))
 	var followers int
 	require.NoError(t, s.db.NewRaw("SELECT (metrics_json->>'followers')::int FROM analytics_account_snapshots").Scan(ctx, &followers))

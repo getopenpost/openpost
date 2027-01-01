@@ -10,6 +10,7 @@ import (
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/contentfreshness"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/testdb"
@@ -215,7 +216,7 @@ func TestSweepRespectsOverridesAndKeepsAdmittedStagesOnPause(t *testing.T) {
 func TestRepostRequiresNativeSourceAtSaveAndDelivery(t *testing.T) {
 	ctx := t.Context()
 	db, service, adapter, execution := preparedRepostExecution(t, []Stage{{}}, time.Now().UTC(), 3600)
-	service.SetProvider("bluesky", adapter)
+	platformtest.Add(&service.Adapters, "bluesky", adapter)
 	require.NoError(t, insertModels(ctx, db, &models.SocialAccount{
 		ID: "other", WorkspaceID: "workspace-1", Slug: "other", Platform: "bluesky",
 		AccountID: "other-provider", AccountUsername: "other", AccessTokenEnc: []byte("token"), IsActive: true,
@@ -390,7 +391,7 @@ func preparedRepostExecutionWithRule(t *testing.T, rule Rule, publishedAt time.T
 
 	adapter := &testRepostAdapter{}
 	service := NewService(db, testTokenSource{})
-	service.SetProvider("x", adapter)
+	platformtest.Add(&service.Adapters, "x", adapter)
 	require.NoError(t, service.ScheduleForRendition(t.Context(), rendition.ID))
 
 	var execution models.RepostExecution

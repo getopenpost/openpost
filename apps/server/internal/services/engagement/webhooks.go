@@ -188,7 +188,7 @@ func (s *Service) hydrateWebhookComment(ctx context.Context, account models.Soci
 	if unresolved {
 		return errExternalPublishPending
 	}
-	reader, ok := s.adapter(account).(platform.InstagramWebhookCommentReader)
+	reader, ok := s.adapter(ctx, account).(platform.InstagramWebhookCommentReader)
 	if !ok {
 		return nil
 	}
@@ -208,7 +208,7 @@ func (s *Service) hydrateWebhookComment(ctx context.Context, account models.Soci
 }
 
 func (s *Service) hydrateFacebookWebhookComment(ctx context.Context, account models.SocialAccount, postID, commentID string) error {
-	reader, ok := s.adapter(account).(platform.FacebookWebhookCommentReader)
+	reader, ok := s.adapter(ctx, account).(platform.FacebookWebhookCommentReader)
 	if !ok {
 		return nil
 	}

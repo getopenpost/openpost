@@ -38,8 +38,7 @@ type CapabilityResolverHandler struct {
 
 	db          *bun.DB
 	auth        middleware.Authenticator
-	providers   map[string]platform.Adapter
-	providersMu sync.RWMutex
+	providers   *platform.Registry
 	tokenSource AccessTokenSource
 	publicMedia *publicurl.MediaVerifier
 	readiness   *providerreadiness.Service
@@ -61,13 +60,13 @@ type accountCapabilityCacheEntry struct {
 func NewCapabilityResolverHandler(
 	db *bun.DB,
 	auth middleware.Authenticator,
-	providers map[string]platform.Adapter,
+	providers *platform.Registry,
 	tokenSource AccessTokenSource,
 ) *CapabilityResolverHandler {
 	return &CapabilityResolverHandler{
 		db:                 db,
 		auth:               auth,
-		providers:          cloneProviderAdapters(providers),
+		providers:          providers,
 		tokenSource:        tokenSource,
 		cache:              map[string]accountCapabilityCacheEntry{},
 		resolveConcurrency: accountLookupConcurrency,
@@ -85,7 +84,7 @@ func (h *CapabilityResolverHandler) publicationBuildAccountConstraints(
 	if h == nil {
 		return nil
 	}
-	adapter := h.adapterForResolveAccount(account)
+	adapter := h.providers.ForAccount(ctx, h.db, account)
 	_, hasDynamicProvider := adapter.(platform.AccountCapabilityProvider)
 	if account.Platform != capabilities.ProviderX && (!hasDynamicProvider || h.tokenSource == nil) {
 		return nil
@@ -122,15 +121,6 @@ func (h *CapabilityResolverHandler) SetPublicMediaVerifier(verifier *publicurl.M
 
 func (h *CapabilityResolverHandler) SetProviderReadiness(service *providerreadiness.Service) {
 	h.readiness = service
-}
-
-func (h *CapabilityResolverHandler) SetProvider(name string, adapter platform.Adapter) {
-	h.providersMu.Lock()
-	defer h.providersMu.Unlock()
-	if h.providers == nil {
-		h.providers = map[string]platform.Adapter{}
-	}
-	h.providers[name] = adapter
 }
 
 func (h *CapabilityResolverHandler) SetConnectorRegistry(registry *connectors.Registry, store *connectors.Store) {
@@ -753,7 +743,7 @@ func (h *CapabilityResolverHandler) mergeAccountCapability(
 	if account.Platform == capabilities.ProviderX {
 		applyDynamicCapabilityConstraints(resolved, standardXPublishingCapabilities().Constraints, segments, settings)
 	}
-	adapter := h.adapterForResolveAccount(account)
+	adapter := h.providers.ForAccount(ctx, h.db, account)
 	provider, ok := adapter.(platform.AccountCapabilityProvider)
 	if !ok || h.tokenSource == nil {
 		return
@@ -1102,16 +1092,6 @@ func capabilitySettingDependenciesMet(setting capabilities.SettingDefinition, se
 		}
 	}
 	return true
-}
-
-func (h *CapabilityResolverHandler) adapterForResolveAccount(account models.SocialAccount) platform.Adapter {
-	if account.PublishingConnectionID != "" {
-		return nil
-	}
-	key := platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)
-	h.providersMu.RLock()
-	defer h.providersMu.RUnlock()
-	return h.providers[key]
 }
 
 func (h *CapabilityResolverHandler) cachedAccountCapability(key string) (platform.AccountCapabilityResult, time.Time, bool) {

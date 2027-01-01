@@ -38,7 +38,7 @@ func TestSlackBotSetupAndScheduling(t *testing.T) {
 	require.NoError(t, err)
 	readiness := providerreadiness.NewService(providerreadiness.NewRepository(db), providerreadiness.ServiceOptions{ManagedProduction: true, Configurations: runtime, DefaultControl: providerreadiness.RuntimeControlStateEnabled})
 	encryptor := crypto.NewTokenEncryptor("test-master-key")
-	h := NewOAuthHandler(db, encryptor, providers, browserSessionTestAuthenticator(), false, "")
+	h := NewOAuthHandler(db, encryptor, platform.NewRegistry(providers, nil), browserSessionTestAuthenticator(), false, "")
 	h.SetProviderReadiness(readiness)
 	h.ListProviders(api)
 	h.RegisterSlack(api)

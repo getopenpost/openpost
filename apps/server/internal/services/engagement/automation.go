@@ -115,7 +115,7 @@ func (s *Service) automationEligibility(ctx context.Context, db bun.IDB, item mo
 	if !item.CanReply {
 		return errors.New("this provider does not allow a reply to this comment")
 	}
-	if err := s.automationAccountEligibility(authority.Account); err != nil {
+	if err := s.automationAccountEligibility(ctx, db, authority.Account); err != nil {
 		return err
 	}
 	if in.Channel == "private" {
@@ -305,7 +305,7 @@ func (s *Service) checkAutomationWrite(ctx context.Context, db bun.IDB, item mod
 	if !item.CanReply || item.IsOurs || item.Hidden {
 		return errors.New("this comment can no longer receive automatic replies")
 	}
-	if err := s.automationAccountEligibility(authority.Account); err != nil {
+	if err := s.automationAccountEligibility(ctx, db, authority.Account); err != nil {
 		return err
 	}
 	return s.checkPrivateAutomationWrite(ctx, db, item, authority.Account, input, reply)
@@ -365,7 +365,7 @@ func (s *Service) CheckAutomationAccount(ctx context.Context, authority workspac
 	if current.Account.Platform == "x" {
 		return errors.New("automatic X reply automation is unavailable")
 	}
-	adapter := s.adapter(current.Account)
+	adapter := s.adapter(ctx, current.Account)
 	if adapter == nil || !adapter.EngagementSupport().Enabled || !adapter.EngagementSupport().CanReply {
 		return errors.New("comment replies are unavailable for this account")
 	}
@@ -529,8 +529,8 @@ func automationItemStopped(item models.EngagementItem, reply AutomationReply) bo
 	return item.IsOurs || !item.DeletedAt.IsZero() || !item.AutomationStoppedAt.IsZero() || item.Body != reply.ItemBody
 }
 
-func (s *Service) automationAccountEligibility(account models.SocialAccount) error {
-	adapter := s.adapter(account)
+func (s *Service) automationAccountEligibility(ctx context.Context, db bun.IDB, account models.SocialAccount) error {
+	adapter := s.adapterWithDB(ctx, db, account)
 	if adapter == nil {
 		return errors.New("comment replies are unavailable for this account")
 	}

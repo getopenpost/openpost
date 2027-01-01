@@ -23,7 +23,7 @@ func TestPrepareImageUsesDestinationAndPreservesOriginalAcrossRESTAndMCP(t *test
 	t.Parallel()
 	storage := mediastore.NewLocalStorage(t.TempDir(), "/media")
 	srv := newMediaDirectUploadTestServer(t, storage, entitlements.NewSelfHostedService())
-	srv.handler.SetCapabilityResolver(NewCapabilityResolverHandler(srv.db, nil, map[string]platform.Adapter{"bluesky": xCapabilityResolverAdapter{result: platform.AccountCapabilityResult{Constraints: map[string]any{"max_image_pixels": int64(2048), "allowed_mimes": []string{"image/jpeg"}}}}}, capabilityResolverTokenSource{}))
+	srv.handler.SetCapabilityResolver(NewCapabilityResolverHandler(srv.db, nil, platform.NewRegistry(map[string]platform.Adapter{"bluesky": xCapabilityResolverAdapter{result: platform.AccountCapabilityResult{Constraints: map[string]any{"max_image_pixels": int64(2048), "allowed_mimes": []string{"image/jpeg"}}}}}, nil), capabilityResolverTokenSource{}))
 	account := &models.SocialAccount{ID: "destination", WorkspaceID: "ws-1", Platform: "bluesky", AccountID: "remote", Slug: "destination", AccessTokenEnc: []byte("test"), IsActive: true}
 	_, err := srv.db.NewInsert().Model(account).Exec(t.Context())
 	require.NoError(t, err)

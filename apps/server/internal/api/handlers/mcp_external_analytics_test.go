@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/stretchr/testify/require"
 
 	"github.com/openpost/backend/internal/models"
@@ -73,7 +74,7 @@ func TestMCPExternalPostTracking(t *testing.T) {
 	failed(mcpToolErrorInternal, "full", "get_external_analytics", args(nil))
 	service := analytics.NewService(srv.db, noProviderCallTokens{t})
 	service.SetFeatureGate(externalTestGate{})
-	service.SetProvider("youtube", platform.NewYouTubeAdapter("", "", ""))
+	platformtest.Add(&service.Adapters, "youtube", platform.NewYouTubeAdapter("", "", ""))
 	srv.handler.SetAnalytics(service)
 
 	// A viewer reads the state but changes nothing, even with a full token.

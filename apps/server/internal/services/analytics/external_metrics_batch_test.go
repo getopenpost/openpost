@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -31,7 +32,7 @@ func TestExternalBatchUsesOneReadPerRequestAndMatchesByID(t *testing.T) {
 		}}
 	}
 	calls := 0
-	s.SetProvider("test", &batchHistoryAdapter{h, func(ids []string) (map[string]platform.AnalyticsValues, error) {
+	platformtest.Add(&s.Adapters, "test", &batchHistoryAdapter{h, func(ids []string) (map[string]platform.AnalyticsValues, error) {
 		calls++
 		var used int
 		require.NoError(t, s.db.NewRaw("SELECT reads_used FROM analytics_external_settings").Scan(ctx, &used))
@@ -65,7 +66,7 @@ func TestExternalBatchHonorsBackoffAndFencesResponses(t *testing.T) {
 		}}
 	}
 	calls := 0
-	s.SetProvider("test", &batchHistoryAdapter{h, func(ids []string) (map[string]platform.AnalyticsValues, error) {
+	platformtest.Add(&s.Adapters, "test", &batchHistoryAdapter{h, func(ids []string) (map[string]platform.AnalyticsValues, error) {
 		calls++
 		if calls == 1 {
 			return nil, platform.NewAnalyticsError(platform.AnalyticsStatusRateLimited, "slow_down")
@@ -100,7 +101,7 @@ func TestExternalRejectedBatchFallsBackWithinRequestBudget(t *testing.T) {
 		}
 		return page
 	}
-	s.SetProvider("test", &batchHistoryAdapter{h, func([]string) (map[string]platform.AnalyticsValues, error) {
+	platformtest.Add(&s.Adapters, "test", &batchHistoryAdapter{h, func([]string) (map[string]platform.AnalyticsValues, error) {
 		return nil, platform.NewAnalyticsError(platform.AnalyticsStatusNotFound, "one_video_missing")
 	}})
 	_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})

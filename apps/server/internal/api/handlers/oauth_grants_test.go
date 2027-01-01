@@ -61,7 +61,7 @@ func TestProviderRevocationFailureKeepsTheLocalGrantRetryable(t *testing.T) {
 	require.NoError(t, err)
 
 	adapter := &authorizationRevokingAdapter{err: errors.New("provider unavailable")}
-	handler := NewOAuthHandler(db, encryptor, map[string]platform.Adapter{"pinterest": adapter}, testAuthenticator{}, false, "https://app.openpost.test")
+	handler := NewOAuthHandler(db, encryptor, platform.NewRegistry(map[string]platform.Adapter{"pinterest": adapter}, nil), testAuthenticator{}, false, "https://app.openpost.test")
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler.RevokeAccountGrant(api)
@@ -219,7 +219,7 @@ func TestYouTubeRevocationCommitsBeforeRetryableCleanup(t *testing.T) {
 				failRowsWith(t, db, "analytics_account_snapshots", "BEFORE DELETE", "", "temporary cleanup failure")
 			}
 			adapter := &authorizationRevokingAdapter{}
-			handler := NewOAuthHandler(db, encryptor, map[string]platform.Adapter{"youtube": adapter}, testAuthenticator{}, false, "https://app.openpost.test")
+			handler := NewOAuthHandler(db, encryptor, platform.NewRegistry(map[string]platform.Adapter{"youtube": adapter}, nil), testAuthenticator{}, false, "https://app.openpost.test")
 			e := echo.New()
 			api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 			handler.RevokeAccountGrant(api)

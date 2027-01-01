@@ -70,8 +70,7 @@ var appBuilders = map[string]appBuilder{
 	},
 	providerLemmy: func(app AppConfig, _ RegistryOptions) (Adapter, error) {
 		// An empty instance URL builds the template adapter used for
-		// credential connects; publishing always resolves an
-		// instance-bound adapter registered at connect time.
+		// credential connects. Publishing resolves the server from the account.
 		return NewLemmyAdapter(app.InstanceURL), nil
 	},
 	providerPieFed: func(app AppConfig, _ RegistryOptions) (Adapter, error) {

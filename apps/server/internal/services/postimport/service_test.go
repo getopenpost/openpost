@@ -9,6 +9,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/dataretention"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -109,7 +110,7 @@ func TestEnableSetsWatermarkWithoutBackfill(t *testing.T) {
 	account := seedPostImportAccount(t, db, "bluesky", "did:plc:owner", "")
 	tokens := &stubTokenSource{token: "token"}
 	service := NewService(db, tokens)
-	service.SetProvider("bluesky", reader)
+	platformtest.Add(&service.Adapters, "bluesky", reader)
 	frozen := time.Date(2026, 9, 26, 12, 0, 0, 0, time.UTC)
 	service.now = func() time.Time { return frozen }
 
@@ -152,7 +153,7 @@ func TestSyncDedupesRepeatedReads(t *testing.T) {
 	db := newPostImportTestDB(t)
 	account := seedPostImportAccount(t, db, "bluesky", "did:plc:owner", "")
 	service := NewService(db, &stubTokenSource{token: "token"})
-	service.SetProvider("bluesky", reader)
+	platformtest.Add(&service.Adapters, "bluesky", reader)
 	frozen := time.Date(2026, 9, 26, 9, 0, 0, 0, time.UTC)
 	service.now = func() time.Time { return frozen }
 
@@ -184,7 +185,7 @@ func TestResumedSyncKeepsStartWatermark(t *testing.T) {
 	db := newPostImportTestDB(t)
 	account := seedPostImportAccount(t, db, "bluesky", "did:plc:owner", "")
 	service := NewService(db, &stubTokenSource{token: "token"})
-	service.SetProvider("bluesky", reader)
+	platformtest.Add(&service.Adapters, "bluesky", reader)
 	service.maxPages = 1
 	started := time.Date(2026, 9, 26, 9, 0, 0, 0, time.UTC)
 	current := started
@@ -212,7 +213,7 @@ func TestInitialSyncRetainsCursorAfter250StoredPosts(t *testing.T) {
 	db := newPostImportTestDB(t)
 	account := seedPostImportAccount(t, db, "bluesky", "did:plc:owner", "")
 	service := NewService(db, &stubTokenSource{token: "token"})
-	service.SetProvider("bluesky", reader)
+	platformtest.Add(&service.Adapters, "bluesky", reader)
 	service.maxPages = 1
 	started := time.Date(2026, 9, 26, 9, 0, 0, 0, time.UTC)
 	service.now = func() time.Time { return started }
@@ -249,7 +250,7 @@ func TestSyncSkipsPostsPublishedThroughOpenPost(t *testing.T) {
 	require.NoError(t, err)
 
 	service := NewService(db, &stubTokenSource{token: "token"})
-	service.SetProvider("bluesky", reader)
+	platformtest.Add(&service.Adapters, "bluesky", reader)
 	service.now = func() time.Time { return time.Date(2026, 9, 26, 9, 0, 0, 0, time.UTC) }
 	_, err = service.Enable(context.Background(), "workspace-1", account.ID)
 	require.NoError(t, err)
@@ -299,7 +300,7 @@ func TestReadBudgetIsFreshAtTheUTCDayItsRetryWaitsFor(t *testing.T) {
 	db := newPostImportTestDB(t)
 	account := seedPostImportAccount(t, db, "bluesky", "did:plc:owner", "")
 	service := NewService(db, &stubTokenSource{token: "token"})
-	service.SetProvider("bluesky", reader)
+	platformtest.Add(&service.Adapters, "bluesky", reader)
 	service.policies["bluesky"] = Policy{ReadRequestsPerDay: 1, PageSize: 50}
 	now := time.Date(2026, 9, 26, 15, 0, 0, 0, time.UTC)
 	service.now = func() time.Time { return now }
@@ -332,7 +333,7 @@ func TestPermissionFailureKeepsAccountConnected(t *testing.T) {
 	db := newPostImportTestDB(t)
 	account := seedPostImportAccount(t, db, "bluesky", "did:plc:owner", "")
 	service := NewService(db, &stubTokenSource{token: "stale"})
-	service.SetProvider("bluesky", reader)
+	platformtest.Add(&service.Adapters, "bluesky", reader)
 	_, err := service.Enable(context.Background(), "workspace-1", account.ID)
 	require.NoError(t, err)
 
@@ -363,7 +364,7 @@ func TestImportsStayOutOfAnalyticsTables(t *testing.T) {
 	require.NoError(t, err)
 
 	service := NewService(db, &stubTokenSource{token: "token"})
-	service.SetProvider("bluesky", reader)
+	platformtest.Add(&service.Adapters, "bluesky", reader)
 	service.now = func() time.Time { return time.Date(2026, 9, 26, 9, 0, 0, 0, time.UTC) }
 	_, err = service.Enable(context.Background(), "workspace-1", account.ID)
 	require.NoError(t, err)
@@ -400,7 +401,7 @@ func TestDisableStopsSync(t *testing.T) {
 	db := newPostImportTestDB(t)
 	account := seedPostImportAccount(t, db, "bluesky", "did:plc:owner", "")
 	service := NewService(db, &stubTokenSource{token: "token"})
-	service.SetProvider("bluesky", reader)
+	platformtest.Add(&service.Adapters, "bluesky", reader)
 	_, err := service.Enable(context.Background(), "workspace-1", account.ID)
 	require.NoError(t, err)
 	require.NoError(t, service.Disable(context.Background(), "workspace-1", account.ID))
@@ -420,6 +421,7 @@ func TestDueImportIsQueuedOnceAfterItsFirstCycle(t *testing.T) {
 	db := newPostImportTestDB(t)
 	account := seedPostImportAccount(t, db, "bluesky", "did:plc:owner", "https://bsky.example")
 	service := NewService(db, &stubTokenSource{token: "token"})
+	platformtest.Add(&service.Adapters, "bluesky", platform.NewBlueskyAdapter(""))
 	now := time.Date(2026, 9, 26, 12, 0, 0, 0, time.UTC)
 	service.now = func() time.Time { return now }
 	_, err := service.Enable(t.Context(), "workspace-1", account.ID)
@@ -458,7 +460,7 @@ func TestSyncPersistsReadBudgetBeforeProviderCall(t *testing.T) {
 
 	account = seedPostImportAccount(t, db, "bluesky", "did:plc:owner", "")
 	service := NewService(db, &stubTokenSource{token: "token"})
-	service.SetProvider("bluesky", reader)
+	platformtest.Add(&service.Adapters, "bluesky", reader)
 	_, err := service.Enable(t.Context(), "workspace-1", account.ID)
 	require.NoError(t, err)
 	require.NoError(t, service.SyncAccount(t.Context(), "workspace-1", account.ID))
@@ -470,7 +472,7 @@ func TestNativeImportsRespectGrantAndConfiguredReaders(t *testing.T) {
 	account := seedPostImportAccount(t, db, "tiktok", "owner", "")
 	tokens := &stubTokenSource{token: "token"}
 	service := NewService(db, tokens)
-	service.SetProvider("tiktok", platform.NewTikTokAdapter("", "", ""))
+	platformtest.Add(&service.Adapters, "tiktok", platform.NewTikTokAdapter("", "", ""))
 	// A stale account credential mirror must not authorize a canonical grant.
 	_, err := db.NewInsert().Model(&models.OAuthGrant{ID: "grant", WorkspaceID: account.WorkspaceID, Provider: "tiktok", AccessTokenEnc: []byte("encrypted"), GrantedScopes: "video.publish"}).Exec(t.Context())
 	require.NoError(t, err)
@@ -488,7 +490,7 @@ func TestNativeImportsRespectGrantAndConfiguredReaders(t *testing.T) {
 	overview, err = service.ReadOverview(t.Context(), account.WorkspaceID, account.ID, "", 50)
 	require.NoError(t, err)
 	require.True(t, overview.Support.Supported)
-	service.SetProvider("tiktok", platform.NewTikTokAdapterWithCapabilities("", "", "", platform.TikTokScopeCapabilities{DirectPost: true, InboxUpload: true}))
+	platformtest.Add(&service.Adapters, "tiktok", platform.NewTikTokAdapterWithCapabilities("", "", "", platform.TikTokScopeCapabilities{DirectPost: true, InboxUpload: true}))
 	overview, err = service.ReadOverview(t.Context(), account.WorkspaceID, account.ID, "", 50)
 	require.NoError(t, err)
 	require.False(t, overview.Support.Supported)
@@ -508,7 +510,7 @@ func TestDisableDuringProviderReadStopsTheInFlightImport(t *testing.T) {
 
 	account = seedPostImportAccount(t, db, "bluesky", "did:plc:owner", "")
 	service = NewService(db, &stubTokenSource{token: "token"})
-	service.SetProvider("bluesky", reader)
+	platformtest.Add(&service.Adapters, "bluesky", reader)
 	service.now = func() time.Time { return time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC) }
 	_, err := service.Enable(t.Context(), account.WorkspaceID, account.ID)
 	require.NoError(t, err)
@@ -542,7 +544,7 @@ func TestNativeImportsExcludeConfirmedFacebookPhotoAlias(t *testing.T) {
 	require.NoError(t, err)
 	service := NewService(db, &stubTokenSource{token: "token"})
 	service.now = func() time.Time { return now }
-	service.SetProvider("facebook", aliasNativeAdapter{items: []platform.NativePostItem{
+	platformtest.Add(&service.Adapters, "facebook", aliasNativeAdapter{items: []platform.NativePostItem{
 		{ProviderPostID: "page_feed-1", IdentityAliases: []string{"photo-1"}, Origin: platform.ImportedPostOriginExternal, Text: "same caption", PublishedAt: now.Add(time.Minute)},
 		{ProviderPostID: "page_feed-2", IdentityAliases: []string{"other-photo"}, Origin: platform.ImportedPostOriginExternal, Text: "same caption", PublishedAt: now.Add(2 * time.Minute)},
 	}})
@@ -563,7 +565,7 @@ func TestNativeImportDefersUnresolvedInstagramPublication(t *testing.T) {
 	now := time.Date(2026, 10, 10, 10, 0, 0, 0, time.UTC)
 	service := NewService(db, &stubTokenSource{token: "token"})
 	service.now = func() time.Time { return now }
-	service.SetProvider("instagram", aliasNativeAdapter{items: []platform.NativePostItem{{ProviderPostID: "ambiguous-id", Origin: platform.ImportedPostOriginExternal, Text: "caption", PublishedAt: now.Add(30 * time.Second)}}})
+	platformtest.Add(&service.Adapters, "instagram", aliasNativeAdapter{items: []platform.NativePostItem{{ProviderPostID: "ambiguous-id", Origin: platform.ImportedPostOriginExternal, Text: "caption", PublishedAt: now.Add(30 * time.Second)}}})
 	_, err := db.NewInsert().Model(&models.Publication{ID: "pub-pending", WorkspaceID: account.WorkspaceID, Status: models.PublicationStatusScheduled}).Exec(t.Context())
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.Rendition{ID: "rend-pending", PublicationID: "pub-pending", SocialAccountID: account.ID, TargetKey: "rendition", Platform: "instagram", Status: models.RenditionStatusScheduled}).Exec(t.Context())
@@ -597,7 +599,7 @@ func TestYouTubeCursorPurgeFencesInflightImportWithoutChangingOptIn(t *testing.T
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	service := NewService(db, &stubTokenSource{token: "token"})
 	reader := &nativeReaderFixture{}
-	service.SetProvider("youtube", reader)
+	platformtest.Add(&service.Adapters, "youtube", reader)
 	service.now = func() time.Time { return now }
 	state, err := service.Enable(t.Context(), account.WorkspaceID, account.ID)
 	require.NoError(t, err)

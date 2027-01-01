@@ -274,8 +274,7 @@ func revokeSharedAccountGrant(ctx context.Context, db bun.IDB, account models.So
 }
 
 func (h *OAuthHandler) revokeProviderAuthorization(ctx context.Context, account models.SocialAccount) error {
-	key := platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)
-	adapter, _ := h.provider(key)
+	adapter := h.providers.ForAccount(ctx, h.db, account)
 	revoker, ok := adapter.(platform.AuthorizationRevoker)
 	if !ok {
 		return nil

@@ -50,8 +50,8 @@ func (s *Service) ListWaiting(ctx context.Context, actor Actor, workspaceID stri
 
 // ReadsHistory reports whether older messages of this account's conversations
 // can still be on the network, until each conversation has been read to its start.
-func (s *Service) ReadsHistory(account models.SocialAccount) bool {
-	provider := s.provider(account)
+func (s *Service) ReadsHistory(ctx context.Context, account models.SocialAccount) bool {
+	provider := s.provider(ctx, account)
 	if provider == nil {
 		// A connection that cannot be resolved now says nothing about its past.
 		return account.PublishingConnectionID != ""

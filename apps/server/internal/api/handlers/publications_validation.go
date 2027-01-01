@@ -149,10 +149,7 @@ func (h *PublicationHandler) refreshDestinationCapabilities(ctx context.Context,
 		fallback := standardXPublishingCapabilities()
 		return &fallback, &problem
 	}
-	key := platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)
-	h.providersMu.RLock()
-	provider, ok := h.providers[key].(platform.AccountCapabilityProvider)
-	h.providersMu.RUnlock()
+	provider, ok := h.providers.ForAccount(ctx, h.db, account).(platform.AccountCapabilityProvider)
 	if !ok || h.tokenSource == nil {
 		if account.Platform != capabilities.ProviderX {
 			return nil, nil

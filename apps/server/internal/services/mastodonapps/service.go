@@ -34,6 +34,8 @@ type Service struct {
 	clientName  string
 	httpClient  *http.Client
 	validator   URLValidator
+	listing     map[string]models.MastodonInstance
+	listingErr  error
 }
 
 type Options struct {
@@ -64,110 +66,117 @@ func NewService(db *bun.DB, encryptor *crypto.TokenEncryptor, opts Options) *Ser
 	}
 }
 
-// AdapterForInstance returns the OAuth adapter for one Fediverse instance,
-// dynamically registering the instance app when needed. Provider selects
-// the adapter identity ("mastodon" or "pixelfed"); both speak the same
-// registration endpoint. Accounts choose their own adapter independently.
-func (s *Service) AdapterForInstance(ctx context.Context, provider, rawInstanceURL string) (platform.Adapter, string, error) {
-	provider = normalizeInstanceProvider(provider)
+// Register ensures that a connect request has a client on this server.
+// A shared registration never determines the network of an account.
+func (s *Service) Register(ctx context.Context, provider, rawInstanceURL string) (string, error) {
+	if s.listing != nil || s.listingErr != nil {
+		return "", fmt.Errorf("instance listing is read-only")
+	}
+	if provider != "mastodon" && provider != "pixelfed" {
+		return "", fmt.Errorf("unsupported instance provider")
+	}
 	instanceURL, host, err := s.normalizeInstanceURL(ctx, rawInstanceURL)
 	if err != nil {
-		return nil, "", err
+		return "", err
 	}
+	if err := s.loadOrRegister(ctx, provider, instanceURL, host); err != nil {
+		return "", err
+	}
+	return instanceURL, nil
+}
 
-	instance, err := s.loadOrRegister(ctx, provider, instanceURL, host)
+// InstanceApp returns credentials shared by compatible networks. The stored
+// provider is a registration label and cannot select an account's adapter.
+func (s *Service) InstanceApp(ctx context.Context, db bun.IDB, server string) (platform.AppConfig, error) {
+	if db == nil {
+		db = s.db
+	}
+	row, err := s.load(ctx, db, server)
+	if err == sql.ErrNoRows {
+		return platform.AppConfig{}, nil
+	}
 	if err != nil {
-		return nil, "", err
+		return platform.AppConfig{}, err
+	}
+	if row.RegistrationStatus != registrationStatusActive {
+		return platform.AppConfig{}, fmt.Errorf("instance registration is inactive")
+	}
+	secret, err := s.encryptor.Decrypt(row.ClientSecretEnc)
+	if err != nil {
+		return platform.AppConfig{}, fmt.Errorf("decrypt instance app secret: %w", err)
+	}
+	return platform.AppConfig{ClientID: row.ClientID, ClientSecret: secret, RedirectURI: row.RedirectURI, InstanceURL: row.InstanceURL}, nil
+}
+
+// ForListing pins just the requested registrations for a read-only list.
+func (s *Service) ForListing(ctx context.Context, db bun.IDB, servers []string) platform.InstanceApps {
+	if db == nil {
+		db = s.db
+	}
+	snapshot := *s
+	snapshot.listing, snapshot.listingErr = loadServers(ctx, db, servers)
+	return &snapshot
+}
+
+// loadServers also finds registrations written before default ports were
+// stripped. Prefer the canonical spelling unless either row is blocked.
+func loadServers(ctx context.Context, db bun.IDB, servers []string) (map[string]models.MastodonInstance, error) {
+	urls := make([]string, 0, len(servers)*2)
+	for _, server := range servers {
+		urls = append(urls, server, server+":443")
+	}
+	var rows []models.MastodonInstance
+	if err := db.NewSelect().Model(&rows).Where("instance_url IN (?)", bun.List(urls)).Scan(ctx); err != nil {
+		return nil, err
+	}
+	byServer := make(map[string]models.MastodonInstance, len(rows))
+	for _, row := range rows {
+		key := platform.CanonicalServerURL(row.InstanceURL)
+		existing, found := byServer[key]
+		if !found || !row.BlockedAt.IsZero() || (existing.BlockedAt.IsZero() && row.InstanceURL == key) {
+			byServer[key] = row
+		}
+	}
+	return byServer, nil
+}
+
+func (s *Service) load(ctx context.Context, db bun.IDB, instanceURL string) (models.MastodonInstance, error) {
+	rows, err := s.listing, s.listingErr
+	if rows == nil && err == nil {
+		rows, err = loadServers(ctx, db, []string{instanceURL})
+	}
+	if err != nil {
+		return models.MastodonInstance{}, err
+	}
+	instance, found := rows[instanceURL]
+	if !found {
+		return instance, sql.ErrNoRows
 	}
 	if !instance.BlockedAt.IsZero() {
-		return nil, "", fmt.Errorf("%s instance is blocked: %s", provider, instance.BlockReason)
-	}
-	secret, err := s.encryptor.Decrypt(instance.ClientSecretEnc)
-	if err != nil {
-		return nil, "", fmt.Errorf("failed to decrypt mastodon app secret: %w", err)
-	}
-
-	if provider == "pixelfed" {
-		return platform.NewPixelfedAdapter(instance.ClientID, secret, instance.RedirectURI, instanceURL), instanceURL, nil
-	}
-	return platform.NewMastodonAdapter(instance.ClientID, secret, instance.RedirectURI, instanceURL), instanceURL, nil
-}
-
-// normalizeInstanceProvider keeps the dynamic registry honest: only software
-// with a Mastodon-compatible app registration endpoint may enter it.
-func normalizeInstanceProvider(provider string) string {
-	if strings.TrimSpace(strings.ToLower(provider)) == "pixelfed" {
-		return "pixelfed"
-	}
-	return "mastodon"
-}
-
-func (s *Service) ListActiveAppConfigs(ctx context.Context) ([]platform.AppConfig, error) {
-	var instances []models.MastodonInstance
-	if err := s.db.NewSelect().
-		Model(&instances).
-		Where("registration_status = ?", registrationStatusActive).
-		Where("blocked_at IS NULL").
-		Order("instance_url ASC").
-		Scan(ctx); err != nil {
-		return nil, fmt.Errorf("failed to list mastodon instances: %w", err)
-	}
-
-	configs := make([]platform.AppConfig, 0, len(instances))
-	for _, instance := range instances {
-		secret, err := s.encryptor.Decrypt(instance.ClientSecretEnc)
-		if err != nil {
-			return nil, fmt.Errorf("failed to decrypt mastodon instance %s: %w", instance.ID, err)
-		}
-		provider := strings.TrimSpace(strings.ToLower(instance.Provider))
-		if provider != "pixelfed" {
-			provider = "mastodon"
-		}
-		configs = append(configs, platform.NormalizeAppConfig(platform.AppConfig{
-			Provider:     provider,
-			Name:         instance.Host,
-			ClientID:     instance.ClientID,
-			ClientSecret: secret,
-			RedirectURI:  instance.RedirectURI,
-			InstanceURL:  instance.InstanceURL,
-		}))
-	}
-	return configs, nil
-}
-
-// load also finds registrations written before default ports were stripped.
-// If both spellings exist, a block on either takes precedence.
-func (s *Service) load(ctx context.Context, instanceURL string) (models.MastodonInstance, error) {
-	var instance models.MastodonInstance
-	err := s.db.NewSelect().Model(&instance).
-		Where("instance_url IN (?, ?)", instanceURL, instanceURL+":443").
-		OrderExpr("blocked_at IS NOT NULL DESC, instance_url = ? DESC", instanceURL).
-		Limit(1).Scan(ctx)
-	if err == nil && !instance.BlockedAt.IsZero() {
 		return instance, fmt.Errorf("instance is blocked: %s", instance.BlockReason)
 	}
-	return instance, err
+	return instance, nil
 }
 
-func (s *Service) loadOrRegister(ctx context.Context, provider, instanceURL, host string) (models.MastodonInstance, error) {
-	instance, err := s.load(ctx, instanceURL)
+func (s *Service) loadOrRegister(ctx context.Context, provider, instanceURL, host string) error {
+	instance, err := s.load(ctx, s.db, instanceURL)
 	if err == nil {
 		if instance.RedirectURI != s.redirectURI {
 			return s.reregisterApp(ctx, instance)
 		}
-		return instance, nil
+		return nil
 	}
 	if err != sql.ErrNoRows {
-		return instance, fmt.Errorf("failed to load mastodon instance: %w", err)
+		return fmt.Errorf("failed to load mastodon instance: %w", err)
 	}
 
 	app, err := s.registerApp(ctx, instanceURL)
 	if err != nil {
-		return instance, err
+		return err
 	}
 	secretEnc, err := s.encryptor.Encrypt(app.ClientSecret)
 	if err != nil {
-		return instance, fmt.Errorf("failed to encrypt mastodon app secret: %w", err)
+		return fmt.Errorf("failed to encrypt mastodon app secret: %w", err)
 	}
 
 	now := time.Now().UTC()
@@ -186,22 +195,22 @@ func (s *Service) loadOrRegister(ctx context.Context, provider, instanceURL, hos
 		UpdatedAt:          now,
 	}
 	if _, err := s.db.NewInsert().Model(&instance).Exec(ctx); err != nil {
-		if existing, selectErr := s.load(ctx, instanceURL); selectErr == nil {
-			return existing, nil
+		if _, selectErr := s.load(ctx, s.db, instanceURL); selectErr == nil {
+			return nil
 		}
-		return instance, fmt.Errorf("failed to save mastodon instance app: %w", err)
+		return fmt.Errorf("failed to save mastodon instance app: %w", err)
 	}
-	return instance, nil
+	return nil
 }
 
-func (s *Service) reregisterApp(ctx context.Context, instance models.MastodonInstance) (models.MastodonInstance, error) {
+func (s *Service) reregisterApp(ctx context.Context, instance models.MastodonInstance) error {
 	app, err := s.registerApp(ctx, instance.InstanceURL)
 	if err != nil {
-		return instance, fmt.Errorf("failed to update Mastodon app redirect URI: %w", err)
+		return fmt.Errorf("failed to update Mastodon app redirect URI: %w", err)
 	}
 	secretEnc, err := s.encryptor.Encrypt(app.ClientSecret)
 	if err != nil {
-		return instance, fmt.Errorf("failed to encrypt updated Mastodon app secret: %w", err)
+		return fmt.Errorf("failed to encrypt updated Mastodon app secret: %w", err)
 	}
 
 	now := time.Now().UTC()
@@ -218,26 +227,17 @@ func (s *Service) reregisterApp(ctx context.Context, instance models.MastodonIns
 		Where("blocked_at IS NULL").
 		Exec(ctx)
 	if err != nil {
-		return instance, fmt.Errorf("failed to save updated Mastodon app: %w", err)
+		return fmt.Errorf("failed to save updated Mastodon app: %w", err)
 	}
 	updated, err := result.RowsAffected()
 	if err != nil {
-		return instance, fmt.Errorf("failed to inspect updated Mastodon app: %w", err)
+		return fmt.Errorf("failed to inspect updated Mastodon app: %w", err)
 	}
 	if updated == 0 {
-		if err := s.db.NewSelect().Model(&instance).Where("id = ?", instance.ID).Scan(ctx); err != nil {
-			return instance, fmt.Errorf("failed to reload Mastodon app after concurrent update: %w", err)
-		}
-		return instance, nil
+		_, err = s.load(ctx, s.db, platform.CanonicalServerURL(instance.InstanceURL))
+		return err
 	}
-
-	instance.ClientID = app.ClientID
-	instance.ClientSecretEnc = secretEnc
-	instance.RedirectURI = s.redirectURI
-	instance.RegistrationStatus = registrationStatusActive
-	instance.LastVerifiedAt = now
-	instance.UpdatedAt = now
-	return instance, nil
+	return nil
 }
 
 type appRegistrationResponse struct {

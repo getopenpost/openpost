@@ -10,6 +10,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/providerwrite"
@@ -80,7 +81,7 @@ func TestDetailReturnsTheReplyThatWasNotSentAndWhy(t *testing.T) {
 			s := admissionTestService(t)
 			s.tokenSource = moderationTokens{}
 			provider := &refusingReplyProvider{err: test.err}
-			s.SetProvider("bluesky", provider)
+			platformtest.Add(&s.Adapters, "bluesky", provider)
 			require.Nil(t, unresolvedReply(t, s))
 
 			id := sendReply(t, s, "Yes, it is yours.", "first")
@@ -115,7 +116,7 @@ func TestUnresolvedReplyIsHiddenFromPeopleWhoCannotReply(t *testing.T) {
 	t.Parallel()
 	s := admissionTestService(t)
 	s.tokenSource = moderationTokens{}
-	s.SetProvider("bluesky", &refusingReplyProvider{err: &platform.HTTPError{StatusCode: http.StatusForbidden}})
+	platformtest.Add(&s.Adapters, "bluesky", &refusingReplyProvider{err: &platform.HTTPError{StatusCode: http.StatusForbidden}})
 	sendReply(t, s, "Private until sent.", "viewer")
 	require.NotNil(t, unresolvedReply(t, s))
 	_, err := s.db.NewUpdate().Model((*models.WorkspaceMember)(nil)).Set("role=?", models.WorkspaceRoleViewer).Where("workspace_id='w' AND user_id='u'").Exec(t.Context())
@@ -136,7 +137,7 @@ func TestCollectionSettlesAnUnconfirmedReplyButNotARefusedOne(t *testing.T) {
 			t.Parallel()
 			s := admissionTestService(t)
 			s.tokenSource = moderationTokens{}
-			s.SetProvider("bluesky", &refusingReplyProvider{err: test.err})
+			platformtest.Add(&s.Adapters, "bluesky", &refusingReplyProvider{err: test.err})
 			sendReply(t, s, "Yes, it is yours.", "first")
 			_, err := s.db.NewUpdate().Model((*models.EngagementItem)(nil)).Set("replied_at=?", time.Now().UTC().Add(time.Minute)).Where("id='c'").Exec(t.Context())
 			require.NoError(t, err)
@@ -163,7 +164,7 @@ func TestPublicationHistorySaysWhenACommentReplyIsNotConfirmed(t *testing.T) {
 			s.tokenSource = moderationTokens{}
 			s.notifications = notifications.NewService(s.db)
 			provider := &refusingReplyProvider{err: test.err}
-			s.SetProvider("bluesky", provider)
+			platformtest.Add(&s.Adapters, "bluesky", provider)
 			id, err := QueueProviderCommentAction(t.Context(), s.db, admissionGate{}, ProviderCommentActionInput{
 				WorkspaceID: "w", PublicationID: "p", RenditionID: "r", SocialAccountID: "a",
 				ProviderCommentID: "comment", Action: "reply", Message: "Yes, it is yours.", Actor: Actor{UserID: "u"},

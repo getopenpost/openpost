@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"sync"
 	"time"
 
 	"github.com/openpost/backend/internal/platform"
@@ -26,8 +25,7 @@ type Service struct {
 	lifecycle   *lifecycle.Service
 	usage       *usage.Service
 	quota       entitlements.Service
-	providersMu sync.RWMutex
-	providers   map[string]platform.Adapter
+	Adapters    *platform.Registry
 }
 
 func NewService(db *bun.DB, tokenSource TokenSource) *Service {
@@ -37,7 +35,6 @@ func NewService(db *bun.DB, tokenSource TokenSource) *Service {
 		lifecycle:   lifecycle.NewService(db),
 		usage:       usage.NewService(db),
 		quota:       entitlements.NewSelfHostedService(),
-		providers:   make(map[string]platform.Adapter),
 	}
 }
 
@@ -82,10 +79,4 @@ func (s *Service) recordProviderWrite(ctx context.Context, workspaceID string) {
 	if _, err := s.usage.IncrementMonthly(ctx, workspaceID, entitlements.LimitProviderWriteCallsMonthly, 1, time.Now().UTC()); err != nil {
 		log.Printf("[Reposts] failed to record provider-write usage for workspace %s: %v", workspaceID, err)
 	}
-}
-
-func (s *Service) SetProvider(name string, adapter platform.Adapter) {
-	s.providersMu.Lock()
-	defer s.providersMu.Unlock()
-	s.providers[name] = adapter
 }

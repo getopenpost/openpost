@@ -12,12 +12,15 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/weblink"
 	"github.com/stretchr/testify/require"
 )
 
 type activityProvider struct {
+	platform.Adapter
+
 	pages      map[string]platform.AccountActivityPage
 	err        error
 	cursors    []string
@@ -44,7 +47,7 @@ func TestMastodonMentionsSyncWithParentScope(t *testing.T) {
 		Set("platform='mastodon'").Set("instance_url=?", instance).Set("oauth_grant_id=?", grant.ID).Where("id='a'").Exec(t.Context())
 	require.NoError(t, err)
 	provider := &activityProvider{pages: map[string]platform.AccountActivityPage{"": {Items: []platform.AccountActivityItem{activityMention("mention", "Hello")}}}}
-	s.SetActivityProvider(platform.AccountProviderKey("mastodon", instance, ""), &mastodonActivityProvider{provider})
+	platformtest.Add(&s.Adapters, platform.AccountProviderKey("mastodon", instance, ""), &mastodonActivityProvider{provider})
 
 	_, err = s.RefreshWorkspace(t.Context(), Actor{UserID: "u"}, "w", true)
 	require.NoError(t, err)
@@ -105,7 +108,7 @@ func TestMentionPermissionFailureSurvivesScheduledRefresh(t *testing.T) {
 	s.tokenSource = moderationTokens{}
 	ctx := t.Context()
 	provider := &activityProvider{err: &platform.HTTPError{StatusCode: http.StatusForbidden}}
-	s.SetActivityProvider("bluesky", provider)
+	platformtest.Add(&s.Adapters, "bluesky", provider)
 	executeAccountActivity(t, s, accountActivityReceipt(t, s))
 	var before, after models.EngagementAccountSyncState
 	require.NoError(t, s.db.NewSelect().Model(&before).Where("feed = 'mentions'").Scan(ctx))
@@ -139,7 +142,7 @@ func TestMentionSyncKeepsOneThreadedReplyAcrossFeeds(t *testing.T) {
 		"":     {Items: []platform.AccountActivityItem{mention}, NextCursor: "next"},
 		"next": {Items: []platform.AccountActivityItem{mention}},
 	}}
-	s.SetActivityProvider("bluesky", provider)
+	platformtest.Add(&s.Adapters, "bluesky", provider)
 	executeAccountActivity(t, s, accountActivityReceipt(t, s))
 
 	mentions, err := s.ListEngagement(ctx, Actor{UserID: "u"}, Query{WorkspaceID: "w", Kind: "mention"})
@@ -169,7 +172,7 @@ func TestAccountActivityRejectsStaleAuthorityAndWorkerLeases(t *testing.T) {
 			_, err := s.db.NewInsert().Model(&models.AccountFeature{SocialAccountID: "a", WorkspaceID: "w", Feature: "engagement", Enabled: true, DecidedAt: time.Now().UTC()}).Exec(t.Context())
 			require.NoError(t, err)
 			provider := &activityProvider{pages: map[string]platform.AccountActivityPage{"": {Items: []platform.AccountActivityItem{activityMention("stale", "Must not commit")}, NextCursor: "later"}}}
-			s.SetActivityProvider("bluesky", provider)
+			platformtest.Add(&s.Adapters, "bluesky", provider)
 			job := accountActivityReceipt(t, s)
 			provider.duringRead = func() {
 				var err error

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/providerinbox"
 	"github.com/stretchr/testify/require"
 )
@@ -55,7 +56,7 @@ func TestTransportReleasesFinishedAccountBeforeShutdown(t *testing.T) {
 	require.NoError(t, err)
 	gate := &disconnectGate{disconnected: make(chan struct{})}
 	s.SetFeatureGate(gate)
-	s.SetProvider("mastodon:https://social.example", streamTestProvider{})
+	platformtest.Add(&s.Adapters, "mastodon:https://social.example", streamTestProvider{})
 	ctx, cancel := context.WithCancel(t.Context())
 	parent := &transportParent{Context: ctx}
 	done := make(chan struct{})

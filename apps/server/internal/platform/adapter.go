@@ -491,7 +491,7 @@ type MediaUploader interface {
 // media handling are not required.
 //
 // Each platform implementation lives in its own file (x.go, mastodon.go, etc.)
-// and is registered in main.go via a map[string]Adapter.
+// and is resolved for each account by Registry.
 type Adapter interface {
 	Publisher
 	MediaUploader

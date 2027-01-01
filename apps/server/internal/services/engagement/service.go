@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -71,9 +70,7 @@ type Service struct {
 	db                   *bun.DB
 	tokenSource          TokenSource
 	notifications        *notifications.Service
-	providersMu          sync.RWMutex
-	providers            map[string]platform.EngagementAdapter
-	activityProviders    map[string]platform.AccountActivityAdapter
+	Adapters             *platform.Registry
 	now                  func() time.Time
 	featureGate          FeatureGate
 	xDailyReadBudget     int
@@ -81,22 +78,11 @@ type Service struct {
 
 func NewService(db *bun.DB, tokenSource TokenSource, notificationService *notifications.Service) *Service {
 	return &Service{
-		db:                db,
-		tokenSource:       tokenSource,
-		notifications:     notificationService,
-		providers:         make(map[string]platform.EngagementAdapter),
-		activityProviders: make(map[string]platform.AccountActivityAdapter),
-		now:               func() time.Time { return time.Now().UTC() },
-		xDailyReadBudget:  defaultXDailyReadBudget,
-	}
-}
-
-func (s *Service) SetProvider(name string, adapter platform.EngagementAdapter) {
-	s.providersMu.Lock()
-	defer s.providersMu.Unlock()
-	s.providers[name] = adapter
-	if activity, ok := adapter.(platform.AccountActivityAdapter); ok {
-		s.activityProviders[name] = activity
+		db:               db,
+		tokenSource:      tokenSource,
+		notifications:    notificationService,
+		now:              func() time.Time { return time.Now().UTC() },
+		xDailyReadBudget: defaultXDailyReadBudget,
 	}
 }
 
@@ -342,7 +328,7 @@ func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, forc
 			}
 			continue
 		}
-		engagement := s.adapter(account.SocialAccount)
+		engagement := s.adapter(ctx, account.SocialAccount)
 		if engagement == nil || !engagement.EngagementSupport().Enabled {
 			continue
 		}
@@ -418,7 +404,7 @@ func (s *Service) syncEngagement(ctx context.Context, renditionID string) error 
 	if !s.isEngagementEnabled(ctx, account.ID) {
 		return s.recordState(ctx, rendition.ID, account, "disabled", "feature_disabled", "Engagement is disabled for this account.", false, 0, 0)
 	}
-	commenter := s.adapter(account)
+	commenter := s.adapter(ctx, account)
 	if commenter == nil || !commenter.EngagementSupport().Enabled {
 		return s.recordState(ctx, rendition.ID, account, "unsupported", "unsupported", "Engagement collection is not supported for this provider.", true, 0, 0)
 	}
@@ -1244,7 +1230,7 @@ func (s *Service) performEngagementAction(ctx context.Context, input engagementA
 	if err := s.db.NewSelect().Model(&account).Where("id = ?", item.SocialAccountID).Scan(ctx); err != nil {
 		return err
 	}
-	commenter, ok := s.adapter(account).(platform.CommentAdapter)
+	commenter, ok := s.adapter(ctx, account).(platform.CommentAdapter)
 	if !ok {
 		return fmt.Errorf("engagement actions are unsupported")
 	}
@@ -1399,7 +1385,7 @@ func (s *Service) performProviderCommentAction(ctx context.Context, input engage
 	if err != nil {
 		return err
 	}
-	commenter, ok := s.adapter(account).(platform.CommentAdapter)
+	commenter, ok := s.adapter(ctx, account).(platform.CommentAdapter)
 	if !ok || commenter == nil {
 		return fmt.Errorf("provider comment actions are unsupported")
 	}
@@ -2195,14 +2181,16 @@ func (s *Service) engagementToken(ctx context.Context, account models.SocialAcco
 	return s.tokenSource.GetValidAccessToken(ctx, account.ID)
 }
 
-func (s *Service) adapter(account models.SocialAccount) platform.EngagementAdapter {
+func (s *Service) adapter(ctx context.Context, account models.SocialAccount) platform.EngagementAdapter {
+	return s.adapterWithDB(ctx, s.db, account)
+}
+
+func (s *Service) adapterWithDB(ctx context.Context, db bun.IDB, account models.SocialAccount) platform.EngagementAdapter {
 	if account.PublishingConnectionID != "" {
 		return s.ConnectionFeatures.For(account)
 	}
-	key := engagementProviderKey(account)
-	s.providersMu.RLock()
-	defer s.providersMu.RUnlock()
-	return s.providers[key]
+	adapter, _ := s.Adapters.ForAccount(ctx, db, account).(platform.EngagementAdapter)
+	return adapter
 }
 
 func engagementProviderKey(account models.SocialAccount) string {

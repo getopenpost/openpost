@@ -114,9 +114,7 @@ func newProviderReadinessTestServer(t *testing.T) *providerReadinessTestServer {
 
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
-	NewProviderReadinessHandler(db, testAuthenticator{}, service, map[string]platform.Adapter{
-		"x": providerAvailabilityAdapter{},
-	}).RegisterRoutes(api)
+	NewProviderReadinessHandler(db, testAuthenticator{}, service).RegisterRoutes(api)
 	return &providerReadinessTestServer{echo: e, db: db}
 }
 

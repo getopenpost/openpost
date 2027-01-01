@@ -266,10 +266,8 @@ func (h *OAuthHandler) collectAccountSaveInputs(ctx context.Context, pending *mo
 	if err != nil {
 		return nil, huma.Error400BadRequest(err.Error())
 	}
-	if pending.InstanceURL != "" {
-		if rebuilt, ok := platform.NewInstanceAdapter(pending.Platform, pending.InstanceURL); ok {
-			adapter = rebuilt
-		}
+	if pending.Platform == "peertube" {
+		adapter = h.providers.ForAccount(ctx, h.db, models.SocialAccount{Platform: pending.Platform, InstanceURL: pending.InstanceURL})
 	}
 	selector, ok := adapter.(platform.AccountSelectionAdapter)
 	if !ok {

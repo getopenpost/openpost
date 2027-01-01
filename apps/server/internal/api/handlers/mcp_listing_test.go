@@ -156,7 +156,7 @@ func TestMCPPublishingQueries(t *testing.T) {
 	tokens := &destinationOptionsTokenSource{}
 	resolver := NewCapabilityResolverHandler(srv.db, srv.handler.auth, nil, nil)
 	resolver.SetProviderReadiness(srv.handler.readiness)
-	srv.handler.SetPublishingHandlers(resolver, NewDestinationOptionsHandler(srv.db, srv.handler.auth, map[string]platform.Adapter{"x": adapter}, tokens))
+	srv.handler.SetPublishingHandlers(resolver, NewDestinationOptionsHandler(srv.db, srv.handler.auth, platform.NewRegistry(map[string]platform.Adapter{"x": adapter}, nil), tokens))
 	const resolve = "resolve_publishing_capabilities"
 	const search = "search_account_publishing_options"
 	args := map[string]any{"workspace_id": "ws-1", "account_ids": []string{"account-1"}, "segments": []any{map[string]any{"id": "s", "content": "Hello"}}}

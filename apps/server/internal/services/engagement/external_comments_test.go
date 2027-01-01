@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/platform/zernio"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/providerwrite"
@@ -239,10 +240,10 @@ func TestExternalCommentsSupportAndSettings(t *testing.T) {
 		}
 		return &fakeZernioFeatures{support: platform.EngagementSupport{Enabled: true, CanReply: true}}
 	}
-	s.SetProvider("bluesky", &fakeExternalReplyBlueskyProvider{})
-	s.SetProvider("instagram", &fakeNativeEngagementProvider{})
-	s.SetProvider("youtube", &fakeNativeEngagementProvider{})
-	s.SetProvider("x", &fakeNativeEngagementProvider{})
+	platformtest.Add(&s.Adapters, "bluesky", &fakeExternalReplyBlueskyProvider{})
+	platformtest.Add(&s.Adapters, "instagram", &fakeNativeEngagementProvider{})
+	platformtest.Add(&s.Adapters, "youtube", &fakeNativeEngagementProvider{})
+	platformtest.Add(&s.Adapters, "x", &fakeNativeEngagementProvider{})
 
 	zIG := setupZernioAccount(t, s, "z-ig", "instagram", "ig-remote", now)
 	zX := setupZernioAccount(t, s, "z-x", "x", "x-remote", now)
@@ -250,16 +251,16 @@ func TestExternalCommentsSupportAndSettings(t *testing.T) {
 	zLiOrg := setupZernioAccount(t, s, "z-li-org", "linkedin", "urn:li:organization:456", now)
 	zDisabled := setupZernioAccount(t, s, "z-disabled", "instagram", "ig-disabled", now)
 
-	require.Equal(t, ExternalCommentSupport{Supported: true, DefaultEnabledForNew: true}, s.ExternalCommentsSupport(zIG))
-	require.Equal(t, ExternalCommentSupport{Supported: true, DefaultEnabledForNew: false}, s.ExternalCommentsSupport(zX))
-	require.Equal(t, ExternalCommentSupport{Supported: false, Reason: "linkedin_personal_external_unsupported"}, s.ExternalCommentsSupport(zLiPerson))
-	require.Equal(t, ExternalCommentSupport{Supported: true, DefaultEnabledForNew: true}, s.ExternalCommentsSupport(zLiOrg))
-	require.Equal(t, ExternalCommentSupport{Supported: false, Reason: "external_comments_unsupported"}, s.ExternalCommentsSupport(zDisabled))
+	require.Equal(t, ExternalCommentSupport{Supported: true, DefaultEnabledForNew: true}, s.externalCommentsSupport(t.Context(), s.db, zIG))
+	require.Equal(t, ExternalCommentSupport{Supported: true, DefaultEnabledForNew: false}, s.externalCommentsSupport(t.Context(), s.db, zX))
+	require.Equal(t, ExternalCommentSupport{Supported: false, Reason: "linkedin_personal_external_unsupported"}, s.externalCommentsSupport(t.Context(), s.db, zLiPerson))
+	require.Equal(t, ExternalCommentSupport{Supported: true, DefaultEnabledForNew: true}, s.externalCommentsSupport(t.Context(), s.db, zLiOrg))
+	require.Equal(t, ExternalCommentSupport{Supported: false, Reason: "external_comments_unsupported"}, s.externalCommentsSupport(t.Context(), s.db, zDisabled))
 
-	require.Equal(t, ExternalCommentSupport{Supported: false, Reason: "x_external_unsupported"}, s.ExternalCommentsSupport(models.SocialAccount{ID: "d-x", Platform: "x", IsActive: true}))
-	require.Equal(t, ExternalCommentSupport{Supported: true, DefaultEnabledForNew: true}, s.ExternalCommentsSupport(models.SocialAccount{ID: "d-bsky", Platform: "bluesky", IsActive: true}))
-	require.Equal(t, ExternalCommentSupport{Supported: true, DefaultEnabledForNew: true}, s.ExternalCommentsSupport(models.SocialAccount{ID: "d-ig", Platform: "instagram", IsActive: true}))
-	require.Equal(t, ExternalCommentSupport{Supported: true, DefaultEnabledForNew: false}, s.ExternalCommentsSupport(models.SocialAccount{ID: "d-yt", Platform: "youtube", IsActive: true}))
+	require.Equal(t, ExternalCommentSupport{Supported: false, Reason: "x_external_unsupported"}, s.externalCommentsSupport(t.Context(), s.db, models.SocialAccount{ID: "d-x", Platform: "x", IsActive: true}))
+	require.Equal(t, ExternalCommentSupport{Supported: true, DefaultEnabledForNew: true}, s.externalCommentsSupport(t.Context(), s.db, models.SocialAccount{ID: "d-bsky", Platform: "bluesky", IsActive: true}))
+	require.Equal(t, ExternalCommentSupport{Supported: true, DefaultEnabledForNew: true}, s.externalCommentsSupport(t.Context(), s.db, models.SocialAccount{ID: "d-ig", Platform: "instagram", IsActive: true}))
+	require.Equal(t, ExternalCommentSupport{Supported: true, DefaultEnabledForNew: false}, s.externalCommentsSupport(t.Context(), s.db, models.SocialAccount{ID: "d-yt", Platform: "youtube", IsActive: true}))
 
 	// Enabling an unsupported account returns ErrExternalCommentsUnsupported.
 	_, err := s.SetExternalCommentSetting(ctx, "w", zLiPerson.ID, "u", true)
@@ -996,7 +997,7 @@ func TestDirectFacebookWebhookExternalCommentAndOpenPostAliasMatch(t *testing.T)
 		},
 		fbPermalink: "https://www.facebook.com/founderpage/posts/ext99",
 	}
-	s.SetProvider("facebook", provider)
+	platformtest.Add(&s.Adapters, "facebook", provider)
 
 	// Case 1: Disabled -> external Facebook comment webhook stores nothing.
 	extEvent := json.RawMessage(`{"field":"feed","value":{"item":"comment","verb":"add","comment_id":"fb-comment-1","post_id":"page-1_ext99"}}`)
@@ -1118,7 +1119,7 @@ func TestDirectBlueskyExternalReplyFeedDiscovery(t *testing.T) {
 			},
 		},
 	}
-	s.SetProvider("bluesky", provider)
+	platformtest.Add(&s.Adapters, "bluesky", provider)
 
 	_, err = s.SetExternalCommentSetting(ctx, "w", "a", "u", true)
 	require.NoError(t, err)
@@ -1293,7 +1294,7 @@ func TestDirectYouTubeNativePostDiscoveryCapAndLateReceiptCleanup(t *testing.T) 
 	provider := &fakeNativeEngagementProvider{
 		nativePage: platform.NativePostPage{Items: items, Coverage: platform.NativePostComplete},
 	}
-	s.SetProvider("youtube", provider)
+	platformtest.Add(&s.Adapters, "youtube", provider)
 
 	setting, err := s.SetExternalCommentSetting(ctx, "w", ytAcct.ID, "u", true)
 	require.NoError(t, err)
@@ -1450,7 +1451,7 @@ func TestExternalCommentsAuthorityLeaseAndGenerationFencing(t *testing.T) {
 			Items: []platform.NativePostItem{{ProviderPostID: "stale-post", Title: "Should be fenced", PublishedAt: now.Add(-time.Hour)}},
 		},
 	}
-	s.SetProvider("instagram", provider)
+	platformtest.Add(&s.Adapters, "instagram", provider)
 
 	setting, err := s.SetExternalCommentSetting(ctx, "w", igAcct.ID, "u", true)
 	require.NoError(t, err)
@@ -1825,7 +1826,7 @@ func TestDirectFacebookRemoveAndInstagramAliasAndUnresolvedPublish(t *testing.T)
 	require.NoError(t, err)
 
 	fbProvider := &fakeNativeEngagementProvider{}
-	s.SetProvider("facebook", fbProvider)
+	platformtest.Add(&s.Adapters, "facebook", fbProvider)
 
 	removeEvent := json.RawMessage(`{"field":"feed","value":{"item":"comment","verb":"remove","comment_id":"fb-cm-rem","post_id":"page-rem_post1"}}`)
 	require.NoError(t, s.RefreshFromWebhook(ctx, fbAcct.ID, removeEvent))
@@ -1863,7 +1864,7 @@ func TestDirectFacebookRemoveAndInstagramAliasAndUnresolvedPublish(t *testing.T)
 		},
 		igPermalink: "https://www.instagram.com/p/ext/",
 	}
-	s.SetProvider("instagram", igProvider)
+	platformtest.Add(&s.Adapters, "instagram", igProvider)
 
 	// External comments are DISABLED; webhook for carousel child 179002 still matches OpenPost rendition without calling ReadWebhookComment.
 	carouselEvent := json.RawMessage(`{"field":"comments","value":{"id":"ig-cm-car","media":{"id":"179002"}}}`)
@@ -2040,7 +2041,7 @@ func TestDirectExternalReplyFeedInitialCutoffAndCursorReset(t *testing.T) {
 			},
 		},
 	}
-	s.SetProvider("bluesky", provider)
+	platformtest.Add(&s.Adapters, "bluesky", provider)
 
 	_, err := s.SetExternalCommentSetting(ctx, "w", "a", "u", true)
 	require.NoError(t, err)
@@ -2114,7 +2115,7 @@ func TestDirectNativePostDiscoveryZeroPublishedAtOverlapGuard(t *testing.T) {
 			},
 		},
 	}
-	s.SetProvider("instagram", provider)
+	platformtest.Add(&s.Adapters, "instagram", provider)
 	_, err = s.SetExternalCommentSetting(ctx, "w", igAcct.ID, "u", true)
 	require.NoError(t, err)
 
@@ -2297,7 +2298,7 @@ func TestInboxHydrationScopingYouTubeFreshnessAndSyncStateRollup(t *testing.T) {
 	actor := Actor{UserID: "u"}
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
-	s.SetProvider("youtube", &fakeNativeEngagementProvider{})
+	platformtest.Add(&s.Adapters, "youtube", &fakeNativeEngagementProvider{})
 
 	ytAcct := models.SocialAccount{
 		ID: "yt-hyd", WorkspaceID: "w", Platform: "youtube", AccountID: "UC-hyd",

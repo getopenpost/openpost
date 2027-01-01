@@ -204,7 +204,7 @@ func (h *OAuthHandler) RefreshAccountMetadata(api huma.API) {
 			}
 		}
 
-		adapter, _ := h.provider(platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState))
+		adapter := h.providers.ForAccount(ctx, h.db, account)
 		if adapter == nil {
 			return nil, unsupportedProfileRefresh(ctx, "profile refresh is unavailable for this account provider")
 		}

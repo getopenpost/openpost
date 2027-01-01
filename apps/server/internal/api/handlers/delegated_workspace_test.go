@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/config"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/editoragent"
 	"github.com/openpost/backend/internal/services/growth"
@@ -115,7 +116,7 @@ func TestStoredWorkGrowth(t *testing.T) {
 	authoritytest.StoredWork(t, func(t *testing.T, change authoritytest.Change) {
 		srv := newGrowthTestServer(t)
 		provider := &countingGrowthProvider{}
-		srv.svc.SetProvider("bluesky", provider)
+		platformtest.Add(&srv.svc.Adapters, "bluesky", provider)
 		ctx := t.Context()
 		_, err := srv.db.ExecContext(ctx, "UPDATE workspace_members SET role='admin' WHERE workspace_id='ws-1'")
 		require.NoError(t, err)

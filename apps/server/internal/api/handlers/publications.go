@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -58,8 +57,7 @@ type PublicationHandler struct {
 	auth                   middleware.Authenticator
 	entitlement            entitlements.Service
 	usage                  *usage.Service
-	providers              map[string]platform.Adapter
-	providersMu            sync.RWMutex
+	providers              *platform.Registry
 	tokenSource            AccessTokenSource
 	publicMedia            *publicurl.MediaVerifier
 	reposts                *repostservice.Service
@@ -74,20 +72,9 @@ type PublicationHandler struct {
 	beforeQueueTransaction func(context.Context) error
 }
 
-func (h *PublicationHandler) SetCapabilityDependencies(providers map[string]platform.Adapter, tokenSource AccessTokenSource) {
-	h.providersMu.Lock()
-	defer h.providersMu.Unlock()
-	h.providers = cloneProviderAdapters(providers)
+func (h *PublicationHandler) SetCapabilityDependencies(providers *platform.Registry, tokenSource AccessTokenSource) {
+	h.providers = providers
 	h.tokenSource = tokenSource
-}
-
-func (h *PublicationHandler) SetProvider(name string, adapter platform.Adapter) {
-	h.providersMu.Lock()
-	defer h.providersMu.Unlock()
-	if h.providers == nil {
-		h.providers = map[string]platform.Adapter{}
-	}
-	h.providers[name] = adapter
 }
 
 func (h *PublicationHandler) SetConnectorRegistry(registry *connectors.Registry) {

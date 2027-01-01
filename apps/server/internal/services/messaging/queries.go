@@ -194,7 +194,7 @@ func (s *Service) ListMessages(ctx context.Context, actor Actor, input MessageQu
 	if err != nil {
 		return MessagePage{}, err
 	}
-	provider := s.provider(account.SocialAccount)
+	provider := s.provider(ctx, account.SocialAccount)
 	_, supportsHistory := provider.(platform.MessageHistoryAdapter)
 	page := MessagePage{
 		Items:               make([]models.DirectMessage, 0, limit),

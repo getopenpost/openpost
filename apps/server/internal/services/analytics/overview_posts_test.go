@@ -7,6 +7,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -60,7 +61,7 @@ func TestOverviewExplainsAPeriodWithItsPostsUsualResultAndPreviousPeriod(t *test
 
 	service := NewService(db, nil)
 	service.now = func() time.Time { return now }
-	service.SetProvider("test", &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true, Content: true}})
+	platformtest.Add(&service.Adapters, "test", &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true, Content: true}})
 	// One row per page: the timeline and usual result must not depend on it.
 	options := OverviewOptions{Sort: "visibility", Limit: 1}
 	week, err := service.OverviewWithOptions(t.Context(), account.WorkspaceID, 7, options)

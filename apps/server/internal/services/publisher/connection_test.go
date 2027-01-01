@@ -9,6 +9,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/providerreadiness"
@@ -139,7 +140,7 @@ func TestPublishingConnectionNeverFallsBackToNative(t *testing.T) {
 	srv := newPublisherLifecycleTestServer(t, &fakePublisherAdapter{})
 	addPublishingConnection(t, srv)
 	native := &fakePublisherAdapter{}
-	srv.service.SetProvider("instagram", native)
+	platformtest.Add(&srv.service.Adapters, "instagram", native)
 	ctx := t.Context()
 	var account models.SocialAccount
 	require.NoError(t, srv.db.NewSelect().Model(&account).Where("id = ?", "instagram-1").Scan(ctx))

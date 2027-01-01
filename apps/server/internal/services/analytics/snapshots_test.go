@@ -7,6 +7,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/platformtest"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
@@ -53,7 +54,7 @@ func TestOverviewInsightsUseLatestStoredSnapshotsAcrossTheFullFilteredPopulation
 	require.NoError(t, err)
 	service := NewService(db, nil)
 	service.now = func() time.Time { return now }
-	service.SetProvider("test", &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true, Content: true}})
+	platformtest.Add(&service.Adapters, "test", &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true, Content: true}})
 	for _, accountID := range []string{"", "account-0"} {
 		overview, err := service.OverviewWithOptions(t.Context(), "workspace", 7, OverviewOptions{Limit: 1, AccountID: accountID})
 		require.NoError(t, err)

@@ -16,6 +16,8 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/accountfeatures"
+	"github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/services/mastodonapps"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -58,7 +60,7 @@ func newAccountFeaturesTestServer(t *testing.T, providers map[string]platform.Ad
 	if providers == nil {
 		providers = map[string]platform.Adapter{}
 	}
-	svc := accountfeatures.NewService(db, providers, nil)
+	svc := accountfeatures.NewService(db, platform.NewRegistry(providers, nil), nil)
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler := NewAccountFeaturesHandler(svc, testAuthenticator{})
@@ -69,7 +71,7 @@ func newAccountFeaturesTestServer(t *testing.T, providers map[string]platform.Ad
 	oauthHandler := &OAuthHandler{db: db, auth: testAuthenticator{}}
 	oauthHandler.SetAccountFeaturesService(svc)
 	// need providers for oauth handler as well
-	oauthHandler.providers = providers
+	oauthHandler.providers = platform.NewRegistry(providers, nil)
 	oauthHandler.accountFeatures = svc
 	oauthHandler.ListAccounts(api)
 	oauthHandler.UpdateAccount(api)
@@ -157,6 +159,32 @@ func TestAccountFeatureReadCostDoesNotGrowWithAccounts(t *testing.T) {
 		require.Equal(t, stored, feature.StoredExists, "%s %s", feature.SocialAccountID, feature.Feature)
 		require.Equal(t, stored, feature.StoredEnabled, "%s %s", feature.SocialAccountID, feature.Feature)
 	}
+	// A directory of independently connected servers must also take one
+	// registration query, regardless of the account or feature count.
+	enc := crypto.NewTokenEncryptor("test-secret-key")
+	srv.service.Adapters = platform.NewRegistry(nil, mastodonapps.NewService(srv.db, enc, mastodonapps.Options{}))
+	secret, err := enc.Encrypt("secret")
+	require.NoError(t, err)
+	for _, id := range ids {
+		host := id + ".example"
+		server := "https://" + host
+		_, err := srv.db.NewUpdate().Model((*models.SocialAccount)(nil)).
+			Set("platform = 'mastodon'").Set("instance_url = ?", server).Where("id = ?", id).Exec(t.Context())
+		require.NoError(t, err)
+		_, err = srv.db.NewInsert().Model(&models.MastodonInstance{
+			ID: id, Host: host, InstanceURL: server, Provider: "mastodon", ClientID: id, ClientSecretEnc: secret,
+		}).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	read(ids[:1])
+	queriesForOne = hook.queries.Load()
+	features = read(ids)
+	require.Equal(t, queriesForOne, hook.queries.Load(), "server lookups grew with the number of accounts")
+	for _, feature := range features {
+		if feature.Feature == accountfeatures.FeatureGrow {
+			require.True(t, feature.Supported, feature.SocialAccountID)
+		}
+	}
 }
 
 func TestYouTubeEngagementRequiresCommentPermission(t *testing.T) {
@@ -208,7 +236,7 @@ func TestAccountFeaturesAuthViewerAndCrossWorkspace(t *testing.T) {
 	seedFKWorkspace(t, db, "ws-2", "org-1", "user-1")
 	_, err = db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-2", UserID: "user-1", Role: models.WorkspaceRoleEditor, Status: models.WorkspaceMemberStatusActive}).Exec(ctx)
 	require.NoError(t, err)
-	svc := accountfeatures.NewService(db, providers, nil)
+	svc := accountfeatures.NewService(db, platform.NewRegistry(providers, nil), nil)
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler := NewAccountFeaturesHandler(svc, testAuthenticator{})

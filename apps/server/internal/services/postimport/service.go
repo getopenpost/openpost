@@ -65,8 +65,7 @@ type Service struct {
 	now      func() time.Time
 	maxPages int
 
-	providersMu sync.RWMutex
-	providers   map[string]platform.Adapter
+	Adapters *platform.Registry
 
 	policiesMu sync.RWMutex
 	policies   map[string]Policy
@@ -82,42 +81,17 @@ func NewService(db *bun.DB, tokens TokenSource) *Service {
 	}
 }
 
-// SetProvider uses the same configured adapters as publishing. Import reads
-// must respect installation flags and dynamically registered instances.
-func (s *Service) SetProvider(name string, adapter platform.Adapter) {
-	s.providersMu.Lock()
-	defer s.providersMu.Unlock()
-	if s.providers == nil {
-		s.providers = make(map[string]platform.Adapter)
-	}
-	s.providers[name] = adapter
-}
-
-func (s *Service) reader(account models.SocialAccount) (platform.NativePostReader, bool) {
+func (s *Service) reader(ctx context.Context, account models.SocialAccount) (platform.NativePostReader, bool) {
 	// X remains disabled even if a caller installs an adapter or overrides policy.
 	if account.PublishingConnectionID != "" || strings.EqualFold(account.Platform, "x") {
 		return nil, false
 	}
-	key := platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)
-	s.providersMu.RLock()
-	adapter, found := s.providers[key]
-	configured := s.providers != nil
-	s.providersMu.RUnlock()
-	if found {
-		reader, ok := adapter.(platform.NativePostReader)
-		return reader, ok
-	}
-	if configured {
-		return nil, false
-	}
-	if key == "instagram:"+platform.ConnectionModeInstagramLogin {
-		return platform.NewInstagramLoginAdapter("", "", ""), true
-	}
-	return platform.NewNativePostReader(account.Platform, account.InstanceURL)
+	reader, ok := s.Adapters.ForAccount(ctx, s.db, account).(platform.NativePostReader)
+	return reader, ok
 }
 
-func (s *Service) support(account models.SocialAccount) platform.NativePostSupport {
-	reader, ok := s.reader(account)
+func (s *Service) support(ctx context.Context, account models.SocialAccount) platform.NativePostSupport {
+	reader, ok := s.reader(ctx, account)
 	if !ok {
 		support := platform.NativePostSupportFor(account.Platform)
 		if support.Supported {
@@ -159,7 +133,7 @@ func (s *Service) Enable(ctx context.Context, workspaceID, accountID string) (*m
 	if err != nil {
 		return nil, err
 	}
-	support := s.support(account)
+	support := s.support(ctx, account)
 	if !support.Supported {
 		return nil, fmt.Errorf("native post imports are not supported for %s: %s", account.Platform, support.UnavailableReason)
 	}
@@ -315,7 +289,7 @@ func (s *Service) ReadOverview(ctx context.Context, workspaceID, accountID, curs
 	if err != nil {
 		return Overview{}, err
 	}
-	return Overview{Platform: account.Platform, Support: s.support(account), State: state, Posts: posts, NextCursor: nextCursor}, nil
+	return Overview{Platform: account.Platform, Support: s.support(ctx, account), State: state, Posts: posts, NextCursor: nextCursor}, nil
 }
 
 // EnqueueDue recovers import work from the stored account checkpoints. It is
@@ -510,7 +484,7 @@ func (s *Service) prepareSync(ctx context.Context, workspaceID, accountID string
 	if err != nil || !proceed {
 		return nil, err
 	}
-	reader, ok := s.reader(account)
+	reader, ok := s.reader(ctx, account)
 	if !ok {
 		return nil, s.recordOutcome(ctx, state, platform.NativePostUnsupported,
 			"native_read_not_supported", "This provider does not expose native post reads in OpenPost.", now.Add(routineCadence), now)
@@ -572,7 +546,7 @@ func (s *Service) loadImportEligibility(ctx context.Context, workspaceID, accoun
 		return account, state, policy, false, s.recordOutcome(ctx, state, platform.NativePostCostLimited,
 			"provider_read_budget_disabled", "Native reads are disabled by the provider read-cost policy.", nextUTCDay(now), now)
 	}
-	support := s.support(account)
+	support := s.support(ctx, account)
 	if !support.Supported {
 		status := platform.NativePostUnsupported
 		if len(platform.MissingAnalyticsScopes(account.GrantedScopes, support.RequiredScopes)) > 0 {

@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/openpost/backend/internal/deliveryfailure"
@@ -57,26 +56,14 @@ type Service struct {
 	tokens        TokenSource
 	notifications *notifications.Service
 	now           func() time.Time
-	providersMu   sync.RWMutex
-	providers     map[string]platform.PublishRechecker
+	Adapters      *platform.Registry
 }
 
 func NewService(db *bun.DB, tokens TokenSource, notificationService *notifications.Service) *Service {
 	return &Service{
 		db: db, tokens: tokens, notifications: notificationService,
-		now: func() time.Time { return time.Now().UTC() }, providers: make(map[string]platform.PublishRechecker),
+		now: func() time.Time { return time.Now().UTC() },
 	}
-}
-
-// SetProvider keeps the adapters that can look up an old publish.
-func (s *Service) SetProvider(name string, adapter platform.Adapter) {
-	rechecker, ok := adapter.(platform.PublishRechecker)
-	if !ok {
-		return
-	}
-	s.providersMu.Lock()
-	defer s.providersMu.Unlock()
-	s.providers[name] = rechecker
 }
 
 // payload is the position of one account's chain. Each job checks one record
@@ -191,9 +178,7 @@ func (s *Service) recheck(ctx context.Context, attempt *models.ProviderWriteAtte
 	if err := s.db.NewSelect().Model(&account).Where("id = ?", attempt.SocialAccountID).Scan(ctx); err != nil {
 		return false, err
 	}
-	s.providersMu.RLock()
-	provider := s.providers[platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)]
-	s.providersMu.RUnlock()
+	provider, _ := s.Adapters.ForAccount(ctx, s.db, account).(platform.PublishRechecker)
 	if provider == nil {
 		return false, nil
 	}

@@ -237,9 +237,9 @@ func TestMastodonOOBRechecksReadinessAfterTokenExchangeBeforeSave(t *testing.T) 
 	adapter := &readinessMastodonAdapter{afterExchange: func() {
 		ledger.setControl(providerreadiness.RuntimeControlStateDisabled)
 	}}
-	handler := NewOAuthHandler(db, crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef"), map[string]platform.Adapter{
+	handler := NewOAuthHandler(db, crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef"), platform.NewRegistry(map[string]platform.Adapter{
 		"mastodon:https://social.example": adapter,
-	}, testAuthenticator{}, false, "https://app.openpost.test")
+	}, nil), testAuthenticator{}, false, "https://app.openpost.test")
 	handler.SetProviderReadiness(oauthConnectionReadiness(t, ledger, platform.AppConfig{
 		Provider: "mastodon", ClientID: "mastodon-app",
 		RedirectURI: "https://app.openpost.test/api/v1/accounts/mastodon/callback",
@@ -273,9 +273,9 @@ func TestDelayedOAuthSelectionRechecksAfterProviderCallBeforeSave(t *testing.T) 
 	adapter := &selectionTestAdapter{onSelect: func() {
 		ledger.setControl(providerreadiness.RuntimeControlStateDisabled)
 	}}
-	handler := NewOAuthHandler(db, crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef"), map[string]platform.Adapter{
+	handler := NewOAuthHandler(db, crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef"), platform.NewRegistry(map[string]platform.Adapter{
 		"facebook": adapter,
-	}, testAuthenticator{}, false, "https://app.openpost.test")
+	}, nil), testAuthenticator{}, false, "https://app.openpost.test")
 	handler.SetProviderReadiness(oauthConnectionReadiness(t, ledger, platform.AppConfig{
 		Provider: "facebook", ClientID: "facebook-app",
 		RedirectURI: "https://app.openpost.test/api/v1/accounts/facebook/callback",

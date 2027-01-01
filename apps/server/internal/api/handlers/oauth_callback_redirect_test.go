@@ -156,9 +156,9 @@ func TestXOAuthCallbackDenialPreservesWorkspaceScope(t *testing.T) {
 	xAdapter.SetRequestStore(newXRequestStore(db, crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef")))
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
-	handler := NewOAuthHandler(db, crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef"), map[string]platform.Adapter{
+	handler := NewOAuthHandler(db, crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef"), platform.NewRegistry(map[string]platform.Adapter{
 		"x": xAdapter,
-	}, testAuthenticator{}, false, "https://app.openpost.test")
+	}, nil), testAuthenticator{}, false, "https://app.openpost.test")
 	handler.Callback(api)
 
 	rec := oauthSelectionRequest(t, e, http.MethodGet, "/api/v1/accounts/x/callback?denied=denied-token", nil, false)
@@ -203,9 +203,9 @@ func newOAuthCallbackRedirectTestServer(t *testing.T, providerName string, adapt
 			RedirectURI: "https://app.openpost.test/api/v1/accounts/discord/callback",
 		}
 	}
-	handler := NewOAuthHandler(db, crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef"), map[string]platform.Adapter{
+	handler := NewOAuthHandler(db, crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef"), platform.NewRegistry(map[string]platform.Adapter{
 		providerKey: adapter,
-	}, testAuthenticator{}, false, "https://app.openpost.test")
+	}, nil), testAuthenticator{}, false, "https://app.openpost.test")
 	handler.SetProviderReadiness(oauthConnectionReadiness(
 		t,
 		&oauthReadinessLedger{control: providerreadiness.RuntimeControlStateEnabled, approved: true},

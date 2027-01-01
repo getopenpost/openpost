@@ -127,7 +127,7 @@ func TestWorkerNeverRequeuesAmbiguousProviderWrites(t *testing.T) {
 
 	require.NoError(t, db.NewSelect().Model(job).WherePK().Scan(ctx))
 	require.Equal(t, jobStatusFailed, job.Status)
-	require.Contains(t, job.LastError, "did not retry")
+	require.Contains(t, job.LastError, "did not send it again")
 }
 
 func TestWorkerDoesNotFailJobRenewedDuringRecovery(t *testing.T) {

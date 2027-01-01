@@ -476,9 +476,9 @@ func TestTikTokChecksWriteFenceBeforeEveryAttempt(t *testing.T) {
 			httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				calls++
 				if r.URL.String() == tiktokVideoInboxInitURL {
-					return jsonResponse(r, `{"data":{"publish_id":"upload","upload_url":"https://upload.example/file"}}`), nil
+					return jsonResponse(r, `{"data":{"publish_id":"upload","upload_url":"https://open-upload.tiktokapis.com/video/?upload_id=fence"}}`), nil
 				}
-				require.Equal(t, "https://upload.example/file", r.URL.String())
+				require.Equal(t, "https://open-upload.tiktokapis.com/video/?upload_id=fence", r.URL.String())
 				return jsonResponseWithStatus(r, 503, "{}"), nil
 			})}
 			denied := errors.New("lease lost")
@@ -506,7 +506,7 @@ func TestTikTokFileUploadRejectsInconsistentLengthBeforeFinalWrite(t *testing.T)
 		httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 			calls++
 			require.Equal(t, tiktokVideoInboxInitURL, r.URL.String())
-			return jsonResponse(r, `{"data":{"publish_id":"upload","upload_url":"https://upload.example/file"}}`), nil
+			return jsonResponse(r, `{"data":{"publish_id":"upload","upload_url":"https://open-upload.tiktokapis.com/video/?upload_id=len"}}`), nil
 		})}
 		_, err := NewTikTokAdapter("key", "secret", "").UploadMediaWithMetadata(t.Context(), "access", "account", UploadMediaRequest{
 			Reader: strings.NewReader("video"), Size: size, MimeType: "video/mp4", Settings: map[string]any{"content_posting_method": "UPLOAD"},

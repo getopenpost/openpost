@@ -1,20 +1,16 @@
 package platform
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/openpost/backend/internal/bounded"
 )
 
 func (x *XAdapter) UploadMediaResumable(ctx context.Context, token, _ string, req UploadMediaRequest, state ResumableMediaUploadState, checkpoint MediaUploadCheckpoint) (mediaID string, uploadErr error) {
@@ -124,14 +120,7 @@ func openXMediaSource(req UploadMediaRequest, state ResumableMediaUploadState) (
 	return req.OpenReaderAt(offset)
 }
 func (x *XAdapter) uploadSimpleMediaRequest(ctx context.Context, token string, req UploadMediaRequest) (ResumableMediaUploadState, error) {
-	data, err := bounded.Prefix(req.Reader, req.Size+1)
-	if err != nil {
-		return ResumableMediaUploadState{}, err
-	}
-	if int64(len(data)) != req.Size {
-		return ResumableMediaUploadState{}, fmt.Errorf("x image size changed before upload")
-	}
-	return x.uploadMediaSimpleResult(ctx, token, data, "tweet_image")
+	return x.uploadMediaSimpleResult(ctx, token, req.Reader, req.Size, "tweet_image")
 }
 
 func (x *XAdapter) resumeMediaProcessing(ctx context.Context, token string, state ResumableMediaUploadState) (string, error) {
@@ -219,28 +208,20 @@ func checkpointInitializedXMedia(mediaID string, totalBytes int64, expiresAfterS
 func (x *XAdapter) appendMediaChunks(ctx context.Context, accessToken string, reader io.Reader, state ResumableMediaUploadState, checkpoint MediaUploadCheckpoint) (ResumableMediaUploadState, error) {
 	segmentIndex := int(state.UploadedBytes / xMediaUploadChunkSize)
 	remaining := state.TotalBytes - state.UploadedBytes
-	chunk := make([]byte, xMediaUploadChunkSize)
 	for remaining > 0 {
-		chunkBytes := int64(len(chunk))
-		if remaining < chunkBytes {
-			chunkBytes = remaining
-		}
-		n, readErr := io.ReadFull(reader, chunk[:chunkBytes])
-		if readErr != nil {
-			return state, fmt.Errorf("reading X media segment %d: %w", segmentIndex, readErr)
-		}
+		chunkBytes := min(remaining, int64(xMediaUploadChunkSize))
 
 		state.OpaqueState = "append_started"
 		state.RetryClassification = MediaRetryReconcile
 		if err := checkpoint(state); err != nil {
 			return state, err
 		}
-		if err := x.appendMediaSegment(ctx, accessToken, state.ProviderMediaID, segmentIndex, chunk[:n]); err != nil {
+		if err := x.appendMediaSegment(ctx, accessToken, state.ProviderMediaID, segmentIndex, io.LimitReader(reader, chunkBytes), chunkBytes); err != nil {
 			return state, fmt.Errorf("x APPEND segment %d: %w", segmentIndex, err)
 		}
 		segmentIndex++
-		remaining -= int64(n)
-		state.UploadedBytes += int64(n)
+		remaining -= chunkBytes
+		state.UploadedBytes += chunkBytes
 		state.OpaqueState = "appending"
 		state.RetryClassification = MediaRetrySafeResume
 		if err := checkpoint(state); err != nil {
@@ -251,29 +232,26 @@ func (x *XAdapter) appendMediaChunks(ctx context.Context, accessToken string, re
 	return state, nil
 }
 
-func (x *XAdapter) appendMediaSegment(ctx context.Context, accessToken, mediaID string, segmentIndex int, segment []byte) error {
-	var body bytes.Buffer
-	writer := multipart.NewWriter(&body)
+func (x *XAdapter) appendMediaSegment(ctx context.Context, accessToken, mediaID string, segmentIndex int, segment io.Reader, size int64) error {
+	fields := map[string]string{"segment_index": strconv.Itoa(segmentIndex)}
 	endpoint := x.uploadURL("/1.1/media/upload.json")
 	if isXBearerToken(accessToken) {
 		endpoint = x.oauth2URL("/2/media/upload/" + url.PathEscape(mediaID) + "/append")
 	} else {
-		_ = writer.WriteField("command", "APPEND")
-		_ = writer.WriteField("media_id", mediaID)
+		fields["command"] = "APPEND"
+		fields["media_id"] = mediaID
 	}
-	_ = writer.WriteField("segment_index", strconv.Itoa(segmentIndex))
-	part, err := writer.CreateFormFile("media", "chunk.bin")
+	spool, err := spoolMedia(segment, size, xMediaUploadChunkSize)
 	if err != nil {
-		return fmt.Errorf("create form file: %w", err)
+		return fmt.Errorf("reading X media segment: %w", err)
 	}
-	if _, err := part.Write(segment); err != nil {
-		return fmt.Errorf("write segment: %w", err)
+	defer spool.close()
+	body, contentType, err := spool.multipart("media", "chunk.bin", fields)
+	if err != nil {
+		return fmt.Errorf("building X media segment: %w", err)
 	}
-	if err := writer.Close(); err != nil {
-		return fmt.Errorf("close writer: %w", err)
-	}
-	_, err = x.doSignedRequest(ctx, accessToken, http.MethodPost, endpoint, &body, map[string]string{
-		headerContentType: writer.FormDataContentType(),
+	_, err = x.doSignedRequest(ctx, accessToken, http.MethodPost, endpoint, body, map[string]string{
+		headerContentType: contentType,
 	})
 	return err
 }

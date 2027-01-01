@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/providerlimits"
 	"github.com/openpost/backend/internal/textutil"
 )
@@ -431,11 +432,11 @@ func (y *YouTubeAdapter) UploadMediaResumable(
 	}
 	resumingFinalization := state.ProviderMediaID != ""
 	state.TotalBytes = req.Size
-	newSession, err := y.ensureYouTubeUploadSession(ctx, accessToken, req, metadata, &providerState, &state, checkpoint)
+	newSession, target, err := y.ensureYouTubeUploadSession(ctx, accessToken, req, metadata, &providerState, &state, checkpoint)
 	if err != nil {
 		return "", err
 	}
-	videoID, err := y.ensureYouTubeVideoUploaded(ctx, accessToken, req, &providerState, newSession, &state, checkpoint)
+	videoID, err := y.ensureYouTubeVideoUploaded(ctx, accessToken, req, target, &providerState, newSession, &state, checkpoint)
 	if err != nil {
 		return "", err
 	}
@@ -515,33 +516,42 @@ func (y *YouTubeAdapter) ensureYouTubeUploadSession(
 	providerState *youtubeResumableUploadState,
 	state *ResumableMediaUploadState,
 	checkpoint MediaUploadCheckpoint,
-) (bool, error) {
+) (bool, uploadTarget, error) {
 	newSession := providerState.SessionURL == ""
-	if newSession && state.ProviderMediaID == "" {
-		sessionURL, err := y.startYouTubeResumableUpload(ctx, accessToken, req, metadata, req.Size)
+	if state.ProviderMediaID != "" {
+		return newSession, uploadTarget{}, nil
+	}
+	if newSession {
+		target, err := y.startYouTubeResumableUpload(ctx, accessToken, req, metadata, req.Size)
 		if err != nil {
-			return false, err
+			return false, uploadTarget{}, err
 		}
-		providerState.SessionURL = sessionURL
+		providerState.SessionURL = target.String()
 		state.Status = MediaUploadUploading
 		state.RetryClassification = MediaRetrySafeResume
 		state.SessionExpiresAt = time.Now().UTC().Add(youtubeResumableSessionLifetime)
 		opaqueState, err := encodeYouTubeResumableState(*providerState)
 		if err != nil {
-			return false, err
+			return false, uploadTarget{}, err
 		}
 		state.OpaqueState = opaqueState
 		if err := checkpoint(*state); err != nil {
-			return false, fmt.Errorf("checkpointing youtube upload session: %w", err)
+			return false, uploadTarget{}, fmt.Errorf("checkpointing youtube upload session: %w", err)
 		}
+		return true, target, nil
 	}
-	return newSession, nil
+	target, err := parseYouTubeUploadTarget(providerState.SessionURL)
+	if err != nil {
+		return false, uploadTarget{}, &MediaUploadError{RetryClassification: MediaRetryTerminal, Err: err}
+	}
+	return false, target, nil
 }
 
 func (y *YouTubeAdapter) ensureYouTubeVideoUploaded(
 	ctx context.Context,
 	accessToken string,
 	req UploadMediaRequest,
+	target uploadTarget,
 	providerState *youtubeResumableUploadState,
 	newSession bool,
 	state *ResumableMediaUploadState,
@@ -550,7 +560,7 @@ func (y *YouTubeAdapter) ensureYouTubeVideoUploaded(
 	videoID := state.ProviderMediaID
 	if videoID == "" {
 		var err error
-		videoID, err = y.uploadYouTubeVideoStream(ctx, accessToken, req, providerState.SessionURL, !newSession, state, checkpoint)
+		videoID, err = y.uploadYouTubeVideoStream(ctx, accessToken, req, target, !newSession, state, checkpoint)
 		if err != nil {
 			return "", err
 		}
@@ -947,13 +957,13 @@ func (y *YouTubeAdapter) setYouTubeThumbnail(ctx context.Context, accessToken, v
 	return youtubeAPIError(resp)
 }
 
-func (y *YouTubeAdapter) startYouTubeResumableUpload(ctx context.Context, accessToken string, req UploadMediaRequest, metadata youtubeVideoInsertRequest, mediaSize int64) (string, error) {
+func (y *YouTubeAdapter) startYouTubeResumableUpload(ctx context.Context, accessToken string, req UploadMediaRequest, metadata youtubeVideoInsertRequest, mediaSize int64) (uploadTarget, error) {
 	if err := checkUploadWrite(ctx, req); err != nil {
-		return "", err
+		return uploadTarget{}, err
 	}
 	metaBytes, err := json.Marshal(metadata)
 	if err != nil {
-		return "", fmt.Errorf("marshaling youtube metadata: %w", err)
+		return uploadTarget{}, fmt.Errorf("marshaling youtube metadata: %w", err)
 	}
 
 	params := url.Values{}
@@ -968,16 +978,20 @@ func (y *YouTubeAdapter) startYouTubeResumableUpload(ctx context.Context, access
 		"X-Upload-Content-Type":   textutil.FirstNonEmpty(req.MimeType, videoTypeMP4),
 	})
 	if err != nil {
-		return "", fmt.Errorf("youtube resumable upload session: %w", err)
+		return uploadTarget{}, fmt.Errorf("youtube resumable upload session: %w", err)
 	}
 	if err := youtubeAPIError(resp); err != nil {
-		return "", err
+		return uploadTarget{}, err
 	}
 	sessionURL := resp.header.Get("Location")
 	if sessionURL == "" {
-		return "", fmt.Errorf("youtube resumable upload session: missing session location")
+		return uploadTarget{}, fmt.Errorf("youtube resumable upload session: missing session location")
 	}
-	return sessionURL, nil
+	target, err := parseYouTubeUploadTarget(sessionURL)
+	if err != nil {
+		return uploadTarget{}, &MediaUploadError{RetryClassification: MediaRetryTerminal, Err: err}
+	}
+	return target, nil
 }
 
 func (y *YouTubeAdapter) Publish(ctx context.Context, token string, _ string, req *PublishRequest) (PublishResult, error) {
@@ -1062,17 +1076,17 @@ func (y *YouTubeAdapter) uploadYouTubeVideoStream(
 	ctx context.Context,
 	accessToken string,
 	req UploadMediaRequest,
-	sessionURL string,
+	target uploadTarget,
 	probeBeforeUpload bool,
 	state *ResumableMediaUploadState,
 	checkpoint MediaUploadCheckpoint,
 ) (string, error) {
-	if sessionURL == "" {
+	if target.raw == "" {
 		return "", fmt.Errorf("youtube resumable upload session is missing")
 	}
 	offset := state.UploadedBytes
 	if probeBeforeUpload {
-		probe, err := y.reconcileYouTubeUploadState(ctx, accessToken, sessionURL, req.Size, state, checkpoint)
+		probe, err := y.reconcileYouTubeUploadState(ctx, accessToken, target, req.Size, state, checkpoint)
 		if err != nil {
 			return "", err
 		}
@@ -1084,14 +1098,14 @@ func (y *YouTubeAdapter) uploadYouTubeVideoStream(
 
 	transientFailures := 0
 	for offset < req.Size {
-		response, err := y.uploadYouTubeChunk(ctx, accessToken, req, sessionURL, offset)
+		response, err := y.uploadYouTubeChunk(ctx, accessToken, req, target, offset)
 		if err != nil {
 			return "", err
 		}
 		if response.statusCode == http.StatusTooManyRequests || response.statusCode >= 500 {
 			transientFailures++
 		}
-		outcome, err := y.handleYouTubeUploadResponse(ctx, accessToken, sessionURL, req.Size, offset, transientFailures, response, state, checkpoint)
+		outcome, err := y.handleYouTubeUploadResponse(ctx, accessToken, target, req.Size, offset, transientFailures, response, state, checkpoint)
 		if err != nil {
 			return "", err
 		}
@@ -1107,7 +1121,7 @@ func (y *YouTubeAdapter) uploadYouTubeChunk(
 	ctx context.Context,
 	accessToken string,
 	req UploadMediaRequest,
-	sessionURL string,
+	target uploadTarget,
 	offset int64,
 ) (*youtubeHTTPResponse, error) {
 	if err := checkUploadWrite(ctx, req); err != nil {
@@ -1120,7 +1134,7 @@ func (y *YouTubeAdapter) uploadYouTubeChunk(
 	}
 	defer reader.Close()
 	chunkLength := end - offset + 1
-	response, err := doYouTubeUploadRequest(ctx, http.MethodPut, sessionURL, io.LimitReader(reader, chunkLength), map[string]string{
+	response, err := doYouTubeUploadTargetRequest(ctx, http.MethodPut, target, io.LimitReader(reader, chunkLength), map[string]string{
 		headerAuthorization: bearerPrefix + accessToken,
 		headerContentType:   textutil.FirstNonEmpty(req.MimeType, videoTypeMP4),
 		"Content-Length":    strconv.FormatInt(chunkLength, 10),
@@ -1134,7 +1148,8 @@ func (y *YouTubeAdapter) uploadYouTubeChunk(
 
 func (y *YouTubeAdapter) handleYouTubeUploadResponse(
 	ctx context.Context,
-	accessToken, sessionURL string,
+	accessToken string,
+	target uploadTarget,
 	mediaSize, offset int64,
 	transientFailures int,
 	response *youtubeHTTPResponse,
@@ -1155,7 +1170,7 @@ func (y *YouTubeAdapter) handleYouTubeUploadResponse(
 		}
 		return youtubeUploadChunkOutcome{nextOffset: nextOffset}, nil
 	case response.statusCode == http.StatusTooManyRequests || response.statusCode >= 500:
-		probe, err := y.reconcileYouTubeUploadState(ctx, accessToken, sessionURL, mediaSize, state, checkpoint)
+		probe, err := y.reconcileYouTubeUploadState(ctx, accessToken, target, mediaSize, state, checkpoint)
 		if err != nil {
 			return youtubeUploadChunkOutcome{}, err
 		}
@@ -1173,12 +1188,13 @@ func (y *YouTubeAdapter) handleYouTubeUploadResponse(
 
 func (y *YouTubeAdapter) reconcileYouTubeUploadState(
 	ctx context.Context,
-	accessToken, sessionURL string,
+	accessToken string,
+	target uploadTarget,
 	mediaSize int64,
 	state *ResumableMediaUploadState,
 	checkpoint MediaUploadCheckpoint,
 ) (youtubeUploadProbe, error) {
-	probe, err := y.queryYouTubeUploadState(ctx, accessToken, sessionURL, mediaSize)
+	probe, err := y.queryYouTubeUploadState(ctx, accessToken, target, mediaSize)
 	if err != nil {
 		return youtubeUploadProbe{}, err
 	}
@@ -1210,8 +1226,8 @@ func checkpointYouTubeUploadProgress(state *ResumableMediaUploadState, uploadedB
 	return nil
 }
 
-func (y *YouTubeAdapter) queryYouTubeUploadState(ctx context.Context, accessToken, sessionURL string, mediaSize int64) (youtubeUploadProbe, error) {
-	resp, err := doYouTubeRequest(ctx, http.MethodPut, sessionURL, http.NoBody, map[string]string{
+func (y *YouTubeAdapter) queryYouTubeUploadState(ctx context.Context, accessToken string, target uploadTarget, mediaSize int64) (youtubeUploadProbe, error) {
+	resp, err := doYouTubeUploadTargetRequest(ctx, http.MethodPut, target, http.NoBody, map[string]string{
 		headerAuthorization: bearerPrefix + accessToken,
 		"Content-Length":    "0",
 		"Content-Range":     fmt.Sprintf("bytes */%d", mediaSize),
@@ -1356,10 +1372,21 @@ func doYouTubeUploadRequest(ctx context.Context, method, endpoint string, body i
 	return doYouTubeRequestWithClient(ctx, mediaHTTPClient(httpClient), method, endpoint, body, headers)
 }
 
+func doYouTubeUploadTargetRequest(ctx context.Context, method string, target uploadTarget, body io.Reader, headers map[string]string) (*youtubeHTTPResponse, error) {
+	if target.raw == "" {
+		return nil, errors.New("youtube upload target is missing")
+	}
+	client := mediaHTTPClient(httpClient)
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	return doYouTubeRequestWithClient(ctx, client, method, target.raw, body, headers)
+}
+
 func doYouTubeRequestWithClient(ctx context.Context, client *http.Client, method, endpoint string, body io.Reader, headers map[string]string) (*youtubeHTTPResponse, error) {
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, body)
 	if err != nil {
-		return nil, err
+		return nil, netguard.SanitizeError(err)
 	}
 	if media, ok := body.(*mediaBody); ok {
 		req.ContentLength, req.GetBody = media.size, media.reopen
@@ -1379,7 +1406,7 @@ func doYouTubeRequestWithClient(ctx context.Context, client *http.Client, method
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, safeYouTubeTransportError(err)
+		return nil, fmt.Errorf("provider request failed: %w", netguard.SanitizeError(err))
 	}
 	defer resp.Body.Close()
 	// YouTube data and upload responses are small JSON payloads (upload
@@ -1389,27 +1416,6 @@ func doYouTubeRequestWithClient(ctx context.Context, client *http.Client, method
 		return nil, err
 	}
 	return &youtubeHTTPResponse{statusCode: resp.StatusCode, header: resp.Header, body: respBody}, nil
-}
-
-func safeYouTubeTransportError(err error) error {
-	cause := err
-	foundRequestError := false
-	for {
-		var requestErr *url.Error
-		if !errors.As(cause, &requestErr) {
-			break
-		}
-		foundRequestError = true
-		if requestErr.Err == nil || requestErr.Err == cause {
-			cause = errors.New("provider request failed")
-			break
-		}
-		cause = requestErr.Err
-	}
-	if !foundRequestError {
-		return err
-	}
-	return fmt.Errorf("provider request failed: %w", cause)
 }
 
 func youtubeAPIError(response *youtubeHTTPResponse) error {

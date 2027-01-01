@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"mime/multipart"
+	"io"
 	"net/http"
 	"net/url"
 	"time"
@@ -30,24 +30,20 @@ func decodeXMediaV2(body []byte, operation string) (xMediaV2Response, error) {
 	return response, nil
 }
 
-func (x *XAdapter) uploadMediaSimpleV2(ctx context.Context, accessToken string, data []byte, mediaCategory string) (ResumableMediaUploadState, error) {
-	var body bytes.Buffer
-	writer := multipart.NewWriter(&body)
-	if err := writer.WriteField("media_category", mediaCategory); err != nil {
-		return ResumableMediaUploadState{}, fmt.Errorf("writing media_category: %w", err)
-	}
-	part, err := writer.CreateFormFile("media", "upload.bin")
+func (x *XAdapter) uploadMediaSimpleV2(ctx context.Context, accessToken string, reader io.Reader, size int64, mediaCategory string) (ResumableMediaUploadState, error) {
+	spool, err := spoolMedia(reader, size, xMediaUploadChunkSize)
 	if err != nil {
-		return ResumableMediaUploadState{}, fmt.Errorf("creating media form file: %w", err)
+		return ResumableMediaUploadState{}, fmt.Errorf("reading X image: %w", err)
 	}
-	if _, err := part.Write(data); err != nil {
-		return ResumableMediaUploadState{}, fmt.Errorf("writing media content: %w", err)
+	defer spool.close()
+	body, contentType, err := spool.multipart("media", "upload.bin", map[string]string{
+		"media_category": mediaCategory,
+	})
+	if err != nil {
+		return ResumableMediaUploadState{}, fmt.Errorf("building X media upload: %w", err)
 	}
-	if err := writer.Close(); err != nil {
-		return ResumableMediaUploadState{}, fmt.Errorf("closing multipart writer: %w", err)
-	}
-	respBody, err := x.doBearerRequest(ctx, accessToken, http.MethodPost, x.oauth2URL("/2/media/upload"), &body, map[string]string{
-		headerContentType: writer.FormDataContentType(),
+	respBody, err := x.doBearerRequest(ctx, accessToken, http.MethodPost, x.oauth2URL("/2/media/upload"), body, map[string]string{
+		headerContentType: contentType,
 	}, nil)
 	if err != nil {
 		return ResumableMediaUploadState{}, err
@@ -59,7 +55,6 @@ func (x *XAdapter) uploadMediaSimpleV2(ctx context.Context, accessToken string, 
 	if response.Data.ID == "" {
 		return ResumableMediaUploadState{}, fmt.Errorf("missing data.id in X media response")
 	}
-	size := int64(len(data))
 	state := ResumableMediaUploadState{ProviderMediaID: response.Data.ID, TotalBytes: size, UploadedBytes: size, Status: MediaUploadReady, RetryClassification: MediaRetryNone}
 	if response.Data.ExpiresAfterSecs > 0 {
 		state.SessionExpiresAt = time.Now().UTC().Add(time.Duration(response.Data.ExpiresAfterSecs) * time.Second)

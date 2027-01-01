@@ -233,6 +233,9 @@ func (x *XAdapter) doHTTPRequest(ctx context.Context, method, requestURL string,
 	if err != nil {
 		return nil, fmt.Errorf("creating request: %w", err)
 	}
+	if media, ok := body.(*mediaBody); ok {
+		req.ContentLength, req.GetBody = media.size, media.reopen
+	}
 	for key, value := range headers {
 		req.Header.Set(key, value)
 	}

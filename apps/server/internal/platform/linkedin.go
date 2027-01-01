@@ -646,6 +646,10 @@ func (l *LinkedInAdapter) completeImageUpload(ctx context.Context, accessToken s
 	if uploadURL == "" {
 		return "", errors.New("linkedin response did not include an upload URL")
 	}
+	target, err := parseLinkedInUploadTarget(uploadURL)
+	if err != nil {
+		return "", err
+	}
 
 	headers := map[string]string{
 		headerAuthorization: bearerPrefix + accessToken,
@@ -663,7 +667,8 @@ func (l *LinkedInAdapter) completeImageUpload(ctx context.Context, accessToken s
 	if err != nil {
 		return "", err
 	}
-	if _, err := doMediaRequest(ctx, "PUT", uploadURL, file, headers); err != nil {
+	defer file.Close()
+	if _, err := doUploadTargetRequest(ctx, http.MethodPut, target, file, headers); err != nil {
 		return "", unacceptedMediaError(fmt.Errorf("linkedin media PUT upload: %w", err))
 	}
 
@@ -703,31 +708,11 @@ func (l *LinkedInAdapter) completeVideoUpload(ctx context.Context, accessToken, 
 
 	uploadedPartIDs := make([]string, 0, len(registerResult.Value.UploadInstructions))
 	for _, instruction := range registerResult.Value.UploadInstructions {
-		if instruction.UploadURL == "" {
-			return "", fmt.Errorf("linkedin video upload instruction missing upload URL")
-		}
-		if instruction.FirstByte < 0 || instruction.LastByte < instruction.FirstByte || instruction.LastByte >= req.Size {
-			return "", fmt.Errorf("linkedin video upload instruction has invalid byte range %d-%d for file size %d", instruction.FirstByte, instruction.LastByte, req.Size)
-		}
-		if err := checkUploadWrite(ctx, req); err != nil {
-			return "", err
-		}
-		part, err := newMediaPart(req, instruction.FirstByte, instruction.LastByte-instruction.FirstByte+1)
+		partID, err := uploadLinkedInVideoPart(ctx, accessToken, instruction.UploadURL, instruction.FirstByte, instruction.LastByte, req)
 		if err != nil {
 			return "", err
 		}
-		_, headers, err := sendProviderRequest(ctx, mediaHTTPClient(httpClient), http.MethodPut, instruction.UploadURL, part, map[string]string{
-			headerAuthorization: bearerPrefix + accessToken,
-			headerContentType:   contentTypeOctet,
-		})
-		if err != nil {
-			return "", unacceptedMediaError(fmt.Errorf("linkedin video PUT upload: %w", err))
-		}
-		partID := headers.Get("ETag")
-		if partID == "" {
-			return "", fmt.Errorf("linkedin video PUT upload missing ETag")
-		}
-		uploadedPartIDs = append(uploadedPartIDs, strings.Trim(partID, `"`))
+		uploadedPartIDs = append(uploadedPartIDs, partID)
 	}
 
 	payload := map[string]interface{}{
@@ -747,6 +732,39 @@ func (l *LinkedInAdapter) completeVideoUpload(ctx context.Context, accessToken, 
 	return registerResult.Value.Video, nil
 }
 
+func uploadLinkedInVideoPart(ctx context.Context, accessToken, rawUploadURL string, firstByte, lastByte int64, req UploadMediaRequest) (string, error) {
+	if rawUploadURL == "" {
+		return "", fmt.Errorf("linkedin video upload instruction missing upload URL")
+	}
+	target, err := parseLinkedInUploadTarget(rawUploadURL)
+	if err != nil {
+		return "", err
+	}
+	if firstByte < 0 || lastByte < firstByte || lastByte >= req.Size {
+		return "", fmt.Errorf("linkedin video upload instruction has invalid byte range %d-%d for file size %d", firstByte, lastByte, req.Size)
+	}
+	if err := checkUploadWrite(ctx, req); err != nil {
+		return "", err
+	}
+	part, err := newMediaPart(req, firstByte, lastByte-firstByte+1)
+	if err != nil {
+		return "", err
+	}
+	_, headers, err := sendUploadTargetRequest(ctx, http.MethodPut, target, part, map[string]string{
+		headerAuthorization: bearerPrefix + accessToken,
+		headerContentType:   contentTypeOctet,
+	})
+	_ = part.Close()
+	if err != nil {
+		return "", unacceptedMediaError(fmt.Errorf("linkedin video PUT upload: %w", err))
+	}
+	partID := headers.Get("ETag")
+	if partID == "" {
+		return "", fmt.Errorf("linkedin video PUT upload missing ETag")
+	}
+	return strings.Trim(partID, `"`), nil
+}
+
 func (l *LinkedInAdapter) completeDocumentUpload(ctx context.Context, accessToken string, registerResp []byte, req UploadMediaRequest) (string, error) {
 	var registerResult struct {
 		Value struct {
@@ -763,6 +781,10 @@ func (l *LinkedInAdapter) completeDocumentUpload(ctx context.Context, accessToke
 	if registerResult.Value.UploadURL == "" {
 		return "", errors.New("linkedin response did not include a document upload URL")
 	}
+	target, err := parseLinkedInUploadTarget(registerResult.Value.UploadURL)
+	if err != nil {
+		return "", err
+	}
 
 	if err := checkUploadWrite(ctx, req); err != nil {
 		return "", err
@@ -771,7 +793,8 @@ func (l *LinkedInAdapter) completeDocumentUpload(ctx context.Context, accessToke
 	if err != nil {
 		return "", err
 	}
-	if _, err := doMediaRequest(ctx, "PUT", registerResult.Value.UploadURL, file, map[string]string{
+	defer file.Close()
+	if _, err := doUploadTargetRequest(ctx, http.MethodPut, target, file, map[string]string{
 		headerAuthorization: bearerPrefix + accessToken,
 		headerContentType:   contentTypeOctet,
 	}); err != nil {

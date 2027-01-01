@@ -37,11 +37,9 @@ func withOversizedProviderClient(t *testing.T) {
 
 func TestPinterestVideoUploadRejectsOversizedResponse(t *testing.T) {
 	withOversizedProviderClient(t)
-	session := pinterestUploadSession{
-		UploadURL:        "https://uploads.s3.amazonaws.com/bucket",
-		UploadParameters: map[string]string{"key": "value"},
-	}
-	err := uploadPinterestVideo(context.Background(), session, UploadMediaRequest{}, strings.NewReader("video-bytes"))
+	target, err := parsePinterestUploadTarget("https://uploads.s3.amazonaws.com/bucket")
+	require.NoError(t, err)
+	err = uploadPinterestVideo(context.Background(), target, map[string]string{"key": "value"}, UploadMediaRequest{}, strings.NewReader("video-bytes"))
 	require.ErrorContains(t, err, "provider response exceeds")
 }
 

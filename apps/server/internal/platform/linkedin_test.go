@@ -42,13 +42,13 @@ func TestLinkedInUploadDocumentInitializesUploadsAndWaitsForAvailability(t *test
 				StatusCode: http.StatusOK,
 				Body: io.NopCloser(strings.NewReader(`{
 					"value": {
-						"uploadUrl": "https://uploads.linkedin.example/document",
+						"uploadUrl": "https://www.linkedin.com/dms-uploads/document",
 						"document": "urn:li:document:D5510AQFx87994pYx0Q"
 					}
 				}`)),
 				Request: req,
 			}, nil
-		case req.Method == "PUT" && req.URL.String() == "https://uploads.linkedin.example/document":
+		case req.Method == "PUT" && req.URL.String() == "https://www.linkedin.com/dms-uploads/document":
 			return &http.Response{
 				StatusCode: http.StatusCreated,
 				Body:       io.NopCloser(strings.NewReader("")),

@@ -654,6 +654,10 @@ func uploadPinterestVideoIfNeeded(
 			Err:                 errors.New("pinterest upload session expired before the video was accepted"),
 		}
 	}
+	target, err := parsePinterestUploadTarget(session.UploadURL)
+	if err != nil {
+		return &MediaUploadError{RetryClassification: MediaRetryTerminal, Err: err}
+	}
 	reader, err := req.OpenReaderAt(0)
 	if err != nil {
 		return &MediaUploadError{RetryClassification: MediaRetrySafeResume, Err: fmt.Errorf("opening pinterest video: %w", err)}
@@ -662,7 +666,7 @@ func uploadPinterestVideoIfNeeded(
 		_ = reader.Close()
 		return err
 	}
-	uploadErr := uploadPinterestVideo(ctx, session, req, reader)
+	uploadErr := uploadPinterestVideo(ctx, target, session.UploadParameters, req, reader)
 	_ = reader.Close()
 	if uploadErr != nil {
 		return &MediaUploadError{RetryClassification: MediaRetrySafeResume, Err: uploadErr}
@@ -713,7 +717,7 @@ func (p *PinterestAdapter) registerPinterestVideo(ctx context.Context, accessTok
 	if !pinterestProviderID.MatchString(registration.MediaID) {
 		return pinterestMediaRegistration{}, fmt.Errorf("pinterest media registration returned an invalid id")
 	}
-	if err := validatePinterestUploadURL(registration.UploadURL); err != nil {
+	if _, err := parsePinterestUploadTarget(registration.UploadURL); err != nil {
 		return pinterestMediaRegistration{}, err
 	}
 	if len(registration.UploadParameters) == 0 {
@@ -722,27 +726,15 @@ func (p *PinterestAdapter) registerPinterestVideo(ctx context.Context, accessTok
 	return registration, nil
 }
 
-func validatePinterestUploadURL(raw string) error {
-	parsed, err := url.Parse(raw)
-	if err != nil || parsed.Scheme != "https" || parsed.User != nil || parsed.Hostname() == "" {
-		return fmt.Errorf("pinterest media registration returned an invalid upload URL")
-	}
-	host := strings.ToLower(parsed.Hostname())
-	if host != "s3.amazonaws.com" && !strings.HasSuffix(host, ".s3.amazonaws.com") && !strings.HasSuffix(host, ".s3-accelerate.amazonaws.com") {
-		return fmt.Errorf("pinterest media registration returned an untrusted upload host")
-	}
-	return nil
-}
-
-func uploadPinterestVideo(ctx context.Context, session pinterestUploadSession, req UploadMediaRequest, reader io.Reader) error {
-	if err := validatePinterestUploadURL(session.UploadURL); err != nil {
-		return err
+func uploadPinterestVideo(ctx context.Context, target uploadTarget, uploadParameters map[string]string, req UploadMediaRequest, reader io.Reader) error {
+	if target.raw == "" {
+		return fmt.Errorf("pinterest upload target is missing")
 	}
 	pipeReader, pipeWriter := io.Pipe()
 	writer := multipart.NewWriter(pipeWriter)
 	go func() {
 		var writeErr error
-		for key, value := range session.UploadParameters {
+		for key, value := range uploadParameters {
 			if strings.TrimSpace(key) == "" || strings.ContainsAny(key, "\r\n") {
 				writeErr = fmt.Errorf("invalid pinterest upload parameter")
 				break
@@ -765,7 +757,7 @@ func uploadPinterestVideo(ctx context.Context, session pinterestUploadSession, r
 		_ = pipeWriter.CloseWithError(writeErr)
 	}()
 
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, session.UploadURL, pipeReader)
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, target.raw, pipeReader)
 	if err != nil {
 		_ = pipeReader.Close()
 		return fmt.Errorf("creating pinterest video upload: %w", err)
@@ -907,7 +899,7 @@ func decodePinterestUploadSession(raw string) (pinterestUploadSession, error) {
 	if err := json.Unmarshal([]byte(raw), &session); err != nil {
 		return pinterestUploadSession{}, fmt.Errorf("decoding pinterest upload session: %w", err)
 	}
-	if err := validatePinterestUploadURL(session.UploadURL); err != nil {
+	if _, err := parsePinterestUploadTarget(session.UploadURL); err != nil {
 		return pinterestUploadSession{}, err
 	}
 	return session, nil

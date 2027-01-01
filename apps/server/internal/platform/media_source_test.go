@@ -50,9 +50,9 @@ func TestLinkedInVideoIsReadOnePartAtATime(t *testing.T) {
 			require.NoError(t, err)
 			require.Contains(t, string(body), `"fileSizeBytes":9`)
 			return jsonResponse(r, `{"value":{"video":"urn:li:video:1","uploadToken":"","uploadInstructions":[
-				{"uploadUrl":"https://uploads.linkedin.example/1","firstByte":0,"lastByte":4},
-				{"uploadUrl":"https://uploads.linkedin.example/2","firstByte":5,"lastByte":8}]}}`), nil
-		case "PUT https://uploads.linkedin.example/1", "PUT https://uploads.linkedin.example/2":
+				{"uploadUrl":"https://www.linkedin.com/dms-uploads/1","firstByte":0,"lastByte":4},
+				{"uploadUrl":"https://www.linkedin.com/dms-uploads/2","firstByte":5,"lastByte":8}]}}`), nil
+		case "PUT https://www.linkedin.com/dms-uploads/1", "PUT https://www.linkedin.com/dms-uploads/2":
 			body, err := io.ReadAll(r.Body)
 			require.NoError(t, err)
 			sent = append(sent, string(body))
@@ -78,8 +78,8 @@ func TestStoredFileIsSentWhileItIsRead(t *testing.T) {
 	stubProvider(t, func(r *http.Request) (*http.Response, error) {
 		switch r.Method + " " + r.URL.String() {
 		case "POST https://api.linkedin.com/rest/documents?action=initializeUpload":
-			return jsonResponse(r, `{"value":{"document":"urn:li:document:1","uploadUrl":"https://uploads.linkedin.example/document"}}`), nil
-		case "PUT https://uploads.linkedin.example/document":
+			return jsonResponse(r, `{"value":{"document":"urn:li:document:1","uploadUrl":"https://www.linkedin.com/dms-uploads/document"}}`), nil
+		case "PUT https://www.linkedin.com/dms-uploads/document":
 			require.Zero(t, document.read, "the request starts before the file is read")
 			require.EqualValues(t, len(document.content), r.ContentLength)
 			body, err := io.ReadAll(r.Body)

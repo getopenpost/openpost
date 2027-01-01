@@ -12,8 +12,8 @@ import (
 
 func TestLinkedInResumesAcceptedMedia(t *testing.T) {
 	for _, tc := range []struct{ kind, mime, init, statusURL string }{
-		{"video", "video/mp4", `{"value":{"video":"urn:li:video:asset","uploadToken":"secret","uploadInstructions":[{"uploadUrl":"https://uploads.linkedin.example/video","firstByte":0,"lastByte":3}]}}`, "https://api.linkedin.com/rest/videos/urn%3Ali%3Avideo%3Aasset"},
-		{"document", "application/pdf", `{"value":{"document":"urn:li:document:asset","uploadUrl":"https://uploads.linkedin.example/document"}}`, "https://api.linkedin.com/rest/documents/urn%3Ali%3Adocument%3Aasset"},
+		{"video", "video/mp4", `{"value":{"video":"urn:li:video:asset","uploadToken":"secret","uploadInstructions":[{"uploadUrl":"https://www.linkedin.com/dms-uploads/video","firstByte":0,"lastByte":3}]}}`, "https://api.linkedin.com/rest/videos/urn%3Ali%3Avideo%3Aasset"},
+		{"document", "application/pdf", `{"value":{"document":"urn:li:document:asset","uploadUrl":"https://www.linkedin.com/dms-uploads/document"}}`, "https://api.linkedin.com/rest/documents/urn%3Ali%3Adocument%3Aasset"},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			uploader := NewLinkedInAdapter("", "", "", false)
@@ -31,7 +31,7 @@ func TestLinkedInResumesAcceptedMedia(t *testing.T) {
 				switch r.Method + " " + r.URL.String() {
 				case "POST https://api.linkedin.com/rest/" + tc.kind + "s?action=initializeUpload":
 					return jsonResponse(r, tc.init), nil
-				case "PUT https://uploads.linkedin.example/" + tc.kind:
+				case "PUT https://www.linkedin.com/dms-uploads/" + tc.kind:
 					body, err := io.ReadAll(r.Body)
 					require.NoError(t, err)
 					require.Equal(t, "data", string(body))

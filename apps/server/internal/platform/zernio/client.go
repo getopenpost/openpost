@@ -35,8 +35,7 @@ type Client struct {
 
 func New() *Client {
 	policy := netguard.URLPolicy{AllowedSchemes: []string{"https"}}
-	client := netguard.NewHTTPClient(60*time.Second, policy)
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client := netguard.NewHTTPClient(60*time.Second, policy, netguard.WithNoRedirects())
 	return &Client{http: client, policy: policy}
 }
 

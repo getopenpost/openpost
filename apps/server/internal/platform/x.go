@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -16,7 +15,7 @@ import (
 	"time"
 
 	"github.com/dghubble/oauth1"
-	"github.com/openpost/backend/internal/bounded"
+	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/providerlimits"
 )
 
@@ -184,7 +183,7 @@ func (x *XAdapter) signInConfig(ctx context.Context) (oauth1.Config, *statusReco
 			AuthorizeURL:    "https://api.twitter.com/oauth/authorize",
 			AccessTokenURL:  "https://api.twitter.com/oauth/access_token",
 		},
-		HTTPClient: &http.Client{Transport: recorder, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		HTTPClient: netguard.NewFixedHostClient(xSignInTimeout, netguard.WithTransport(recorder), netguard.WithNoRedirects()),
 	}, recorder
 }
 
@@ -465,46 +464,35 @@ func (x *XAdapter) UploadMediaWithMetadata(ctx context.Context, accessToken, _ s
 	}
 
 	if req.Size <= xMediaUploadChunkSize && !isVideo && !isGIF {
-		data, err := bounded.Prefix(req.Reader, req.Size+1)
-		if err != nil {
-			return "", fmt.Errorf("reading X image: %w", err)
-		}
-		if int64(len(data)) != req.Size {
-			return "", fmt.Errorf("x image size changed before upload")
-		}
-		return x.uploadMediaSimple(ctx, accessToken, data, mediaCategory)
+		return x.uploadMediaSimple(ctx, accessToken, req.Reader, req.Size, mediaCategory)
 	}
 
 	return x.uploadMediaChunked(ctx, accessToken, mimeType, mediaCategory, req.Reader, req.Size)
 }
 
-func (x *XAdapter) uploadMediaSimple(ctx context.Context, token string, data []byte, category string) (string, error) {
-	state, err := x.uploadMediaSimpleResult(ctx, token, data, category)
+func (x *XAdapter) uploadMediaSimple(ctx context.Context, token string, reader io.Reader, size int64, category string) (string, error) {
+	state, err := x.uploadMediaSimpleResult(ctx, token, reader, size, category)
 	return state.ProviderMediaID, err
 }
 
-func (x *XAdapter) uploadMediaSimpleResult(ctx context.Context, accessToken string, data []byte, mediaCategory string) (ResumableMediaUploadState, error) {
+func (x *XAdapter) uploadMediaSimpleResult(ctx context.Context, accessToken string, reader io.Reader, size int64, mediaCategory string) (ResumableMediaUploadState, error) {
 	if isXBearerToken(accessToken) {
-		return x.uploadMediaSimpleV2(ctx, accessToken, data, mediaCategory)
+		return x.uploadMediaSimpleV2(ctx, accessToken, reader, size, mediaCategory)
 	}
-	var body bytes.Buffer
-	writer := multipart.NewWriter(&body)
-	if err := writer.WriteField("media_category", mediaCategory); err != nil {
-		return ResumableMediaUploadState{}, fmt.Errorf("writing media_category: %w", err)
-	}
-	part, err := writer.CreateFormFile("media", "upload.bin")
+	spool, err := spoolMedia(reader, size, xMediaUploadChunkSize)
 	if err != nil {
-		return ResumableMediaUploadState{}, fmt.Errorf("creating media form file: %w", err)
+		return ResumableMediaUploadState{}, fmt.Errorf("reading X image: %w", err)
 	}
-	if _, writeErr := part.Write(data); writeErr != nil {
-		return ResumableMediaUploadState{}, fmt.Errorf("writing media content: %w", writeErr)
-	}
-	if closeErr := writer.Close(); closeErr != nil {
-		return ResumableMediaUploadState{}, fmt.Errorf("closing multipart writer: %w", closeErr)
+	defer spool.close()
+	body, contentType, err := spool.multipart("media", "upload.bin", map[string]string{
+		"media_category": mediaCategory,
+	})
+	if err != nil {
+		return ResumableMediaUploadState{}, fmt.Errorf("building X media upload: %w", err)
 	}
 
-	respBody, err := x.doSignedRequest(ctx, accessToken, "POST", x.uploadURL("/1.1/media/upload.json"), &body, map[string]string{
-		headerContentType: writer.FormDataContentType(),
+	respBody, err := x.doSignedRequest(ctx, accessToken, "POST", x.uploadURL("/1.1/media/upload.json"), body, map[string]string{
+		headerContentType: contentType,
 	})
 	if err != nil {
 		return ResumableMediaUploadState{}, err
@@ -520,7 +508,7 @@ func (x *XAdapter) uploadMediaSimpleResult(ctx context.Context, accessToken stri
 	if result.MediaIDString == "" {
 		return ResumableMediaUploadState{}, fmt.Errorf("missing media_id_string in X response")
 	}
-	state := ResumableMediaUploadState{ProviderMediaID: result.MediaIDString, TotalBytes: int64(len(data)), UploadedBytes: int64(len(data)), Status: MediaUploadReady, RetryClassification: MediaRetryNone}
+	state := ResumableMediaUploadState{ProviderMediaID: result.MediaIDString, TotalBytes: size, UploadedBytes: size, Status: MediaUploadReady, RetryClassification: MediaRetryNone}
 	if result.ExpiresAfterSecs > 0 {
 		state.SessionExpiresAt = time.Now().UTC().Add(time.Duration(result.ExpiresAfterSecs) * time.Second)
 	}
@@ -1101,13 +1089,14 @@ func (x *XAdapter) doSignedRequestObserved(ctx context.Context, combinedAccessTo
 	if strings.HasPrefix(headers[headerContentType], "multipart/") {
 		client = mediaHTTPClient(client)
 	}
-	if observe != nil {
-		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	}
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 	req, err := http.NewRequestWithContext(ctx, method, requestURL, body)
 	if err != nil {
 		return nil, fmt.Errorf("creating request: %w", err)
+	}
+	if media, ok := body.(*mediaBody); ok {
+		req.ContentLength, req.GetBody = media.size, media.reopen
 	}
 	for k, v := range headers {
 		req.Header.Set(k, v)

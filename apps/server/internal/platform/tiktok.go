@@ -1,7 +1,6 @@
 package platform
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -496,22 +495,32 @@ func (t *TikTokAdapter) uploadVideoFileToInbox(ctx context.Context, accessToken 
 	if uploadURL == "" {
 		return "", fmt.Errorf("tiktok inbox video init: missing upload_url")
 	}
+	target, err := parseTikTokUploadTarget(uploadURL)
+	if err != nil {
+		return "", fmt.Errorf("tiktok inbox video init: %w", err)
+	}
+	chunkFile, copyBuf, closeSpool, err := openTikTokChunkSpool(req)
+	if err != nil {
+		return "", err
+	}
+	defer closeSpool()
 	for index := range totalChunks {
 		start := index * chunkSize
-		end := start + chunkSize
+		end := min(start+chunkSize, videoSize)
 		if index == totalChunks-1 {
 			end = videoSize
 		}
-		chunk, err := readTikTokChunk(req.Reader, end-start, end == videoSize)
+		chunkLen := end - start
+		openChunk, err := prepareTikTokChunkOpener(req, chunkFile, copyBuf, start, chunkLen, end == videoSize, videoSize)
 		if err != nil {
 			return "", err
 		}
 		headers := map[string]string{
 			headerContentType: req.MimeType,
-			"Content-Length":  strconv.FormatInt(int64(len(chunk)), 10),
+			"Content-Length":  strconv.FormatInt(chunkLen, 10),
 			"Content-Range":   fmt.Sprintf("bytes %d-%d/%d", start, end-1, videoSize),
 		}
-		if answerLost, err := uploadTikTokChunk(ctx, uploadURL, chunk, headers, req); err != nil {
+		if answerLost, err := uploadTikTokChunk(ctx, target, openChunk, chunkLen, headers, req); err != nil {
 			if answerLost && end == videoSize && t.inboxUploadMayHaveArrived(ctx, accessToken, publishID, videoSize) {
 				return publishID, nil
 			}
@@ -519,8 +528,7 @@ func (t *TikTokAdapter) uploadVideoFileToInbox(ctx context.Context, accessToken 
 		}
 	}
 	if _, err := t.waitForPublishID(ctx, accessToken, publishID, nil); err != nil {
-		var providerErr *HTTPError
-		if errors.As(err, &providerErr) && strings.HasPrefix(providerErr.Code, "tiktok_publish_failed:") {
+		if isTikTokPublishFailure(err) {
 			return "", err
 		}
 	}
@@ -530,23 +538,103 @@ func (t *TikTokAdapter) uploadVideoFileToInbox(ctx context.Context, accessToken 
 	return publishID, nil
 }
 
-// readTikTokChunk keeps the range in memory for retries. It checks EOF before
-// the last range is sent, so a size mismatch cannot publish a prefix.
-func readTikTokChunk(reader io.Reader, size int64, last bool) ([]byte, error) {
-	chunk := make([]byte, size)
-	if _, err := io.ReadFull(reader, chunk); err != nil {
-		return nil, fmt.Errorf("reading tiktok upload media: %w", err)
+func openTikTokChunkSpool(req UploadMediaRequest) (*os.File, []byte, func(), error) {
+	if req.OpenReaderAt != nil {
+		return nil, nil, func() {}, nil
+	}
+	chunkFile, err := os.CreateTemp("", "openpost-tiktok-chunk-*")
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("creating tiktok chunk buffer: %w", err)
+	}
+	cleanup := func() {
+		_ = chunkFile.Close()
+		_ = os.Remove(chunkFile.Name())
+	}
+	return chunkFile, make([]byte, 32*1024), cleanup, nil
+}
+
+func isTikTokPublishFailure(err error) bool {
+	var providerErr *HTTPError
+	return errors.As(err, &providerErr) && strings.HasPrefix(providerErr.Code, "tiktok_publish_failed:")
+}
+
+func prepareTikTokChunkOpener(
+	req UploadMediaRequest,
+	chunkFile *os.File,
+	copyBuf []byte,
+	start, chunkLen int64,
+	last bool,
+	videoSize int64,
+) (func() (io.ReadCloser, error), error) {
+	if req.OpenReaderAt != nil {
+		if last {
+			if err := verifyTikTokRangedEnd(req.OpenReaderAt, videoSize); err != nil {
+				return nil, err
+			}
+		}
+		return func() (io.ReadCloser, error) {
+			r, err := req.OpenReaderAt(start)
+			if err != nil {
+				return nil, err
+			}
+			return struct {
+				io.Reader
+				io.Closer
+			}{io.LimitReader(r, chunkLen), r}, nil
+		}, nil
+	}
+	if err := spoolTikTokChunk(chunkFile, req.Reader, chunkLen, last, copyBuf); err != nil {
+		return nil, err
+	}
+	return func() (io.ReadCloser, error) {
+		return io.NopCloser(io.NewSectionReader(chunkFile, 0, chunkLen)), nil
+	}, nil
+}
+
+func verifyTikTokRangedEnd(openAt func(int64) (io.ReadCloser, error), videoSize int64) error {
+	tail, err := openAt(videoSize)
+	if err != nil {
+		return fmt.Errorf("checking tiktok upload length: %w", err)
+	}
+	defer tail.Close()
+	var extra [1]byte
+	n, readErr := tail.Read(extra[:])
+	if n > 0 {
+		return fmt.Errorf("tiktok video exceeds declared size")
+	}
+	if readErr != nil && !errors.Is(readErr, io.EOF) {
+		return fmt.Errorf("checking tiktok upload length: %w", readErr)
+	}
+	return nil
+}
+
+// spoolTikTokChunk copies one range to a reusable temporary file for retries
+// without holding a 64 MiB chunk in memory. It checks EOF before the last
+// range is sent, so a size mismatch cannot publish a prefix.
+func spoolTikTokChunk(file *os.File, reader io.Reader, size int64, last bool, copyBuf []byte) error {
+	if err := file.Truncate(0); err != nil {
+		return fmt.Errorf("preparing tiktok chunk file: %w", err)
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return fmt.Errorf("seeking tiktok chunk file: %w", err)
+	}
+	written, err := io.CopyBuffer(file, io.LimitReader(reader, size), copyBuf)
+	if err != nil {
+		return fmt.Errorf("reading tiktok upload media: %w", err)
+	}
+	if written != size {
+		return fmt.Errorf("reading tiktok upload media: %w", io.ErrUnexpectedEOF)
 	}
 	if !last {
-		return chunk, nil
+		return nil
 	}
 	var extra [1]byte
 	if _, err := io.ReadFull(reader, extra[:]); err == nil {
-		return nil, fmt.Errorf("tiktok video exceeds declared size")
+		return fmt.Errorf("tiktok video exceeds declared size")
 	} else if err != io.EOF {
-		return nil, fmt.Errorf("checking tiktok upload length: %w", err)
+		return fmt.Errorf("checking tiktok upload length: %w", err)
 	}
-	return chunk, nil
+	return nil
 }
 
 // inboxUploadMayHaveArrived reports whether TikTok may hold the whole video
@@ -574,12 +662,18 @@ func (t *TikTokAdapter) inboxUploadMayHaveArrived(ctx context.Context, accessTok
 // answerLost reports that TikTok may have taken the range in one of the failed
 // attempts. A later refusal does not undo that: TikTok also refuses a range it
 // already has. It stays false when this worker may no longer act.
-func uploadTikTokChunk(ctx context.Context, uploadURL string, chunk []byte, headers map[string]string, req UploadMediaRequest) (answerLost bool, err error) {
+func uploadTikTokChunk(ctx context.Context, target uploadTarget, openChunk func() (io.ReadCloser, error), chunkSize int64, headers map[string]string, req UploadMediaRequest) (answerLost bool, err error) {
 	for attempt := range tiktokChunkUploadMaxAttempts {
 		if err := checkUploadWrite(ctx, req); err != nil {
 			return false, err
 		}
-		_, err = doMediaRequest(ctx, http.MethodPut, uploadURL, bytes.NewReader(chunk), headers)
+		reader, openErr := openChunk()
+		if openErr != nil {
+			return false, fmt.Errorf("opening tiktok upload chunk: %w", openErr)
+		}
+		body := &mediaBody{ReadCloser: reader, size: chunkSize}
+		_, err = doUploadTargetRequest(ctx, http.MethodPut, target, body, headers)
+		_ = body.Close()
 		if err == nil {
 			return false, nil
 		}

@@ -31,8 +31,8 @@ func TestTikTokChunkUploadRetriesTransient5xxAnd429WithoutRestarting(t *testing.
 		switch req.URL.String() {
 		case tiktokVideoInboxInitURL:
 			initCalls++
-			return jsonResponse(req, `{"data":{"publish_id":"v_pub_chunk_retry","upload_url":"https://upload.tiktok.example/part"}}`), nil
-		case "https://upload.tiktok.example/part":
+			return jsonResponse(req, `{"data":{"publish_id":"v_pub_chunk_retry","upload_url":"https://open-upload.tiktokapis.com/video/?upload_id=part"}}`), nil
+		case "https://open-upload.tiktokapis.com/video/?upload_id=part":
 			chunkAttempts++
 			seenRanges = append(seenRanges, req.Header.Get("Content-Range"))
 			body, err := io.ReadAll(req.Body)
@@ -84,8 +84,8 @@ func TestTikTokChunkUploadDoesNotRetryClient400(t *testing.T) {
 	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch req.URL.String() {
 		case tiktokVideoInboxInitURL:
-			return jsonResponse(req, `{"data":{"publish_id":"v_pub_400","upload_url":"https://upload.tiktok.example/part"}}`), nil
-		case "https://upload.tiktok.example/part":
+			return jsonResponse(req, `{"data":{"publish_id":"v_pub_400","upload_url":"https://open-upload.tiktokapis.com/video/?upload_id=part"}}`), nil
+		case "https://open-upload.tiktokapis.com/video/?upload_id=part":
 			chunkAttempts++
 			return &http.Response{StatusCode: http.StatusBadRequest, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"error":{"code":"invalid_range"}}`)), Request: req}, nil
 		default:
@@ -472,7 +472,11 @@ func TestTikTokChunkReturnsLongCooldownToQueue(t *testing.T) {
 	})}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	_, err := uploadTikTokChunk(ctx, "https://upload.tiktok.example/part", []byte("part"), nil, UploadMediaRequest{})
+	target, err := parseTikTokUploadTarget("https://open-upload.tiktokapis.com/part")
+	require.NoError(t, err)
+	_, err = uploadTikTokChunk(ctx, target, func() (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader([]byte("part"))), nil
+	}, int64(len("part")), nil, UploadMediaRequest{})
 	var failure *HTTPError
 	require.ErrorAs(t, err, &failure)
 	require.Equal(t, 90*time.Second, failure.RetryAfter)

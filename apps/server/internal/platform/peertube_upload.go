@@ -32,6 +32,17 @@ type peertubeRawResponse struct {
 }
 
 func peertubeRawRequest(ctx context.Context, method, rawURL string, headers map[string]string, body io.Reader) (peertubeRawResponse, error) {
+	return peertubeRawRequestWithRedirect(ctx, method, rawURL, headers, body, true)
+}
+
+func peertubeUploadTargetRequest(ctx context.Context, method string, target uploadTarget, headers map[string]string, body io.Reader) (peertubeRawResponse, error) {
+	if target.raw == "" {
+		return peertubeRawResponse{}, &MediaUploadError{RetryClassification: MediaRetryTerminal, Err: fmt.Errorf("peertube upload target is missing")}
+	}
+	return peertubeRawRequestWithRedirect(ctx, method, target.raw, headers, body, false)
+}
+
+func peertubeRawRequestWithRedirect(ctx context.Context, method, rawURL string, headers map[string]string, body io.Reader, allowRedirect bool) (peertubeRawResponse, error) {
 	req, err := http.NewRequestWithContext(ctx, method, rawURL, body)
 	if err != nil {
 		return peertubeRawResponse{}, fmt.Errorf("creating peertube request: %w", err)
@@ -45,6 +56,13 @@ func peertubeRawRequest(ctx context.Context, method, rawURL string, headers map[
 	client := httpClient
 	if method == http.MethodPut || strings.HasPrefix(req.Header.Get(headerContentType), "multipart/") {
 		client = mediaHTTPClient(client)
+	}
+	if !allowRedirect {
+		cloned := *client
+		cloned.CheckRedirect = func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		}
+		client = &cloned
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -305,11 +323,14 @@ func (p *PeerTubeAdapter) runPeerTubeUploadWithCheckpoint(
 	checkpoint MediaUploadCheckpoint,
 ) (string, error) {
 	mimeType := textutil.FirstNonEmpty(req.MimeType, videoTypeMP4)
+	var target uploadTarget
 	if session.UploadURL == "" {
 		if err := checkUploadWrite(ctx, req); err != nil {
 			return "", err
 		}
-		uploadURL, existed, err := p.initPeerTubeUpload(ctx, accessToken, metadata, total, mimeType)
+		var existed bool
+		var err error
+		target, existed, err = p.initPeerTubeUpload(ctx, accessToken, metadata, total, mimeType)
 		if err != nil {
 			return "", err
 		}
@@ -319,7 +340,7 @@ func (p *PeerTubeAdapter) runPeerTubeUploadWithCheckpoint(
 				Err:                 fmt.Errorf("peertube reports this file was already uploaded"),
 			}
 		}
-		session.UploadURL = uploadURL
+		session.UploadURL = target.String()
 		state.Status = MediaUploadUploading
 		state.UploadedBytes = 0
 		state.RetryClassification = MediaRetrySafeResume
@@ -330,8 +351,14 @@ func (p *PeerTubeAdapter) runPeerTubeUploadWithCheckpoint(
 				return "", err
 			}
 		}
+	} else {
+		var err error
+		target, err = parsePeerTubeUploadTarget(p.instanceURL, session.UploadURL)
+		if err != nil {
+			return "", &MediaUploadError{RetryClassification: MediaRetryTerminal, Err: err}
+		}
 	}
-	uuid, err := p.sendPeerTubeChunks(ctx, accessToken, session.UploadURL, total, req, &state, checkpoint)
+	uuid, err := p.sendPeerTubeChunks(ctx, accessToken, target, total, req, &state, checkpoint)
 	if err != nil {
 		return "", err
 	}
@@ -351,10 +378,10 @@ func (p *PeerTubeAdapter) runPeerTubeUploadWithCheckpoint(
 	return uuid, nil
 }
 
-func (p *PeerTubeAdapter) initPeerTubeUpload(ctx context.Context, accessToken string, metadata map[string]any, total int64, mimeType string) (string, bool, error) {
+func (p *PeerTubeAdapter) initPeerTubeUpload(ctx context.Context, accessToken string, metadata map[string]any, total int64, mimeType string) (uploadTarget, bool, error) {
 	payload, err := json.Marshal(metadata)
 	if err != nil {
-		return "", false, fmt.Errorf("encoding peertube upload metadata: %w", err)
+		return uploadTarget{}, false, fmt.Errorf("encoding peertube upload metadata: %w", err)
 	}
 	headers := peertubeAuthHeaders(accessToken)
 	headers["X-Upload-Content-Length"] = strconv.FormatInt(total, 10)
@@ -362,48 +389,46 @@ func (p *PeerTubeAdapter) initPeerTubeUpload(ctx context.Context, accessToken st
 	headers[headerContentType] = contentTypeJSON
 	resp, err := peertubeRawRequest(ctx, http.MethodPost, p.instanceURL+"/api/v1/videos/upload-resumable", headers, bytes.NewReader(payload))
 	if err != nil {
-		return "", false, err
+		return uploadTarget{}, false, err
 	}
 	location := strings.TrimSpace(resp.header.Get("Location"))
 	switch resp.status {
 	case http.StatusCreated:
 		if location == "" {
-			return "", false, &MediaUploadError{RetryClassification: MediaRetryTerminal, Err: fmt.Errorf("peertube upload init returned no upload url")}
+			return uploadTarget{}, false, &MediaUploadError{RetryClassification: MediaRetryTerminal, Err: fmt.Errorf("peertube upload init returned no upload url")}
 		}
-		return resolvePeerTubeUploadURL(p.instanceURL, location), false, nil
+		target, err := parsePeerTubeUploadTarget(p.instanceURL, location)
+		if err != nil {
+			return uploadTarget{}, false, &MediaUploadError{RetryClassification: MediaRetryTerminal, Err: err}
+		}
+		return target, false, nil
 	case http.StatusOK:
 		// The server already holds this file; without an upload URL to
 		// resume against, the safe outcome is a terminal error rather than
 		// a blind re-upload that could duplicate the video.
 		if location != "" {
-			return resolvePeerTubeUploadURL(p.instanceURL, location), true, nil
+			target, err := parsePeerTubeUploadTarget(p.instanceURL, location)
+			if err != nil {
+				return uploadTarget{}, true, &MediaUploadError{RetryClassification: MediaRetryTerminal, Err: err}
+			}
+			return target, true, nil
 		}
-		return "", true, nil
+		return uploadTarget{}, true, nil
 	default:
-		return "", false, peertubeUploadError(resp.status, resp.body, "peertube upload init")
+		return uploadTarget{}, false, peertubeUploadError(resp.status, resp.body, "peertube upload init")
 	}
-}
-
-func resolvePeerTubeUploadURL(instanceURL, location string) string {
-	if strings.HasPrefix(location, "http://") || strings.HasPrefix(location, "https://") {
-		return location
-	}
-	if !strings.HasPrefix(location, "/") {
-		location = "/" + location
-	}
-	return strings.TrimRight(instanceURL, "/") + location
 }
 
 func (p *PeerTubeAdapter) sendPeerTubeChunks(
 	ctx context.Context,
-	accessToken, uploadURL string,
+	accessToken string,
+	target uploadTarget,
 	total int64,
 	req UploadMediaRequest,
 	state *ResumableMediaUploadState,
 	checkpoint MediaUploadCheckpoint,
 ) (string, error) {
 	offset := state.UploadedBytes
-	buffer := make([]byte, peertubeUploadChunkSize)
 	for offset < total {
 		end := offset + peertubeUploadChunkSize
 		if end > total {
@@ -412,13 +437,16 @@ func (p *PeerTubeAdapter) sendPeerTubeChunks(
 		headers := peertubeAuthHeaders(accessToken)
 		headers["Content-Type"] = contentTypeOctet
 		headers["Content-Range"] = fmt.Sprintf("bytes %d-%d/%d", offset, end-1, total)
-		if err := readPeerTubeChunk(req, offset, buffer[:end-offset]); err != nil {
+		chunkBody, err := newMediaPart(req, offset, end-offset)
+		if err != nil {
 			return "", err
 		}
 		if err := checkUploadWrite(ctx, req); err != nil {
+			_ = chunkBody.Close()
 			return "", err
 		}
-		resp, err := peertubeRawRequest(ctx, http.MethodPut, uploadURL, headers, bytes.NewReader(buffer[:end-offset]))
+		resp, err := peertubeUploadTargetRequest(ctx, http.MethodPut, target, headers, chunkBody)
+		_ = chunkBody.Close()
 		if err != nil {
 			return "", err
 		}
@@ -453,23 +481,6 @@ func (p *PeerTubeAdapter) sendPeerTubeChunks(
 		}
 	}
 	return "", &MediaUploadError{RetryClassification: MediaRetryTerminal, Err: fmt.Errorf("peertube upload ended without a video id")}
-}
-
-func readPeerTubeChunk(req UploadMediaRequest, offset int64, buffer []byte) error {
-	reader, err := req.OpenReaderAt(offset)
-	if err != nil {
-		return fmt.Errorf("opening peertube media at byte %d: %w", offset, err)
-	}
-	_, readErr := io.ReadFull(reader, buffer)
-	closeErr := reader.Close()
-	if readErr != nil {
-		return fmt.Errorf("reading peertube media at byte %d: %w", offset, readErr)
-	}
-	if closeErr != nil {
-		return fmt.Errorf("closing peertube media at byte %d: %w", offset, closeErr)
-	}
-
-	return nil
 }
 
 func peertubeUploadResponseUUID(body []byte) (string, error) {

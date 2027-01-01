@@ -406,13 +406,14 @@ func (f *FacebookAdapter) publishPhasedVideo(ctx context.Context, accessToken, p
 	if !safeContentID.MatchString(start.VideoID) || strings.Contains(start.VideoID, ":") || start.UploadURL == "" {
 		return "", facebookNotSent(fmt.Errorf("%s upload start did not return a video id and upload URL", label))
 	}
-	if err := validateFacebookUploadURL(start.UploadURL); err != nil {
+	target, err := parseFacebookUploadTarget(start.UploadURL)
+	if err != nil {
 		return "", facebookNotSent(err)
 	}
 	if err := req.Checkpoint(pendingFacebookVideo("transfer", start.VideoID)); err != nil {
 		return "", err
 	}
-	uploadResponse, err := doFacebookRupload(ctx, start.UploadURL, accessToken, media)
+	uploadResponse, err := doFacebookRupload(ctx, target, accessToken, media)
 	if err != nil {
 		return "", facebookUploadFailure("transfer", start.VideoID, fmt.Errorf("%s transfer: %w", label, err))
 	}
@@ -443,12 +444,15 @@ func confirmFacebookTransfer(uploadResponse []byte) error {
 
 // https://developers.facebook.com/docs/video-api/guides/reels-publishing/
 // https://developers.facebook.com/docs/page-stories-api/
-func doFacebookRupload(ctx context.Context, uploadURL, accessToken string, media facebookMedia) ([]byte, error) {
+func doFacebookRupload(ctx context.Context, target uploadTarget, accessToken string, media facebookMedia) ([]byte, error) {
+	if target.raw == "" {
+		return nil, errors.New("facebook upload target is missing")
+	}
 	var body io.Reader
 	if media.upload != nil {
 		body = io.LimitReader(media.upload.Reader, media.upload.Size)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, uploadURL, body)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.raw, body)
 	if err != nil {
 		return nil, fmt.Errorf("creating request: %w", err)
 	}
@@ -550,15 +554,6 @@ func (f *FacebookAdapter) finishFacebookVideo(ctx context.Context, accessToken, 
 		return "", &facebookPublishFailure{result: pending, err: err}
 	}
 	return "", &facebookPendingError{result: pending}
-}
-
-func validateFacebookUploadURL(rawURL string) error {
-	uploadURL, err := url.Parse(rawURL)
-	if err != nil || uploadURL.Scheme != "https" || uploadURL.Hostname() != facebookRuploadHost ||
-		uploadURL.Port() != "" || uploadURL.User != nil {
-		return fmt.Errorf("facebook returned an invalid upload URL")
-	}
-	return nil
 }
 
 func (f *FacebookAdapter) waitForFacebookVideoUpload(ctx context.Context, accessToken, videoID string) error {

@@ -113,13 +113,13 @@ func FetchLinkPreview(ctx context.Context, rawURL string) (LinkPreview, error) {
 	client := netguard.NewHTTPClient(8*time.Second, policy)
 	req, err := http.NewRequestWithContext(fetchCtx, http.MethodGet, parsed.String(), nil)
 	if err != nil {
-		return LinkPreview{}, err
+		return LinkPreview{}, netguard.SanitizeError(err)
 	}
 	req.Header.Set("Accept", "text/html")
 	req.Header.Set("User-Agent", "OpenPostLinkPreview/1.0")
 	resp, err := client.Do(req)
 	if err != nil {
-		return LinkPreview{}, err
+		return LinkPreview{}, netguard.SanitizeError(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {

@@ -16,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/services/mediastore"
 )
@@ -35,16 +34,14 @@ const (
 // request URL, which may contain credentials in its query string.
 type TransportError struct {
 	Kind TransportFailureKind
-	// source is set when the request stopped because of the file it was
-	// sending, not because of the connection.
-	source error
+	// cause keeps timeouts, cancellation and typed refusals matchable. Its text
+	// never holds the request URL.
+	cause error
 }
 
-func (e *TransportError) Unwrap() error { return e.source }
-
 func (e *TransportError) Error() string {
-	if e.source != nil {
-		return "provider request stopped: " + e.source.Error()
+	if errors.Is(e.cause, mediastore.ErrObjectChanged) {
+		return "provider request stopped: " + mediastore.ErrObjectChanged.Error()
 	}
 	switch e.Kind {
 	case TransportFailureTimeout:
@@ -56,21 +53,33 @@ func (e *TransportError) Error() string {
 	}
 }
 
+func (e *TransportError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.cause
+}
+
+// SanitizeTransportError scrubs request URLs from a transport failure while
+// preserving timeout, cancellation, and typed refusal matching.
+func SanitizeTransportError(err error) *TransportError {
+	return sanitizeTransportError(err)
+}
+
 func sanitizeTransportError(err error) *TransportError {
-	if errors.Is(err, mediastore.ErrObjectChanged) {
-		return &TransportError{Kind: TransportFailureCanceled, source: mediastore.ErrObjectChanged}
+	sanitized := netguard.SanitizeError(err)
+	// A changed file stopped this request, not the connection.
+	if errors.Is(sanitized, context.Canceled) || errors.Is(sanitized, mediastore.ErrObjectChanged) {
+		return &TransportError{Kind: TransportFailureCanceled, cause: sanitized}
 	}
-	if errors.Is(err, context.Canceled) {
-		return &TransportError{Kind: TransportFailureCanceled}
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return &TransportError{Kind: TransportFailureTimeout}
+	if errors.Is(sanitized, context.DeadlineExceeded) {
+		return &TransportError{Kind: TransportFailureTimeout, cause: sanitized}
 	}
 	var networkErr net.Error
-	if errors.As(err, &networkErr) && networkErr.Timeout() {
-		return &TransportError{Kind: TransportFailureTimeout}
+	if errors.As(sanitized, &networkErr) && networkErr.Timeout() {
+		return &TransportError{Kind: TransportFailureTimeout, cause: sanitized}
 	}
-	return &TransportError{Kind: TransportFailureConnection}
+	return &TransportError{Kind: TransportFailureConnection, cause: sanitized}
 }
 
 func newDefaultHTTPClient() *http.Client {
@@ -94,23 +103,7 @@ func newDefaultHTTPClient() *http.Client {
 			}
 		}
 	}
-	return &http.Client{Transport: transport, Timeout: 30 * time.Second, CheckRedirect: providerRedirectPolicy(policy)}
-}
-
-func providerRedirectPolicy(policy netguard.URLPolicy) func(*http.Request, []*http.Request) error {
-	return func(req *http.Request, via []*http.Request) error {
-		if len(via) >= 10 {
-			return fmt.Errorf("provider redirect limit exceeded")
-		}
-		if len(via) > 0 {
-			original := via[0]
-			credentialed := len(original.Header) > 0 || original.URL.Query().Get("access_token") != "" || original.URL.User != nil || original.Body != nil
-			if credentialed && (req.URL.Scheme != original.URL.Scheme || req.URL.Host != original.URL.Host) {
-				return fmt.Errorf("credential-bearing provider redirect changed origin")
-			}
-		}
-		return netguard.ValidateURL(req.Context(), req.URL, policy)
-	}
+	return netguard.NewHTTPClient(30*time.Second, policy, netguard.WithTransport(transport))
 }
 
 // Give binary transfers the same ceiling as YouTube uploads. A shorter
@@ -123,6 +116,26 @@ func mediaHTTPClient(base *http.Client) *http.Client {
 
 func doMediaRequest(ctx context.Context, method, url string, body io.Reader, headers map[string]string) ([]byte, error) {
 	return doRequestWithClient(ctx, mediaHTTPClient(httpClient), method, url, body, headers)
+}
+
+// doUploadTargetRequest sends a binary upload to a provider-validated target
+// without following redirects.
+func doUploadTargetRequest(ctx context.Context, method string, target uploadTarget, body io.Reader, headers map[string]string) ([]byte, error) {
+	respBody, _, err := sendUploadTargetRequest(ctx, method, target, body, headers)
+	return respBody, err
+}
+
+// sendUploadTargetRequest sends a binary upload to a provider-validated target
+// without following redirects and returns the response body and headers.
+func sendUploadTargetRequest(ctx context.Context, method string, target uploadTarget, body io.Reader, headers map[string]string) ([]byte, http.Header, error) {
+	if target.raw == "" {
+		return nil, nil, errors.New("provider upload target is missing")
+	}
+	client := mediaHTTPClient(httpClient)
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	return sendProviderRequest(ctx, client, method, target.raw, body, headers)
 }
 
 // DoRequest executes an HTTP request and returns the response body.
@@ -158,7 +171,7 @@ func doRequestWithClient(ctx context.Context, client *http.Client, method, url s
 func sendProviderRequest(ctx context.Context, client *http.Client, method, url string, body io.Reader, headers map[string]string) ([]byte, http.Header, error) {
 	req, err := http.NewRequestWithContext(ctx, method, url, body)
 	if err != nil {
-		return nil, nil, fmt.Errorf("creating request: %w", err)
+		return nil, nil, fmt.Errorf("creating request: %w", netguard.SanitizeError(err))
 	}
 	if media, ok := body.(*mediaBody); ok {
 		req.ContentLength, req.GetBody = media.size, media.reopen
@@ -215,14 +228,11 @@ func isResponseTooLarge(err error) bool {
 // *responseTooLargeError that callers must pass through unchanged to preserve
 // the shared error shape.
 func readProviderBody(resp *http.Response) ([]byte, error) {
-	body, err := bounded.Prefix(resp.Body, maxProviderResponseBytes+1)
-	if err != nil {
-		return nil, err
-	}
-	if len(body) > maxProviderResponseBytes {
+	body, err := netguard.ReadBounded(resp.Body, maxProviderResponseBytes)
+	if errors.Is(err, netguard.ErrResponseTooLarge) {
 		return nil, &responseTooLargeError{limit: maxProviderResponseBytes}
 	}
-	return body, nil
+	return body, err
 }
 
 // DoJSON marshals payload to JSON, sets Content-Type, and calls DoRequest.
@@ -283,7 +293,8 @@ func decodeJSONResponse[T any](body []byte, requestErr error, label string) (*T,
 	return &result, nil
 }
 
-// DoMultipart uploads a single file with related form fields.
+// DoMultipart streams a single file with related form fields using a known
+// Content-Length and never buffers the file payload in memory.
 func DoMultipart(ctx context.Context, url string, fieldName string, reader io.Reader, filename string, extraFields map[string]string, headers map[string]string) ([]byte, error) {
 	spool, err := spoolMedia(reader, 0, maxMediaFile)
 	if err != nil {

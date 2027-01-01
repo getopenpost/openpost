@@ -1,3 +1,3 @@
 ### Security
 
-- Clamp remote-reported provider capability limits against fixed server ceilings so a connected server cannot raise OpenPost upload or post bounds.
+- Enforce shared redirect, timeout, response-size, upload-host, and remote capability-limit safeguards across outbound HTTP requests, webhook deliveries, and media uploads.

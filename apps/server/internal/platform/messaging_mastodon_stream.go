@@ -38,7 +38,7 @@ func (m *MastodonAdapter) StreamMessageEvents(ctx context.Context, token, accoun
 	transport.ResponseHeaderTimeout = 15 * time.Second
 	transport.TLSHandshakeTimeout = 10 * time.Second
 	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := netguard.NewHTTPClient(0, policy, netguard.WithNoTimeout(), netguard.WithTransport(transport), netguard.WithNoRedirects())
 	return m.consumeMessageStream(ctx, client, endpoint.String(), token, accountID, connected, consume)
 }
 

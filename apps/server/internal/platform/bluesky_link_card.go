@@ -94,13 +94,13 @@ func fetchLinkImage(ctx context.Context, rawURL string) ([]byte, error) {
 	client := netguard.NewHTTPClient(10*time.Second, linkFetchPolicy())
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
 	if err != nil {
-		return nil, err
+		return nil, netguard.SanitizeError(err)
 	}
 	req.Header.Set("Accept", "image/*")
 	req.Header.Set("User-Agent", "OpenPostLinkPreview/1.0")
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, netguard.SanitizeError(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "image/") {

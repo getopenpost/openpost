@@ -54,10 +54,11 @@ func EncryptJPEG(reader io.Reader, size int64) (Image, error) {
 	return Image{Key: key, IV: iv, ciphertext: data}, nil
 }
 
-// Multipart builds an ADD with exactly one file, or a file-free FINALIZE.
-func (image Image) Multipart(finalize bool) (*bytes.Buffer, string, error) {
-	var body bytes.Buffer
-	writer := multipart.NewWriter(&body)
+// Multipart builds an ADD with exactly one file, or a file-free FINALIZE,
+// streaming the ciphertext directly without copying it into a second buffer.
+func (image Image) Multipart(finalize bool) (io.Reader, string, error) {
+	var envelope bytes.Buffer
+	writer := multipart.NewWriter(&envelope)
 	action := "ADD"
 	if finalize {
 		action = "FINALIZE"
@@ -65,20 +66,23 @@ func (image Image) Multipart(finalize bool) (*bytes.Buffer, string, error) {
 	if err := writer.WriteField("action", action); err != nil {
 		return nil, "", err
 	}
+	split := -1
 	if !finalize {
 		if err := writer.WriteField("part_number", "1"); err != nil {
 			return nil, "", err
 		}
-		part, err := writer.CreateFormFile("file", "story.enc.jpg")
-		if err != nil {
+		if _, err := writer.CreateFormFile("file", "story.enc.jpg"); err != nil {
 			return nil, "", err
 		}
-		if _, err := part.Write(image.ciphertext); err != nil {
-			return nil, "", err
-		}
+		split = envelope.Len()
 	}
 	if err := writer.Close(); err != nil {
 		return nil, "", err
 	}
-	return &body, writer.FormDataContentType(), nil
+	data := envelope.Bytes()
+	if split < 0 {
+		return bytes.NewReader(data), writer.FormDataContentType(), nil
+	}
+	body := io.MultiReader(bytes.NewReader(data[:split]), bytes.NewReader(image.ciphertext), bytes.NewReader(data[split:]))
+	return body, writer.FormDataContentType(), nil
 }

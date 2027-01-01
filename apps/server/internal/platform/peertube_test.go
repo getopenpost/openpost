@@ -127,7 +127,7 @@ func newFakePeerTube(t *testing.T) (*httptest.Server, *fakePeerTube) {
 		}
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	})
-	return newProviderTestServer(t, mux), fake
+	return newProviderTLSTestServer(t, mux), fake
 }
 
 func TestPeerTubeLoginAndChannelSelection(t *testing.T) {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+
+	"github.com/openpost/backend/internal/netguard"
 )
 
 // ErrAppRefused means the provider turned down this server's own app, for
@@ -29,7 +31,7 @@ type statusRecorder struct {
 func (r *statusRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	base := r.base
 	if base == nil {
-		base = http.DefaultTransport
+		base = netguard.CloneDefaultTransport()
 	}
 	// oauth1 creates background requests and reads the entire response.
 	resp, err := base.RoundTrip(req.WithContext(r.ctx))

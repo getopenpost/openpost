@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/openpost/backend/internal/telemetry"
@@ -39,6 +41,8 @@ var (
 	ErrWelcomeConfirmationReplay = errors.New("your details changed since this checkout started. Start it again")
 )
 
+var webhookAccessWarning sync.Once
+var ErrSubscriptionPending = errors.New("waiting for Paddle to link the checkout subscription")
 var errConfiguration = errors.New("billing provider is not configured")
 var errCanceledCheckoutReconciliation = errors.New("checkout was canceled during Paddle reconciliation")
 
@@ -882,6 +886,12 @@ func (s *Service) HandleJob(ctx context.Context, jobType, payload string) error 
 		return fmt.Errorf("paddle event missing entity id")
 	}
 	subscription, err := s.processPaddleEvent(ctx, event, entityID)
+	if errors.Is(err, paddle.ErrForbidden) {
+		webhookAccessWarning.Do(func() {
+			slog.ErrorContext(ctx, "Paddle denied access. Check the API key and its permissions, then replay failed billing jobs.")
+		})
+		return configurationError("Paddle denied access")
+	}
 	if err != nil {
 		return err
 	}
@@ -918,6 +928,15 @@ func (s *Service) processTransactionEvent(ctx context.Context, entityID string) 
 	}
 	subscriptionID := pointerString(transaction.SubscriptionID)
 	if subscriptionID == "" {
+		// Paddle can complete checkout before the transaction exposes its
+		// subscription. Keep the signed event queued for another canonical read.
+		attempt, err := s.checkoutAttempt(ctx, customDataString(transaction.CustomData, "checkout_id"))
+		if err != nil {
+			return nil, err
+		}
+		if attempt.CheckoutAttemptID != "" && attempt.ProviderSubscriptionID == "" && attempt.Status != "canceled" {
+			return nil, ErrSubscriptionPending
+		}
 		customerID := textutil.FirstNonEmpty(pointerString(transaction.CustomerID), transaction.Customer.ID)
 		if customerID == "" {
 			return nil, nil
@@ -1011,7 +1030,7 @@ var errOtherCheckoutSubscription = errors.New("paddle subscription does not matc
 
 func (s *Service) resolvePaddleSubscription(ctx context.Context, subscription *paddle.Subscription, fallbackCustom paddle.CustomData) (resolvedPaddleSubscription, error) {
 	customData := subscription.CustomData
-	if len(customData) == 0 {
+	if customDataString(customData, "checkout_id") == "" {
 		customData = fallbackCustom
 	}
 	attempt, err := s.checkoutAttempt(ctx, customDataString(customData, "checkout_id"))
@@ -1146,7 +1165,7 @@ func (s *Service) storeSubscription(ctx context.Context, model *models.BillingSu
 
 func (s *Service) terminateCanceledCheckoutSubscription(ctx context.Context, subscription *paddle.Subscription, fallbackCustom paddle.CustomData) (bool, error) {
 	customData := subscription.CustomData
-	if len(customData) == 0 {
+	if customDataString(customData, "checkout_id") == "" {
 		customData = fallbackCustom
 	}
 	checkoutID := customDataString(customData, "checkout_id")

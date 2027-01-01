@@ -1225,6 +1225,14 @@ func (w *BackgroundWorker) classifyJobFailure(ctx context.Context, job *models.J
 	if job.Type == jobregistry.TypeRepurposeSuggestions {
 		return classifyRepurposeFailure(processErr)
 	}
+	if job.Type == jobregistry.TypeBillingWebhook {
+		switch {
+		case billingservice.IsConfigurationError(processErr):
+			return classifiedJobFailure{message: "Check the Paddle configuration before replaying this event."}
+		case errors.Is(processErr, billingservice.ErrSubscriptionPending):
+			return classifiedJobFailure{retryable: true, retryAfter: time.Minute, message: processErr.Error()}
+		}
+	}
 
 	if continuation, ok := classifyJobContinuation(processErr); ok {
 		return continuation

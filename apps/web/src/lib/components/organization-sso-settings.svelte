@@ -598,7 +598,10 @@
 				throw new Error(m.settings_sso_domain_create_failed(), { cause: createError });
 			}
 			if (mutationIsCurrent(sequence, targetOrganizationID)) {
-				pendingDNS = { name: data.dns_name, value: data.dns_value };
+				// A domain that moved from another provider keeps its proof.
+				pendingDNS = data.domain.verified_at
+					? null
+					: { name: data.dns_name, value: data.dns_value };
 				if (domainName.trim() === submittedDomainName) domainName = '';
 			}
 			await refreshOrganizationQueries(targetOrganizationID, actorID, sequence);

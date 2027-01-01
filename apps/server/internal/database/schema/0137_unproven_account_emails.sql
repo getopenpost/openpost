@@ -1,8 +1,10 @@
 -- Accounts created by an organization's own sign-in provider were stored with a
 -- verified address, whatever the provider said about it. An organization only
 -- vouches for domains it verified, so the claim is removed from accounts outside
--- them. People keep signing in as before. Their address is verified again when
--- the organization verifies the domain and they sign in, or by a mailed code.
+-- them. People keep signing in through their provider as before. Their address is
+-- verified again when the organization verifies the domain and they sign in. An
+-- account that also has a password can prove it with a mailed code at its next
+-- password sign-in. One without a password has only the first way.
 --
 -- Only accounts that never proved their address another way match: confirming a
 -- new address stores a later time than the account's creation. The instance must
@@ -17,8 +19,9 @@ WITH unproven AS (
     WHERE person.email_verified_at = person.created_at
       AND NOT EXISTS (
           SELECT 1 FROM identity_provider_domains AS owned
-          WHERE owned.provider_id = created.provider_id
+          WHERE owned.organization_id = created.organization_id
             AND owned.verified_at IS NOT NULL
+            AND person.email NOT LIKE '%@%@%'
             AND owned.domain = split_part(person.email, '@', 2)
       )
 )

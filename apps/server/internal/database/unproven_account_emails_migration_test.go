@@ -30,15 +30,19 @@ func TestMigrationWithdrawsAddressesNobodyProved(t *testing.T) {
 			('owner', 'owner@example.com', '2026-01-01', '2026-01-01 00:05'),
 			('outside', 'outside@elsewhere.example', '2026-01-02', '2026-01-02'),
 			('pending-domain', 'person@pending.example', '2026-01-02', '2026-01-02'),
+			('two-addresses', 'x@company.example@elsewhere.example', '2026-01-02', '2026-01-02'),
 			('inside', 'inside@company.example', '2026-01-02', '2026-01-02'),
+			('moved-domain', 'person@moved.example', '2026-01-02', '2026-01-02'),
 			('changed', 'changed@elsewhere.example', '2026-01-02', '2026-01-03'),
 			('instance', 'instance@elsewhere.example', '2026-01-02', '2026-01-02')`,
 		`INSERT INTO organizations (id, name, created_by) VALUES ('org', 'Org', 'owner')`,
 		`INSERT INTO identity_providers (id, organization_id, source, issuer, name, client_id) VALUES
 			('company', 'org', 'database', 'https://company.example', 'Company', 'c'),
+			('second', 'org', 'database', 'https://second.example', 'Second', 's'),
 			('instance', NULL, 'environment', 'https://instance.example', 'Instance', 'i')`,
 		`INSERT INTO identity_provider_domains (id, provider_id, organization_id, domain, verification_hash, verified_at, created_by_user_id) VALUES
 			('proven', 'company', 'org', 'company.example', 'h', now(), 'owner'),
+			('moved', 'second', 'org', 'moved.example', 'h', now(), 'owner'),
 			('pending', 'company', 'org', 'pending.example', 'h', NULL, 'owner')`,
 		`INSERT INTO identity_audit_events (id, organization_id, provider_id, subject_user_id, action)
 			SELECT 'created-' || id, CASE WHEN id = 'instance' THEN NULL ELSE 'org' END,
@@ -48,7 +52,7 @@ func TestMigrationWithdrawsAddressesNobodyProved(t *testing.T) {
 		_, err := db.ExecContext(t.Context(), statement)
 		require.NoError(t, err, statement)
 	}
-	require.Equal(t, []string{"changed", "inside", "instance", "owner"}, verifiedUsers(t, db))
+	require.Equal(t, []string{"changed", "inside", "instance", "moved-domain", "owner"}, verifiedUsers(t, db))
 }
 
 // The first address verified on an instance makes an administrator, so the

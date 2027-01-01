@@ -19,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/netguard"
+	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/uptrace/bun"
 )
 
@@ -84,6 +85,12 @@ func (s *Service) UpsertProvider(ctx context.Context, input ProviderUpsertInput)
 	existing, err := s.providerForUpsert(ctx, input.ID, input.OrganizationID)
 	if err != nil {
 		return nil, err
+	}
+	// Said before the new issuer is contacted. saveHostedProvider decides.
+	if existing.ID != "" && existing.Issuer != issuer {
+		if err := requireNobodyLinked(ctx, s.db, existing.ID); err != nil {
+			return nil, err
+		}
 	}
 	row, err := s.buildHostedProvider(input, issuer, existing)
 	if err != nil {
@@ -234,7 +241,11 @@ func requireIssuerUnchangedOrUnused(ctx context.Context, tx bun.Tx, row *models.
 	if err != nil || issuer == row.Issuer {
 		return err
 	}
-	linked, err := tx.NewSelect().Model((*models.UserIdentity)(nil)).Where("provider_id = ?", row.ID).Exists(ctx)
+	return requireNobodyLinked(ctx, tx, row.ID)
+}
+
+func requireNobodyLinked(ctx context.Context, db bun.IDB, providerID string) error {
+	linked, err := db.NewSelect().Model((*models.UserIdentity)(nil)).Where("provider_id = ?", providerID).Exists(ctx)
 	if err != nil {
 		return err
 	}
@@ -491,15 +502,12 @@ func (s *Service) CreateDomain(
 		CreatedByUserID:  actorUserID,
 		CreatedAt:        s.now(),
 	}
-	err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		// A domain belongs to one provider. Adding it to another provider of the
-		// same organization moves it there, to be verified again.
-		if _, err := tx.NewDelete().Model((*models.IdentityProviderDomain)(nil)).
-			Where("domain = ? AND organization_id = ? AND provider_id <> ?", domain, organizationID, providerID).
-			Exec(txCtx); err != nil {
+	err = organizationguard.WithOrganization(ctx, s.db, organizationID, func(txCtx context.Context, tx bun.IDB) error {
+		moved, err := moveDomain(txCtx, tx, row)
+		if err != nil || moved {
 			return err
 		}
-		_, err := tx.NewInsert().Model(row).Exec(txCtx)
+		_, err = tx.NewInsert().Model(row).Exec(txCtx)
 		return err
 	})
 	if database.IsUniqueViolation(err) {
@@ -508,12 +516,38 @@ func (s *Service) CreateDomain(
 	if err != nil {
 		return nil, err
 	}
+	if !row.VerifiedAt.IsZero() {
+		return &DomainCreateResult{Domain: *row}, nil
+	}
 	return &DomainCreateResult{
 		Domain:            *row,
 		VerificationToken: token,
 		DNSName:           "_openpost-sso." + domain,
 		DNSValue:          "openpost-verification=" + token,
 	}, nil
+}
+
+// moveDomain gives a domain the organization already added to another of its
+// providers, and reports whether there was one. The organization owns the proof,
+// so a verified domain stays verified. An unverified one gets the new DNS value.
+func moveDomain(ctx context.Context, tx bun.IDB, row *models.IdentityProviderDomain) (bool, error) {
+	var added models.IdentityProviderDomain
+	err := tx.NewSelect().Model(&added).
+		Where("domain = ? AND organization_id = ? AND provider_id <> ?", row.Domain, row.OrganizationID, row.ProviderID).
+		For("UPDATE").Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	added.ProviderID = row.ProviderID
+	if added.VerifiedAt.IsZero() {
+		added.VerificationHash = row.VerificationHash
+	}
+	*row = added
+	_, err = tx.NewUpdate().Model(row).Column("provider_id", "verification_hash").WherePK().Exec(ctx)
+	return true, err
 }
 
 func (s *Service) VerifyDomain(ctx context.Context, organizationID, domainID, actorUserID string) error {

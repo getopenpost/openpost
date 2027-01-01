@@ -2,8 +2,8 @@
 // the person using the account. Invitations, administrator lists and mail rely
 // on that claim, so it can only be stored from a Proof, and a Proof can only
 // come from one of the functions here. TestOnlyProofsVerifyAnAddress fails on
-// code that sets users.email_verified_at anywhere else, or that asks for a
-// proof from a place nobody reviewed.
+// code that names users.email_verified_at for anything but checking it, or that
+// asks for a proof from a place nobody reviewed.
 package emailproof
 
 import (
@@ -31,17 +31,22 @@ type Proof struct {
 	at      time.Time
 }
 
-// ByCode proves an address whose owner returned a code we mailed to it.
-func ByCode(address string, at time.Time) Proof {
+// newProof proves nothing without a time: an account counts as verified by the
+// time stored with it.
+func newProof(address string, at time.Time) Proof {
+	if at.IsZero() {
+		return Proof{}
+	}
 	return Proof{address: normalize(address), at: at}
 }
+
+// ByCode proves an address whose owner returned a code we mailed to it.
+func ByCode(address string, at time.Time) Proof { return newProof(address, at) }
 
 // ByOperator proves an address on the word of whoever runs the instance: an
 // account they create, a proxy they trust to sign people in, or registration
 // with email verification switched off.
-func ByOperator(address string, at time.Time) Proof {
-	return Proof{address: normalize(address), at: at}
-}
+func ByOperator(address string, at time.Time) Proof { return newProof(address, at) }
 
 // ByProvider proves an address an identity provider says is verified. The
 // operator chose the instance's own providers, so their word is enough. Any
@@ -71,7 +76,7 @@ func ByProvider(
 	if address == "" || !saysVerified {
 		return Proof{}, ErrNotVerified
 	}
-	return Proof{address: address, at: at}, nil
+	return newProof(address, at), nil
 }
 
 // ChosenByOperator reports whether the instance's configuration names the

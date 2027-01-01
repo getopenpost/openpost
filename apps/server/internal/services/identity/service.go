@@ -26,6 +26,7 @@ import (
 	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/services/credentialguard"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/waitlist"
 	"github.com/openpost/backend/internal/usernames"
 	"github.com/uptrace/bun"
@@ -714,6 +715,9 @@ func (s *Service) linkIdentity(
 		LastLoginAt: now,
 	}
 	return s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		if err := lockProviderOrganization(txCtx, tx, provider); err != nil {
+			return err
+		}
 		if err := insertIdentity(txCtx, tx, identity, verified.Issuer); err != nil {
 			return err
 		}
@@ -756,13 +760,20 @@ func insertIdentity(ctx context.Context, tx bun.Tx, identity *models.UserIdentit
 // account whose address is not verified yet.
 func (s *Service) provisioningProof(
 	ctx context.Context,
+	tx bun.Tx,
 	provider models.IdentityProvider,
 	verified VerifiedIdentity,
 ) (emailproof.Proof, error) {
 	if verified.Email == "" {
 		return emailproof.Proof{}, ErrVerifiedEmailRequired
 	}
-	proof, err := emailproof.ByProvider(ctx, s.db, provider, verified.Email, verified.EmailVerified, s.now())
+	if err := credentialguard.LockFirstUserBootstrap(ctx, tx); err != nil {
+		return emailproof.Proof{}, err
+	}
+	if err := lockProviderOrganization(ctx, tx, provider); err != nil {
+		return emailproof.Proof{}, err
+	}
+	proof, err := emailproof.ByProvider(ctx, tx, provider, verified.Email, verified.EmailVerified, s.now())
 	if errors.Is(err, emailproof.ErrNotVerified) {
 		if emailproof.ChosenByOperator(provider) || provider.RequireVerifiedEmail {
 			return emailproof.Proof{}, ErrVerifiedEmailRequired
@@ -802,18 +813,21 @@ func (s *Service) createJITUser(
 	provider models.IdentityProvider,
 	verified VerifiedIdentity,
 ) (*models.User, error) {
-	proof, err := s.provisioningProof(ctx, provider, verified)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.ensureJITEmailAvailable(ctx, verified.Email); err != nil {
-		return nil, err
-	}
-	user, linkedIdentity, err := s.newJITIdentity(ctx, provider, verified, proof)
+	user, linkedIdentity, err := s.newJITIdentity(ctx, provider, verified)
 	if err != nil {
 		return nil, err
 	}
 	err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		proof, err := s.provisioningProof(txCtx, tx, provider, verified)
+		if err != nil {
+			return err
+		}
+		if err := ensureJITEmailAvailable(txCtx, tx, verified.Email); err != nil {
+			return err
+		}
+		proof.Apply(user)
+		user.IsAdmin = provider.ID == EnvironmentProviderID && provider.Source == "environment" &&
+			s.bootstrapSubjectAllowed(provider.Issuer, verified.Subject, proof.Address())
 		if err := s.insertJITUser(txCtx, tx, provider, user, linkedIdentity, verified.Issuer); err != nil {
 			return err
 		}
@@ -828,11 +842,24 @@ func (s *Service) createJITUser(
 	return user, nil
 }
 
-func (s *Service) ensureJITEmailAvailable(ctx context.Context, email string) error {
-	exists, err := s.db.NewSelect().
-		Model((*models.User)(nil)).
-		Where("email = ?", email).
-		Exists(ctx)
+// lockProviderOrganization holds the provider's organization before any of its
+// rows. Deleting the organization and moving its domains take the same lock
+// first, so they wait for a sign-in being stored, or it waits for them.
+func lockProviderOrganization(ctx context.Context, tx bun.Tx, provider models.IdentityProvider) error {
+	if provider.OrganizationID == "" {
+		return nil
+	}
+	err := organizationguard.LockOrganization(ctx, tx, provider.OrganizationID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrProviderNotFound
+	}
+	return err
+}
+
+// ensureJITEmailAvailable tells someone who has an account to sign in and link
+// the provider, also while registration is closed to new people.
+func ensureJITEmailAvailable(ctx context.Context, tx bun.Tx, email string) error {
+	exists, err := tx.NewSelect().Model((*models.User)(nil)).Where("email = ?", email).Exists(ctx)
 	if err != nil {
 		return err
 	}
@@ -846,7 +873,6 @@ func (s *Service) newJITIdentity(
 	ctx context.Context,
 	provider models.IdentityProvider,
 	verified VerifiedIdentity,
-	proof emailproof.Proof,
 ) (*models.User, *models.UserIdentity, error) {
 	now := s.now()
 	userID := uuid.NewString()
@@ -860,11 +886,8 @@ func (s *Service) newJITIdentity(
 		Username:    username,
 		DisplayName: verified.Name,
 		AvatarURL:   verified.Picture,
-		IsAdmin: provider.ID == EnvironmentProviderID && provider.Source == "environment" &&
-			s.bootstrapSubjectAllowed(provider.Issuer, verified.Subject, proof.Address()),
-		CreatedAt: now,
+		CreatedAt:   now,
 	}
-	proof.Apply(user)
 	linkedIdentity := &models.UserIdentity{
 		ID:          uuid.NewString(),
 		ProviderID:  provider.ID,
@@ -1094,9 +1117,6 @@ func (s *Service) insertJITUser(
 ) error {
 	if waitlist.BlocksSignup(ctx, s.config.WaitlistEnabled) {
 		return ErrRegistrationsClosed
-	}
-	if err := credentialguard.LockFirstUserBootstrap(ctx, tx); err != nil {
-		return err
 	}
 	userCount, err := tx.NewSelect().Model((*models.User)(nil)).Count(ctx)
 	if err != nil {

@@ -258,14 +258,8 @@ func (s *Service) complete(ctx context.Context, challenge models.EmailVerificati
 			return err
 		}
 		if s.config.RegistrationsDisabled && verifiedCount > 0 {
-			// Invitees registered with their invitation while registration was
-			// closed; the verified address still has to be invited.
-			invited, err := workspaceteam.InvitationAdmitsRegistration(txCtx, tx, user.Email, "", now)
-			if err != nil {
+			if err := requireAdmitted(txCtx, tx, user, now); err != nil {
 				return err
-			}
-			if !invited {
-				return ErrRegistrationsClosed
 			}
 		}
 		if err := consumeChallenge(txCtx, tx, challenge, now); err != nil {
@@ -279,6 +273,24 @@ func (s *Service) complete(ctx context.Context, challenge models.EmailVerificati
 		}
 		return nil
 	})
+}
+
+// requireAdmitted keeps new accounts out while registration is closed. Someone
+// with a linked identity was let in before and only proves their address again.
+// Invitees registered with their invitation; the address still has to be invited.
+func requireAdmitted(ctx context.Context, tx bun.Tx, user models.User, now time.Time) error {
+	linked, err := tx.NewSelect().Model((*models.UserIdentity)(nil)).Where("user_id = ?", user.ID).Exists(ctx)
+	if err != nil || linked {
+		return err
+	}
+	invited, err := workspaceteam.InvitationAdmitsRegistration(ctx, tx, user.Email, "", now)
+	if err != nil {
+		return err
+	}
+	if !invited {
+		return ErrRegistrationsClosed
+	}
+	return nil
 }
 
 // markVerified stores the address the returned code proved.

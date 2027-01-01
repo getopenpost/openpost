@@ -132,11 +132,11 @@ func (s *Service) CreateAuthorizationCode(ctx context.Context, input Authorizati
 	if strings.TrimSpace(input.UserID) == "" {
 		return nil, ErrInvalidRequest
 	}
-	scope, err := normalizeScope(input.Scope)
+	workspaceID, err := s.normalizeWorkspaceScope(ctx, input.Actor, input.UserID, input.WorkspaceID)
 	if err != nil {
 		return nil, err
 	}
-	workspaceID, err := s.normalizeWorkspaceScope(ctx, input.Actor, input.UserID, input.WorkspaceID, scope)
+	scope, err := normalizeScope(input.Scope)
 	if err != nil {
 		return nil, err
 	}
@@ -271,7 +271,7 @@ func (s *Service) issueApprovedToken(ctx context.Context, tx bun.Tx, code *model
 		return nil, ErrInvalidGrant
 	}
 	approval := workspaceaccess.StoredAuthority{UserID: code.UserID, WorkspaceID: code.WorkspaceID, OrganizationID: code.OrganizationID, IdentityProviderID: code.IdentityProviderID, AssuredAt: code.AssuredAt}
-	allowed, err := workspaceaccess.NewAuthorizer(tx).AuthorizeTokenGrant(ctx, approval, scopeLevel(grantedScope), now, expiresAt)
+	allowed, err := workspaceaccess.NewAuthorizer(tx).AuthorizeTokenGrant(ctx, approval, workspaceaccess.LevelRead, now, expiresAt)
 	if err != nil {
 		return nil, err
 	}
@@ -323,15 +323,7 @@ func (s *Service) lockExchangeCode(ctx context.Context, tx bun.Tx, input TokenRe
 	return &code, nil
 }
 
-// Only the read scope can be approved by a viewer.
-func scopeLevel(scope string) workspaceaccess.Level {
-	if scope == apitokens.ScopeMCPRead {
-		return workspaceaccess.LevelRead
-	}
-	return workspaceaccess.LevelEdit
-}
-
-func (s *Service) normalizeWorkspaceScope(ctx context.Context, actor workspaceaccess.ActorFacts, userID, workspaceID, scope string) (string, error) {
+func (s *Service) normalizeWorkspaceScope(ctx context.Context, actor workspaceaccess.ActorFacts, userID, workspaceID string) (string, error) {
 	workspaceID = strings.TrimSpace(workspaceID)
 	if workspaceID == "" {
 		return "", nil
@@ -339,7 +331,7 @@ func (s *Service) normalizeWorkspaceScope(ctx context.Context, actor workspaceac
 	if actor.UserID == "" || strings.TrimSpace(actor.UserID) != strings.TrimSpace(userID) {
 		return "", ErrWorkspaceNotAllowed
 	}
-	decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, workspaceID, actor, scopeLevel(scope))
+	decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, workspaceID, actor, workspaceaccess.LevelRead)
 	if err != nil {
 		return "", err
 	}

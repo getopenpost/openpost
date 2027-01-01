@@ -216,7 +216,9 @@ func TestExchangeRechecksApprovalAndSpendsRefusedCode(t *testing.T) {
 		allowed             bool
 	}{
 		{"member removed", "mcp:read", "DELETE FROM workspace_members WHERE user_id='user-1'", false},
-		{"write permission lost", "mcp:full", "UPDATE workspace_members SET role='viewer'", false},
+		{"viewer at exchange", "mcp:full", "UPDATE workspace_members SET role='viewer'", true},
+		{"viewer at approval", "mcp:full", "", true},
+		{"provider disabled", "mcp:full", "UPDATE identity_providers SET is_active=false", false},
 		{"reader retained", "mcp:read", "UPDATE workspace_members SET role='viewer'", true},
 		{"policy changed", "mcp:read", "UPDATE organization_sso_policies SET api_token_mode='deny'", false},
 		{"provider no longer allowed", "mcp:read", "UPDATE organization_sso_policies SET provider_ids='[]'", false},
@@ -238,6 +240,10 @@ func TestExchangeRechecksApprovalAndSpendsRefusedCode(t *testing.T) {
 				&models.SessionIdentityAssurance{SessionID: "session", ProviderID: "provider", UserID: "user-1", AuthTime: now, ExpiresAt: now.Add(time.Hour), AMR: `["mfa"]`},
 			} {
 				_, err := db.NewInsert().Model(row).Exec(ctx)
+				require.NoError(t, err)
+			}
+			if tc.name == "viewer at approval" {
+				_, err := db.ExecContext(ctx, "UPDATE workspace_members SET role='viewer'")
 				require.NoError(t, err)
 			}
 			service := NewService(db, apitokens.NewService(db))

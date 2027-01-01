@@ -139,8 +139,8 @@ workspace-scoped token can only list that workspace and MCP tools reject any
 request whose `workspace_id` targets another workspace. Manual tokens created in
 Settings support the same optional workspace boundary.
 
-A workspace-bound code requires read access for `mcp:read` and edit access for
-`mcp:full`. Exchange checks the approver and organization token policy again.
+Exchange checks the approver’s workspace access and organization token policy again.
+Each tool checks the caller’s current role before acting.
 If access has changed or the approved token would already have expired, the
 code is spent and the client must request approval again.
 

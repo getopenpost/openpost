@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -182,6 +183,75 @@ func TestTikTokInboxUploadWithALostFinalAnswer(t *testing.T) {
 				Settings: map[string]interface{}{"content_posting_method": "UPLOAD"},
 			})
 			require.Equal(t, 1, inits)
+			if tc.kept {
+				require.NoError(t, err)
+				require.Equal(t, "inbox-1", id)
+			} else {
+				require.Error(t, err)
+			}
+		})
+	}
+}
+
+// A stored file that stops the send and an answer that is cut off look alike:
+// both end early. Only the first proves that TikTok lacks part of the video.
+func TestTikTokInboxUploadTellsAShortFileFromACutOffAnswer(t *testing.T) {
+	originalDelay := tiktokChunkRetryDelay
+	tiktokChunkRetryDelay = 0
+	t.Cleanup(func() { tiktokChunkRetryDelay = originalDelay })
+	const uploadURL = "https://open-upload.tiktokapis.com/video/?upload_id=1"
+	for _, tc := range []struct {
+		name string
+		// files are the stored bytes found before each attempt; the last one
+		// repeats and an empty one cannot be opened.
+		files   []string
+		cutOff  bool
+		puts    int
+		lookups int
+		kept    bool
+	}{
+		{"answer cut off", []string{"video"}, true, tiktokChunkUploadMaxAttempts, 1, true},
+		{"file gone after a cut off answer", []string{"video", ""}, true, 1, 1, true},
+		{"file short after a cut off answer", []string{"video", "vid"}, true, 2, 1, true},
+		{"file short from the start", []string{"vid"}, false, 1, 0, false},
+		{"file longer than declared", []string{"video and more"}, false, 1, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			puts, lookups := 0, 0
+			replaceHTTPClientWith(t, &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.URL.String() {
+				case tiktokVideoInboxInitURL:
+					return jsonResponse(req, `{"data":{"publish_id":"inbox-1","upload_url":"`+uploadURL+`"},"error":{"code":"ok"}}`), nil
+				case uploadURL:
+					puts++
+					if _, err := io.Copy(io.Discard, req.Body); err != nil {
+						return nil, err
+					}
+					response := jsonResponseWithStatus(req, http.StatusCreated, `{}`)
+					if tc.cutOff {
+						response.Body = io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF))
+					}
+					return response, nil
+				case tiktokPublishStatusURL:
+					lookups++
+					return jsonResponse(req, `{"data":{"status":"SEND_TO_USER_INBOX"}}`), nil
+				}
+				t.Errorf("unexpected request %s %s", req.Method, req.URL)
+				return nil, errors.New("unexpected request")
+			})})
+			id, err := NewTikTokAdapter("", "", "").UploadMediaWithMetadata(t.Context(), "token", "", UploadMediaRequest{
+				MimeType: "video/mp4", Size: 5,
+				OpenReaderAt: func(offset int64) (io.ReadCloser, error) {
+					file := tc.files[min(puts, len(tc.files)-1)]
+					if file == "" {
+						return nil, errors.New("storage unavailable")
+					}
+					return io.NopCloser(strings.NewReader(file[offset:])), nil
+				},
+				Settings: map[string]interface{}{"content_posting_method": "UPLOAD"},
+			})
+			require.Equal(t, tc.puts, puts)
+			require.Equal(t, tc.lookups, lookups)
 			if tc.kept {
 				require.NoError(t, err)
 				require.Equal(t, "inbox-1", id)

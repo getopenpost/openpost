@@ -558,7 +558,13 @@ func isTikTokPublishFailure(err error) bool {
 	return errors.As(err, &providerErr) && strings.HasPrefix(providerErr.Code, "tiktok_publish_failed:")
 }
 
-var errTikTokVideoExceedsDeclaredSize = errors.New("tiktok video exceeds declared size")
+// A stored file that no longer matches its declared size stops a send before
+// TikTok has the whole range. An answer that is cut off also ends early, so
+// these never share io.ErrUnexpectedEOF with the connection.
+var (
+	errTikTokVideoExceedsDeclaredSize = errors.New("tiktok video exceeds declared size")
+	errTikTokVideoEndsEarly           = errors.New("tiktok video ends before its declared size")
+)
 
 func prepareTikTokChunkOpener(
 	req UploadMediaRequest,
@@ -612,7 +618,7 @@ func (e *exactTailReader) Read(p []byte) (int, error) {
 	e.remaining -= int64(n)
 	if err != nil {
 		if errors.Is(err, io.EOF) && e.remaining > 0 {
-			return n, io.ErrUnexpectedEOF
+			return n, errTikTokVideoEndsEarly
 		}
 		return n, err
 	}
@@ -695,7 +701,7 @@ func uploadTikTokChunk(ctx context.Context, target uploadTarget, openChunk func(
 		}
 		reader, openErr := openChunk()
 		if openErr != nil {
-			return false, fmt.Errorf("opening tiktok upload chunk: %w", openErr)
+			return answerLost, fmt.Errorf("opening tiktok upload chunk: %w", openErr)
 		}
 		body := &mediaBody{ReadCloser: reader, size: chunkSize}
 		_, err = doUploadTargetRequest(ctx, http.MethodPut, target, body, headers)
@@ -703,11 +709,13 @@ func uploadTikTokChunk(ctx context.Context, target uploadTarget, openChunk func(
 		if err == nil {
 			return false, nil
 		}
-		if errors.Is(err, errTikTokVideoExceedsDeclaredSize) {
-			return false, errTikTokVideoExceedsDeclaredSize
-		}
-		if ctx.Err() != nil || errors.Is(err, io.ErrUnexpectedEOF) {
+		if ctx.Err() != nil {
 			return false, err
+		}
+		for _, cause := range []error{errTikTokVideoExceedsDeclaredSize, errTikTokVideoEndsEarly} {
+			if errors.Is(err, cause) {
+				return answerLost, cause
+			}
 		}
 		answerLost = answerLost || !ErrorProvesRefusal(err)
 		if !isRetryableTikTokChunkError(ctx, err) || attempt == tiktokChunkUploadMaxAttempts-1 {

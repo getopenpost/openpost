@@ -54,19 +54,18 @@ func trustedProxyMiddleware(cidrs []string) echo.MiddlewareFunc {
 			client := peer
 			directInternal := directInternalRequest(req, peer, trusted)
 			if err == nil && trusted(peer) {
-				hops := strings.Split(req.Header.Get("X-Forwarded-For"), ",")
+				hops := forwardedValues(req, "X-Forwarded-For")
 				for i := len(hops) - 1; i >= 0 && trusted(client); i-- {
-					hop, parseErr := netip.ParseAddr(strings.TrimSpace(hops[i]))
+					hop, parseErr := netip.ParseAddr(hops[i])
 					if parseErr != nil {
 						break
 					}
 					client = hop
 				}
-				proto := strings.ToLower(strings.TrimSpace(req.Header.Get("X-Forwarded-Proto")))
-				if proto != "https" && proto != "http" {
-					req.Header.Del("X-Forwarded-Proto")
-				} else {
+				if proto := forwardedScheme(req); proto != "" {
 					req.Header.Set("X-Forwarded-Proto", proto)
+				} else {
+					req.Header.Del("X-Forwarded-Proto")
 				}
 			} else {
 				req.Header.Del("X-Forwarded-Proto")
@@ -92,5 +91,31 @@ func trustedProxyMiddleware(cidrs []string) echo.MiddlewareFunc {
 // the socket address in that case.
 func directInternalRequest(req *http.Request, peer netip.Addr, trusted func(netip.Addr) bool) bool {
 	return (peer.IsLoopback() || (peer.IsPrivate() && trusted(peer))) &&
-		req.Header.Get("X-Forwarded-For") == "" && req.Header.Get("Forwarded") == ""
+		strings.Join(forwardedValues(req, "X-Forwarded-For"), "") == "" &&
+		strings.Join(forwardedValues(req, "Forwarded"), "") == ""
+}
+
+// forwardedValues reads every line of a header as the one list HTTP says it is.
+// A proxy may add its own line, and the client wrote the first one.
+func forwardedValues(req *http.Request, header string) []string {
+	values := strings.Split(strings.Join(req.Header.Values(header), ","), ",")
+	for i, value := range values {
+		values[i] = strings.TrimSpace(value)
+	}
+	return values
+}
+
+// forwardedScheme is the scheme that every proxy agrees on, or empty.
+func forwardedScheme(req *http.Request) string {
+	schemes := forwardedValues(req, "X-Forwarded-Proto")
+	first := strings.ToLower(schemes[0])
+	for _, scheme := range schemes {
+		if !strings.EqualFold(scheme, first) {
+			return ""
+		}
+	}
+	if first != "http" && first != "https" {
+		return ""
+	}
+	return first
 }

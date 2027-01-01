@@ -29,7 +29,7 @@ For Caddy or Nginx running on the same host and connecting over loopback:
 OPENPOST_TRUSTED_PROXY_CIDRS=127.0.0.1/32,::1/128
 ```
 
-For a container network or tunnel, use its actual upstream connection addresses or dedicated subnet instead. Do not trust all networks or a shared subnet containing untrusted clients. Keep the backend private. The trusted proxy must overwrite client-supplied forwarded headers; OpenPost walks client IPs from right to left and accepts the scheme only from a trusted immediate peer.
+For a container network or tunnel, use its actual upstream connection addresses or dedicated subnet instead. Do not trust all networks or a shared subnet containing untrusted clients. Keep the backend private. The trusted proxy must overwrite client-supplied forwarded headers; OpenPost walks client IPs from right to left and accepts the scheme only from a trusted immediate peer. A forwarded header that arrives on several lines counts as one list, in the order the lines arrive. When the lines name different schemes, OpenPost treats the request as plain HTTP.
 
 After recreating the backend with these settings, sign in through its public HTTPS URL and save a draft. Confirm the session cookie has `Secure`, and that a direct request to the backend cannot choose its client IP or scheme through forwarded headers.
 

@@ -62,3 +62,38 @@ func TestEveryRouteKnowsTheRequestItAnswers(t *testing.T) {
 		}
 	}
 }
+
+// Proxies may add a line of their own instead of extending the one they got.
+func TestRepeatedForwardingHeadersReadAsOneList(t *testing.T) {
+	var ip string
+	var secure bool
+	e := echo.New()
+	UseTrustedProxies(e, []string{"10.0.0.0/24"})
+	e.GET("/", func(c echo.Context) error {
+		ip, secure = GetClientIP(c.Request().Context()), IsSecureRequest(c.Request().Context())
+		return c.NoContent(http.StatusNoContent)
+	})
+	for _, tc := range []struct {
+		name           string
+		forwarded      []string
+		proto          []string
+		client         string
+		secureExpected bool
+	}{
+		{"the proxy's line comes last", []string{"198.51.100.1", "203.0.113.4"}, nil, "203.0.113.4", false},
+		{"two proxies", []string{"198.51.100.1", "203.0.113.4, 10.0.0.3"}, nil, "203.0.113.4", false},
+		{"an empty first line", []string{"", "203.0.113.4"}, nil, "203.0.113.4", false},
+		{"one scheme, said twice", []string{"203.0.113.4"}, []string{"https", "https"}, "203.0.113.4", true},
+		{"two schemes", []string{"203.0.113.4"}, []string{"https", "http"}, "203.0.113.4", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+			req.RemoteAddr = "10.0.0.2:1"
+			req.Header["X-Forwarded-For"] = tc.forwarded
+			req.Header["X-Forwarded-Proto"] = tc.proto
+			e.ServeHTTP(httptest.NewRecorder(), req)
+			require.Equal(t, tc.client, ip)
+			require.Equal(t, tc.secureExpected, secure)
+		})
+	}
+}

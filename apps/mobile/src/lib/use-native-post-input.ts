@@ -11,6 +11,9 @@ type NativeEvents = Pick<
   "onChangeSelection" | "onChangeText" | "onChangeHtml" | "onPasteImages"
 >;
 
+const shown = (value: PostTextValue) =>
+  JSON.stringify({ body: value.body, mentions: value.mentions ?? [] });
+
 export function useNativePostInput({
   value,
   onChange,
@@ -33,18 +36,20 @@ export function useNativePostInput({
   const plain = useRef(value.body);
   const selection = useRef({ start: 0, end: 0 });
   const [editorError, setEditorError] = useState<string | null>(null);
+  /** What the editor sent that has not come back as `value` yet, oldest first. */
+  const sent = useRef<string[]>([]);
   function emit(next: PostTextValue) {
     if (JSON.stringify(emitted.current) === JSON.stringify(next)) return;
     emitted.current = next;
+    sent.current.push(shown(next));
     onChange(next);
   }
   useEffect(() => {
-    const sameVisual =
-      JSON.stringify({ body: value.body, mentions: value.mentions ?? [] }) ===
-      JSON.stringify({
-        body: emitted.current.body,
-        mentions: emitted.current.mentions ?? [],
-      });
+    const own = sent.current.indexOf(shown(value));
+    sent.current = own < 0 ? [] : sent.current.slice(own + 1);
+    // Newer letters are on their way, and writing these older ones back would erase them.
+    if (sent.current.length) return;
+    const sameVisual = shown(value) === shown(emitted.current);
     emitted.current = value;
     confirmed.current = value;
     plain.current = value.body;

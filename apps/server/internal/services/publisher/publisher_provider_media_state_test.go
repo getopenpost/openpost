@@ -3,13 +3,16 @@ package publisher
 import (
 	"context"
 	"fmt"
+	"io"
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/lifecycle"
+	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/testdb"
@@ -196,6 +199,59 @@ func (f *expiringXMediaAdapter) UploadMediaResumable(_ context.Context, _, _ str
 	state := platform.ResumableMediaUploadState{ProviderMediaID: id, TotalBytes: req.Size, UploadedBytes: req.Size, Status: platform.MediaUploadReady, RetryClassification: platform.MediaRetryNone, SessionExpiresAt: time.Now().UTC().Add(time.Hour)}
 	return id, checkpoint(state)
 }
+
+type readingResumableAdapter struct {
+	fakePublisherAdapter
+	uploads int
+}
+
+// UploadMediaResumable fails the way a real adapter does: a saved position,
+// then a wrapper that would allow another attempt from there.
+func (f *readingResumableAdapter) UploadMediaResumable(_ context.Context, _, _ string, req platform.UploadMediaRequest, state platform.ResumableMediaUploadState, checkpoint platform.MediaUploadCheckpoint) (string, error) {
+	f.uploads++
+	const session = "https://upload.example/session-secret"
+	state.OpaqueState, state.UploadedBytes, state.Status = `{"session_url":"`+session+`"}`, 5, platform.MediaUploadUploading
+	if err := checkpoint(state); err != nil {
+		return "", err
+	}
+	reader, err := req.OpenReaderAt(0)
+	if err != nil {
+		return "", err
+	}
+	defer reader.Close()
+	if _, err := io.ReadAll(reader); err != nil {
+		return "", &platform.MediaUploadError{RetryClassification: platform.MediaRetrySafeResume, Err: fmt.Errorf("sending to %s: %w", session, err)}
+	}
+	return "media-id", nil
+}
+
+func TestAChangedFileEndsItsDelivery(t *testing.T) {
+	t.Parallel()
+	for name, adapter := range map[string]platform.Publisher{"resumable": &readingResumableAdapter{}, "single request": &fakePublisherAdapter{}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			// The fixture records a hash that its stored bytes do not have.
+			srv := newMediaFixture(t, "linkedin", "short_video", "{}", models.MediaAttachment{
+				ID: "video", FilePath: mediastore.NewSealedKey("clip.mp4").String(), MimeType: "video/mp4",
+			})
+			_, err := srv.upload(t, adapter)
+			failure := deliveryfailure.Classify(err)
+			require.Equal(t, "media_file_changed", failure.Code, "%v", err)
+			require.False(t, failure.Retryable)
+			require.NotContains(t, err.Error(), "session-secret")
+			var delivery models.RenditionMediaDelivery
+			require.NoError(t, srv.db.NewSelect().Model(&delivery).Where("media_id = 'video'").Scan(t.Context()))
+			require.Equal(t, string(platform.MediaRetryTerminal), delivery.RetryClassification)
+			require.Empty(t, delivery.SessionStateEnc)
+			require.Zero(t, delivery.UploadedBytes)
+			opened := len(srv.storage.opened)
+			_, err = srv.upload(t, adapter)
+			require.Error(t, err)
+			require.Len(t, srv.storage.opened, opened, "the file is not read or sent again")
+		})
+	}
+}
+
 func TestPublisherRefreshesExpiredReadyXMedia(t *testing.T) {
 	adapter := &expiringXMediaAdapter{}
 	srv := newMediaFixture(t, "x", "image", "{}", models.MediaAttachment{

@@ -110,7 +110,7 @@ func (s *Service) openUploadMedia(ctx context.Context, media []models.MediaAttac
 		readers = append(readers, reader)
 		inputs = append(inputs, platform.UploadMediaRequest{
 			MimeType:   item.MimeType,
-			Filename:   mediaFilename(item),
+			Filename:   mediastore.Filename(item),
 			Size:       item.Size,
 			Reader:     reader,
 			Width:      item.Width,

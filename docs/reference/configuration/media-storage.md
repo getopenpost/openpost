@@ -76,10 +76,11 @@ When `OPENPOST_EDITION=cloud`, OpenPost refuses to start unless:
 
 `OPENPOST_S3_PUBLIC_BASE_URL` is required in cloud mode because social networks need stable public media links.
 
-At startup, OpenPost writes, reads, verifies, and deletes a small object under
+At startup, OpenPost writes, reads, verifies, copies, and deletes a small object under
 `.openpost-readiness/`. The bucket credential must allow `PutObject`,
 `GetObject`, and `DeleteObject`, not only bucket discovery. Sealing an upload
-uses `CopyObject`, which the same read and write permissions cover. The readiness
+uses `CopyObject`, which the same read and write permissions cover on most stores;
+the check names it when the store refuses the copy. The readiness
 endpoint repeats this bounded capability check after a short cache interval and
 returns `503` if required object storage is unavailable. Normal S3 reads,
 writes, multipart uploads, and deletes inherit caller cancellation and
@@ -119,7 +120,7 @@ Streaming upload flow:
 
 A presigned `PUT` URL stays valid until it expires, so OpenPost never uses the object it writes as finished media. Completion first copies that object inside the bucket to a new `sealed-` key that no client gets a URL for, then checks the copy, and records the copy's key with the finished media row. The uploaded object is deleted, and deleted again after its URL has expired. The parts of a multipart upload go to a `sealed-` key directly, because their URLs stop working when OpenPost completes the upload. An unfinished upload has no readable file at `/media/`.
 
-When OpenPost later sends a sealed file to a social network, it compares the bytes with the SHA-256 from completion and stops the upload if they differ. Keep the object keys when you move a bucket; the check does not depend on `ETag` values, so the copy tool does not matter.
+When OpenPost later sends a sealed file to a social network from its first byte, it compares the bytes with the SHA-256 from completion and stops the upload if they differ. An upload that continues from a later byte, and a network that downloads the file from a link, do not get this second check. Keep the object keys when you move a bucket; the check does not depend on `ETag` values, so the copy tool does not matter.
 
 Completion reads the whole stored object to check its size and compute its SHA-256 for deduplication. Cold object storage can serve it at about 30 MB/s, so a large video takes minutes, longer than a proxy such as Cloudflare waits for a response (100 seconds). When the client accepts a pending answer, a `media_upload_verify` job on its own worker lane seals and reads the object instead and records the result on the media row; the next completion call finishes the upload from that result. Clients that do not send the flag keep the synchronous behavior.
 

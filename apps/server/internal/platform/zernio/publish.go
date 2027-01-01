@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/mediastore"
 )
 
 // CredentialGuard rechecks the workspace binding after a potentially slow
@@ -173,6 +174,9 @@ func (p *publisher) putMedia(ctx context.Context, target string, file platform.U
 	req.ContentLength = file.Size
 	req.Header.Set("Content-Type", file.MimeType)
 	resp, err := p.client.http.Do(req)
+	if errors.Is(err, mediastore.ErrObjectChanged) {
+		return fmt.Errorf("%w: %w", errRequest, mediastore.ErrObjectChanged)
+	}
 	if err != nil {
 		return errRequest
 	}

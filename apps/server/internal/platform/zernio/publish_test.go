@@ -7,9 +7,11 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -327,4 +329,21 @@ func TestAmbiguousPostSurvivesWorkerRecovery(t *testing.T) {
 		})
 		require.True(t, providerwrite.IsAmbiguous(err), "%v", err)
 	}
+}
+
+func TestPublishKeepsAChangedFileRecognisable(t *testing.T) {
+	c := mock(t, uploadSteps(t)[0])
+	reserve := c.http.Transport
+	c.http.Transport = roundTrip(func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodPut {
+			return reserve.RoundTrip(req)
+		}
+		_, err := io.ReadAll(req.Body)
+		return nil, err
+	})
+	req, media := imageRequest()
+	media[0].Reader = iotest.ErrReader(mediastore.ErrObjectChanged)
+	_, err := c.Publisher("secret", "instagram", "dest", nil).(platform.DirectMediaPublisher).PublishWithMedia(t.Context(), "", "", req, media)
+	require.ErrorIs(t, err, mediastore.ErrObjectChanged)
+	require.NotContains(t, err.Error(), "storage-token")
 }

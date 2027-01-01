@@ -52,8 +52,12 @@ func (b *uploadBucket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPut:
 		if source := r.Header.Get("X-Amz-Copy-Source"); source != "" {
 			body, ok := b.objects[strings.TrimPrefix(strings.TrimPrefix(source, "/"), "media/")]
-			if !ok || r.Header.Get("X-Amz-Copy-Source-If-Match") != objectTag(body) {
-				w.WriteHeader(http.StatusPreconditionFailed)
+			if !ok {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			if r.Header.Get("X-Amz-Copy-Source-If-Match") != "" {
+				w.WriteHeader(http.StatusNotImplemented) // not every store supports it
 				return
 			}
 			b.objects[key] = bytes.Clone(body)
@@ -99,16 +103,21 @@ func (b *uploadBucket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func createBucketUpload(t *testing.T, body []byte) (*mediaDirectUploadTestServer, *uploadBucket, CreateMediaUploadSessionResponse) {
+func openBucketStorage(t *testing.T, bucket *uploadBucket) (*mediastore.S3Storage, error) {
 	t.Helper()
-	bucket := &uploadBucket{objects: map[string][]byte{}}
 	server := httptest.NewServer(bucket)
 	t.Cleanup(server.Close)
-	srv := newMediaDirectUploadTestServer(t, nil, entitlements.NewSelfHostedService())
-	storage, err := mediastore.NewS3Storage(t.Context(), mediastore.S3Config{
+	return mediastore.NewS3Storage(t.Context(), mediastore.S3Config{
 		Endpoint: server.URL, ForcePathStyle: true, Bucket: "media", Region: "auto",
 		AccessKeyID: "test", SecretAccessKey: "test",
 	})
+}
+
+func createBucketUpload(t *testing.T, body []byte) (*mediaDirectUploadTestServer, *uploadBucket, CreateMediaUploadSessionResponse) {
+	t.Helper()
+	bucket := &uploadBucket{objects: map[string][]byte{}}
+	srv := newMediaDirectUploadTestServer(t, nil, entitlements.NewSelfHostedService())
+	storage, err := openBucketStorage(t, bucket)
 	require.NoError(t, err)
 	srv.handler.storage = storage
 	resp := srv.postJSON(t, "/api/v1/media/upload-session", map[string]any{
@@ -232,7 +241,29 @@ func TestInterruptedCompletionServesNothingAndCanBeRetried(t *testing.T) {
 	require.Equal(t, http.StatusOK, readUpload(t, srv, id).Code)
 }
 
-// A release before sealing recorded digests of the client's own object.
+func TestStorageThatCannotCopyIsNotReady(t *testing.T) {
+	bucket := &uploadBucket{objects: map[string][]byte{}, loseCopyReplies: true}
+	_, err := openBucketStorage(t, bucket)
+	require.ErrorContains(t, err, "must allow CopyObject")
+	require.Empty(t, bucket.keys(), "the check leaves nothing behind")
+}
+
+// The verification job can seal an upload while another request gives it up.
+//
+//nolint:paralleltest // mutates DeferredUploadVerificationBytes
+func TestGivingUpAnUploadRemovesTheCopyItPointsAtNow(t *testing.T) {
+	lowerDeferredVerificationThreshold(t, 1024)
+	srv, bucket, session := createBucketUpload(t, deferredTestVideo(2048))
+	before := loadUploadRow(t, srv, session.MediaID)
+	requireVerifying(t, completeUpload(t, srv, session.MediaID, true), session.MediaID)
+	require.Equal(t, 1, runVerifyJobs(t, srv, session.MediaID))
+	sealed := loadUploadRow(t, srv, session.MediaID).FilePath
+	require.NotEqual(t, before.FilePath, sealed)
+	require.NoError(t, srv.handler.retirePendingDirectUpload(t.Context(), &before))
+	require.Equal(t, mediaFailedStatus, loadUploadRow(t, srv, session.MediaID).ProcessingStatus)
+	require.NotContains(t, bucket.keys(), sealed)
+}
+
 func TestCopyThatFinishesAfterItsRequestFailedIsRemoved(t *testing.T) {
 	srv, bucket, session := createBucketUpload(t, deferredTestVideo(2048))
 	bucket.set(func() { bucket.loseCopyReplies = true })
@@ -244,6 +275,7 @@ func TestCopyThatFinishesAfterItsRequestFailedIsRemoved(t *testing.T) {
 	require.Equal(t, []string{session.Upload.ObjectKey}, bucket.keys())
 }
 
+// A release before sealing recorded digests of the client's own object.
 func TestCompletionIgnoresADigestOfAWritableObject(t *testing.T) {
 	original := deferredTestVideo(2048)
 	srv, _, session := createBucketUpload(t, original)

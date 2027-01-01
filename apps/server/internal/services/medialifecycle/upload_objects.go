@@ -71,13 +71,13 @@ func SealUpload(ctx context.Context, db bun.IDB, storage mediastore.BlobStorage,
 
 // Adopt gives the object to the media row that the same transaction points at
 // Path, and schedules the deletion of the object the row named before. It fails
-// when cleanup already claimed the object.
+// when cleanup ever claimed the object, also if that job was requeued since.
 func (o *UploadObject) Adopt(ctx context.Context, tx bun.Tx) error {
 	if o.reservation == "" {
 		return nil
 	}
 	result, err := tx.NewDelete().Model((*models.Job)(nil)).
-		Where("id = ? AND status = ?", o.reservation, jobregistry.StatusPending).Exec(ctx)
+		Where("id = ? AND status = ? AND lease_generation = 0", o.reservation, jobregistry.StatusPending).Exec(ctx)
 	if err != nil {
 		return err
 	}

@@ -18,6 +18,7 @@ import (
 
 	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/netguard"
+	"github.com/openpost/backend/internal/services/mediastore"
 )
 
 var httpClient = newDefaultHTTPClient()
@@ -34,9 +35,17 @@ const (
 // request URL, which may contain credentials in its query string.
 type TransportError struct {
 	Kind TransportFailureKind
+	// source is set when the request stopped because of the file it was
+	// sending, not because of the connection.
+	source error
 }
 
+func (e *TransportError) Unwrap() error { return e.source }
+
 func (e *TransportError) Error() string {
+	if e.source != nil {
+		return "provider request stopped: " + e.source.Error()
+	}
 	switch e.Kind {
 	case TransportFailureTimeout:
 		return "provider request timed out"
@@ -48,6 +57,9 @@ func (e *TransportError) Error() string {
 }
 
 func sanitizeTransportError(err error) *TransportError {
+	if errors.Is(err, mediastore.ErrObjectChanged) {
+		return &TransportError{Kind: TransportFailureCanceled, source: mediastore.ErrObjectChanged}
+	}
 	if errors.Is(err, context.Canceled) {
 		return &TransportError{Kind: TransportFailureCanceled}
 	}

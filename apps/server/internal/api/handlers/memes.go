@@ -1008,7 +1008,7 @@ func (h *MemeHandler) loadOverlayImages(ctx context.Context, workspaceID string,
 	}
 	var images []models.MediaAttachment
 	if err := h.db.NewSelect().Model(&images).
-		Column("id", "file_path", "asset_kind", "mime_type", "trashed_at", "processing_status", "size", "width", "height").
+		Column("id", "file_path", "file_hash", "asset_kind", "mime_type", "trashed_at", "processing_status", "size", "width", "height").
 		Where("workspace_id = ? AND id IN (?)", workspaceID, bun.List(ids)).Scan(ctx); err != nil {
 		return nil, huma.Error500InternalServerError("failed to load overlay media")
 	}

@@ -237,6 +237,7 @@ func (s *S3Storage) probeCapabilities(ctx context.Context) error {
 		return fmt.Errorf("create readiness object key: %w", err)
 	}
 	key := ".openpost-readiness/" + hex.EncodeToString(randomSuffix[:])
+	copied := key + "-copy"
 	content := []byte("openpost-storage-ready")
 	cleanupRequired := true
 	defer func() {
@@ -246,6 +247,7 @@ func (s *S3Storage) probeCapabilities(ctx context.Context) error {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.readinessTimeout)
 		defer cancel()
 		_ = s.Delete(cleanupCtx, key)
+		_ = s.Delete(cleanupCtx, copied)
 	}()
 
 	if _, err := s.Save(ctx, key, bytes.NewReader(content)); err != nil {
@@ -266,8 +268,13 @@ func (s *S3Storage) probeCapabilities(ctx context.Context) error {
 	if !bytes.Equal(stored, content) {
 		return fmt.Errorf("readiness object content did not match")
 	}
-	if err := s.Delete(ctx, key); err != nil {
-		return fmt.Errorf("delete readiness object: %w", err)
+	if err := s.copyObject(ctx, key, copied); err != nil {
+		return fmt.Errorf("copy readiness object, the storage credentials must allow CopyObject: %w", err)
+	}
+	for _, object := range []string{key, copied} {
+		if err := s.Delete(ctx, object); err != nil {
+			return fmt.Errorf("delete readiness object: %w", err)
+		}
 	}
 	cleanupRequired = false
 	return nil

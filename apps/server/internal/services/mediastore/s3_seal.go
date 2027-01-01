@@ -17,9 +17,9 @@ import (
 // deadline instead of the transport's response-header timeout.
 const s3CopyTimeout = 15 * time.Minute
 
-// SealUpload copies an incoming object inside the bucket. The size check and
-// the copy name the same ETag, so a write between them fails the copy instead
-// of slipping in.
+// SealUpload copies an incoming object inside the bucket. The size check only
+// avoids copying an object that cannot be accepted. A client can still replace
+// the object before the copy, so the caller checks the sealed copy itself.
 func (s *S3Storage) SealUpload(ctx context.Context, incoming IncomingKey, sealed SealedKey, size int64) error {
 	if incoming.name == "" || sealed.name == "" {
 		return errors.New("sealing an upload needs both object keys")
@@ -42,11 +42,14 @@ func (s *S3Storage) SealUpload(ctx context.Context, incoming IncomingKey, sealed
 	}
 	copyCtx, cancelCopy := context.WithTimeout(ctx, s3CopyTimeout)
 	defer cancelCopy()
-	_, err = s.client.CopyObject(copyCtx, &s3.CopyObjectInput{
-		Bucket:            aws.String(s.bucket),
-		Key:               aws.String(sealed.name),
-		CopySource:        aws.String(url.PathEscape(s.bucket) + "/" + url.PathEscape(incoming.name)),
-		CopySourceIfMatch: head.ETag,
+	return s.copyObject(copyCtx, incoming.name, sealed.name)
+}
+
+func (s *S3Storage) copyObject(ctx context.Context, from, to string) error {
+	_, err := s.client.CopyObject(ctx, &s3.CopyObjectInput{
+		Bucket:     aws.String(s.bucket),
+		Key:        aws.String(to),
+		CopySource: aws.String(url.PathEscape(s.bucket) + "/" + (&url.URL{Path: from}).EscapedPath()),
 	}, func(options *s3.Options) {
 		options.HTTPClient = s3CopyHTTPClient
 	})

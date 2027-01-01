@@ -90,7 +90,7 @@ func correctBlueskyImageOrientation(
 	media *models.MediaAttachment,
 	open openMediaFunc,
 ) {
-	if media.MimeType != "image/jpeg" || open == nil || strings.TrimSpace(media.FilePath) == "" {
+	if media.MimeType != "image/jpeg" || open == nil {
 		return
 	}
 	reader, err := open(ctx, *media)
@@ -133,7 +133,7 @@ func verifyBlueskyGalleryObject(
 	media *models.MediaAttachment,
 	open openMediaFunc,
 ) error {
-	if open == nil || strings.TrimSpace(media.FilePath) == "" {
+	if open == nil {
 		return fmt.Errorf("stored object is unavailable")
 	}
 	reader, err := open(ctx, *media)

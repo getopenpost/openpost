@@ -12,7 +12,6 @@ import (
 	"maps"
 	"net"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -100,7 +99,10 @@ func (s *Service) nonResumablePlatformMediaID(
 	message := ""
 	if err != nil {
 		classification, classified := platform.MediaRetryClassificationForError(err)
-		if !classified || classification == platform.MediaRetryNone {
+		switch {
+		case errors.Is(err, mediastore.ErrObjectChanged):
+			classification = platform.MediaRetryTerminal
+		case !classified || classification == platform.MediaRetryNone:
 			classification = platform.MediaRetrySafeResume
 		}
 		state.Status = platform.MediaUploadFailed
@@ -262,6 +264,11 @@ func (s *Service) recordRenditionMediaUploadFailure(
 	classification, classified := platform.MediaRetryClassificationForError(uploadErr)
 	failureCode := deliveryfailure.Classify(uploadErr).Code
 	switch {
+	case errors.Is(uploadErr, mediastore.ErrObjectChanged):
+		// What the provider holds so far came from another file, so no attempt
+		// may continue from there.
+		state.RetryClassification = platform.MediaRetryTerminal
+		state.OpaqueState, state.UploadedBytes, state.SessionExpiresAt = "", 0, time.Time{}
 	case classified:
 		state.RetryClassification = classification
 	case state.ProviderMediaID != "":
@@ -321,6 +328,8 @@ func redactResumableMediaStateFromError(err error, opaqueState string) error {
 	var httpErr *platform.HTTPError
 	var netErr net.Error
 	switch {
+	case errors.Is(err, mediastore.ErrObjectChanged):
+		cause = mediastore.ErrObjectChanged
 	case errors.As(err, &httpErr):
 		cloned := *httpErr
 		cause = &cloned
@@ -576,7 +585,6 @@ func (s *Service) renditionUploadRequest(ctx context.Context, workspaceID string
 	if s.storage == nil {
 		return platform.UploadMediaRequest{}, nil, fmt.Errorf("media storage is not configured")
 	}
-	source := mediastore.NewMediaSource(s.storage, media)
 	readers := make([]io.ReadCloser, 0, 3)
 	closeReaders := func() {
 		for _, reader := range readers {
@@ -586,7 +594,7 @@ func (s *Service) renditionUploadRequest(ctx context.Context, workspaceID string
 	var data io.ReadCloser
 	if openPrimaryReader {
 		var err error
-		if data, err = source.OpenAt(ctx, 0); err != nil {
+		if data, err = mediastore.OpenMedia(ctx, s.storage, media); err != nil {
 			return platform.UploadMediaRequest{}, nil, mediaAccessError(media, err)
 		}
 		readers = append(readers, data)
@@ -615,7 +623,7 @@ func (s *Service) renditionUploadRequest(ctx context.Context, workspaceID string
 		Profile:       rendition.Profile,
 		OutputProfile: rendition.OutputProfile,
 		MimeType:      media.MimeType,
-		Filename:      mediaFilename(media),
+		Filename:      mediastore.Filename(media),
 		Size:          media.Size,
 		Width:         media.Width,
 		Height:        media.Height,
@@ -625,7 +633,7 @@ func (s *Service) renditionUploadRequest(ctx context.Context, workspaceID string
 		Settings:      settings,
 		Reader:        data,
 		OpenReaderAt: func(offset int64) (io.ReadCloser, error) {
-			reader, err := source.OpenAt(ctx, offset)
+			reader, err := mediastore.OpenMediaAt(ctx, s.storage, media, offset)
 			if errors.Is(err, fs.ErrNotExist) {
 				return nil, mediaAccessError(media, err)
 			}
@@ -634,13 +642,13 @@ func (s *Service) renditionUploadRequest(ctx context.Context, workspaceID string
 	}
 	if thumbnail != nil {
 		req.ThumbnailMimeType = thumbnail.MimeType
-		req.ThumbnailFilename = mediaFilename(*thumbnail)
+		req.ThumbnailFilename = mediastore.Filename(*thumbnail)
 		req.ThumbnailSize = thumbnail.Size
 		req.ThumbnailReader = thumbnailReader
 	}
 	if caption != nil {
 		req.CaptionMimeType = caption.MimeType
-		req.CaptionFilename = mediaFilename(*caption)
+		req.CaptionFilename = mediastore.Filename(*caption)
 		req.CaptionSize = caption.Size
 		req.CaptionReader = captionReader
 	}
@@ -699,10 +707,6 @@ func (s *Service) captionFiles(ctx context.Context, workspaceID string, ids []st
 		}
 	}
 	return resolved, nil
-}
-
-func mediaFilename(media models.MediaAttachment) string {
-	return textutil.FirstNonEmptyRaw(media.OriginalFilename, filepath.Base(media.FilePath))
 }
 
 // openSettingMedia opens related media named by a destination setting. The

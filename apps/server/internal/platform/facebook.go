@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/textutil"
 )
 
@@ -1141,11 +1142,11 @@ func facebookNotSent(err error) error {
 }
 
 // facebookUploadFailure reports a failure between the start of a video upload
-// and its finish call. Nothing is published yet. A refusal ends the upload,
-// and an unclear answer leaves it to be resumed.
+// and its finish call. Nothing is published yet. A refusal or a changed file
+// ends the upload, and an unclear answer leaves it to be resumed.
 func facebookUploadFailure(stage, videoID string, err error) error {
 	failure := &facebookPublishFailure{result: pendingFacebookVideo(stage, videoID), err: normalizeMetaPublishError(err)}
-	if ErrorProvesRefusal(failure.err) {
+	if ErrorProvesRefusal(failure.err) || errors.Is(err, mediastore.ErrObjectChanged) {
 		failure.result = NotSentResult(failure.result)
 	}
 	return failure

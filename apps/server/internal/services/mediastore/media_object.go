@@ -10,7 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"path/filepath"
-	"sync"
+	"strings"
 
 	"github.com/openpost/backend/internal/models"
 )
@@ -22,6 +22,9 @@ var (
 	// ErrUnfinished reads as a missing file: an upload the server has not
 	// accepted has no media to show.
 	ErrUnfinished = fmt.Errorf("media upload is not finished: %w", fs.ErrNotExist)
+	// ErrIncompleteRow is a mistake in the caller: every sealed file has a
+	// recorded hash and size, so the query did not select them.
+	ErrIncompleteRow = errors.New("media row was loaded without its file_hash and size")
 )
 
 // ReadableKey names the object behind a media row. It refuses an unfinished
@@ -30,12 +33,22 @@ func ReadableKey(media models.MediaAttachment) (string, error) {
 	if Unfinished(media) {
 		return "", ErrUnfinished
 	}
-	return filepath.Base(media.FilePath), nil
+	if strings.TrimSpace(media.FilePath) == "" {
+		return "", errors.New("media row has no stored file")
+	}
+	key := filepath.Base(media.FilePath)
+	if isSealed(key) && (media.FileHash == "" || media.Size <= 0) {
+		return "", fmt.Errorf("media %s: %w", media.ID, ErrIncompleteRow)
+	}
+	return key, nil
 }
 
-// OpenMedia reads a media row's file from the start. See MediaSource.
-func OpenMedia(ctx context.Context, storage BlobStorage, media models.MediaAttachment) (io.ReadCloser, error) {
-	return NewMediaSource(storage, media).OpenAt(ctx, 0)
+// Filename is the name a person gave the file, or the stored one.
+func Filename(media models.MediaAttachment) string {
+	if media.OriginalFilename != "" {
+		return media.OriginalFilename
+	}
+	return filepath.Base(media.FilePath)
 }
 
 // CheckMedia reports whether a media row's file can be read, without reading it.
@@ -47,97 +60,51 @@ func CheckMedia(ctx context.Context, storage BlobStorage, media models.MediaAtta
 	return CheckObject(ctx, storage, key)
 }
 
-// MediaSource reads one media file, in one go or in consecutive pieces. For a
-// sealed upload it compares the bytes with the recorded SHA-256 and withholds
-// the last of them on a mismatch, so a changed file is never read or sent
-// whole. Files stored before uploads were sealed are read as they are.
-type MediaSource struct {
-	storage BlobStorage
-	media   models.MediaAttachment
-
-	mu      sync.Mutex
-	digest  hash.Hash
-	hashed  int64 // digest covers the file up to here
-	changed bool
+// OpenMedia reads a media row's file from the start. For a sealed upload it
+// compares the bytes with the recorded SHA-256 and withholds the last of them
+// on a mismatch, so a changed file is never handed over whole. Files stored
+// before uploads were sealed are read as they are.
+func OpenMedia(ctx context.Context, storage BlobStorage, media models.MediaAttachment) (io.ReadCloser, error) {
+	return OpenMediaAt(ctx, storage, media, 0)
 }
 
-func NewMediaSource(storage BlobStorage, media models.MediaAttachment) *MediaSource {
-	return &MediaSource{storage: storage, media: media, digest: sha256.New()}
-}
-
-// OpenAt reads from an exact byte offset. Pieces that follow each other cost
-// nothing extra. Starting further on, as a resumed upload does, first reads
-// the part it skips so the whole file is still compared.
-func (s *MediaSource) OpenAt(ctx context.Context, offset int64) (io.ReadCloser, error) {
+// OpenMediaAt reads from an exact byte offset, for uploads that continue where
+// they stopped. Only a read from the start is compared with the recorded hash.
+// What keeps a file unchanged is its sealed key, which no client can write.
+func OpenMediaAt(ctx context.Context, storage BlobStorage, media models.MediaAttachment, offset int64) (io.ReadCloser, error) {
 	if offset < 0 {
 		return nil, fmt.Errorf("invalid media offset %d", offset)
 	}
-	if s.storage == nil {
+	if storage == nil {
 		return nil, errors.New("media storage is not configured")
 	}
-	key, err := ReadableKey(s.media)
+	key, err := ReadableKey(media)
 	if err != nil {
 		return nil, err
 	}
-	if !isSealed(key) {
-		return openAt(ctx, s.storage, key, offset)
+	reader, err := openAt(ctx, storage, key, offset)
+	if err != nil || offset > 0 || !isSealed(key) {
+		return reader, err
 	}
-	s.mu.Lock()
-	hashed := s.hashed
-	s.mu.Unlock()
-	if offset > hashed {
-		skipped, err := s.openChecked(ctx, key, hashed)
-		if err != nil {
-			return nil, err
-		}
-		_, err = io.CopyN(io.Discard, skipped, offset-hashed)
-		_ = skipped.Close()
-		if err != nil {
-			return nil, err
-		}
-	}
-	return s.openChecked(ctx, key, offset)
-}
-
-func (s *MediaSource) openChecked(ctx context.Context, key string, offset int64) (io.ReadCloser, error) {
-	reader, err := openAt(ctx, s.storage, key, offset)
-	if err != nil {
-		return nil, err
-	}
-	return &checkedReader{ReadCloser: reader, source: s, position: offset}, nil
-}
-
-func (s *MediaSource) check(start int64, data []byte) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	end := start + int64(len(data))
-	if end > s.media.Size {
-		s.changed = true
-	}
-	if !s.changed && start <= s.hashed && end > s.hashed {
-		_, _ = s.digest.Write(data[s.hashed-start:])
-		s.hashed = end
-		s.changed = end == s.media.Size && hex.EncodeToString(s.digest.Sum(nil)) != s.media.FileHash
-	}
-	if s.changed {
-		return ErrObjectChanged
-	}
-	return nil
+	return &checkedReader{ReadCloser: reader, media: media, digest: sha256.New()}, nil
 }
 
 type checkedReader struct {
 	io.ReadCloser
-	source   *MediaSource
-	position int64
+	media  models.MediaAttachment
+	digest hash.Hash
+	read   int64
 }
 
 func (r *checkedReader) Read(buffer []byte) (int, error) {
 	read, err := r.ReadCloser.Read(buffer)
-	if checkErr := r.source.check(r.position, buffer[:read]); checkErr != nil {
-		return 0, checkErr
-	}
-	r.position += int64(read)
-	if errors.Is(err, io.EOF) && r.position < r.source.media.Size {
+	_, _ = r.digest.Write(buffer[:read])
+	r.read += int64(read)
+	ended := errors.Is(err, io.EOF)
+	switch {
+	case r.read > r.media.Size, ended && r.read < r.media.Size:
+		return 0, ErrObjectChanged
+	case r.read == r.media.Size && hex.EncodeToString(r.digest.Sum(nil)) != r.media.FileHash:
 		return 0, ErrObjectChanged
 	}
 	return read, err

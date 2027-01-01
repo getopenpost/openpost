@@ -534,24 +534,23 @@ func (h *MediaHandler) discardInvalidDirectUpload(ctx context.Context, media *mo
 func (h *MediaHandler) retirePendingDirectUpload(ctx context.Context, media *models.MediaAttachment) error {
 	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mediaUploadCleanupTimeout)
 	defer cancel()
-	result, err := h.db.NewUpdate().Model((*models.MediaAttachment)(nil)).Set("processing_status = ?", mediaFailedStatus).
-		Where("id = ? AND workspace_id = ? AND file_path = ? AND file_hash LIKE ? AND processing_status IN (?, ?)", media.ID, media.WorkspaceID, media.FilePath, "pending:%", mediaProcessingStatus, mediaUploadingStatus).Exec(cleanupCtx)
-	if err != nil {
-		return err
-	}
-	changed, err := result.RowsAffected()
-	if err != nil {
+	// The verification job can have sealed the upload since the caller read it,
+	// so the row says which object to delete.
+	var retired []models.MediaAttachment
+	if err := h.db.NewUpdate().Model((*models.MediaAttachment)(nil)).Set("processing_status = ?", mediaFailedStatus).
+		Where("id = ? AND workspace_id = ? AND file_hash LIKE ? AND processing_status IN (?, ?)", media.ID, media.WorkspaceID, "pending:%", mediaProcessingStatus, mediaUploadingStatus).
+		Returning("file_path").Scan(cleanupCtx, &retired); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	if media.MultipartUploadID != "" && mediastore.Unfinished(*media) {
 		h.abortMultipartUploadBestEffort(cleanupCtx, filepath.Base(media.FilePath), media.MultipartUploadID)
 	}
-	if changed != 1 {
+	if len(retired) == 0 {
 		return nil
 	}
 	// Immediate cleanup is best effort. The retained tombstone causes another
 	// durable deletion after the capability lifetime, including any later PUT.
-	if err := h.deleteMediaFiles(cleanupCtx, media); err != nil {
+	if err := h.deleteMediaFiles(cleanupCtx, &retired[0]); err != nil {
 		log.Printf("failed to remove retired direct upload %s: %v", media.ID, err)
 	}
 	return nil
@@ -689,13 +688,17 @@ func (h *MediaHandler) inspectDirectMediaUpload(ctx context.Context, media model
 	sizeLimit := mediaUploadSizeLimit(media.AssetKind, media.OriginalFilename, media.MimeType)
 	object, err := mediauploadverify.Seal(ctx, h.db, h.storage, media, sizeLimit)
 	if err != nil {
-		return nil, mediaUploadInspection{}, directUploadReadError(err, sizeLimit)
+		return nil, mediaUploadInspection{}, directUploadReadError(media.ID, err, sizeLimit)
 	}
 	inspection, err := h.readDirectMediaUpload(ctx, object, media, sizeLimit)
 	return object, inspection, err
 }
 
-func directUploadReadError(err error, sizeLimit int64) error {
+func directUploadReadError(mediaID string, err error, sizeLimit int64) error {
+	var validation *mediauploadverify.ValidationError
+	if !errors.As(err, &validation) {
+		log.Printf("failed to read uploaded media %s: %v", mediaID, err)
+	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return huma.Error400BadRequest("The uploaded file could not be found. Start the upload again.")
 	}
@@ -706,7 +709,7 @@ func (h *MediaHandler) readDirectMediaUpload(ctx context.Context, object *medial
 	var inspection mediaUploadInspection
 	file, err := h.storage.Open(ctx, filepath.Base(object.Path))
 	if err != nil {
-		return inspection, directUploadReadError(err, sizeLimit)
+		return inspection, directUploadReadError(media.ID, err, sizeLimit)
 	}
 	defer file.Close()
 
@@ -716,7 +719,7 @@ func (h *MediaHandler) readDirectMediaUpload(ctx context.Context, object *medial
 			return inspection, directUploadVerificationError(mediauploadverify.CheckRead(media.Size+1, media.Size, sizeLimit), sizeLimit)
 		}
 		if readErr != nil {
-			return inspection, huma.Error503ServiceUnavailable("OpenPost couldn’t read the uploaded file. Try again.")
+			return inspection, directUploadReadError(media.ID, readErr, sizeLimit)
 		}
 		inspection.Content = content
 		inspection.Size = int64(len(content))
@@ -734,7 +737,7 @@ func (h *MediaHandler) readDirectMediaUpload(ctx context.Context, object *medial
 	}
 	streamed, err := mediauploadverify.Stream(file, media.Size, sizeLimit)
 	if err != nil {
-		return mediaUploadInspection{}, directUploadVerificationError(err, sizeLimit)
+		return mediaUploadInspection{}, directUploadReadError(media.ID, err, sizeLimit)
 	}
 	return mediaUploadInspection{Prefix: streamed.Prefix, Size: streamed.Size, FileHash: streamed.FileHash}, nil
 }

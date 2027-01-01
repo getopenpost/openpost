@@ -112,6 +112,18 @@ func TestListNeverQuotesWhatTheRecipientCannotOpen(t *testing.T) {
 	require.Equal(t, "Kiln opening day Come early", rows["approved"].Subject.PostText)
 }
 
+func TestFailedPostNamesTheNetworksWhereItMayBeLive(t *testing.T) {
+	outcome, err := NewPublicationResultOutcome(PublicationResultFacts{
+		RecipientUserID: "user-1", WorkspaceID: "workspace-1", PublicationID: "post", DeliveryID: "1",
+		FailedDestinations: []string{"LinkedIn Tejo"}, UnconfirmedDestinations: []string{"X @tejo"},
+	})
+	require.NoError(t, err)
+	notice, err := materializePublicationOutcome(outcome.notificationOutcome())
+	require.NoError(t, err)
+	require.Equal(t, "Post failed on LinkedIn Tejo", notice.Title)
+	require.Equal(t, "Open the post to see why. It may already be live on X @tejo, so check there before you publish it again.", notice.Body)
+}
+
 func TestEmailNamesNetworksButNeverQuotesPeopleOrPosts(t *testing.T) {
 	service := seedSubjects(t)
 	sender := &recordingNotificationSender{}

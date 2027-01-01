@@ -39,13 +39,15 @@ type PublicationResultFacts struct {
 	DeliveryID             string
 	SuccessfulDestinations []string
 	FailedDestinations     []string
-	Retryable              bool
-	RequiresReconnect      bool
+	// UnconfirmedDestinations also failed, but the post may be live there.
+	UnconfirmedDestinations []string
+	Retryable               bool
+	RequiresReconnect       bool
 }
 
 func NewPublicationResultOutcome(facts PublicationResultFacts) (Outcome, error) {
 	topic := TypePostPublished
-	if len(facts.FailedDestinations) > 0 {
+	if len(facts.FailedDestinations)+len(facts.UnconfirmedDestinations) > 0 {
 		topic = TypePublishFailed
 	} else if len(facts.SuccessfulDestinations) == 0 {
 		return nil, ErrInvalidOutcome
@@ -55,7 +57,8 @@ func NewPublicationResultOutcome(facts PublicationResultFacts) (Outcome, error) 
 		eventID: facts.PublicationID + ":" + facts.DeliveryID,
 		payload: map[string]any{
 			"publication_id": facts.PublicationID, "successful_destinations": facts.SuccessfulDestinations,
-			"failed_destinations": facts.FailedDestinations, "retryable": facts.Retryable,
+			"failed_destinations": facts.FailedDestinations, "unconfirmed_destinations": facts.UnconfirmedDestinations,
+			"retryable":          facts.Retryable,
 			"requires_reconnect": facts.RequiresReconnect,
 		},
 	})
@@ -402,11 +405,26 @@ func materializePublicationOutcome(value semanticOutcome) (createInput, error) {
 		input.Title = "Post published"
 		input.Body = "It is live on " + destinationList(value.payload["successful_destinations"]) + "."
 	} else {
-		input.Title = "Post failed on " + destinationList(value.payload["failed_destinations"])
-		input.Body = "Open the post to see why and fix it."
+		failed, _ := value.payload["failed_destinations"].([]string)
+		unconfirmed, _ := value.payload["unconfirmed_destinations"].([]string)
+		input.Title, input.Body = failedPostCopy(failed, unconfirmed)
 	}
 	input.Actions = []models.NotificationAction{{Label: "View post", Href: input.Href, Kind: "primary"}}
 	return input, nil
+}
+
+// failedPostCopy never calls a post failed where it may be live, because people
+// publish a failed post again.
+func failedPostCopy(failed, unconfirmed []string) (string, string) {
+	switch {
+	case len(unconfirmed) == 0:
+		return "Post failed on " + destinationList(failed), "Open the post to see why and fix it."
+	case len(failed) == 0:
+		return "Check your post on " + destinationList(unconfirmed), "It may already be live there. Look before you publish it again."
+	default:
+		return "Post failed on " + destinationList(failed),
+			"Open the post to see why. It may already be live on " + destinationList(unconfirmed) + ", so check there before you publish it again."
+	}
 }
 
 func materializeAccountAttentionOutcome(value semanticOutcome) (createInput, error) {

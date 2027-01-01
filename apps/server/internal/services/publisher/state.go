@@ -282,7 +282,7 @@ func (s *Service) createPublicationResultNotifications(
 		return nil
 	}
 	result, err := collectPublicationNotificationResult(ctx, db, state.Renditions)
-	if err != nil || (!published && len(result.failed) == 0) {
+	if err != nil || (!published && len(result.failed)+len(result.unconfirmed) == 0) {
 		return err
 	}
 	batches, err := publicationauth.CurrentBatches(ctx, db, publication.ID)
@@ -290,14 +290,15 @@ func (s *Service) createPublicationResultNotifications(
 		return err
 	}
 	outcome, err := notifications.NewPublicationResultOutcome(notifications.PublicationResultFacts{
-		RecipientUserID:        publication.CreatedByID,
-		WorkspaceID:            publication.WorkspaceID,
-		PublicationID:          publication.ID,
-		DeliveryID:             publicationResultID(batches, state.Renditions),
-		SuccessfulDestinations: result.successful,
-		FailedDestinations:     result.failed,
-		Retryable:              result.retryable,
-		RequiresReconnect:      result.reconnect,
+		RecipientUserID:         publication.CreatedByID,
+		WorkspaceID:             publication.WorkspaceID,
+		PublicationID:           publication.ID,
+		DeliveryID:              publicationResultID(batches, state.Renditions),
+		SuccessfulDestinations:  result.successful,
+		FailedDestinations:      result.failed,
+		UnconfirmedDestinations: result.unconfirmed,
+		Retryable:               result.retryable,
+		RequiresReconnect:       result.reconnect,
 	})
 	if err != nil {
 		return err
@@ -339,6 +340,7 @@ type publicationNotificationResult struct {
 	accounts            map[string]models.SocialAccount
 	successful          []string
 	failed              []string
+	unconfirmed         []string
 	reconnectAccountIDs []string
 	retryable           bool
 	reconnect           bool
@@ -375,7 +377,11 @@ func collectPublicationNotificationResult(
 		case models.RenditionStatusPublished:
 			result.successful = append(result.successful, label)
 		case models.RenditionStatusFailed:
-			result.failed = append(result.failed, label)
+			if rendition.ErrorCode == deliveryfailure.CodeUnconfirmed {
+				result.unconfirmed = append(result.unconfirmed, label)
+			} else {
+				result.failed = append(result.failed, label)
+			}
 			result.retryable = result.retryable || rendition.ErrorRetryable
 			if rendition.ErrorAction == FailureActionReconnect {
 				result.reconnect = true

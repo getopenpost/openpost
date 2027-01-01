@@ -44,6 +44,9 @@ const (
 // CodeInterrupted is a delivery OpenPost stopped before anything was sent.
 const CodeInterrupted = "interrupted"
 
+// CodeUnconfirmed is a delivery that may have reached its provider.
+const CodeUnconfirmed = "ambiguous_provider_write"
+
 const unexplainedRejection = " rejected this post and gave no clear reason. Check the text and media, then publish again."
 
 const (
@@ -202,10 +205,10 @@ func unconfirmedDuplicate(err error) Failure {
 	return failure
 }
 
-// Unconfirmed is the failure of a delivery that may have reached its provider.
-// Only a person may send it again.
+// Unconfirmed is the failure behind CodeUnconfirmed. Only a person may send it
+// again.
 func Unconfirmed() Failure {
-	failure := failureForKind(KindUnknown, "ambiguous_provider_write", 0, 0)
+	failure := failureForKind(KindUnknown, CodeUnconfirmed, 0, 0)
 	failure.Message = "This may already be live. OpenPost did not send it again. Check the provider before you publish again."
 	failure.Action = ActionProvider
 	failure.Retryable = false

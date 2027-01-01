@@ -130,6 +130,8 @@ func TestLostWorkersSettleInterruptedPublishWithoutResending(t *testing.T) {
 	require.NoError(t, db.NewSelect().Model(&notices).Scan(ctx))
 	require.Len(t, notices, 1)
 	require.Equal(t, "user-1", notices[0].UserID)
+	require.Equal(t, "Check your post on X", notices[0].Title, "it may be live, so nothing calls it failed")
+	require.Contains(t, notices[0].Body, "may already be live")
 	require.Contains(t, notices[0].PayloadJSON, "publication-crash")
 }
 

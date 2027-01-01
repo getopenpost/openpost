@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/secondfactor"
 	"github.com/openpost/backend/internal/services/auth"
@@ -47,6 +48,7 @@ func TestConfirmingAnEmailCodeStillAsksForTheSecondFactor(t *testing.T) {
 	handler.SetSessionService(sessions.NewService(db))
 	handler.SetEmailVerification(emailverification.NewService(db, emailverification.Config{Secret: "second-factor-secret"}), sender, true)
 	e := echo.New()
+	middleware.UseTrustedProxies(e, nil)
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler.Login(api)
 	handler.ConfirmEmailVerification(api)

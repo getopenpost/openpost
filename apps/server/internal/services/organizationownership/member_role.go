@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -30,7 +31,7 @@ type ChangeMemberRoleInput struct {
 	SubjectUserID  string
 	Role           string
 	ReauthGrant    string
-	Credential     Credential
+	Credential     workspaceaccess.ActorFacts
 }
 
 type MemberRoleChange struct {

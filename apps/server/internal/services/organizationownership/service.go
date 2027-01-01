@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/notifications"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -72,20 +73,10 @@ func NewService(db *bun.DB, notificationService *notifications.Service, reauth R
 
 type InitiateInput struct {
 	OrganizationID          string
-	ActorUserID             string
-	ActorSessionID          string
-	ActorTokenID            string
-	ActorWorkspaceID        string
+	Credential              workspaceaccess.ActorFacts
 	ReauthGrant             string
 	NomineeUserID           string
 	ConfirmOrganizationName string
-}
-
-type Credential struct {
-	UserID      string
-	SessionID   string
-	TokenID     string
-	WorkspaceID string
 }
 
 type Transfer struct {
@@ -97,11 +88,11 @@ type Transfer struct {
 
 func (s *Service) Initiate(ctx context.Context, input InitiateInput) (Transfer, error) {
 	input.OrganizationID = strings.TrimSpace(input.OrganizationID)
-	input.ActorUserID = strings.TrimSpace(input.ActorUserID)
+	input.Credential = input.Credential.Normalized()
 	input.NomineeUserID = strings.TrimSpace(input.NomineeUserID)
 	now := s.now()
 	row := models.OrganizationOwnershipTransfer{
-		ID: uuid.NewString(), OrganizationID: input.OrganizationID, PriorOwnerUserID: input.ActorUserID,
+		ID: uuid.NewString(), OrganizationID: input.OrganizationID, PriorOwnerUserID: input.Credential.UserID,
 		NomineeUserID: input.NomineeUserID, Status: StatusPending,
 		ExpiresAt: now.Add(TransferLifetime), CreatedAt: now, UpdatedAt: now,
 	}
@@ -136,7 +127,7 @@ func (s *Service) Initiate(ctx context.Context, input InitiateInput) (Transfer, 
 		if err := enqueueExpiryJob(txCtx, tx, row); err != nil {
 			return err
 		}
-		if err := insertAudit(txCtx, tx, row, input.ActorUserID, ActionInitiated, now); err != nil {
+		if err := insertAudit(txCtx, tx, row, input.Credential.UserID, ActionInitiated, now); err != nil {
 			return err
 		}
 		if s.notifications != nil {
@@ -151,18 +142,17 @@ func (s *Service) Initiate(ctx context.Context, input InitiateInput) (Transfer, 
 		return nil
 	})
 	if err != nil {
-		return Transfer{}, errors.Join(err, s.auditRowFailure(ctx, row, input.ActorUserID, ActionInitiationFailed))
+		return Transfer{}, errors.Join(err, s.auditRowFailure(ctx, row, input.Credential.UserID, ActionInitiationFailed))
 	}
-	transfer, err := s.getForOrganization(ctx, input.OrganizationID, input.ActorUserID)
+	transfer, err := s.getForOrganization(ctx, input.OrganizationID, input.Credential.UserID)
 	return transfer, err
 }
 
 func (s *Service) authorizeInitiation(ctx context.Context, input InitiateInput) error {
-	credential := Credential{UserID: input.ActorUserID, SessionID: input.ActorSessionID, TokenID: input.ActorTokenID, WorkspaceID: input.ActorWorkspaceID}
-	if err := requireBrowserCredential(credential); err != nil {
+	if err := requireBrowserCredential(input.Credential); err != nil {
 		return err
 	}
-	if err := s.requireOrganizationAccess(ctx, input.OrganizationID, Credential{UserID: input.ActorUserID, SessionID: input.ActorSessionID, TokenID: input.ActorTokenID}); err != nil {
+	if err := s.requireOrganizationAccess(ctx, input.OrganizationID, input.Credential); err != nil {
 		return err
 	}
 	if _, err := validateInitiation(ctx, s.db, input); err != nil {
@@ -174,7 +164,7 @@ func (s *Service) authorizeInitiation(ctx context.Context, input InitiateInput) 
 	if strings.TrimSpace(input.ReauthGrant) == "" {
 		return ErrReauthRequired
 	}
-	if err := s.reauth.ConsumeReauthGrant(ctx, input.ReauthGrant, input.ActorUserID, input.ActorSessionID, ReauthAction); err != nil {
+	if err := s.reauth.ConsumeReauthGrant(ctx, input.ReauthGrant, input.Credential.UserID, input.Credential.SessionID, ReauthAction); err != nil {
 		return ErrReauthRequired
 	}
 	return nil
@@ -200,7 +190,7 @@ func (s *Service) RecordInitiationFailure(ctx context.Context, input InitiateInp
 		}
 		return userID, nil
 	}
-	actorUserID, err := validatedUserID(input.ActorUserID)
+	actorUserID, err := validatedUserID(input.Credential.UserID)
 	if err != nil {
 		return err
 	}
@@ -215,10 +205,10 @@ func (s *Service) RecordInitiationFailure(ctx context.Context, input InitiateInp
 }
 
 func validateInitiation(ctx context.Context, db bun.IDB, input InitiateInput) (string, error) {
-	if err := requireOwner(ctx, db, input.OrganizationID, input.ActorUserID); err != nil {
+	if err := requireOwner(ctx, db, input.OrganizationID, input.Credential.UserID); err != nil {
 		return "", err
 	}
-	if strings.TrimSpace(input.NomineeUserID) == strings.TrimSpace(input.ActorUserID) {
+	if strings.TrimSpace(input.NomineeUserID) == strings.TrimSpace(input.Credential.UserID) {
 		return "", ErrNomineeIneligible
 	}
 	count, err := db.NewSelect().TableExpr("organization_members AS om").Join("JOIN users AS u ON u.id = om.user_id").Where("om.organization_id = ? AND om.user_id = ?", input.OrganizationID, input.NomineeUserID).Count(ctx)
@@ -238,7 +228,7 @@ func validateInitiation(ctx context.Context, db bun.IDB, input InitiateInput) (s
 	return organizationName, nil
 }
 
-func (s *Service) GetForOrganization(ctx context.Context, organizationID string, credential Credential) (Transfer, error) {
+func (s *Service) GetForOrganization(ctx context.Context, organizationID string, credential workspaceaccess.ActorFacts) (Transfer, error) {
 	if err := requireBrowserCredential(credential); err != nil {
 		return Transfer{}, err
 	}
@@ -263,7 +253,7 @@ func (s *Service) getForOrganization(ctx context.Context, organizationID, userID
 	return transfer, nil
 }
 
-func (s *Service) Resolve(ctx context.Context, transferID string, credential Credential) (Transfer, error) {
+func (s *Service) Resolve(ctx context.Context, transferID string, credential workspaceaccess.ActorFacts) (Transfer, error) {
 	if err := requireBrowserCredential(credential); err != nil {
 		return Transfer{}, err
 	}
@@ -290,7 +280,7 @@ func (s *Service) Resolve(ctx context.Context, transferID string, credential Cre
 	return transfer, nil
 }
 
-func (s *Service) Revoke(ctx context.Context, organizationID string, credential Credential) error {
+func (s *Service) Revoke(ctx context.Context, organizationID string, credential workspaceaccess.ActorFacts) error {
 	now := s.now()
 	row := models.OrganizationOwnershipTransfer{ID: uuid.NewString(), OrganizationID: strings.TrimSpace(organizationID)}
 	if err := requireBrowserCredential(credential); err != nil {
@@ -334,7 +324,7 @@ func (s *Service) Revoke(ctx context.Context, organizationID string, credential 
 	return nil
 }
 
-func (s *Service) Accept(ctx context.Context, transferID string, credential Credential) (Transfer, error) {
+func (s *Service) Accept(ctx context.Context, transferID string, credential workspaceaccess.ActorFacts) (Transfer, error) {
 	resolved, err := s.Resolve(ctx, transferID, credential)
 	if err != nil {
 		return Transfer{}, errors.Join(err, s.auditFailure(ctx, transferID, credential.UserID, ActionAcceptanceFailed))
@@ -395,7 +385,7 @@ func (s *Service) Accept(ctx context.Context, transferID string, credential Cred
 	return resolved, nil
 }
 
-func (s *Service) Decline(ctx context.Context, transferID string, credential Credential) (Transfer, error) {
+func (s *Service) Decline(ctx context.Context, transferID string, credential workspaceaccess.ActorFacts) (Transfer, error) {
 	resolved, err := s.Resolve(ctx, transferID, credential)
 	if err != nil {
 		return Transfer{}, errors.Join(err, s.auditFailure(ctx, transferID, credential.UserID, ActionDeclineFailed))
@@ -495,7 +485,7 @@ func (s *Service) transferQuery() *bun.SelectQuery {
 		Join("JOIN organizations AS o ON o.id = transfer.organization_id").Join("JOIN users AS owner ON owner.id = transfer.prior_owner_user_id").Join("JOIN users AS nominee ON nominee.id = transfer.nominee_user_id")
 }
 
-func (s *Service) requireOrganizationAccess(ctx context.Context, organizationID string, credential Credential) error {
+func (s *Service) requireOrganizationAccess(ctx context.Context, organizationID string, credential workspaceaccess.ActorFacts) error {
 	decision, err := identity.EvaluateOrganizationAccess(
 		ctx,
 		s.db,
@@ -513,8 +503,8 @@ func (s *Service) requireOrganizationAccess(ctx context.Context, organizationID 
 	return nil
 }
 
-func requireBrowserCredential(credential Credential) error {
-	if strings.TrimSpace(credential.SessionID) == "" || strings.TrimSpace(credential.TokenID) != "" || strings.TrimSpace(credential.WorkspaceID) != "" {
+func requireBrowserCredential(credential workspaceaccess.ActorFacts) error {
+	if !credential.Normalized().IsBrowserSession() {
 		return ErrBrowserRequired
 	}
 	return nil

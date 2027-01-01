@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/organizationownership"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -63,6 +64,7 @@ func newOwnershipHandlerTestWithReauth(t *testing.T, reauthAvailable bool) (*ech
 		"nominee":     {UserID: "nominee", Email: "nominee@example.com", SessionID: "nominee-session"},
 		"member":      {UserID: "member", Email: "member@example.com", SessionID: "member-session"},
 		"scoped":      {UserID: "owner", Email: "owner@example.com", TokenID: "token", WorkspaceID: "workspace"},
+		"delegated":   {UserID: "owner", SessionID: "owner-session", ClientID: "app", InstallationID: "install"},
 		"sessionless": {UserID: "owner", Email: "owner@example.com"},
 	}
 	reauth := &ownershipReauth{}
@@ -75,6 +77,15 @@ func newOwnershipHandlerTestWithReauth(t *testing.T, reauthAvailable bool) (*ech
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
 	NewOrganizationOwnershipHandler(service, auth).RegisterRoutes(api)
 	return e, service, reauth, db
+}
+
+func TestOwnershipRejectsDelegatedBrowserIdentity(t *testing.T) {
+	t.Parallel()
+	e, _, reauth, _ := newOwnershipHandlerTest(t)
+	body := map[string]any{"nominee_user_id": "nominee", "confirm_organization_name": "Acme", "reauth_grant": "recent"}
+	r := jsonRequest(t, e, http.MethodPost, "/api/v1/organizations/org/ownership-transfer", body, "delegated")
+	require.Equal(t, http.StatusForbidden, r.Code)
+	require.Zero(t, reauth.calls)
 }
 
 func TestOwnershipInitiationRequiresOwnerRecentAuthAndExactConfirmation(t *testing.T) {
@@ -124,7 +135,7 @@ func TestOwnershipEndpointsRejectMissingOrganizationIdentityAssurance(t *testing
 	t.Parallel()
 	e, service, _, db := newOwnershipHandlerTest(t)
 	transfer, err := service.Initiate(t.Context(), organizationownership.InitiateInput{
-		OrganizationID: "org", ActorUserID: "owner", ActorSessionID: "owner-session",
+		OrganizationID: "org", Credential: workspaceaccess.ActorFacts{UserID: "owner", SessionID: "owner-session"},
 		ReauthGrant: "recent", NomineeUserID: "nominee", ConfirmOrganizationName: "Acme",
 	})
 	require.NoError(t, err)
@@ -154,7 +165,7 @@ func TestOwnershipEndpointsRejectMissingOrganizationIdentityAssurance(t *testing
 func TestOwnershipAcceptanceIsNomineeOnlyAndChangesAuthorityOnAcceptance(t *testing.T) {
 	t.Parallel()
 	e, service, _, _ := newOwnershipHandlerTest(t)
-	transfer, err := service.Initiate(t.Context(), organizationownership.InitiateInput{OrganizationID: "org", ActorUserID: "owner", ActorSessionID: "owner-session", ReauthGrant: "recent", NomineeUserID: "nominee", ConfirmOrganizationName: "Acme"})
+	transfer, err := service.Initiate(t.Context(), organizationownership.InitiateInput{OrganizationID: "org", Credential: workspaceaccess.ActorFacts{UserID: "owner", SessionID: "owner-session"}, ReauthGrant: "recent", NomineeUserID: "nominee", ConfirmOrganizationName: "Acme"})
 	require.NoError(t, err)
 	ownerAttempt := jsonRequest(t, e, http.MethodPost, "/api/v1/organization-ownership-transfers/accept", map[string]any{"id": transfer.ID}, "owner")
 	require.Equal(t, http.StatusForbidden, ownerAttempt.Code, ownerAttempt.Body.String())

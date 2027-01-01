@@ -85,17 +85,8 @@ func (h *OrganizationOwnershipHandler) RegisterRoutes(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "update-organization-member-role", Method: http.MethodPatch, Path: "/organizations/{id}/members/{user_id}", Summary: "Change an Organization member's role", Description: "Promotes a member to Organization Admin or demotes an Admin to member. Requires the current Owner, an unscoped browser session, and recent reauthentication. The Owner role changes only through ownership transfer.", Tags: []string{tagWorkspaces}, Middlewares: huma.Middlewares{auth}, Errors: []int{400, 401, 403, 404, 503}}, h.updateMemberRole)
 }
 
-func ownershipCredential(ctx context.Context) organizationownership.Credential {
-	return organizationownership.Credential{
-		UserID:      middleware.GetUserID(ctx),
-		SessionID:   middleware.GetSessionID(ctx),
-		TokenID:     middleware.GetTokenID(ctx),
-		WorkspaceID: middleware.GetWorkspaceID(ctx),
-	}
-}
-
 func (h *OrganizationOwnershipHandler) getForOrganization(ctx context.Context, input *OwnershipTransferOrganizationInput) (*PendingOwnershipTransferOutput, error) {
-	transfer, err := h.service.GetForOrganization(ctx, input.PathID, ownershipCredential(ctx))
+	transfer, err := h.service.GetForOrganization(ctx, input.PathID, middleware.Actor(ctx))
 	if err != nil {
 		if errors.Is(err, organizationownership.ErrNotFound) {
 			return &PendingOwnershipTransferOutput{Body: PendingOwnershipTransferResponse{}}, nil
@@ -107,7 +98,7 @@ func (h *OrganizationOwnershipHandler) getForOrganization(ctx context.Context, i
 }
 
 func (h *OrganizationOwnershipHandler) initiate(ctx context.Context, input *InitiateOwnershipTransferInput) (*OwnershipTransferOutput, error) {
-	serviceInput := organizationownership.InitiateInput{OrganizationID: input.PathID, ActorUserID: middleware.GetUserID(ctx), ActorSessionID: middleware.GetSessionID(ctx), ActorTokenID: middleware.GetTokenID(ctx), ActorWorkspaceID: middleware.GetWorkspaceID(ctx), ReauthGrant: input.Body.ReauthGrant, NomineeUserID: input.Body.NomineeUserID, ConfirmOrganizationName: input.Body.ConfirmOrganizationName}
+	serviceInput := organizationownership.InitiateInput{OrganizationID: input.PathID, Credential: middleware.Actor(ctx), ReauthGrant: input.Body.ReauthGrant, NomineeUserID: input.Body.NomineeUserID, ConfirmOrganizationName: input.Body.ConfirmOrganizationName}
 	transfer, err := h.service.Initiate(ctx, serviceInput)
 	if err != nil {
 		return nil, ownershipTransferHTTPError(err)
@@ -120,7 +111,7 @@ func (h *OrganizationOwnershipHandler) revoke(ctx context.Context, input *Owners
 		Revoked bool `json:"revoked"`
 	}
 }, error) {
-	if err := h.service.Revoke(ctx, input.PathID, ownershipCredential(ctx)); err != nil {
+	if err := h.service.Revoke(ctx, input.PathID, middleware.Actor(ctx)); err != nil {
 		return nil, ownershipTransferHTTPError(err)
 	}
 	out := &struct {
@@ -133,21 +124,21 @@ func (h *OrganizationOwnershipHandler) revoke(ctx context.Context, input *Owners
 }
 
 func (h *OrganizationOwnershipHandler) resolve(ctx context.Context, input *OwnershipTransferIDInput) (*OwnershipTransferOutput, error) {
-	transfer, err := h.service.Resolve(ctx, input.ID, ownershipCredential(ctx))
+	transfer, err := h.service.Resolve(ctx, input.ID, middleware.Actor(ctx))
 	if err != nil {
 		return nil, ownershipTransferHTTPError(err)
 	}
 	return ownershipTransferOutput(transfer), nil
 }
 func (h *OrganizationOwnershipHandler) accept(ctx context.Context, input *CompleteOwnershipTransferInput) (*OwnershipTransferOutput, error) {
-	transfer, err := h.service.Accept(ctx, input.Body.ID, ownershipCredential(ctx))
+	transfer, err := h.service.Accept(ctx, input.Body.ID, middleware.Actor(ctx))
 	if err != nil {
 		return nil, ownershipTransferHTTPError(err)
 	}
 	return ownershipTransferOutput(transfer), nil
 }
 func (h *OrganizationOwnershipHandler) decline(ctx context.Context, input *CompleteOwnershipTransferInput) (*OwnershipTransferOutput, error) {
-	transfer, err := h.service.Decline(ctx, input.Body.ID, ownershipCredential(ctx))
+	transfer, err := h.service.Decline(ctx, input.Body.ID, middleware.Actor(ctx))
 	if err != nil {
 		return nil, ownershipTransferHTTPError(err)
 	}
@@ -157,7 +148,7 @@ func (h *OrganizationOwnershipHandler) decline(ctx context.Context, input *Compl
 func (h *OrganizationOwnershipHandler) updateMemberRole(ctx context.Context, input *UpdateOrganizationMemberRoleInput) (*OrganizationMemberRoleOutput, error) {
 	change, err := h.service.ChangeMemberRole(ctx, organizationownership.ChangeMemberRoleInput{
 		OrganizationID: input.PathID, SubjectUserID: input.UserID, Role: input.Body.Role,
-		ReauthGrant: input.Body.ReauthGrant, Credential: ownershipCredential(ctx),
+		ReauthGrant: input.Body.ReauthGrant, Credential: middleware.Actor(ctx),
 	})
 	if err != nil {
 		return nil, memberRoleHTTPError(err)

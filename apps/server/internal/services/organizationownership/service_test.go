@@ -9,6 +9,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -52,8 +53,8 @@ func newOwnershipTestService(t *testing.T) (*Service, *bun.DB) {
 	return service, db
 }
 
-func testCredential(userID string) Credential {
-	return Credential{UserID: userID, SessionID: userID + "-session"}
+func testCredential(userID string) workspaceaccess.ActorFacts {
+	return workspaceaccess.ActorFacts{UserID: userID, SessionID: userID + "-session"}
 }
 
 func TestAcceptanceAtomicallySwapsExactlyOneOwnerAndIsSingleUse(t *testing.T) {
@@ -64,7 +65,7 @@ func TestAcceptanceAtomicallySwapsExactlyOneOwnerAndIsSingleUse(t *testing.T) {
 		Status: "active", PlanID: "pro", EntitlementSnapshot: `{"limits":{"social_accounts":10}}`,
 	}).Exec(t.Context())
 	require.NoError(t, err)
-	transfer, err := service.Initiate(t.Context(), InitiateInput{OrganizationID: "org", ActorUserID: "owner", ActorSessionID: "owner-session", ReauthGrant: "recent", NomineeUserID: "nominee", ConfirmOrganizationName: "Acme"})
+	transfer, err := service.Initiate(t.Context(), InitiateInput{OrganizationID: "org", Credential: testCredential("owner"), ReauthGrant: "recent", NomineeUserID: "nominee", ConfirmOrganizationName: "Acme"})
 	require.NoError(t, err)
 
 	var wg sync.WaitGroup

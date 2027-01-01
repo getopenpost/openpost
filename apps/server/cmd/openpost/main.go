@@ -1088,15 +1088,7 @@ func main() {
 		apiGroup := e.Group("/api/v1")
 		humaConfig := apiroutes.OpenAPIConfig("1.0.0")
 		api := humaecho.NewV4WithGroup(e, apiGroup, humaConfig)
-		registerMetaInbox(e, inboxIngress, providerAppConfigs)
-		registerZernioInbox(e, inboxIngress, cfg.ZernioWebhookSecret, cfg.Zernio.InstanceFingerprint())
-		handlers.NewXMessagingHandler(authenticator, xMessagingService).RegisterWebhook(e)
-		if telegramConnectionService != nil {
-			telegramConnectionService.RegisterWebhook(e, botIngressService)
-		}
-
-		mediaHandler.RegisterLegacyRoutes(e)
-		handlers.NewInstanceBackupHandler(db, authenticator, handlers.InstanceBackupConfig{
+		instanceBackupHandler := handlers.NewInstanceBackupHandler(db, authenticator, handlers.InstanceBackupConfig{
 			Paths:           instanceBackupPaths,
 			MediaSnapshotMu: mediaSnapshotMu,
 			AppVersion:      version,
@@ -1108,28 +1100,14 @@ func main() {
 					_ = process.Signal(syscall.SIGTERM)
 				}
 			},
-		}).RegisterRoutes(e)
-		profileHandler.RegisterLegacyRoutes(e)
+		})
 		billingHandler := handlers.NewBillingHandler(billingService, db, authenticator)
 		billingHandler.SetUsage(usageService)
 		billingHandler.SetTelemetry(telemetryRecorder)
-		billingHandler.RegisterRoutes(e)
 		invitationDeliveryService := workspaceteam.NewService(db, entitlementService, notificationService)
-		handlers.NewEmailDeliveryWebhookHandler(invitationDeliveryService, cfg.EmailDeliveryWebhookSecret).RegisterRoutes(e)
 		if err := registerE2EDeliveryProjection(e, db, authenticator, cfg.AppE2EDeliveryProjection); err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to configure E2E delivery projection: %v", err)
 		}
-
-		e.GET("/openapi.json", func(c echo.Context) error {
-			spec := api.OpenAPI()
-			data, err := json.Marshal(spec)
-			if err != nil {
-				return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to marshal spec"})
-			}
-			return c.Blob(http.StatusOK, "application/json", data)
-		})
-
-		handlers.NewPublicDiscoveryHandler(cfg.PublicURL, version).RegisterRoutes(e)
 
 		mcpHandler := handlers.NewMCPHandler(db, authenticator, entitlementService)
 		mcpHandler.SetRateLimiter(ratelimit.NewShared(db), 0, 0)
@@ -1148,11 +1126,19 @@ func main() {
 		mcpHandler.SetConnectionFeatures(connectionFeatures)
 		mcpHandler.SetEngagementService(engagementService)
 		mcpHandler.SetFeatureGate(features)
-		mcpHandler.RegisterRoutes(e)
 		mcpOAuthHandler := handlers.NewMCPOAuthHandler(mcpOAuthService, authenticator, cfg.PublicURL)
 		mcpOAuthHandler.SetIdentityService(identityService)
 		mcpOAuthHandler.SetExternalApplicationService(externalApplicationService)
-		mcpOAuthHandler.RegisterEchoRoutes(e)
+		plainRoutes{
+			openAPI: api.OpenAPI, inbox: inboxIngress, providerApps: providerAppConfigs,
+			zernioSecret: cfg.ZernioWebhookSecret, zernioFingerprint: cfg.Zernio.InstanceFingerprint(),
+			xMessaging: handlers.NewXMessagingHandler(authenticator, xMessagingService),
+			telegram:   telegramConnectionService, botIngress: botIngressService,
+			media: mediaHandler, instanceBackup: instanceBackupHandler, profile: profileHandler, billing: billingHandler,
+			emailDelivery: handlers.NewEmailDeliveryWebhookHandler(invitationDeliveryService, cfg.EmailDeliveryWebhookSecret),
+			discovery:     handlers.NewPublicDiscoveryHandler(cfg.PublicURL, version),
+			mcp:           mcpHandler, mcpOAuth: mcpOAuthHandler,
+		}.register(e)
 		updateChecksEnabled := cfg.Edition == config.EditionSelfHost && cfg.UpdateCheckEnabled
 		updateChecksDisabledReason := ""
 		if cfg.Edition != config.EditionSelfHost {

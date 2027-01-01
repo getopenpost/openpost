@@ -19,6 +19,15 @@ import (
 
 const dynamicClientRegistrationsPerHour = 10
 
+// Token requests carry a client's credentials, not a signed-in person, so they
+// count against the sending network. A hosted assistant serves all its users
+// from a few addresses, and each of them needs about one exchange an hour.
+// Revoking has its own allowance, so a burst of exchanges never blocks it.
+var (
+	oauthTokenRule  = ratelimit.Per("oauth-token", 600, 10*time.Minute)
+	oauthRevokeRule = ratelimit.Per("oauth-revoke", 600, 10*time.Minute)
+)
+
 type MCPOAuthHandler struct {
 	service       *mcpoauth.Service
 	authenticator middleware.Authenticator
@@ -177,6 +186,9 @@ func parseOAuthForm(c echo.Context) error {
 }
 
 func (h *MCPOAuthHandler) token(c echo.Context) error {
+	if !h.limiter.Allow(oauthTokenRule, middleware.NetworkCaller(c.Request().Context())) {
+		return h.oauthError(c, http.StatusTooManyRequests, "temporarily_unavailable", "Too many token requests, try again in a few minutes")
+	}
 	if err := parseOAuthForm(c); err != nil {
 		return h.oauthError(c, http.StatusBadRequest, "invalid_request", "Invalid form body")
 	}
@@ -252,6 +264,9 @@ func (h *MCPOAuthHandler) externalApplicationToken(c echo.Context, grantType str
 }
 
 func (h *MCPOAuthHandler) revoke(c echo.Context) error {
+	if !h.limiter.Allow(oauthRevokeRule, middleware.NetworkCaller(c.Request().Context())) {
+		return h.oauthError(c, http.StatusTooManyRequests, "temporarily_unavailable", "Too many revocation requests, try again in a few minutes")
+	}
 	if err := parseOAuthForm(c); err != nil {
 		return h.oauthError(c, http.StatusBadRequest, "invalid_request", "Invalid form body")
 	}

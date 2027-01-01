@@ -23,7 +23,7 @@ Registration is operator-controlled by default. An operator can enable RFC 7591-
 
 ## OAuth flow
 
-Discover the server at `/.well-known/oauth-authorization-server`. The authorization endpoint is `/oauth/authorize`, the token endpoint is `/oauth/token`, and the RFC 7009 revocation endpoint is `/oauth/revoke`.
+Discover the server at `/.well-known/oauth-authorization-server`. The authorization endpoint is `/oauth/authorize`, the token endpoint is `/oauth/token`, and the RFC 7009 revocation endpoint is `/oauth/revoke`. Each of the two accepts 600 requests in 10 minutes from one client IP, then answers `429` with `temporarily_unavailable`.
 
 Use authorization code with an S256 PKCE challenge. Public clients use `token_endpoint_auth_method=none`. Confidential clients can use `client_secret_post` or `client_secret_basic`.
 

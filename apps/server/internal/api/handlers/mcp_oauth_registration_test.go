@@ -346,3 +346,24 @@ func TestDynamicMCPClientCannotExceedConsentedBoundaries(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, mixed.Code, mixed.Body.String())
 	require.Contains(t, mixed.Body.String(), "mcp:")
 }
+
+func TestOAuthTokenRequestsAreLimitedPerCaller(t *testing.T) {
+	t.Parallel()
+	srv := newDCRTestServer(t)
+	post := func(path, address string) int {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, strings.NewReader("token=unknown"))
+		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationForm)
+		req.RemoteAddr = address + ":4000"
+		rec := httptest.NewRecorder()
+		srv.echo.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for _, path := range []string{"/oauth/token", "/oauth/revoke"} {
+		answered := 0
+		for answered <= 600 && post(path, "198.51.100.7") != http.StatusTooManyRequests {
+			answered++
+		}
+		require.Equal(t, 600, answered, path)
+		require.NotEqual(t, http.StatusTooManyRequests, post(path, "203.0.113.9"), "another caller keeps their own allowance")
+	}
+}

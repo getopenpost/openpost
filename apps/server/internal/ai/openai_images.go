@@ -117,7 +117,8 @@ func (c *OpenAIImages) GenerateImage(ctx context.Context, input ImageRequest) (I
 	default:
 		release, waitErr := directResponses.Acquire(ctx, input.UserID, directResponseBytes)
 		if waitErr != nil {
-			return ImageResponse{}, waitErr
+			err = waitErr // The image is paid for, so keep its request ID below.
+			break
 		}
 		result, err = decodeOpenAIImage(resp.Body)
 		if err != nil {

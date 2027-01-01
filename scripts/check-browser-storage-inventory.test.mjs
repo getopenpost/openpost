@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -14,6 +14,7 @@ import {
 test("the CLI checks the current source layout without an obsolete Pages functions directory", () => {
   const root = mkdtempSync(path.join(tmpdir(), "openpost-storage-layout-"));
   try {
+    symlinkSync(path.resolve("node_modules"), path.join(root, "node_modules"), "dir");
     for (const directory of [
       "scripts",
       "apps/web/src/lib",
@@ -264,4 +265,85 @@ test("covers browser storage helpers as well as native calls", () => {
     "reply:",
     "workspace",
   ]);
+});
+
+test("follows storage writes through members, helpers and library imports", () => {
+  const source = `
+    import {openDB as open} from "idb";
+    import {set as save} from "idb-keyval";
+    const keyFor = (id: string) => \`post:\${id}\`;
+    writeLocalStorage(keyFor(id), value);
+    class KeptMap {
+      #key = '';
+      constructor(id) { const key = \`kept:\${id}\`; this.#key = key; }
+      save() { writeSessionStorage(this.#key, value); }
+    }
+    const KEYS = { a: "choice" } as const;
+    sessionStorage.setItem(KEYS.a, "a");
+    localStorage.selected = "yes";
+    open("project-db", 1);
+    save("payload", "value");
+    const root = await navigator.storage.getDirectory();
+    await root.getFileHandle("export.bin", {create:true});
+  `;
+  const found = extractBrowserStorageIdentifiers(source);
+  assert.deepEqual(
+    found.map(({ identifier }) => identifier).sort(),
+    [
+      "post:",
+      "kept:",
+      "choice",
+      "selected",
+      "project-db",
+      "keyval-store",
+      "keyval",
+      "export.bin",
+    ].sort(),
+  );
+});
+
+test("unknown storage writes cannot silently pass", () => {
+  for (const source of [
+    "writeLocalStorage(key(id), value)",
+    "localStorage.setItem(key, text)",
+    "sessionStorage[id] = data",
+    "indexedDB.open(name)",
+    "caches.open(cache)",
+    "const root = await navigator.storage.getDirectory(); root.getFileHandle(name,{create:true})",
+    "import {set} from 'idb-keyval'; set(k, v, unknownStore)",
+    "new KeptMap(workspace, 'drafts', schema)",
+  ]) {
+    const { undocumented } = checkBrowserStorageInventory([{ file: "unknown.ts", source }], []);
+    assert.ok(undocumented.length, source);
+  }
+});
+
+test("a local name or a namespace import cannot mask a storage write", () => {
+  const sources = [
+    {
+      file: "scopes.ts",
+      source: `
+    import * as kv from "idb-keyval";
+    function one(){ const key = "one"; localStorage.setItem(key, "a"); }
+    function two(){ const key = "two"; localStorage.setItem(key, "b"); }
+    function three(key){ localStorage.setItem(key, "c"); }
+    kv.set("example", "value");
+    document.cookie = buildCookie();
+  `,
+    },
+  ];
+  const { undocumented } = checkBrowserStorageInventory(sources, []);
+  assert.deepEqual(
+    undocumented
+      .filter((item) => item.identifier_kind === "exact")
+      .map((item) => item.identifier)
+      .sort(),
+    ["keyval", "keyval-store", "one", "two"],
+  );
+  assert.deepEqual(
+    undocumented
+      .filter((item) => item.identifier_kind === "unresolved")
+      .map((item) => item.technology),
+    ["localStorage", "cookie"],
+  );
 });

@@ -1,3 +1,4 @@
+import ts from "typescript";
 import { syncSignOutStorage } from "./generate-sign-out-storage.mjs";
 import { readFileSync, readdirSync } from "node:fs";
 import { extname, join, relative } from "node:path";
@@ -36,36 +37,16 @@ const groupedConstantsPattern = /\bconst\s*\(([\s\S]*?)\)/gu;
 const groupedAssignmentPattern =
   /^\s*([A-Za-z_$][\w$]*)\s*=\s*(`(?:\\[\s\S]|[^`\\])*`|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*")/gmu;
 const functionReturnPattern =
-  /\bfunction\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{\s*return\s+(`(?:\\[\s\S]|[^`\\])*`|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*")\s*;?\s*\}/gu;
+  /\bfunction\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)(?:\s*:\s*[^{]+)?\s*\{\s*return\s+(`(?:\\[\s\S]|[^`\\])*`|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*")\s*;?\s*\}/gu;
 const exportedConstNamePattern = /\bexport\s+const\s+([A-Za-z_$][\w$]*)\b/gu;
 const importBlockPattern = /\bimport\s*\{([\s\S]*?)\}\s*from\s*["'][^"']+["']/gu;
 const localStoragePattern = /(?:globalThis\.|window\.)?localStorage/u;
 const sessionStoragePattern = /(?:globalThis\.|window\.)?sessionStorage/u;
 const storageCandidatePattern =
-  /getItem|setItem|removeItem|writeLocalStorage|writeSessionStorage|createStore|indexedDB|createObjectStore|caches\s*\.\s*open|getDirectoryHandle|cacheName|cookie|Cookie|KEYS|PREFIXES|_STORES/u;
+  /getItem|setItem|removeItem|[lL]ocalStorage|[sS]essionStorage|KeptMap|writeIdeateDraft|OpfsScratch|idb|indexedDB|createObjectStore|caches|getDirectoryHandle|getFileHandle|cacheName|cookie|Cookie|KEYS|PREFIXES|_STORES/u;
 const expressionSource =
   "(`(?:\\\\[\\s\\S]|[^`\\\\])*`|'(?:\\\\[\\s\\S]|[^'\\\\])*'|\"(?:\\\\[\\s\\S]|[^\"\\\\])*\"|[A-Za-z_$][\\w$]*(?:\\(\\))?)";
-const keyCallPattern = new RegExp(
-  `((?:(?:window|globalThis)\\.)?(?:localStorage|sessionStorage)|[A-Za-z_$][\\w$]*)\\s*\\.\\s*(?:getItem|setItem|removeItem)\\s*\\(\\s*${expressionSource}`,
-  "gu",
-);
-const keyvalPattern = new RegExp(
-  "\\bcreateStore\\s*\\(\\s*" + expressionSource + "\\s*,\\s*" + expressionSource,
-  "gu",
-);
-const typedStorageCallPatterns = [
-  ["localStorage", new RegExp("\\bwriteLocalStorage\\s*\\(\\s*" + expressionSource, "gu")],
-  ["sessionStorage", new RegExp("\\bwriteSessionStorage\\s*\\(\\s*" + expressionSource, "gu")],
-  ["IndexedDB", new RegExp(`\\bindexedDB\\s*\\.\\s*open\\s*\\(\\s*${expressionSource}`, "gu")],
-  ["IndexedDB", new RegExp(`\\bcreateObjectStore\\s*\\(\\s*${expressionSource}`, "gu")],
-  ["Cache Storage", new RegExp(`\\bcaches\\s*\\.\\s*open\\s*\\(\\s*${expressionSource}`, "gu")],
-  ["OPFS", new RegExp(`\\bgetDirectoryHandle\\s*\\(\\s*${expressionSource}`, "gu")],
-];
 const cacheNamePattern = new RegExp(`\\bcacheName\\s*:\\s*${expressionSource}`, "gu");
-const cookieAssignmentPattern = new RegExp(
-  `\\bdocument\\s*\\.\\s*cookie\\s*=\\s*${expressionSource}`,
-  "gu",
-);
 const goCookiePattern = new RegExp(
   `\\bhttp\\s*\\.\\s*Cookie\\s*\\{[\\s\\S]{0,700}?\\bName\\s*:\\s*${expressionSource}`,
   "gu",
@@ -241,6 +222,253 @@ function storageTechnology(receiver, source) {
   return null;
 }
 
+// Narrow exceptions point at the delegated operation, never a whole source file.
+const delegatedWrites = new Map([
+  [
+    "apps/web/src/lib/device-data.ts:indexedDB.open(name",
+    "Cleanup only clears generated database and store names",
+  ],
+  [
+    "apps/web/src/lib/post-builder/ideate-storage.ts:sessionStorage.setItem(key",
+    "writeIdeateDraft callers supply the prefix",
+  ],
+  [
+    "apps/web/src/lib/video-editor/media/opfs-cache.ts:current.getDirectoryHandle(safe(part)",
+    "Nested below the checked cache root",
+  ],
+  [
+    "apps/web/src/lib/video-editor/media/processing/render-support.ts:root.getDirectoryHandle(this.directory",
+    "OpfsScratch constructor calls supply the root",
+  ],
+
+  [
+    "apps/web/src/lib/safe-storage.ts:browserLocalStorage()?.setItem(key",
+    "writeLocalStorage callers are checked",
+  ],
+  [
+    "apps/web/src/lib/safe-storage.ts:browserSessionStorage()?.setItem(key",
+    "writeSessionStorage callers are checked",
+  ],
+]);
+
+function scanStorageWrites(source, file, discoveries, globals) {
+  // Preserve offsets in Svelte and HTML. Parse the scripts as TypeScript, not the markup.
+  const text = /\.(svelte|html)$/u.test(file)
+    ? source.replace(/(<script\b[^>]*>)([\s\S]*?)<\/script>|[^<]+|</gu, (all, tag, body) =>
+        tag ? " ".repeat(tag.length) + body + " ".repeat(9) : " ".repeat(all.length),
+      )
+    : source;
+  const tree = ts.createSourceFile(
+    file,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  const scopes = new Map();
+  const calls = [];
+  const imports = new Map();
+  const namespaces = new Set();
+  function bind(node, name, value) {
+    const field = name.startsWith("this.");
+    const scope =
+      ts.findAncestor(node.parent, (item) =>
+        field
+          ? ts.isClassLike(item)
+          : ts.isBlock(item) || ts.isSourceFile(item) || ts.isFunctionLike(item),
+      ) ?? tree;
+    if (!scopes.has(scope)) scopes.set(scope, new Map());
+    scopes.get(scope).set(name, value);
+  }
+  function lookup(node, name = node?.getText()) {
+    for (let cursor = node; cursor; cursor = cursor.parent) {
+      const scope = scopes.get(cursor);
+      if (scope?.has(name)) return scope.get(name);
+    }
+  }
+  function visit(node) {
+    if (ts.isImportSpecifier(node))
+      imports.set(node.name.text, node.propertyName?.text ?? node.name.text);
+    if (ts.isNamespaceImport(node) && node.parent.parent.moduleSpecifier.text === "idb-keyval")
+      namespaces.add(node.name.text);
+    if (ts.isVariableDeclaration(node) || ts.isParameter(node))
+      bind(node, node.name.getText(), node.initializer ?? null);
+    if (ts.isFunctionDeclaration(node) && node.name) bind(node, node.name.text, node);
+    if (ts.isGetAccessorDeclaration(node) && node.body)
+      bind(
+        node,
+        "this." + node.name.getText(),
+        node.body.statements.find(ts.isReturnStatement)?.expression,
+      );
+    if (ts.isPropertyDeclaration(node) && node.initializer)
+      bind(node, "this." + node.name.getText(), node.initializer);
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      if (node.left.getText().startsWith("this.")) bind(node, node.left.getText(), node.right);
+      calls.push(node);
+    }
+    if (ts.isCallExpression(node) || ts.isNewExpression(node)) calls.push(node);
+    ts.forEachChild(node, visit);
+  }
+  visit(tree);
+  function unwrap(node) {
+    while (
+      node &&
+      (ts.isAsExpression(node) ||
+        ts.isParenthesizedExpression(node) ||
+        ts.isNonNullExpression(node) ||
+        ts.isSatisfiesExpression(node) ||
+        ts.isAwaitExpression(node))
+    )
+      node = node.expression;
+    return node;
+  }
+  const exact = (identifier) => ({ identifier, identifier_kind: "exact" });
+  const prefix = (identifier) => ({ identifier, identifier_kind: "prefix" });
+  function resolve(input, depth = 0) {
+    const node = unwrap(input);
+    if (!node || depth > 10) return null;
+    const next = (arg) => resolve(arg, depth + 1);
+    if (ts.isStringLiteralLike(node)) return exact(node.text);
+    if (
+      ts.isConditionalExpression(node) &&
+      ts.isStringLiteralLike(node.whenFalse) &&
+      !node.whenFalse.text
+    )
+      return next(node.whenTrue);
+    if (ts.isTemplateExpression(node)) {
+      let name = node.head.text;
+      for (const span of node.templateSpans) {
+        const part = next(span.expression);
+        name += part?.identifier ?? "";
+        if (part?.identifier_kind !== "exact") return prefix(name);
+        name += span.literal.text;
+      }
+      return exact(name);
+    }
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      const first = next(node.left);
+      if (!first || first.identifier_kind === "prefix") return first;
+      const last = next(node.right);
+      return last?.identifier_kind === "exact"
+        ? exact(first.identifier + last.identifier)
+        : prefix(first.identifier + (last?.identifier ?? ""));
+    }
+    if (ts.isCallExpression(node)) {
+      if (node.expression.getText() === "$derived") return next(node.arguments[0]);
+      const fn = lookup(node.expression);
+      if (!fn?.body) return null;
+      return next(
+        ts.isBlock(fn.body) ? fn.body.statements.find(ts.isReturnStatement)?.expression : fn.body,
+      );
+    }
+    const name = node.getText();
+    const value = lookup(node);
+    if (value !== undefined) return next(value);
+    if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+      const object = unwrap(lookup(node.expression));
+      const member = node.name?.text ?? node.argumentExpression?.text;
+      if (object && ts.isObjectLiteralExpression(object))
+        return next(object.properties.find((item) => item.name?.text === member)?.initializer);
+    }
+    return globals.get(name);
+  }
+  for (const node of calls) {
+    const line = lineAt(source, node.getStart());
+    const report = (technology, key, required = true, resolved = resolve(key)) => {
+      if (resolved?.identifier) {
+        addDiscovery(
+          discoveries,
+          file,
+          technology,
+          { identifier: resolved.identifier, identifier_kind: resolved.identifier_kind },
+          line,
+        );
+      } else if (required) {
+        const call = node.expression?.getText() ?? node.left.getText();
+        const operation = call + "(" + (key?.getText() ?? "");
+        if (!delegatedWrites.has(file + ":" + operation)) {
+          addDiscovery(
+            discoveries,
+            file,
+            technology,
+            { identifier_kind: "unresolved", identifier: operation },
+            line,
+          );
+        }
+      }
+    };
+    if (ts.isBinaryExpression(node)) {
+      const left = node.left;
+      if (!left.expression) continue;
+      if (left.getText() === "document.cookie") {
+        const cookie = resolve(node.right)?.identifier;
+        report("cookie", node.right, true, cookie ? exact(cookie.split("=", 1)[0]) : null);
+        continue;
+      }
+      const target = left.expression.getText().split(".").at(-1);
+      if (target === "localStorage" || target === "sessionStorage")
+        report(
+          target,
+          left.argumentExpression,
+          true,
+          left.name ? exact(left.name.text) : resolve(left.argumentExpression),
+        );
+      continue;
+    }
+    const method = node.expression;
+    const name = imports.get(method.getText()) ?? method.name?.text ?? method.getText();
+    const receiver = method.expression?.getText() ?? "";
+    const [key, second, third] = node.arguments ?? [];
+    if (name === "writeLocalStorage" || name === "writeSessionStorage")
+      report(name === "writeLocalStorage" ? "localStorage" : "sessionStorage", key);
+    else if (name === "writeIdeateDraft") report("sessionStorage", key);
+    else if (name === "OpfsScratch" && ts.isNewExpression(node)) report("OPFS", key);
+    else if (name === "KeptMap" && ts.isNewExpression(node))
+      report("sessionStorage", second, true, globals.get("KeptMap") ?? null);
+    else if (["setItem", "getItem", "removeItem"].includes(name)) {
+      const area = storageTechnology(receiver, source);
+      if (area || name === "setItem") report(area ?? "Storage", key, name === "setItem");
+    } else if (
+      (name === "open" && receiver.endsWith("indexedDB")) ||
+      name === "createObjectStore" ||
+      name === "openDB"
+    )
+      report("IndexedDB", key);
+    else if (name === "open" && receiver.endsWith("caches")) report("Cache Storage", key);
+    else if (name === "getDirectoryHandle" || name === "getFileHandle") {
+      const root = lookup(method.expression)?.getText() ?? receiver;
+      const isRoot =
+        /\bgetDirectory(?:\?\.|\.call)?\s*\(/u.test(root) ||
+        (receiver === "root" && lookup(method.expression) === undefined);
+      if (isRoot || (name === "getDirectoryHandle" && resolve(key)?.identifier))
+        report(
+          "OPFS",
+          key,
+          isRoot && Boolean(second) && !/create:\s*false/u.test(second.getText()),
+        );
+    } else if (source.includes("idb-keyval") && name === "createStore") {
+      report("IndexedDB", key);
+      report("IndexedDB", second);
+    } else if (
+      source.includes("idb-keyval") &&
+      ["set", "setMany", "update"].includes(name) &&
+      (!receiver || namespaces.has(receiver))
+    ) {
+      const custom = name === "setMany" ? second : third;
+      if (!custom) {
+        report("IndexedDB", key, true, exact("keyval-store"));
+        report("IndexedDB", key, true, exact("keyval"));
+      } else if (
+        !lookup(custom.expression ?? custom)
+          ?.getText()
+          .includes("createStore(") &&
+        !custom.getText().startsWith("createStore(")
+      )
+        report("IndexedDB", custom, true, null);
+    }
+  }
+}
+
 export function extractBrowserStorageIdentifiers(
   source,
   file = "fixture.ts",
@@ -251,42 +479,8 @@ export function extractBrowserStorageIdentifiers(
   const bindings = collectLocalBindings(source, globalBindings);
   const functionReturns = collectFunctionReturns(source, bindings);
 
-  for (const match of source.matchAll(keyCallPattern)) {
-    const technology = storageTechnology(match[1], source);
-    if (!technology) continue;
-    addDiscovery(
-      discoveries,
-      file,
-      technology,
-      resolveExpression(match[2], bindings, functionReturns),
-      lineAt(source, match.index),
-    );
-  }
-
-  if (source.includes("idb-keyval")) {
-    for (const match of source.matchAll(keyvalPattern)) {
-      for (const value of match.slice(1)) {
-        addDiscovery(
-          discoveries,
-          file,
-          "IndexedDB",
-          resolveExpression(value, bindings),
-          lineAt(source, match.index),
-        );
-      }
-    }
-  }
-
-  for (const [technology, pattern] of typedStorageCallPatterns) {
-    for (const match of source.matchAll(pattern)) {
-      addDiscovery(
-        discoveries,
-        file,
-        technology,
-        resolveExpression(match[1], bindings, functionReturns),
-        lineAt(source, match.index),
-      );
-    }
+  if (!file.endsWith(".go")) {
+    scanStorageWrites(source, file, discoveries, globalBindings);
   }
 
   if (source.includes("cacheName")) {
@@ -296,21 +490,6 @@ export function extractBrowserStorageIdentifiers(
         file,
         "Cache Storage",
         resolveExpression(match[1], bindings, functionReturns),
-        lineAt(source, match.index),
-      );
-    }
-  }
-
-  if (source.includes("cookie")) {
-    for (const match of source.matchAll(cookieAssignmentPattern)) {
-      const resolved = resolveExpression(match[1], bindings, functionReturns);
-      if (!resolved) continue;
-      const identifier = resolved.identifier.split("=", 1)[0];
-      addDiscovery(
-        discoveries,
-        file,
-        "cookie",
-        { identifier_kind: "exact", identifier },
         lineAt(source, match.index),
       );
     }
@@ -374,7 +553,8 @@ export function extractBrowserStorageIdentifiers(
 }
 
 function inventoryCovers(discovery, entry) {
-  if (entry.technology !== discovery.technology) return false;
+  if (discovery.identifier_kind === "unresolved" || entry.technology !== discovery.technology)
+    return false;
   if (entry.identifier_kind === "exact") {
     return discovery.identifier_kind === "exact" && entry.identifier === discovery.identifier;
   }
@@ -389,8 +569,15 @@ export function findUndocumentedIdentifiers(discoveries, inventoryEntries) {
 
 export function checkBrowserStorageInventory(sources, inventoryEntries) {
   const exportedBindings = collectGlobalBindings(sources);
+  const kept = sources.find(({ file }) => file.endsWith("/kept-map.svelte.ts"));
+  const prefix =
+    kept &&
+    extractBrowserStorageIdentifiers(kept.source, kept.file).find(
+      (item) => item.technology === "sessionStorage" && item.identifier_kind === "prefix",
+    );
   const discoveries = sources.flatMap(({ file, source }) => {
     const importedBindings = collectImportedBindings(source, exportedBindings);
+    if (prefix) importedBindings.set("KeptMap", prefix);
     return extractBrowserStorageIdentifiers(source, file, importedBindings);
   });
   return {

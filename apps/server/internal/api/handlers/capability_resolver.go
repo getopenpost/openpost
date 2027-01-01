@@ -790,7 +790,7 @@ func (h *CapabilityResolverHandler) mergeAccountCapability(
 	if !ok {
 		accessToken, err := h.tokenSource.GetValidAccessToken(ctx, account.ID)
 		if err != nil {
-			h.addDynamicCapabilityFailure(resolved, settings, "Account authorization could not be refreshed.")
+			h.addDynamicCapabilityFailure(resolved, settings, "Could not confirm access to this account. Try again, or reconnect it.")
 			return
 		}
 		result, err = provider.ResolveAccountPublishingCapabilities(ctx, accessToken, capabilityInput)

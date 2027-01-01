@@ -161,7 +161,7 @@ func (h *PublicationHandler) refreshDestinationCapabilities(ctx context.Context,
 	}
 	token, err := h.tokenSource.GetValidAccessToken(ctx, account.ID)
 	if err != nil {
-		return failure("account_capability_authorization_failed", "Account authorization could not be refreshed.", "authorization")
+		return failure("account_capability_authorization_failed", "Could not confirm access to this account. Try again, or reconnect it.", "authorization")
 	}
 	result, err := provider.ResolveAccountPublishingCapabilities(ctx, token, platform.AccountCapabilityInput{
 		Intent:        publishingIntentForProfile(rendition.Profile),
@@ -658,7 +658,7 @@ func renditionScopeIssues(rendition models.Rendition, account models.SocialAccou
 	return []capabilities.ValidationIssue{{
 		Severity: "error",
 		Code:     "missing_scope",
-		Message:  "Connected account is missing required publishing scopes: " + strings.Join(missing, ", "),
+		Message:  "This account needs more access to publish. Reconnect it and allow: " + strings.Join(missing, ", "),
 		Provider: rendition.Platform,
 		Profile:  rendition.Profile,
 		Field:    "granted_scopes",

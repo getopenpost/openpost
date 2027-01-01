@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/stretchr/testify/require"
@@ -160,4 +161,29 @@ func TestOpenAIImageChargesSurviveInvalidPixels(t *testing.T) {
 	require.Equal(t, &cost, failed.CostMicrousd)
 	require.Zero(t, importer.calls)
 	require.Equal(t, 1, direct.calls)
+}
+
+func TestOpenAIBusyImportKeepsPaidResult(t *testing.T) {
+	s, fal, importer, actor := testImageService(t)
+	ctx := t.Context()
+	cost := int64(123)
+	direct := &directImages{result: ai.ImageResponse{Content: fal.content, RequestID: "req_busy", CostMicrousd: &cost}}
+	s.SetOpenAI(direct)
+	run, err := s.Create(ctx, actor, "openai-busy", imageRequest())
+	require.NoError(t, err)
+	payload := runPayload(run.ID)
+	_, release, err := inflight.WithUploadBuffer(ctx, actor.UserID, 100<<20)
+	require.NoError(t, err)
+	defer release()
+	require.ErrorIs(t, s.HandleJob(ctx, payload), ErrPending)
+	require.Equal(t, 1, direct.calls)
+	require.Zero(t, importer.calls)
+	pending, err := s.Get(ctx, actor, run.ID)
+	require.NoError(t, err)
+	require.Equal(t, "saving", pending.State)
+	require.Equal(t, &cost, pending.CostMicrousd)
+	release()
+	require.NoError(t, s.HandleJob(ctx, payload))
+	require.Equal(t, 1, direct.calls)
+	require.Equal(t, 1, importer.calls)
 }

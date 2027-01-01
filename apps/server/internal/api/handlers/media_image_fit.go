@@ -42,7 +42,7 @@ func (h *MediaHandler) SetCapabilityResolver(resolver *CapabilityResolverHandler
 	h.capabilityResolver = resolver
 }
 func (h *MediaHandler) registerMediaImageFit(api huma.API) {
-	huma.Register(api, huma.Operation{OperationID: "prepare-media-image", Method: http.MethodPost, Path: "/media/{id}/prepare-image", Summary: "Create a ready image copy fitted to a connected destination", Tags: []string{tagMedia}, MaxBodyBytes: 32 * 1024, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authn)}, Errors: []int{403, 404, 413, 422, 500, 503}}, h.prepareMediaImage)
+	huma.Register(api, huma.Operation{OperationID: "prepare-media-image", Method: http.MethodPost, Path: "/media/{id}/prepare-image", Summary: "Create a ready image copy fitted to a connected destination", Tags: []string{tagMedia}, MaxBodyBytes: 32 * 1024, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authn)}, Errors: []int{403, 404, 413, 422, 429, 500, 503}}, h.prepareMediaImage)
 }
 func (h *MediaHandler) prepareMediaImage(ctx context.Context, input *PrepareMediaImageInput) (*PrepareMediaImageOutput, error) {
 	return h.prepareImage(ctx, middleware.GetUserID(ctx), input.PathID, input.Body)
@@ -69,7 +69,8 @@ func (h *MediaHandler) prepareImage(ctx context.Context, userID, mediaID string,
 	if !imagePreparationFormatAllowed(account.Platform, input.OutputProfile, resolved, connectorBacked) {
 		return nil, huma.Error422UnprocessableEntity("This destination format does not accept images")
 	}
-	ctx, releaseBuffer, err := reserveUploadBuffer(ctx, userID, 2*MaxBufferedMediaUploadBytes)
+	limits := imagePrepareLimits(resolved.Media)
+	ctx, releaseBuffer, err := reserveUploadBuffer(ctx, userID, original.Size+limits.OutputByteLimit())
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +79,7 @@ func (h *MediaHandler) prepareImage(ctx context.Context, userID, mediaID string,
 	if err != nil {
 		return nil, err
 	}
-	prepared, err := imageprepare.Prepare(ctx, content, imagePrepareLimits(resolved.Media))
+	prepared, err := imageprepare.Prepare(ctx, content, limits)
 	if err != nil {
 		if errors.Is(err, imageprepare.ErrAnimated) {
 			return nil, huma.Error422UnprocessableEntity("Animated images cannot be fitted without losing frames")

@@ -125,13 +125,18 @@ func (h *MediaHandler) ImportGeneratedImage(ctx context.Context, input imagegene
 
 // WithRemoteImage keeps provider credentials off the CDN request. The worker
 // must decode and re-encode these bytes before saving the generated PNG.
-func (h *MediaHandler) WithRemoteImage(ctx context.Context, userID, workspaceID, location string, consume func([]byte, string)) error {
+func (h *MediaHandler) WithRemoteImage(ctx context.Context, userID, workspaceID, location string, consume func(context.Context, []byte, string)) error {
 	return h.importRemote(ctx, userID, workspaceID, remoteSource{url: location, generatedImage: true}, func(file remoteFile) error {
+		ctx, release, err := inflight.WithUploadBuffer(ctx, userID, file.Limit+MaxBufferedMediaUploadBytes)
+		if err != nil {
+			return err
+		}
+		defer release()
 		content, err := inflight.ReadUpload(ctx, file.Body, file.Limit)
 		if err != nil || file.Size >= 0 && int64(len(content)) != file.Size {
 			return errors.New("failed to read generated image")
 		}
-		consume(content, file.ReservationID)
+		consume(ctx, content, file.ReservationID)
 		return nil
 	})
 }

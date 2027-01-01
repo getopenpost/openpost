@@ -76,6 +76,6 @@ type MediaImport struct {
 	Content                                                                []byte
 }
 type MediaImporter interface {
-	WithRemoteImage(ctx context.Context, userID, workspaceID, location string, consume func([]byte, string)) error
+	WithRemoteImage(ctx context.Context, userID, workspaceID, location string, consume func(context.Context, []byte, string)) error
 	ImportGeneratedImage(context.Context, MediaImport) (models.MediaAttachment, error)
 }

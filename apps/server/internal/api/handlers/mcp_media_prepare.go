@@ -44,7 +44,7 @@ func (h *MCPHandler) prepareMediaImage(ctx context.Context, userID string, args 
 	if err != nil {
 		var statusErr huma.StatusError
 		if errors.As(err, &statusErr) && statusErr.GetStatus() < http.StatusInternalServerError {
-			return nil, &mcpError{Code: -32602, Message: statusErr.Error()}
+			return nil, mcpUploadError(statusErr)
 		}
 		return nil, &mcpError{Code: -32603, Message: "Could not prepare image"}
 	}

@@ -16,6 +16,12 @@ import (
 	"github.com/openpost/backend/internal/models"
 )
 
+const (
+	maxInputBytes = 32 << 20
+	// A lossless PNG can be larger than its compressed source.
+	maxPNGBytes = 50 << 20
+)
+
 func validate(r ImageGenerationRequest) error {
 	if err := validateRequestContext(r); err != nil {
 		return err
@@ -60,7 +66,7 @@ func validateImageOptions(r ImageGenerationRequest) error {
 }
 
 func decodeBoundedImage(data []byte) (image.Image, error) {
-	if len(data) == 0 || len(data) > 32*1024*1024 {
+	if len(data) == 0 || len(data) > maxInputBytes {
 		return nil, ErrInvalid
 	}
 	config, format, err := image.DecodeConfig(bytes.NewReader(data))
@@ -108,7 +114,7 @@ func pngBytes(img image.Image) ([]byte, error) {
 	return output.Bytes(), err
 }
 
-func (s *Service) providerInput(ctx context.Context, request ImageGenerationRequest) (ai.ImageRequest, error) {
+func (s *Service) providerInput(ctx context.Context, userID string, request ImageGenerationRequest) (ai.ImageRequest, error) {
 	input := ai.ImageRequest{Endpoint: ai.ImageEndpoint(request.Model, request.Operation != "generate"), Prompt: request.Prompt, Quality: request.Quality, Size: request.Size, Background: request.Background}
 	if request.Operation == "generate" {
 		return input, nil
@@ -120,12 +126,18 @@ func (s *Service) providerInput(ctx context.Context, request ImageGenerationRequ
 	if err := s.db.NewSelect().Model(&media).Where("id = ? AND workspace_id = ?", request.SourceMediaID, request.WorkspaceID).Scan(ctx); err != nil {
 		return input, err
 	}
+	size := min(media.Size, int64(maxInputBytes))
+	ctx, release, err := inflight.WithUploadBuffer(ctx, userID, size+maxPNGBytes+int64(len(request.MaskPNG)))
+	if err != nil {
+		return input, err
+	}
+	defer release()
 	reader, err := s.storage.Open(ctx, filepath.Base(media.FilePath))
 	if err != nil {
 		return input, err
 	}
 	defer reader.Close()
-	data, err := inflight.ReadUpload(ctx, reader, min(media.Size, int64(32<<20)))
+	data, err := inflight.ReadUpload(ctx, reader, size)
 	if err != nil {
 		return input, err
 	}

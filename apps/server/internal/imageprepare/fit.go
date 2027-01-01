@@ -38,6 +38,17 @@ type Limits struct {
 var ErrCannotFit = errors.New("image cannot be fitted within the destination limits")
 var ErrAnimated = errors.New("animated images cannot be fitted without losing frames")
 
+// OutputByteLimit bounds the encoded derivative for this destination.
+func (limits Limits) OutputByteLimit() int64 {
+	maxBytes := int64(32 * 1024 * 1024)
+	for _, n := range []int64{limits.MaxSizeBytes, limits.MaxImageSizeBytes} {
+		if n > 0 && n < maxBytes {
+			maxBytes = n
+		}
+	}
+	return maxBytes
+}
+
 // fit creates a padded, downscaled derivative. It never crops or modifies the
 // source. Decoding and canvas allocations are bounded before they occur.
 func fit(ctx context.Context, input []byte, limits Limits) ([]byte, string, error) {
@@ -50,12 +61,7 @@ func fit(ctx context.Context, input []byte, limits Limits) ([]byte, string, erro
 	if !fitDimensionsSafe(width, height) {
 		return nil, "", ErrCannotFit
 	}
-	maxBytes := int64(32 * 1024 * 1024)
-	for _, n := range []int64{limits.MaxSizeBytes, limits.MaxImageSizeBytes} {
-		if n > 0 && n < maxBytes {
-			maxBytes = n
-		}
-	}
+	maxBytes := limits.OutputByteLimit()
 	for attempt := range 7 {
 		if err := ctx.Err(); err != nil {
 			return nil, "", err

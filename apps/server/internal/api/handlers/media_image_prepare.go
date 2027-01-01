@@ -32,7 +32,7 @@ type OptimizeMediaImageOutput struct {
 
 func (h *MediaHandler) registerMediaImagePreparation(api huma.API) {
 	h.registerMediaImageFit(api)
-	huma.Register(api, huma.Operation{OperationID: "optimize-media-image", Method: http.MethodPost, Path: "/media/{id}/optimize-image", Summary: "Create a smaller lossless image copy while retaining the original", Tags: []string{tagMedia}, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authn)}, Errors: []int{403, 404, 413, 422, 500}}, h.optimizeMediaImage)
+	huma.Register(api, huma.Operation{OperationID: "optimize-media-image", Method: http.MethodPost, Path: "/media/{id}/optimize-image", Summary: "Create a smaller lossless image copy while retaining the original", Tags: []string{tagMedia}, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authn)}, Errors: []int{403, 404, 413, 422, 429, 500}}, h.optimizeMediaImage)
 }
 func (h *MediaHandler) optimizeMediaImage(ctx context.Context, input *OptimizeMediaImageInput) (*OptimizeMediaImageOutput, error) {
 	var original models.MediaAttachment
@@ -55,7 +55,7 @@ func (h *MediaHandler) optimizeMediaImage(ctx context.Context, input *OptimizeMe
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	ctx, releaseBuffer, err := reserveUploadBuffer(ctx, middleware.GetUserID(ctx), 2*MaxBufferedMediaUploadBytes)
+	ctx, releaseBuffer, err := reserveUploadBuffer(ctx, middleware.GetUserID(ctx), 2*original.Size)
 	if err != nil {
 		return nil, err
 	}

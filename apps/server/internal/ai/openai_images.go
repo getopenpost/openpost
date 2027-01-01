@@ -11,6 +11,8 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"github.com/openpost/backend/internal/inflight"
 )
 
 type OpenAIImages struct {
@@ -25,12 +27,29 @@ func NewOpenAIImages(key string) *OpenAIImages {
 	}}
 }
 
+// A paid response has no second download. Give decoding and durable staging
+// their own capacity so an unrelated upload cannot turn it away. Wait for
+// headers before taking space for the base64 document and decoded image.
+const directResponseBytes = (44 << 20) + maxImageBytes
+
+var directResponses = inflight.New(inflight.Limits{
+	Total: 2 * directResponseBytes, PerCaller: directResponseBytes, WaitingPerCaller: 16,
+})
+
 // The Images API returns the pixels and token counts on the original POST.
 // There is no separate download endpoint to poll with the request ID.
 type ImageResponse struct {
+	release                                              func()
 	RequestID                                            string
 	Content                                              []byte
 	InputTokens, OutputTokens, TotalTokens, CostMicrousd *int64
+}
+
+// Release returns the response capacity once the image is staged or discarded.
+func (r ImageResponse) Release() {
+	if r.release != nil {
+		r.release()
+	}
 }
 
 func OpenAIImageEndpoint(edit bool) string {
@@ -70,6 +89,9 @@ func openAIImagePayload(input ImageRequest) ([]byte, error) {
 }
 
 func (c *OpenAIImages) GenerateImage(ctx context.Context, input ImageRequest) (ImageResponse, error) {
+	if input.UserID == "" {
+		return ImageResponse{}, inflight.ErrNoCaller
+	}
 	encoded, err := openAIImagePayload(input)
 	if err != nil {
 		return ImageResponse{}, err
@@ -93,7 +115,16 @@ func (c *OpenAIImages) GenerateImage(ctx context.Context, input ImageRequest) (I
 	case resp.StatusCode != http.StatusOK:
 		err = errors.New("OpenAI image response unavailable")
 	default:
+		release, waitErr := directResponses.Acquire(ctx, input.UserID, directResponseBytes)
+		if waitErr != nil {
+			return ImageResponse{}, waitErr
+		}
 		result, err = decodeOpenAIImage(resp.Body)
+		if err != nil {
+			release()
+		} else {
+			result.release = release
+		}
 	}
 	if id := resp.Header.Get("X-Request-ID"); validImageRequestID(id) {
 		result.RequestID = id

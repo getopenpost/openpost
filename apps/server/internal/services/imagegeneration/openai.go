@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -30,6 +31,7 @@ func (s *Service) clearStaging(ctx context.Context, stored *record) error {
 func (s *Service) submitOpenAI(ctx context.Context, stored *record, input ai.ImageRequest, request ImageGenerationRequest, authority workspaceaccess.StoredAuthority) error {
 	input.Model, input.UserID, input.Endpoint = request.Model, stored.UserID, stored.Endpoint
 	result, err := s.direct.GenerateImage(ctx, input)
+	defer result.Release()
 	if err != nil {
 		return s.finishOpenAIError(ctx, stored, result, err)
 	}
@@ -43,10 +45,26 @@ func (s *Service) submitOpenAI(ctx context.Context, stored *record, input ai.Ima
 		stored.State, stored.ErrorMessage = "failed", "OpenAI returned an image, but OpenPost could not store it. Check Media storage before trying again."
 		return s.saveOpenAIResponse(ctx, stored, result)
 	}
-	return s.importOpenAI(ctx, stored, request, authority, result)
+	// Persist both the receipt and the pixels before waiting for Media.
+	stored.State = "saving"
+	if err := s.saveOpenAIResponse(ctx, stored, result); err != nil {
+		return err
+	}
+	ctx, release, err := inflight.WithUploadBuffer(ctx, stored.UserID, int64(len(result.Content))+maxPNGBytes)
+	if err != nil {
+		return ErrPending
+	}
+	defer release()
+	result.Release()
+	return s.importPixels(ctx, stored, request, authority, result.Content, "")
 }
 
 func (s *Service) recoverOpenAI(ctx context.Context, stored *record, request ImageGenerationRequest, authority workspaceaccess.StoredAuthority) error {
+	ctx, release, err := inflight.WithUploadBuffer(ctx, stored.UserID, maxInputBytes+maxPNGBytes)
+	if err != nil {
+		return ErrPending
+	}
+	defer release()
 	blob, err := s.storage.Open(ctx, stagedImageKey(stored.ID))
 	if err != nil {
 		if stored.State == "submitting" && errors.Is(err, fs.ErrNotExist) {
@@ -60,7 +78,13 @@ func (s *Service) recoverOpenAI(ctx context.Context, stored *record, request Ima
 	if err := json.NewDecoder(io.LimitReader(blob, 44<<20)).Decode(&result); err != nil {
 		return s.deliveryFailure(ctx, stored)
 	}
-	return s.importOpenAI(ctx, stored, request, authority, result)
+	if stored.State != "saving" {
+		stored.State = "saving"
+		if err := s.saveOpenAIResponse(ctx, stored, result); err != nil {
+			return err
+		}
+	}
+	return s.importPixels(ctx, stored, request, authority, result.Content, "")
 }
 
 func (s *Service) finishOpenAIError(ctx context.Context, stored *record, result ai.ImageResponse, err error) error {
@@ -73,16 +97,6 @@ func (s *Service) finishOpenAIError(ctx context.Context, stored *record, result 
 		stored.State, stored.ErrorMessage = "unknown", "OpenAI may have accepted the request. Check usage before generating again."
 	}
 	return s.saveOpenAIResponse(ctx, stored, result)
-}
-
-func (s *Service) importOpenAI(ctx context.Context, stored *record, request ImageGenerationRequest, authority workspaceaccess.StoredAuthority, result ai.ImageResponse) error {
-	if stored.State != "saving" {
-		stored.State = "saving"
-		if err := s.saveOpenAIResponse(ctx, stored, result); err != nil {
-			return err
-		}
-	}
-	return s.importPixels(ctx, stored, request, authority, result.Content, "")
 }
 
 func (s *Service) saveOpenAIResponse(ctx context.Context, stored *record, result ai.ImageResponse) error {

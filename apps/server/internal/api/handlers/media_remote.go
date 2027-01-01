@@ -91,7 +91,7 @@ func (h *MediaHandler) importRemote(ctx context.Context, userID, workspaceID str
 
 	release, err := inflight.AcquireDownload(ctx, userID)
 	if err != nil {
-		return uploadCapacityError(err)
+		return err
 	}
 	defer release()
 	if err := netguard.ValidateURL(ctx, req.URL, policy); err != nil {
@@ -146,12 +146,15 @@ func (h *MediaHandler) reserveRemote(ctx context.Context, workspaceID string, li
 	id := uuid.NewString()
 	now := time.Now().UTC()
 	pending := models.MediaAttachment{
-		ID: id, WorkspaceID: workspaceID, FilePath: id, FileHash: "pending:remote:" + id,
+		ID: id, WorkspaceID: workspaceID, FilePath: id, FileHash: medialifecycle.RemoteReservationPrefix + id,
 		StorageType: h.storage.Driver(), MimeType: defaultMediaMimeType, ProcessingStatus: mediaUploadingStatus,
 		Source: "upload", AssetKind: "library", RetentionClass: "library", LastUsedAt: now, CreatedAt: now, Size: limit,
 	}
 	err := h.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := lockWorkspaceRow(ctx, tx, workspaceID); err != nil {
+			return err
+		}
+		if err := medialifecycle.ExpireRemoteReservations(ctx, tx, workspaceID, now); err != nil {
 			return err
 		}
 		for _, metric := range []entitlements.LimitKey{entitlements.LimitMediaBytesStored, entitlements.LimitMediaBytesUploadedMonthly} {
@@ -201,12 +204,14 @@ func remoteQuotaUsed(ctx context.Context, db bun.IDB, workspaceID string, metric
 
 func pendingRemoteBytes(ctx context.Context, db bun.IDB, workspaceID, excludeID string) (int64, error) {
 	var held int64
-	err := db.NewSelect().Model((*models.MediaAttachment)(nil)).ColumnExpr("COALESCE(SUM(size), 0)").Where("workspace_id = ? AND file_hash LIKE ?", workspaceID, "pending:remote:%").Where("id <> ?", excludeID).Scan(ctx, &held)
+	err := db.NewSelect().Model((*models.MediaAttachment)(nil)).ColumnExpr("COALESCE(SUM(size), 0)").
+		Where("workspace_id = ? AND file_hash LIKE ?", workspaceID, medialifecycle.RemoteReservationPrefix+"%").
+		Where("id <> ? AND created_at > ?", excludeID, time.Now().UTC().Add(-medialifecycle.RemoteReservationAge)).Scan(ctx, &held)
 	return held, err
 }
 
 func deleteRemoteReservation(ctx context.Context, db bun.IDB, workspaceID, id string, required bool) error {
-	result, err := db.NewDelete().Model((*models.MediaAttachment)(nil)).Where("workspace_id = ? AND id = ? AND file_hash = ?", workspaceID, id, "pending:remote:"+id).Exec(ctx)
+	result, err := db.NewDelete().Model((*models.MediaAttachment)(nil)).Where("workspace_id = ? AND id = ? AND file_hash = ?", workspaceID, id, medialifecycle.RemoteReservationPrefix+id).Exec(ctx)
 	if err == nil && required {
 		if n, err := result.RowsAffected(); err != nil || n != 1 {
 			return errors.New("media reservation expired")

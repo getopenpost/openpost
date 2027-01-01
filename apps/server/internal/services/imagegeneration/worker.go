@@ -74,6 +74,12 @@ func (s *Service) advanceLeased(ctx context.Context, stored *record) error {
 	if err := s.advance(ctx, stored); err != nil {
 		return err
 	}
+	// Import buffers and download slots are no longer held during billing.
+	if terminal(stored.State) {
+		if err := s.reconcileCost(ctx, stored); err != nil {
+			return err
+		}
+	}
 	return s.clearStaging(ctx, stored)
 }
 
@@ -86,14 +92,8 @@ func (s *Service) advance(ctx context.Context, stored *record) error {
 		return ErrUnavailable
 	}
 	if terminal(stored.State) {
-		return s.reconcileCost(ctx, stored)
+		return nil
 	}
-	// Source, provider response and re-encoded PNG live through Media admission.
-	ctx, release, err := inflight.WithUploadBuffer(ctx, stored.UserID, 100<<20)
-	if err != nil {
-		return ErrPending
-	}
-	defer release()
 	var request ImageGenerationRequest
 	var authority workspaceaccess.StoredAuthority
 	if json.Unmarshal([]byte(stored.RequestJSON), &request) != nil || json.Unmarshal([]byte(stored.AuthorityJSON), &authority) != nil {
@@ -147,7 +147,10 @@ func (s *Service) submit(ctx context.Context, stored *record, request ImageGener
 	if !decision.Allowed {
 		return s.fail(ctx, stored, "Workspace access no longer allows image generation.")
 	}
-	input, err := s.providerInput(ctx, request)
+	input, err := s.providerInput(ctx, stored.UserID, request)
+	if errors.Is(err, inflight.ErrBusy) || ctx.Err() != nil {
+		return ErrPending
+	}
 	if err != nil {
 		return s.fail(ctx, stored, "The source image or selection is no longer available or exceeds the image limits.")
 	}
@@ -197,9 +200,12 @@ func (s *Service) importResult(ctx context.Context, stored *record, request Imag
 		return s.deliveryFailure(ctx, stored)
 	}
 	var outcome error
-	err = s.importer.WithRemoteImage(ctx, stored.UserID, stored.WorkspaceID, location, func(content []byte, reservationID string) {
+	err = s.importer.WithRemoteImage(ctx, stored.UserID, stored.WorkspaceID, location, func(ctx context.Context, content []byte, reservationID string) {
 		outcome = s.importPixels(ctx, stored, request, authority, content, reservationID)
 	})
+	if errors.Is(err, inflight.ErrBusy) {
+		return ErrPending
+	}
 	if err != nil {
 		return s.deliveryFailure(ctx, stored)
 	}
@@ -223,10 +229,7 @@ func (s *Service) importPixels(ctx context.Context, stored *record, request Imag
 		return s.deliveryFailure(ctx, stored)
 	}
 	stored.ResultMediaID, stored.State, stored.ErrorMessage = media.ID, "completed", ""
-	if err = s.end(ctx, stored); err != nil {
-		return err
-	}
-	return s.reconcileCost(ctx, stored)
+	return s.end(ctx, stored)
 }
 
 func (s *Service) deliveryFailure(ctx context.Context, stored *record) error {
@@ -248,10 +251,7 @@ func (s *Service) fail(ctx context.Context, stored *record, message string) erro
 	if stored.ProviderRequestID == "" && stored.BillingState == "pending" {
 		stored.BillingState = "not_charged"
 	}
-	if err := s.end(ctx, stored); err != nil {
-		return err
-	}
-	return s.reconcileCost(ctx, stored)
+	return s.end(ctx, stored)
 }
 
 func (s *Service) reconcileCost(ctx context.Context, stored *record) error {

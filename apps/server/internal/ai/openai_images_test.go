@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openpost/backend/internal/inflight"
 	"github.com/stretchr/testify/require"
 )
 
@@ -37,6 +38,7 @@ func TestOpenAIImageRequests(t *testing.T) {
 			client.baseURL = server.URL
 			result, err := client.GenerateImage(t.Context(), ImageRequest{Model: "gpt-image-2.5-sunburst", UserID: "author", Prompt: "A blue flag", Quality: "xhigh", Size: tc.size, Background: "transparent", Source: tc.source, Mask: tc.mask})
 			server.Close()
+			defer result.Release()
 			require.NoError(t, err)
 			require.Equal(t, "gpt-image-2.5-sunburst", got["model"])
 			require.Equal(t, "A blue flag", got["prompt"])
@@ -75,7 +77,7 @@ func TestOpenAIImagesNeverReplayPaidRequest(t *testing.T) {
 			}))
 			client := NewOpenAIImages("sample")
 			client.baseURL = server.URL
-			_, err := client.GenerateImage(context.Background(), ImageRequest{Model: DefaultImageModel, Size: "auto", Prompt: "secret prompt"})
+			_, err := client.GenerateImage(context.Background(), ImageRequest{UserID: "author", Model: DefaultImageModel, Size: "auto", Prompt: "secret prompt"})
 			server.Close()
 			require.Error(t, err)
 			require.NotContains(t, err.Error(), "secret prompt")
@@ -100,4 +102,16 @@ func TestOpenAIImageUsageIsOptional(t *testing.T) {
 		require.Nil(t, result.CostMicrousd)
 		require.Equal(t, []byte("png"), result.Content)
 	}
+}
+
+func TestOpenAIImageRequiresCallerBeforeDispatch(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("dispatched an unaccounted paid request")
+		fmt.Fprint(w, `{"data":[{"b64_json":"cG5n"}]}`)
+	}))
+	defer server.Close()
+	client := NewOpenAIImages("sample")
+	client.baseURL = server.URL
+	_, err := client.GenerateImage(t.Context(), ImageRequest{Model: DefaultImageModel, Size: "auto", Prompt: "sky"})
+	require.ErrorIs(t, err, inflight.ErrNoCaller)
 }

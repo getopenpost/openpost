@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"testing/synctest"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -42,4 +44,45 @@ func TestReadUploadPreservesStreamFailure(t *testing.T) {
 	data, err := ReadUpload(ctx, reader, 4)
 	require.ErrorIs(t, err, io.ErrUnexpectedEOF)
 	require.Nil(t, data)
+}
+
+func TestDownloadWaitsForSlotAndTimesOut(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		first, err := AcquireDownload(t.Context(), "person")
+		require.NoError(t, err)
+		defer first()
+		second, err := AcquireDownload(t.Context(), "person")
+		require.NoError(t, err)
+		defer second()
+		done := make(chan error, 1)
+		go func() {
+			release, err := AcquireDownload(t.Context(), "person")
+			if err == nil {
+				release()
+			}
+			done <- err
+		}()
+		synctest.Wait()
+		select {
+		case err := <-done:
+			t.Fatalf("third download did not wait: %v", err)
+		default:
+		}
+		start := time.Now()
+		_, err = AcquireDownload(t.Context(), "person")
+		require.ErrorIs(t, err, ErrBusy)
+		require.Positive(t, time.Since(start))
+		require.LessOrEqual(t, time.Since(start), 5*time.Second)
+		require.ErrorIs(t, <-done, ErrBusy)
+		go func() {
+			release, err := AcquireDownload(t.Context(), "person")
+			if err == nil {
+				release()
+			}
+			done <- err
+		}()
+		synctest.Wait()
+		first()
+		require.NoError(t, <-done)
+	})
 }

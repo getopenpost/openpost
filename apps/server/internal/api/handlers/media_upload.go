@@ -387,6 +387,9 @@ func (h *MediaHandler) processUploadStream(
 	if err != nil {
 		return nil, err
 	}
+	if metadata.Size == 0 {
+		return nil, errors.New("file is empty")
+	}
 	if metadata.AssetKind == "brand_font" {
 		ctx, release, err := reserveUploadBuffer(ctx, middleware.GetUserID(ctx), metadata.Size)
 		if err != nil {
@@ -406,6 +409,23 @@ func (h *MediaHandler) processUploadStream(
 	return h.processStreamUpload(ctx, metadata, reader, sizeLimit)
 }
 
+// A small multipart file is already spooled locally. At quota, check its
+// digest without consuming the stream. Only a potential duplicate needs to
+// continue through validation and repair. New inserts still require quota.
+func (h *MediaHandler) multipartDuplicate(ctx context.Context, input mediaUploadBytesInput, reader io.Reader) bool {
+	file, ok := reader.(multipart.File)
+	if !ok || input.Size > MaxBufferedMediaUploadBytes || !mediaUploadSupportsDeduplication(input.Source, input.AssetKind) {
+		return false
+	}
+	hash := sha256.New()
+	if n, err := io.Copy(hash, io.NewSectionReader(file, 0, input.Size)); err != nil || n != input.Size {
+		return false
+	}
+	exists, err := h.db.NewSelect().Model((*models.MediaAttachment)(nil)).
+		Where("workspace_id = ? AND file_hash = ?", input.WorkspaceID, hex.EncodeToString(hash.Sum(nil))).Exists(ctx)
+	return err == nil && exists
+}
+
 //nolint:gocyclo // Streaming validation, hashing, deduplication, analysis, persistence, and usage accounting form one ordered pipeline.
 func (h *MediaHandler) processStreamUpload(
 	ctx context.Context,
@@ -420,7 +440,7 @@ func (h *MediaHandler) processStreamUpload(
 		return nil, errors.New(err.Error())
 	}
 	if input.reservationID == "" && !isInternalMediaAssetKind(input.AssetKind) {
-		if err := h.checkUploadQuota(ctx, input.WorkspaceID, input.Size); err != nil {
+		if err := h.checkUploadQuota(ctx, input.WorkspaceID, input.Size); err != nil && !h.multipartDuplicate(ctx, input, reader) {
 			return nil, err
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 )
 
 var (
@@ -67,6 +68,33 @@ func New(limits Limits) *Pool {
 // Acquire waits until the units fit within both limits. The returned release
 // is never nil when err is nil and may be called more than once.
 func (p *Pool) Acquire(ctx context.Context, caller string, units int64) (release func(), err error) {
+	r, err := p.reserve(ctx, caller, units)
+	if err != nil {
+		return nil, err
+	}
+	return r.Release, nil
+}
+
+// Reservation tracks units in use until the last consumer releases them.
+type Reservation struct {
+	pool   *Pool
+	caller string
+	units  int64 // protected by pool.mu
+}
+
+// ReserveBriefly gives short operations time to finish without tying up
+// connections indefinitely. Caller cancellation still takes precedence.
+func (p *Pool) ReserveBriefly(ctx context.Context, caller string, units int64) (*Reservation, error) {
+	wait, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	r, err := p.reserve(wait, caller, units)
+	if err == context.DeadlineExceeded && ctx.Err() == nil {
+		return nil, ErrBusy
+	}
+	return r, err
+}
+
+func (p *Pool) reserve(ctx context.Context, caller string, units int64) (*Reservation, error) {
 	switch {
 	case caller == "":
 		return nil, ErrNoCaller
@@ -87,7 +115,7 @@ func (p *Pool) Acquire(ctx context.Context, caller string, units int64) (release
 	if use.waiting == 0 && !p.someoneAheadLocked() && p.fitsLocked(use, units) {
 		p.takeLocked(use, units)
 		p.mu.Unlock()
-		return p.releaser(caller, units), nil
+		return &Reservation{pool: p, caller: caller, units: units}, nil
 	}
 	if use.waiting >= p.limits.WaitingPerCaller {
 		p.forgetIdleLocked(caller, use)
@@ -101,7 +129,7 @@ func (p *Pool) Acquire(ctx context.Context, caller string, units int64) (release
 
 	select {
 	case <-waiting.ready:
-		return p.releaser(caller, units), nil
+		return &Reservation{pool: p, caller: caller, units: units}, nil
 	case <-ctx.Done():
 		p.mu.Lock()
 		defer p.mu.Unlock()
@@ -140,13 +168,18 @@ func (p *Pool) takeLocked(use *callerUse, units int64) {
 	use.used += units
 }
 
-func (p *Pool) releaser(caller string, units int64) func() {
-	return sync.OnceFunc(func() {
-		p.mu.Lock()
-		defer p.mu.Unlock()
-		p.giveBackLocked(caller, units)
-	})
+// Shrink returns unused capacity without giving up the units still held.
+func (r *Reservation) Shrink(units int64) {
+	r.pool.mu.Lock()
+	defer r.pool.mu.Unlock()
+	if units >= 0 && units < r.units {
+		r.pool.giveBackLocked(r.caller, r.units-units)
+		r.units = units
+	}
 }
+
+// Release returns the remaining units. Repeated calls are safe.
+func (r *Reservation) Release() { r.Shrink(0) }
 
 func (p *Pool) giveBackLocked(caller string, units int64) {
 	use := p.callers[caller]

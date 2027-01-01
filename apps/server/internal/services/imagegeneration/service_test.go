@@ -47,14 +47,23 @@ func (p *imageProvider) ImageCost(context.Context, string, string) (*int64, erro
 }
 
 type imageImporter struct {
+	busy    bool
 	content []byte
 	db      *bun.DB
 	fail    bool
 	calls   int
 }
 
-func (i *imageImporter) WithRemoteImage(_ context.Context, _, _, _ string, consume func([]byte, string)) error {
-	consume(i.content, "reservation")
+func (i *imageImporter) WithRemoteImage(ctx context.Context, userID, _, _ string, consume func(context.Context, []byte, string)) error {
+	if i.busy {
+		return inflight.ErrBusy
+	}
+	ctx, release, err := inflight.WithUploadBuffer(ctx, userID, int64(len(i.content))+maxPNGBytes)
+	if err != nil {
+		return err
+	}
+	defer release()
+	consume(ctx, i.content, "reservation")
 	return nil
 }
 
@@ -222,10 +231,7 @@ func TestImageEditReadsLocallyStoredSource(t *testing.T) {
 	request.Operation = "edit"
 	request.SourceMediaID = "source"
 
-	ctx, release, err := inflight.WithUploadBuffer(t.Context(), "user", int64(len(data)))
-	require.NoError(t, err)
-	defer release()
-	input, err := s.providerInput(ctx, request)
+	input, err := s.providerInput(t.Context(), "user", request)
 
 	require.NoError(t, err)
 	decoded, err := png.Decode(bytes.NewReader(input.Source))
@@ -241,4 +247,70 @@ func TestImageGenerationExpiredLeaseCannotOverwriteNewOwner(t *testing.T) {
 	_, err = s.db.NewUpdate().Model((*record)(nil)).Set("lease_token = 'new-owner'").Set("lease_expires_at = ?", time.Now().Add(time.Minute)).Where("id = ?", run.ID).Exec(t.Context())
 	require.NoError(t, err)
 	require.ErrorIs(t, s.HandleJob(t.Context(), runPayload(run.ID)), ErrPending)
+}
+
+type capacityProvider struct {
+	*imageProvider
+	probe func(string)
+}
+
+func (p capacityProvider) SubmitImage(ctx context.Context, input ai.ImageRequest) (string, error) {
+	p.probe("submit")
+	return p.imageProvider.SubmitImage(ctx, input)
+}
+func (p capacityProvider) ImageStatus(ctx context.Context, ep, id string) (ai.ImageStatus, error) {
+	p.probe("status")
+	return p.imageProvider.ImageStatus(ctx, ep, id)
+}
+func (p capacityProvider) ImageResultURL(ctx context.Context, ep, id string) (string, error) {
+	p.probe("receipt")
+	return p.imageProvider.ImageResultURL(ctx, ep, id)
+}
+func (p capacityProvider) ImageCost(ctx context.Context, ep, id string) (*int64, error) {
+	p.probe("cost")
+	return p.imageProvider.ImageCost(ctx, ep, id)
+}
+
+func TestImageGenerationLeavesUploadCapacityDuringProviderCalls(t *testing.T) {
+	s, provider, _, actor := testImageService(t)
+	var calls []string
+	s.provider = capacityProvider{provider, func(step string) {
+		calls = append(calls, step)
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		_, release, err := inflight.WithUploadBuffer(ctx, actor.UserID, 100<<20)
+		if err != nil {
+			t.Errorf("%s holds upload memory: %v", step, err)
+			return
+		}
+		release()
+	}}
+	run, err := s.Create(t.Context(), actor, "capacity", imageRequest())
+	require.NoError(t, err)
+	payload := runPayload(run.ID)
+	require.ErrorIs(t, s.HandleJob(t.Context(), payload), ErrPending)
+	require.ErrorIs(t, s.HandleJob(t.Context(), payload), ErrPending)
+	require.Equal(t, []string{"submit", "status", "receipt", "cost"}, calls)
+}
+
+func TestBusyDownloadKeepsOldPaidReceipt(t *testing.T) {
+	s, provider, importer, actor := testImageService(t)
+	ctx := t.Context()
+	run, err := s.Create(ctx, actor, "fal-busy", imageRequest())
+	require.NoError(t, err)
+	payload := runPayload(run.ID)
+	require.ErrorIs(t, s.HandleJob(ctx, payload), ErrPending)
+	_, err = s.db.NewUpdate().Model((*record)(nil)).Set("created_at = ?", time.Now().Add(-25*time.Hour)).Where("id = ?", run.ID).Exec(ctx)
+	require.NoError(t, err)
+	importer.busy = true
+	require.ErrorIs(t, s.HandleJob(ctx, payload), ErrPending)
+	pending, err := s.Get(ctx, actor, run.ID)
+	require.NoError(t, err)
+	require.Equal(t, "saving", pending.State)
+	importer.busy = false
+	cost := int64(100)
+	provider.charge = &cost
+	require.NoError(t, s.HandleJob(ctx, payload))
+	require.Equal(t, 1, provider.calls)
+	require.Equal(t, 1, importer.calls)
 }

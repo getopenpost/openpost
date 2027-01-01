@@ -431,7 +431,7 @@ type mcpHTTPFailure struct {
 
 // The JSON envelope can itself carry a base64 upload. Keep its budget
 // separate from decoded media so no request waits on its own reservation.
-var mcpRequestBytes = inflight.New(inflight.Limits{Total: 64 << 20, PerCaller: 24 << 20})
+var mcpRequestBytes = inflight.New(inflight.Limits{Total: 64 << 20, PerCaller: 24 << 20, WaitingPerCaller: 8})
 
 var errMCPInsufficientScope = errors.New("insufficient MCP scope")
 
@@ -466,18 +466,23 @@ func (h *MCPHandler) handleWithMode(c echo.Context, mode mcpToolMode, toolsQuery
 		})
 	}
 	size := c.Request().ContentLength
-	if size <= 0 || size > maxMCPRequestBytes {
+	if size > maxMCPRequestBytes {
+		failure := mcpBodyTooLarge()
+		return c.JSON(failure.status, failure.body)
+	}
+	if size <= 0 {
 		size = maxMCPRequestBytes
 	}
-	release, err := mcpRequestBytes.Acquire(c.Request().Context(), principal.UserID, size)
+	reservation, err := mcpRequestBytes.ReserveBriefly(c.Request().Context(), principal.UserID, size)
 	if err != nil {
 		return c.JSON(http.StatusTooManyRequests, mcpResponse{JSONRPC: "2.0", Error: &mcpError{Code: -32000, Message: "Too many requests in progress. Try again shortly."}})
 	}
-	defer release()
+	defer reservation.Release()
 	req, body, failure := readMCPRequest(c, size)
 	if failure != nil {
 		return c.JSON(failure.status, failure.body)
 	}
+	reservation.Shrink(int64(len(body)))
 	if strings.HasPrefix(c.Request().UserAgent(), "openpost-cli/") {
 		c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), mcpOpenPostCLIContextKey{}, true)))
 	}
@@ -507,15 +512,19 @@ func (h *MCPHandler) mcpPreflightFailure(request *http.Request) *mcpHTTPFailure 
 	return nil
 }
 
+func mcpBodyTooLarge() *mcpHTTPFailure {
+	return &mcpHTTPFailure{status: http.StatusRequestEntityTooLarge, body: mcpResponse{
+		JSONRPC: "2.0", Error: &mcpError{Code: -32600, Message: fmt.Sprintf("MCP request body exceeds %d-byte limit", maxMCPRequestBytes)},
+	}}
+}
+
 func readMCPRequest(c echo.Context, size int64) (mcpRequest, []byte, *mcpHTTPFailure) {
 	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, size)
 	body, err := bounded.Prefix(c.Request().Body, size+1)
 	if err != nil {
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {
-			return mcpRequest{}, nil, &mcpHTTPFailure{status: http.StatusRequestEntityTooLarge, body: mcpResponse{
-				JSONRPC: "2.0", Error: &mcpError{Code: -32600, Message: fmt.Sprintf("MCP request body exceeds %d-byte limit", maxMCPRequestBytes)},
-			}}
+			return mcpRequest{}, nil, mcpBodyTooLarge()
 		}
 		return mcpRequest{}, nil, &mcpHTTPFailure{status: http.StatusBadRequest, body: mcpResponse{
 			JSONRPC: "2.0", Error: &mcpError{Code: -32700, Message: "parse error"},

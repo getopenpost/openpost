@@ -33,7 +33,9 @@ const (
 	TemporaryIdleAge  = TemporaryIdleDays * 24 * time.Hour
 	TrashRetentionAge = 7 * 24 * time.Hour
 	// Exceeds every direct-upload signing lifetime, including slow uploads.
-	AbandonedUploadAge = 24 * time.Hour
+	AbandonedUploadAge      = 24 * time.Hour
+	RemoteReservationPrefix = "pending:remote:"
+	RemoteReservationAge    = 30 * time.Minute
 
 	lifecycleBatchSize           = 250
 	jsonUpdateBatchSize          = 150
@@ -375,6 +377,21 @@ func markTrashed(ctx context.Context, db bun.IDB, ids []string, reason string, n
 	return err
 }
 
+func expiredRemoteIDs(db bun.IDB, workspaceID string, now time.Time) *bun.SelectQuery {
+	return db.NewSelect().Model((*models.MediaAttachment)(nil)).Column("id").
+		Where("workspace_id = ? AND trashed_at IS NULL AND file_hash LIKE ?", workspaceID, RemoteReservationPrefix+"%").
+		Where("processing_status = ? AND created_at <= ?", "uploading", now.Add(-RemoteReservationAge)).
+		Where("file_path = id AND file_hash = ? || id", RemoteReservationPrefix)
+}
+
+// ExpireRemoteReservations removes quota placeholders only. Remote downloads
+// use a separate object key and finish well before signed uploads expire.
+func ExpireRemoteReservations(ctx context.Context, db bun.IDB, workspaceID string, now time.Time) error {
+	_, err := db.NewDelete().Model((*models.MediaAttachment)(nil)).
+		Where("id IN (?)", expiredRemoteIDs(db, workspaceID, now)).Exec(ctx)
+	return err
+}
+
 func (s *Service) Sweep(ctx context.Context, workspaceID string, now time.Time) error {
 	workspaceID = strings.TrimSpace(workspaceID)
 	if workspaceID == "" {
@@ -390,6 +407,9 @@ func (s *Service) Sweep(ctx context.Context, workspaceID string, now time.Time) 
 		}
 	}
 	now = now.UTC()
+	if err := ExpireRemoteReservations(ctx, s.db, workspaceID, now); err != nil {
+		return err
+	}
 	cursor := ""
 	for {
 		var batch lifecycleBatchResult

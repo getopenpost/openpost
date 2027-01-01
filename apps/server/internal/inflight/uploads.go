@@ -4,14 +4,17 @@ import (
 	"context"
 	"io"
 	"sync/atomic"
-	"time"
 )
 
-var downloads = New(Limits{Total: 8, PerCaller: 2})
+var downloads = New(Limits{Total: 8, PerCaller: 2, WaitingPerCaller: 4})
 
 // AcquireDownload bounds remote files being imported or cached.
 func AcquireDownload(ctx context.Context, caller string) (func(), error) {
-	return downloads.Acquire(ctx, caller, 1)
+	r, err := downloads.ReserveBriefly(ctx, caller, 1)
+	if err != nil {
+		return nil, err
+	}
+	return r.Release, nil
 }
 
 // Uploads share one byte budget across HTTP handlers and background jobs.
@@ -28,19 +31,13 @@ type buffer struct {
 // WithUploadBuffer reserves capacity before reading or producing an upload.
 // Release it after the last consumer, including validation and deduplication.
 func WithUploadBuffer(ctx context.Context, caller string, size int64) (context.Context, func(), error) {
-	// Let short validations finish, but never hold a request indefinitely.
-	wait, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	release, err := uploads.Acquire(wait, caller, size)
-	if err == context.DeadlineExceeded && ctx.Err() == nil {
-		return ctx, nil, ErrBusy
-	}
+	r, err := uploads.ReserveBriefly(ctx, caller, size)
 	if err != nil {
 		return ctx, nil, err
 	}
 	b := &buffer{size: size}
 	b.remaining.Store(size)
-	return context.WithValue(ctx, bufferKey{}, b), func() { b.released.Store(true); release() }, nil
+	return context.WithValue(ctx, bufferKey{}, b), func() { b.released.Store(true); r.Release() }, nil
 }
 
 // CheckUploadBuffer rejects unreserved, oversized and expired buffers.

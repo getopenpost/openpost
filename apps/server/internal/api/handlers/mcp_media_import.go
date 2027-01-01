@@ -79,7 +79,7 @@ func (h *MCPHandler) fetchAndStoreRemoteMedia(ctx context.Context, userID, works
 		return uploadErr
 	})
 	if err != nil {
-		return mcpMedia{}, mcpUploadError(err)
+		return mcpMedia{}, mcpUploadError(uploadCapacityError(err))
 	}
 	media, rpcErr := h.loadUploadedMedia(ctx, result)
 	media.SourceURL = source

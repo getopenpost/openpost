@@ -2,6 +2,7 @@ package medialifecycle
 
 import (
 	"context"
+	"time"
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/uptrace/bun"
@@ -14,6 +15,9 @@ func StoredBytes(ctx context.Context, db bun.IDB, workspaceID, excludeMediaID st
 	query := db.NewSelect().Model((*models.MediaAttachment)(nil)).
 		ColumnExpr("COALESCE(SUM(size), 0)").Where("workspace_id = ?", workspaceID).
 		Where("COALESCE(asset_kind, '') NOT IN (?, ?)", "design_preview", "template_preview")
+	// Ignore expired holds even before cleanup. Keep the sum on the covering
+	// index by looking up only the remote placeholders separately.
+	query.Where("id NOT IN (?)", expiredRemoteIDs(db, workspaceID, time.Now().UTC()))
 	if excludeMediaID != "" {
 		query = query.Where("id != ?", excludeMediaID)
 	}

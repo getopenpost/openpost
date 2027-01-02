@@ -8810,6 +8810,8 @@ export interface components {
              */
             readonly $schema?: string;
             api_tokens: components["schemas"]["AccountExportToken"][] | null;
+            crosspost_items: components["schemas"]["AccountExportCrosspostItem"][] | null;
+            crosspost_rules: components["schemas"]["AccountExportCrosspostRule"][] | null;
             format_version: string;
             /** Format: date-time */
             generated_at: string;
@@ -8823,6 +8825,29 @@ export interface components {
             social_accounts: components["schemas"]["AccountExportSocialAccount"][] | null;
             user: components["schemas"]["AccountExportUser"];
             workspaces: components["schemas"]["AccountExportWorkspace"][] | null;
+        };
+        AccountExportCrosspostItem: {
+            origin_account_id: string;
+            /** Format: date-time */
+            posted_at: string;
+            reason: string;
+            rule_id: string;
+            text: string;
+            url?: string;
+        };
+        AccountExportCrosspostRule: {
+            ask_first: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            delay_minutes: number;
+            destination_account_ids: string[] | null;
+            enabled: boolean;
+            id: string;
+            only_tag: string;
+            origin_account_id: string;
+            skip_phrase: string;
+            workspace_id: string;
         };
         AccountExportMedia: {
             alt_text: string;

@@ -390,6 +390,18 @@
 						},
 						"type": ["array", "null"]
 					},
+					"crosspost_items": {
+						"items": {
+							"$ref": "#/components/schemas/AccountExportCrosspostItem"
+						},
+						"type": ["array", "null"]
+					},
+					"crosspost_rules": {
+						"items": {
+							"$ref": "#/components/schemas/AccountExportCrosspostRule"
+						},
+						"type": ["array", "null"]
+					},
 					"format_version": {
 						"type": "string"
 					},
@@ -463,9 +475,90 @@
 					"posts",
 					"media",
 					"person_notes",
+					"crosspost_rules",
+					"crosspost_items",
 					"api_tokens",
 					"publication_authorizations",
 					"shared_workspace_content_excluded"
+				],
+				"type": "object"
+			},
+			"AccountExportCrosspostItem": {
+				"additionalProperties": false,
+				"properties": {
+					"origin_account_id": {
+						"type": "string"
+					},
+					"posted_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"reason": {
+						"type": "string"
+					},
+					"rule_id": {
+						"type": "string"
+					},
+					"text": {
+						"type": "string"
+					},
+					"url": {
+						"type": "string"
+					}
+				},
+				"required": ["rule_id", "origin_account_id", "text", "posted_at", "reason"],
+				"type": "object"
+			},
+			"AccountExportCrosspostRule": {
+				"additionalProperties": false,
+				"properties": {
+					"ask_first": {
+						"type": "boolean"
+					},
+					"created_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"delay_minutes": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"destination_account_ids": {
+						"items": {
+							"type": "string"
+						},
+						"type": ["array", "null"]
+					},
+					"enabled": {
+						"type": "boolean"
+					},
+					"id": {
+						"type": "string"
+					},
+					"only_tag": {
+						"type": "string"
+					},
+					"origin_account_id": {
+						"type": "string"
+					},
+					"skip_phrase": {
+						"type": "string"
+					},
+					"workspace_id": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"workspace_id",
+					"origin_account_id",
+					"destination_account_ids",
+					"enabled",
+					"ask_first",
+					"delay_minutes",
+					"only_tag",
+					"skip_phrase",
+					"created_at"
 				],
 				"type": "object"
 			},

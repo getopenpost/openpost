@@ -82,3 +82,32 @@ test("release notes fail closed when there is nothing to release", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("release notes start with what is new, whatever the fragments are called", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "openpost-release-notes-"));
+  try {
+    mkdirSync(path.join(root, "docs", "changes"), { recursive: true });
+    writeFileSync(
+      path.join(root, "CHANGELOG.md"),
+      "# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - 2026-01-01\n\n### Fixed\n\n- Old fix.\n",
+    );
+    const fragment = (name, text) => writeFileSync(path.join(root, "docs", "changes", name), text);
+    fragment("a.md", "### Security\n\n- Checks more.\n\n### Fixed\n\n- Works again.\n");
+    fragment("b.md", "### Changed\n\n- Looks different.\n");
+    fragment("c.md", "### Added\n\n- Can do more.\n");
+
+    const notes = execFileSync(process.execPath, [scriptPath, "v1.1.0"], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, PATH: fakeGitHubBin(root) },
+    });
+    assert.deepEqual(notes.match(/^## .+$/gmu), [
+      "## Added",
+      "## Changed",
+      "## Fixed",
+      "## Security",
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

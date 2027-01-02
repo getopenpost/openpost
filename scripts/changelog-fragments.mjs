@@ -108,6 +108,15 @@ export function mergeFragmentGroupsIntoChangelog(changelog, byGroup) {
   return `${before}${body}${after}`;
 }
 
+// What is new comes first and the long lists come last, whatever file a group is first met in.
+const groupOrder = ["Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"];
+
+/** @param {string} group */
+function groupRank(group) {
+  const rank = groupOrder.indexOf(group);
+  return rank < 0 ? groupOrder.length : rank;
+}
+
 /** @param {string} root */
 export function readReleaseChangelog(root) {
   const changelogPath = resolve(root, "CHANGELOG.md");
@@ -127,5 +136,6 @@ export function readReleaseChangelog(root) {
     }
   }
 
-  return mergeFragmentGroupsIntoChangelog(current, byGroup);
+  const ordered = [...byGroup].sort(([left], [right]) => groupRank(left) - groupRank(right));
+  return mergeFragmentGroupsIntoChangelog(current, new Map(ordered));
 }

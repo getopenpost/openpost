@@ -78,9 +78,10 @@ async function openedDesign() {
 	return { url, design: await loadGuestImageEditorDesign(url.pathname.split('/').at(-1)!) };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
 	goto.mockClear();
-	auth.setUser({
+	// Signing in again waits until the last test's person is off this device.
+	await auth.setUser({
 		...userProfileDefaults,
 		id: 'editor',
 		username: 'editor',

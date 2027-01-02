@@ -97,7 +97,7 @@ func TestConfirmingAnEmailCodeStillAsksForTheSecondFactor(t *testing.T) {
 		require.Equal(t, []string{method}, confirmed.Body.MFAMethods)
 
 		// Verified by another request in the meantime: the same question.
-		stale := &models.User{ID: userID, Email: userID + "@example.com"}
+		stale := &models.User{ID: userID, Email: userID + "@example.com", PasswordHash: passwordHash}
 		out, err := handler.beginEmailVerification(t.Context(), stale, false)
 		require.NoError(t, err)
 		require.Zero(t, storedSessions(t, db, userID), "%s got a session without the second factor", userID)

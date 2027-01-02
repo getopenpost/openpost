@@ -97,11 +97,11 @@ func TestWorkspaceTokenCannotReachAccountTokensAppsProfileOrDeletion(t *testing.
 	})
 	require.NoError(t, err)
 
-	session, err := sessionSvc.CreateSession(ctx, secondfactor.ByTrustedProxy("user-1"), sessions.CreateInput{
+	session, err := sessionSvc.CreateSession(ctx, secondfactor.ByTrustedProxy(&models.User{ID: "user-1", PasswordHash: passwordHash}), sessions.CreateInput{
 		ExpiresAt: now.Add(time.Hour),
 	})
 	require.NoError(t, err)
-	sessionJWT, err := authSvc.GenerateTokenWithSession(secondfactor.ByTrustedProxy("user-1"), "founder@example.test", session.ID, session.ExpiresAt)
+	sessionJWT, err := authSvc.GenerateTokenWithSession(secondfactor.ByTrustedProxy(&models.User{ID: "user-1", PasswordHash: passwordHash}), "founder@example.test", session.ID, session.ExpiresAt)
 	require.NoError(t, err)
 
 	authenticator := middleware.NewCompositeServiceWithSessions(authSvc, tokenSvc, sessionSvc)
@@ -599,11 +599,11 @@ func TestEveryPersonAndInstanceOperationRefusesTokensBeforeHandler(t *testing.T)
 	require.Greater(t, checkedSessionOnly, 100, "sweep must cover all person, instance, and session-only operations")
 
 	// Prove the spy middleware itself is active: a real session reaches it.
-	session, err := sessionSvc.CreateSession(ctx, secondfactor.ByTrustedProxy("admin-1"), sessions.CreateInput{
+	session, err := sessionSvc.CreateSession(ctx, secondfactor.ByTrustedProxy(&models.User{ID: "admin-1", PasswordHash: passwordHash}), sessions.CreateInput{
 		ExpiresAt: now.Add(time.Hour),
 	})
 	require.NoError(t, err)
-	sessionJWT, err := authSvc.GenerateTokenWithSession(secondfactor.ByTrustedProxy("admin-1"), "admin@example.test", session.ID, session.ExpiresAt)
+	sessionJWT, err := authSvc.GenerateTokenWithSession(secondfactor.ByTrustedProxy(&models.User{ID: "admin-1", PasswordHash: passwordHash}), "admin@example.test", session.ID, session.ExpiresAt)
 	require.NoError(t, err)
 	spyCheck := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/api-tokens", nil)
 	spyCheck.Header.Set("Authorization", "Bearer "+sessionJWT)

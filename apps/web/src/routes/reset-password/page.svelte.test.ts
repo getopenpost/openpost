@@ -32,7 +32,11 @@ it('hides the password form and offers recovery actions when the reset link lack
 it('strips the token fragment, toggles password visibility, validates live rules, and completes reset', async () => {
 	window.history.replaceState(null, '', '/reset-password#token=secret-reset-token');
 	postMock.mockImplementation(async () => ({
-		data: { message: 'ok' },
+		data: {
+			message: 'ok',
+			ended: { sessions: 2, tokens: 3, apps: 1 },
+			linked_sign_ins: ['GitHub', 'Google']
+		},
 		response: new Response()
 	}));
 
@@ -62,6 +66,19 @@ it('strips the token fragment, toggles password visibility, validates live rules
 
 	await screen.getByRole('button', { name: 'Reset password' }).click();
 	await expect.element(screen.getByRole('heading', { name: 'Password reset' })).toBeVisible();
+	await expect
+		.element(screen.getByText('Your password changed. You’re signed out everywhere.'))
+		.toBeVisible();
+	expect(
+		screen
+			.getByRole('listitem')
+			.elements()
+			.map((line) => line.textContent)
+	).toEqual([
+		'API tokens ended: 3',
+		'Connected apps ended: 1',
+		'You can still sign in with GitHub or Google.'
+	]);
 	await expect
 		.element(screen.getByRole('link', { name: 'Sign in with your new password' }))
 		.toBeVisible();

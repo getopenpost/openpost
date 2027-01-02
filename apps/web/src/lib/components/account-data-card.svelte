@@ -4,12 +4,15 @@
 	import { get } from 'svelte/store';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
 	import * as Collapsible from '@openpost/ui/components/collapsible';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import SettingGroup from '#lib/components/setting-group.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
+	import { endedAccessLines } from '#lib/auth/ended-access.ts';
+	import { formatCount } from '#lib/format-number.ts';
 	import DeleteAccountDialog from '#lib/components/delete-account-dialog.svelte';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { client, type AccountDeletionImpact } from '#lib/api/client.ts';
@@ -26,6 +29,8 @@
 		hasPassword: boolean;
 		reauthProviderID?: string;
 		hasPasskey?: boolean;
+		apiTokens?: number;
+		connectedApps?: number;
 		onPasswordChanged?: () => void | Promise<void>;
 	}
 
@@ -34,11 +39,14 @@
 		hasPassword,
 		reauthProviderID = '',
 		hasPasskey = false,
+		apiTokens = 0,
+		connectedApps = 0,
 		onPasswordChanged = () => undefined
 	}: Props = $props();
 	let currentPassword = $state('');
 	let newPassword = $state('');
 	let confirmPassword = $state('');
+	let endApps = $state(false);
 	let passwordBusy = $state(false);
 	let exportPassword = $state('');
 	const unsavedChanges = getOptionalUnsavedChanges();
@@ -55,6 +63,7 @@
 	let deletionOpen = $state(false);
 	let deletionImpact = $state<AccountDeletionImpact | null>(null);
 	let notice = $state('');
+	let noticeLines = $state.raw<string[]>([]);
 	let noticeTone = $state<'success' | 'error'>('success');
 	let passwordOpen = $state(false);
 	let exportOpen = $state(false);
@@ -73,11 +82,13 @@
 
 	function showError(message: string) {
 		noticeTone = 'error';
+		noticeLines = [];
 		notice = message;
 	}
 
-	function showSuccess(message: string) {
+	function showSuccess(message: string, lines: string[] = []) {
 		noticeTone = 'success';
+		noticeLines = lines;
 		notice = message;
 	}
 
@@ -125,7 +136,8 @@
 			body: {
 				current_password: currentPassword,
 				new_password: newPassword,
-				reauth_grant: grant || undefined
+				reauth_grant: grant || undefined,
+				end_apps: endApps
 			}
 		});
 		if (error || !data) {
@@ -155,7 +167,15 @@
 		newPassword = '';
 		confirmPassword = '';
 		passwordOpen = false;
-		showSuccess(m.settings_change_password_success({ count: data.revoked_sessions }));
+		endApps = false;
+		const lines = endedAccessLines(data.ended, {
+			tokens: data.api_tokens,
+			apps: data.connected_apps
+		});
+		if (data.ended.sessions) {
+			lines.unshift(m.settings_password_signed_out({ count: formatCount(data.ended.sessions) }));
+		}
+		showSuccess(m.settings_password_changed(), lines);
 	}
 
 	async function exportData(event: SubmitEvent) {
@@ -244,7 +264,13 @@
 <SettingGroup title={m.settings_account_data()}>
 	{#if notice}
 		<div class="py-3">
-			<InlineNotice tone={noticeTone} message={notice} />
+			<InlineNotice tone={noticeTone} message={notice}>
+				{#if noticeLines.length}
+					<ul class="mt-1">
+						{#each noticeLines as line (line)}<li>{line}</li>{/each}
+					</ul>
+				{/if}
+			</InlineNotice>
 		</div>
 	{/if}
 	<Collapsible.Root bind:open={passwordOpen}>
@@ -302,6 +328,27 @@
 						required
 					/>
 				</div>
+				{#if apiTokens || connectedApps}
+					<label class="flex min-h-11 items-start gap-3 py-1 text-sm sm:col-span-2">
+						<Checkbox
+							bind:checked={endApps}
+							disabled={passwordBusy}
+							aria-describedby="account-password-apps"
+							class="mt-0.5"
+						/>
+						<span>
+							<span class="block">{m.settings_password_end_apps()}</span>
+							<span id="account-password-apps" class="block text-muted-foreground">
+								{[
+									apiTokens && m.settings_password_tokens({ count: formatCount(apiTokens) }),
+									connectedApps && m.settings_password_apps({ count: formatCount(connectedApps) })
+								]
+									.filter(Boolean)
+									.join(' · ')}
+							</span>
+						</span>
+					</label>
+				{/if}
 				<div class="sm:col-span-2">
 					<Button type="submit" disabled={passwordBusy}>
 						{#if passwordBusy}<ProtectedIcon

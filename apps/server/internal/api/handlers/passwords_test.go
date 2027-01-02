@@ -116,15 +116,15 @@ func TestChangePasswordPreservesCurrentSessionAndRevokesOthers(t *testing.T) {
 	}).Exec(t.Context())
 	require.NoError(t, err)
 	sessionService := sessions.NewService(db)
-	current, err := sessionService.CreateSession(t.Context(), secondfactor.ByTrustedProxy("user-1"), sessions.CreateInput{
+	current, err := sessionService.CreateSession(t.Context(), secondfactor.ByTrustedProxy(&models.User{ID: "user-1", PasswordHash: passwordHash}), sessions.CreateInput{
 		ExpiresAt: time.Now().UTC().Add(time.Hour),
 	})
 	require.NoError(t, err)
-	other, err := sessionService.CreateSession(t.Context(), secondfactor.ByTrustedProxy("user-1"), sessions.CreateInput{
+	other, err := sessionService.CreateSession(t.Context(), secondfactor.ByTrustedProxy(&models.User{ID: "user-1", PasswordHash: passwordHash}), sessions.CreateInput{
 		ExpiresAt: time.Now().UTC().Add(time.Hour),
 	})
 	require.NoError(t, err)
-	token, err := authService.GenerateTokenWithSession(secondfactor.ByTrustedProxy("user-1"), "person@example.com", current.ID, current.ExpiresAt)
+	token, err := authService.GenerateTokenWithSession(secondfactor.ByTrustedProxy(&models.User{ID: "user-1", PasswordHash: passwordHash}), "person@example.com", current.ID, current.ExpiresAt)
 	require.NoError(t, err)
 
 	e := echo.New()

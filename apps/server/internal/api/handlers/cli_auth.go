@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/services/apitokens"
 	cliauth "github.com/openpost/backend/internal/services/cli_auth"
+	"github.com/openpost/backend/internal/services/credentialguard"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/ratelimit"
 )
@@ -317,6 +318,8 @@ func pollOutput(result *cliauth.PollResult, err error) (*PollCLIAuthOutput, erro
 
 func cliAuthError(err error) error {
 	switch {
+	case errors.Is(err, credentialguard.ErrAccessEnded):
+		return errSignedOut()
 	case errors.Is(err, cliauth.ErrNotFound):
 		return huma.Error404NotFound("cli auth session not found")
 	case errors.Is(err, cliauth.ErrExpired):

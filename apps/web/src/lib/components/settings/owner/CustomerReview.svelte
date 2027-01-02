@@ -51,7 +51,7 @@
 			},
 			revoke_sessions: {
 				title: m.owner_customer_revoke(),
-				hint: m.owner_customer_revoke_hint({ email: review.person.email }),
+				hint: m.owner_customer_end_access_hint({ email: review.person.email }),
 				done: m.owner_customer_signed_out()
 			},
 			grant: {

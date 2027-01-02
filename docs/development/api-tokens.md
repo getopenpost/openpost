@@ -7,7 +7,8 @@ OpenPost API tokens are account credentials for the REST API, MCP clients, the C
 1. Enter a name that identifies the client or job.
 2. Choose a scope and, when possible, one workspace.
 3. Choose 30 days, 90 days, one year, a custom expiration date, or **Never**. The server rejects dates in the past or more than one year away.
-4. Create the token and copy the full secret from the one-time result.
+4. Confirm that it is you with your password, a passkey or a linked sign-in service.
+5. Create the token and copy the full secret from the one-time result.
 
 The full secret is never stored in plaintext and cannot be shown again. OpenPost lists only a short prefix, scope, workspace boundary, creation time, last use, expiration, and active, expired, or revoked status. If the secret is lost, revoke it and create a replacement.
 
@@ -46,3 +47,7 @@ For installed apps, token validation checks that the app and installation remain
 ## Rotation and revocation
 
 Create the replacement first, update the client, confirm it works, and then revoke the old token. Revocation is immediate and irreversible. Expired and revoked tokens are rejected before the requested operation runs, and their full secrets never appear in lists, logs, or activity views.
+
+A password reset ends every API token, CLI and MCP credential and app installation of the person. A password change keeps those already in use unless the request sets `end_apps`, and a changed sign-in email keeps them too. Approvals that no client has collected always end.
+
+`services/accountaccess` owns all of this and is the only writer of a stored password. It locks the person's row before anything else. Code that stores new access must hold that row with `services/credentialguard` and check the login it rests on in the same transaction, so a recovery and a new credential can never miss each other. Every table in `services/secretlifecycle/register.go` states what a recovery does to its rows.

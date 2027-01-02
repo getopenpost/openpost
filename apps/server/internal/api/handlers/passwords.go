@@ -18,7 +18,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/accountaccess"
 	"github.com/openpost/backend/internal/services/auth"
+	"github.com/openpost/backend/internal/services/credentialguard"
 	"github.com/openpost/backend/internal/services/passwordmail"
 	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/uptrace/bun"
@@ -85,7 +87,9 @@ type ResetPasswordInput struct {
 type ResetPasswordOutput struct {
 	SetCookie string `header:"Set-Cookie"`
 	Body      struct {
-		Message string `json:"message"`
+		Message       string              `json:"message"`
+		Ended         accountaccess.Ended `json:"ended" doc:"What could act for the account until now and no longer can"`
+		LinkedSignIns []string            `json:"linked_sign_ins" doc:"Names of the linked sign-in services that still open the account"`
 	}
 }
 
@@ -94,13 +98,17 @@ type ChangePasswordInput struct {
 		CurrentPassword string `json:"current_password" doc:"Current password"`
 		ReauthGrant     string `json:"reauth_grant,omitempty" doc:"One-time action-bound reauthentication grant"`
 		NewPassword     string `json:"new_password" minLength:"12" maxLength:"1024" doc:"New password"`
+		EndApps         bool   `json:"end_apps,omitempty" doc:"Also end every API token and connected app. They keep working otherwise."`
 	}
 }
 
 type ChangePasswordOutput struct {
 	Body struct {
-		Message         string `json:"message"`
-		RevokedSessions int64  `json:"revoked_sessions"`
+		Message         string              `json:"message"`
+		RevokedSessions int64               `json:"revoked_sessions"`
+		Ended           accountaccess.Ended `json:"ended" doc:"What could act for the account until now and no longer can"`
+		APITokens       int                 `json:"api_tokens" doc:"API tokens that still work"`
+		ConnectedApps   int                 `json:"connected_apps" doc:"Connected apps that still work"`
 	}
 }
 
@@ -244,14 +252,10 @@ func (h *AuthHandler) RequestPasswordReset(api huma.API) {
 			ExpiresAt: now.Add(passwordResetTTL),
 			CreatedAt: now,
 		}
-		if err := h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-			if _, err := tx.NewDelete().Model((*models.PasswordResetToken)(nil)).
-				Where("user_id = ? AND used_at IS NULL", user.ID).Exec(txCtx); err != nil {
-				return err
-			}
-			_, err := tx.NewInsert().Model(reset).Exec(txCtx)
-			return err
-		}); err != nil {
+		if err := h.storePasswordReset(ctx, &user, reset); errors.Is(err, credentialguard.ErrAccessEnded) {
+			// The address stopped belonging to this account meanwhile.
+			return out, nil
+		} else if err != nil {
 			return nil, huma.Error500InternalServerError("failed to request password reset")
 		}
 
@@ -269,6 +273,26 @@ func (h *AuthHandler) RequestPasswordReset(api huma.API) {
 			return out, nil
 		}
 		return out, nil
+	})
+}
+
+// storePasswordReset replaces the person's unused reset link, as long as the
+// address it goes to is still theirs.
+func (h *AuthHandler) storePasswordReset(ctx context.Context, user *models.User, reset *models.PasswordResetToken) error {
+	return h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		held, err := credentialguard.HoldUser(txCtx, tx, user.ID)
+		if err != nil {
+			return err
+		}
+		if held.Email != user.Email {
+			return credentialguard.ErrAccessEnded
+		}
+		if _, err := tx.NewDelete().Model((*models.PasswordResetToken)(nil)).
+			Where("user_id = ? AND used_at IS NULL", user.ID).Exec(txCtx); err != nil {
+			return err
+		}
+		_, err = tx.NewInsert().Model(reset).Exec(txCtx)
+		return err
 	})
 }
 
@@ -296,14 +320,15 @@ func (h *AuthHandler) ResetPassword(api huma.API) {
 		if err := h.validatePasswordResetPolicy(ctx, tokenHash, now); err != nil {
 			return nil, err
 		}
-		if err := h.applyPasswordReset(ctx, tokenHash, newHash, now); err != nil {
+		out := &ResetPasswordOutput{}
+		out.Body.Ended, out.Body.LinkedSignIns, err = h.applyPasswordReset(ctx, tokenHash, newHash, now)
+		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return nil, huma.Error400BadRequest("password reset link is invalid or expired")
 			}
 			return nil, huma.Error500InternalServerError("failed to reset password")
 		}
 
-		out := &ResetPasswordOutput{}
 		out.SetCookie = expiredSessionCookie(middleware.IsSecureRequest(ctx)).String()
 		out.Body.Message = "Password reset. Sign in with your new password."
 		return out, nil
@@ -333,22 +358,27 @@ func (h *AuthHandler) validatePasswordResetPolicy(ctx context.Context, tokenHash
 	return nil
 }
 
+// applyPasswordReset stores the new password and ends everything else that
+// opened the account. It also names the linked sign-ins that still do.
 func (h *AuthHandler) applyPasswordReset(
 	ctx context.Context,
 	tokenHash,
 	newHash string,
 	now time.Time,
-) error {
-	return h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+) (accountaccess.Ended, []string, error) {
+	var ended accountaccess.Ended
+	linked := []string{}
+	err := h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		var reset models.PasswordResetToken
-		if err := tx.NewSelect().Model(&reset).
-			Where("token_hash = ? AND used_at IS NULL AND expires_at > ?", tokenHash, now).
-			Scan(txCtx); err != nil {
+		if err := tx.NewSelect().Model(&reset).Where("token_hash = ?", tokenHash).Scan(txCtx); err != nil {
+			return err
+		}
+		if _, err := credentialguard.LockUserMutation(txCtx, tx, reset.UserID); err != nil {
 			return err
 		}
 		result, err := tx.NewUpdate().Model((*models.PasswordResetToken)(nil)).
 			Set("used_at = ?", now).
-			Where("id = ? AND used_at IS NULL", reset.ID).Exec(txCtx)
+			Where("id = ? AND used_at IS NULL AND expires_at > ?", reset.ID, now).Exec(txCtx)
 		if err != nil {
 			return err
 		}
@@ -356,15 +386,16 @@ func (h *AuthHandler) applyPasswordReset(
 		if err != nil || rows != 1 {
 			return sql.ErrNoRows
 		}
-		if _, err := tx.NewUpdate().Model((*models.User)(nil)).
-			Set("password_hash = ?", newHash).Where("id = ?", reset.UserID).Exec(txCtx); err != nil {
+		if ended, err = accountaccess.SetPassword(txCtx, tx, reset.UserID, newHash, accountaccess.Keep{}, now); err != nil {
 			return err
 		}
-		_, err = tx.NewUpdate().Model((*models.UserSession)(nil)).
-			Set("revoked_at = ?", now).
-			Where("user_id = ? AND revoked_at IS NULL", reset.UserID).Exec(txCtx)
-		return err
+		return tx.NewSelect().Model((*models.UserIdentity)(nil)).
+			ColumnExpr("DISTINCT provider.name").
+			Join("JOIN identity_providers AS provider ON provider.id = user_identity.provider_id").
+			Where("user_identity.user_id = ? AND provider.is_active", reset.UserID).
+			OrderExpr("provider.name").Scan(txCtx, &linked)
 	})
+	return ended, linked, err
 }
 
 func (h *AuthHandler) ChangePassword(api huma.API) {
@@ -414,32 +445,48 @@ func (h *AuthHandler) ChangePassword(api huma.API) {
 		if err != nil {
 			return nil, huma.Error500InternalServerError("failed to change password")
 		}
-		now := time.Now().UTC()
-		var revoked int64
-		if err := h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-			if _, err := tx.NewUpdate().Model((*models.User)(nil)).Set("password_hash = ?", newHash).
-				Where("id = ?", userID).Exec(txCtx); err != nil {
-				return err
-			}
-			query := tx.NewUpdate().Model((*models.UserSession)(nil)).Set("revoked_at = ?", now).
-				Where("user_id = ? AND revoked_at IS NULL", userID)
-			if currentSessionID := middleware.GetSessionID(ctx); currentSessionID != "" {
-				query = query.Where("id != ?", currentSessionID)
-			}
-			result, err := query.Exec(txCtx)
-			if err != nil {
-				return err
-			}
-			revoked, err = result.RowsAffected()
-			return err
-		}); err != nil {
+		out, err := h.storeNewPassword(ctx, user, newHash, input.Body.EndApps)
+		if errors.Is(err, credentialguard.ErrAccessEnded) {
+			return nil, errSignedOut()
+		}
+		if err != nil {
 			return nil, huma.Error500InternalServerError("failed to change password")
 		}
-		out := &ChangePasswordOutput{}
 		out.Body.Message = "Password changed. Other browser sessions were signed out."
-		out.Body.RevokedSessions = revoked
+		out.Body.RevokedSessions = int64(out.Body.Ended.Sessions)
 		return out, nil
 	})
+}
+
+// storeNewPassword changes the password while the session and the password the
+// person confirmed with are still the current ones.
+func (h *AuthHandler) storeNewPassword(ctx context.Context, user *models.User, newHash string, endApps bool) (*ChangePasswordOutput, error) {
+	out := &ChangePasswordOutput{}
+	sessionID := middleware.GetSessionID(ctx)
+	err := h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		locked, err := credentialguard.LockUserMutation(txCtx, tx, user.ID)
+		if err != nil {
+			return err
+		}
+		if err := credentialguard.HoldLogin(txCtx, tx, user.ID, sessionID); err != nil {
+			return err
+		}
+		if locked.PasswordHash != user.PasswordHash {
+			return credentialguard.ErrAccessEnded
+		}
+		keep := accountaccess.Keep{SessionID: sessionID, Apps: !endApps}
+		if out.Body.Ended, err = accountaccess.SetPassword(txCtx, tx, user.ID, newHash, keep, time.Now().UTC()); err != nil {
+			return err
+		}
+		out.Body.APITokens, out.Body.ConnectedApps, err = accountaccess.InUse(txCtx, tx, user.ID)
+		return err
+	})
+	return out, err
+}
+
+// errSignedOut answers a request whose sign-in ended while it ran.
+func errSignedOut() error {
+	return huma.Error401Unauthorized("You were signed out while this was running. Sign in again.")
 }
 
 func generatePasswordResetToken() (string, string, error) {

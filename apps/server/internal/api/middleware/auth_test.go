@@ -158,11 +158,11 @@ func TestJWTAuthenticatorRejectsRevokedSession(t *testing.T) {
 
 	authService := auth.NewService("test-secret")
 	sessionService := sessions.NewService(db)
-	session, err := sessionService.CreateSession(ctx, secondfactor.ByTrustedProxy("user-1"), sessions.CreateInput{
+	session, err := sessionService.CreateSession(ctx, secondfactor.ByTrustedProxy(&models.User{ID: "user-1", PasswordHash: "hash"}), sessions.CreateInput{
 		ExpiresAt: time.Now().UTC().Add(time.Hour),
 	})
 	require.NoError(t, err)
-	token, err := authService.GenerateTokenWithSession(secondfactor.ByTrustedProxy("user-1"), "user@example.com", session.ID, session.ExpiresAt)
+	token, err := authService.GenerateTokenWithSession(secondfactor.ByTrustedProxy(&models.User{ID: "user-1", PasswordHash: "hash"}), "user@example.com", session.ID, session.ExpiresAt)
 	require.NoError(t, err)
 
 	authenticator := NewJWTAuthenticatorWithSessions(authService, sessionService)

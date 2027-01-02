@@ -1,6 +1,8 @@
 import { adminQueryKeys } from "./admin";
 import { authQueryKeys } from "./auth";
 import type { QueryCachePlan } from "./cache-plan";
+import { developerQueryKeys } from "./developer";
+import { externalApplicationQueryKeys } from "./external-applications";
 import { organizationQueryKeys } from "./organizations";
 import { workspaceSettingsQueryKeys } from "./workspace-settings";
 
@@ -9,6 +11,8 @@ export function passwordChangeCachePlan(): QueryCachePlan {
     invalidate: [
       { queryKey: authQueryKeys.security(), exact: true },
       { queryKey: authQueryKeys.sessions(), exact: true },
+      { queryKey: developerQueryKeys.apiTokens(), exact: true },
+      { queryKey: externalApplicationQueryKeys.installations(), exact: true },
     ],
   };
 }

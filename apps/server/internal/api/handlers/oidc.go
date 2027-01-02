@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/secondfactor"
 	"github.com/openpost/backend/internal/services/billing"
+	"github.com/openpost/backend/internal/services/credentialguard"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/weblink"
@@ -670,7 +671,7 @@ func (h *OIDCHandler) completeLoginCallback(
 		completion.Request.ReturnPath = returnPath
 		h.auth.captureSignupCompleted(ctx, completion.User.ID, telemetryID)
 	}
-	issued, err := h.auth.issueAuthSession(ctx, completion.User, secondfactor.ByIdentityProvider(completion.User.ID))
+	issued, err := h.auth.issueAuthSession(ctx, completion.User, secondfactor.ByIdentityProvider(completion.User))
 	if err != nil {
 		return nil, err
 	}
@@ -778,6 +779,8 @@ func oidcPublicError(err error) string {
 	switch {
 	case errors.Is(err, errOIDCCancelled):
 		return "Sign-in was cancelled. Try again or use your email."
+	case errors.Is(err, credentialguard.ErrAccessEnded):
+		return "You were signed out before this finished. Sign in again."
 	case errors.Is(err, identity.ErrEmailConflict):
 		return "An account already uses this email. Sign in to that account, then link this provider."
 	case errors.Is(err, identity.ErrJITDisabled):

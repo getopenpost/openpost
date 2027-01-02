@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { toUserMessage } from '#lib/errors.ts';
+	import { apiProblem, toUserMessage } from '#lib/errors.ts';
 	import { onDestroy, untrack } from 'svelte';
 	import { get } from 'svelte/store';
 	import { auth } from '#lib/stores/auth.ts';
@@ -9,8 +9,12 @@
 		apiTokensQueryOptions,
 		developerQueryKeys,
 		mcpActivityQueryOptions,
-		OpenPostQueryError
+		oidcIdentitiesQueryOptions,
+		OpenPostQueryError,
+		securityStatusQueryOptions
 	} from '@openpost/query-catalog';
+	import { acquireReauthGrant, hasReauthGrant } from '#lib/auth/reauth.ts';
+	import { authQueryAPI } from '#lib/query/auth.ts';
 	import { developerQueryAPI } from '#lib/query/developer.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
@@ -26,9 +30,11 @@
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PasswordField from '#lib/components/password-field.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import SectionHeader from '#lib/components/section-header.svelte';
 	import {
+		activeReauthProviderID,
 		apiTokenCustomExpiryMax,
 		apiTokenCustomExpiryMin,
 		apiTokenExpiryRequest,
@@ -76,6 +82,10 @@
 	);
 	let createdAPIToken = $state('');
 	let tokenPanelOpen = $state(false);
+	const createTokenAction = 'security.token.create';
+	const hasPassword = $derived(authState.user?.password_usable ?? false);
+	let tokenPassword = $state('');
+	let confirmingPerson = $state(false);
 	let apiTokenCopyState = $state<'idle' | 'copied' | 'failed'>('idle');
 	let apiTokenCopyResetTimer: ReturnType<typeof setTimeout> | undefined;
 	const apiTokenCopySuccessLifetime = 2000;
@@ -241,6 +251,26 @@
 		}
 	}
 
+	/** How someone without a password shows that it is them. Neither: the server decides. */
+	async function confirmationMethods() {
+		const [security, identities] = await Promise.all([
+			queryClient.fetchQuery(securityStatusQueryOptions(authQueryAPI)),
+			queryClient.fetchQuery(oidcIdentitiesQueryOptions(authQueryAPI))
+		]);
+		return {
+			hasPasskey: (security.passkeys?.length ?? 0) > 0,
+			providerID: activeReauthProviderID(identities)
+		};
+	}
+
+	/** The grant to send, empty when none applies, or null when the person has to come back. */
+	async function confirmPerson(isCurrent: () => boolean): Promise<string | null> {
+		if (hasPassword) return '';
+		const methods = await confirmationMethods();
+		if (!methods.hasPasskey && !methods.providerID) return '';
+		return acquireReauthGrant(createTokenAction, { ...methods, isCurrent });
+	}
+
 	async function createAPIToken() {
 		const userID = authState.user?.id ?? '';
 		if (apiTokenBusy || !userID || userID !== activeDeveloperUserID) return;
@@ -277,10 +307,23 @@
 			...expiry
 		};
 		try {
-			const { data, error: err } = await client.POST('/api-tokens', {
-				body
+			const grant = await confirmPerson(isCurrentCreation);
+			if (grant === null || !isCurrentCreation()) return;
+			const result = await client.POST('/api-tokens', {
+				body: {
+					...body,
+					current_password: tokenPassword || undefined,
+					reauth_grant: grant || undefined
+				}
 			});
-			if (err || !data) throw new Error(m.settings_action_failed(), { cause: err });
+			const { data } = result;
+			if (!data) {
+				if (isCurrentCreation() && hasPassword && result.response.status === 401) {
+					apiTokenError = m.reauth_password_failed();
+					return;
+				}
+				throw apiProblem(result);
+			}
 			if (get(auth).user?.id !== userID) return;
 			await queryClient.invalidateQueries({
 				queryKey: developerQueryKeys.apiTokens()
@@ -394,14 +437,39 @@
 		apiTokenWorkspaceScope = 'current';
 		apiTokenExpiryPreset = '90';
 		apiTokenCustomExpiry = '';
+		tokenPassword = '';
 		savedAPITokenDraft = apiTokenDraftSnapshot();
 	}
 
-	function openTokenPanel() {
+	async function openTokenPanel() {
 		createdAPIToken = '';
 		apiTokenError = '';
 		resetAPITokenCopyFeedback();
 		resetTokenDraft();
+		if (!hasPassword && !hasReauthGrant(createTokenAction)) {
+			// A sign-in service takes the person away from this page, so it comes
+			// before the form. The page opens the form when they return.
+			const userID = activeDeveloperUserID;
+			confirmingPerson = true;
+			try {
+				const methods = await confirmationMethods();
+				if (activeDeveloperUserID !== userID) return;
+				if (!methods.hasPasskey && methods.providerID) {
+					await acquireReauthGrant(createTokenAction, {
+						...methods,
+						isCurrent: () => activeDeveloperUserID === userID
+					});
+					return;
+				}
+			} catch (e) {
+				if (activeDeveloperUserID === userID) {
+					apiTokenError = toUserMessage(e, m.reauth_identity_start_failed());
+				}
+				return;
+			} finally {
+				confirmingPerson = false;
+			}
+		}
 		tokenPanelOpen = true;
 	}
 
@@ -466,6 +534,7 @@
 		if (userID !== activeDeveloperUserID) {
 			activeDeveloperUserID = userID;
 			resetActorScopedState();
+			if (userID && hasReauthGrant(createTokenAction)) tokenPanelOpen = true;
 		}
 		if (workspaceID !== activeDeveloperWorkspaceID) {
 			activeDeveloperWorkspaceID = workspaceID;
@@ -617,6 +686,16 @@
 						{/if}
 					</div>
 				</div>
+				{#if hasPassword}
+					<PasswordField
+						id="api-token-password"
+						label={m.settings_export_password()}
+						bind:value={tokenPassword}
+						autocomplete="current-password"
+						disabled={apiTokenBusy}
+						required
+					/>
+				{/if}
 				{#if apiTokenScope === 'api:write'}
 					<InlineNotice tone="warning" message={m.settings_token_scope_api_write_boundary()} />
 				{:else if apiTokenScope === 'mcp:full'}
@@ -636,6 +715,7 @@
 					type="submit"
 					disabled={apiTokenBusy ||
 						!apiTokenName.trim() ||
+						(hasPassword && !tokenPassword) ||
 						(apiTokenExpiryPreset === 'custom' && !apiTokenCustomExpiry) ||
 						(apiTokenWorkspaceScope === 'current' && !workspaceCtx.currentWorkspace)}
 				>
@@ -664,7 +744,9 @@
 				{m.settings_token_docs()}
 				<ThemeIcon role="external-link" class="size-4" aria-hidden="true" />
 			</Button>
-			<Button size="sm" onclick={openTokenPanel}>{m.settings_create_token()}</Button>
+			<Button size="sm" onclick={openTokenPanel} disabled={confirmingPerson}>
+				{m.settings_create_token()}
+			</Button>
 		{/snippet}
 	</SectionHeader>
 	{#if apiTokenError && !tokenPanelOpen}

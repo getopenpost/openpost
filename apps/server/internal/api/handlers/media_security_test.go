@@ -113,7 +113,7 @@ func resetMediaFixtureAfter(ctx context.Context, t *testing.T, srv *mediaDirectU
 
 func assertMCPUploadRejected(t *testing.T, srv *mcpTestServer, content, expected string) {
 	t.Helper()
-	session, err := sessions.NewService(srv.db).CreateSession(t.Context(), secondfactor.ByTrustedProxy("user-1"), sessions.CreateInput{ExpiresAt: time.Now().Add(time.Hour)})
+	session, err := sessions.NewService(srv.db).CreateSession(t.Context(), secondfactor.ByTrustedProxy(&models.User{ID: "user-1"}), sessions.CreateInput{ExpiresAt: time.Now().Add(time.Hour)})
 	require.NoError(t, err)
 	srv.handler.auth = mcpScopeAuthenticator{"mcp-token": {UserID: "user-1", Scope: "mcp:full", WorkspaceID: "ws-1", SessionID: session.ID, ClientID: "client-1"}}
 	response := srv.request(t, "mcp-token", map[string]any{"jsonrpc": "2.0", "id": "ticket", "method": "tools/call", "params": map[string]any{"name": mcpToolCreateTicket, "arguments": map[string]any{"workspace_id": "ws-1", "filename": "proof.bin", "mime_type": "application/octet-stream", "size": len(content)}}})

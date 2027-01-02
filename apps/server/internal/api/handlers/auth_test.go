@@ -35,19 +35,19 @@ func TestAuthHandlerListsAndRevokesSessions(t *testing.T) {
 
 	authService := auth.NewService("test-secret")
 	sessionService := sessions.NewService(db)
-	current, err := sessionService.CreateSession(ctx, secondfactor.ByTrustedProxy("user-1"), sessions.CreateInput{
+	current, err := sessionService.CreateSession(ctx, secondfactor.ByTrustedProxy(&models.User{ID: "user-1", PasswordHash: "hash"}), sessions.CreateInput{
 		UserAgent: "Current Browser",
 		IPAddress: "203.0.113.10",
 		ExpiresAt: time.Now().UTC().Add(time.Hour),
 	})
 	require.NoError(t, err)
-	other, err := sessionService.CreateSession(ctx, secondfactor.ByTrustedProxy("user-1"), sessions.CreateInput{
+	other, err := sessionService.CreateSession(ctx, secondfactor.ByTrustedProxy(&models.User{ID: "user-1", PasswordHash: "hash"}), sessions.CreateInput{
 		UserAgent: "Other Browser",
 		IPAddress: "203.0.113.11",
 		ExpiresAt: time.Now().UTC().Add(time.Hour),
 	})
 	require.NoError(t, err)
-	token, err := authService.GenerateTokenWithSession(secondfactor.ByTrustedProxy("user-1"), "user@example.com", current.ID, current.ExpiresAt)
+	token, err := authService.GenerateTokenWithSession(secondfactor.ByTrustedProxy(&models.User{ID: "user-1", PasswordHash: "hash"}), "user@example.com", current.ID, current.ExpiresAt)
 	require.NoError(t, err)
 
 	e := echo.New()

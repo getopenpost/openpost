@@ -76,6 +76,10 @@ func newMCPOAuthTestServer(t *testing.T) *mcpOAuthTestServer {
 		CreatedAt:    time.Now().UTC(),
 	}).Exec(ctx)
 	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.UserSession{
+		ID: "session-1", UserID: "user-1", ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now().UTC(),
+	}).Exec(ctx)
+	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.Workspace{
 		ID:        "ws-1",
 		Name:      "Launch",

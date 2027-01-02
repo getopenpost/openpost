@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -19,11 +20,10 @@ import (
 const module = "github.com/openpost/backend/"
 
 // EachFile visits every production Go file of the server, except those in the
-// package the rule belongs to. Names are relative to apps/server. Call it from
-// a package directly under internal.
+// package the rule belongs to. Names are relative to apps/server.
 func EachFile(t *testing.T, owner string, visit func(name string, files *token.FileSet, file *ast.File)) {
 	t.Helper()
-	const root = "../.."
+	root := moduleRoot(t)
 	visited := 0
 	for _, tree := range []string{"internal", "cmd"} {
 		require.NoError(t, filepath.WalkDir(filepath.Join(root, tree), func(path string, entry fs.DirEntry, err error) error {
@@ -45,6 +45,19 @@ func EachFile(t *testing.T, owner string, visit func(name string, files *token.F
 		}))
 	}
 	require.Greater(t, visited, 500, "the whole server source is checked")
+}
+
+// moduleRoot is the folder of go.mod, above the package under test.
+func moduleRoot(t *testing.T) string {
+	t.Helper()
+	for root := "."; ; root = filepath.Join(root, "..") {
+		if _, err := os.Stat(filepath.Join(root, "go.mod")); err == nil {
+			return root
+		}
+		absolute, err := filepath.Abs(root)
+		require.NoError(t, err)
+		require.NotEqual(t, filepath.Dir(absolute), absolute, "the test must run inside the server's module")
+	}
 }
 
 // Uses adds to uses every function that mentions something exported by the

@@ -70,11 +70,11 @@ curl https://app.openpo.st/api/v1/workspaces \
 
 Pick the narrowest scope and workspace boundary your client needs:
 
-| Scope       | What it can call                                                                         |
-| ----------- | ---------------------------------------------------------------------------------------- |
-| `api:read`  | Read operations in the automation catalog.                                               |
-| `api:write` | Read and write operations in the automation catalog.                                     |
-| `cli:full`  | Workspace automation, plus organization operations such as billing when left unbound.    |
+| Scope       | What it can call                                                                      |
+| ----------- | ------------------------------------------------------------------------------------- |
+| `api:read`  | Read operations in the automation catalog.                                            |
+| `api:write` | Read and write operations in the automation catalog.                                  |
+| `cli:full`  | Workspace automation, plus organization operations such as billing when left unbound. |
 
 A token restricted to one workspace can access only that workspace and cannot call organization-level endpoints.
 
@@ -82,7 +82,7 @@ API tokens cannot open or change personal account settings (profile, sign-in ema
 
 ## Choose token expiry
 
-**Expiration** offers 30 days, 90 days, 1 year, a custom date or **Never**. When creating a token from a signed-in session with `POST /api-tokens`, choose one option.
+**Expiration** offers 30 days, 90 days, 1 year, a custom date or **Never**. When creating a token from a signed-in session with `POST /api-tokens`, send your password as `current_password`, or a one-time `reauth_grant` from a passkey or linked sign-in account, and choose one option.
 
 | Choice  | Request                          | Expiry              |
 | ------- | -------------------------------- | ------------------- |
@@ -99,7 +99,7 @@ Sending both fields returns `400`. An organization lifetime limit overrides **Ne
   self-hosted tokens separate. Keep secrets out of source code and shell history.
 </Callout>
 
-Revoke unused tokens in **Developer access**. Expired and revoked tokens return `401`. See [errors by status](/automate/api/reliability#handle-errors-by-status) for access failures.
+Revoke unused tokens in **Developer access**. Resetting your password ends all of them. Changing it in **Settings** keeps them unless you choose otherwise. Expired and revoked tokens return `401`. See [errors by status](/automate/api/reliability#handle-errors-by-status) for access failures.
 
 ## Use the API reference
 

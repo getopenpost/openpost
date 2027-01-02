@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { createPublication, createWorkspace, registerUser } from "./helpers";
+import { createPublication, createWorkspace, password, registerUser } from "./helpers";
 
 async function callMCP(
   request: APIRequestContext,
@@ -39,6 +39,7 @@ test("scheduler widget renders canonical list_posts results", async ({ page, req
     headers: { Authorization: `Bearer ${auth.token}` },
     data: {
       name: "MCP Widget E2E",
+      current_password: password,
       scope: "mcp:read",
       workspace_id: workspace.id,
     },

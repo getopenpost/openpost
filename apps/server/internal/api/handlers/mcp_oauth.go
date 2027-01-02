@@ -11,6 +11,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/services/apitokens"
+	"github.com/openpost/backend/internal/services/credentialguard"
 	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/mcpoauth"
@@ -297,6 +298,9 @@ func (h *MCPOAuthHandler) resourceURLFromContext(_ context.Context) string {
 }
 
 func mcpOAuthHumaError(err error) error {
+	if errors.Is(err, credentialguard.ErrAccessEnded) {
+		return errSignedOut()
+	}
 	status, _, description := mcpOAuthError(err)
 	if status == http.StatusForbidden {
 		return huma.Error403Forbidden(description)

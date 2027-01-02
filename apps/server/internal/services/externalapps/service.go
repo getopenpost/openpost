@@ -23,6 +23,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
+	"github.com/openpost/backend/internal/services/credentialguard"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/mcpoauth"
 	"github.com/openpost/backend/internal/weblink"
@@ -223,7 +224,7 @@ func (s *Service) Authorize(ctx context.Context, input AuthorizeInput) (*Authori
 	if err != nil {
 		return nil, err
 	}
-	err = s.persistAuthorization(ctx, app, installation, grants, redirectURI, input.CodeChallenge, codeSecret, now)
+	err = s.persistAuthorization(ctx, app, installation, strings.TrimSpace(input.SessionID), grants, redirectURI, input.CodeChallenge, codeSecret, now)
 	if err != nil {
 		return nil, err
 	}
@@ -236,33 +237,23 @@ func (s *Service) persistAuthorization(
 	ctx context.Context,
 	app *models.ExternalApplication,
 	installation models.ExternalAppInstallation,
+	sessionID string,
 	grants []WorkspaceGrantInput,
 	redirectURI, codeChallenge, codeSecret string,
 	now time.Time,
 ) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		var replacedInstallationIDs []string
-		if selectErr := tx.NewSelect().Model((*models.ExternalAppInstallation)(nil)).Column("id").
-			Where("application_id = ? AND sponsor_user_id = ? AND revoked_at IS NULL", app.ID, installation.SponsorUserID).
-			Scan(ctx, &replacedInstallationIDs); selectErr != nil && !errors.Is(selectErr, sql.ErrNoRows) {
-			return selectErr
+		if err := credentialguard.HoldLogin(ctx, tx, installation.SponsorUserID, sessionID); err != nil {
+			return err
 		}
-		if len(replacedInstallationIDs) > 0 {
-			if _, updateErr := tx.NewUpdate().Model((*models.ExternalAppInstallation)(nil)).Set("revoked_at = ?", now).
-				Where("id IN (?)", bun.List(replacedInstallationIDs)).Exec(ctx); updateErr != nil {
-				return updateErr
-			}
-			if _, updateErr := tx.NewUpdate().Model((*models.APIToken)(nil)).Set("revoked_at = ?", now).
-				Where("installation_id IN (?) AND revoked_at IS NULL", bun.List(replacedInstallationIDs)).Exec(ctx); updateErr != nil {
-				return updateErr
-			}
-			if _, updateErr := tx.NewUpdate().Model((*models.ExternalRefreshToken)(nil)).Set("revoked_at = ?", now).
-				Where("installation_id IN (?) AND revoked_at IS NULL", bun.List(replacedInstallationIDs)).Exec(ctx); updateErr != nil {
-				return updateErr
-			}
-			if updateErr := endWebhookSubscriptions(ctx, tx, now, "", replacedInstallationIDs...); updateErr != nil {
-				return updateErr
-			}
+		var replaced []string
+		if err := tx.NewSelect().Model((*models.ExternalAppInstallation)(nil)).Column("id").
+			Where("application_id = ? AND sponsor_user_id = ? AND revoked_at IS NULL", app.ID, installation.SponsorUserID).
+			Scan(ctx, &replaced); err != nil {
+			return err
+		}
+		if err := endInstallations(ctx, tx, now, replaced...); err != nil {
+			return err
 		}
 		if _, insertErr := tx.NewInsert().Model(&installation).Exec(ctx); insertErr != nil {
 			return insertErr
@@ -326,6 +317,9 @@ func (s *Service) exchange(ctx context.Context, code models.ExternalOAuthCode, a
 	var result *TokenResult
 	now := s.now()
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := holdSponsor(ctx, tx, code.InstallationID); err != nil {
+			return err
+		}
 		res, err := tx.NewUpdate().Model((*models.ExternalOAuthCode)(nil)).Set("consumed_at = ?", now).
 			Where("id = ? AND consumed_at IS NULL", code.ID).Exec(ctx)
 		if err != nil {
@@ -366,21 +360,19 @@ func (s *Service) Refresh(ctx context.Context, input RefreshInput) (*TokenResult
 	var result *TokenResult
 	now := s.now()
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		updated, updateErr := tx.NewUpdate().Model((*models.ExternalRefreshToken)(nil)).Set("used_at = ?", now).
-			Where("id = ? AND used_at IS NULL AND revoked_at IS NULL", current.ID).Exec(ctx)
-		if updateErr != nil {
-			return updateErr
+		if err := holdSponsor(ctx, tx, current.InstallationID); err != nil {
+			return err
 		}
-		rows, _ := updated.RowsAffected()
-		if rows != 1 {
-			return ErrRefreshReplay
+		if err := useRefreshToken(ctx, tx, current.ID, now); err != nil {
+			return err
 		}
 		var installation models.ExternalAppInstallation
 		if err := tx.NewSelect().Model(&installation).Where("id = ? AND application_id = ? AND revoked_at IS NULL", current.InstallationID, app.ID).Scan(ctx); err != nil {
 			return ErrInvalidGrant
 		}
-		result, updateErr = s.issueTokens(ctx, tx, installation, app.Name, s.publicURL+"/api/v1", input.Resource, input.MCPResource, now)
-		return updateErr
+		var err error
+		result, err = s.issueTokens(ctx, tx, installation, app.Name, s.publicURL+"/api/v1", input.Resource, input.MCPResource, now)
+		return err
 	})
 	if errors.Is(err, ErrRefreshReplay) {
 		if revokeErr := s.revokeFamily(ctx, current.FamilyID, current.InstallationID); revokeErr != nil {
@@ -388,6 +380,28 @@ func (s *Service) Refresh(ctx context.Context, input RefreshInput) (*TokenResult
 		}
 	}
 	return result, err
+}
+
+// useRefreshToken spends a refresh token once. A token that ended is refused,
+// and one that was already used is a replay.
+func useRefreshToken(ctx context.Context, tx bun.Tx, tokenID string, now time.Time) error {
+	updated, err := tx.NewUpdate().Model((*models.ExternalRefreshToken)(nil)).Set("used_at = ?", now).
+		Where("id = ? AND used_at IS NULL AND revoked_at IS NULL", tokenID).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if rows, _ := updated.RowsAffected(); rows == 1 {
+		return nil
+	}
+	used, err := tx.NewSelect().Model((*models.ExternalRefreshToken)(nil)).
+		Where("id = ? AND used_at IS NOT NULL", tokenID).Exists(ctx)
+	if err != nil {
+		return err
+	}
+	if used {
+		return ErrRefreshReplay
+	}
+	return ErrInvalidGrant
 }
 
 // tokenTarget picks the access token's audience and apitokens scope. An
@@ -493,22 +507,7 @@ func (s *Service) RevokeApplication(ctx context.Context, applicationID string) e
 			Where("application_id = ? AND revoked_at IS NULL", applicationID).Scan(ctx, &installationIDs); err != nil {
 			return err
 		}
-		if _, err := tx.NewUpdate().Model((*models.ExternalAppInstallation)(nil)).Set("revoked_at = ?", now).
-			Where("application_id = ? AND revoked_at IS NULL", applicationID).Exec(ctx); err != nil {
-			return err
-		}
-		if len(installationIDs) == 0 {
-			return nil
-		}
-		if _, err = tx.NewUpdate().Model((*models.APIToken)(nil)).Set("revoked_at = ?", now).
-			Where("installation_id IN (?) AND revoked_at IS NULL", bun.List(installationIDs)).Exec(ctx); err != nil {
-			return err
-		}
-		if _, err = tx.NewUpdate().Model((*models.ExternalRefreshToken)(nil)).Set("revoked_at = ?", now).
-			Where("installation_id IN (?) AND revoked_at IS NULL", bun.List(installationIDs)).Exec(ctx); err != nil {
-			return err
-		}
-		return endWebhookSubscriptions(ctx, tx, now, "", installationIDs...)
+		return endInstallations(ctx, tx, now, installationIDs...)
 	})
 }
 
@@ -539,26 +538,22 @@ func (s *Service) ListInstallations(ctx context.Context, sponsorUserID string) (
 }
 
 func (s *Service) RevokeInstallation(ctx context.Context, sponsorUserID, installationID string) error {
-	now := s.now()
+	installationID = strings.TrimSpace(installationID)
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		result, err := tx.NewUpdate().Model((*models.ExternalAppInstallation)(nil)).Set("revoked_at = ?", now).
-			Where("id = ? AND sponsor_user_id = ? AND revoked_at IS NULL", strings.TrimSpace(installationID), strings.TrimSpace(sponsorUserID)).Exec(ctx)
+		if err := holdSponsor(ctx, tx, installationID); errors.Is(err, ErrInvalidGrant) {
+			return sql.ErrNoRows
+		} else if err != nil {
+			return err
+		}
+		active, err := tx.NewSelect().Model((*models.ExternalAppInstallation)(nil)).
+			Where("id = ? AND sponsor_user_id = ? AND revoked_at IS NULL", installationID, strings.TrimSpace(sponsorUserID)).Exists(ctx)
 		if err != nil {
 			return err
 		}
-		rows, _ := result.RowsAffected()
-		if rows != 1 {
+		if !active {
 			return sql.ErrNoRows
 		}
-		if _, err := tx.NewUpdate().Model((*models.APIToken)(nil)).Set("revoked_at = ?", now).
-			Where("installation_id = ? AND revoked_at IS NULL", installationID).Exec(ctx); err != nil {
-			return err
-		}
-		if _, err = tx.NewUpdate().Model((*models.ExternalRefreshToken)(nil)).Set("revoked_at = ?", now).
-			Where("installation_id = ? AND revoked_at IS NULL", installationID).Exec(ctx); err != nil {
-			return err
-		}
-		return endWebhookSubscriptions(ctx, tx, now, "", strings.TrimSpace(installationID))
+		return endInstallations(ctx, tx, s.now(), installationID)
 	})
 }
 
@@ -571,6 +566,9 @@ func (s *Service) RevokeWorkspaceGrant(ctx context.Context, sponsorUserID, insta
 	}
 	now, workspaceID := s.now(), strings.TrimSpace(workspaceID)
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := credentialguard.HoldUser(ctx, tx, installation.SponsorUserID); err != nil {
+			return err
+		}
 		result, err := tx.NewUpdate().Model((*models.ExternalAppWorkspaceGrant)(nil)).Set("revoked_at = ?", now).
 			Where("installation_id = ? AND workspace_id = ? AND revoked_at IS NULL", installation.ID, workspaceID).
 			Exec(ctx)
@@ -608,6 +606,9 @@ func SupportedScopes() []string {
 func (s *Service) revokeFamily(ctx context.Context, familyID, installationID string) error {
 	now := s.now()
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := holdSponsor(ctx, tx, installationID); err != nil {
+			return err
+		}
 		if _, err := tx.NewUpdate().Model((*models.ExternalRefreshToken)(nil)).Set("revoked_at = ?", now).Where("family_id = ? AND revoked_at IS NULL", familyID).Exec(ctx); err != nil {
 			return err
 		}

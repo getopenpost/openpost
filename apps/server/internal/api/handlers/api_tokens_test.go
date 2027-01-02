@@ -41,7 +41,7 @@ func TestAPITokenHandlerCreatesWorkspaceScopedToken(t *testing.T) {
 
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
-	NewAPITokenHandler(apitokens.NewService(db), testAuthenticator{}, db).RegisterRoutes(api)
+	NewAPITokenHandler(apitokens.NewService(db), testAuthenticator{}, db, nil).RegisterRoutes(api)
 
 	resp := apiTokenRequest(t, e, map[string]any{
 		"name":         "Scoped MCP",
@@ -81,7 +81,7 @@ func TestAPITokenHandlerRejectsMissingNameAndUnsafeExpiry(t *testing.T) {
 	require.NoError(t, err)
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
-	NewAPITokenHandler(apitokens.NewService(db), testAuthenticator{}, db).RegisterRoutes(api)
+	NewAPITokenHandler(apitokens.NewService(db), testAuthenticator{}, db, nil).RegisterRoutes(api)
 
 	missingName := apiTokenRequest(t, e, map[string]any{"scope": "api:read"})
 	require.Equal(t, http.StatusUnprocessableEntity, missingName.Code, missingName.Body.String())
@@ -102,7 +102,7 @@ func TestAPITokenHandlerAlignsOmittedNullAndCustomExpiry(t *testing.T) {
 	require.NoError(t, err)
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
-	NewAPITokenHandler(apitokens.NewService(db), testAuthenticator{}, db).RegisterRoutes(api)
+	NewAPITokenHandler(apitokens.NewService(db), testAuthenticator{}, db, nil).RegisterRoutes(api)
 
 	before := time.Now().UTC()
 	for _, request := range []map[string]any{
@@ -140,7 +140,7 @@ func TestAPITokenHandlerCreatesListsAndRevokesNeverExpiringToken(t *testing.T) {
 	require.NoError(t, err)
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
-	NewAPITokenHandler(apitokens.NewService(db), testAuthenticator{}, db).RegisterRoutes(api)
+	NewAPITokenHandler(apitokens.NewService(db), testAuthenticator{}, db, nil).RegisterRoutes(api)
 
 	ambiguous := apiTokenRequest(t, e, map[string]any{
 		"name": "Ambiguous", "scope": "api:read", "never_expires": true,
@@ -197,7 +197,7 @@ func TestAPITokenHandlerRejectsInaccessibleWorkspaceScope(t *testing.T) {
 
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
-	NewAPITokenHandler(apitokens.NewService(db), testAuthenticator{}, db).RegisterRoutes(api)
+	NewAPITokenHandler(apitokens.NewService(db), testAuthenticator{}, db, nil).RegisterRoutes(api)
 
 	resp := apiTokenRequest(t, e, map[string]any{
 		"name":         "Bad Scope",
@@ -237,7 +237,7 @@ func TestAPITokenHandlerScopedCallerCannotMintUnscopedToken(t *testing.T) {
 			Scope:       "mcp:full",
 			WorkspaceID: "ws-1",
 		},
-	}, db).RegisterRoutes(api)
+	}, db, nil).RegisterRoutes(api)
 
 	resp := apiTokenRequestWithToken(t, e, "scoped-token", map[string]any{
 		"name":  "Child token",
@@ -280,7 +280,7 @@ func TestAPITokenCanOnlyRevokeItselfNotManageOtherTokens(t *testing.T) {
 			UserID: "user-1", Email: "user@example.com", Scope: apitokens.ScopeCLI,
 			WorkspaceID: "ws-1", TokenID: "caller-token",
 		},
-	}, db).RegisterRoutes(api)
+	}, db, nil).RegisterRoutes(api)
 
 	list := apiTokenMethodRequest(t, e, http.MethodGet, "/api/v1/api-tokens", "bound-cli-token")
 	require.Equal(t, http.StatusForbidden, list.Code, list.Body.String())

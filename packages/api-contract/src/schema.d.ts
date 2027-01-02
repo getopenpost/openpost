@@ -10193,6 +10193,8 @@ export interface components {
             readonly $schema?: string;
             /** @description Current password */
             current_password: string;
+            /** @description Also end every API token and connected app. They keep working otherwise. */
+            end_apps?: boolean;
             /** @description New password */
             new_password: string;
             /** @description One-time action-bound reauthentication grant */
@@ -10205,6 +10207,18 @@ export interface components {
              * @example https://example.com/api/v1/schemas/ChangePasswordOutputBody.json
              */
             readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description API tokens that still work
+             */
+            api_tokens: number;
+            /**
+             * Format: int64
+             * @description Connected apps that still work
+             */
+            connected_apps: number;
+            /** @description What could act for the account until now and no longer can */
+            ended: components["schemas"]["Ended"];
             message: string;
             /** Format: int64 */
             revoked_sessions: number;
@@ -10806,6 +10820,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/CreateAPITokenInputBody.json
              */
             readonly $schema?: string;
+            /** @description Current password. Required unless a reauthentication grant is given. */
+            current_password?: string;
             /**
              * Format: date-time
              * @description Expiry time. Omitted or null defaults to 90 days; the maximum lifetime is one year. Use never_expires for a token without an expiry.
@@ -10815,6 +10831,8 @@ export interface components {
             name: string;
             /** @description Create a token that never expires. It stays valid until it is revoked. Cannot be combined with expires_at. An organization token lifetime policy still applies. */
             never_expires?: boolean;
+            /** @description One-time reauthentication grant for security.token.create */
+            reauth_grant?: string;
             /**
              * @description Token scope. Defaults to cli:full.
              * @enum {string}
@@ -12526,6 +12544,23 @@ export interface components {
              * @description When the latest code was sent
              */
             sent_at?: string;
+        };
+        Ended: {
+            /**
+             * Format: int64
+             * @description Connected apps that were ended
+             */
+            apps: number;
+            /**
+             * Format: int64
+             * @description Browsers and phones that were signed out
+             */
+            sessions: number;
+            /**
+             * Format: int64
+             * @description API tokens that were ended
+             */
+            tokens: number;
         };
         EngagementActionInputBody: {
             /**
@@ -19285,6 +19320,10 @@ export interface components {
              * @example https://example.com/api/v1/schemas/ResetPasswordOutputBody.json
              */
             readonly $schema?: string;
+            /** @description What could act for the account until now and no longer can */
+            ended: components["schemas"]["Ended"];
+            /** @description Names of the linked sign-in services that still open the account */
+            linked_sign_ins: string[] | null;
             message: string;
         };
         ResolveCapabilitiesInputBody: {
@@ -20308,6 +20347,16 @@ export interface components {
              * @example https://example.com/api/v1/schemas/SecurityStatusOutputBody.json
              */
             readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description API tokens that can act for the account
+             */
+            api_tokens: number;
+            /**
+             * Format: int64
+             * @description Connected apps that can act for the account
+             */
+            connected_apps: number;
             /** @description Currently available MFA methods */
             methods: string[] | null;
             passkeys: components["schemas"]["PasskeySummary"][] | null;
@@ -30391,6 +30440,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
             /** @description Forbidden */
             403: {
                 headers: {
@@ -30402,6 +30460,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

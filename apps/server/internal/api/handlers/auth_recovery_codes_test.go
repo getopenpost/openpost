@@ -72,7 +72,7 @@ func TestTOTPRecoveryCodeLifecycle(t *testing.T) {
 	handler.AcknowledgeRecoveryCodeRegeneration(api)
 	handler.DisableTOTP(api)
 
-	authToken, err := authService.GenerateToken(secondfactor.ByTrustedProxy(user.ID), user.Email)
+	authToken, err := authService.GenerateToken(secondfactor.ByTrustedProxy(user), user.Email)
 	require.NoError(t, err)
 
 	setup := recoveryJSONRequest(t, e, "/api/v1/auth/security/totp/setup", map[string]any{

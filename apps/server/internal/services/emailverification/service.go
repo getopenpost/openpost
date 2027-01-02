@@ -189,14 +189,7 @@ func (s *Service) Verify(ctx context.Context, challengeID, code string) (*models
 		return nil, ErrInvalidCode
 	}
 
-	if err := s.complete(ctx, challenge, now); err != nil {
-		return nil, err
-	}
-	var user models.User
-	if err := s.db.NewSelect().Model(&user).Where("id = ?", challenge.UserID).Scan(ctx); err != nil {
-		return nil, err
-	}
-	return &user, nil
+	return s.complete(ctx, challenge, now)
 }
 
 func (s *Service) create(ctx context.Context, userID string, replace bool) (*Pending, error) {
@@ -240,12 +233,16 @@ func (s *Service) create(ctx context.Context, userID string, replace bool) (*Pen
 	return &Pending{Challenge: challenge, Email: user.Email, Code: code, Created: true}, nil
 }
 
-func (s *Service) complete(ctx context.Context, challenge models.EmailVerificationChallenge, now time.Time) error {
-	return s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+// complete returns the account as it was when the code was used.
+func (s *Service) complete(ctx context.Context, challenge models.EmailVerificationChallenge, now time.Time) (*models.User, error) {
+	var user models.User
+	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		if err := credentialguard.LockFirstUserBootstrap(txCtx, tx); err != nil {
 			return err
 		}
-		var user models.User
+		if _, err := credentialguard.HoldUser(txCtx, tx, challenge.UserID); err != nil {
+			return err
+		}
 		if err := tx.NewSelect().Model(&user).Where("id = ?", challenge.UserID).Scan(txCtx); err != nil {
 			return err
 		}
@@ -269,10 +266,16 @@ func (s *Service) complete(ctx context.Context, challenge models.EmailVerificati
 			return err
 		}
 		if s.config.OnVerifiedSignup != nil {
-			return s.config.OnVerifiedSignup(txCtx, tx, user.ID)
+			if err := s.config.OnVerifiedSignup(txCtx, tx, user.ID); err != nil {
+				return err
+			}
 		}
-		return nil
+		return tx.NewSelect().Model(&user).Where("id = ?", user.ID).Scan(txCtx)
 	})
+	if err != nil {
+		return nil, err
+	}
+	return &user, nil
 }
 
 // requireAdmitted keeps new accounts out while registration is closed. Someone

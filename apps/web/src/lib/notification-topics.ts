@@ -27,6 +27,10 @@ const notificationPresentation = {
 		label: m.notifications_event_workflow_approval,
 		icon: { kind: 'theme', role: 'feedback' }
 	},
+	workflow_failed: {
+		label: m.notifications_event_workflow_failed,
+		icon: { kind: 'protected', role: 'error' }
+	},
 	ai_work_finished: {
 		label: m.notifications_event_ai_work_finished,
 		icon: { kind: 'theme', role: 'sparkles' }
@@ -117,6 +121,7 @@ export type NotificationTone = 'error' | 'warning' | 'success' | 'neutral';
 const TONES = new Map<string, NotificationTone>([
 	['publish_failed', 'error'],
 	['reply_failed', 'error'],
+	['workflow_failed', 'error'],
 	['account_needs_attention', 'warning'],
 	['critical_billing', 'warning'],
 	['post_published', 'success']

@@ -234,6 +234,9 @@ func (s *Service) finishRunStep(ctx context.Context, record runRecord, results [
 		committed = true
 		current.Revision++
 		current.CurrentStepID = currentStep
+		if state == StateFailed {
+			s.tellFailure(ctx, tx, current)
+		}
 		return s.scheduleNextStep(ctx, tx, current, state, message, wakeAt)
 	})
 	if err == nil && committed {

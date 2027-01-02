@@ -3240,6 +3240,7 @@
 	"notifications_event_access_changed": "Access changed",
 	"notifications_event_critical_billing": "Critical billing action",
 	"notifications_event_workflow_approval": "Workflow approval",
+	"notifications_event_workflow_failed": "Workflow failed",
 	"common_or": "or",
 	"common_enable": "Enable",
 	"common_disable": "Disable",

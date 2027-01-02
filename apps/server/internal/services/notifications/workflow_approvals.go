@@ -113,11 +113,11 @@ func NewWorkflowApprovalOutcome(facts WorkflowApprovalFacts) (Outcome, error) {
 	})
 }
 
-// approvalRunHref deep-links to the run. The workspace travels with it because
+// workflowRunHref deep-links to the run. The workspace travels with it because
 // the run inspector resolves a run against the workspace the viewer is
 // currently in, so an approver sitting in a different workspace would otherwise
 // land on an empty inspector.
-func approvalRunHref(runID, workspaceID string) string {
+func workflowRunHref(runID, workspaceID string) string {
 	return "/workflows?run=" + url.QueryEscape(runID) + "&workspace_id=" + url.QueryEscape(workspaceID)
 }
 
@@ -134,7 +134,7 @@ func materializeWorkflowApproval(value semanticOutcome) (createInput, error) {
 	workflowName, _ := value.payload["workflow_name"].(string)
 	daysLeft, _ := strconv.Atoi(payloadString(value.payload["days_left"]))
 
-	runHref := approvalRunHref(runID, value.workspaceID)
+	runHref := workflowRunHref(runID, value.workspaceID)
 	input.Href = runHref
 
 	if engagementID, _ := value.payload["engagement_id"].(string); engagementID != "" {

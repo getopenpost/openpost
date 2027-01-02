@@ -22,8 +22,9 @@
 -- rebuilt without the cast.
 CREATE FUNCTION pg_temp.openpost_strip_json_nul(value text) RETURNS text
 LANGUAGE sql IMMUTABLE STRICT AS $$
-	-- Drops \u0000 escapes, but not an escaped backslash followed by "u0000".
-	SELECT regexp_replace(value, '((?:^|[^\\])(?:\\\\)*)\\u0000', '\1', 'g')
+	-- Preserve pairs of backslashes and drop each NUL escape independently,
+	-- including consecutive escapes. A literal \\u0000 stays intact.
+	SELECT regexp_replace(value, '(\\\\)|\\u0000', '\1', 'g')
 $$;
 
 CREATE TEMP TABLE openpost_jsonb_columns (table_name text, column_name text, empty_value jsonb) ON COMMIT DROP;

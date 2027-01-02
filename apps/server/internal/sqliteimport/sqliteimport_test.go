@@ -133,6 +133,9 @@ func TestImportV7SQLiteDatabase(t *testing.T) {
 		`UPDATE users SET created_at = '2025-06-07T08:09:10.5Z'`,
 		`UPDATE jobs SET created_at = '2025-06-07 08:09:10.25 +0200 CEST m=+0.000123' WHERE id = 'fixture-job'`,
 		`UPDATE voice_profiles SET created_at = '2025-06-07 08:09:10', updated_at = 1749283750`,
+		// SQLite accepts JSON strings with adjacent NULs. A literal
+		// backslash followed by u0000 must survive the conversion.
+		`UPDATE publications SET metadata_json=json_set(metadata_json, '$.text', json('"a\u0000\u0000b\\u0000"')) WHERE id='fixture-publication'`,
 		// v7.45.0's final migration only changed data; its files import too.
 		`INSERT INTO schema_migrations (version, applied_at) VALUES (185, 0)`,
 	)
@@ -203,7 +206,7 @@ func TestImportV7SQLiteDatabase(t *testing.T) {
 	var scheduled time.Time
 	var metadataKept bool
 	if err := pool.QueryRow(ctx, `SELECT random_delay_explicit, scheduled_at,
-		metadata_json::jsonb = '{"tags":["a","b"],"nested":{"k":1}}'::jsonb
+		metadata_json::jsonb = '{"tags":["a","b"],"nested":{"k":1},"text":"ab\\u0000"}'::jsonb
 		FROM publications WHERE id = 'fixture-publication'`).Scan(&explicit, &scheduled, &metadataKept); err != nil {
 		t.Fatal(err)
 	}

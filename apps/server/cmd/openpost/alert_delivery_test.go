@@ -56,7 +56,7 @@ func TestRejectedDiscordAlertReachesOwner(t *testing.T) {
 	defer server.Close()
 	reporter := diagnostics.NewReporter(diagnostics.Config{Enabled: true, InstallationIDFile: filepath.Join(t.TempDir(), "id"), Version: "1.2.3", ReceiverURL: server.URL + "/diagnostics/ingest", PublicURL: server.URL, DeploymentSecret: cfg.JWTSecret})
 	defer reporter.Close()
-	reporter.ReportStartupFailureSync("db_init", diagnostics.CodeStartupFailed)
+	reporter.ReportStartupFailureSync("db_init")
 	select {
 	case message := <-mail.messages:
 		require.Equal(t, "owner@example.test", message.Recipient)
@@ -65,7 +65,7 @@ func TestRejectedDiscordAlertReachesOwner(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("owner received no warning")
 	}
-	reporter.ReportStartupFailureSync("db_migrate", diagnostics.CodeStartupFailed)
+	reporter.ReportStartupFailureSync("db_migrate")
 	for _, path := range []string{"/ready", "/admin/owner/overview"} {
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
 		r.Header.Set("Authorization", "Bearer owner")

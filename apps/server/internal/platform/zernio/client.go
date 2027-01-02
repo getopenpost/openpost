@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/openpost/backend/internal/bounded"
@@ -31,6 +32,8 @@ var (
 type Client struct {
 	http   *http.Client
 	policy netguard.URLPolicy
+	// syncPauses holds, by account, until when Zernio wants no further sync.
+	syncPauses sync.Map
 }
 
 func New() *Client {

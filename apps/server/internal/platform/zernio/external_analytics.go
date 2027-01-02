@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,6 +28,52 @@ type externalPost struct {
 	ContentNotRetained bool            `json:"contentNotRetained"`
 	PublishedAt        json.RawMessage `json:"publishedAt"`
 	UpcomingStartAt    string          `json:"upcomingStartAt"`
+	MediaType          string          `json:"mediaType"`
+	MediaProductType   string          `json:"mediaProductType"`
+	MediaItems         []externalMedia `json:"mediaItems"`
+}
+
+type externalMedia struct {
+	Type        string `json:"type"`
+	URL         string `json:"url"`
+	AltText     string `json:"altText"`
+	MediaStatus string `json:"mediaStatus"`
+}
+
+// externalPosts reads one page of what the background sync stored for this
+// account, newest first.
+func (f *Features) externalPosts(ctx context.Context, limit int, cursor string, from time.Time, filters url.Values) ([]externalPost, pagination, error) {
+	q := url.Values{
+		"accountId": {f.account},
+		"profileId": {f.state.ProfileID},
+		"platform":  {f.network},
+		"limit":     {strconv.Itoa(limit)},
+	}
+	maps.Copy(q, filters)
+	if cursor != "" {
+		q.Set("cursor", cursor)
+	}
+	if from.Unix() > 0 {
+		q.Set("fromDate", from.UTC().Format(time.DateOnly))
+	}
+	var page struct {
+		Data       []externalPost `json:"data"`
+		Pagination struct {
+			HasMore    *bool
+			NextCursor string
+		} `json:"pagination"`
+	}
+	if err := f.get(ctx, "/external-posts?"+q.Encode(), &page); err != nil {
+		return nil, pagination{}, externalAnalyticsReadError(err)
+	}
+	if page.Data == nil || len(page.Data) > limit || page.Pagination.HasMore == nil {
+		return nil, pagination{}, errors.Join(errResponse, platform.NewNativePostError(platform.NativePostFailed, "invalid_provider_response", 0))
+	}
+	paging := pagination{HasMore: *page.Pagination.HasMore, NextCursor: page.Pagination.NextCursor}
+	if !paging.valid(cursor) {
+		return nil, pagination{}, errors.Join(errResponse, platform.NewNativePostError(platform.NativePostFailed, "invalid_provider_cursor", 0))
+	}
+	return page.Data, paging, nil
 }
 
 // ExternalAnalyticsSupport reports whether this Zernio-managed connection
@@ -133,39 +181,12 @@ func (f *Features) ListExternalAnalyticsPosts(ctx context.Context, input platfor
 	}
 
 	limit := externalAnalyticsPageSize(input.PageSize, support)
-	q := url.Values{
-		"accountId":          {f.account},
-		"includeZernioPosts": {"true"},
-		"profileId":          {f.state.ProfileID},
-		"platform":           {f.network},
-		"limit":              {strconv.Itoa(limit)},
-	}
-	if input.Cursor != "" {
-		q.Set("cursor", input.Cursor)
-	}
-	if !input.PublishedAfter.IsZero() {
-		q.Set("fromDate", input.PublishedAfter.UTC().Format(time.DateOnly))
+	rows, paging, err := f.externalPosts(ctx, limit, input.Cursor, input.PublishedAfter, url.Values{"includeZernioPosts": {"true"}})
+	if err != nil {
+		return platform.NativePostPage{}, err
 	}
 
-	var page struct {
-		Data       []externalPost `json:"data"`
-		Pagination struct {
-			HasMore    *bool
-			NextCursor string
-		} `json:"pagination"`
-	}
-	if err := f.get(ctx, "/external-posts?"+q.Encode(), &page); err != nil {
-		return platform.NativePostPage{}, externalAnalyticsReadError(err)
-	}
-	if page.Data == nil || len(page.Data) > limit || page.Pagination.HasMore == nil {
-		return platform.NativePostPage{}, errors.Join(errResponse, platform.NewNativePostError(platform.NativePostFailed, "invalid_provider_response", 0))
-	}
-	paging := pagination{HasMore: *page.Pagination.HasMore, NextCursor: page.Pagination.NextCursor}
-	if !paging.valid(input.Cursor) {
-		return platform.NativePostPage{}, errors.Join(errResponse, platform.NewNativePostError(platform.NativePostFailed, "invalid_provider_cursor", 0))
-	}
-
-	items, err := f.projectExternalAnalyticsPosts(ctx, page.Data, input.PublishedAfter)
+	items, err := f.projectExternalAnalyticsPosts(ctx, rows, input.PublishedAfter)
 	if err != nil {
 		return platform.NativePostPage{}, err
 	}
@@ -214,24 +235,46 @@ func (f *Features) projectExternalAnalyticsPosts(ctx context.Context, rows []ext
 func (f *Features) ownedExternalPosts(ctx context.Context, items []platform.NativePostItem, ids []string) ([]platform.NativePostItem, error) {
 	pending := make(map[string]string, len(ids))
 	for i, id := range ids {
-		if !identifier.MatchString(id) || pending[id] != "" {
+		if pending[id] != "" {
 			return nil, externalAnalyticsReadError(errResponse)
 		}
 		pending[id] = items[i].ProviderPostID
 	}
-	q := url.Values{"postId": {strings.Join(ids, ",")}, "metrics": {"engagement"}}
+	known, err := f.externalPostMetrics(ctx, pending)
+	if err != nil {
+		return nil, err
+	}
+	result := items[:0]
+	for _, item := range items {
+		if row, found := known[item.ProviderPostID]; found && f.ownsExternalPost(row) {
+			result = append(result, item)
+		}
+	}
+	return result, nil
+}
+
+// externalPostMetrics looks up synced records, given as record ID to post ID.
+// The answer is by post ID and leaves out records that have no metrics yet.
+func (f *Features) externalPostMetrics(ctx context.Context, records map[string]string) (map[string]measurement, error) {
+	pending := maps.Clone(records)
+	for id := range pending {
+		if !identifier.MatchString(id) {
+			return nil, externalAnalyticsReadError(errResponse)
+		}
+	}
+	q := url.Values{"postId": {strings.Join(slices.Sorted(maps.Keys(records)), ",")}, "metrics": {"engagement"}}
 	var page metricsPage
 	if err := f.get(ctx, "/metrics/posts?"+q.Encode(), &page); err != nil {
 		return nil, externalAnalyticsReadError(err)
 	}
-	owned := make(map[string]bool, len(ids))
+	known := make(map[string]measurement, len(records))
 	for _, row := range page.Data {
 		post, ok := pending[row.ExternalPostID]
 		if !ok || post != row.PlatformPostID || !f.matches(row.AccountID, row.Platform) || row.ProfileID != f.state.ProfileID {
 			return nil, externalAnalyticsReadError(errResponse)
 		}
 		delete(pending, row.ExternalPostID)
-		owned[post] = f.ownsExternalPost(row)
+		known[post] = row
 	}
 	for _, id := range page.Meta.MissingIDs {
 		delete(pending, id)
@@ -239,13 +282,7 @@ func (f *Features) ownedExternalPosts(ctx context.Context, items []platform.Nati
 	if page.Data == nil || len(pending) > 0 {
 		return nil, externalAnalyticsReadError(errResponse)
 	}
-	result := items[:0]
-	for _, item := range items {
-		if owned[item.ProviderPostID] {
-			result = append(result, item)
-		}
-	}
-	return result, nil
+	return known, nil
 }
 
 // Managed Facebook connections can store the login and selected Page

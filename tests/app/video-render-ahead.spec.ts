@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { authenticatePage, createWorkspace, registerUser } from "./helpers";
+import { authenticatePage, createWorkspace, password, registerUser } from "./helpers";
 
 interface McpResult {
   sessions?: Array<{ id: string; project_id: string }>;
@@ -57,6 +57,7 @@ test("Video Editor prepares pieces while idle and reuses untouched pieces after 
     headers: { Authorization: `Bearer ${auth.token}` },
     data: {
       name: "Render ahead agent",
+      current_password: password,
       scope: "mcp:full",
       workspace_id: workspace.id,
     },

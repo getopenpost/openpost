@@ -169,7 +169,7 @@ it('limits payment and access actions to the selected owned organization and che
 	});
 	await button(m.owner_customer_revoke()).click();
 	await expect
-		.element(page.getByText(m.owner_customer_revoke_hint({ email: person.email })))
+		.element(page.getByText(m.owner_customer_end_access_hint({ email: person.email })))
 		.toBeVisible();
 	await confirm(m.owner_customer_revoke());
 	await expect.poll(() => post.mock.calls.length).toBe(3);

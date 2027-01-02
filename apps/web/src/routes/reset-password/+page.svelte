@@ -15,6 +15,8 @@
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { client } from '#lib/api/client.ts';
 	import { apiProblem, toUserMessage } from '#lib/errors.ts';
+	import { endedAccessLines } from '#lib/auth/ended-access.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let token = $state('');
@@ -24,6 +26,7 @@
 	let error = $state('');
 	let loading = $state(false);
 	let complete = $state(false);
+	let outcome = $state.raw<string[]>([]);
 	let newPasswordTouched = $state(false);
 	let confirmPasswordTouched = $state(false);
 	let formEl = $state<HTMLFormElement | null>(null);
@@ -83,6 +86,12 @@
 				else error = toUserMessage(apiProblem(result), m.auth_reset_failed());
 				return;
 			}
+			const { ended, linked_sign_ins: linked } = result.data;
+			outcome = endedAccessLines(ended);
+			if (linked?.length) {
+				const names = new Intl.ListFormat(getLocaleTag(), { type: 'disjunction' }).format(linked);
+				outcome.push(m.auth_reset_linked({ names }));
+			}
 			token = '';
 			newPassword = '';
 			confirmPassword = '';
@@ -102,7 +111,7 @@
 {#if !checkedToken}
 	<StandaloneShell
 		title={m.auth_reset_heading()}
-		description={m.auth_reset_description()}
+		description={m.auth_reset_ends()}
 		logoHref="/"
 		loading
 		loadingLabel={m.common_loading()}
@@ -113,10 +122,15 @@
 	{/snippet}
 	<StandaloneShell
 		title={m.auth_reset_success_title()}
-		description={m.auth_reset_success_description()}
+		description={m.auth_reset_signed_out()}
 		icon={successIcon}
 		logoHref="/"
 	>
+		{#if outcome.length}
+			<ul class="mb-4 space-y-1 text-center text-sm wrap-anywhere text-muted-foreground">
+				{#each outcome as line (line)}<li>{line}</li>{/each}
+			</ul>
+		{/if}
 		<Button variant="focal" href={resolve('login')} multiline class="w-full">
 			{m.auth_reset_sign_in()}
 		</Button>
@@ -132,11 +146,7 @@
 		</Button>
 	</StandaloneShell>
 {:else}
-	<StandaloneShell
-		title={m.auth_reset_heading()}
-		description={m.auth_reset_description()}
-		logoHref="/"
-	>
+	<StandaloneShell title={m.auth_reset_heading()} description={m.auth_reset_ends()} logoHref="/">
 		{#if error}
 			<InlineNotice tone="error" message={error} class="mb-4" />
 		{/if}

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { authenticatePage, createWorkspace, registerUser } from "./helpers";
+import { authenticatePage, createWorkspace, password, registerUser } from "./helpers";
 
 async function mcpTool(
   request: APIRequestContext,
@@ -94,7 +94,12 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
   const workspace = (await createWorkspace(request, auth.token, "Video agent")) as { id: string };
   const tokenResponse = await request.post("/api/v1/api-tokens", {
     headers: { Authorization: `Bearer ${auth.token}` },
-    data: { name: "Editor agent", scope: "mcp:full", workspace_id: workspace.id },
+    data: {
+      name: "Editor agent",
+      current_password: password,
+      scope: "mcp:full",
+      workspace_id: workspace.id,
+    },
   });
   expect(tokenResponse.ok()).toBeTruthy();
   const token = ((await tokenResponse.json()) as { token: string }).token;
@@ -811,7 +816,12 @@ test("MCP drives editor commands in batches and moves one tab across projects", 
   const workspace = (await createWorkspace(request, auth.token, "Video volume")) as { id: string };
   const tokenResponse = await request.post("/api/v1/api-tokens", {
     headers: { Authorization: `Bearer ${auth.token}` },
-    data: { name: "Editor agent", scope: "mcp:full", workspace_id: workspace.id },
+    data: {
+      name: "Editor agent",
+      current_password: password,
+      scope: "mcp:full",
+      workspace_id: workspace.id,
+    },
   });
   expect(tokenResponse.ok()).toBeTruthy();
   const token = ((await tokenResponse.json()) as { token: string }).token;
@@ -974,7 +984,12 @@ test("MCP organises the connected folder, assembles from it and keeps moved clip
   const workspace = (await createWorkspace(request, auth.token, "Video folder")) as { id: string };
   const tokenResponse = await request.post("/api/v1/api-tokens", {
     headers: { Authorization: `Bearer ${auth.token}` },
-    data: { name: "Editor agent", scope: "mcp:full", workspace_id: workspace.id },
+    data: {
+      name: "Editor agent",
+      current_password: password,
+      scope: "mcp:full",
+      workspace_id: workspace.id,
+    },
   });
   expect(tokenResponse.ok()).toBeTruthy();
   const token = ((await tokenResponse.json()) as { token: string }).token;

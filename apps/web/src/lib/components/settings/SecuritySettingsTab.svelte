@@ -2213,6 +2213,8 @@
 			hasPassword={passwordReauthUsable}
 			{reauthProviderID}
 			hasPasskey={passkeyCount > 0}
+			apiTokens={securityStatus?.api_tokens}
+			connectedApps={securityStatus?.connected_apps}
 			onPasswordChanged={refreshPasswordState}
 		/>
 	</div>

@@ -74,15 +74,21 @@ async function localAccount() {
   const saved = readJSON(accountFile);
   if (saved) return saved;
   const name = `editor-${randomBytes(4).toString("hex")}`;
+  const password = `${randomUUID()}Aa4!`;
   const { token: session } = await post("/api/v1/auth/register", {
     email: `${name}@example.com`,
     username: name,
-    password: `${randomUUID()}Aa4!`,
+    password,
   });
   const workspace = await post("/api/v1/workspaces", { name: "Local editor" }, session);
   const { token } = await post(
     "/api/v1/api-tokens",
-    { name: "Local editor", scope: "mcp:full", workspace_id: workspace.id },
+    {
+      name: "Local editor",
+      scope: "mcp:full",
+      workspace_id: workspace.id,
+      current_password: password,
+    },
     session,
   );
   const account = { workspace: workspace.id, session, token, projects: {} };

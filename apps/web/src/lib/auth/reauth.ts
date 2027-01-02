@@ -112,6 +112,13 @@ export function takeReauthGrant(action: string): string {
 	return stored.grant;
 }
 
+/** Whether a confirmation made elsewhere, such as at a sign-in service, waits to be used. */
+export function hasReauthGrant(action: string): boolean {
+	if (!browser) return false;
+	captureWebReauthGrant();
+	return (readGrants()[action]?.expiresAt ?? 0) > Date.now();
+}
+
 async function passkeyGrant(action: string): Promise<string> {
 	const { data: begin, error: beginError } = await client.POST('/auth/reauth/passkey/options', {
 		body: { action }

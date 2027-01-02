@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { authenticatePage, createWorkspace, registerUser } from "./helpers";
+import { authenticatePage, createWorkspace, password, registerUser } from "./helpers";
 
 interface Reply {
   status: string;
@@ -126,7 +126,12 @@ test("an agent designs, fills, resizes and exports in the open Image Editor", as
   const { token } = await (
     await request.post("/api/v1/api-tokens", {
       headers,
-      data: { name: "Image agent", scope: "mcp:full", workspace_id: workspace.id },
+      data: {
+        name: "Image agent",
+        current_password: password,
+        scope: "mcp:full",
+        workspace_id: workspace.id,
+      },
     })
   ).json();
   await authenticatePage(page, auth.token);

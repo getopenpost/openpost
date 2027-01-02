@@ -212,6 +212,7 @@ it('drops a comment that is not spam from the spam list and keeps its conversati
 	workspaceCtx.currentWorkspace = workspace;
 	let spam = true;
 	vi.spyOn(inboxQueryAPI, 'listEngagement').mockImplementation(async (_, filters) => {
+		// SAFETY: The Inbox reads only these fields of a comment.
 		const comment = {
 			id: 'comment-1',
 			workspace_id: workspace.id,
@@ -225,7 +226,6 @@ it('drops a comment that is not spam from the spam list and keeps its conversati
 			can_reply: true,
 			created_at: '2026-09-01T10:00:00Z',
 			triage: { suspected_spam: spam, needs_reply: false }
-			// SAFETY: The Inbox reads only these fields of a comment.
 		} as EngagementItem;
 		const items = spam || filters.triageFilter !== 'suspected_spam' ? [comment] : [];
 		return {

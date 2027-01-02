@@ -99,6 +99,22 @@ export const captures = {
 	team: {
 		light: '/assets/screenshots/team-light.webp',
 		dark: '/assets/screenshots/team-dark.webp'
+	},
+	'mobile-phone-today': {
+		light: '/assets/screenshots/mobile-phone-today-light.webp',
+		dark: '/assets/screenshots/mobile-phone-today-dark.webp'
+	},
+	'mobile-phone-calendar': {
+		light: '/assets/screenshots/mobile-phone-calendar-light.webp',
+		dark: '/assets/screenshots/mobile-phone-calendar-dark.webp'
+	},
+	'mobile-phone-inbox': {
+		light: '/assets/screenshots/mobile-phone-inbox-light.webp',
+		dark: '/assets/screenshots/mobile-phone-inbox-dark.webp'
+	},
+	'mobile-phone-analytics': {
+		light: '/assets/screenshots/mobile-phone-analytics-light.webp',
+		dark: '/assets/screenshots/mobile-phone-analytics-dark.webp'
 	}
 } as const satisfies Record<string, Capture>;
 

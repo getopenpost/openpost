@@ -12,6 +12,10 @@ test.describe("landing page", () => {
       ["Answer people without opening the feed", "https://openpo.st/docs/guides/inbox"],
       ["Track link clicks by post and network", "https://openpo.st/docs/guides/tracked-links"],
       ["Know what worked before you write the next one", "https://openpo.st/docs/guides/analytics"],
+      [
+        "Check today, reply and put the phone back down",
+        "https://openpo.st/docs/guides/mobile-app",
+      ],
       ["Never forget to announce a release again", "https://openpo.st/docs/workflows"],
       ["Connect your assistant", "https://openpo.st/docs/mcp"],
       ["Schedule the launch post right after git push", "https://openpo.st/docs/automate"],

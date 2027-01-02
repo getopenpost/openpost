@@ -267,5 +267,13 @@ export const assetSurfaceManifest = {
     "screenshots/review-inbox-light-1536.webp",
     "screenshots/review-inbox-dark-768.webp",
     "screenshots/review-inbox-dark-1536.webp",
+    "screenshots/mobile-phone-today-light.webp",
+    "screenshots/mobile-phone-today-dark.webp",
+    "screenshots/mobile-phone-calendar-light.webp",
+    "screenshots/mobile-phone-calendar-dark.webp",
+    "screenshots/mobile-phone-inbox-light.webp",
+    "screenshots/mobile-phone-inbox-dark.webp",
+    "screenshots/mobile-phone-analytics-light.webp",
+    "screenshots/mobile-phone-analytics-dark.webp",
   ],
 } as const satisfies Record<AssetSurface, readonly string[]>;

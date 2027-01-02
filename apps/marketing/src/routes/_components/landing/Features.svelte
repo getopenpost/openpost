@@ -8,6 +8,7 @@
 	import ImageTile from './tiles/ImageTile.svelte';
 	import InboxTile from './tiles/InboxTile.svelte';
 	import LinksTile from './tiles/LinksTile.svelte';
+	import PhonesTile from './tiles/PhonesTile.svelte';
 	import VideoTile from './tiles/VideoTile.svelte';
 	import WorkflowTile from './tiles/WorkflowTile.svelte';
 
@@ -52,6 +53,14 @@
 				{@render words(title, text, href)}
 			</li>
 		{/each}
+		<li class="wide" use:reveal>
+			<div class="wall phones" style:--at="50% 60%"><PhonesTile /></div>
+			{@render words(
+				'Check today, reply and put the phone back down',
+				'Download the free Android app, or open the web app in your browser on iPhone; there’s no App Store release yet.',
+				'https://openpo.st/docs/guides/mobile-app'
+			)}
+		</li>
 	</ul>
 
 	<ul class="pair editors">
@@ -145,6 +154,12 @@
 	.editors .wall {
 		height: 28rem;
 	}
+	.phones {
+		height: 23.5rem;
+	}
+	.phones::before {
+		background-repeat: no-repeat;
+	}
 	@media (max-width: 43.99rem) {
 		.machines .wall.evening {
 			height: 21.5rem;
@@ -204,11 +219,20 @@
 		.pair {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
+		.wide {
+			grid-column: 1 / -1;
+		}
+		.phones {
+			height: 25rem;
+		}
 		.machines .wall {
 			height: 31rem;
 		}
 	}
 	@media (min-width: 60rem) {
+		.phones {
+			height: 26rem;
+		}
 		.editors {
 			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 		}

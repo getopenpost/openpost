@@ -112,11 +112,11 @@ func TestAReplyStopsWhenItsRunEndsRightBeforeACall(t *testing.T) {
 			sends, ended := 0, false
 			ReplaceHTTPClientForTest(t, &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				ended = ended || r.URL.Path == tc.endsAt
-				switch {
-				case r.URL.Path == tc.send:
+				switch r.URL.Path {
+				case tc.send:
 					sends++
 					return jsonResponseWithStatus(r, http.StatusBadRequest, tc.refused), nil
-				case r.URL.Path == "/xrpc/com.atproto.repo.getRecord":
+				case "/xrpc/com.atproto.repo.getRecord":
 					return jsonResponseWithStatus(r, http.StatusBadRequest, `{"error":"RecordNotFound"}`), nil
 				}
 				require.Contains(t, tc.answers, r.URL.Path)

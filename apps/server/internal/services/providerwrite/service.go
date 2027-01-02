@@ -287,7 +287,7 @@ func (s *Service) resume(ctx context.Context, attempt *models.ProviderWriteAttem
 	if current.Status == StatusAccepted {
 		return s.alreadyAccepted(ctx, current, result)
 	}
-	if current.Status != StatusSending && current.Status != StatusAmbiguous {
+	if current.Status != StatusSending && current.Status != StatusAmbiguous && !isLive(result) {
 		return platform.PublishResult{}, fmt.Errorf("provider write attempt changed to %q during resume", current.Status)
 	}
 	if errors.Is(resumeErr, platform.ErrUnreadableCheckpoint) {
@@ -430,7 +430,7 @@ func (s *Service) sendPrepared(ctx context.Context, attempt *models.ProviderWrit
 			}
 			return platform.PublishResult{}, &OutcomeError{Kind: StatusAmbiguous, Err: errors.Join(ErrOutcomeAmbiguous, cause)}
 		}
-	} else if current.Status != StatusSending {
+	} else if current.Status != StatusSending && !isLive(result) {
 		return platform.PublishResult{}, fmt.Errorf("provider write attempt changed to %q during send", current.Status)
 	}
 	result = mergeResult(resultFromAttempt(current), result)
@@ -615,6 +615,12 @@ func RecordRefusedParts(ctx context.Context, db bun.IDB, renditionID string, par
 	return nil
 }
 
+// isLive reports whether a result proves a live post, whatever another worker
+// has recorded about its write.
+func isLive(result platform.PublishResult) bool {
+	return result.SubmissionState == platform.PublishSubmissionAccepted && result.ExternalID != ""
+}
+
 func (s *Service) persistResult(
 	ctx context.Context,
 	attempt *models.ProviderWriteAttempt,
@@ -638,14 +644,13 @@ func (s *Service) persistResult(
 	if result.ReconcileAfter > 0 {
 		reconcileAt = now.Add(result.ReconcileAfter)
 	}
+	open := []string{StatusSending, StatusAmbiguous}
+	if isLive(result) {
+		open = append(open, StatusDefiniteFailure)
+	}
 	durableCtx, cancel := DurableContext(ctx)
 	defer cancel()
 	err := s.db.RunInTx(durableCtx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		if result.SubmissionState != platform.PublishSubmissionAccepted {
-			if err := requireNotSuperseded(txCtx, tx); err != nil {
-				return err
-			}
-		}
 		query := tx.NewUpdate().Model((*models.ProviderWriteAttempt)(nil)).
 			Set("status = ?", status).
 			Set("submission_state = ?", result.SubmissionState).
@@ -658,8 +663,11 @@ func (s *Service) persistResult(
 			Set("reconcile_after = ?", reconcileAt).
 			Set("completed_at = ?", completedAt).
 			Set("updated_at = ?", now).
-			Where("id = ? AND status IN (?, ?)", attempt.ID, StatusSending, StatusAmbiguous)
+			Where("id = ? AND status IN (?)", attempt.ID, bun.List(open))
 		if result.SubmissionState != platform.PublishSubmissionAccepted {
+			if err := requireNotSuperseded(txCtx, tx); err != nil {
+				return err
+			}
 			query = query.Where("safe_error_code != ?", reconciliationExpiredCode)
 		}
 		updated, updateErr := query.Exec(txCtx)

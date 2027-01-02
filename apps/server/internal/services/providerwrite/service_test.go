@@ -579,6 +579,50 @@ func TestAWorkerThatLostItsJobRecordsOnlyALivePost(t *testing.T) {
 	}
 }
 
+// The newer worker may have found nothing at the network and called the write
+// off, right before the call of the late one arrived there.
+func TestALivePostReplacesARefusalOfItsWrite(t *testing.T) {
+	const calledOff = `UPDATE provider_write_attempts SET status = 'definite_failure', submission_state = 'not_sent', retry_safety = 'safe', completed_at = now()`
+	prepared := platform.PublishResult{SubmissionState: platform.PublishSubmissionPending, ProviderReference: "container-1", RetrySafety: platform.PublishRetryReconcileOnly}
+	for _, continued := range []bool{false, true} {
+		for _, saved := range []bool{false, true} {
+			t.Run(fmt.Sprintf("continued %t, saved at once %t", continued, saved), func(t *testing.T) {
+				db := newProviderWriteTestDB(t)
+				input := providerWriteTestInput(t, "called-off")
+				late := func(control *Control) platform.PublishResult {
+					_, err := db.NewRaw(calledOff).Exec(t.Context())
+					require.NoError(t, err)
+					if saved {
+						require.NoError(t, control.Checkpoint(platform.AcceptedPublishResult("live-post")))
+					}
+					return platform.AcceptedPublishResult("live-post")
+				}
+				send := func(_ context.Context, control *Control) (platform.PublishResult, error) {
+					require.NoError(t, control.Begin(prepared))
+					if continued {
+						return prepared, nil
+					}
+					return late(control), nil
+				}
+				result, err := New(db).Execute(t.Context(), input, send, nil)
+				if continued {
+					_, pending := IsPending(err)
+					require.True(t, pending)
+					result, err = New(db).Execute(t.Context(), input, send, nil, func(_ context.Context, control *Control, _ string) (platform.PublishResult, error) {
+						return late(control), nil
+					})
+				}
+				require.NoError(t, err)
+				require.Equal(t, "live-post", result.ExternalID)
+				attempt := latestProviderWriteAttempt(t, db, input.OperationID)
+				require.Equal(t, StatusAccepted, attempt.Status)
+				require.Equal(t, "live-post", attempt.ExternalID)
+				require.Equal(t, 1, attempt.AttemptNumber)
+			})
+		}
+	}
+}
+
 func TestGuardedWriteRejectsNativeCancellationBeforeDispatch(t *testing.T) {
 	db := newProviderWriteTestDB(t)
 	input := providerWriteTestInput(t, "native-cancelled")

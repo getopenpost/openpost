@@ -61,7 +61,7 @@ A later step never turns a live post into a failure. Keep the post ID and name t
 
 A post can stop being wanted while it waits. A follow-up must not go out once its workflow run was cancelled or has failed. An adapter that publishes what it prepared earlier, as Threads does, or sends again what the network does not have, as Bluesky does, asks `PublishRequest.MaySend` right before the call, after its own lookups, and again before it repeats a call the network refused. The write then ends as not sent.
 
-A worker can lose its job while it waits for the network. From then on only the worker that holds the job records a refusal, progress or an unknown outcome. A late one gets `providerwrite.ErrSuperseded`, unless its post is live, because that stays true.
+A worker can lose its job while it waits for the network. From then on only the worker that holds the job records a refusal, progress or an unknown outcome. A late one gets `providerwrite.ErrSuperseded`. A live post is always recorded, also over a refusal, because it stays true.
 
 `publish_conformance_test.go` runs every registered publisher through these cases. A new network needs a scenario there. `capabilities.TakesReplies` must name exactly the networks whose scenarios send a reply.
 

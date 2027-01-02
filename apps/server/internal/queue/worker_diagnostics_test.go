@@ -16,6 +16,9 @@ import (
 	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/billing"
+	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/publicationbuilder"
 	"github.com/openpost/backend/internal/services/publisher"
 	"github.com/openpost/backend/internal/telemetry"
@@ -215,7 +218,7 @@ type reviewRejection struct{}
 func (reviewRejection) Error() string       { return "generation did not pass review" }
 func (reviewRejection) FailureCode() string { return "review_rejected" }
 
-func TestBuilderDiagnosticWaitsForFinalReviewAttempt(t *testing.T) {
+func TestRejectedDraftStaysInBuildHistory(t *testing.T) {
 	sink := newDiagnosticsSink(t)
 	reporter := sink.reporter(t)
 	worker := &BackgroundWorker{services: Services{Diagnostics: reporter}}
@@ -226,11 +229,8 @@ func TestBuilderDiagnosticWaitsForFinalReviewAttempt(t *testing.T) {
 	job.Attempts = 1
 	worker.reportWorkerDiagnostic(job, reviewRejection{})
 	reporter.Flush()
-	reports := sink.all()
-	require.Len(t, reports, 1)
-	require.Equal(t, "publication_build.review_rejected", reports[0].Operation)
-	require.Equal(t, 2, reports[0].AttemptCount)
-	require.Equal(t, 1, reports[0].RetryCount)
+	require.Empty(t, sink.all())
+	require.False(t, worker.classifyJobFailure(t.Context(), job, reviewRejection{}).retryable)
 }
 
 func TestBuildWaitingForLeaseIsNotAFailure(t *testing.T) {
@@ -245,4 +245,59 @@ func TestBuildWaitingForLeaseIsNotAFailure(t *testing.T) {
 	require.True(t, worker.processNextJobIfAvailable(t.Context()))
 	reporter.Flush()
 	require.Empty(t, sink.all())
+}
+
+func TestWorkerFailureReports(t *testing.T) {
+	for _, test := range []struct {
+		kind   string
+		err    error
+		report string
+	}{
+		{jobregistry.TypeRefreshToken, &platform.HTTPError{StatusCode: 401, Code: "invalid_grant"}, ""},
+		{jobregistry.TypePublishPublication, &platform.HTTPError{StatusCode: 400, Code: "meta:media_not_ready:9004:2207052"}, ""},
+		{jobregistry.TypePublishPublication, &platform.HTTPError{StatusCode: 403}, ""},
+		{jobregistry.TypePublishPublication, &platform.HTTPError{StatusCode: 413}, ""},
+		{jobregistry.TypeAnalyticsSweep, errors.Join(&platform.HTTPError{StatusCode: 401}, errors.New("database unavailable")), diagnostics.CodeWorkerFailed},
+		{jobregistry.TypeEngagementAccountSync, context.DeadlineExceeded, ""},
+		{jobregistry.TypePublicationBuild, reviewRejection{}, ""},
+		{jobregistry.TypeNotificationEmail, notifications.ErrEmailDelivery, ""},
+		{jobregistry.TypeNotificationEmail, errors.New("database write failed"), diagnostics.CodeWorkerFailed},
+		{jobregistry.TypePublishPublication, errors.New("publication state write failed"), diagnostics.CodePublishFailed},
+	} {
+		t.Run(test.kind, func(t *testing.T) {
+			sink := newDiagnosticsSink(t)
+			reporter := sink.reporter(t)
+			recorder := &telemetry.MemoryRecorder{}
+			worker := &BackgroundWorker{services: Services{Diagnostics: reporter, Telemetry: recorder}}
+			job := &models.Job{Type: test.kind, MaxAttempts: 1}
+			worker.reportWorkerDiagnostic(job, test.err)
+			job.Attempts++
+			worker.recordTerminalFailure(t.Context(), job, test.err, classifiedJobFailure{})
+			reporter.Flush()
+			if test.report == "" {
+				require.Empty(t, sink.all())
+				require.Empty(t, recorder.Exceptions)
+			} else {
+				require.Len(t, sink.all(), 1)
+				require.Equal(t, test.report, sink.all()[0].ErrorCode)
+				require.Len(t, recorder.Exceptions, 1)
+			}
+		})
+	}
+}
+
+func TestBillingWebhookRetryPolicy(t *testing.T) {
+	worker := &BackgroundWorker{}
+	job := &models.Job{Type: jobregistry.TypeBillingWebhook}
+	missingKey := billing.NewService(nil, "").HandleJob(t.Context(), job.Type, "{}")
+	require.True(t, billing.IsConfigurationError(missingKey))
+	require.False(t, worker.classifyJobFailure(t.Context(), job, missingKey).retryable)
+	pending := worker.classifyJobFailure(t.Context(), job, billing.ErrSubscriptionPending)
+	require.True(t, pending.retryable)
+	require.GreaterOrEqual(t, pending.retryAfter, time.Minute)
+	require.False(t, pending.preserveAttempts, "a missing subscription must not wait forever")
+	for _, err := range []error{missingKey, billing.ErrSubscriptionPending} {
+		code, _ := classifyWorkerDiagnostic(err, job.Type)
+		require.Empty(t, code)
+	}
 }

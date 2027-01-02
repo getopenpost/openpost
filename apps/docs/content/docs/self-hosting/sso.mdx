@@ -36,12 +36,12 @@ OPENPOST_OIDC_NAME=Company sign-in
 
 [Recreate OpenPost](/self-hosting/configuration#how-configuration-works) and sign out. The login button should show `OPENPOST_OIDC_NAME`.
 
-| Variable                            | Default                    | Effect                                                                                                                                          |
-| ----------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OPENPOST_OIDC_NAME`                | `Single sign-on`           | The label on the login button.                                                                                                                  |
-| `OPENPOST_OIDC_SCOPES`              | `openid profile email`     | Scopes to request, separated by spaces or commas.                                                                                               |
-| `OPENPOST_OIDC_JIT_ENABLED`         | `false`                    | Creates a passwordless account on a first sign-in with a verified email. An existing account with the same email is never linked automatically. |
-| `OPENPOST_OIDC_BOOTSTRAP_ALLOWLIST` | Empty                      | People who become instance administrator when created this way: an email, or `ISSUER\|SUBJECT`.                                                 |
+| Variable                            | Default                | Effect                                                                                                                                          |
+| ----------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENPOST_OIDC_NAME`                | `Single sign-on`       | The label on the login button.                                                                                                                  |
+| `OPENPOST_OIDC_SCOPES`              | `openid profile email` | Scopes to request, separated by spaces or commas.                                                                                               |
+| `OPENPOST_OIDC_JIT_ENABLED`         | `false`                | Creates a passwordless account on a first sign-in with a verified email. An existing account with the same email is never linked automatically. |
+| `OPENPOST_OIDC_BOOTSTRAP_ALLOWLIST` | Empty                  | People who become instance administrator when created this way: an email, or `ISSUER\|SUBJECT`.                                                 |
 
   </Tab>
   <Tab title="Google">

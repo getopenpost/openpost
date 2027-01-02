@@ -128,6 +128,7 @@ it.each([
 );
 
 function syncState(fields: Partial<EngagementSyncState>): EngagementSyncState {
+	// SAFETY: The Inbox reads only these fields of a feed's state.
 	return {
 		id: 'state',
 		feed: 'comments',
@@ -148,6 +149,7 @@ function listComment(fields: Partial<EngagementItem>, sync_states: EngagementSyn
 	workspaceCtx.currentWorkspace = workspace;
 	vi.spyOn(inboxQueryAPI, 'listEngagement').mockResolvedValue({
 		items: [
+			// SAFETY: The list reads only these fields of a comment.
 			{
 				id: 'comment-1',
 				workspace_id: workspace.id,

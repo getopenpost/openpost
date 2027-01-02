@@ -18,6 +18,7 @@ afterEach(() => {
 it('keeps test accounts accessible without counting them as paid and opens the correct directory filter', async () => {
 	await page.viewport(950, 800);
 	const overview = {
+		// SAFETY: Names the type of a value that is set further down.
 		alert_delivery: undefined as string | undefined,
 		replies: 0,
 		active: 0,

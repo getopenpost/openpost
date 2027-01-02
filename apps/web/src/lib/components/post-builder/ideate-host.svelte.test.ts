@@ -113,7 +113,7 @@ beforeEach(async () => {
 	})) as never);
 	vi.spyOn(window, 'fetch').mockImplementation(async (input, init) => {
 		if (String(input).includes('/media/metadata')) return Response.json({ media: [] });
-		if (typeof init?.body === 'string') sent.push(JSON.parse(init.body));
+		if (init?.body) sent.push(JSON.parse(String(init.body)));
 		requests.push(String(input));
 		build = writing;
 		return Response.json(build);

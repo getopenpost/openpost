@@ -122,11 +122,13 @@ export function failureFromErrorEvent(
 }
 
 /** The same for a promise nobody handled. */
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- A promise can be rejected with anything.
 export function failureFromRejection(reason: unknown): BrowserFailureSource | null {
 	if (isNotAFailure(reason)) return null;
 	return sourceOf(reason) ?? { name: '', message: '', stack: undefined };
 }
 
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- Thrown values are untyped.
 function sourceOf(error: unknown): BrowserFailureSource | null {
 	if (!(error instanceof Error) && !(error instanceof DOMException)) return null;
 	return { name: error.name, message: error.message, stack: error.stack };

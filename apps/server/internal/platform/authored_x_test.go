@@ -156,3 +156,22 @@ func TestAuthoredXFailedSearchRetainsLookupCharges(t *testing.T) {
 	require.Equal(t, 1, page.BilledPosts)
 	require.Equal(t, 1, page.BilledUsers)
 }
+
+func TestAuthoredXReadsAroundOddAnswers(t *testing.T) {
+	adapter := NewXAdapter("", "", "")
+	authoredFixture(t, func(r *http.Request) *http.Response {
+		return jsonResponse(r, `{"data":[
+ {"author_id":"42","id":"103","edit_history_tweet_ids":["100","101"],"created_at":"2026-03-01T10:03:00Z","text":"odd history"},
+ {"author_id":"42","id":"102","created_at":"2026-03-01T10:02:00Z","text":"🌊 https://t.co/a @jo","entities":{"urls":[{"start":3,"end":17,"url":"https://t.co/a","expanded_url":"https://example.org"}],"mentions":[{"start":18,"end":21,"username":"jo","id":"8"}]}}],"meta":{"result_count":2}}`)
+	})
+	page, err := adapter.ListAuthoredPosts(t.Context(), "grant", AuthoredPostRequest{AccountID: "42", Position: "99"})
+	require.NoError(t, err)
+	require.Equal(t, "103", page.Next)
+	require.Len(t, page.Posts, 2)
+	p := page.Posts[0]
+	// These positions count the wave as two, as UTF-16 does.
+	require.Equal(t, "🌊 https://example.org @jo", p.Text)
+	require.Empty(t, p.OtherParts)
+	require.Len(t, p.Mentions, 1)
+	require.Equal(t, "@jo", p.Text[p.Mentions[0].Start:p.Mentions[0].End])
+}

@@ -1,7 +1,9 @@
 package platform
 
 import (
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -66,4 +68,46 @@ func TestAuthoredFediverseThread(t *testing.T) {
 			require.Equal(t, AuthoredAudienceUnknown, page.Posts[2].Audience)
 		})
 	}
+}
+
+func TestAuthoredMastodonMovesPastALongThread(t *testing.T) {
+	adapter := NewMastodonAdapter("", "", "", "https://social.example")
+	var parts []string
+	for id := 120; id > 100; id-- {
+		parts = append(parts, fmt.Sprintf(`{"id":"%d","account":{"id":"42"},"created_at":"2026-03-01T10:00:00Z","in_reply_to_id":"%d","in_reply_to_account_id":"42","content":"part"}`, id, id-1))
+	}
+	authoredFixture(t, func(r *http.Request) *http.Response {
+		if r.URL.Query().Get("min_id") == "100" {
+			return jsonResponse(r, "["+strings.Join(parts, ",")+"]")
+		}
+		require.Equal(t, "120", r.URL.Query().Get("min_id"))
+		return jsonResponse(r, `[{"id":"121","account":{"id":"42"},"created_at":"2026-03-01T11:00:00Z","content":"next post"}]`)
+	})
+	input := AuthoredPostRequest{AccountID: "42", Position: "100"}
+	page, err := adapter.ListAuthoredPosts(t.Context(), "grant", input)
+	require.NoError(t, err)
+	require.Empty(t, page.Posts)
+	require.True(t, page.More)
+	input.Position = page.Next
+	page, err = adapter.ListAuthoredPosts(t.Context(), "grant", input)
+	require.NoError(t, err)
+	require.Len(t, page.Posts, 1)
+	require.Equal(t, "next post", page.Posts[0].Text)
+	require.Equal(t, "121", page.Next)
+	require.False(t, page.More)
+}
+
+func TestAuthoredStatusWithUnreadableTextDoesNotHideTheOthers(t *testing.T) {
+	adapter := NewMastodonAdapter("", "", "", "https://social.example")
+	tangled := strings.Repeat("<div>", 200_000)
+	authoredFixture(t, func(r *http.Request) *http.Response {
+		return jsonResponse(r, `[
+ {"id":"102","account":{"id":"42"},"created_at":"2026-03-01T10:01:00Z","content":"readable"},
+ {"id":"101","account":{"id":"42"},"created_at":"2026-03-01T10:00:00Z","content":"`+tangled+`"}]`)
+	})
+	page, err := adapter.ListAuthoredPosts(t.Context(), "grant", AuthoredPostRequest{AccountID: "42", Position: "100"})
+	require.NoError(t, err)
+	require.Len(t, page.Posts, 2)
+	require.NotEmpty(t, page.Posts[0].OtherParts)
+	require.Equal(t, "readable", page.Posts[1].Text)
 }

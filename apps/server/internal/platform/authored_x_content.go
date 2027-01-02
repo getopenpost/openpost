@@ -34,9 +34,13 @@ func (post xAuthoredPost) fullText(p *AuthoredPost, quote string) {
 		offsets = append(offsets, start)
 	}
 	offsets = append(offsets, len(p.Text))
-	span := func(start, end int, expected string) authoredSpan {
-		if start >= 0 && start < end && end < len(offsets) && strings.EqualFold(p.Text[offsets[start]:offsets[end]], expected) {
+	span := func(start, end int, written string) authoredSpan {
+		if start >= 0 && start < end && end < len(offsets) && strings.EqualFold(p.Text[offsets[start]:offsets[end]], written) {
 			return authoredSpan{start: offsets[start], end: offsets[end]}
+		}
+		// The count and the text disagree. Only one place is no guess.
+		if at := strings.Index(p.Text, written); at >= 0 && strings.Count(p.Text, written) == 1 {
+			return authoredSpan{start: at, end: at + len(written)}
 		}
 		return authoredSpan{start: -1}
 	}

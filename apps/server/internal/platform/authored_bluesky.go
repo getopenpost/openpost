@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"net/url"
@@ -62,8 +63,9 @@ func (b *BlueskyAdapter) ReadAuthoredThread(ctx context.Context, token string, i
 	return b.authoredRecords(ctx, token, input, id)
 }
 
-// Posts use time-sortable record keys. Read the current records, including
-// replies, from the author's repository rather than waiting for indexing.
+// Record keys hold the time a client made them, so they sort. Read the current
+// records, including replies, from the author's repository rather than waiting
+// for indexing.
 func (b *BlueskyAdapter) authoredRecords(ctx context.Context, token string, input AuthoredPostRequest, root string) (AuthoredPostPage, error) {
 	if !strings.HasPrefix(input.AccountID, "did:") {
 		return AuthoredPostPage{}, authoredFailure("invalid_account")
@@ -73,7 +75,7 @@ func (b *BlueskyAdapter) authoredRecords(ctx context.Context, token string, inpu
 		limit = 100
 	}
 	q := url.Values{"collection": {blueskyPostCollection}, "repo": {input.AccountID}, "limit": {strconv.Itoa(limit)}}
-	var records authoredRecordWindow
+	records := authoredRecordWindow{after: cmp.Or(input.Position, blueskyRecordKey(input.Since, 0)), until: blueskyRecordKey(time.Now(), 0)}
 	for range authoredPageLimit {
 		endpoint := nativePostEndpoint(b.PDSURL(), "/xrpc/com.atproto.repo.listRecords", q)
 		data, err := blueskyDoBearerJSON[struct {
@@ -86,13 +88,9 @@ func (b *BlueskyAdapter) authoredRecords(ctx context.Context, token string, inpu
 		if data == nil || data.Records == nil {
 			return AuthoredPostPage{}, authoredFailure("missing_records")
 		}
-		done, readErr := records.collect(data.Records, b.PDSURL(), input, root)
-		if readErr != nil {
-			return AuthoredPostPage{}, readErr
-		}
-		if done || data.Cursor == "" || len(data.Records) == 0 {
+		if records.collect(data.Records, b.PDSURL(), input, root) || data.Cursor == "" || len(data.Records) == 0 {
 			if root == "" {
-				return blueskyAuthoredList(input, records.posts), nil
+				return records.page(input), nil
 			}
 			if records.root == nil {
 				return AuthoredPostPage{}, ErrAuthoredPostGone
@@ -108,8 +106,11 @@ func (b *BlueskyAdapter) authoredRecords(ctx context.Context, token string, inpu
 }
 
 type authoredRecordWindow struct {
-	root  *AuthoredPost
-	posts []AuthoredPost
+	// after and until bound the record keys a list reads, newest is the last
+	// one it saw.
+	after, until, newest string
+	root                 *AuthoredPost
+	posts                []AuthoredPost
 }
 
 func (record authoredRecord) ownedKey(account string) string {
@@ -120,40 +121,55 @@ func (record authoredRecord) ownedKey(account string) string {
 	return key
 }
 
-func (w *authoredRecordWindow) collect(records []authoredRecord, server string, input AuthoredPostRequest, root string) (bool, error) {
+// collect reports whether the walk reached its end.
+func (w *authoredRecordWindow) collect(records []authoredRecord, server string, input AuthoredPostRequest, root string) bool {
 	for _, record := range records {
 		key := record.ownedKey(input.AccountID)
 		if key == "" {
 			continue
 		}
-		if root == "" && key <= input.Position {
-			return true, nil
-		}
-		if root != "" && record.URI < root {
-			return true, nil
-		}
-		p := record.post(server, input.AccountID)
-		if p.CreatedAt.IsZero() || record.Value.Text == nil {
-			return false, authoredFailure("invalid_record")
-		}
-		switch {
-		case root == "":
-			if !p.CreatedAt.After(input.Since) {
-				return true, nil
+		if root != "" {
+			if w.part(record, server, input, root) {
+				return true
 			}
-			w.posts = append(w.posts, p)
-		case p.ID == root:
-			w.root = &p
-			return true, nil
-		case p.RootID == root:
+			continue
+		}
+		// A key without a time, or from a clock that runs ahead, would hide
+		// every later post once the next read continues after it.
+		if !blueskyRecordKeyPattern.MatchString(key) || key > w.until {
+			continue
+		}
+		if key <= w.after {
+			return true
+		}
+		w.newest = max(w.newest, key)
+		// An imported post is a new record with its old date.
+		if p := record.post(server, input.AccountID); p.CreatedAt.After(input.Since) {
 			w.posts = append(w.posts, p)
 		}
 	}
-	return false, nil
+	return false
 }
 
-func blueskyAuthoredList(input AuthoredPostRequest, posts []AuthoredPost) AuthoredPostPage {
-	return authoredList(input, posts, func(p AuthoredPost) string { _, key, _ := extractBlueskyATURI(p.ID); return key })
+func (w *authoredRecordWindow) part(record authoredRecord, server string, input AuthoredPostRequest, root string) bool {
+	if record.URI < root {
+		return true
+	}
+	p := record.post(server, input.AccountID)
+	if p.ID == root {
+		w.root = &p
+		return true
+	}
+	if p.RootID == root {
+		w.posts = append(w.posts, p)
+	}
+	return false
+}
+
+func (w *authoredRecordWindow) page(input AuthoredPostRequest) AuthoredPostPage {
+	page := authoredList(input, w.posts, func(p AuthoredPost) string { _, key, _ := extractBlueskyATURI(p.ID); return key })
+	page.seen(w.newest)
+	return page
 }
 
 func (record authoredRecord) post(server, did string) AuthoredPost {
@@ -162,8 +178,13 @@ func (record authoredRecord) post(server, did string) AuthoredPost {
 		ID: record.URI, RootID: record.URI, Kind: AuthoredOriginal, Audience: AuthoredPublic,
 		CreatedAt: ProviderTime(v.CreatedAt), URL: weblink.Clean(blueskyNativePostURL(did, record.URI)),
 	}
+	if p.CreatedAt.IsZero() {
+		p.CreatedAt = blueskyRecordTime(record.ownedKey(did))
+	}
 	if v.Text != nil {
 		p.Text = *v.Text
+	} else {
+		p.OtherParts = append(p.OtherParts, unreadableText)
 	}
 	if len(v.Langs) > 0 {
 		p.Language = v.Langs[0]

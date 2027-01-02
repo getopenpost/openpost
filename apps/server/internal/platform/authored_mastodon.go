@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -77,35 +78,37 @@ func (c mastodonCompatCredentials) statusPage(ctx context.Context, token, accoun
 }
 
 func (c mastodonCompatCredentials) authoredStatuses(ctx context.Context, token string, input AuthoredPostRequest, pixelfed bool) (AuthoredPostPage, error) {
-	forward := !pixelfed && input.Position != ""
 	limit := 20
-	if forward {
-		limit = authoredLimit(input, limit)
-	}
-	q := url.Values{"limit": {strconv.Itoa(limit)}, "exclude_reblogs": {"true"}, "exclude_replies": {"true"}}
+	q := url.Values{"exclude_reblogs": {"true"}, "exclude_replies": {"true"}}
 	if input.Position != "" {
 		q.Set("min_id", input.Position)
+		// Mastodon returns the nearest newer IDs, one page a read. Pixelfed
+		// applies min_id to a descending query, so walk back to it there.
+		if !pixelfed {
+			q.Set("limit", strconv.Itoa(authoredLimit(input, limit)))
+			return c.nextStatuses(ctx, token, input, q)
+		}
 	}
+	q.Set("limit", strconv.Itoa(limit))
 
 	var posts []AuthoredPost
+	var newest string
 	for range authoredPageLimit {
 		items, err := c.statusPage(ctx, token, input.AccountID, q)
 		if err != nil {
 			return AuthoredPostPage{}, err
 		}
-		pagePosts, readErr := ownedStatuses(ctx, items, input, false)
-		if readErr != nil {
-			return AuthoredPostPage{}, readErr
+		pagePosts, err := ownedStatuses(ctx, items, input, false)
+		if err != nil {
+			return AuthoredPostPage{}, err
 		}
 		posts = append(posts, pagePosts...)
-		// Mastodon returns the nearest newer IDs. Pixelfed instead applies
-		// min_id to a descending query, so walk back to the checkpoint there.
-		full := len(items) >= limit
-		if !full || forward || !ProviderTime(items[len(items)-1].CreatedAt).After(input.Since) {
-			page := authoredList(input, posts, func(p AuthoredPost) string { return p.ID })
-			if forward {
-				page.More = full && page.Next != input.Position
-			}
+		if len(items) > 0 {
+			newest = cmp.Or(newest, items[0].ID)
+		}
+		if len(items) < limit || !ProviderTime(items[len(items)-1].CreatedAt).After(input.Since) {
+			page := authoredList(input, posts, statusPosition)
+			page.seen(newest)
 			return page, nil
 		}
 		cursor := items[len(items)-1].ID
@@ -115,6 +118,25 @@ func (c mastodonCompatCredentials) authoredStatuses(ctx context.Context, token s
 		q.Set("max_id", cursor)
 	}
 	return AuthoredPostPage{}, authoredFailure("status_page_limit")
+}
+
+func statusPosition(p AuthoredPost) string { return p.ID }
+
+func (c mastodonCompatCredentials) nextStatuses(ctx context.Context, token string, input AuthoredPostRequest, q url.Values) (AuthoredPostPage, error) {
+	items, err := c.statusPage(ctx, token, input.AccountID, q)
+	if err != nil {
+		return AuthoredPostPage{}, err
+	}
+	posts, err := ownedStatuses(ctx, items, input, false)
+	if err != nil {
+		return AuthoredPostPage{}, err
+	}
+	page := authoredList(input, posts, statusPosition)
+	if len(items) > 0 {
+		page.seen(items[0].ID)
+		page.More = strconv.Itoa(len(items)) == q.Get("limit") && page.Next != input.Position
+	}
+	return page, nil
 }
 
 func (c mastodonCompatCredentials) authoredContext(ctx context.Context, token string, input AuthoredPostRequest, id string) (AuthoredPostPage, error) {
@@ -204,7 +226,10 @@ func (s authoredStatus) post(ctx context.Context) (AuthoredPost, error) {
 		p.Kind = AuthoredQuote
 	}
 	if err := s.plainText(ctx, &p); err != nil {
-		return p, authoredFailure("invalid_html")
+		if ctx.Err() != nil {
+			return p, authoredFailure("interrupted")
+		}
+		p.OtherParts = append(p.OtherParts, unreadableText)
 	}
 	p.card(s.Card.URL)
 	s.addAttachments(&p)

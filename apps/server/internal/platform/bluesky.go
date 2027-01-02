@@ -897,13 +897,29 @@ var blueskyRecordKeyPattern = regexp.MustCompile(`^[234567a-j][2-7a-z]{12}$`)
 // newBlueskyRecordKey returns an AT Protocol TID, the key format post records
 // require: 53 bits of microseconds and 10 random bits in sortable base32.
 func newBlueskyRecordKey(now time.Time) string {
-	value := uint64(now.UnixMicro())<<10 | uint64(rand.IntN(1<<10))
+	return blueskyRecordKey(now, rand.IntN(1<<10))
+}
+
+func blueskyRecordKey(at time.Time, clock int) string {
+	value := uint64(max(at.UnixMicro(), 0))<<10 | uint64(clock)
 	key := make([]byte, 13)
 	for i := len(key) - 1; i >= 0; i-- {
 		key[i] = blueskyKeyAlphabet[value&31]
 		value >>= 5
 	}
 	return string(key)
+}
+
+// blueskyRecordTime is when a client made a record key, or zero.
+func blueskyRecordTime(key string) time.Time {
+	if !blueskyRecordKeyPattern.MatchString(key) {
+		return time.Time{}
+	}
+	var value uint64
+	for i := range len(key) {
+		value = value<<5 | uint64(strings.IndexByte(blueskyKeyAlphabet, key[i]))
+	}
+	return time.UnixMicro(int64(value >> 10)).UTC()
 }
 
 func (b *BlueskyAdapter) Repost(ctx context.Context, accessToken, targetAccountID string, req RepostRequest) (RepostResult, error) {

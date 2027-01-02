@@ -124,14 +124,16 @@ func (x *XAdapter) ListAuthoredPosts(ctx context.Context, token string, input Au
 		return page, err
 	}
 	for _, post := range data.Data {
-		if validXAnalyticsID(post.ID) && newerXID(post.ID, position.high) {
+		if !validXAnalyticsID(post.ID) {
+			return page, authoredFailure("invalid_post")
+		}
+		if newerXID(post.ID, position.high) {
 			position.high = post.ID
 		}
+		// The complete read checks the edit history. One odd post must not
+		// hide the others, or be paid for again at each check.
 		if !post.ownedBy(input.AccountID) {
 			continue
-		}
-		if !post.validVersion() {
-			return page, authoredFailure("invalid_edit_history")
 		}
 		p := post.project(AuthoredAudienceUnknown, nil)
 		if !newerXID(p.ID, position.since) || !p.CreatedAt.After(input.Since) {

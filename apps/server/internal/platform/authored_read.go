@@ -13,6 +13,8 @@ import (
 // reach, fail the read instead of silently advancing across a gap.
 const authoredPageLimit = 10
 
+const unreadableText = "text that could not be read"
+
 func authoredFailure(code string) error {
 	return NewNativePostError(NativePostFailed, code, 0)
 }
@@ -42,6 +44,15 @@ func authoredList(input AuthoredPostRequest, posts []AuthoredPost, position func
 		page.Next = position(posts[n-1])
 	}
 	return page
+}
+
+// Continue after the newest thing a complete read saw, such as a reply, and not
+// only after the newest post it returned. Otherwise a long thread would be read
+// again each time and hide what follows it.
+func (page *AuthoredPostPage) seen(newest string) {
+	if !page.More && newest != "" {
+		page.Next = newest
+	}
 }
 
 // The caller has verified the author of each candidate. Only a chain of

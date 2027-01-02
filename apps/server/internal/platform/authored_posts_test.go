@@ -24,7 +24,7 @@ func TestAuthoredIdleCheckAndRecovery(t *testing.T) {
 		adapter                                    any
 		account, position, path, filter, empty, id string
 	}{
-		{"Bluesky", NewBlueskyAdapter("https://pds.example"), "did:plc:a", "abc", "/xrpc/com.atproto.repo.listRecords", "repo", `{"records":[{"uri":"at://did:plc:a/app.bsky.feed.post/abc","value":{"text":"old","createdAt":"2026-03-01T10:00:00Z"}}]}`, "at://did:plc:a/app.bsky.feed.post/abc"},
+		{"Bluesky", NewBlueskyAdapter("https://pds.example"), "did:plc:a", "3mfyi6cjm2227", "/xrpc/com.atproto.repo.listRecords", "repo", `{"records":[{"uri":"at://did:plc:a/app.bsky.feed.post/3mfyi6cjm2227","value":{"text":"old","createdAt":"2026-03-01T10:00:00Z"}}]}`, "at://did:plc:a/app.bsky.feed.post/3mfyi6cjm2227"},
 		{"Mastodon", NewMastodonAdapter("", "", "", "https://social.example"), "42", "100", "/api/v1/accounts/42/statuses", "min_id", "[]", "100"},
 		{"Pixelfed", NewPixelfedAdapter("", "", "", "https://social.example"), "42", "100", "/api/v1/accounts/42/statuses", "min_id", "[]", "100"},
 		{"X", NewXAdapter("", "", ""), "42", "100", "/2/users/42/tweets", "since_id", `{"meta":{"result_count":0}}`, "100"},

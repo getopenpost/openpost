@@ -134,7 +134,9 @@
 	{@render mark(option)}
 	{#if option.reason}
 		<div class="flex min-w-0 flex-col">
-			<bdi class="min-w-0 wrap-anywhere">{option.label}</bdi>
+			<bdi class={['min-w-0 wrap-anywhere', option.disabled && 'text-muted-foreground']}
+				>{option.label}</bdi
+			>
 			<span class="text-xs text-muted-foreground">{option.reason}</span>
 		</div>
 	{:else}
@@ -156,9 +158,11 @@
 			{/snippet}
 		</Tip>
 	{:else}
+		<!-- A reason is there to be read, so it is not faded with the option. -->
 		<Item
 			value={option.value}
 			label={option.label}
+			class={option.reason ? 'data-[disabled]:opacity-100' : undefined}
 			disabled={option.disabled}
 			aria-disabled={option.disabled || undefined}>{@render optionLabel(option)}</Item
 		>

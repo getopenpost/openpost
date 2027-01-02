@@ -5750,7 +5750,6 @@
 	"workflows_metrics": "지표 읽기",
 	"workflows_metrics_help": "이미 수집된 최신 분석 데이터를 사용합니다.",
 	"workflows_reply": "게시물에 답글 달기",
-	"workflows_reply_help": "게시된 변형에 준비된 답글을 대기열로 추가합니다.",
 	"workflows_release_template": "GitHub 릴리스 알리기",
 	"workflows_release_template_help": "새 릴리스마다 검토할 초안을 만듭니다.",
 	"workflows_feed_template": "기사를 초안으로 전환",

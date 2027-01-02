@@ -209,8 +209,10 @@ func (s *Service) Publish(ctx context.Context, actor workspaceaccess.ActorFacts,
 
 func (s *Service) activateWorkflow(ctx context.Context, record workflowRecord, definition Definition, authority workspaceaccess.StoredAuthority) error {
 	workspaceID, id, expected := record.WorkspaceID, record.ID, record.Revision
-	if err := s.validateCommentAutomation(ctx, authority, definition); err != nil {
-		return err
+	if validator, ok := s.actions.(SourceValidator); ok {
+		if err := validator.ValidateSource(ctx, authority, definition.Source, definition.Steps); err != nil {
+			return invalid(err.Error())
+		}
 	}
 	if _, err := s.connectionToken(ctx, workspaceID, definition.Source.ConnectionID); err != nil {
 		return err
@@ -392,29 +394,15 @@ func (s *Service) StopReplies(ctx context.Context, actor workspaceaccess.ActorFa
 		return Workflow{}, err
 	}
 	err = organizationguard.WithWorkspace(ctx, s.db, workspaceID, func(ctx context.Context, tx bun.IDB) error {
-		_, err := s.cancelActiveRuns(ctx, tx, workspaceID, tx.NewUpdate().Where("workflow_id = ?", id))
-		return err
+		if _, err := s.cancelActiveRuns(ctx, tx, workspaceID, tx.NewUpdate().Where("workflow_id = ?", id)); err != nil {
+			return err
+		}
+		return s.stopReplies(ctx, tx, authority, id, "")
 	})
 	if err != nil {
 		return Workflow{}, err
 	}
-	if stopper, ok := s.actions.(ReplyStopper); ok {
-		if err := stopper.StopReplies(ctx, authority, id, ""); err != nil {
-			return Workflow{}, err
-		}
-	}
 	return item, nil
-}
-
-func (s *Service) validateCommentAutomation(ctx context.Context, authority workspaceaccess.StoredAuthority, definition Definition) error {
-	if definition.Source.Kind == "comment_received" {
-		if validator, ok := s.actions.(CommentSourceValidator); ok {
-			if err := validator.ValidateCommentSource(ctx, authority, definition.Source, definition.Steps); err != nil {
-				return invalid(err.Error())
-			}
-		}
-	}
-	return nil
 }
 
 // A workflow that was off starts from the moment it is turned on, like a new

@@ -312,6 +312,26 @@ func findStep(steps []Step, matches func(Step) bool) *Step {
 	return nil
 }
 
+// FromSource reports whether the value takes a field of the event that started
+// the run, however that field is spelled.
+func (v WorkflowValue) FromSource() bool {
+	references := []string{v.Reference}
+	if text, ok := v.Literal.(string); ok {
+		for _, match := range fieldToken.FindAllStringSubmatch(text, -1) {
+			references = append(references, match[1])
+		}
+	}
+	return slices.ContainsFunc(references, func(reference string) bool {
+		parts, err := referenceParts(reference)
+		return err == nil && parts[0] == "source"
+	})
+}
+
+// HasStep reports whether a step at any depth matches.
+func HasStep(steps []Step, matches func(Step) bool) bool {
+	return findStep(steps, matches) != nil
+}
+
 func validateReference(ref string, available map[string]bool) error {
 	parts, err := referenceParts(ref)
 	if err != nil {

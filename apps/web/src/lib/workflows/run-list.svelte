@@ -124,7 +124,7 @@
 								datetime={run.created_at}
 								title={formatFullTimestamp(run.created_at)}>{formatClockTime(run.created_at)}</time
 							>
-							<RunMark state={run.state} />
+							<RunMark state={run.steps?.at(-1)?.state === 'skipped' ? 'skipped' : run.state} />
 						</div>
 					{/snippet}
 					{#snippet title()}

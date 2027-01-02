@@ -428,6 +428,39 @@ it.each([320, 1280])(
 	}
 );
 
+it('says why a reply was skipped and which steps the run left out', async () => {
+	await page.viewport(320, 900);
+	const reply = { id: 'reply', name: 'Say thanks', kind: 'reply' as const, inputs: {} };
+	run = {
+		...run,
+		mode: 'live',
+		definition: { ...initial.definition, steps: [reply, ...(initial.definition.steps ?? [])] },
+		steps: [
+			{
+				step_id: reply.id,
+				name: reply.name,
+				kind: reply.kind,
+				state: 'skipped',
+				started_at: initial.created_at,
+				inputs: { rendition_id: 'rendition-a', text: 'Thanks for reading' },
+				output: {
+					rendition_id: 'rendition-a',
+					status: 'skipped',
+					reason: "OpenPost can't reply from this TikTok account."
+				}
+			}
+		]
+	};
+	const screen = await openHistory();
+	await screen.getByRole('button', { name: /^Completed/ }).click();
+	await expect
+		.element(
+			screen.getByText("OpenPost can't reply from this TikTok account.", { exact: true }).first()
+		)
+		.toBeVisible();
+	await expect.element(screen.getByText('Not reached', { exact: true })).toBeVisible();
+});
+
 it('explains retained child states under a cancelled run', async () => {
 	await page.viewport(320, 900);
 	run = {

@@ -5942,7 +5942,6 @@
 	"workflows_metrics": "Odczytaj metryki",
 	"workflows_metrics_help": "Używaj świeżych, zebranych danych analitycznych.",
 	"workflows_reply": "Odpowiedz na post",
-	"workflows_reply_help": "Dodaj do kolejki przygotowaną odpowiedź na opublikowany wariant.",
 	"workflows_release_template": "Ogłoś wydanie na GitHubie",
 	"workflows_release_template_help": "Zamieniaj każde nowe wydanie w wersję roboczą do weryfikacji.",
 	"workflows_feed_template": "Zamieniaj artykuły w wersje robocze",

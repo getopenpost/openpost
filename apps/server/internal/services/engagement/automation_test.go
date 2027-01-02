@@ -130,7 +130,7 @@ func TestCommentCampaignUnknownReplyIsNotAFailureAndIsNeverResent(t *testing.T) 
 				}
 				require.Equal(t, tc.state, reply.State)
 			}
-			require.NoError(t, s.StopWorkflowReplies(t.Context(), in.Authority, in.WorkflowID, in.RunID))
+			require.NoError(t, s.StopWorkflowReplies(t.Context(), s.db, in.Authority, in.WorkflowID, in.RunID))
 			require.NoError(t, s.StopAutomation(t.Context(), Actor{UserID: "u"}, "w", "c"))
 			receipts, err := s.AutomationReplies(t.Context(), Actor{UserID: "u"}, "w", "c")
 			require.NoError(t, err)

@@ -441,9 +441,9 @@ func (h *MCPHandler) replyToRendition(ctx context.Context, userID string, args m
 		givenRunAt = runAt.Format(time.RFC3339Nano)
 	}
 	queue := func() (string, error) {
-		return (&PublicationHandler{db: h.db}).queueRenditionReply(
-			ctx, rendition, publication, input.Body, input.ParentID, input.Settings, input.Media, runAt,
-		)
+		return (&PublicationHandler{db: h.db}).queueRenditionReply(ctx, rendition, publication, renditionReply{
+			Body: input.Body, ParentID: input.ParentID, Settings: input.Settings, Media: input.Media, RunAt: runAt,
+		}, nil)
 	}
 	if strings.TrimSpace(input.IdempotencyKey) != "" {
 		request, ok, rpcErr := mcpBuildIdempotencyRequest(ctx, publication.WorkspaceID, "reply-to-publication-rendition", args)
@@ -470,14 +470,14 @@ func (h *MCPHandler) replyToRendition(ctx context.Context, userID string, args m
 				if errors.Is(err, idempotency.ErrConflict) {
 					return nil, mcpIdempotencyError(err, "failed to enqueue reply")
 				}
-				return nil, &mcpError{Code: -32603, Message: "failed to enqueue reply"}
+				return nil, publicationMutationMCPError(err, "failed to enqueue reply")
 			}
 			return h.mcpPostResult(ctx, userID, publication.ID, "Reply queued: "+rendition.ID, result.Value, args)
 		}
 	}
 	jobID, err := queue()
 	if err != nil {
-		return nil, &mcpError{Code: -32603, Message: "failed to enqueue reply"}
+		return nil, publicationMutationMCPError(err, "failed to enqueue reply")
 	}
 	return h.mcpPostResult(ctx, userID, publication.ID, "Reply queued: "+rendition.ID, jobID, args)
 }

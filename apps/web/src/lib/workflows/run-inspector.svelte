@@ -103,10 +103,11 @@
 	const retryable = $derived(Boolean(run && canRetryRun(run, workspaceCtx.currentWorkspace?.role)));
 	// A stopped run leaves the steps after it untouched. Say so instead of ending the list early.
 	const unreached = $derived.by(() => {
-		if (!run || !['failed', 'awaiting_approval', 'waiting', 'cancelled'].includes(run.state))
-			return [];
-		const last = run.steps?.at(-1);
-		const here = last && locateStep(run.definition.steps, last.step_id);
+		const last = run?.steps?.at(-1);
+		const stopped =
+			last?.state === 'skipped' ||
+			['failed', 'awaiting_approval', 'waiting', 'cancelled'].includes(run?.state ?? '');
+		const here = run && last && stopped && locateStep(run.definition.steps, last.step_id);
 		return here ? here.siblings.slice(here.index + 1) : [];
 	});
 	const badInput = $derived(Boolean(run && failedOnBadInput(run)));
@@ -279,6 +280,8 @@
 												: undefined
 									)
 							: ''}
+					{@const skippedFor =
+						step.state === 'skipped' ? z.string().catch('').parse(step.output?.reason) : ''}
 					<div class="flex gap-3 py-2">
 						<span class="mt-1.5"
 							><NodeIcon
@@ -290,7 +293,7 @@
 						<Disclosure
 							summary={stepDisplayName(step)}
 							class="min-w-0 flex-1"
-							open={step.kind === 'ai_router' || step.state === 'failed'}
+							open={step.kind === 'ai_router' || step.state === 'failed' || Boolean(skippedFor)}
 						>
 							{#snippet summaryEnd()}
 								<span
@@ -324,6 +327,7 @@
 									>
 										{describeRunError(step.error).message}
 									</p>{/if}
+								{#if skippedFor}<p class="mt-2 text-sm">{skippedFor}</p>{/if}
 								{#if postID}<Button
 										class="mt-3"
 										size="sm"
@@ -331,7 +335,7 @@
 										href={`/publications/${encodeURIComponent(postID)}`}
 										>{m.workflows_edit()}</Button
 									>{/if}
-								{#if run.state === 'failed' && step.state === 'failed'}<Disclosure
+								{#if skippedFor || (run.state === 'failed' && step.state === 'failed')}<Disclosure
 										summary={m.common_details()}>{@render stepValues(step)}</Disclosure
 									>{:else}{@render stepValues(step)}{/if}
 							</div>

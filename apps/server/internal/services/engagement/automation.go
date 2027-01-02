@@ -310,18 +310,18 @@ func (s *Service) checkAutomationWrite(ctx context.Context, db bun.IDB, item mod
 	}
 	return s.checkPrivateAutomationWrite(ctx, db, item, authority.Account, input, reply)
 }
-func (s *Service) StopWorkflowReplies(ctx context.Context, authority workspaceaccess.StoredAuthority, workflowID, runID string) error {
-	decision, err := workspaceaccess.NewAuthorizer(s.db).AuthorizeStored(ctx, authority, workspaceaccess.LevelAdminister)
+
+// StopWorkflowReplies cancels the answers that a workflow, or one run of it, has
+// not finished. A caller's own transaction stays open.
+func (s *Service) StopWorkflowReplies(ctx context.Context, db bun.IDB, authority workspaceaccess.StoredAuthority, workflowID, runID string) error {
+	decision, err := workspaceaccess.NewAuthorizer(db).AuthorizeStored(ctx, authority, workspaceaccess.LevelAdminister)
 	if err != nil {
 		return err
 	}
 	if !decision.Allowed {
 		return ErrAccessDenied
 	}
-	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(ctx, tx, authority.WorkspaceID); err != nil {
-			return err
-		}
+	return organizationguard.WithWorkspace(ctx, db, authority.WorkspaceID, func(ctx context.Context, tx bun.IDB) error {
 		query := tx.NewSelect().Model((*AutomationReply)(nil)).Where("workspace_id = ? AND state NOT IN ('sent','failed','unconfirmed','skipped','cancelled')", authority.WorkspaceID)
 		if workflowID != "" {
 			query = query.Where("workflow_id = ?", workflowID)

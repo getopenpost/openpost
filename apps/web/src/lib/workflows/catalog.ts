@@ -74,7 +74,7 @@ export const actions = {
 	wait: action('flow', 'time', m.workflows_wait, m.workflows_wait_help),
 	condition: action('flow', 'share', m.workflows_condition, m.workflows_condition_help),
 	metrics: action('content', 'analytics', m.workflows_metrics, m.workflows_metrics_help),
-	reply: action('content', 'communications', m.workflows_reply, m.workflows_reply_help)
+	reply: action('content', 'communications', m.workflows_reply, m.workflows_reply_step_help)
 } satisfies Record<Step['kind'], ReturnType<typeof action>>;
 
 export const sources = {
@@ -687,6 +687,8 @@ export function runStateLabel(state: string): string {
 			return m.workflows_awaiting_approval();
 		case 'succeeded':
 			return m.common_completed();
+		case 'skipped':
+			return m.workflows_skipped();
 		case 'failed':
 			return m.activity_status_failed();
 		case 'cancelled':

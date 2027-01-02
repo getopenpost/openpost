@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
@@ -22,6 +23,7 @@ import (
 	"github.com/openpost/backend/internal/services/publicationauth"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
 	"github.com/openpost/backend/internal/services/usage"
+	"github.com/openpost/backend/internal/services/workflows"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/uptrace/bun"
@@ -413,10 +415,10 @@ func (h *PublicationHandler) replyToRendition(api huma.API) {
 		if input.Body.RunAt != nil {
 			runAt = input.Body.RunAt.UTC()
 		}
-		jobID, err := h.queueRenditionReply(
-			ctx, rendition, publication, input.Body.Body, input.Body.ParentID,
-			input.Body.Settings, input.Body.Media, runAt,
-		)
+		jobID, err := h.queueRenditionReply(ctx, rendition, publication, renditionReply{
+			Body: input.Body.Body, ParentID: input.Body.ParentID,
+			Settings: input.Body.Settings, Media: input.Body.Media, RunAt: runAt,
+		}, nil)
 		if err != nil {
 			return nil, publicationMutationHTTPError(err, "failed to enqueue reply")
 		}
@@ -424,46 +426,49 @@ func (h *PublicationHandler) replyToRendition(api huma.API) {
 	})
 }
 
+// renditionReply is one reply from a published variant: under the post itself,
+// or under the comment ParentID names.
+type renditionReply struct {
+	Body     string
+	ParentID string
+	Settings map[string]any
+	Media    any
+	RunAt    time.Time
+	// The workflow run that sends it, so cancelling the run takes back a reply
+	// that has not gone out.
+	WorkflowID    string
+	WorkflowRunID string
+}
+
 func (h *PublicationHandler) queueRenditionReply(
 	ctx context.Context,
 	rendition *models.Rendition,
 	publication *models.Publication,
-	body, parentID string,
-	settings map[string]interface{},
-	media any,
-	runAt time.Time,
-) (string, error) {
-	return h.queueRenditionReplyCommand(ctx, rendition, publication, body, parentID, settings, media, runAt, nil)
-}
-
-func (h *PublicationHandler) queueRenditionReplyCommand(
-	ctx context.Context,
-	rendition *models.Rendition,
-	publication *models.Publication,
-	body, parentID string,
-	settings map[string]interface{},
-	media any,
-	runAt time.Time,
+	reply renditionReply,
 	request *idempotency.Request,
 ) (string, error) {
 	// Provider replies send text only. Reject media rather than authorize a
 	// reply whose uploads would be silently dropped.
-	if replyMediaPresent(media) {
+	if replyMediaPresent(reply.Media) {
 		return "", huma.Error400BadRequest("replies can't include media here. Send the reply without it")
 	}
 	confirmedAt := time.Now().UTC()
-	runAt = runAt.UTC()
+	runAt := reply.RunAt.UTC()
 	if runAt.IsZero() {
 		runAt = confirmedAt
 	}
 	jobID := uuid.NewString()
 	batchID := uuid.NewString()
-	payloadJSON := mustJSON(map[string]interface{}{
+	payload := map[string]any{
 		"rendition_id": rendition.ID, "publication_id": publication.ID,
-		"body": body, "parent_id": parentID, "settings": settings, "media": media,
+		"body": reply.Body, "parent_id": reply.ParentID, "settings": reply.Settings, "media": reply.Media,
 		"action": "reply", "authorization_batch_id": batchID,
 		"authorization_scheduled_at": runAt.Format(time.RFC3339Nano),
-	})
+	}
+	if reply.WorkflowRunID != "" {
+		payload["workflow_id"], payload["workflow_run_id"] = reply.WorkflowID, reply.WorkflowRunID
+	}
+	payloadJSON := mustJSON(payload)
 	policyMode := publicationauth.PolicyReplyImmediate
 	if runAt.After(confirmedAt) {
 		policyMode = publicationauth.PolicyReplyScheduled
@@ -475,7 +480,13 @@ func (h *PublicationHandler) queueRenditionReplyCommand(
 	}
 	var err error
 	persist := func(txCtx context.Context, tx bun.Tx) error {
-		if err := lockReplyTargetTx(txCtx, tx, publication.ID, rendition.ID, parentID); err != nil {
+		if err := h.requireReplyAccount(txCtx, tx, rendition, reply.ParentID); err != nil {
+			return err
+		}
+		if err := lockReplyTargetTx(txCtx, tx, publication.ID, rendition.ID, reply.ParentID); err != nil {
+			return err
+		}
+		if err := requireActiveRun(txCtx, tx, reply.WorkflowRunID); err != nil {
 			return err
 		}
 		if _, _, err := jobregistry.Enqueue(txCtx, tx, jobregistry.Spec{Type: jobTypePublishPublication, Payload: payloadJSON, RunAt: runAt, ID: jobID}); err != nil {
@@ -488,8 +499,8 @@ func (h *PublicationHandler) queueRenditionReplyCommand(
 				Action: publicationauth.ActionReply, PolicyMode: policyMode, ConfirmedAt: confirmedAt,
 			},
 			RenditionID: rendition.ID, JobID: jobID, RunAt: runAt,
-			Content: body, Media: media,
-			Settings: map[string]any{"parent_id": parentID, "settings": settings},
+			Content: reply.Body, Media: reply.Media,
+			Settings: map[string]any{"parent_id": reply.ParentID, "settings": reply.Settings},
 		})
 		return err
 	}
@@ -504,7 +515,7 @@ func (h *PublicationHandler) queueRenditionReplyCommand(
 		Settings    map[string]interface{}
 		Media       any
 		RunAt       time.Time
-	}{rendition.ID, body, parentID, settings, media, runAt})
+	}{rendition.ID, reply.Body, reply.ParentID, reply.Settings, reply.Media, runAt})
 	if err != nil {
 		return "", err
 	}
@@ -515,6 +526,39 @@ func (h *PublicationHandler) queueRenditionReplyCommand(
 		return jobID, nil
 	})
 	return result.Value, err
+}
+
+// requireReplyAccount refuses a reply that the account's network cannot take,
+// instead of queueing one that can only fail later.
+func (h *PublicationHandler) requireReplyAccount(ctx context.Context, db bun.IDB, rendition *models.Rendition, parentID string) error {
+	var account models.SocialAccount
+	if err := requestAccounts(ctx, db, &account).
+		Column("platform", "publishing_connection_id").
+		Where("id = ?", rendition.SocialAccountID).
+		Scan(ctx); err != nil {
+		return accountNotFound(ctx, err, "account not found")
+	}
+	network := capabilities.ProviderDisplayName(account.Platform)
+	switch {
+	case capabilities.TakesReplies(account, parentID != "" && parentID != rendition.ExternalID):
+		return nil
+	case capabilities.TakesReplies(account, true):
+		return newProblem(http.StatusBadRequest, problemReplyUnavailable, network+" takes replies only under a comment.")
+	}
+	return newProblem(http.StatusBadRequest, problemReplyUnavailable, "OpenPost can't reply from this "+network+" account.")
+}
+
+// requireActiveRun keeps a run that was just cancelled from queueing a reply.
+// The caller holds the organization lock that cancelling takes.
+func requireActiveRun(ctx context.Context, db bun.IDB, runID string) error {
+	if runID == "" {
+		return nil
+	}
+	active, err := workflows.RunActive(ctx, db, runID)
+	if err == nil && !active {
+		err = workflows.ErrCancelled
+	}
+	return err
 }
 
 // lockReplyTargetTx takes the Publication mutation locks and confirms the
@@ -576,6 +620,13 @@ func protectedPublicationReplyJobIDs(jobs []models.Job) []string {
 	return jobIDs
 }
 
+// unsettledWriteStatuses mark a write the network has, or may have.
+var unsettledWriteStatuses = []string{
+	providerwrite.StatusSending,
+	providerwrite.StatusAmbiguous,
+	providerwrite.StatusAccepted,
+}
+
 func (h *PublicationHandler) rejectUnsafePublicationReplyJobsTx(
 	ctx context.Context,
 	tx bun.Tx,
@@ -593,11 +644,7 @@ func (h *PublicationHandler) rejectUnsafePublicationReplyJobsTx(
 	}
 	count, err := tx.NewSelect().Model((*models.ProviderWriteAttempt)(nil)).
 		Where("job_id IN (?)", bun.List(jobIDs)).
-		Where("status IN (?)", bun.List([]string{
-			providerwrite.StatusSending,
-			providerwrite.StatusAmbiguous,
-			providerwrite.StatusAccepted,
-		})).
+		Where("status IN (?)", bun.List(unsettledWriteStatuses)).
 		Count(ctx)
 	if err != nil {
 		return err

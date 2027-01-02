@@ -63,6 +63,8 @@ const (
 	problemProviderAppRefused    = "provider_app_refused"
 	problemScheduledPostLimit    = "scheduled_post_limit"
 	problemSocialAccountLimit    = "social_account_limit"
+	// The account's network has no way to take this reply.
+	problemReplyUnavailable = "reply_unavailable"
 	// Another service kept OpenPost from answering; see outsideCall.
 	problemOutsideUnreachable = "provider_unreachable"
 	problemOutsideFailing     = "provider_failing"

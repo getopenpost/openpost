@@ -15,11 +15,18 @@
 	import { Handle, Position, type Node, type NodeProps } from '@xyflow/svelte';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import NodeIcon from './node-icon.svelte';
+	import RunMark from './run-mark.svelte';
+	import { runStateLabel } from './catalog';
 	import * as ContextMenu from '@openpost/ui/components/context-menu';
 	import { m } from '#lib/paraglide/messages.js';
 	let { data: info, selected }: NodeProps<Node<WorkflowNodeData>> = $props();
 	const ports = $derived<Port[]>(
 		info.routes?.map((r) => r.port) ?? (info.branch ? ['then', 'else'] : ['after'])
+	);
+	const ended = $derived(
+		['succeeded', 'skipped', 'failed'].includes(info.state ?? '')
+			? runStateLabel(info.state ?? '')
+			: ''
 	);
 	function label(port: Port) {
 		return (
@@ -108,22 +115,10 @@
 					{#if info.issues}<ProtectedIcon
 							icon="warning"
 							class="size-4 shrink-0 text-destructive"
-						/>{:else if info.state === 'succeeded' || info.state === 'failed'}<Tip
-							label={info.state === 'succeeded' ? m.common_completed() : m.activity_status_failed()}
-						>
+						/>{:else if ended}<Tip label={ended}>
 							{#snippet trigger(tipProps)}
 								<span {...tipProps} tabindex="-1" class="inline-flex shrink-0"
-									>{#if info.state === 'succeeded'}<ThemeIcon
-											role="check"
-											class="size-4 text-success-foreground"
-										/>{:else}<ProtectedIcon
-											icon="warning"
-											class="size-4 text-destructive"
-										/>{/if}<span class="sr-only"
-										>{info.state === 'succeeded'
-											? m.common_completed()
-											: m.activity_status_failed()}</span
-									></span
+									><RunMark state={info.state ?? ''} /><span class="sr-only">{ended}</span></span
 								>
 							{/snippet}
 						</Tip>{/if}

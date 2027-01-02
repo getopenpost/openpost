@@ -5753,7 +5753,6 @@
 	"workflows_metrics": "Ler métricas",
 	"workflows_metrics_help": "Usa dados analíticos recentes já recolhidos.",
 	"workflows_reply": "Responder ao post",
-	"workflows_reply_help": "Coloca uma resposta preparada na fila de uma variante publicada.",
 	"workflows_release_template": "Anunciar um lançamento no GitHub",
 	"workflows_release_template_help": "Transforma cada lançamento num rascunho para revisão.",
 	"workflows_feed_template": "Transformar artigos em rascunhos",

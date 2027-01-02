@@ -11,7 +11,7 @@ When a run that started by itself fails, OpenPost [tells the person who turned t
 ## Pause or stop
 
 - **[Turning the workflow off](/workflows/triggers#activate-or-pause)** stops automatic starts. Existing runs continue.
-- **Cancel remaining steps** stops the rest of one run. An accepted action may still finish. Created drafts and queued posts remain; manage them in **Posts**.
+- **Cancel remaining steps** stops the rest of one run and takes back a reply that has not gone out. An accepted action may still finish. Created drafts and queued posts remain; manage them in **Posts**.
 - Delete a workflow after pausing it and finishing or cancelling active runs. Deletion removes run history, while created posts remain.
 
 Editing a workflow changes future runs only after you [publish it again](/workflows/triggers#activate-or-pause). Before starting another live run, check whether the previous run created a post or sent a request.
@@ -27,7 +27,11 @@ Editing a workflow changes future runs only after you [publish it again](/workfl
 | Interrupted HTTP request  | Check its remote outcome before starting another run.                                                                              |
 | Failed destination        | [Retry the failed destination](/guides/posts#retry-a-failed-destination) from the post.                                            |
 
-Metrics steps require successful, recent Analytics observations. Missing or stale metrics fail the step rather than becoming zero. Replies use the publishing queue and provider rules.
+Metrics steps require successful, recent Analytics observations. Missing or stale metrics fail the step rather than becoming zero.
+
+**Reply to post** stays open until the network has taken the reply. If the network refuses it, the run fails and shows why. If the network's answer was lost, the run asks you to check the post before you send the reply again. If the post is gone or the account can't reply, the step is marked **Skipped** with the reason and the run ends there.
+
+Replies work from X, Bluesky, Mastodon, Pixelfed, Threads, LinkedIn, Facebook and Discord accounts that OpenPost connects directly. Accounts connected through Zernio can't send them. In a Discord channel connected by webhook, the reply arrives as a new message.
 
 ## Reposts
 

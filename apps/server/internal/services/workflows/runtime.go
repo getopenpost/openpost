@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/bytebudget"
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -84,8 +85,14 @@ func (s *Service) advanceRun(ctx context.Context, record runRecord, run *Run, re
 	result := run.Steps[index]
 	progress := stepProgress{result: result, remaining: remaining[1:], state: StateQueued}
 	if result.Error == "" {
-		progress, err = s.evaluateStep(ctx, record, authority, step, result, remaining)
+		stepCtx := database.TrackAvailability(ctx)
+		progress, err = s.evaluateStep(stepCtx, record, authority, step, result, remaining)
 		if err != nil {
+			if database.Lost(stepCtx) {
+				// That says nothing about the step. The queue and the sweep
+				// bring the run back, and the step repeats as itself.
+				return err
+			}
 			var exhausted *aiusage.Exhausted
 			if errors.As(err, &exhausted) && exhausted.Reset.After(time.Now()) {
 				progress.result.State = StateWaiting
@@ -105,6 +112,9 @@ func (s *Service) advanceRun(ctx context.Context, record runRecord, run *Run, re
 		progress.result.CompletedAt = &completed
 	case progress.state == StateWaiting || progress.state == StateApproval:
 		progress.result.State = progress.state
+	case progress.skipped:
+		progress.result.State = StateSkipped
+		progress.result.CompletedAt = &completed
 	default:
 		progress.result.State = StateSucceeded
 		progress.result.CompletedAt = &completed
@@ -164,20 +174,26 @@ func (s *Service) executeEffect(ctx context.Context, record runRecord, authority
 		return EffectResult{}, err
 	}
 	if !active {
-		return EffectResult{}, errors.New("run cancelled before the next action")
+		return EffectResult{}, ErrCancelled
 	}
 	if step.Kind == KindSchedule {
 		if err := requireScheduleApproval(record, inputs); err != nil {
 			return EffectResult{}, err
 		}
 	}
-	if isCommentAction(step.Kind) {
-		inputs["workflow_id"] = record.WorkflowID
-	}
 	if record.Mode == ModeTest && step.Kind != KindBuild {
 		return EffectResult{}, errors.New("use a workflow run to test publication actions")
 	}
-	return s.actions.Execute(ctx, EffectRequest{Kind: step.Kind, Inputs: inputs, ResumeAfterAllowance: result.State == StateWaiting && result.Output["reason"] == aiusage.AllowanceCode, Authority: authority, RunID: record.ID, StepID: step.ID, ExpiresAt: record.CreatedAt.Add(MaxRunAge + 24*time.Hour), Test: record.Mode == ModeTest})
+	request := EffectRequest{
+		Kind: step.Kind, Inputs: inputs, Authority: authority,
+		WorkflowID: record.WorkflowID, RunID: record.ID, StepID: step.ID,
+		ExpiresAt: record.CreatedAt.Add(MaxRunAge + 24*time.Hour), Test: record.Mode == ModeTest,
+	}
+	if result.State == StateWaiting {
+		request.Previous = result.Output
+		request.ResumeAfterAllowance = result.Output["reason"] == aiusage.AllowanceCode
+	}
+	return s.actions.Execute(ctx, request)
 }
 
 // requireScheduleApproval checks that this run approved the same publication
@@ -403,7 +419,7 @@ func previewOutput(step Step, inputs map[string]any) map[string]any {
 		output["status"] = "preview"
 	case KindReply:
 		output["rendition_id"] = inputs["rendition_id"]
-		output["status"] = "queued"
+		output["status"] = "published"
 	case KindMetrics:
 		output["likes"] = float64(10)
 		output["comments"] = float64(2)

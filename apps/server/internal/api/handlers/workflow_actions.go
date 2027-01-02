@@ -60,7 +60,7 @@ func (a workflowActions) Execute(ctx context.Context, input workflows.EffectRequ
 	case workflows.KindCommentReply, workflows.KindPrivateReply, workflows.KindCommentHandoff:
 		return a.commentReply(ctx, input)
 	case workflows.KindReply:
-		output, err = a.reply(ctx, input)
+		return a.reply(ctx, input)
 	case workflows.KindMetrics:
 		output, err = a.metrics(ctx, input)
 	case workflows.KindCreateLink:
@@ -205,29 +205,6 @@ func workflowScheduleOutput(id string, runAt time.Time, queued publicationEnqueu
 	return map[string]any{"publication_id": id, "job_id": queued.JobID, "scheduled_at": runAt.Format(time.RFC3339), "status": "scheduled", "renditions": queued.Renditions}
 }
 
-func (a workflowActions) reply(ctx context.Context, input workflows.EffectRequest) (map[string]any, error) {
-	rendition, publication, err := a.publications.loadRenditionWithPublicationForEdit(ctx, workflowText(input.Inputs, "rendition_id"), input.Authority.UserID)
-	if err != nil {
-		return nil, err
-	}
-	if publication.WorkspaceID != input.Authority.WorkspaceID {
-		return nil, workflows.ErrAccess
-	}
-	runAt, err := time.Parse(time.RFC3339Nano, workflowText(input.Inputs, "run_at"))
-	if err != nil {
-		return nil, errors.New("reply time is unavailable")
-	}
-	body := workflowText(input.Inputs, "text")
-	if strings.TrimSpace(body) == "" {
-		return nil, errors.New("enter reply text")
-	}
-	receipt := workflowReceipt(input, "reply")
-	jobID, err := a.publications.queueRenditionReplyCommand(ctx, rendition, publication, body, "", nil, nil, runAt, &receipt)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"rendition_id": rendition.ID, "job_id": jobID, "status": "queued"}, nil
-}
 func (a workflowActions) metrics(ctx context.Context, input workflows.EffectRequest) (map[string]any, error) {
 	if a.analytics == nil {
 		return nil, errors.New("analytics is unavailable")
@@ -377,7 +354,7 @@ func (a workflowActions) commentReply(ctx context.Context, in workflows.EffectRe
 		channel = "public"
 		body = "NEEDS_HUMAN"
 	}
-	reply, err := a.engagement.AdvanceAutomationReply(ctx, engagement.AutomationReplyRequest{Authority: in.Authority, WorkflowID: workflowText(in.Inputs, "workflow_id"), RunID: in.RunID, StepID: in.StepID, ItemID: workflowText(in.Inputs, "engagement_id"), Channel: channel, Body: body, Delivery: delivery, Approve: approve})
+	reply, err := a.engagement.AdvanceAutomationReply(ctx, engagement.AutomationReplyRequest{Authority: in.Authority, WorkflowID: in.WorkflowID, RunID: in.RunID, StepID: in.StepID, ItemID: workflowText(in.Inputs, "engagement_id"), Channel: channel, Body: body, Delivery: delivery, Approve: approve})
 	if err != nil {
 		return workflows.EffectResult{}, err
 	}
@@ -435,34 +412,4 @@ func (a workflowActions) linkReport(ctx context.Context, input workflows.EffectR
 		return nil, err
 	}
 	return map[string]any{"clicks": report.Clicks, "partial": report.Partial, "days": report.Days, "updated_at": report.UpdatedAt.Format(time.RFC3339), "daily": report.Daily, "breakdowns": report.Breakdowns}, nil
-}
-func (a workflowActions) StopReplies(ctx context.Context, authority workspaceaccess.StoredAuthority, workflowID, runID string) error {
-	if a.engagement == nil {
-		return nil
-	}
-	return a.engagement.StopWorkflowReplies(ctx, authority, workflowID, runID)
-}
-func (a workflowActions) ValidateCommentSource(ctx context.Context, authority workspaceaccess.StoredAuthority, source workflows.Source, steps []workflows.Step) error {
-	if a.engagement == nil {
-		return errors.New("comment reply automation is unavailable")
-	}
-	private := false
-	var inspect func([]workflows.Step)
-	inspect = func(steps []workflows.Step) {
-		for _, step := range steps {
-			if step.Kind == workflows.KindPrivateReply || (step.Kind == workflows.KindCommentReply && step.Inputs["channel"].Literal == "private") {
-				private = true
-			}
-			for _, branch := range step.Branches() {
-				inspect(branch)
-			}
-		}
-	}
-	inspect(steps)
-	for _, id := range source.AccountIDs {
-		if err := a.engagement.CheckAutomationAccount(ctx, authority, id, private); err != nil {
-			return err
-		}
-	}
-	return nil
 }

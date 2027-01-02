@@ -13,6 +13,7 @@ type stepProgress struct {
 	result    StepResult
 	remaining []Step
 	state     string
+	skipped   bool
 	wakeAt    *time.Time
 }
 
@@ -194,6 +195,7 @@ func (s *Service) evaluateNativeStep(ctx context.Context, record runRecord, auth
 		return progress, err
 	}
 	if effect.Stop {
+		progress.skipped = true
 		progress.remaining = nil
 		return progress, nil
 	}

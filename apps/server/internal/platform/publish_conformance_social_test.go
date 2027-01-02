@@ -79,7 +79,7 @@ func microblogScenarios() []publishScenario {
 		registration: "pixelfed:oauth_oob", token: "token", account: "42", id: "113000000000000001",
 		irreversible: at("POST", "social.example/api/v1/statuses"),
 		accepted:     ok(status), noID: ok(`{}`), respond: noOtherRequests,
-	}, map[string]platform.PublishRequest{"image": image1("7"), "video": video1("8")})
+	}, map[string]platform.PublishRequest{"image": image1("7"), "video": video1("8"), "reply": replyTo("112000000000000001")})
 
 	const (
 		record = "at://did:plc:openpost/app.bsky.feed.post/3kpost"
@@ -215,6 +215,9 @@ func chatScenarios() []publishScenario {
 	botImage := bot
 	botImage.format, botImage.request, botImage.media = "image", withPicture, picture
 	botImage.request.Settings = settings
+	botReply := bot
+	botReply.format, botReply.request = "reply", replyTo("1100000000000000000")
+	botReply.request.Settings = settings
 
 	slack := publishScenario{
 		registration: "slack:bot", format: "text", token: "xoxb-token", account: "C0123456789", request: textPost(), id: "1700000000.000100",
@@ -255,5 +258,5 @@ func chatScenarios() []publishScenario {
 	telegramVideo.media = file("video/mp4", "launch.mp4", []byte(videoFixture))
 	telegramVideo.request.Media = []platform.MediaItem{mp4Item}
 
-	return []publishScenario{webhook, webhookImage, webhookReply, bot, botImage, slack, telegramText, telegramImage, telegramLong, telegramVideo}
+	return []publishScenario{webhook, webhookImage, webhookReply, bot, botImage, botReply, slack, telegramText, telegramImage, telegramLong, telegramVideo}
 }

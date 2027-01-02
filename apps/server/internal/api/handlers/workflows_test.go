@@ -109,27 +109,14 @@ func TestWorkflowNativeScheduleReplayKeepsOneJobAndOneAuthorization(t *testing.T
 	require.EqualValues(t, 1, count)
 }
 
-func TestWorkflowNativeDraftWithDestinationAndReplyReplay(t *testing.T) {
+func TestWorkflowNativeDraftWritesItsDestination(t *testing.T) {
 	t.Parallel()
 	srv := newMCPTestServer(t)
 	actions := newTestWorkflowActions(srv.handler.publicationHandler())
-	input := workflows.EffectRequest{Kind: workflows.KindDraft, Inputs: map[string]any{"text": "Launch notes", "account_ids": []string{"account-1"}}, Authority: workspaceaccess.StoredAuthority{UserID: "user-1", WorkspaceID: "ws-1", OrganizationID: "organization-1", AssuredAt: time.Now().UTC()}, RunID: "reply-run", StepID: "draft", ExpiresAt: time.Now().Add(time.Hour)}
+	input := workflows.EffectRequest{Kind: workflows.KindDraft, Inputs: map[string]any{"text": "Launch notes", "account_ids": []string{"account-1"}}, Authority: workspaceaccess.StoredAuthority{UserID: "user-1", WorkspaceID: "ws-1", OrganizationID: "organization-1", AssuredAt: time.Now().UTC()}, RunID: "draft-run", StepID: "draft", ExpiresAt: time.Now().Add(time.Hour)}
 	draft, err := actions.Execute(t.Context(), input)
 	require.NoError(t, err)
 	var rendition models.Rendition
 	require.NoError(t, srv.db.NewSelect().Model(&rendition).Where("publication_id = ?", draft.Output["id"]).Scan(t.Context()))
 	require.Equal(t, "Launch notes", rendition.Body)
-	_, err = srv.db.NewUpdate().Model(&rendition).Set("status = ?, external_id = ?", models.RenditionStatusPublished, "external-42").WherePK().Exec(t.Context())
-	require.NoError(t, err)
-	input.Kind = workflows.KindReply
-	input.StepID = "reply"
-	input.Inputs = map[string]any{"rendition_id": rendition.ID, "text": "More detail", "run_at": time.Now().UTC().Format(time.RFC3339Nano)}
-	first, err := actions.Execute(t.Context(), input)
-	require.NoError(t, err)
-	second, err := actions.Execute(t.Context(), input)
-	require.NoError(t, err)
-	require.Equal(t, first, second)
-	count, err := srv.db.NewSelect().Model((*models.Job)(nil)).Where("scope_id = ?", rendition.PublicationID).Count(t.Context())
-	require.NoError(t, err)
-	require.EqualValues(t, 1, count)
 }

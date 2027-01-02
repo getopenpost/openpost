@@ -5750,7 +5750,6 @@
 	"workflows_metrics": "Kennzahlen lesen",
 	"workflows_metrics_help": "Verwendet aktuelle, bereits erfasste Analysedaten.",
 	"workflows_reply": "Auf Beitrag antworten",
-	"workflows_reply_help": "Stellt eine vorbereitete Antwort auf eine veröffentlichte Variante in die Warteschlange.",
 	"workflows_release_template": "GitHub-Release ankündigen",
 	"workflows_release_template_help": "Erstelle für jedes neue Release einen Entwurf zur Prüfung.",
 	"workflows_feed_template": "Artikel in Entwürfe umwandeln",

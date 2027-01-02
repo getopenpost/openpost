@@ -5750,7 +5750,6 @@
 	"workflows_metrics": "指標を読み取る",
 	"workflows_metrics_help": "収集済みの新しい分析データを使用します。",
 	"workflows_reply": "投稿に返信",
-	"workflows_reply_help": "公開済みのバリエーションへの用意済みの返信をキューに追加します。",
 	"workflows_release_template": "GitHubリリースを告知",
 	"workflows_release_template_help": "新しいリリースを確認用の下書きに変えます。",
 	"workflows_feed_template": "記事を下書きに変換",

@@ -3,6 +3,7 @@ package workflows
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
@@ -20,6 +22,7 @@ import (
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
+	"github.com/uptrace/bun"
 )
 
 type actionFunc func(context.Context, EffectRequest) (EffectResult, error)
@@ -62,6 +65,122 @@ func runJob(t *testing.T, s *Service, id string) {
 	payload, err := json.Marshal(map[string]string{"run_id": id})
 	require.NoError(t, err)
 	require.NoError(t, s.HandleJob(t.Context(), jobregistry.TypeWorkflowRun, string(payload)))
+}
+
+func TestAStepWithNothingToDoIsSkippedAndEndsTheRun(t *testing.T) {
+	t.Parallel()
+	var calls []EffectRequest
+	s, actor := workflowTestService(t, actionFunc(func(_ context.Context, input EffectRequest) (EffectResult, error) {
+		calls = append(calls, input)
+		return EffectResult{Stop: true, Output: map[string]any{"status": "skipped", "reason": "OpenPost can't reply from this TikTok account."}}, nil
+	}))
+	workflow := saveTestWorkflow(t, s, actor, []Step{
+		{ID: "reply", Kind: KindReply, Inputs: map[string]Value{"rendition_id": literal("live"), "text": literal("More detail")}},
+		{ID: "after", Kind: KindDraft, Inputs: map[string]Value{"text": literal("Also written"), "account_ids": literal("a")}},
+	})
+	run, err := s.Start(t.Context(), actor, "ws", workflow.ID, ModeLive, map[string]any{}, workflow.Revision)
+	require.NoError(t, err)
+	runJob(t, s, run.ID)
+	run, err = s.GetRun(t.Context(), actor, "ws", run.ID)
+	require.NoError(t, err)
+	require.Equal(t, StateSucceeded, run.State, "a skipped step is no failure")
+	require.Len(t, calls, 1)
+	require.Equal(t, workflow.ID, calls[0].WorkflowID)
+	require.Len(t, run.Steps, 1)
+	require.Equal(t, "skipped", run.Steps[0].State)
+	require.NotNil(t, run.Steps[0].CompletedAt)
+	require.Equal(t, "OpenPost can't reply from this TikTok account.", run.Steps[0].Output["reason"])
+}
+
+// Losing the database under a step says nothing about the step. The run stays
+// open with what the step already did, and the step is asked again.
+func TestAStepThatLosesTheDatabaseIsRepeatedNotFailed(t *testing.T) {
+	t.Parallel()
+	away, err := database.Open("postgres://openpost@127.0.0.1:1/openpost?sslmode=disable", "all")
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, away.Close()) })
+	queued := map[string]any{"job_id": "reply-job", "status": "queued"}
+	var calls []EffectRequest
+	s, actor := workflowTestService(t, actionFunc(func(ctx context.Context, input EffectRequest) (EffectResult, error) {
+		calls = append(calls, input)
+		switch len(calls) {
+		case 1:
+			return EffectResult{Pending: true, Output: queued}, nil
+		case 2:
+			_, err := away.NewRaw("SELECT 1").Exec(ctx)
+			require.Error(t, err)
+			return EffectResult{}, errors.New("this post could not be loaded")
+		}
+		return EffectResult{Output: map[string]any{"job_id": "reply-job", "status": "published"}}, nil
+	}))
+	workflow := saveTestWorkflow(t, s, actor, []Step{{ID: "reply", Kind: KindReply, Inputs: map[string]Value{"rendition_id": literal("live"), "text": literal("More detail")}}})
+	run, err := s.Start(t.Context(), actor, "ws", workflow.ID, ModeLive, map[string]any{}, workflow.Revision)
+	require.NoError(t, err)
+	runJob(t, s, run.ID)
+	require.Nil(t, calls[0].Previous)
+
+	due := func() {
+		_, err := s.db.NewUpdate().Model((*runRecord)(nil)).Set("wake_at = NULL, lease_until = NULL").Where("id = ?", run.ID).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	due()
+	require.ErrorContains(t, s.HandleJob(t.Context(), jobregistry.TypeWorkflowRun, `{"run_id":"`+run.ID+`"}`), "this post could not be loaded")
+	interrupted, err := s.GetRun(t.Context(), actor, "ws", run.ID)
+	require.NoError(t, err)
+	require.NotEqual(t, StateFailed, interrupted.State)
+	require.Empty(t, interrupted.Error)
+	require.Equal(t, queued, interrupted.Steps[0].Output)
+
+	due()
+	runJob(t, s, run.ID)
+	final, err := s.GetRun(t.Context(), actor, "ws", run.ID)
+	require.NoError(t, err)
+	require.Equal(t, StateSucceeded, final.State)
+	require.Len(t, calls, 3)
+	for _, repeat := range calls[1:] {
+		require.Equal(t, queued, repeat.Previous)
+		require.Equal(t, calls[0].Inputs, repeat.Inputs)
+		require.Equal(t, calls[0].StepID, repeat.StepID)
+	}
+}
+
+type stoppableActions struct {
+	actionFunc
+	stop func(runID string) error
+}
+
+func (a stoppableActions) StopReplies(_ context.Context, _ bun.IDB, _ workspaceaccess.StoredAuthority, _, runID string) error {
+	return a.stop(runID)
+}
+
+// A run that says it was cancelled while its reply still goes out could not be
+// cancelled again.
+func TestARunIsCancelledOnlyTogetherWithItsReplies(t *testing.T) {
+	t.Parallel()
+	refuse := errors.New("the queue is busy")
+	var stopped []string
+	s, actor := workflowTestService(t, stoppableActions{
+		actionFunc: func(context.Context, EffectRequest) (EffectResult, error) { return EffectResult{Pending: true}, nil },
+		stop:       func(runID string) error { stopped = append(stopped, runID); return refuse },
+	})
+	workflow := saveTestWorkflow(t, s, actor, []Step{{ID: "reply", Kind: KindReply, Inputs: map[string]Value{"rendition_id": literal("live"), "text": literal("More detail")}}})
+	run, err := s.Start(t.Context(), actor, "ws", workflow.ID, ModeLive, map[string]any{}, workflow.Revision)
+	require.NoError(t, err)
+	runJob(t, s, run.ID)
+	waiting, err := s.GetRun(t.Context(), actor, "ws", run.ID)
+	require.NoError(t, err)
+
+	_, err = s.Cancel(t.Context(), actor, "ws", run.ID, waiting.Revision)
+	require.ErrorIs(t, err, refuse)
+	unchanged, err := s.GetRun(t.Context(), actor, "ws", run.ID)
+	require.NoError(t, err)
+	require.Equal(t, StateWaiting, unchanged.State)
+
+	refuse = nil
+	cancelled, err := s.Cancel(t.Context(), actor, "ws", run.ID, unchanged.Revision)
+	require.NoError(t, err)
+	require.Equal(t, StateCancelled, cancelled.State)
+	require.Equal(t, []string{run.ID, run.ID}, stopped)
 }
 
 func TestRunKeepsSavedDefinitionBranchesAndTypedBindingsAcrossRestart(t *testing.T) {

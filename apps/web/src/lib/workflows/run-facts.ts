@@ -43,8 +43,8 @@ export function runResult(run: Pick<RunSummary, 'definition' | 'steps'>): string
 		done.includes('comment_reply') ||
 		done.includes('private_comment_reply')
 	)
-		return m.workflows_result_replied();
-	return m.common_completed();
+		return m.workflows_comment_sent();
+	return run.steps?.at(-1)?.state === 'skipped' ? m.workflows_skipped() : m.common_completed();
 }
 
 /** The clock time today, with its date on any other day. */

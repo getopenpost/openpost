@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/providerwrite"
@@ -109,6 +110,25 @@ func TestEveryPublisherHasAConformanceScenario(t *testing.T) {
 		delete(covered, registration)
 	}
 	require.Empty(t, covered, "scenarios for publishers that are not registered")
+}
+
+// TakesReplies decides before anything is queued, so it has to name exactly the
+// networks whose publisher can send a reply.
+func TestRepliesAreOfferedWhereThePublisherSendsThem(t *testing.T) {
+	sends := map[string]bool{}
+	for _, scenario := range conformanceScenarios() {
+		sends[scenario.registration] = sends[scenario.registration] || scenario.request.ReplyToID != ""
+	}
+	require.NotEmpty(t, sends)
+	for registration, reply := range sends {
+		provider, _, _ := strings.Cut(registration, ":")
+		require.Equal(t, reply, capabilities.TakesReplies(models.SocialAccount{Platform: provider}, true), registration)
+	}
+	// Instagram has no way to add to our own post, only to a comment.
+	require.False(t, capabilities.TakesReplies(models.SocialAccount{Platform: "instagram"}, false))
+	require.True(t, capabilities.TakesReplies(models.SocialAccount{Platform: "threads"}, false))
+	// The same network through Zernio only publishes posts.
+	require.False(t, capabilities.TakesReplies(models.SocialAccount{Platform: "threads", PublishingConnectionID: "connection-1"}, true))
 }
 
 func TestEveryPublisherFollowsTheWriteOutcomeRule(t *testing.T) {

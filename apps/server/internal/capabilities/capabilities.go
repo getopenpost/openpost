@@ -1060,6 +1060,23 @@ func TakesOnePost(provider string) bool {
 	return false
 }
 
+// TakesReplies reports whether OpenPost can send a reply from an account, under
+// its own post or under a comment on it. Accounts connected through another
+// service only publish there. Callers ask before they queue a reply.
+func TakesReplies(account models.SocialAccount, underComment bool) bool {
+	if account.PublishingConnectionID != "" {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(account.Platform)) {
+	case ProviderInstagram:
+		return underComment
+	case ProviderGoogleBusiness, ProviderLemmy, ProviderPeerTube, ProviderPieFed, ProviderPinterest,
+		ProviderSlack, ProviderSnapchat, ProviderTelegram, ProviderTikTok, ProviderYouTube:
+		return false
+	}
+	return true
+}
+
 func selectDestinationCapability(catalog []Capability, provider string, input ResolveInput, shape, preset string) *Capability {
 	requested := strings.TrimSpace(input.RequestedOutputProfile)
 	if requested != "" {

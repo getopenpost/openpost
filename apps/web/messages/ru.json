@@ -5799,7 +5799,6 @@
 	"workflows_metrics": "Прочитать показатели",
 	"workflows_metrics_help": "Использовать свежую собранную аналитику.",
 	"workflows_reply": "Ответить на пост",
-	"workflows_reply_help": "Поставить подготовленный ответ на опубликованный вариант в очередь.",
 	"workflows_release_template": "Анонс выпуска GitHub",
 	"workflows_release_template_help": "Превращайте каждый новый выпуск в черновик для проверки.",
 	"workflows_feed_template": "Превращение статей в черновики",

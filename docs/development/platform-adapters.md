@@ -59,7 +59,7 @@ A 429 proves a refusal, so ordinary rate limits keep retrying. The exceptions ar
 
 A later step never turns a live post into a failure. Keep the post ID and name the refused step in `RefusedParts`, which the author sees on the destination. Where the network lets the client choose the post's key, as Bluesky does, save the key before sending so a lost answer can be looked up.
 
-`publish_conformance_test.go` runs every registered publisher through these cases. A new network needs a scenario there.
+`publish_conformance_test.go` runs every registered publisher through these cases. A new network needs a scenario there. `capabilities.TakesReplies` must name exactly the networks whose scenarios send a reply.
 
 ### Answers to comments
 

@@ -5807,7 +5807,6 @@
 	"workflows_metrics": "Leggi le metriche",
 	"workflows_metrics_help": "Utilizza analisi fresche e raccolte.",
 	"workflows_reply": "Rispondi al post",
-	"workflows_reply_help": "Metti in coda una risposta preparata a una variante pubblicata.",
 	"workflows_release_template": "Annunciare una versione di GitHub",
 	"workflows_release_template_help": "Trasforma ogni nuova versione in una bozza per la revisione.",
 	"workflows_feed_template": "Trasforma gli articoli in bozze",

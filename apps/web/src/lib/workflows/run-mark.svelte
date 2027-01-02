@@ -10,6 +10,8 @@
 		<ProtectedIcon icon="error" class={`${className} text-destructive`} />
 	{:else if state === 'succeeded'}
 		<ThemeIcon role="check" class={[className, 'text-success-foreground']} />
+	{:else if state === 'skipped'}
+		<ThemeIcon role="remove" class={[className, 'text-muted-foreground']} />
 	{:else if state === 'running'}
 		<ThemeIcon role="send" class={[className, 'text-muted-foreground']} />
 	{:else}

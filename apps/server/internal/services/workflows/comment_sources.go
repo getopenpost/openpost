@@ -173,7 +173,7 @@ func commentItemBackfilled(ctx context.Context, db bun.IDB, itemID string) (bool
 }
 
 func commentResponseSteps(steps []Step) bool {
-	return findStep(steps, func(step Step) bool { return isCommentAction(step.Kind) || step.Fallback == "review" }) != nil
+	return HasStep(steps, func(step Step) bool { return isCommentAction(step.Kind) || step.Fallback == "review" })
 }
 
 func commentPhraseMatches(body, keyword string) bool {

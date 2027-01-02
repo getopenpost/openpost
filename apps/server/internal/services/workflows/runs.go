@@ -170,11 +170,12 @@ func (s *Service) loadRun(ctx context.Context, workspaceID, id string) (runRecor
 }
 
 func (s *Service) Cancel(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, id string, expected int) (Run, error) {
-	if _, err := s.authorize(ctx, actor, workspaceID, workspaceaccess.LevelAdminister); err != nil {
+	authority, err := s.authorize(ctx, actor, workspaceID, workspaceaccess.LevelAdminister)
+	if err != nil {
 		return Run{}, err
 	}
 	var cancelled runRecord
-	err := organizationguard.WithWorkspace(ctx, s.db, workspaceID, func(ctx context.Context, tx bun.IDB) error {
+	err = organizationguard.WithWorkspace(ctx, s.db, workspaceID, func(ctx context.Context, tx bun.IDB) error {
 		runs, err := s.cancelActiveRuns(ctx, tx, workspaceID, tx.NewUpdate().Where("id = ? AND revision = ?", id, expected))
 		if err != nil {
 			return err
@@ -183,23 +184,21 @@ func (s *Service) Cancel(ctx context.Context, actor workspaceaccess.ActorFacts, 
 			return ErrState
 		}
 		cancelled = runs[0]
-		return nil
+		return s.stopReplies(ctx, tx, authority, "", id)
 	})
 	if err != nil {
 		return Run{}, err
 	}
 	s.tryApprovalNotice(ctx, cancelled, "resolved")
-	if stopper, ok := s.actions.(ReplyStopper); ok {
-		authority, err := s.authorize(ctx, actor, workspaceID, workspaceaccess.LevelAdminister)
-		if err != nil {
-			return Run{}, err
-		}
-		if err := stopper.StopReplies(ctx, authority, "", id); err != nil {
-			return Run{}, err
-		}
-	}
-
 	return s.GetRun(ctx, actor, workspaceID, id)
+}
+
+func (s *Service) stopReplies(ctx context.Context, tx bun.IDB, authority workspaceaccess.StoredAuthority, workflowID, runID string) error {
+	stopper, ok := s.actions.(ReplyStopper)
+	if !ok {
+		return nil
+	}
+	return stopper.StopReplies(ctx, tx, authority, workflowID, runID)
 }
 
 func findResult(results []StepResult, stepID string) *StepResult {
@@ -243,11 +242,10 @@ func (s *Service) Approve(ctx context.Context, actor workspaceaccess.ActorFacts,
 		inputs := map[string]any{}
 		maps.Copy(inputs, step.Inputs)
 		inputs["approved"] = true
-		inputs["workflow_id"] = record.WorkflowID
 		if len(replyText) > 0 {
 			inputs["text"] = replyText[0]
 		}
-		effect, err := s.actions.Execute(ctx, EffectRequest{Kind: step.Kind, Inputs: inputs, Authority: authority, RunID: id, StepID: step.StepID})
+		effect, err := s.actions.Execute(ctx, EffectRequest{Kind: step.Kind, Inputs: inputs, Authority: authority, WorkflowID: record.WorkflowID, RunID: id, StepID: step.StepID})
 		if err != nil {
 			return Run{}, err
 		}
@@ -282,7 +280,7 @@ func (s *Service) approvePost(ctx context.Context, record runRecord, authority w
 	}
 	approved, err := s.actions.Execute(ctx, EffectRequest{
 		Kind: KindApproval, Inputs: map[string]any{"publication_id": step.Inputs["publication_id"], "revision": revision},
-		Authority: authority, RunID: record.ID, StepID: step.StepID, ExpiresAt: policy.clock(record).Add(MaxRunAge),
+		Authority: authority, WorkflowID: record.WorkflowID, RunID: record.ID, StepID: step.StepID, ExpiresAt: policy.clock(record).Add(MaxRunAge),
 	})
 	return approved.Output, err
 }
@@ -384,6 +382,12 @@ func decodeRun(record runRecord) (Run, error) {
 func (s *Service) CancelCommentReplyRuns(ctx context.Context, tx bun.Tx, workspaceID string, ids []string) error {
 	_, err := s.cancelActiveRuns(ctx, tx, workspaceID, tx.NewUpdate().Where("id IN (?)", bun.List(ids)))
 	return err
+}
+
+// RunActive reports whether a run may still act. To a caller that holds the
+// organization lock, no cancellation can overtake the answer.
+func RunActive(ctx context.Context, db bun.IDB, runID string) (bool, error) {
+	return db.NewSelect().Model((*runRecord)(nil)).Where("id = ? AND state IN (?)", runID, bun.List(activeRunStates)).Exists(ctx)
 }
 
 func (s *Service) cancelActiveRuns(ctx context.Context, tx bun.IDB, workspaceID string, update *bun.UpdateQuery) ([]runRecord, error) {

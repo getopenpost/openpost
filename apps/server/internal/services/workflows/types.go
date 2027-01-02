@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/uptrace/bun"
 )
 
 const (
@@ -24,6 +25,7 @@ const (
 	StateWaiting       = "waiting"
 	StateApproval      = "awaiting_approval"
 	StateSucceeded     = "succeeded"
+	StateSkipped       = "skipped"
 	StateFailed        = "failed"
 	StateCancelled     = "cancelled"
 	ModeTest           = "test"
@@ -72,6 +74,7 @@ var (
 	ErrInvalid      = errors.New("invalid workflow")
 	ErrSizeLimit    = errors.New("workflow data size limit exceeded")
 	ErrState        = errors.New("workflow run is no longer in the expected state")
+	ErrCancelled    = errors.New("run cancelled before the next action")
 )
 
 type WorkflowDefinition struct {
@@ -204,15 +207,20 @@ type EffectRequest struct {
 	Kind                 string
 	Inputs               map[string]any
 	Authority            workspaceaccess.StoredAuthority
+	WorkflowID           string
 	RunID                string
 	StepID               string
-	ExpiresAt            time.Time
+	// Previous is what this step returned when it last asked to be repeated.
+	Previous  map[string]any
+	ExpiresAt time.Time
 	// Test asks the owner for a result the author can inspect without creating
 	// or changing posts. Only node tests set it.
 	Test bool
 }
 
 type EffectResult struct {
+	// Stop ends the run here without failing it, because the step had nothing
+	// left to act on. The step is shown as skipped.
 	Stop   bool
 	Review bool
 	Output map[string]any
@@ -254,11 +262,14 @@ type WorkflowCredentialRequest struct {
 	HeaderName     string `json:"header_name,omitempty" maxLength:"100"`
 }
 
+// ReplyStopper takes back what a cancelled run, or every run of a workflow,
+// still has in the queue. It works in the transaction that cancels the runs,
+// which holds the organization lock.
 type ReplyStopper interface {
-	StopReplies(context.Context, workspaceaccess.StoredAuthority, string, string) error
+	StopReplies(ctx context.Context, tx bun.IDB, authority workspaceaccess.StoredAuthority, workflowID, runID string) error
 }
-type CommentSourceValidator interface {
-	ValidateCommentSource(context.Context, workspaceaccess.StoredAuthority, Source, []Step) error
+type SourceValidator interface {
+	ValidateSource(context.Context, workspaceaccess.StoredAuthority, Source, []Step) error
 }
 
 func isCommentReply(kind string) bool {

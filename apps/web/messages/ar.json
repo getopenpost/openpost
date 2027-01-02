@@ -5814,7 +5814,6 @@
 	"workflows_metrics": "قراءة المقاييس",
 	"workflows_metrics_help": "استخدم تحليلات حديثة تم جمعها.",
 	"workflows_reply": "الرد على المنشور",
-	"workflows_reply_help": "أضف ردًا جاهزًا إلى قائمة الانتظار لنسخة منشورة.",
 	"workflows_release_template": "الإعلان عن إصدار GitHub",
 	"workflows_release_template_help": "حوّل كل إصدار جديد إلى مسودة للمراجعة.",
 	"workflows_feed_template": "تحويل المقالات إلى مسودات",

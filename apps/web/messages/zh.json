@@ -5750,7 +5750,6 @@
 	"workflows_metrics": "读取指标",
 	"workflows_metrics_help": "使用已采集的最新分析数据。",
 	"workflows_reply": "回复帖子",
-	"workflows_reply_help": "将预先写好的回复加入已发布变体的队列。",
 	"workflows_release_template": "宣布 GitHub 新版本",
 	"workflows_release_template_help": "将每个新版本转为待审核的草稿。",
 	"workflows_feed_template": "将文章转为草稿",

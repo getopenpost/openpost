@@ -395,6 +395,8 @@ func (h *PublicationHandler) preparePublicationReviewTx(ctx context.Context, tx 
 	if err != nil {
 		return models.PublicationReview{}, err
 	}
+	// Where a post came from is not part of what a client is asked about.
+	snapshot.CopiedFrom = nil
 	encoded, err := json.Marshal(snapshot)
 	if err != nil {
 		return models.PublicationReview{}, err

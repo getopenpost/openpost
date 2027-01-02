@@ -58,6 +58,8 @@ const (
 	TypeTrackedLinkSweep        = "tracked_link_sweep"
 	TypeInstagramRecheck        = "instagram_recheck"
 	TypeWorkflowSweep           = "workflow_sweep"
+	TypeCrosspostSweep          = "crosspost_sweep"
+	TypeCrosspostCopy           = "crosspost_copy"
 	TypeWorkflowPoll            = "workflow_poll"
 	TypeWorkflowRun             = "workflow_run"
 	TypeWorkflowApprovalNotice  = "workflow_approval_notice"
@@ -102,6 +104,7 @@ const (
 	ExecuteTrackedLinkSweep      ExecutionKind = "tracked_link_sweep"
 	ExecuteInstagramRecheck      ExecutionKind = "instagram_recheck"
 	ExecuteWorkflow              ExecutionKind = "workflow"
+	ExecuteCrosspost             ExecutionKind = "crosspost"
 )
 
 // FailurePolicy describes how the runtime interprets an execution error.
@@ -143,6 +146,8 @@ const (
 	LaneCollection Lane = "collection"
 	// LaneWorkflows runs workflow steps, which may call HTTP services and AI.
 	LaneWorkflows Lane = "workflows"
+	// LaneCrossposts notices new posts on watched accounts and copies them.
+	LaneCrossposts Lane = "crossposts"
 	// LaneBuild runs the AI builds and generated images people come back to.
 	LaneBuild Lane = "build"
 	// LaneUpkeep probes stored media and deletes what is no longer used.
@@ -176,6 +181,9 @@ func Lanes() []LaneWorkers {
 		{LaneInboxSend, 1},
 		{LaneCollection, 1},
 		{LaneWorkflows, 1},
+		// One reads accounts while the other copies, so a slow download never
+		// delays the next check.
+		{LaneCrossposts, 2},
 		{LanePlanning, 1},
 		{LaneBuild, 1},
 		{LaneMediaVerify, 1},
@@ -335,6 +343,8 @@ var definitions = withRuntimePolicy(map[string]Definition{
 		"Checking an older Instagram post failed. OpenPost will retry when the failure is temporary.", ""),
 	TypeTrackedLinkSweep:       {Type: TypeTrackedLinkSweep, DefaultMaxAttempts: 5, Recurrence: 15 * time.Second, Execution: ExecuteTrackedLinkSweep, Failure: FailureDefault, Recovery: RecoveryRequeue},
 	TypeWorkflowSweep:          {Type: TypeWorkflowSweep, DefaultMaxAttempts: 5, Recurrence: time.Minute, Execution: ExecuteWorkflow, Failure: FailureDefault, Recovery: RecoveryRequeue},
+	TypeCrosspostSweep:         {Type: TypeCrosspostSweep, DefaultMaxAttempts: 5, Recurrence: time.Minute, Execution: ExecuteCrosspost, Failure: FailureDefault, Recovery: RecoveryRequeue},
+	TypeCrosspostCopy:          {Type: TypeCrosspostCopy, DefaultMaxAttempts: 5, Recurrence: time.Minute, Execution: ExecuteCrosspost, Failure: FailureDefault, Recovery: RecoveryRequeue},
 	TypeWorkflowPoll:           definition(TypeWorkflowPoll, 3, ExecuteWorkflow, FailureDefault, RecoveryRequeue),
 	TypeWorkflowRun:            definition(TypeWorkflowRun, 5, ExecuteWorkflow, FailureDefault, RecoveryRequeue),
 	TypeWorkflowApprovalNotice: definition(TypeWorkflowApprovalNotice, 5, ExecuteWorkflow, FailureDefault, RecoveryRequeue),
@@ -386,6 +396,8 @@ var (
 		TypeGrowthDiscovery:         LaneCollection,
 		TypeInstagramRecheck:        LaneCollection,
 		TypeWorkflowPoll:            LaneWorkflows,
+		TypeCrosspostSweep:          LaneCrossposts,
+		TypeCrosspostCopy:           LaneCrossposts,
 		TypeWorkflowRun:             LaneWorkflows,
 		TypePublicationBuild:        LaneBuild,
 		TypeRepurposeSuggestions:    LaneBuild,

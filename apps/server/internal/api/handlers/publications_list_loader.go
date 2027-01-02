@@ -137,7 +137,15 @@ func (h *PublicationHandler) loadPublicationResponsesWithDB(
 		}
 		body = append(body, response)
 	}
-	return body, attachFirstComments(ctx, db, body)
+	return body, attachOutcomes(ctx, db, body)
+}
+
+// attachOutcomes adds what other parts of OpenPost know about these posts.
+func attachOutcomes(ctx context.Context, db bun.IDB, publications []PublicationResponse) error {
+	if err := attachFirstComments(ctx, db, publications); err != nil {
+		return err
+	}
+	return attachOriginals(ctx, db, publications)
 }
 
 // loadRenditionAccounts resolves destination account identity for publication
@@ -504,4 +512,34 @@ func renditionSegmentResponses(
 		})
 	}
 	return out
+}
+
+// attachOriginals names the original of every post copied from another
+// network. A connected app learns only about accounts it was given.
+func attachOriginals(ctx context.Context, db bun.IDB, publications []PublicationResponse) error {
+	ids := make([]string, len(publications))
+	for i, publication := range publications {
+		ids[i] = publication.ID
+	}
+	var originals []struct {
+		PublicationID string
+		publicationservice.CopiedFrom
+	}
+	if err := db.NewSelect().TableExpr("crosspost_copies AS copy").DistinctOn("copy.publication_id").
+		ColumnExpr("copy.publication_id, origin.platform, origin.id AS account_id, COALESCE(item.source_url, '') AS url").
+		Join("JOIN social_accounts AS origin ON origin.id = copy.origin_account_id").
+		Join("LEFT JOIN crosspost_items AS item ON item.id = copy.item_id").
+		Where("copy.publication_id IN (?)", bun.List(ids)).
+		Where("?", externalapps.SeesAccount(middleware.Actor(ctx), "origin.id")).
+		Order("copy.publication_id").Scan(ctx, &originals); err != nil {
+		return huma.Error500InternalServerError("failed to load the originals of copied posts")
+	}
+	for _, original := range originals {
+		for i := range publications {
+			if publications[i].ID == original.PublicationID {
+				publications[i].CopiedFrom = &original.CopiedFrom
+			}
+		}
+	}
+	return nil
 }

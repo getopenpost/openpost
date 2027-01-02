@@ -22,6 +22,8 @@ import (
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
 	billingservice "github.com/openpost/backend/internal/services/billing"
 	botingressservice "github.com/openpost/backend/internal/services/botingress"
+	"github.com/openpost/backend/internal/services/crossposts"
+	"github.com/openpost/backend/internal/services/dataretention"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
 	"github.com/openpost/backend/internal/services/externalwebhooks"
 	"github.com/openpost/backend/internal/services/feedback"
@@ -130,6 +132,7 @@ type Services struct {
 	Tokens                *tokenmanager.TokenManager
 	Storage               mediastore.BlobStorage
 	Workflows             *workflows.Service
+	Crossposts            *crossposts.Service
 	Feedback              *feedback.Service
 	OwnerIssues           *ownerissues.Automation
 	OwnerMail             *ownermail.Service
@@ -204,6 +207,7 @@ func (w *BackgroundWorker) registerExecutors() {
 		return trackedlinks.NewService(w.db, s.TrackedLinks).Sweep(ctx)
 	})
 	add(jobregistry.ExecuteWorkflow, s.Workflows != nil, byType(s.Workflows))
+	add(jobregistry.ExecuteCrosspost, s.Crossposts != nil, byType(s.Crossposts))
 	add(jobregistry.ExecuteFeedback, s.Feedback != nil, func(ctx context.Context, job *models.Job) error {
 		return s.Feedback.HandleDeliveryJob(ctx, job.Payload)
 	})
@@ -673,6 +677,9 @@ func (w *BackgroundWorker) pruneFinishedJobs(ctx context.Context) {
 	}
 	if runs > 0 {
 		log.Printf("[Worker %s] pruned %d finished planning run(s) past retention\n", w.workerID, runs)
+	}
+	if _, err := dataretention.PurgeCrosspostItems(ctx, w.db, time.Now().UTC()); err != nil && ctx.Err() == nil {
+		log.Printf("[Worker %s] %v\n", w.workerID, err)
 	}
 }
 

@@ -57,6 +57,7 @@ import (
 	cliauth "github.com/openpost/backend/internal/services/cli_auth"
 	"github.com/openpost/backend/internal/services/contentfreshness"
 	"github.com/openpost/backend/internal/services/contentreview"
+	"github.com/openpost/backend/internal/services/crossposts"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/discordpresence"
 	"github.com/openpost/backend/internal/services/emailchange"
@@ -953,6 +954,11 @@ func main() {
 	}
 	publicationHandlers := apiroutes.NewPublicationHandlers(publicationDeps)
 	publicationHandlers.WireWorkflowActions(publicationDeps)
+	crosspostService := crossposts.NewService(crossposts.Config{
+		DB: db, Adapters: providers, Connections: connectionFeatures, Tokens: tokenManager,
+		Costs: usageService, Notifications: notificationService,
+	})
+	publicationHandlers.WireCrossposts(crosspostService, mediaHandler)
 
 	var worker *queue.BackgroundWorker
 	var laneWorkers inboxWorkers
@@ -974,7 +980,7 @@ func main() {
 		workerServices := queue.Services{
 			TrackedLinks: linkConfig,
 			Publisher:    publishSvc, Tokens: tokenManager, Storage: storage,
-			Workflows: workflowService, Feedback: feedbackService, Analytics: analyticsService,
+			Workflows: workflowService, Crossposts: crosspostService, Feedback: feedbackService, Analytics: analyticsService,
 			// Every worker validates the complete lane. Without a sender, queued mail fails closed.
 			OwnerMail:      ownermail.New(ownerSender, db, cfg.PublicURL),
 			OwnerIssues:    ownerissues.NewAutomation(db, cfg.Edition, cfg.OwnerUserID, evaluator, cfg.EffectiveDecisionModel()),
@@ -1014,6 +1020,9 @@ func main() {
 		}
 		if err := workflowService.ScheduleSweep(context.Background(), time.Now().UTC()); err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to schedule workflows: %v", err)
+		}
+		if err := crosspostService.Schedule(context.Background()); err != nil {
+			fatalfWithDiagnostics(diagnosticsReporter, "failed to schedule copies of new posts: %v", err)
 		}
 		if err := videoProcessingService.EnqueuePendingAnalysis(context.Background()); err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to schedule pending video analysis: %v", err)
@@ -1125,6 +1134,7 @@ func main() {
 			WaitlistService:           registrationWaitlist,
 			DB:                        db,
 			WorkflowService:           workflowService,
+			CrosspostService:          crosspostService,
 			Readiness:                 readiness,
 			AuthService:               authService,
 			Authenticator:             authenticator,

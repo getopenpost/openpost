@@ -8963,6 +8963,7 @@
 	"settings_provider_cost_dm_received": "Messages received",
 	"analytics_repurpose_direction": "Say the same idea in a fresh way.",
 	"notifications_event_ai_work_finished": "AI work finished",
+	"notifications_event_copy_needs_decision": "Copied post needs you",
 	"ideate_background_dialog": "You can close this. We'll tell you when it's ready.",
 	"ideate_background_page": "You can leave this page. We'll tell you when it's ready.",
 	"ideate_posts_ready": "Your posts are ready",

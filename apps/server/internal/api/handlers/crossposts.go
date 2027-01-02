@@ -181,13 +181,7 @@ func (h *CrosspostHandler) operation(operation huma.Operation, api huma.API) hum
 }
 
 func (h *CrosspostHandler) allow(ctx context.Context, workspaceID string, level workspaceaccess.Level) error {
-	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, middleware.GetUserID(ctx), level); err != nil {
-		return err
-	}
-	if h.service == nil {
-		return huma.Error503ServiceUnavailable("Copying new posts is not available on this server.")
-	}
-	return nil
+	return requireWorkspaceLevel(ctx, h.db, workspaceID, middleware.GetUserID(ctx), level)
 }
 
 func crosspostProblem(err error) error {

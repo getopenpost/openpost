@@ -35,6 +35,7 @@ A worker claims its lane's kinds one at a time, so a kind that can take minutes 
 | `inbox_collection`, `inbox_send` | Messages, and the replies and review actions people send                                        |
 | `collection`                     | Analytics, comments, account activity and imports, read page after page                         |
 | `workflows`                      | Workflow polls and runs, which may call HTTP services and AI                                    |
+| `crossposts` (2 workers)         | Noticing new posts on watched accounts, and copying them with their files                       |
 | `planning`                       | AI planning runs a person waits on                                                              |
 | `build`                          | Publication builds, clip suggestions and generated images                                       |
 | `media_verify`                   | Hashing large uploads, up to 16 GiB                                                             |

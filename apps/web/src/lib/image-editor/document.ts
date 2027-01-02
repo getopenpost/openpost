@@ -89,6 +89,11 @@ export function blankImageEditorPage(name = 'Page 1'): ImageEditorPage {
 	};
 }
 
+/** A page nobody named goes by its place. Its stored name still says where it was made. */
+export function isDefaultImageEditorPageName(name: string): boolean {
+	return /^page\s+\d+$/i.test(name.trim());
+}
+
 export function blankImageEditorDocument(preset: ImageEditorPreset): ImageEditorDocument {
 	return {
 		schema_version: IMAGE_EDITOR_SCHEMA_VERSION,

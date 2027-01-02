@@ -31,7 +31,7 @@
 	import { completeImageEditorReturnToken } from '../api';
 	import { OnDemand } from '#lib/on-demand.svelte.ts';
 	import { imageEditorPageAnimations } from '../animation';
-	import { imageEditorPageHasTransparency } from '../document';
+	import { imageEditorPageHasTransparency, isDefaultImageEditorPageName } from '../document';
 	import { useImageEditor } from '../editor.svelte';
 	import { imageEditorExportBudget } from '../export-budget';
 	import {
@@ -915,7 +915,7 @@
 										onclick={() => togglePageIncluded(page.id)}
 									>
 										<span class="tabular-nums">{index + 1}</span>
-										{#if page.name && page.name !== `Page ${index + 1}`}
+										{#if page.name && !isDefaultImageEditorPageName(page.name)}
 											<span class="max-w-20 truncate">· {page.name}</span>
 										{/if}
 									</button>

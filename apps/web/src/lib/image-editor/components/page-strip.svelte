@@ -12,6 +12,7 @@
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import PageMenuItems from './page-menu-items.svelte';
 	import TemplatePreview from './template-preview.svelte';
+	import { isDefaultImageEditorPageName } from '../document';
 	import { onFirstOpen } from '../on-first-open.svelte';
 	import { imageEditorPageDimensions } from '../page-dimensions';
 	import { m } from '#lib/paraglide/messages.js';
@@ -106,7 +107,9 @@
 	}
 
 	function displayPageName(name: string, index: number): string {
-		return /^Page \d+$/.test(name) ? m.image_editor_default_page_name({ number: index + 1 }) : name;
+		return isDefaultImageEditorPageName(name)
+			? m.image_editor_default_page_name({ number: index + 1 })
+			: name;
 	}
 
 	function beginRenamePage(): void {

@@ -1,3 +1,5 @@
+import { isDefaultImageEditorPageName } from './document';
+
 function sanitizeFilenamePart(value: string, fallback: string): string {
 	return (
 		value
@@ -18,8 +20,7 @@ export function imageEditorPageFilename(
 ): string {
 	const title = sanitizeFilenamePart(designTitle, 'openpost-design');
 	const number = String(pageIndex + 1).padStart(2, '0');
-	const genericName = /^page\s+\d+$/i.test(pageName.trim());
-	const page = genericName
+	const page = isDefaultImageEditorPageName(pageName)
 		? `page-${number}`
 		: `${number}-${sanitizeFilenamePart(pageName, 'page')}`;
 	return `${title}-${page}.${extension}`;

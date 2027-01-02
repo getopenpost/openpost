@@ -13,7 +13,8 @@ import {
 	estimateImageEditorDocumentBytes,
 	isEmptyImageEditorPaintLayer,
 	imageEditorID,
-	imageEditorLayerRenderOrder
+	imageEditorLayerRenderOrder,
+	isDefaultImageEditorPageName
 } from './document';
 import { defaultLayerEffects, defaultTextCurve, imageEditorMaskRadiusLimit } from './effects';
 import { applyImageEditorBrand } from './brand-apply';
@@ -2840,7 +2841,7 @@ export class ImageEditorController {
 		const { name } = this.activePage;
 		const page = cloneImageEditorPage(
 			this.activePage,
-			/^Page \d+$/.test(name) ? name : m.image_editor_layer_copy_name({ name })
+			isDefaultImageEditorPageName(name) ? name : m.image_editor_layer_copy_name({ name })
 		);
 		page.width_px = this.activePageDimensions.width;
 		page.height_px = this.activePageDimensions.height;

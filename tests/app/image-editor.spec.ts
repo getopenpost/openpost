@@ -790,6 +790,12 @@ test.describe("image editor page text", () => {
       [1080, 1080],
       [720, 1280],
     ]);
+    // Nobody named these pages, so they go by their place and not by the page they were copied from.
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    const exportDialog = page.getByRole("dialog", { name: /^Export/ });
+    await expect(exportDialog.getByRole("button", { name: /^\d( |$)/ })).toHaveText(["1", "2"]);
+    await page.keyboard.press("Escape");
+    await expect(exportDialog).toBeHidden();
     await strip.getByRole("button", { name: /1080 × 1080 px/ }).click();
     await page.getByRole("menuitem", { name: "Tools", exact: true }).click();
     await page.getByRole("menuitem", { name: /^Shape\b/ }).click();

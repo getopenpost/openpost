@@ -150,7 +150,7 @@ export const marketingGuides = [
     slug: "moving-from-tweet-hunter",
     thumbnail: "best-time-to-post-calculator",
     reviewedAt: "2027-01-02",
-    pageTitle: "Moving from Tweet Hunter: what to save before it closes - OpenPost",
+    pageTitle: "Tweet Hunter is closing: what to save first - OpenPost",
     question: "Tweet Hunter is closing. What should I save, and where do I go?",
     socialDescription:
       "Tweet Hunter closes on 31 January 2027. What to export, which scheduled posts to copy by hand, and what OpenPost does and does not replace.",

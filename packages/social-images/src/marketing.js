@@ -158,7 +158,7 @@ const staticMarketingEntries = [
     title: "Compare publishing, image and video tools - OpenPost",
     socialTitle: "Compare your tools. Choose for the job.",
     description:
-      "Compare OpenPost with Buffer, Postiz, Metricool, Hootsuite, Ferryman, Photoshop, DaVinci Resolve and Premiere Pro. Sourced costs, limits, and reasons to choose each tool.",
+      "Compare OpenPost with Buffer, Postiz, Metricool, Hootsuite, Ferryman, Photoshop, DaVinci Resolve and Premiere Pro, with sourced costs and limits.",
     label: "Comparisons",
     kind: "document",
     agentRepresentation: "static",

@@ -432,7 +432,7 @@ function pairGuide(pair) {
     slug: slugOf(pair),
     pair: { from: pair.from, to: pair.to, fromName: from.name, toName: to.name },
     reviewedAt,
-    pageTitle: `Cross-post from ${from.name} to ${to.name}${automatically} - OpenPost`,
+    pageTitle: `Cross-post ${from.name} to ${to.name}${automatically} - OpenPost`,
     question: `How do I cross-post from ${from.name} to ${place}${automatically}?`,
     socialDescription: `What fits when you copy a post from ${from.name} to ${place}, what to check by hand, and how to have each new post ${from.drafts ? "drafted" : "copied"} for you.`,
     answer: pair.answer,

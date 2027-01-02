@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/jobregistry"
@@ -276,6 +277,10 @@ func (w *BackgroundWorker) executeJobGuarded(ctx context.Context, job *models.Jo
 // limits aggregate as counts. Expected user outcomes stay in the app.
 func (w *BackgroundWorker) reportWorkerDiagnostic(job *models.Job, processErr error) {
 	if w.services.Diagnostics == nil || processErr == nil {
+		return
+	}
+	if database.IsUnavailable(processErr) {
+		w.services.Diagnostics.Report(diagnostics.DatabaseReport())
 		return
 	}
 	code, expected := classifyWorkerDiagnostic(processErr, job.Type)

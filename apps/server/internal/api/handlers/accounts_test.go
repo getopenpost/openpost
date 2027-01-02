@@ -13,7 +13,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
-	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/tokenmanager"
@@ -25,37 +24,27 @@ import (
 func TestRefreshAccountMetadataSeparatesUnsupportedAndFailedProfiles(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name     string
-		err      error
-		status   int
-		expected bool
+		name   string
+		err    error
+		status int
 	}{
-		{"unsupported", platform.ErrAccountMetadataRefreshUnsupported, http.StatusNotImplemented, true},
-		{"provider outage", &platform.HTTPError{StatusCode: http.StatusServiceUnavailable}, http.StatusBadGateway, false},
+		{"unsupported", platform.ErrAccountMetadataRefreshUnsupported, http.StatusNotImplemented},
+		{"provider outage", &platform.HTTPError{StatusCode: http.StatusServiceUnavailable}, http.StatusFailedDependency},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := newAccountMetadataTestServer(t, &destinationAccountMetadataAdapter{refreshErr: tc.err})
-			observed := diagnostics.WithResponseTracking(t.Context())
-			response := srv.request(observed)
+			response := srv.request(t.Context())
 			require.Equal(t, tc.status, response.Code, response.Body.String())
-			require.Equal(t, tc.expected, diagnostics.IsExpectedStatus(observed, response.Code))
 		})
 	}
 }
 
-func TestRefreshAccountMetadataDistinguishesMissingAdapterFromMissingTokenService(t *testing.T) {
+func TestRefreshAccountMetadataWithoutAnAdapterOrTokenServiceIsNotAvailable(t *testing.T) {
 	t.Parallel()
 	srv := newAccountMetadataTestServer(t, nil)
-	observed := diagnostics.WithResponseTracking(t.Context())
-	response := srv.request(observed)
-	require.Equal(t, http.StatusNotImplemented, response.Code)
-	require.True(t, diagnostics.IsExpectedStatus(observed, response.Code))
-
+	require.Equal(t, http.StatusNotImplemented, srv.request(t.Context()).Code)
 	srv.handler.tokenSource = nil
-	observed = diagnostics.WithResponseTracking(t.Context())
-	response = srv.request(observed)
-	require.Equal(t, http.StatusNotImplemented, response.Code)
-	require.False(t, diagnostics.IsExpectedStatus(observed, response.Code))
+	require.Equal(t, http.StatusNotImplemented, srv.request(t.Context()).Code)
 }
 
 func TestRefreshAccountMetadataForRevokedGrantRequiresReconnection(t *testing.T) {

@@ -153,7 +153,7 @@ export const composerSamples: Samples = {
 	'/posting-schedules/next-slot': {
 		get: { message: '', slot_time: at(slot.day, slot.clock) }
 	},
-	'/post-builder/status': { get: { rewrite: true } },
+	'/post-builder/status': { get: { captions: true, rewrite: true } },
 	'/publication-builds/config': { get: { available: true } },
 	'/publications/preflight': {
 		post: { ai_evaluated: false, findings: [], fingerprint: 'sample' }

@@ -196,6 +196,6 @@ func TestMastodonExchangeAcceptsDynamicInstanceTypedWithoutScheme(t *testing.T) 
 		"another replica": exchange(newHandler(), typedInstance),
 	} {
 		require.NotEqual(t, http.StatusConflict, resp.Code, "%s: %s", name, resp.Body.String())
-		require.Contains(t, resp.Body.String(), "Provider token exchange failed", name)
+		require.Contains(t, resp.Body.String(), "could not connect this account", name)
 	}
 }

@@ -20,15 +20,18 @@
 		return () => clearTimeout(timer);
 	});
 
-	const message = $derived(
-		serverConnection.status === 'offline'
-			? m.app_offline_line()
-			: serverConnection.status === 'unreachable'
-				? m.app_unreachable_line()
-				: returned
-					? m.app_back_online()
-					: ''
-	);
+	const message = $derived.by(() => {
+		switch (serverConnection.status) {
+			case 'offline':
+				return m.app_offline_line();
+			case 'unreachable':
+				return m.app_unreachable_line();
+			case 'database':
+				return m.app_database_line();
+			case 'online':
+				return returned ? m.app_back_online() : '';
+		}
+	});
 </script>
 
 <!-- Hangs from the top edge, in the space above every page header, so nothing moves or is covered. -->

@@ -81,6 +81,9 @@ function retryAfterSeconds(error: unknown): number | undefined {
 	return undefined;
 }
 
+/** The status OpenPost answers with when a service it had to ask failed or refused. */
+const OUTSIDE_FAILURE = 424;
+
 /** Why something failed, in terms a user can act on. */
 type ErrorReason =
 	| 'network'
@@ -205,10 +208,10 @@ function reasonMessage(reason: ErrorReason): string {
 
 /**
  * Statuses whose problem `detail` is written for the person who sent the
- * request: validation, conflicts and provider limits. Other statuses map to a
- * generic reason so internal text never leaks.
+ * request: validation, plan limits, conflicts and provider limits. Other
+ * statuses map to a generic reason so internal text never leaks.
  */
-const USER_DETAIL_STATUSES = new Set([400, 409, 422]);
+const USER_DETAIL_STATUSES = new Set([400, 402, 409, 422, OUTSIDE_FAILURE]);
 
 /** The server's own explanation when an API problem response carries one users can act on. */
 function ownProblemDetail(error: unknown): string | undefined {
@@ -266,9 +269,11 @@ function logOnce(error: unknown, context: string): void {
  * `m.video_editor_export_failed()`. A known reason is appended to it
  * ("The export could not finish. Browser storage is full..."); an unknown
  * error shows the context alone. A `UserFacingError` (also in the cause
- * chain) shows its own message. An API problem response with status 400,
- * 409 or 422 keeps the server's `detail`, which explains validation and
- * provider limits. The raw error is logged once.
+ * chain) shows its own message. An API problem response with status 400, 402,
+ * 409 or 422 keeps the server's `detail`, which explains validation, plan and
+ * provider limits. When another service failed (424), the server's `detail`
+ * already says what could not be done and is shown alone. The raw error is
+ * logged once.
  */
 export function toUserMessage(error: unknown, context: string): string {
 	logOnce(error, context);
@@ -278,6 +283,7 @@ export function toUserMessage(error: unknown, context: string): string {
 		current = current.cause;
 	}
 	const detail = problemDetail(error);
+	if (detail && errorStatus(error) === OUTSIDE_FAILURE) return detail;
 	if (detail) return m.error_with_reason({ context: asSentence(context), reason: detail });
 	const reason = errorReason(error);
 	if (!reason) return context;

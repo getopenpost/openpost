@@ -99,7 +99,7 @@ func (h *OAuthHandler) registerConnectionLinks(api huma.API, s publishingconnect
 	huma.Register(api, op("create-connection-link", http.MethodPost, "", "Create a single-use client connection link", true), func(ctx context.Context, in *CreateConnectionLinkInput) (*CreatedConnectionLink, error) {
 		id, token, err := s.CreateLink(ctx, actor(ctx), in.Body.WorkspaceID, in.Body.Platforms, in.Body.Days)
 		if err != nil {
-			return nil, zernioError(err)
+			return nil, zernioError(ctx, err)
 		}
 		out := &CreatedConnectionLink{NoStore: "no-store"}
 		out.Body.ID, out.Body.Token = id, token
@@ -108,24 +108,24 @@ func (h *OAuthHandler) registerConnectionLinks(api huma.API, s publishingconnect
 	huma.Register(api, op("list-connection-links", http.MethodGet, "", "List recent client connection links", true), func(ctx context.Context, in *ZernioWorkspaceInput) (*ConnectionLinkList, error) {
 		rows, err := s.Links(ctx, actor(ctx), in.WorkspaceID)
 		if err != nil {
-			return nil, zernioError(err)
+			return nil, zernioError(ctx, err)
 		}
 		return &ConnectionLinkList{NoStore: "no-store", Body: rows}, nil
 	})
 	huma.Register(api, op("revoke-connection-link", http.MethodPost, "/revoke", "Revoke a client connection link", true), func(ctx context.Context, in *RevokeConnectionLinkInput) (*struct{}, error) {
-		return nil, zernioError(s.RevokeLink(ctx, actor(ctx), in.Body.WorkspaceID, in.Body.ID))
+		return nil, zernioError(ctx, s.RevokeLink(ctx, actor(ctx), in.Body.WorkspaceID, in.Body.ID))
 	})
 	huma.Register(api, op("preview-connection-link", http.MethodPost, "/preview", "Show the receiving workspace and allowed networks", false), func(ctx context.Context, in *PreviewConnectionLinkInput) (*ConnectionLinkPreview, error) {
 		preview, err := s.PreviewLink(ctx, in.Body.Token)
 		if err != nil {
-			return nil, zernioError(err)
+			return nil, zernioError(ctx, err)
 		}
 		return &ConnectionLinkPreview{NoStore: "no-store", Body: preview}, nil
 	})
 	huma.Register(api, op("start-connection-link", http.MethodPost, "/start", "Start a client connection", false), func(ctx context.Context, in *StartConnectionLinkInput) (*ConnectionLinkLaunch, error) {
 		redirect, err := s.StartLink(ctx, in.Body.Token, in.Body.Platform, in.Body.Browser, h.frontendURL)
 		if err != nil {
-			return nil, zernioError(err)
+			return nil, zernioError(ctx, err)
 		}
 		out := &ConnectionLinkLaunch{NoStore: "no-store"}
 		out.Body.AuthURL = redirect
@@ -134,11 +134,11 @@ func (h *OAuthHandler) registerConnectionLinks(api huma.API, s publishingconnect
 	huma.Register(api, op("review-connection-link", http.MethodPost, "/review", "Review the accounts before sharing access", false), func(ctx context.Context, in *ReviewConnectionLinkInput) (*ConnectionLinkReview, error) {
 		review, err := s.ReviewLink(ctx, in.Body.Browser, in.Body.State)
 		if err != nil {
-			return nil, zernioError(err)
+			return nil, zernioError(ctx, err)
 		}
 		return &ConnectionLinkReview{NoStore: "no-store", Body: review}, nil
 	})
 	huma.Register(api, op("confirm-connection-link", http.MethodPost, "/confirm", "Connect only the accounts the client reviewed", false), func(ctx context.Context, in *ConfirmConnectionLinkInput) (*struct{}, error) {
-		return nil, zernioError(s.ConfirmLink(ctx, in.Body.Browser, in.Body.State, in.Body.Confirmation))
+		return nil, zernioError(ctx, s.ConfirmLink(ctx, in.Body.Browser, in.Body.State, in.Body.Confirmation))
 	})
 }

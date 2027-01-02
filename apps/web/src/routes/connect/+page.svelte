@@ -68,7 +68,7 @@
 				if (data) preview = data;
 				else {
 					error = failure(response.status);
-					canRetry = response.status === 429 || response.status >= 500;
+					canRetry = [424, 429].includes(response.status) || response.status >= 500;
 				}
 			} else if (callbackState && (browser = sessionStorage.getItem(tabKey) ?? '')) {
 				const { data, response } = await client.POST('/connection-links/review', {

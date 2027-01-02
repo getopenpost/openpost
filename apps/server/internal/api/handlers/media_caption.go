@@ -12,10 +12,8 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/bounded"
-	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/imagecaption"
@@ -61,7 +59,7 @@ func (h *MediaHandler) RegisterImageCaptionRoutes(api huma.API, captioner imagec
 		Description: "Generates alternative text from the stored 400-pixel JPEG thumbnail and optional post text used as untrusted context, then saves it only when the media still has no alternative text.",
 		Tags:        []string{tagMedia},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authn)},
-		Errors:      []int{400, 403, 404, 429, 502, 503},
+		Errors:      []int{400, 403, 404, 424, 429, 501, 502, 503},
 	}, func(ctx context.Context, input *GenerateMediaAltTextInput) (*GenerateMediaAltTextOutput, error) {
 		return h.generateMediaAltText(ctx, input, captioner, limiter)
 	})
@@ -85,9 +83,7 @@ func (h *MediaHandler) generateMediaAltText(
 		return mediaAltTextOutput(existing, false, ""), nil
 	}
 	if captioner == nil {
-		// The composer probes this optional feature on every new image.
-		diagnostics.ExpectStatus(ctx, http.StatusServiceUnavailable)
-		return nil, huma.Error503ServiceUnavailable("automatic image captioning is not configured")
+		return nil, notSetUp("This server cannot describe images. Write the description yourself.")
 	}
 
 	thumbnail, err := h.readCaptionThumbnail(ctx, media)
@@ -108,7 +104,7 @@ func (h *MediaHandler) generateMediaAltText(
 	})
 	if err != nil {
 		log.Printf("automatic image caption failed for media %s (%T)", media.ID, err)
-		return nil, imageCaptionError(err)
+		return nil, imageCaptionError(ctx, err)
 	}
 	return h.persistGeneratedAltText(ctx, media, generated)
 }
@@ -140,18 +136,11 @@ func (h *MediaHandler) validateCaptionMedia(ctx context.Context, userID string, 
 	return nil
 }
 
-func imageCaptionError(err error) error {
+func imageCaptionError(ctx context.Context, err error) error {
 	if errors.Is(err, imagecaption.ErrInvalidInput) {
 		return huma.Error400BadRequest("the requested caption locale is invalid")
 	}
-	var providerErr *ai.ProviderError
-	if errors.As(err, &providerErr) && providerErr.StatusCode == http.StatusTooManyRequests {
-		return huma.Error429TooManyRequests("automatic image captioning is rate limited; try again later")
-	}
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-		return huma.Error503ServiceUnavailable("automatic image captioning timed out")
-	}
-	return huma.Error502BadGateway("automatic image captioning failed")
+	return aiCall("describe this image").failed(ctx, err)
 }
 
 func (h *MediaHandler) persistGeneratedAltText(

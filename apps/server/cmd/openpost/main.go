@@ -1576,13 +1576,12 @@ func observeHTTPFailures(recorder telemetry.Recorder, reporter *diagnostics.Repo
 			c.SetRequest(request.WithContext(diagnostics.WithResponseTracking(request.Context())))
 			err := next(c)
 			captureAPIMutation(recorder, c)
-			status := c.Response().Status
-			if !c.Response().Committed || status < http.StatusInternalServerError || (err == nil && diagnostics.IsExpectedStatus(c.Request().Context(), status)) {
+			if !c.Response().Committed {
 				return err
 			}
-			// Someone left the page mid-request, so nobody received this answer
-			// and the failure behind it is only the canceled work.
-			if errors.Is(c.Request().Context().Err(), context.Canceled) {
+			status := c.Response().Status
+			report, failed := diagnostics.RequestReport(c.Request().Context(), c.Request().Method, normalizedRequestRoute(c.Path()), status, err)
+			if !failed {
 				return err
 			}
 			if recorder != nil && recorder.Enabled() {
@@ -1607,12 +1606,7 @@ func observeHTTPFailures(recorder telemetry.Recorder, reporter *diagnostics.Repo
 			captured, _ := c.Get(diagnosticsCapturedKey).(bool)
 			if reporter != nil && reporter.Enabled() && !captured {
 				c.Set(diagnosticsCapturedKey, true)
-				now := time.Now().UTC()
-				reporter.Report(diagnostics.Report{
-					Surface: diagnostics.SurfaceBackend, Operation: normalizedRequestRoute(c.Path()),
-					ErrorCode: diagnostics.CodeAPI5xx, HTTPStatus: status, HTTPMethod: c.Request().Method,
-					ErrorKind: diagnostics.ErrorKind(err), FirstSeen: now, LastSeen: now,
-				})
+				reporter.Report(report)
 			}
 			return err
 		}
@@ -1756,31 +1750,27 @@ func installTelemetryErrorHandler(e *echo.Echo, recorder telemetry.Recorder, dia
 				status = httpError.Code
 			}
 		}
-		if !c.Response().Committed && (status < http.StatusInternalServerError || diagnostics.IsExpectedStatus(c.Request().Context(), status)) {
+		report, failed := diagnostics.RequestReport(c.Request().Context(), c.Request().Method, normalizedRequestRoute(c.Path()), status, err)
+		streamFailed := c.Response().Committed && status < http.StatusInternalServerError
+		if !failed && !streamFailed {
 			return
 		}
 		title := "OpenPost HTTP " + strconv.Itoa(status)
 		description := "An HTTP request failed"
 		boundary := "http_error"
-		code := diagnostics.CodeAPI5xx
-		if status < http.StatusInternalServerError {
+		if streamFailed {
 			title = "OpenPost HTTP response stream failed"
 			description = "An HTTP response failed after headers were sent"
 			boundary = "http_stream_error"
-			code = diagnostics.CodeHTTPStreamFailed
+			report = diagnostics.Report{
+				Surface: diagnostics.SurfaceBackend, Operation: normalizedRequestRoute(c.Path()),
+				ErrorCode: diagnostics.CodeHTTPStreamFailed, HTTPStatus: status, HTTPMethod: c.Request().Method,
+				ErrorKind: diagnostics.ErrorKind(err),
+			}
 		}
 		c.Set(diagnosticsCapturedKey, true)
 		if diagnosticsReporter != nil {
-			diagnosticsReporter.Report(diagnostics.Report{
-				Surface:    diagnostics.SurfaceBackend,
-				Operation:  normalizedRequestRoute(c.Path()),
-				ErrorCode:  code,
-				HTTPStatus: status,
-				HTTPMethod: c.Request().Method,
-				ErrorKind:  diagnostics.ErrorKind(err),
-				FirstSeen:  time.Now().UTC(),
-				LastSeen:   time.Now().UTC(),
-			})
+			diagnosticsReporter.Report(report)
 		}
 		captureErr := recorder.CaptureException(c.Request().Context(), telemetry.Exception{
 			Title:       title,

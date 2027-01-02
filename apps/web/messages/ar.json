@@ -2303,7 +2303,6 @@
 	"settings_email_change_completed_one": "تم تغيير بريد تسجيل الدخول. تم تسجيل الخروج من جلسة أخرى واحدة.",
 	"settings_email_change_completed": "تم تغيير بريد تسجيل الدخول. تم تسجيل الخروج من الجلسات الأخرى: {count}.",
 	"settings_email_change_failed": "تعذّر تغيير بريد تسجيل الدخول.",
-	"settings_email_change_delivery_failed": "تعذّر تسليم رسالة التأكيد. تحقق من العنوان وحاول إرسال رمز جديد.",
 	"settings_email_change_conflict": "لا يمكن استخدام هذا العنوان.",
 	"settings_email_change_canceled": "تم إلغاء تغيير البريد الإلكتروني.",
 	"settings_tokens_heading": "أجهزة CLI ورموز API",

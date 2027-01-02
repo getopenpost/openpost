@@ -37,6 +37,8 @@ export type ProviderSettings = NonNullable<components['schemas']['RenditionInput
  * read and write it through these accessors and never keep a parallel copy.
  */
 export interface ComposerHost {
+	/** True once the server has said that it cannot describe images. */
+	readonly imageCaptionsUnavailable: boolean;
 	readonly composerDestroyed: boolean;
 	/** The current page URL, read from the SvelteKit page store at call time. */
 	readonly pageURL: ReadonlyURL;

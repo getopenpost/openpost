@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/reviewlinks"
@@ -28,8 +30,10 @@ func (h *MediaHandler) mediaFileHandler(allowTrashPreview bool, serve func(echo.
 			mediaID = mediaID[:dot]
 		}
 		var media models.MediaAttachment
-		if err := h.db.NewSelect().Model(&media).Where("id = ?", mediaID).Scan(c.Request().Context()); err != nil {
+		if err := h.db.NewSelect().Model(&media).Where("id = ?", mediaID).Scan(c.Request().Context()); errors.Is(err, sql.ErrNoRows) {
 			return c.JSON(http.StatusNotFound, map[string]string{fieldError: errMediaNotFound})
+		} else if err != nil {
+			return mediaReadFailed(err)
 		}
 		if err := h.authorizeMediaAccess(c, &media); err != nil {
 			return err
@@ -67,13 +71,15 @@ func (h *MediaHandler) serveReviewLinkMedia(c echo.Context) error {
 		return c.JSON(http.StatusNotFound, map[string]string{fieldError: errMediaNotFound})
 	}
 	var media models.MediaAttachment
-	if err := h.db.NewSelect().Model(&media).Where("id = ?", c.Param("id")).Scan(ctx); err != nil {
+	if err := h.db.NewSelect().Model(&media).Where("id = ?", c.Param("id")).Scan(ctx); errors.Is(err, sql.ErrNoRows) {
 		return missing()
+	} else if err != nil {
+		return mediaReadFailed(err)
 	}
 	expires, _ := strconv.ParseInt(c.QueryParam("exp"), 10, 64)
 	visible, err := reviewlinks.MediaVisible(ctx, h.db, h.signer, c.Param("link"), &media, c.QueryParam("sig"), expires)
 	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, map[string]string{fieldError: "failed to read media file"}).SetInternal(err)
+		return mediaReadFailed(err)
 	}
 	key, unfinished := mediastore.ReadableKey(media)
 	if !visible || !media.TrashedAt.IsZero() || unfinished != nil {
@@ -162,17 +168,26 @@ func (h *MediaHandler) serveStoredObject(c echo.Context, key, contentType string
 	return c.Stream(http.StatusOK, contentType, file)
 }
 
-// storedObjectError keeps 404 for objects that are gone. A store that fails or
-// times out answers 500, so clients and caches do not record a permanent miss.
+func mediaReadFailed(err error) error {
+	return echo.NewHTTPError(http.StatusInternalServerError, map[string]string{fieldError: "failed to read media file"}).SetInternal(err)
+}
+
+// storedObjectError keeps 404 for objects that are gone. Storage that does not
+// answer is told apart from that, so nobody takes a file for lost.
 func storedObjectError(c echo.Context, err error, missing string) error {
-	// The caller already labelled the response as the media; the error body is JSON.
+	// The caller already labelled the response as the media and let it be kept.
 	header := c.Response().Header()
 	header.Del(echo.HeaderContentType)
 	header.Del(echo.HeaderContentDisposition)
+	header.Set("Cache-Control", "private, no-store")
 	if errors.Is(err, fs.ErrNotExist) {
 		return c.JSON(http.StatusNotFound, map[string]string{fieldError: missing})
 	}
-	return echo.NewHTTPError(http.StatusInternalServerError, map[string]string{fieldError: "failed to read media file"}).SetInternal(err)
+	if _, outside := deliveryfailure.Outside(err); outside {
+		log.Printf("the file storage did not return a media file: %v", err)
+		return c.JSON(statusOutside, map[string]string{fieldError: "OpenPost could not open this file because its file storage did not answer. Try again in a few minutes."})
+	}
+	return mediaReadFailed(err)
 }
 
 func (h *MediaHandler) serveThumbnailSize(c echo.Context, media *models.MediaAttachment) error {

@@ -2592,7 +2592,6 @@
 	"settings_email_change_completed_one": "E-mailadres om in te loggen gewijzigd. 1 andere sessie is uitgelogd.",
 	"settings_email_change_completed": "E-mailadres om in te loggen gewijzigd. {count} andere sessies zijn uitgelogd.",
 	"settings_email_change_failed": "Het e-mailadres om in te loggen kon niet worden gewijzigd.",
-	"settings_email_change_delivery_failed": "De bevestigingsmail kon niet worden bezorgd. Controleer het adres en stuur een nieuwe code.",
 	"settings_email_change_conflict": "Dat adres kan niet worden gebruikt.",
 	"settings_email_change_canceled": "Wijziging van e-mailadres geannuleerd",
 	"settings_tokens_heading": "CLI-apparaten en API-tokens",

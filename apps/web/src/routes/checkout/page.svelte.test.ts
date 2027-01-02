@@ -3,6 +3,7 @@ import type { InitializePaddleOptions, PaddleEventData } from '@paddle/paddle-js
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { page as browser } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-svelte';
+import { goto } from '$app/navigation';
 import { client, type User } from '#lib/api/client.ts';
 import { queryClient } from '#lib/query/client.ts';
 import { auth } from '#lib/stores/auth.ts';
@@ -77,12 +78,12 @@ async function openCheckout(edition?: 'cloud') {
 	return screen;
 }
 
-beforeEach(() => {
+beforeEach(async () => {
 	paddle.initialize.mockImplementation(async (options: InitializePaddleOptions) => {
 		paddle.notify = options.eventCallback ?? paddle.notify;
 		return { Checkout: paddle.checkout };
 	});
-	auth.setUser(user);
+	await auth.setUser(user);
 	// SAFETY: checkout reads only these fields of the workspace.
 	vi.spyOn(workspaceCtx, 'currentWorkspace', 'get').mockReturnValue({
 		id: 'workspace',
@@ -173,4 +174,22 @@ it('replaces the decline with a way to reload a form that broke', async () => {
 	await expect.element(screen.getByText(/check for your trial/)).not.toBeInTheDocument();
 	await expect.element(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
 	await expect.element(screen.getByRole('link', { name: 'Email rodrigo@openpo.st' })).toBeVisible();
+});
+
+it('does not ask a self-hosted server to take a payment', async () => {
+	const get = vi.spyOn(client, 'GET');
+	const started = route.url;
+	route.url = new URL('http://localhost/checkout?_ptxn=txn_01examplepayment');
+	try {
+		await render(
+			CheckoutPage,
+			{},
+			{ wrapper: QueryClientProvider, wrapperProps: { client: queryClient } }
+		);
+		await expect.poll(() => vi.mocked(goto).mock.calls.length).toBe(1);
+		expect(get).not.toHaveBeenCalled();
+		expect(paddle.initialize).not.toHaveBeenCalled();
+	} finally {
+		route.url = started;
+	}
 });

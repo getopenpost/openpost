@@ -94,7 +94,7 @@
 
 			const { data } = result;
 			if (result.error) {
-				if (result.response.status >= 500 || result.response.status === 429) {
+				if (result.response.status >= 500 || [424, 429].includes(result.response.status)) {
 					throw apiProblem(result);
 				}
 				showError(m.accounts_callback_selection_expired());

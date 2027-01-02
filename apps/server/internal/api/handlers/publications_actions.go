@@ -183,11 +183,11 @@ func (h *PublicationHandler) checkScheduledPublicationQuotaAmount(ctx context.Co
 }
 
 func scheduledPublicationQuotaError(decision entitlements.Decision) error {
-	reason := strings.TrimSpace(decision.Reason)
-	if reason == "" {
-		reason = "scheduled publication limit exceeded"
+	if decision.Limit == 0 {
+		return planRequiredProblem()
 	}
-	return huma.NewError(http.StatusPaymentRequired, reason)
+	return newProblem(http.StatusPaymentRequired, problemScheduledPostLimit,
+		"This workspace has used its plan's scheduled posts for the month. Choose a larger plan, or publish the post now.")
 }
 
 func (h *PublicationHandler) recordScheduledPublicationUsageWithDB(ctx context.Context, db bun.IDB, workspaceID string, scheduledAt time.Time) error {

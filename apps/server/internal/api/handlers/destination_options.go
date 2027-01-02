@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"errors"
-	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -89,7 +88,7 @@ func (h *DestinationOptionsHandler) RegisterRoutes(api huma.API) {
 		Summary:     "List account-specific publishing options",
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 404, 502},
+		Errors:      []int{400, 403, 404, 424, 429, 502},
 	}, func(ctx context.Context, input *DestinationOptionsInput) (*DestinationOptionsOutput, error) {
 		var account models.SocialAccount
 		if err := requestAccounts(ctx, h.db, &account).
@@ -127,14 +126,14 @@ func (h *DestinationOptionsHandler) RegisterRoutes(api huma.API) {
 		}
 		accessToken, err := h.tokenSource.GetValidAccessToken(ctx, account.ID)
 		if err != nil {
-			return nil, huma.Error502BadGateway("OpenPost could not sign in to this account. Reconnect it, then try again.")
+			return nil, accountCall(account, doingOptions).signInFailed(ctx, err)
 		}
 		options, err := optionProvider.ListDestinationOptions(ctx, accessToken, platform.DestinationOptionsInput{
 			RegionCode: input.RegionCode,
 			Language:   input.Language,
 		})
 		if err != nil {
-			return nil, huma.Error502BadGateway("The network did not send its options. Try again in a moment.")
+			return nil, accountCall(account, doingOptions).failed(ctx, err)
 		}
 
 		output := &DestinationOptionsOutput{}
@@ -151,7 +150,7 @@ func (h *DestinationOptionsHandler) registerPublishingOptions(api huma.API) {
 		Summary:     "Search one account-specific publishing option collection",
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 404, 429, 502},
+		Errors:      []int{400, 403, 404, 424, 429, 502},
 	}, h.searchAccountPublishingOptions)
 }
 
@@ -195,7 +194,7 @@ func (h *DestinationOptionsHandler) searchPublishingOptions(ctx context.Context,
 	}
 	accessToken, err := h.tokenSource.GetValidAccessToken(ctx, account.ID)
 	if err != nil {
-		return nil, huma.Error502BadGateway("OpenPost could not sign in to this account. Reconnect it, then try again.")
+		return nil, accountCall(account, doingOptions).signInFailed(ctx, err)
 	}
 	limit := publishingOptionsPageLimit(input.Limit)
 
@@ -223,7 +222,7 @@ func (h *DestinationOptionsHandler) searchPublishingOptions(ctx context.Context,
 		return nil, huma.Error400BadRequest("This account has no options to choose from here.")
 	}
 	if err != nil {
-		return nil, publishingOptionsError(account, input.Source, err)
+		return nil, publishingOptionsError(ctx, account, input.Source, err)
 	}
 	output := &PublishingOptionsOutput{}
 	output.Body.Options = page.Options
@@ -231,7 +230,9 @@ func (h *DestinationOptionsHandler) searchPublishingOptions(ctx context.Context,
 	return output, nil
 }
 
-func publishingOptionsError(account models.SocialAccount, source string, err error) error {
+const doingOptions = "load the choices for this account"
+
+func publishingOptionsError(ctx context.Context, account models.SocialAccount, source string, err error) error {
 	var upstream *platform.HTTPError
 	if source == platform.InstagramProfessionalAccounts && errors.As(err, &upstream) {
 		switch upstream.StatusCode {
@@ -241,8 +242,7 @@ func publishingOptionsError(account models.SocialAccount, source string, err err
 			return huma.Error429TooManyRequests("Instagram account lookup is temporarily rate limited. Try again later")
 		}
 	}
-	log.Printf("failed to load provider publishing options account=%s provider=%s source=%s: %v", account.ID, account.Platform, source, err)
-	return huma.Error502BadGateway("The network did not send its options. Try again in a moment.")
+	return accountCall(account, doingOptions).failed(ctx, err)
 }
 
 func (h *DestinationOptionsHandler) telegramPublishingOptions(ctx context.Context, account models.SocialAccount, input *PublishingOptionsInput) (*PublishingOptionsOutput, error) {
@@ -267,15 +267,14 @@ func (h *DestinationOptionsHandler) connectionDestinationOptions(ctx context.Con
 	}
 	provider, err := h.ConnectionOptions(ctx, account)
 	if err != nil {
-		return nil, huma.Error502BadGateway("OpenPost could not sign in to this account. Reconnect it, then try again.")
+		return nil, accountCall(account, doingOptions).signInFailed(ctx, err)
 	}
 	options, err := provider.ListDestinationOptions(ctx, "", platform.DestinationOptionsInput{
 		RegionCode: input.RegionCode,
 		Language:   input.Language,
 	})
 	if err != nil {
-		log.Printf("failed to load connection destination options account=%s provider=%s: %v", account.ID, account.Platform, err)
-		return nil, huma.Error502BadGateway("The network did not send its options. Try again in a moment.")
+		return nil, accountCall(account, doingOptions).failed(ctx, err)
 	}
 	output := &DestinationOptionsOutput{}
 	output.Body.Options = options
@@ -288,12 +287,11 @@ func (h *DestinationOptionsHandler) connectionPublishingOptions(ctx context.Cont
 	}
 	provider, err := h.ConnectionOptions(ctx, account)
 	if err != nil {
-		return nil, huma.Error502BadGateway("OpenPost could not sign in to this account. Reconnect it, then try again.")
+		return nil, accountCall(account, doingOptions).signInFailed(ctx, err)
 	}
 	groups, err := provider.ListDestinationOptions(ctx, "", platform.DestinationOptionsInput{RegionCode: input.Region, Language: localeLanguage(input.Locale)})
 	if err != nil {
-		log.Printf("failed to load connection publishing options account=%s provider=%s source=%s: %v", account.ID, account.Platform, input.Source, err)
-		return nil, huma.Error502BadGateway("The network did not send its options. Try again in a moment.")
+		return nil, accountCall(account, doingOptions).failed(ctx, err)
 	}
 	page := paginatePublishingOptions(groups[input.Source], input.Search, input.Cursor, publishingOptionsPageLimit(input.Limit))
 	output := &PublishingOptionsOutput{}
@@ -315,8 +313,7 @@ func (h *DestinationOptionsHandler) connectedTelegramChatOptions(ctx context.Con
 	}
 	option, err := h.telegram.ConnectedChatOption(ctx, account)
 	if err != nil {
-		log.Printf("failed to load Telegram publishing options account=%s: %v", account.ID, err)
-		return nil, huma.Error502BadGateway("failed to load Telegram publishing options")
+		return nil, accountCall(account, doingOptions).failed(ctx, err)
 	}
 	if option == nil {
 		return []platform.DestinationOption{}, nil

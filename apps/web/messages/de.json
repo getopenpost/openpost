@@ -2267,7 +2267,6 @@
 	"settings_email_change_completed_one": "Anmelde-E-Mail-Adresse geändert. 1 weitere Sitzung wurde abgemeldet.",
 	"settings_email_change_completed": "Anmelde-E-Mail-Adresse geändert. {count} weitere Sitzungen wurden abgemeldet.",
 	"settings_email_change_failed": "Die Anmelde-E-Mail-Adresse konnte nicht geändert werden.",
-	"settings_email_change_delivery_failed": "Die Bestätigungs-E-Mail konnte nicht zugestellt werden. Prüfe die Adresse und versuche, einen neuen Code zu senden.",
 	"settings_email_change_conflict": "Diese Adresse kann nicht verwendet werden.",
 	"settings_email_change_canceled": "E-Mail-Änderung abgebrochen.",
 	"settings_tokens_heading": "CLI-Geräte und API-Token",

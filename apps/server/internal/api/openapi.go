@@ -12,8 +12,9 @@ const openAPIDescription = "OpenPost HTTP API for workspace-scoped social publis
 func OpenAPIConfig(version string) huma.Config {
 	InstallProblemDetails()
 	config := huma.DefaultConfig("OpenPost API", version)
+	// The log keeps the handler's own words, so it reads them first.
+	config.Transformers = append(config.Transformers, handlers.TrackServerProblem, handlers.ExplainLostDatabase)
 	configureAutomationContract(&config)
-	config.Transformers = append(config.Transformers, handlers.TrackServerProblem)
 	// Huma builds the reference URL while registering routes, before finalization.
 	config.Servers = []*huma.Server{{URL: "https://example.com/api/v1"}}
 	config.Info.Description = openAPIDescription

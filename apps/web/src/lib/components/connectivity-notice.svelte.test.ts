@@ -21,6 +21,18 @@ it('says the connection is gone, then clears itself once it returns', async () =
 	window.dispatchEvent(new Event('online'));
 	await expect.element(page.getByText("Can't reach OpenPost. Reconnecting…")).toBeVisible();
 
+	// OpenPost answers again and says that its database does not.
+	const waiting = JSON.stringify({ status: 503, code: 'database_unavailable' });
+	health.mockImplementation(async (input) =>
+		String(input).endsWith('/health')
+			? new Response('{}')
+			: new Response(waiting, { status: 503, headers: { 'content-type': 'application/json' } })
+	);
+	await serverConnection.check();
+	await expect
+		.element(page.getByText("OpenPost can't reach its database. Reconnecting…"))
+		.toBeVisible();
+
 	health.mockImplementation(async () => new Response('{}'));
 	await serverConnection.check();
 	await expect.element(page.getByText('Back online')).toBeVisible();

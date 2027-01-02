@@ -1503,7 +1503,6 @@
 	"settings_email_change_completed_one": "Prihlasovacia e-mailová adresa sa zmenila. Ukončila sa 1 ďalšia relácia.",
 	"settings_email_change_completed": "Prihlasovacia e-mailová adresa sa zmenila. Počet ostatných ukončených relácií: {count}.",
 	"settings_email_change_failed": "Prihlasovaciu e-mailovú adresu sa nepodarilo zmeniť.",
-	"settings_email_change_delivery_failed": "Potvrdzovací e-mail sa nepodarilo doručiť. Skontrolujte adresu a skúste poslať nový kód.",
 	"settings_email_change_conflict": "Túto adresu nemožno použiť.",
 	"settings_email_change_canceled": "Zmena e-mailovej adresy bola zrušená.",
 	"settings_tokens_heading": "Zariadenia CLI a tokeny API",

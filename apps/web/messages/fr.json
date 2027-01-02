@@ -2267,7 +2267,6 @@
 	"settings_email_change_completed_one": "Email de connexion modifié. 1 autre session a été déconnectée.",
 	"settings_email_change_completed": "Email de connexion modifié. {count} autres sessions ont été déconnectées.",
 	"settings_email_change_failed": "L’email de connexion n’a pas pu être modifié.",
-	"settings_email_change_delivery_failed": "L’email de confirmation n’a pas pu être envoyé. Vérifiez l’adresse et essayez d’envoyer un nouveau code.",
 	"settings_email_change_conflict": "Cette adresse ne peut pas être utilisée.",
 	"settings_email_change_canceled": "Changement d’email annulé.",
 	"settings_tokens_heading": "Appareils CLI et jetons API",

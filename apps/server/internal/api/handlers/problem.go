@@ -8,6 +8,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/capabilities"
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/operational/logging"
 )
 
@@ -56,6 +57,18 @@ const (
 	// The network cannot start its sign-in until someone changes this server's setup.
 	problemProviderSetupRequired = "provider_setup_required"
 	problemProviderAppRefused    = "provider_app_refused"
+	problemScheduledPostLimit    = "scheduled_post_limit"
+	// Another service kept OpenPost from answering; see outsideCall.
+	problemOutsideUnreachable = "provider_unreachable"
+	problemOutsideFailing     = "provider_failing"
+	problemOutsideSignIn      = "provider_sign_in_required"
+	problemOutsideRefused     = "provider_access_refused"
+	problemOutsideMissing     = "provider_item_missing"
+	problemFailedDependency   = "failed_dependency"
+	// This installation does not have the feature.
+	problemNotSetUp = "not_set_up"
+	// Nothing works until the database answers again.
+	problemDatabaseUnavailable = "database_unavailable"
 )
 
 var statusProblemCodes = map[int]string{
@@ -71,6 +84,7 @@ var statusProblemCodes = map[int]string{
 	http.StatusRequestEntityTooLarge: problemPayloadTooLarge,
 	http.StatusUnsupportedMediaType:  problemUnsupportedMediaType,
 	http.StatusUnprocessableEntity:   problemValidationFailed,
+	http.StatusFailedDependency:      problemFailedDependency,
 	http.StatusPreconditionRequired:  problemPreconditionRequired,
 	http.StatusTooManyRequests:       problemRateLimited,
 	http.StatusInternalServerError:   problemInternal,
@@ -197,4 +211,25 @@ func ProblemHTTPErrorHandler(fallback echo.HTTPErrorHandler) echo.HTTPErrorHandl
 		}
 		_ = writeProblem(c, status, "", detail)
 	}
+}
+
+// DatabaseNotReady is what a readiness check answers while the database does
+// not. The app reads its code to tell this outage from any other.
+func DatabaseNotReady(cause error) error {
+	problem := newProblem(http.StatusServiceUnavailable, problemDatabaseUnavailable, "database is not ready")
+	problem.cause = cause
+	return problem
+}
+
+// ExplainLostDatabase names an unreachable database in the answer to a request
+// it stopped. Handlers word such a failure as their own, because they do not
+// see why a query failed.
+func ExplainLostDatabase(ctx huma.Context, _ string, body any) (any, error) {
+	problem, ok := body.(*ErrorModel)
+	if ok && problem.Code != problemDatabaseUnavailable &&
+		problem.Status >= http.StatusInternalServerError && database.Lost(ctx.Context()) {
+		problem.Code = problemDatabaseUnavailable
+		problem.Detail = "OpenPost cannot reach its database right now. Try again in a moment."
+	}
+	return body, nil
 }

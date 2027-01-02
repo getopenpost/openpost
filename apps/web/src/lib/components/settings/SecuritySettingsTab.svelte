@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Badge } from '@openpost/ui/components/badge';
-	import { UserFacingError, toUserMessage } from '#lib/errors.ts';
+	import { apiProblem, UserFacingError, toUserMessage } from '#lib/errors.ts';
 	import { goto } from '$app/navigation';
 	import { onDestroy, tick } from 'svelte';
 	import { get } from 'svelte/store';
@@ -95,6 +95,7 @@
 	let linkableProvidersReady = $state(false);
 	let identityPassword = $state('');
 	let identityBusy = $state('');
+	let emailChangeAvailable = $state(true);
 	let emailChangePending = $state.raw<EmailChangeSummary | null>(null);
 	let emailChangeReady = $state(false);
 	let emailChangeNewEmail = $state('');
@@ -329,6 +330,7 @@
 			providersOptions.queryKey
 		);
 		const cachedEmailChange = queryClient.getQueryData<{
+			available: boolean;
 			pending?: EmailChangeSummary | null;
 		}>(emailChangeOptions.queryKey);
 		securityStatusReady = cachedSecurity !== undefined;
@@ -338,7 +340,10 @@
 		if (cachedSecurity !== undefined) securityStatus = cachedSecurity;
 		if (cachedIdentities !== undefined) linkedIdentities = cachedIdentities;
 		if (cachedProviders !== undefined) linkableProviders = cachedProviders;
-		if (cachedEmailChange !== undefined) emailChangePending = cachedEmailChange.pending ?? null;
+		if (cachedEmailChange !== undefined) {
+			emailChangeAvailable = cachedEmailChange.available;
+			emailChangePending = cachedEmailChange.pending ?? null;
+		}
 		loadingSecurity = !securityDataReady;
 		securityError = '';
 		try {
@@ -370,6 +375,7 @@
 				linkableProvidersReady = true;
 			}
 			if (emailChange.status === 'fulfilled') {
+				emailChangeAvailable = emailChange.value.available;
 				emailChangePending = emailChange.value.pending ?? null;
 				emailChangeReady = true;
 			}
@@ -437,13 +443,11 @@
 			if (result.error || !result.data) {
 				if (result.response.status === 409)
 					throw new UserFacingError(m.settings_email_change_conflict());
-				if (result.response.status === 503) {
-					throw new UserFacingError(m.settings_email_change_delivery_failed());
-				}
-				throw new Error(result.error?.detail || m.settings_email_change_failed());
+				throw apiProblem(result);
 			}
 			if (!securityActorIsCurrent(context)) return;
 			queryClient.setQueryData(authQueryKeys.emailChange(), {
+				available: true,
 				pending: result.data
 			});
 			await invalidateSecurityAuditCaches(context);
@@ -476,7 +480,7 @@
 			});
 			if (error || !data) throw new Error(m.settings_email_change_failed(), { cause: error });
 			if (!securityActorIsCurrent(context)) return;
-			queryClient.setQueryData(authQueryKeys.emailChange(), { pending: data });
+			queryClient.setQueryData(authQueryKeys.emailChange(), { available: true, pending: data });
 			await invalidateSecurityAuditCaches(context);
 			if (!securityMutationIsCurrent(context)) return;
 			emailChangePending = data;
@@ -509,6 +513,7 @@
 			if (currentUser?.id !== context.userID) return;
 			auth.setUser({ ...currentUser, email: data.email });
 			queryClient.setQueryData(authQueryKeys.emailChange(), {
+				available: true,
 				pending: undefined
 			});
 			queryClient.setQueryData<SecurityStatus>(authQueryKeys.security(), (current) =>
@@ -564,6 +569,7 @@
 			if (error) throw new Error(m.settings_email_change_failed(), { cause: error });
 			if (!securityActorIsCurrent(context)) return;
 			queryClient.setQueryData(authQueryKeys.emailChange(), {
+				available: true,
 				pending: undefined
 			});
 			await invalidateSecurityAuditCaches(context);
@@ -1474,7 +1480,7 @@
 					description={securityStatus?.user.email ?? profileEmail}
 					inline
 				>
-					{#if !emailChangePending && !emailFormOpen}
+					{#if emailChangeAvailable && !emailChangePending && !emailFormOpen}
 						<Button
 							type="button"
 							variant="outline"
@@ -1490,6 +1496,11 @@
 						</Button>
 					{/if}
 				</SettingRow>
+				{#if !emailChangeAvailable}
+					<p class="pb-3 text-sm text-pretty text-muted-foreground">
+						{m.settings_email_change_unavailable()}
+					</p>
+				{/if}
 
 				{#if emailChangePending}
 					<div id="security-email-form" class="space-y-4 pt-1 pb-5">

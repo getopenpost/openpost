@@ -84,6 +84,11 @@ describe('toUserMessage with API problem responses', () => {
 		expect(toUserMessage(problem, CONTEXT)).toContain(CONTEXT);
 	});
 
+	it('shows what an outside service did in the words of the server alone', () => {
+		const detail = 'X is having problems, so OpenPost could not load the comments.';
+		expect(toUserMessage({ status: 424, detail }, CONTEXT)).toBe(detail);
+	});
+
 	it('shows a wrapped lowercase server detail as a sentence', () => {
 		const problem = { status: 400, detail: 'username can use lowercase letters and digits' };
 		const wrapped = new Error('save failed', { cause: problem });

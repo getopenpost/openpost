@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -58,7 +59,8 @@ type EmailChangeSummary struct {
 
 type EmailChangeStatusOutput struct {
 	Body struct {
-		Pending *EmailChangeSummary `json:"pending,omitempty"`
+		Available bool                `json:"available" doc:"Whether this server can send the code that confirms a new address"`
+		Pending   *EmailChangeSummary `json:"pending,omitempty"`
 	}
 }
 
@@ -119,7 +121,7 @@ func (h *EmailChangeHandler) RegisterRoutes(api huma.API) {
 		Security:      middleware.SessionOnlySecurity,
 		DefaultStatus: http.StatusCreated,
 		Middlewares:   huma.Middlewares{authMiddleware},
-		Errors:        []int{400, 401, 403, 409, 429, 503},
+		Errors:        []int{400, 401, 403, 409, 424, 429, 501},
 	}, h.begin)
 
 	huma.Register(api, huma.Operation{
@@ -130,7 +132,7 @@ func (h *EmailChangeHandler) RegisterRoutes(api huma.API) {
 		Tags:        []string{tagAuth},
 		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
-		Errors:      []int{400, 403, 404, 429, 503},
+		Errors:      []int{400, 403, 404, 424, 429, 501},
 	}, h.resend)
 
 	huma.Register(api, huma.Operation{
@@ -141,7 +143,7 @@ func (h *EmailChangeHandler) RegisterRoutes(api huma.API) {
 		Tags:        []string{tagAuth},
 		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{authMiddleware},
-		Errors:      []int{400, 403, 404, 409, 429, 503},
+		Errors:      []int{400, 403, 404, 409, 429, 501},
 	}, h.confirm)
 
 	huma.Register(api, huma.Operation{
@@ -165,6 +167,7 @@ func (h *EmailChangeHandler) current(ctx context.Context, _ *struct{}) (*EmailCh
 		return nil, huma.Error500InternalServerError("failed to load pending email change")
 	}
 	out := &EmailChangeStatusOutput{}
+	out.Body.Available = h.reauth != nil && h.sender != nil
 	if challenge != nil {
 		summary := emailChangeSummary(challenge.ID, challenge.NewEmail, challenge.ExpiresAt, challenge.SentAt)
 		out.Body.Pending = &summary
@@ -174,7 +177,7 @@ func (h *EmailChangeHandler) current(ctx context.Context, _ *struct{}) (*EmailCh
 
 func (h *EmailChangeHandler) begin(ctx context.Context, input *BeginEmailChangeInput) (*BeginEmailChangeOutput, error) {
 	if h.service == nil || h.reauth == nil || h.sender == nil {
-		return nil, huma.Error503ServiceUnavailable("email change is not available")
+		return nil, emailChangeNotSetUp()
 	}
 	userID := middleware.GetUserID(ctx)
 	if !h.allow(userID, "begin", 5, 15*time.Minute) {
@@ -195,7 +198,7 @@ func (h *EmailChangeHandler) begin(ctx context.Context, input *BeginEmailChangeI
 	}
 	if err := h.sendCode(ctx, pending); err != nil {
 		_ = h.service.Cancel(ctx, userID, pending.Challenge.ID)
-		return nil, huma.Error503ServiceUnavailable("confirmation email could not be delivered")
+		return nil, emailChangeNotSent(ctx, err)
 	}
 	if err := h.service.MarkSent(ctx, userID, pending.Challenge.ID); err != nil {
 		return nil, huma.Error500InternalServerError("failed to record confirmation delivery")
@@ -212,7 +215,7 @@ func (h *EmailChangeHandler) begin(ctx context.Context, input *BeginEmailChangeI
 
 func (h *EmailChangeHandler) resend(ctx context.Context, input *EmailChangeChallengeInput) (*BeginEmailChangeOutput, error) {
 	if h.service == nil || h.sender == nil {
-		return nil, huma.Error503ServiceUnavailable("email change is not available")
+		return nil, emailChangeNotSetUp()
 	}
 	userID := middleware.GetUserID(ctx)
 	if !h.allow(userID, "resend", 5, 15*time.Minute) {
@@ -223,7 +226,7 @@ func (h *EmailChangeHandler) resend(ctx context.Context, input *EmailChangeChall
 		return nil, emailChangeError(err)
 	}
 	if err := h.sendCode(ctx, pending); err != nil {
-		return nil, huma.Error503ServiceUnavailable("confirmation email could not be delivered")
+		return nil, emailChangeNotSent(ctx, err)
 	}
 	if err := h.service.MarkSent(ctx, userID, pending.Challenge.ID); err != nil {
 		return nil, huma.Error500InternalServerError("failed to record confirmation delivery")
@@ -239,7 +242,7 @@ func (h *EmailChangeHandler) resend(ctx context.Context, input *EmailChangeChall
 
 func (h *EmailChangeHandler) confirm(ctx context.Context, input *ConfirmEmailChangeInput) (*ConfirmEmailChangeOutput, error) {
 	if h.service == nil {
-		return nil, huma.Error503ServiceUnavailable("email change is not available")
+		return nil, emailChangeNotSetUp()
 	}
 	userID := middleware.GetUserID(ctx)
 	if !h.allow(userID, "confirm", 10, 15*time.Minute) {
@@ -339,6 +342,18 @@ func emailChangeSummary(id, newEmail string, expiresAt, sentAt time.Time) EmailC
 	return EmailChangeSummary{ID: id, NewEmail: newEmail, ExpiresAt: expiresAt, SentAt: sentAt}
 }
 
+func emailChangeNotSetUp() error {
+	return notSetUp("This server cannot send email, so it cannot confirm a new address. Ask whoever runs it to set up email.")
+}
+
+// emailChangeNotSent answers for every refusal of the mail service. The change
+// waits for a code nobody received, so the sign-in email stays as it was.
+func emailChangeNotSent(ctx context.Context, err error) error {
+	slog.WarnContext(ctx, "an email change code was not sent", "error", err)
+	return newProblem(statusOutside, problemOutsideUnreachable,
+		"OpenPost could not send the code, so your sign-in email did not change. Check the address and try again, or ask whoever runs this server to check its email settings.")
+}
+
 func emailChangeError(err error) error {
 	switch {
 	case errors.Is(err, emailchange.ErrInvalidEmail):
@@ -354,7 +369,7 @@ func emailChangeError(err error) error {
 	case errors.Is(err, emailchange.ErrTooManyAttempts), errors.Is(err, emailchange.ErrResendTooSoon):
 		return huma.Error429TooManyRequests("too many email change attempts")
 	case errors.Is(err, emailchange.ErrNotConfigured):
-		return huma.Error503ServiceUnavailable("email change is not available")
+		return emailChangeNotSetUp()
 	default:
 		return huma.Error500InternalServerError("email change failed")
 	}

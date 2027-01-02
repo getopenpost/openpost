@@ -7,7 +7,16 @@
 	// Shares the loading screen's logo and bar positions, so going from one to the other does not
 	// move anything. It ships in the root layout because nothing can be downloaded while it shows.
 	let { onRetry }: { onRetry: () => void } = $props();
-	const offline = $derived(serverConnection.status === 'offline');
+	const reason = $derived.by(() => {
+		switch (serverConnection.status) {
+			case 'offline':
+				return { title: m.app_offline_title(), body: m.app_offline_boot_body() };
+			case 'database':
+				return { title: m.app_database_title(), body: m.app_database_body() };
+			default:
+				return { title: m.app_unreachable_title(), body: m.app_unreachable_body() };
+		}
+	});
 </script>
 
 <main
@@ -30,10 +39,10 @@
 		aria-live="polite"
 	>
 		<h1 class="text-lg/6 font-semibold tracking-tight text-balance">
-			{offline ? m.app_offline_title() : m.app_unreachable_title()}
+			{reason.title}
 		</h1>
 		<p class="mt-1.5 max-w-[40ch] text-sm/5 text-pretty text-muted-foreground">
-			{offline ? m.app_offline_boot_body() : m.app_unreachable_body()}
+			{reason.body}
 		</p>
 		<Button variant="ghost" class="mt-4" onclick={onRetry}>
 			{m.app_connection_try_now()}

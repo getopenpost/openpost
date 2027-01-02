@@ -94,13 +94,14 @@ func TestReadinessLifecycle(t *testing.T) {
 		return out
 	}
 
-	checkUnavailable := func(t *testing.T, e *echo.Echo, drain bool) *httptest.ResponseRecorder {
+	checkUnavailable := func(t *testing.T, e *echo.Echo) *httptest.ResponseRecorder {
 		t.Helper()
 		ctx := diagnostics.WithResponseTracking(t.Context())
 		response := httptest.NewRecorder()
 		e.ServeHTTP(response, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/ready", nil))
 		require.Equal(t, http.StatusServiceUnavailable, response.Code, response.Body.String())
-		require.Equal(t, drain, diagnostics.IsExpectedStatus(ctx, response.Code), "only shutdown probes should be omitted from error reports")
+		_, reported := diagnostics.RequestReport(ctx, http.MethodGet, "/ready", response.Code, nil)
+		require.False(t, reported, "a probe hears this answer, it is not a failed request")
 		return response
 	}
 	t.Run("healthy database reports ready", func(t *testing.T) {
@@ -115,14 +116,14 @@ func TestReadinessLifecycle(t *testing.T) {
 		require.Equal(t, statusResponse{Status: "ready", Database: "ok", Storage: "ok"}, decodeStatus(t, resp))
 
 		storage.err = errors.New("bucket unavailable")
-		resp = checkUnavailable(t, hosted, false)
+		resp = checkUnavailable(t, hosted)
 		require.Contains(t, resp.Body.String(), "object storage is not ready")
 		storage.err = nil
 	})
 
 	t.Run("draining fails readiness but remains live", func(t *testing.T) {
 		readiness.BeginDrain()
-		resp := checkUnavailable(t, hosted, true)
+		resp := checkUnavailable(t, hosted)
 		require.Contains(t, resp.Body.String(), "process is draining")
 
 		health := systemGET(t, hosted, "/api/v1/health")
@@ -132,7 +133,8 @@ func TestReadinessLifecycle(t *testing.T) {
 
 	t.Run("closing the database fails readiness", func(t *testing.T) {
 		require.NoError(t, db.Close())
-		resp := checkUnavailable(t, local, false)
+		resp := checkUnavailable(t, local)
 		require.Contains(t, resp.Body.String(), "database is not ready")
+		require.Contains(t, resp.Body.String(), `"code":"database_unavailable"`)
 	})
 }

@@ -2331,7 +2331,6 @@
 	"settings_email_change_completed_one": "Zmieniono e-mail logowania. Wylogowano 1 inną sesję.",
 	"settings_email_change_completed": "Zmieniono e-mail logowania. Wylogowane inne sesje: {count}.",
 	"settings_email_change_failed": "Nie udało się zmienić e-maila logowania.",
-	"settings_email_change_delivery_failed": "Nie udało się dostarczyć wiadomości z potwierdzeniem. Sprawdź adres i spróbuj wysłać nowy kod.",
 	"settings_email_change_conflict": "Nie można użyć tego adresu.",
 	"settings_email_change_canceled": "Anulowano zmianę adresu e-mail.",
 	"settings_tokens_heading": "Urządzenia CLI i tokeny API",

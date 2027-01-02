@@ -13,7 +13,13 @@ type Capability = {
 const account = { id: 'bsky', platform: 'bluesky' };
 let post: ReturnType<typeof vi.spyOn>;
 
-function setup(overrides: { isSubmitting?: boolean; composerDestroyed?: boolean } = {}) {
+function setup(
+	overrides: {
+		isSubmitting?: boolean;
+		composerDestroyed?: boolean;
+		imageCaptionsUnavailable?: boolean;
+	} = {}
+) {
 	const resolvedCapabilities = {
 		bsky: {
 			output_profile: 'bluesky',
@@ -186,4 +192,15 @@ it('does not treat a fit of a user-chosen media set as derived', async () => {
 
 	expect(host.getVariantMediaIds('bsky', 'p1')).toEqual(['small']);
 	expect(media.isFitDerived('bsky', 'p1')).toBe(false);
+});
+
+it('describes images only where the server can', async () => {
+	post.mockResolvedValue({ data: { alt_text: 'A lighthouse' }, response: new Response() } as never);
+	const without = setup({ imageCaptionsUnavailable: true });
+	await without.media.generateMissingMediaAltText(['big'], 'post');
+	expect(post).not.toHaveBeenCalled();
+
+	const { media } = setup();
+	await media.generateMissingMediaAltText(['big'], 'post');
+	expect(media.mediaAltTexts.get('big')).toBe('A lighthouse');
 });

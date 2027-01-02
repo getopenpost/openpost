@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/contentreview"
@@ -28,6 +27,8 @@ type PostBuilderHandler struct {
 	auth    middleware.Authenticator
 	builder postgeneration.Builder
 	limiter *ratelimit.Limiter
+	// Captions says whether the image description route has a model behind it.
+	Captions bool
 }
 
 type GeneratePostInput struct {
@@ -48,7 +49,8 @@ type GeneratePostOutput struct {
 
 type PostBuilderStatusOutput struct {
 	Body struct {
-		Rewrite bool `json:"rewrite" doc:"Whether this server can rewrite selected text"`
+		Rewrite  bool `json:"rewrite" doc:"Whether this server can rewrite selected text"`
+		Captions bool `json:"captions" doc:"Whether this server can describe images"`
 	}
 }
 
@@ -109,7 +111,7 @@ func (h *PostBuilderHandler) RegisterRoutes(api huma.API) {
 		Description: "Creates canonical and destination-specific copy for review. It does not save, schedule, or publish anything.",
 		Tags:        []string{tagPublications},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 429, 502, 503},
+		Errors:      []int{400, 403, 424, 429, 501, 502, 503},
 	}, h.generate)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-post-builder-status",
@@ -128,7 +130,7 @@ func (h *PostBuilderHandler) RegisterRoutes(api huma.API) {
 		Description: "Returns up to three replacements for the selected text, in the Workspace's voice. Links, mentions and hashtags are kept, and nothing is saved.",
 		Tags:        []string{tagPublications},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 422, 429, 502, 503},
+		Errors:      []int{400, 403, 422, 424, 429, 501, 502, 503},
 	}, h.rewrite)
 	huma.Register(api, huma.Operation{
 		OperationID: "suggest-scratchpad-draft",
@@ -138,7 +140,7 @@ func (h *PostBuilderHandler) RegisterRoutes(api huma.API) {
 		Description: "Writes one original draft from the item's notes and the current draft text in the effective voice. Saved sources guide structure only. It does not save anything.",
 		Tags:        []string{tagPublications},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 404, 409, 429, 502, 503},
+		Errors:      []int{400, 403, 404, 409, 424, 429, 501, 502, 503},
 	}, h.suggest)
 }
 
@@ -153,7 +155,7 @@ func (h *PostBuilderHandler) suggest(ctx context.Context, input *SuggestScratchp
 		return nil, err
 	}
 	if h.builder == nil {
-		return nil, huma.Error503ServiceUnavailable("AI post building is not configured")
+		return nil, aiNotSetUp()
 	}
 	brief, err := loadWritingBrief(ctx, h.db, userID, mcpWritingInput{
 		WorkspaceID: workspaceID, ItemID: strings.TrimSpace(body.ItemID), VoiceProfileID: strings.TrimSpace(body.VoiceProfileID),
@@ -190,7 +192,7 @@ func (h *PostBuilderHandler) suggest(ctx context.Context, input *SuggestScratchp
 	})
 	if err != nil {
 		log.Printf("AI draft suggestion failed for workspace %s (%T)", workspaceID, err)
-		return nil, suggestError(err)
+		return nil, suggestError(ctx, err)
 	}
 	output := &SuggestScratchpadDraftOutput{}
 	output.Body.Text = result.Text
@@ -200,14 +202,14 @@ func (h *PostBuilderHandler) suggest(ctx context.Context, input *SuggestScratchp
 	return output, nil
 }
 
-func suggestError(err error) error {
+func suggestError(ctx context.Context, err error) error {
 	switch {
 	case errors.Is(err, postgeneration.ErrAdaptNeedsSource):
 		return huma.Error400BadRequest("To adapt, attach a source with a saved excerpt first.")
 	case errors.Is(err, postgeneration.ErrInvalidInput):
 		return huma.Error400BadRequest("Add a note or draft text first. Shortening needs draft text.")
 	default:
-		return postBuilderError(err)
+		return postBuilderError(ctx, err)
 	}
 }
 
@@ -255,6 +257,7 @@ func (h *PostBuilderHandler) assignVoices(ctx context.Context, workspaceID strin
 func (h *PostBuilderHandler) status(context.Context, *struct{}) (*PostBuilderStatusOutput, error) {
 	output := &PostBuilderStatusOutput{}
 	output.Body.Rewrite = h.db != nil && h.builder != nil
+	output.Body.Captions = h.Captions
 	return output, nil
 }
 
@@ -269,7 +272,7 @@ func (h *PostBuilderHandler) rewrite(ctx context.Context, input *RewritePostText
 		return nil, err
 	}
 	if h.builder == nil {
-		return nil, huma.Error503ServiceUnavailable("AI writing help is not set up on this server")
+		return nil, aiNotSetUp()
 	}
 	if !h.limiter.Allow(ratelimit.Per("post-builder", postBuilderRequestsPerMinute, time.Minute), ratelimit.User(userID)) {
 		return nil, huma.Error429TooManyRequests("Too many rewrites in a row. Try again in a minute.")
@@ -287,7 +290,7 @@ func (h *PostBuilderHandler) rewrite(ctx context.Context, input *RewritePostText
 	})
 	if err != nil {
 		log.Printf("AI rewrite failed for workspace %s (%T)", workspaceID, err)
-		return nil, rewriteError(err)
+		return nil, rewriteError(ctx, err)
 	}
 	return &RewritePostTextOutput{Body: result}, nil
 }
@@ -318,14 +321,14 @@ func (h *PostBuilderHandler) rewriteVoice(ctx context.Context, workspaceID, voic
 	return writingVoice(voices.WithOwnPosts(ctx, middleware.Actor(ctx), workspaceID, accountIDs, profile))
 }
 
-func rewriteError(err error) error {
+func rewriteError(ctx context.Context, err error) error {
 	switch {
 	case errors.Is(err, postgeneration.ErrInvalidInput):
 		return huma.Error400BadRequest("Select fewer words.")
 	case errors.Is(err, postgeneration.ErrInvalidResponse):
 		return huma.Error422UnprocessableEntity("No version kept your links and facts.")
 	default:
-		return postBuilderError(err)
+		return postBuilderError(ctx, err)
 	}
 }
 
@@ -338,7 +341,7 @@ func (h *PostBuilderHandler) generate(ctx context.Context, input *GeneratePostIn
 		return nil, err
 	}
 	if h.builder == nil {
-		return nil, huma.Error503ServiceUnavailable("AI post building is not configured")
+		return nil, aiNotSetUp()
 	}
 
 	destinations, err := h.loadDestinations(ctx, workspaceID, input.Body.SocialAccountIDs)
@@ -354,7 +357,7 @@ func (h *PostBuilderHandler) generate(ctx context.Context, input *GeneratePostIn
 	result, err := h.builder.Build(contentreview.WithScope(ctx, workspaceID, userID, ""), postgeneration.Input{Idea: input.Body.Idea, Destinations: destinations})
 	if err != nil {
 		log.Printf("AI post building failed for workspace %s (%T)", workspaceID, err)
-		return nil, postBuilderError(err)
+		return nil, postBuilderError(ctx, err)
 	}
 	output := &GeneratePostOutput{}
 	output.Body.SourceText = result.SourceText
@@ -401,16 +404,9 @@ func (h *PostBuilderHandler) loadDestinations(ctx context.Context, workspaceID s
 	return destinations, nil
 }
 
-func postBuilderError(err error) error {
+func postBuilderError(ctx context.Context, err error) error {
 	if errors.Is(err, postgeneration.ErrInvalidInput) {
 		return huma.Error400BadRequest("The idea or the chosen destinations could not be used. Check that the idea is not empty and the accounts are connected, then try again.")
 	}
-	var providerErr *ai.ProviderError
-	if errors.As(err, &providerErr) && providerErr.StatusCode == http.StatusTooManyRequests {
-		return huma.Error429TooManyRequests("AI post building is rate limited; try again later")
-	}
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-		return huma.Error503ServiceUnavailable("AI post building timed out")
-	}
-	return huma.Error502BadGateway("AI post building failed")
+	return aiCall("write this").failed(ctx, err)
 }

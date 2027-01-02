@@ -6,7 +6,7 @@ afterEach(() => vi.useRealTimers());
 
 describe('server connection', () => {
 	it('does not report an outage for one failed request while OpenPost still answers', async () => {
-		const probe = vi.fn(async () => true);
+		const probe = vi.fn(async () => 'online' as const);
 		const connection = new ServerConnection(probe);
 		connection.suspect();
 		await vi.advanceTimersByTimeAsync(60_000);
@@ -16,7 +16,7 @@ describe('server connection', () => {
 
 	it('keeps asking with longer waits and recovers without help', async () => {
 		let answers = false;
-		const probe = vi.fn(async () => answers);
+		const probe = vi.fn(async () => (answers ? 'online' : 'unreachable'));
 		const connection = new ServerConnection(probe);
 		connection.suspect();
 		connection.suspect();
@@ -39,6 +39,31 @@ describe('server connection', () => {
 		expect(goesOn).toHaveBeenCalledOnce();
 		await vi.advanceTimersByTimeAsync(60_000);
 		expect(probe).toHaveBeenCalledTimes(4);
+	});
+});
+
+describe('asking the server', () => {
+	const problem = (status: number, code: string) =>
+		new Response(JSON.stringify({ status, code }), {
+			status,
+			headers: { 'content-type': 'application/problem+json' }
+		});
+	afterEach(() => vi.unstubAllGlobals());
+
+	async function statusAfter(ready: Response) {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (path: string) => (path.endsWith('/health') ? new Response('{}') : ready))
+		);
+		const connection = new ServerConnection();
+		await connection.check();
+		return connection.status;
+	}
+
+	it('names a database that is away, and nothing else that is not ready', async () => {
+		expect(await statusAfter(problem(503, 'database_unavailable'))).toBe('database');
+		expect(await statusAfter(problem(503, 'service_unavailable'))).toBe('online');
+		expect(await statusAfter(new Response('{}'))).toBe('online');
 	});
 });
 

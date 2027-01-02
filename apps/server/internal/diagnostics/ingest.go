@@ -586,9 +586,8 @@ func diagnosticAdvice(report Report) (string, string) {
 			return title, action
 		}
 	}
-	if name := requestNames[report.Operation]; name != "" && report.ErrorCode == CodeAPI5xx && report.HTTPStatus >= 500 {
-		_, advice := adviceForCode(report.ErrorCode)
-		return fmt.Sprintf("%s returned HTTP %d", name, report.HTTPStatus), advice
+	if report.ErrorCode == CodeAPI5xx {
+		return requestAdvice(report)
 	}
 	if report.ErrorCode == CodeWorkerFailed && report.Operation == "publication_build.review_rejected" {
 		return "A draft failed its final review", "Check the build details before retrying."
@@ -597,6 +596,17 @@ func diagnosticAdvice(report Report) (string, string) {
 		return "A webhook job failed", "Check the event outcome before replaying it."
 	}
 	return adviceForCode(report.ErrorCode)
+}
+
+func requestAdvice(report Report) (string, string) {
+	if report.Operation == operationDatabase {
+		return "An installation can’t reach its database", "The operator should check that the database runs and accepts connections."
+	}
+	title, advice := adviceForCode(report.ErrorCode)
+	if name := requestNames[report.Operation]; name != "" && report.HTTPStatus >= 500 {
+		title = fmt.Sprintf("%s returned HTTP %d", name, report.HTTPStatus)
+	}
+	return title, advice
 }
 
 func adviceForCode(code string) (string, string) {

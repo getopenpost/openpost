@@ -39,6 +39,7 @@ import type { ComposerHost } from './composer-host';
 type MediaHost = Pick<
 	ComposerHost,
 	| 'composerDestroyed'
+	| 'imageCaptionsUnavailable'
 	| 'selectedWorkspaceId'
 	| 'isSubmitting'
 	| 'error'
@@ -310,6 +311,7 @@ export class ComposerMedia {
 	};
 
 	generateMissingMediaAltText = async (mediaIds: string[], postContext: string) => {
+		if (this.host.imageCaptionsUnavailable) return;
 		const boundedPostContext = boundImageCaptionPostContext(postContext);
 		const candidates = Array.from(new Set(mediaIds.filter(Boolean))).filter(
 			(mediaId) =>

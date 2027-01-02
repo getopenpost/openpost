@@ -39,13 +39,18 @@ it('keeps password confirmation and removal on the selected passkey', async () =
 	vi.spyOn(authQueryAPI, 'getSecurityStatus').mockResolvedValue(status);
 	vi.spyOn(authQueryAPI, 'listOIDCIdentities').mockResolvedValue([]);
 	vi.spyOn(authQueryAPI, 'listLinkableOIDCProviders').mockResolvedValue([]);
-	vi.spyOn(authQueryAPI, 'getEmailChangeStatus').mockResolvedValue({});
+	vi.spyOn(authQueryAPI, 'getEmailChangeStatus').mockResolvedValue({ available: false });
 	vi.spyOn(authQueryAPI, 'listAuthSessions').mockResolvedValue([]);
 	const remove = vi.spyOn(client, 'POST').mockResolvedValue({
 		data: { ...status, passkeys: [phone] },
 		response: new Response()
 	});
 	const { container } = render(SecuritySettingsTab);
+	// A server without mail cannot confirm a new address, so it does not offer to change it.
+	await expect.element(page.getByText('This server does not send email')).toBeVisible();
+	await expect
+		.element(page.getByTestId('email-change-card').getByRole('button'))
+		.not.toBeInTheDocument();
 	container.style.padding = '16px';
 	const row = page.getByRole('listitem').filter({ hasText: 'Laptop' });
 	const action = row.getByRole('button', { name: 'Remove' });

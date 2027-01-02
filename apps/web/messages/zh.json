@@ -2267,7 +2267,6 @@
 	"settings_email_change_completed_one": "登录邮箱已更改，另有 1 个会话已退出。",
 	"settings_email_change_completed": "登录邮箱已更改，另有 {count} 个会话已退出。",
 	"settings_email_change_failed": "登录邮箱无法更改。",
-	"settings_email_change_delivery_failed": "确认邮件无法送达，请检查地址后重新发送新代码。",
 	"settings_email_change_conflict": "该地址无法使用。",
 	"settings_email_change_canceled": "邮箱更改已取消。",
 	"settings_tokens_heading": "CLI 设备与 API 令牌",

@@ -3,13 +3,10 @@ package handlers
 import (
 	"context"
 	"errors"
-	"math"
 	"net/http"
-	"strconv"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
-	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/platform/zernio"
 	"github.com/openpost/backend/internal/services/account_saver"
 	"github.com/openpost/backend/internal/services/publishingconnections"
@@ -100,7 +97,7 @@ func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections
 		func(ctx context.Context, in *ZernioWorkspaceInput) (*ZernioSettingsOutput, error) {
 			settings, err := service.Settings(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), in.WorkspaceID)
 			if err != nil {
-				return nil, zernioError(err)
+				return nil, zernioError(ctx, err)
 			}
 			return &ZernioSettingsOutput{Body: ZernioSettings(settings)}, nil
 		})
@@ -108,7 +105,7 @@ func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections
 		func(ctx context.Context, in *ZernioProfilesInput) (*ZernioProfilesOutput, error) {
 			profiles, err := service.Profiles(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), in.Body.WorkspaceID, in.Body.APIKey)
 			if err != nil {
-				return nil, zernioError(err)
+				return nil, zernioError(ctx, err)
 			}
 			out := &ZernioProfilesOutput{}
 			out.Body.Profiles = make([]ZernioProfile, 0, len(profiles))
@@ -122,19 +119,19 @@ func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections
 	huma.Register(api, configure, func(ctx context.Context, in *ZernioConfigureInput) (*struct{}, error) {
 		b := in.Body
 		err := service.Configure(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), b.WorkspaceID, b.APIKey, b.ProfileID, b.Platforms)
-		return nil, zernioError(err)
+		return nil, zernioError(ctx, err)
 	})
 	remove := operation("disconnect-zernio", http.MethodDelete, "", "Remove the Zernio key and disconnect its accounts", adminConnectionAccess)
 	remove.DefaultStatus = http.StatusNoContent
 	huma.Register(api, remove, func(ctx context.Context, in *ZernioWorkspaceInput) (*struct{}, error) {
-		return nil, zernioError(publishingconnections.Disconnect(ctx, h.db, workspaceActor(ctx, middleware.GetUserID(ctx)), in.WorkspaceID))
+		return nil, zernioError(ctx, publishingconnections.Disconnect(ctx, h.db, workspaceActor(ctx, middleware.GetUserID(ctx)), in.WorkspaceID))
 	})
 	huma.Register(api, operation("connect-zernio", http.MethodPost, "/connect", "Start a social sign-in through Zernio", memberConnectionAccess),
 		func(ctx context.Context, in *ZernioConnectInput) (*ZernioConnectOutput, error) {
 			launch, err := service.Start(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), in.Body.WorkspaceID, in.Body.Platform, in.Body.LoginMethod, h.frontendURL)
 			if err != nil {
 				h.captureZernioFailure(ctx, in.Body.WorkspaceID, in.Body.Platform, err)
-				return nil, zernioError(err)
+				return nil, zernioError(ctx, err)
 			}
 			return &ZernioConnectOutput{NoStore: "no-store", Body: ZernioConnectOutputBody(launch)}, nil
 		})
@@ -146,28 +143,23 @@ func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections
 				if workspaceID, network := service.Attempt(ctx, actor, in.Body.State); network != "" {
 					h.captureZernioFailure(ctx, workspaceID, network, err)
 				}
-				return nil, zernioError(err)
+				return nil, zernioError(ctx, err)
 			}
 			return &ExchangeCodeOutput{Body: h.accountsConnected(ctx, accounts[0].WorkspaceID, accounts)}, nil
 		})
 }
 
-func zernioIsLimiting(err error, upstream **platform.HTTPError) bool {
-	return errors.As(err, upstream) && (*upstream).StatusCode == http.StatusTooManyRequests
+// zernioCall asks Zernio about the connection itself. What Zernio said stays
+// out of the answer, because its errors can repeat the request and its key.
+var zernioCall = outsideCall{
+	service: "Zernio", doing: "check the connection",
+	signIn:  "Check the Zernio API key.",
+	refused: "Check that the API key has full access and your Zernio plan includes this network.",
+	missing: "Check the profile and its accounts in Zernio.",
 }
 
-func zernioRateLimit(upstream *platform.HTTPError) error {
-	limited := huma.Error429TooManyRequests("Zernio is limiting requests. Try again later.")
-	if upstream.RetryAfter <= 0 {
-		return limited
-	}
-	seconds := strconv.Itoa(int(math.Ceil(upstream.RetryAfter.Seconds())))
-	return huma.ErrorWithHeaders(limited, http.Header{"Retry-After": []string{seconds}})
-}
-
-func zernioError(err error) error {
+func zernioError(ctx context.Context, err error) error {
 	var limit account_saver.SocialAccountLimitError
-	var upstream *platform.HTTPError
 	switch {
 	case err == nil:
 		return nil
@@ -193,10 +185,8 @@ func zernioError(err error) error {
 		return newProblem(http.StatusForbidden, "social_account_limit", "This workspace has reached its social account limit.")
 	case errors.Is(err, publishingconnections.ErrConflict):
 		return huma.Error409Conflict("The Zernio profile or account does not match this workspace.")
-	case zernioIsLimiting(err, &upstream):
-		return zernioRateLimit(upstream)
 	case errors.Is(err, publishingconnections.ErrDiscovery):
-		return huma.Error502BadGateway("Could not verify the connection with Zernio.")
+		return zernioCall.failed(ctx, err)
 	default:
 		return huma.Error500InternalServerError("Could not update the Zernio connection.")
 	}

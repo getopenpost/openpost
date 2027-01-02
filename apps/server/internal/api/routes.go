@@ -357,7 +357,9 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	handlers.NewVoiceProfileHandler(deps.DB, deps.Authenticator).RegisterRoutes(api)
 	handlers.NewThemeHandler(deps.DB, deps.Authenticator, deps.MediaStorage).RegisterRoutes(api)
 	handlers.NewAppBrandingHandler(deps.DB, deps.Authenticator, deps.MediaStorage).RegisterRoutes(api)
-	handlers.NewPostBuilderHandler(deps.DB, deps.Authenticator, deps.PostBuilder).RegisterRoutes(api)
+	postBuilderHandler := handlers.NewPostBuilderHandler(deps.DB, deps.Authenticator, deps.PostBuilder)
+	postBuilderHandler.Captions = deps.ImageCaptioner != nil
+	postBuilderHandler.RegisterRoutes(api)
 	handlers.NewWebsiteStartHandler(deps.DB, deps.Authenticator, deps.WebsiteReader, ratelimit.NewShared(deps.DB)).RegisterRoutes(api)
 	socialSetHandler := handlers.NewSocialSetHandler(deps.DB, deps.Authenticator)
 	socialSetHandler.SetCapabilityResolver(capabilityResolverHandler)
@@ -668,16 +670,18 @@ func RegisterHealth(api huma.API, db *bun.DB, readiness *Readiness, storage medi
 			AlertDelivery string `json:"alert_delivery,omitempty" enum:"rejected,retrying" doc:"Discord alert delivery problem, if any"`
 		}
 	}, error) {
+		// Probes ask so that they hear this answer. What is behind it is
+		// reported by the work it stops.
+		diagnostics.ExpectStatus(ctx, http.StatusServiceUnavailable)
 		if !readiness.IsReady() {
-			diagnostics.ExpectStatus(ctx, http.StatusServiceUnavailable)
 			return nil, huma.NewError(http.StatusServiceUnavailable, "process is draining")
 		}
 		if db == nil {
-			return nil, huma.NewError(http.StatusServiceUnavailable, "database is not ready")
+			return nil, handlers.DatabaseNotReady(nil)
 		}
 		var one int
 		if err := db.NewSelect().ColumnExpr("1").Scan(ctx, &one); err != nil {
-			return nil, huma.NewError(http.StatusServiceUnavailable, "database is not ready", err)
+			return nil, handlers.DatabaseNotReady(err)
 		}
 		remoteStorageReady := false
 		if storage != nil && storage.Driver() == "s3" {

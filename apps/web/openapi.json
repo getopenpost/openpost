@@ -9068,10 +9068,15 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"available": {
+						"description": "Whether this server can send the code that confirms a new address",
+						"type": "boolean"
+					},
 					"pending": {
 						"$ref": "#/components/schemas/EmailChangeSummary"
 					}
 				},
+				"required": ["available"],
 				"type": "object"
 			},
 			"EmailChangeSummary": {
@@ -19839,12 +19844,16 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"captions": {
+						"description": "Whether this server can describe images",
+						"type": "boolean"
+					},
 					"rewrite": {
 						"description": "Whether this server can rewrite selected text",
 						"type": "boolean"
 					}
 				},
-				"required": ["rewrite"],
+				"required": ["rewrite", "captions"],
 				"type": "object"
 			},
 			"PostGain": {
@@ -36964,6 +36973,26 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
+					},
 					"500": {
 						"content": {
 							"application/problem+json": {
@@ -36973,6 +37002,16 @@
 							}
 						},
 						"description": "Internal Server Error"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
 					}
 				},
 				"summary": "Exchange Mastodon OOB authorization code",
@@ -37193,6 +37232,26 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
+					},
 					"500": {
 						"content": {
 							"application/problem+json": {
@@ -37202,6 +37261,16 @@
 							}
 						},
 						"description": "Internal Server Error"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
 					}
 				},
 				"summary": "Exchange Pixelfed OOB authorization code",
@@ -38562,6 +38631,26 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
+					},
 					"500": {
 						"content": {
 							"application/problem+json": {
@@ -38746,6 +38835,16 @@
 						},
 						"description": "Not Found"
 					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -38765,16 +38864,6 @@
 							}
 						},
 						"description": "Internal Server Error"
-					},
-					"502": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Bad Gateway"
 					}
 				},
 				"summary": "Revoke a provider grant and disconnect every destination that uses it",
@@ -38857,6 +38946,16 @@
 							}
 						},
 						"description": "Unprocessable Entity"
+					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
 					},
 					"429": {
 						"content": {
@@ -39417,6 +39516,16 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
 					"429": {
 						"content": {
 							"application/problem+json": {
@@ -39524,6 +39633,26 @@
 							}
 						},
 						"description": "Unprocessable Entity"
+					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
 					},
 					"500": {
 						"content": {
@@ -46051,6 +46180,16 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
 					"429": {
 						"content": {
 							"application/problem+json": {
@@ -46071,7 +46210,7 @@
 						},
 						"description": "Internal Server Error"
 					},
-					"503": {
+					"501": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -46079,7 +46218,7 @@
 								}
 							}
 						},
-						"description": "Service Unavailable"
+						"description": "Not Implemented"
 					}
 				},
 				"security": [
@@ -46273,7 +46412,7 @@
 						},
 						"description": "Internal Server Error"
 					},
-					"503": {
+					"501": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -46281,7 +46420,7 @@
 								}
 							}
 						},
-						"description": "Service Unavailable"
+						"description": "Not Implemented"
 					}
 				},
 				"security": [
@@ -46359,6 +46498,16 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
 					"429": {
 						"content": {
 							"application/problem+json": {
@@ -46379,7 +46528,7 @@
 						},
 						"description": "Internal Server Error"
 					},
-					"503": {
+					"501": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -46387,7 +46536,7 @@
 								}
 							}
 						},
-						"description": "Service Unavailable"
+						"description": "Not Implemented"
 					}
 				},
 				"security": [
@@ -61428,6 +61577,16 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
 					"429": {
 						"content": {
 							"application/problem+json": {
@@ -61447,6 +61606,16 @@
 							}
 						},
 						"description": "Internal Server Error"
+					},
+					"501": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Implemented"
 					},
 					"502": {
 						"content": {
@@ -67133,6 +67302,16 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
 					"429": {
 						"content": {
 							"application/problem+json": {
@@ -67152,6 +67331,16 @@
 							}
 						},
 						"description": "Internal Server Error"
+					},
+					"501": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Implemented"
 					},
 					"502": {
 						"content": {
@@ -67233,6 +67422,16 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
 					"429": {
 						"content": {
 							"application/problem+json": {
@@ -67252,6 +67451,16 @@
 							}
 						},
 						"description": "Internal Server Error"
+					},
+					"501": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Implemented"
 					},
 					"502": {
 						"content": {
@@ -72691,6 +72900,16 @@
 						},
 						"description": "Not Found"
 					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -72700,6 +72919,26 @@
 							}
 						},
 						"description": "Unprocessable Entity"
+					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
 					},
 					"500": {
 						"content": {
@@ -72720,6 +72959,16 @@
 							}
 						},
 						"description": "Not Implemented"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
 					}
 				},
 				"summary": "List comments for a published rendition",
@@ -74734,6 +74983,16 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
 					"429": {
 						"content": {
 							"application/problem+json": {
@@ -74753,6 +75012,16 @@
 							}
 						},
 						"description": "Internal Server Error"
+					},
+					"501": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Implemented"
 					},
 					"502": {
 						"content": {

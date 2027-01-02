@@ -225,6 +225,25 @@ it('lets a server-key workspace disable all new logins without changing its prof
 	);
 });
 
+it('blames the key only when the key is the problem', async () => {
+	const { put } = setup(saved);
+	const fail = (status: number, code: string) =>
+		put.mockResolvedValueOnce({
+			response: new Response(null, { status }),
+			error: { status, code, detail: 'echoed-secret' }
+		});
+	fail(424, 'provider_failing');
+	await button('Save').click();
+	await expect.element(page.getByRole('alert')).toHaveTextContent('Zernio is not answering');
+	fail(424, 'provider_access_refused');
+	await button('Save').click();
+	await expect.element(page.getByRole('alert')).toHaveTextContent('full access');
+	fail(424, 'provider_sign_in_required');
+	await button('Save').click();
+	await expect.element(page.getByRole('alert')).toHaveTextContent('Check the key');
+	expect(document.body.textContent).not.toContain('echoed-secret');
+});
+
 it('keeps rotation available after rejection and never displays upstream errors', async () => {
 	const { put, onRefresh, onChange } = setup(saved);
 	put

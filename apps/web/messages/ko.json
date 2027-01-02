@@ -2267,7 +2267,6 @@
 	"settings_email_change_completed_one": "로그인 이메일을 변경했습니다. 다른 세션 1개가 로그아웃되었습니다.",
 	"settings_email_change_completed": "로그인 이메일을 변경했습니다. 다른 세션 {count}개가 로그아웃되었습니다.",
 	"settings_email_change_failed": "로그인 이메일을 변경하지 못했습니다.",
-	"settings_email_change_delivery_failed": "확인 이메일을 전송하지 못했습니다. 주소를 확인하고 새 코드를 보내 보세요.",
 	"settings_email_change_conflict": "그 주소는 사용할 수 없습니다.",
 	"settings_email_change_canceled": "이메일 변경을 취소했습니다.",
 	"settings_tokens_heading": "CLI 기기 및 API 토큰",

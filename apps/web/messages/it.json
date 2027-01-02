@@ -2297,7 +2297,6 @@
 	"settings_email_change_completed_one": "L'e-mail di accesso è cambiata. 1 altra sessione è stata disconnessa.",
 	"settings_email_change_completed": "Email di accesso modificata. {count} altre sessioni sono state disconnesse.",
 	"settings_email_change_failed": "Impossibile modificare l'e-mail di accesso.",
-	"settings_email_change_delivery_failed": "Non è stato possibile recapitare l'e-mail di conferma. Controlla l'indirizzo e prova a inviare un nuovo codice.",
 	"settings_email_change_conflict": "Questo indirizzo non può essere utilizzato.",
 	"settings_email_change_canceled": "Modifica email annullata.",
 	"settings_tokens_heading": "Dispositivi CLI e token API",

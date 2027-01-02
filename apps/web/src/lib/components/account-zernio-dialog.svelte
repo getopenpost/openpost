@@ -85,6 +85,20 @@
 		profileError = '';
 	}
 
+	/** What to do next when it was not the key. Undefined leaves the action's own message. */
+	function zernioFailure(response: Response, code: string | undefined): string | undefined {
+		if (response.status === 429) return m.error_reason_rate_limited();
+		switch (code) {
+			case 'provider_unreachable':
+			case 'provider_failing':
+				return m.accounts_zernio_unreachable();
+			case 'provider_access_refused':
+				return m.accounts_zernio_refused();
+			default:
+				return undefined;
+		}
+	}
+
 	async function replaceKey(replace: boolean) {
 		replacing = replace;
 		key = '';
@@ -116,14 +130,18 @@
 		pending = action;
 		try {
 			if (action === 'profiles') {
-				const { data } = await client.POST('/accounts/zernio/profiles', {
+				const {
+					data,
+					error: problem,
+					response
+				} = await client.POST('/accounts/zernio/profiles', {
 					body: credentials,
 					cache: 'no-store',
 					signal: controller.signal
 				});
 				if (!current()) return;
 				if (!data || (existingProfileRequired && !data.profiles.length)) {
-					error = m.accounts_zernio_profiles_failed();
+					error = zernioFailure(response, problem?.code) ?? m.accounts_zernio_profiles_failed();
 					return;
 				}
 				const byName = Map.groupBy(data.profiles, (profile) => profile.name);
@@ -134,14 +152,16 @@
 				profileID = profiles.find((option) => option.value === settings?.profile_id)?.value ?? '';
 				return;
 			}
-			const { response } = await client.PUT('/accounts/zernio', {
+			const { error: problem, response } = await client.PUT('/accounts/zernio', {
 				body: { ...credentials, ...(profile && { profile_id: profile }), platforms: selected },
 				cache: 'no-store'
 			});
 			if (!current()) return;
 			if (!response.ok) {
 				error =
-					response.status === 409 ? m.accounts_zernio_conflict() : m.accounts_zernio_save_failed();
+					response.status === 409
+						? m.accounts_zernio_conflict()
+						: (zernioFailure(response, problem?.code) ?? m.accounts_zernio_save_failed());
 				if (!needsKey && response.status === 400) await onRefresh();
 				return;
 			}

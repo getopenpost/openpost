@@ -2299,7 +2299,6 @@
 	"settings_email_change_completed_one": "Email de login alterado. 1 outra sessão foi desconectada.",
 	"settings_email_change_completed": "Email de login alterado. {count} outras sessões foram desconectadas.",
 	"settings_email_change_failed": "Não foi possível trocar o email de login.",
-	"settings_email_change_delivery_failed": "Não foi possível entregar o email de confirmação. Confira o endereço e tente enviar um novo código.",
 	"settings_email_change_conflict": "Esse endereço não pode ser usado.",
 	"settings_email_change_canceled": "Troca de email cancelada.",
 	"settings_tokens_heading": "Dispositivos CLI e tokens de API",

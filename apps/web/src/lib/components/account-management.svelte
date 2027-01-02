@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { isHostedEdition } from '#lib/edition.ts';
-	import { apiProblem, UserFacingError, toUserMessage } from '#lib/errors.ts';
+	import {
+		type ApiProblem,
+		apiProblem,
+		errorStatus,
+		UserFacingError,
+		toUserMessage
+	} from '#lib/errors.ts';
 	import YouTubeBrand from './youtube-brand.svelte';
 	import XMessagingSettings from '#lib/components/x-messaging-settings.svelte';
 	import { onDestroy, tick } from 'svelte';
@@ -1166,7 +1172,9 @@
 				params: { path: { account_id: account.id } }
 			});
 			if (requestError) {
-				failureMessage = accountMetadataRefreshErrorMessage(response.status);
+				failureMessage = accountMetadataRefreshErrorMessage(
+					apiProblem({ error: requestError, response })
+				);
 				throw requestError;
 			}
 			if (!data) throw new UserFacingError(m.accounts_refresh_profile_failed());
@@ -1201,14 +1209,17 @@
 		}
 	}
 
-	function accountMetadataRefreshErrorMessage(status: number): string {
-		switch (status) {
+	function accountMetadataRefreshErrorMessage(problem: ApiProblem): string {
+		switch (problem.status) {
 			case 403:
 				return m.accounts_refresh_profile_forbidden();
 			case 409:
 				return m.accounts_refresh_profile_conflict();
 			case 501:
 				return m.accounts_refresh_profile_unavailable();
+			case 424:
+			case 429:
+				return toUserMessage(problem, m.accounts_refresh_profile_failed());
 			default:
 				return m.accounts_refresh_profile_failed();
 		}
@@ -1845,18 +1856,21 @@
 				telegramLogin = { request, challenge: data.telegram };
 				return;
 			}
-			if (error || !data?.auth_url || new URL(data.auth_url).protocol !== 'https:') {
-				throw new Error();
-			}
+			if (error) throw apiProblem({ error, response });
+			if (!data?.auth_url || new URL(data.auth_url).protocol !== 'https:') throw new Error();
 			onContinue({
 				kind: 'external-oauth',
 				url: data.auth_url,
 				workspaceID: request.workspaceID
 			});
-		} catch {
+		} catch (cause) {
 			if (!isCurrentConnectionRequest(request)) return;
 			showConnectError(
-				new UserFacingError(m.accounts_zernio_connect_failed()),
+				new UserFacingError(
+					errorStatus(cause) === 424
+						? toUserMessage(cause, m.accounts_zernio_connect_failed())
+						: m.accounts_zernio_connect_failed()
+				),
 				undefined,
 				provider
 			);

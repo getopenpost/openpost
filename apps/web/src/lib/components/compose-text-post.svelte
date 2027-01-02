@@ -332,6 +332,9 @@
 	// The domain controllers below read and write composer state only through this host. Getters
 	// are lazy, so they may reference state declared later in this script.
 	const composer: ComposerHost = {
+		get imageCaptionsUnavailable() {
+			return writingHelp.data?.captions === false;
+		},
 		get isSubmitting() {
 			return isSubmitting;
 		},

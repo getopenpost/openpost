@@ -2267,7 +2267,6 @@
 	"settings_email_change_completed_one": "サインイン用のメールアドレスを変更しました。他の1件のセッションをサインアウトしました。",
 	"settings_email_change_completed": "サインイン用のメールアドレスを変更しました。他の{count}件のセッションをサインアウトしました。",
 	"settings_email_change_failed": "サインイン用のメールアドレスを変更できませんでした。",
-	"settings_email_change_delivery_failed": "確認メールを配信できませんでした。アドレスを確認して、新しいコードの送信をお試しください。",
 	"settings_email_change_conflict": "そのアドレスは使用できません。",
 	"settings_email_change_canceled": "メールアドレスの変更をキャンセルしました。",
 	"settings_tokens_heading": "CLIデバイスとAPIトークン",

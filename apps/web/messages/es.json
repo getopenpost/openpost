@@ -2267,7 +2267,6 @@
 	"settings_email_change_completed_one": "Correo de inicio de sesión cambiado. Se ha cerrado 1 sesión más.",
 	"settings_email_change_completed": "Correo de inicio de sesión cambiado. Se cerró la sesión en otras {count} sesiones.",
 	"settings_email_change_failed": "No se pudo cambiar el correo de inicio de sesión.",
-	"settings_email_change_delivery_failed": "No se pudo entregar el correo de confirmación. Comprueba la dirección y prueba a enviar un código nuevo.",
 	"settings_email_change_conflict": "Esa dirección no se puede usar.",
 	"settings_email_change_canceled": "Cambio de correo cancelado.",
 	"settings_tokens_heading": "Dispositivos CLI y tokens de API",

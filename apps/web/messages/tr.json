@@ -2267,7 +2267,6 @@
 	"settings_email_change_completed_one": "Giriş e-postası değiştirildi. 1 diğer oturum kapatıldı.",
 	"settings_email_change_completed": "Giriş e-postası değiştirildi. {count} diğer oturum kapatıldı.",
 	"settings_email_change_failed": "Giriş e-postası değiştirilemedi.",
-	"settings_email_change_delivery_failed": "Onay e-postası teslim edilemedi. Adresi kontrol edip yeni bir kod göndermeyi dene.",
 	"settings_email_change_conflict": "Bu adres kullanılamaz.",
 	"settings_email_change_canceled": "E-posta değişikliği iptal edildi.",
 	"settings_tokens_heading": "CLI cihazları ve API jetonları",

@@ -2287,7 +2287,6 @@
 	"settings_email_change_completed_one": "Почта для входа изменена. Завершён 1 другой сеанс.",
 	"settings_email_change_completed": "Почта для входа изменена. Других завершённых сеансов: {count}.",
 	"settings_email_change_failed": "Не удалось изменить почту для входа.",
-	"settings_email_change_delivery_failed": "Не удалось доставить письмо подтверждения. Проверьте адрес и попробуйте отправить новый код.",
 	"settings_email_change_conflict": "Этот адрес нельзя использовать.",
 	"settings_email_change_canceled": "Смена почты отменена.",
 	"settings_tokens_heading": "Устройства CLI и токены API",

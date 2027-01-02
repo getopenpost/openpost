@@ -2,6 +2,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { get } from 'svelte/store';
 	import { client } from '#lib/api/client.ts';
+	import { apiProblem, toUserMessage } from '#lib/errors.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { invalidateAccountMutationDependencies } from '#lib/query/accounts.ts';
 	import { queryClient } from '#lib/query/client.ts';
@@ -125,7 +126,11 @@
 					? await client.POST('/accounts/pixelfed/exchange', { body })
 					: await client.POST('/accounts/mastodon/exchange', { body });
 			const { data, error: err } = exchange;
-			if (err) throw new Error(err.detail || copy.exchangeFailed);
+			if (err) {
+				// The code can be corrected, or sent again once the server answers.
+				if (isCurrentRequest()) error = toUserMessage(apiProblem(exchange), copy.exchangeFailed);
+				return;
+			}
 			if (!data?.workspace_id || !data.account_id) {
 				throw new Error(copy.exchangeFailed);
 			}

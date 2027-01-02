@@ -37,9 +37,8 @@ export async function generateImageAltText(
 		signal: options.signal
 	});
 
-	if (response.status === 503 && error?.detail === 'automatic image captioning is not configured') {
-		return null;
-	}
+	// This server has no image descriptions.
+	if (response.status === 501) return null;
 	if (error || !data) {
 		throw new Error(error?.detail ?? 'OpenPost could not generate image alt text.');
 	}

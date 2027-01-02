@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { z } from 'zod';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { client, type SocialAccount as ConnectedAccount } from '#lib/api/client.ts';
 	import { openPostQueryKeys, publishingOptionsQueryOptions } from '@openpost/query-catalog';
 	import { CreationAttempt } from '#lib/query/creation-attempt.ts';
@@ -543,8 +544,7 @@
 			}
 		} catch (cause) {
 			if (sequence === settingsOptionsSequence)
-				settingsOptionsError =
-					cause instanceof Error ? cause.message : m.compose_load_provider_options_failed();
+				settingsOptionsError = toUserMessage(cause, m.compose_load_provider_options_failed());
 		} finally {
 			if (sequence === settingsOptionsSequence) settingsOptionsLoading = false;
 		}

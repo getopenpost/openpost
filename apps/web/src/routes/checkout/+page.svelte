@@ -35,6 +35,7 @@
 		type BillingPeriod,
 		type HostedPlanID
 	} from '#lib/billing.ts';
+	import { isHostedEdition } from '#lib/edition.ts';
 	import { safeSameOriginRedirect } from '#lib/redirects.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -644,7 +645,9 @@
 		if (requestedTransaction) {
 			checkoutMode = 'transaction';
 			transactionID = requestedTransaction;
-			void loadManagedTransaction();
+			// Only Hosted takes payments; any other server would answer 501.
+			if (isHostedEdition()) void loadManagedTransaction();
+			else failCheckout(501, '');
 			return () => {
 				stopped = true;
 				requestSequence += 1;

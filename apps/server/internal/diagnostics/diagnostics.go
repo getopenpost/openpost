@@ -125,11 +125,13 @@ type Frame struct {
 // Report is the typed diagnostic payload. Every field is allowlisted; the
 // HTTP boundary additionally rejects unknown JSON fields.
 type Report struct {
-	InstallationID  string    `json:"installation_id"`
-	Version         string    `json:"version"`
-	Revision        string    `json:"revision"`
-	Surface         string    `json:"surface"`
-	Operation       string    `json:"operation"`
+	InstallationID string `json:"installation_id"`
+	Version        string `json:"version"`
+	Revision       string `json:"revision"`
+	Surface        string `json:"surface"`
+	Operation      string `json:"operation"`
+	// Route is the pattern of the page a browser failure happened on.
+	Route           string    `json:"route,omitempty"`
 	ErrorCode       string    `json:"error_code"`
 	ErrorKind       string    `json:"error_kind,omitempty"`
 	HTTPMethod      string    `json:"http_method,omitempty"`
@@ -223,8 +225,8 @@ func validateReportIdentity(report Report) error {
 	if report.Revision != "" && !revisionPattern.MatchString(report.Revision) {
 		return fmt.Errorf("diagnostics report has an invalid revision")
 	}
-	if !operationPattern.MatchString(report.Operation) {
-		return fmt.Errorf("diagnostics report has an invalid operation")
+	if err := validateReportPlace(report); err != nil {
+		return err
 	}
 	if report.DBDriver != "" {
 		if _, ok := allowedDBDrivers[report.DBDriver]; !ok {
@@ -235,6 +237,16 @@ func validateReportIdentity(report Report) error {
 		if _, ok := allowedStorageDrivers[report.StorageDriver]; !ok {
 			return fmt.Errorf("diagnostics report has an unknown storage_driver")
 		}
+	}
+	return nil
+}
+
+func validateReportPlace(report Report) error {
+	if !operationPattern.MatchString(report.Operation) {
+		return fmt.Errorf("diagnostics report has an invalid operation")
+	}
+	if report.Route != "" && !operationPattern.MatchString(report.Route) {
+		return fmt.Errorf("diagnostics report has an invalid route")
 	}
 	return nil
 }
@@ -301,6 +313,7 @@ func SanitizeReport(report *Report) {
 	report.ErrorCode = strings.TrimSpace(report.ErrorCode)
 	report.Surface = strings.TrimSpace(report.Surface)
 	report.Operation = normalizeOperation(report.Operation)
+	report.Route = normalizeOperation(report.Route)
 	report.Provider = strings.ToLower(strings.TrimSpace(report.Provider))
 	if len(report.Provider) > maxProviderLen {
 		report.Provider = report.Provider[:maxProviderLen]

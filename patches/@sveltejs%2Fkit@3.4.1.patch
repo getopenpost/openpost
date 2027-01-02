@@ -1,0 +1,14 @@
+diff --git a/src/runtime/client/client.js b/src/runtime/client/client.js
+index 48832b9c2de6c2243db110ed5de53d70d392397d..fc326937fcf496ae54b865ad30e7b6be34d89fdb 100644
+--- a/src/runtime/client/client.js
++++ b/src/runtime/client/client.js
+@@ -161,7 +161,8 @@ if (DEV) {
+ 
+ /** @param {number} index */
+ function capture_scroll(index) {
+-	history_info[index].scroll = scroll_state();
++	// A tab the browser brings back can have its history without these records.
++	history_info[index] = { ...history_info[index], scroll: scroll_state() };
+ }
+ 
+ /**

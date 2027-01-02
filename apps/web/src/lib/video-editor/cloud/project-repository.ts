@@ -1,4 +1,4 @@
-import { UserFacingError } from '#lib/errors.ts';
+import { apiProblem, UserFacingError } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { captureTelemetryEvent } from '@openpost/telemetry';
 import { isAudioCodecSupported } from '../media/audio-codec-support';
@@ -309,7 +309,7 @@ export class CloudVideoProjectRepository<TDocument extends object> {
 		}
 		const denied = cloudCreationDenial(this.workspaceId, response);
 		if (denied) throw denied;
-		if (error || !data) throw new Error('Could not create Cloud Video Project');
+		if (error || !data) throw apiProblem({ error, response });
 		queryClient.setQueryData(videoProjectQueryKeys.detail(this.workspaceId, data.id), data);
 		await this.invalidateLists();
 		captureTelemetryEvent('video project created', {

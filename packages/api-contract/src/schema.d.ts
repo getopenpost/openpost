@@ -14389,6 +14389,8 @@ export interface components {
             retry_count?: number;
             /** @description OpenPost source revision reported by the sending instance */
             revision: string;
+            /** @description Route pattern of the page a browser failure happened on, never its address */
+            route?: string;
             /** @description Normalized media storage driver */
             storage_driver?: string;
             /**
@@ -21060,6 +21062,8 @@ export interface components {
              * @description Retry count, when relevant
              */
             retry_count?: number;
+            /** @description Route pattern of the page a browser failure happened on, never its address */
+            route?: string;
             /**
              * @description Surface where the failure was observed
              * @enum {string}

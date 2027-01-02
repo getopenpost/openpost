@@ -45,7 +45,7 @@
 	import { projectPresetName } from '#lib/video-editor/project/preset-label.ts';
 	import {
 		cloudProjectRepository,
-		createVideoProject,
+		createVideoProjectOnce,
 		duplicateProject,
 		exportProjectFile,
 		rememberedNewVideoStorage,
@@ -96,6 +96,7 @@
 	}
 
 	const gate = createWorkspaceGate();
+	const createVideoProject = createVideoProjectOnce();
 	const projectCatalog = createWorkspaceProjectCatalog(gate);
 	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 

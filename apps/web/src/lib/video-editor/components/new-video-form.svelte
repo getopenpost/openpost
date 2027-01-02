@@ -19,7 +19,7 @@
 	import { MAX_PROJECT_NAME_LENGTH } from '#lib/video-editor/project/project-details.ts';
 	import { formatShortDate, type ProjectStorage } from '#lib/video-editor/project/project-list.ts';
 	import {
-		createVideoProject,
+		createVideoProjectOnce,
 		rememberedNewVideoStorage,
 		rememberNewVideoStorage
 	} from '#lib/video-editor/project/project-operations.ts';
@@ -49,6 +49,7 @@
 	} = $props();
 
 	const id = $props.id();
+	const createVideoProject = createVideoProjectOnce();
 	const localGate = untrack(() => gate) ?? createWorkspaceGate();
 	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 

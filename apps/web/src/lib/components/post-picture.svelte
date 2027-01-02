@@ -21,6 +21,11 @@
 
 	const media = $derived(publicationPreviewMedia(publication));
 	let missing = $state('');
+
+	/** The post can lose its picture before the picture fails to load. */
+	function leaveOut() {
+		if (media) missing = media.id;
+	}
 </script>
 
 {#if media && missing !== media.id}
@@ -35,7 +40,7 @@
 				loading="lazy"
 				decoding="async"
 				class="size-full object-cover"
-				onerror={() => (missing = media.id)}
+				onerror={leaveOut}
 			/>
 		{:else}
 			<MediaPreviewImage
@@ -43,7 +48,7 @@
 				alt=""
 				{thumbnailSize}
 				class="size-full object-cover"
-				onMissing={() => (missing = media.id)}
+				onMissing={leaveOut}
 			/>
 		{/if}
 	</span>

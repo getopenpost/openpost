@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -54,7 +55,14 @@ func newRelayTestServer(t *testing.T) *relayTestServer {
 // session, sends to the deployment.
 func (s *relayTestServer) fromBrowser(person, code, operation string) int {
 	s.t.Helper()
-	body, err := json.Marshal(map[string]any{"surface": "browser", "error_code": code, "operation": operation, "error_kind": "type_error"})
+	return s.fromBrowserWith(person, code, operation, nil)
+}
+
+func (s *relayTestServer) fromBrowserWith(person, code, operation string, more map[string]any) int {
+	s.t.Helper()
+	fields := map[string]any{"surface": "browser", "error_code": code, "operation": operation, "error_kind": "type_error"}
+	maps.Copy(fields, more)
+	body, err := json.Marshal(fields)
 	require.NoError(s.t, err)
 	request := httptest.NewRequestWithContext(s.t.Context(), http.MethodPost, "/api/v1/diagnostics/report", strings.NewReader(string(body)))
 	request.Header.Set("Content-Type", "application/json")
@@ -171,6 +179,27 @@ func TestReceiverKeepsServerReportsApartFromRelayedOnes(t *testing.T) {
 	s.sendFirstParty()
 	require.Equal(t, 1, s.issues("diagnostic"))
 	require.Contains(t, s.requireMessages(1)[0], "/api/v1/publications")
+}
+
+// Browsers of an earlier release name no route. Both kinds tell of one failure.
+func TestAPageMayNameTheRouteItFailedOn(t *testing.T) {
+	t.Parallel()
+	s := newRelayTestServer(t)
+	location := "/_app/immutable/nodes/46.CzdDP4-Z.js:2:11579"
+	require.Equal(t, http.StatusOK, s.fromBrowser("ana", diagnostics.CodeBrowserUncaught, location))
+	report := func(route string) int {
+		return s.fromBrowserWith("ben", diagnostics.CodeBrowserUnhandledRejection, location, map[string]any{"route": route})
+	}
+	require.Equal(t, http.StatusOK, report("/publications/:param"))
+	require.Equal(t, http.StatusOK, report("/publications/my first post"), "a route that is not a pattern is left out")
+	s.reporter.Flush()
+	require.Equal(t, 2, s.issues("browser"))
+	var summaries []string
+	require.NoError(t, s.db.NewRaw("SELECT summary FROM owner_issues ORDER BY summary").Scan(t.Context(), &summaries))
+	require.Equal(t, []string{
+		"browser " + location + " type_error",
+		"browser " + location + " type_error · on /publications/:param",
+	}, summaries)
 }
 
 func TestARelayedProofIsNotAProofOfObservation(t *testing.T) {

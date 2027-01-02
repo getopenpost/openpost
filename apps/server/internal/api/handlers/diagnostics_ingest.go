@@ -38,6 +38,7 @@ type IngestDiagnosticsInputBody struct {
 	Revision       string             `json:"revision" maxLength:"128" doc:"OpenPost source revision reported by the sending instance"`
 	Surface        string             `json:"surface" enum:"browser,backend,worker" doc:"Surface where the failure was observed"`
 	Operation      string             `json:"operation" maxLength:"160" doc:"Route template, job type, or operation name"`
+	Route          string             `json:"route,omitempty" maxLength:"160" doc:"Route pattern of the page a browser failure happened on, never its address"`
 	ErrorCode      string             `json:"error_code" maxLength:"64" doc:"Normalized error code from the diagnostics catalog"`
 	ErrorKind      string             `json:"error_kind,omitempty" enum:"deadline_exceeded,canceled,not_found,permission_denied,connection_refused,connection_reset,unexpected_eof,dns_error,network_timeout,runtime_error,type_error,reference_error,range_error,syntax_error,quota_exceeded,security_error,not_supported,invalid_state,abort_error,network_error" doc:"Allowlisted error type, never message text"`
 	HTTPMethod     string             `json:"http_method,omitempty" enum:"GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS,CONNECT,TRACE" doc:"HTTP request method, when relevant"`
@@ -92,6 +93,7 @@ func (h *IngestHandler) ingest(ctx context.Context, input *IngestDiagnosticsInpu
 		Revision:        input.Body.Revision,
 		Surface:         input.Body.Surface,
 		Operation:       input.Body.Operation,
+		Route:           input.Body.Route,
 		ErrorCode:       input.Body.ErrorCode,
 		ErrorKind:       input.Body.ErrorKind,
 		HTTPMethod:      input.Body.HTTPMethod,

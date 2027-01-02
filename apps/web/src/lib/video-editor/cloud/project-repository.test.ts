@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { client } from '#lib/api/client.ts';
 import { queryClient } from '#lib/query/client.ts';
+import { toUserMessage } from '#lib/errors.ts';
 import { CloudVideoProjectRepository } from './project-repository';
 
 describe('CloudVideoProjectRepository media reload', () => {
@@ -117,6 +118,27 @@ describe('CloudVideoProjectRepository media reload', () => {
 				query: { workspace_id: 'workspace-1' }
 			}
 		});
+	});
+
+	it('says in words why the server could not make a project', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const post = vi.spyOn(client, 'POST');
+		const shown: string[] = [];
+		for (const status of [401, 404, 409, 413, 422, 429, 500, 503]) {
+			// SAFETY: The mocked POST response only needs the generated client's error/status shape.
+			post.mockResolvedValueOnce({
+				data: undefined,
+				error: { status, detail: status === 422 ? 'Names have at most 120 characters' : '' },
+				response: new Response(null, { status })
+			} as never);
+			await new CloudVideoProjectRepository<object>('ws-1')
+				.createWithId('p1', 'Clip', { id: 'p1' })
+				.catch((error) => shown.push(toUserMessage(error, 'Could not create the video.')));
+		}
+		expect(shown).toHaveLength(8);
+		// Without the status, every one of them would be the bare first sentence.
+		expect(shown.filter((message) => message === 'Could not create the video.')).toEqual([]);
+		expect(new Set(shown).size).toBeGreaterThanOrEqual(7);
 	});
 
 	it('throws CloudCreationDenied on 402/403', async () => {

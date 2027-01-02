@@ -4,6 +4,7 @@ import { captureXMessagingCallback } from '#lib/auth/x-messaging.ts';
 
 import { installMaintainerDiagnosticsCapture } from '#lib/diagnostics-report.ts';
 import { installCryptoRandomUUID } from '#lib/crypto-random-uuid.ts';
+import { installKeylessKeyFilter } from '#lib/keyless-keys.ts';
 import { hasStartWriting } from '#lib/start-writing.ts';
 import { configureProfiling } from '#lib/performance/profiling.ts';
 import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
@@ -11,6 +12,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { loadLanguage } from 'virtual:openpost-language';
 import {
 	captureClientException,
+	captureIfUnrecovered,
 	chunkFailureDiagnostics,
 	createChunkRecovery,
 	installGlobalErrorCapture
@@ -114,8 +116,10 @@ async function init() {
 	document.documentElement.dir = getTextDirection(locale);
 	configureProfiling({ enabled: new URLSearchParams(location.search).get('profile') === '1' });
 	installCryptoRandomUUID();
+	// Before any other keyboard listener, so none of them sees a key event without a key.
+	installKeylessKeyFilter();
 	window.openPostStartup.disconnect();
-	initializeClientErrors(installGlobalErrorCapture);
+	initializeClientErrors(() => installGlobalErrorCapture((error) => chunkRecovery.recover(error)));
 	// Maintainer diagnostics ride a separate channel to the viewer's own
 	// instance: uncaught failures arrive as normalized codes and locations,
 	// never message text, and only when the instance switch is on and no
@@ -138,10 +142,11 @@ export const handleError: HandleClientError = ({ kind, error }) => {
 	if (status === 404) return;
 	// Route boundary-only failures (for example a rejected route import that
 	// never reaches a global listener) through the same bounded recovery.
-	void chunkRecovery.recover(error);
-	captureClientException(error, {
-		error_boundary: 'sveltekit',
-		status,
-		...chunkFailureDiagnostics(error)
-	});
+	void captureIfUnrecovered(error, chunkRecovery.recover, (cause) =>
+		captureClientException(cause, {
+			error_boundary: 'sveltekit',
+			status,
+			...chunkFailureDiagnostics(cause)
+		})
+	);
 };

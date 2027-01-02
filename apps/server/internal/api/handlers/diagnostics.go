@@ -78,6 +78,7 @@ type DiagnosticsFrame struct {
 type SubmitDiagnosticsInputBody struct {
 	Surface      string             `json:"surface" enum:"browser" doc:"Surface where the failure was observed"`
 	Operation    string             `json:"operation" maxLength:"160" doc:"Route template, job type, or operation name"`
+	Route        string             `json:"route,omitempty" maxLength:"160" doc:"Route pattern of the page a browser failure happened on, never its address"`
 	ErrorCode    BrowserErrorCode   `json:"error_code" doc:"What the browser observed"`
 	ErrorKind    string             `json:"error_kind,omitempty" enum:"deadline_exceeded,canceled,not_found,permission_denied,connection_refused,connection_reset,unexpected_eof,dns_error,network_timeout,runtime_error,type_error,reference_error,range_error,syntax_error,quota_exceeded,security_error,not_supported,invalid_state,abort_error,network_error" doc:"Allowlisted error type, never message text"`
 	HTTPMethod   string             `json:"http_method,omitempty" enum:"GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS,CONNECT,TRACE" doc:"HTTP request method, when relevant"`
@@ -142,6 +143,7 @@ func (h *DiagnosticsHandler) RegisterRoutes(api huma.API) {
 		report := diagnostics.Report{
 			Surface:      input.Body.Surface,
 			Operation:    input.Body.Operation,
+			Route:        input.Body.Route,
 			ErrorCode:    string(input.Body.ErrorCode),
 			ErrorKind:    input.Body.ErrorKind,
 			HTTPMethod:   input.Body.HTTPMethod,

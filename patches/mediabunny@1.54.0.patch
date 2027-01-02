@@ -1,0 +1,40 @@
+diff --git a/dist/modules/src/media-sink.js b/dist/modules/src/media-sink.js
+index dbccd83df3021c38f89f7d08720d16d5906562ea..8c237ba75ffbe62307e4b74f5104ecbbb20b58e6 100644
+--- a/dist/modules/src/media-sink.js
++++ b/dist/modules/src/media-sink.js
+@@ -419,14 +419,15 @@ export class BaseMediaSampleSink {
+             async next() {
+                 while (true) {
+                     if (track.input._disposed) {
+-                        closeSamples();
++                        // Nobody calls return() after an error, so end here or later samples stay open.
++                        await this.return();
+                         throw new InputDisposedError();
+                     }
+                     else if (terminated) {
+                         return { value: undefined, done: true };
+                     }
+                     else if (hasOutOfBandError) {
+-                        closeSamples();
++                        await this.return();
+                         throw outOfBandError;
+                     }
+                     else if (sampleQueue.length > 0) {
+@@ -609,14 +610,15 @@ export class BaseMediaSampleSink {
+             async next() {
+                 while (true) {
+                     if (track.input._disposed) {
+-                        closeSamples();
++                        // Nobody calls return() after an error, so end here or later samples stay open.
++                        await this.return();
+                         throw new InputDisposedError();
+                     }
+                     else if (terminated) {
+                         return { value: undefined, done: true };
+                     }
+                     else if (hasOutOfBandError) {
+-                        closeSamples();
++                        await this.return();
+                         throw outOfBandError;
+                     }
+                     else if (sampleQueue.length > 0) {

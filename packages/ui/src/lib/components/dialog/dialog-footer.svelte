@@ -21,7 +21,7 @@
 <div
 	bind:this={ref}
 	data-slot="dialog-footer"
-	class={cn('flex flex-wrap items-center justify-end gap-2 max-sm:*:data-[slot=button]:flex-1', className)}
+	class={cn('flex flex-wrap items-center justify-end gap-2 max-sm:*:data-[slot=button]:min-w-fit! max-sm:*:data-[slot=button]:flex-1', className)}
 	{...restProps}
 >
 	{@render children?.()}

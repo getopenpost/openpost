@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { execute } from "./database";
 import { authenticatePage, createPublication, createWorkspace, registerUser } from "./helpers";
 
 // One phone-width sweep owns horizontal-overflow coverage for the app, so the
@@ -83,6 +84,40 @@ for (const colorScheme of ["light"] as const) {
         }
       }
       expect(errors).toEqual([]);
+    });
+
+    test("buttons under a panel keep their whole label in enlarged text", async ({
+      page,
+      request,
+    }) => {
+      const { token } = await registerUser(request, `enlarged-${randomUUID()}@example.com`);
+      const workspace = await createWorkspace(request, token, "Enlarged text");
+      for (const platform of ["mastodon", "bluesky"])
+        execute(`INSERT INTO social_accounts (id, workspace_id, slug, platform, account_id, account_username, access_token_encrypted, granted_scopes, is_active, created_at)
+          VALUES ('${randomUUID()}', '${workspace.id}', '${platform}-enlarged', '${platform}', '42', 'studio', '\\x00', '', true, now());`);
+      await authenticatePage(page, token);
+      await page.goto(`/workflows/copies?workspace=${workspace.id}`);
+      await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+      await page.getByRole("button", { name: "Choose accounts" }).click();
+      const panel = page.getByRole("dialog", { name: "Copy new posts" });
+      for (const name of ["Cancel", "Start copying"]) {
+        const action = panel.getByRole("button", { name, exact: true });
+        await action.scrollIntoViewIfNeeded();
+        await expect(action).toBeInViewport({ ratio: 1 });
+        // Text for screen readers is one pixel wide on purpose.
+        const cut = await action.evaluate((button) =>
+          [button, ...button.querySelectorAll("*")].some((part) => {
+            const { overflowX, visibility } = getComputedStyle(part);
+            return (
+              overflowX !== "visible" &&
+              visibility === "visible" &&
+              part.clientWidth > 1 &&
+              part.scrollWidth > part.clientWidth + 1
+            );
+          }),
+        );
+        expect(cut, `${name} is cut`).toBe(false);
+      }
     });
   });
 }

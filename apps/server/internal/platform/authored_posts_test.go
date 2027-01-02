@@ -28,6 +28,9 @@ func TestAuthoredIdleCheckAndRecovery(t *testing.T) {
 		{"Mastodon", NewMastodonAdapter("", "", "", "https://social.example"), "42", "100", "/api/v1/accounts/42/statuses", "min_id", "[]", "100"},
 		{"Pixelfed", NewPixelfedAdapter("", "", "", "https://social.example"), "42", "100", "/api/v1/accounts/42/statuses", "min_id", "[]", "100"},
 		{"X", NewXAdapter("", "", ""), "42", "100", "/2/users/42/tweets", "since_id", `{"meta":{"result_count":0}}`, "100"},
+		{"Instagram", NewInstagramAdapter("", "", ""), "42", "1772359200:100", "/v25.0/42/media", "since", `{"data":[]}`, "100"},
+		{"Instagram Login", NewInstagramLoginAdapter("", "", ""), "42", "1772359200:100", "/v25.0/42/media", "since", `{"data":[]}`, "100"},
+		{"Facebook", NewFacebookAdapter("", "", ""), "42", "1772359200:42_100", "/v25.0/42/posts", "since", `{"data":[]}`, "42_100"},
 		{"Threads", NewThreadsAdapter("", "", ""), "42", "1772359200:100", "/v1.0/42/threads", "since", `{"data":[]}`, "100"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -48,7 +51,7 @@ func TestAuthoredIdleCheckAndRecovery(t *testing.T) {
 					require.Equal(t, "pds.example", r.URL.Host)
 					require.Equal(t, tc.account, q.Get(tc.filter))
 					require.Equal(t, "app.bsky.feed.post", q.Get("collection"))
-				case "Threads":
+				case "Threads", "Instagram", "Instagram Login", "Facebook":
 					require.Equal(t, "1772359200", q.Get(tc.filter))
 				default:
 					require.Equal(t, tc.position, q.Get(tc.filter))

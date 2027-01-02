@@ -6,6 +6,7 @@ import os from "node:os";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
+import sharp from "sharp";
 
 import {
   docsSocialImageKey,
@@ -18,6 +19,9 @@ import {
 
 export const SOCIAL_IMAGE_WIDTH = 1200;
 export const SOCIAL_IMAGE_HEIGHT = 630;
+// WhatsApp shows the site icon instead of a picture over 600 KB, and some link
+// previews already stop at 300 KB.
+const SOCIAL_IMAGE_MAX_BYTES = 300_000;
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const docsContentRoot = join(root, "apps/docs/content/docs");
@@ -266,6 +270,18 @@ async function drawBrand(context, { docs = false, y = 56 } = {}) {
   context.fillText("OpenPost", 120, y + 31);
 }
 
+async function encodeCard(canvas, entry) {
+  const card = await sharp(await canvas.encode("png"))
+    .png({ palette: true, quality: 80, effort: 10 })
+    .toBuffer();
+  if (card.length > SOCIAL_IMAGE_MAX_BYTES) {
+    throw new Error(
+      `The social card "${entry.key}" weighs ${card.length} bytes, too much for link previews`,
+    );
+  }
+  return card;
+}
+
 async function renderSocialCard(
   entry,
   canvas = createCanvas(SOCIAL_IMAGE_WIDTH, SOCIAL_IMAGE_HEIGHT),
@@ -280,13 +296,13 @@ async function renderSocialCard(
       const art = await cachedImage(join(root, "assets/brand/social", artwork));
       context.drawImage(art, 0, 0, SOCIAL_IMAGE_WIDTH, SOCIAL_IMAGE_HEIGHT);
       await drawBrand(context);
-      return await canvas.encode("png");
+      return await encodeCard(canvas, entry);
     }
     if (entry.kind === "home") {
       const art = await cachedImage(join(root, "assets/brand/social/home.png"));
       context.drawImage(art, 0, 0, SOCIAL_IMAGE_WIDTH, SOCIAL_IMAGE_HEIGHT);
       await drawBrand(context, { y: 100 });
-      return await canvas.encode("png");
+      return await encodeCard(canvas, entry);
     }
 
     const docs = entry.kind === "docs";
@@ -318,7 +334,7 @@ async function renderSocialCard(
           : entry.label || "openpo.st";
     context.fillText(label === "Docs / Documentation" ? "Documentation" : label, 64, 566);
     await drawSubject(context, entry, icon, subjectInk);
-    return await canvas.encode("png");
+    return await encodeCard(canvas, entry);
   } finally {
     context.restore();
   }
@@ -500,7 +516,7 @@ export async function renderAppEditorCard(entry) {
   context.strokeStyle = "#302b28";
   context.lineWidth = 2;
   context.strokeRect(736, 48, 400, 534);
-  return canvas.encode("png");
+  return encodeCard(canvas, found);
 }
 
 export async function generateAppEditorImages({ outputDirectory, keys } = {}) {

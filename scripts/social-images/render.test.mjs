@@ -40,7 +40,13 @@ test("selected generation writes stable page-key filenames", async () => {
     await generateSocialImages({
       surface: "marketing",
       outputDirectory: marketingDirectory,
-      keys: ["home", "platform-bluesky", "tool-social-media-video-editor"],
+      keys: [
+        "home",
+        "platform-bluesky",
+        "tool-feed-limiter",
+        "tool-social-media-video-editor",
+        "tool-youtube-localizer",
+      ],
     });
     await generateSocialImages({
       surface: "docs",
@@ -51,15 +57,19 @@ test("selected generation writes stable page-key filenames", async () => {
       [
         join(marketingDirectory, "home.png"),
         join(marketingDirectory, "platform-bluesky.png"),
+        join(marketingDirectory, "tool-feed-limiter.png"),
         join(marketingDirectory, "tool-social-media-video-editor.png"),
+        join(marketingDirectory, "tool-youtube-localizer.png"),
         join(docsDirectory, "guides--quickstart.png"),
         join(docsDirectory, "self-hosting--integrations--mastodon.png"),
       ].map((file) => readFile(file)),
     );
     for (const card of cards) {
       assert.deepEqual(dimensions(card), { width: 1200, height: 630 });
+      // WhatsApp shows the site icon instead of a heavier picture.
+      assert.ok(card.length <= 300_000, `a card weighs ${card.length} bytes`);
     }
-    assert.equal(new Set(cards.map((card) => card.toString("base64"))).size, 5);
+    assert.equal(new Set(cards.map((card) => card.toString("base64"))).size, 7);
     await assert.rejects(readFile(join(marketingDirectory, "stale.png")), {
       code: "ENOENT",
     });

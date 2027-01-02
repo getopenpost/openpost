@@ -69,6 +69,7 @@
 							? ' in each'
 							: ''}</span
 					>
+					<span>AI included, up to ${plan.limits.ai_usage_monthly_usd} a month</span>
 				</p>
 				<Button
 					href={`${appUrl}/register?plan=${plan.id}&billing_period=${billingPeriod}`}
@@ -247,7 +248,7 @@
 	}
 	@media (min-width: 56rem) {
 		.picture {
-			height: 11rem;
+			height: clamp(8.5rem, 19vh, 11rem);
 		}
 		.plan-cards {
 			grid-template-columns: repeat(3, minmax(0, 1fr));

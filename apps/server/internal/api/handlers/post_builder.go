@@ -111,7 +111,7 @@ func (h *PostBuilderHandler) RegisterRoutes(api huma.API) {
 		Description: "Creates canonical and destination-specific copy for review. It does not save, schedule, or publish anything.",
 		Tags:        []string{tagPublications},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 424, 429, 501, 502, 503},
+		Errors:      []int{400, 402, 403, 424, 429, 501, 502, 503},
 	}, h.generate)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-post-builder-status",
@@ -130,7 +130,7 @@ func (h *PostBuilderHandler) RegisterRoutes(api huma.API) {
 		Description: "Returns up to three replacements for the selected text, in the Workspace's voice. Links, mentions and hashtags are kept, and nothing is saved.",
 		Tags:        []string{tagPublications},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 422, 424, 429, 501, 502, 503},
+		Errors:      []int{400, 402, 403, 422, 424, 429, 501, 502, 503},
 	}, h.rewrite)
 	huma.Register(api, huma.Operation{
 		OperationID: "suggest-scratchpad-draft",
@@ -140,7 +140,7 @@ func (h *PostBuilderHandler) RegisterRoutes(api huma.API) {
 		Description: "Writes one original draft from the item's notes and the current draft text in the effective voice. Saved sources guide structure only. It does not save anything.",
 		Tags:        []string{tagPublications},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 404, 409, 424, 429, 501, 502, 503},
+		Errors:      []int{400, 402, 403, 404, 409, 424, 429, 501, 502, 503},
 	}, h.suggest)
 }
 
@@ -405,6 +405,9 @@ func (h *PostBuilderHandler) loadDestinations(ctx context.Context, workspaceID s
 }
 
 func postBuilderError(ctx context.Context, err error) error {
+	if problem := allowanceProblem(err); problem != nil {
+		return problem
+	}
 	if errors.Is(err, postgeneration.ErrInvalidInput) {
 		return huma.Error400BadRequest("The idea or the chosen destinations could not be used. Check that the idea is not empty and the accounts are connected, then try again.")
 	}

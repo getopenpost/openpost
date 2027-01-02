@@ -171,6 +171,7 @@ export const billingPlans = planCatalog.plans.map((plan) => ({
 	monthlyPriceUSD: plan.monthly_price_usd,
 	annualPriceUSD: plan.annual_price_usd,
 	workspaces: plan.limits.workspaces,
+	aiUSD: plan.limits.ai_usage_monthly_usd,
 	featured: plan.featured,
 	limits: [
 		{ kind: 'social_accounts', count: plan.limits.social_accounts },
@@ -253,6 +254,7 @@ export interface MCPActivityItem {
 export type ProviderCostSummary = components['schemas']['ProviderCostSummary'];
 
 export interface BillingStatus {
+	ai_allowance?: components['schemas']['BillingStatusResponse']['ai_allowance'];
 	organization_id: string;
 	workspace_id: string;
 	provider?: string;

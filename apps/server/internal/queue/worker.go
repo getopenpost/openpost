@@ -21,6 +21,7 @@ import (
 	"github.com/openpost/backend/internal/pgnotify"
 	"github.com/openpost/backend/internal/platform"
 	accountpreflightservice "github.com/openpost/backend/internal/services/accountpreflight"
+	"github.com/openpost/backend/internal/services/aiusage"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
 	billingservice "github.com/openpost/backend/internal/services/billing"
 	botingressservice "github.com/openpost/backend/internal/services/botingress"
@@ -713,6 +714,9 @@ func (w *BackgroundWorker) pruneFinishedJobs(ctx context.Context) {
 	}
 	if pruned > 0 {
 		slog.Debug("jobs_pruned", "worker", w.workerID, "count", pruned)
+	}
+	if err := aiusage.Prune(ctx, w.db, time.Now().UTC()); err != nil && ctx.Err() == nil {
+		slog.Warn("ai_allowance_prune_failed", "worker", w.workerID, "error", err)
 	}
 	runs, err := planningruns.PruneFinished(ctx, w.db, time.Now().UTC())
 	if err != nil && ctx.Err() == nil {

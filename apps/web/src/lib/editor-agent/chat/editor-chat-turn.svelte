@@ -39,6 +39,7 @@
 	}
 
 	const problem = $derived.by(() => {
+		if (turn.allowance) return turn.allowance;
 		switch (turn.problem) {
 			case 'offline':
 				return m.editor_chat_offline();
@@ -121,7 +122,9 @@
 	{/if}
 	{#if problem}
 		<div class="flex flex-wrap items-center gap-2">
-			<p class="min-w-0 flex-1 text-xs text-destructive" role="alert">{problem}</p>
+			<p dir="auto" class="min-w-0 flex-1 text-ui-start text-xs text-destructive" role="alert">
+				{problem}
+			</p>
 			{#if canRetry && turn.problem !== 'too_long' && turn.problem !== 'unavailable'}
 				<Button size="sm" variant="outline" onclick={onretry}>{m.common_retry()}</Button>
 			{/if}

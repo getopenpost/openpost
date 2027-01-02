@@ -269,7 +269,7 @@ func (h *AnalyticsHandler) registerFreshnessRoute(api huma.API) {
 		Description: "Checks the published variant for time-sensitive wording using AI. Reuses a current assessment. Does not verify offers or factual claims.",
 		Tags:        []string{tagAnalytics},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 404, 503},
+		Errors:      []int{400, 402, 403, 404, 503},
 	}, func(ctx context.Context, input *CheckContentFreshnessInput) (*CheckContentFreshnessOutput, error) {
 		if err := h.requireWorkspaceAccess(ctx, input.Body.WorkspaceID, true); err != nil {
 			return nil, err
@@ -278,6 +278,8 @@ func (h *AnalyticsHandler) registerFreshnessRoute(api huma.API) {
 		switch {
 		case errors.Is(err, analyticsservice.ErrInvalidRepurposeReference):
 			return nil, huma.Error400BadRequest("invalid repurpose source")
+		case allowanceProblem(err) != nil:
+			return nil, allowanceProblem(err)
 		case errors.Is(err, contentfreshness.ErrNotFound):
 			return nil, huma.Error404NotFound("published post not found")
 		case err != nil:

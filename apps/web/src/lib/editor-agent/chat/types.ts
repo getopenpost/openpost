@@ -63,6 +63,7 @@ export interface ChatTurn {
 	edits: ChatEdit[];
 	state: 'working' | 'done' | 'stopped' | 'failed';
 	problem?: ChatProblem;
+	allowance?: string;
 	undone?: boolean;
 }
 

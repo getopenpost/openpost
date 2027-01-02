@@ -53,15 +53,15 @@ func lunaCost(model string, input, output int64, cache cacheTokens, searches int
 	if model != "gpt-6-luna" || input <= 0 || output < 0 || cache.Read < 0 || cache.Write < 0 || cache.Read > input || cache.Write > input-cache.Read {
 		return nil
 	}
-	prompt := float64(input-cache.Read-cache.Write)*.10 + float64(cache.Read)*.01 + float64(cache.Write)*.125
-	completion := float64(output) * .50
+	prompt := float64(input-cache.Read-cache.Write)*lunaInput + float64(cache.Read)*.01 + float64(cache.Write)*.125
+	completion := float64(output) * lunaOutput
 	if decisions {
 		completion = 0
 	} else if input > 272000 {
 		prompt *= 2
 		completion *= 1.5
 	}
-	usd := (prompt+completion)/1e6 + float64(searches)*.01
+	usd := (prompt+completion)/1e6 + float64(searches)*lunaSearch/1e6
 	return &usd
 }
 

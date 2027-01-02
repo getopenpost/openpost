@@ -2,7 +2,10 @@ package aiusage
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -53,7 +56,7 @@ func (s *Service) Generate(ctx context.Context, identity EditorIdentity, generat
 	var result ai.GenerateResult
 	err := s.record(ctx, identity, request.Model, providerName(generator), func() (providerCall, error) {
 		var err error
-		result, err = generator.Generate(ctx, request)
+		result, err = generator.Generate(identity.payer(ctx), request)
 		return providerCall{model: result.Model, requestID: result.RequestID, usage: result.Usage}, err
 	})
 	return result, err
@@ -65,10 +68,20 @@ func (s *Service) Chat(ctx context.Context, identity EditorIdentity, chatter ai.
 	var result ai.ChatResult
 	err := s.record(ctx, identity, request.Model, providerName(chatter), func() (providerCall, error) {
 		var err error
-		result, err = chatter.Chat(ctx, request, onText)
+		result, err = chatter.Chat(identity.payer(ctx), request, onText)
 		return providerCall{model: result.Model, requestID: result.RequestID, usage: result.Usage}, err
 	})
 	return result, err
+}
+
+func (i EditorIdentity) payer(ctx context.Context) context.Context {
+	feature := "writing"
+	if i.Operation == "find_clips" {
+		feature = "clips"
+	} else if i.Operation == "" || strings.HasSuffix(i.Operation, "assistant") {
+		feature = "assistant"
+	}
+	return withPayer(ctx, i.WorkspaceID, feature, fmt.Sprintf("editor:%s:%d", i.RunID, i.Step))
 }
 
 type providerCall struct {
@@ -104,10 +117,21 @@ func (s *Service) record(ctx context.Context, identity EditorIdentity, model, pr
 	call.FinishedAt = &finished
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
+	var exhausted *Exhausted
+	if errors.As(dispatchErr, &exhausted) {
+		return errors.Join(dispatchErr, DiscardUndispatched(writeCtx, s.db, call.RunID, call.Step))
+	}
 	if _, err := s.db.NewUpdate().Model(&call).WherePK().Exec(writeCtx); err != nil {
 		return err
 	}
 	return dispatchErr
+}
+
+// DiscardUndispatched removes the pending history entry when the allowance
+// gate stopped the call before it reached the provider.
+func DiscardUndispatched(ctx context.Context, db bun.IDB, runID string, step int) error {
+	_, err := db.NewDelete().Model((*EditorCall)(nil)).Where("run_id=? AND step=? AND state='dispatched'", runID, step).Exec(ctx)
+	return err
 }
 
 func (s *Service) Invalid(ctx context.Context, runID string, step int) error {

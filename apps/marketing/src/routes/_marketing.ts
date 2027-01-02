@@ -241,6 +241,7 @@ export const plans = planCatalog.plans.map((plan) => ({
 	seats: plan.limits.team_members.toLocaleString('en-US'),
 	limits: [
 		formatLimit(plan.limits.workspaces, 'workspace'),
+		`AI included, up to ${formatUSD(plan.limits.ai_usage_monthly_usd)} a month`,
 		formatLimit(plan.limits.social_accounts, 'social account'),
 		`${plan.limits.scheduled_posts_monthly.toLocaleString('en-US')} scheduled posts/month`,
 		`${plan.limits.media_bytes_stored / 1_000_000_000} GB media`,
@@ -1138,7 +1139,7 @@ export const faqs = [
 		category: 'billing',
 		question: 'Will I pay extra for AI, networks or people?',
 		answer:
-			'No. The price is the price. Your plan includes its people, workspaces, networks and AI writing, with no credit packs and no overage bills. Each workspace has its own limits, and tax is added at checkout.',
+			'No. Your workspaces share a monthly AI allowance. When it runs out, AI pauses until next month. You can keep writing and publishing. Tax is added at checkout.',
 		learnMore: { label: 'See what is included', href: '/pricing' }
 	},
 	{

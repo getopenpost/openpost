@@ -24,4 +24,6 @@ Enter criteria in **AI decision**. The configured model (Jev by default on OpenR
 
 Expand a step in **Runs** for tokens and provider-reported costs. Node tests count real calls toward usage. Previews don't.
 
-Workflows have no spending cap. Unpriced calls may incur charges. Check several runs before increasing frequency.
+On Hosted, workflows share the [organization's AI allowance](/guides/settings#ai-allowance). Automatic runs pause at 80%. Runs you start yourself can use the rest. A paused run waits at that step and resumes when the allowance resets.
+
+On a self-hosted server, your operator sets a monthly limit on workflow AI calls. Check your provider's charges before increasing the frequency.

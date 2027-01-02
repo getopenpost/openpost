@@ -42,6 +42,9 @@
 			<span class="font-medium text-foreground"
 				>{m.purchase_choice_trial({ days: planCatalog.purchase_terms.trial_days })}</span
 			>
+			{m.ai_allowance_trial({
+				amount: formatMoney(planCatalog.purchase_terms.trial_ai_usage_usd, 'USD')
+			})}
 			{m.checkout_cancel_before({ date: firstPayment })}
 		</p>
 	{/if}

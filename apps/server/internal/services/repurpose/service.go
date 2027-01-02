@@ -372,6 +372,10 @@ func (service *Service) analyze(ctx context.Context, stored record) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		var exhausted *aiusage.Exhausted
+		if errors.As(err, &exhausted) {
+			return service.finish(ctx, stored, nil, generated, exhausted.Error())
+		}
 		return service.finish(ctx, stored, nil, generated, "Clip suggestions could not be created. You can retry this review.")
 	}
 	return service.finish(ctx, stored, candidates, generated, "")

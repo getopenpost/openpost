@@ -12,6 +12,7 @@ import (
 
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/aiusage"
 )
 
 const maxGenerationAttempts = 2
@@ -116,7 +117,10 @@ func generationRetry(err error) (time.Duration, bool) {
 func generationProblem(err error) string {
 	var failure *generationFailure
 	var provider *ai.ProviderError
+	var exhausted *aiusage.Exhausted
 	switch {
+	case errors.As(err, &exhausted):
+		return aiusage.AllowanceCode
 	case errors.As(err, &failure):
 		return failure.code
 	case errors.Is(err, ai.ErrAnswerCutOff):
@@ -150,7 +154,7 @@ var providerProblems = map[int]string{
 }
 
 func knownGenerationProblem(code string) bool {
-	return strings.HasSuffix(code, "_output_invalid") || buildMessages[code] != ""
+	return strings.HasSuffix(code, "_output_invalid") || buildMessages[code] != "" || code == aiusage.AllowanceCode
 }
 
 var buildMessages = map[string]string{

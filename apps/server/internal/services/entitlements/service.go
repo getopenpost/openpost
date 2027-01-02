@@ -8,6 +8,7 @@ import (
 type LimitKey string
 
 const (
+	LimitAIUsageMonthlyUSD         LimitKey = "ai_usage_monthly_usd"
 	LimitWorkspaces                LimitKey = "workspaces"
 	LimitSocialAccounts            LimitKey = "social_accounts"
 	LimitScheduledPostsMonthly     LimitKey = "scheduled_posts_monthly"
@@ -63,6 +64,7 @@ func NewCloudBootstrapService() *StaticService {
 	return NewStaticService(PlanSnapshot{
 		PlanID: "cloud-bootstrap",
 		Limits: map[LimitKey]int64{
+			LimitAIUsageMonthlyUSD:         0,
 			LimitWorkspaces:                1,
 			LimitSocialAccounts:            0,
 			LimitScheduledPostsMonthly:     0,

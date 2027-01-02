@@ -5,7 +5,7 @@ import { cleanup, render } from 'vitest-browser-svelte';
 import { client } from '#lib/api/client.ts';
 import { queryClient } from '#lib/query/client.ts';
 import Panel from './editor-chat-panel.svelte';
-import { ChatError } from './stream';
+import { ChatError, readChatAnswer } from './stream';
 import type { ChatEditor } from './types';
 import type { ConversationOptions } from './conversation.svelte.ts';
 
@@ -85,4 +85,16 @@ it('aborts a pending answer on close and contains long requests in the sidebar',
 	await panel.rerender({ open: false });
 	expect(ask.mock.calls[0]?.[2].aborted).toBe(true);
 	pending.reject(new DOMException('Stopped', 'AbortError'));
+});
+
+it('keeps the prompt and explains an allowance stop from the answer stream', async () => {
+	const detail = 'Your trial includes $3 of AI. You can use AI again when your paid plan starts.';
+	const event = JSON.stringify({ type: 'error', status: 402, code: 'ai_allowance_used', detail });
+	openPanel(() => readChatAnswer(new Blob([event + '\n']).stream(), vi.fn()));
+	const field = page.getByRole('textbox');
+	await field.fill('Crop the picture to a square');
+	await userEvent.keyboard('{Enter}');
+	await expect.element(page.getByRole('alert')).toHaveTextContent(detail);
+	expect(field.element()).toHaveValue('Crop the picture to a square');
+	expect(page.getByRole('button', { name: 'Retry' }).elements()).toHaveLength(0);
 });

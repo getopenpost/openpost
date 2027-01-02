@@ -1,3 +1,4 @@
+import { apiProblem, isAllowanceProblem } from '#lib/errors.ts';
 import { client } from '#lib/api/client.ts';
 import type { components } from '#lib/api/types.js';
 
@@ -40,6 +41,7 @@ export async function generateImageAltText(
 	// This server has no image descriptions.
 	if (response.status === 501) return null;
 	if (error || !data) {
+		if (isAllowanceProblem(error)) throw apiProblem({ error, response });
 		throw new Error(error?.detail ?? 'OpenPost could not generate image alt text.');
 	}
 	return data;

@@ -378,6 +378,13 @@ test.describe("plan change", () => {
           status: "active",
           plan_id: "founder",
           billing_period: period,
+          ai_allowance: {
+            available: true,
+            limit_usd: 10,
+            used_microusd: 8210000,
+            reset_at: "2027-02-01T00:00:00Z",
+            by_feature_microusd: { pictures: 8000000, writing: 210000 },
+          },
           current_period_end: "2027-01-19T12:00:00Z",
           can_manage_billing: true,
           access_restricted: false,
@@ -429,6 +436,15 @@ test.describe("plan change", () => {
 
     const plan = page.getByTestId("billing-plan-usage");
     await expect(plan).toContainText("$29/month");
+    await page.setViewportSize({ width: 320, height: 780 });
+    await expect(plan.getByRole("progressbar", { name: "AI" })).toBeVisible();
+    await plan.getByText("AI usage by feature").click();
+    await expect(plan).toContainText("$8.21 / $10");
+    await expect(plan).toContainText("February 1");
+    await expect(plan.getByText("Pictures", { exact: true })).toBeVisible();
+    await expect(plan).toContainText("$8.00");
+    expect(await plan.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: 390, height: 844 });
     await plan.getByRole("button", { name: "Switch to yearly" }).click();
     const dialog = page.getByRole("dialog", { name: "Switch to yearly" });
     await expect(dialog).toContainText("You pay $268.40 today.");

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AiAllowanceHint from '#lib/components/ai-allowance-hint.svelte';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { formatWallClockTime, formatDateTime } from '#lib/relative-time.ts';
 	import {
@@ -5752,7 +5753,7 @@
 				altTexts={editorMediaAltTexts}
 				altTextMaxLength={activeAltTextMaxLength}
 				captioningIds={composerMedia.captioningMediaIds}
-				failedCaptionIds={composerMedia.failedCaptionMediaIds}
+				captionFailures={composerMedia.captionFailures}
 				editing={composerMedia.editingAltMediaId === media.id}
 				onRetryCaption={composerMedia.retryMediaAltText}
 				onRemove={() => {
@@ -6544,7 +6545,7 @@
 													altTexts={editorMediaAltTexts}
 													altTextMaxLength={activeAltTextMaxLength}
 													captioningIds={composerMedia.captioningMediaIds}
-													failedCaptionIds={composerMedia.failedCaptionMediaIds}
+													captionFailures={composerMedia.captionFailures}
 													bind:editingAltMediaId={composerMedia.editingAltMediaId}
 													pendingUploads={composerMedia.visiblePasteMediaUploads(source)}
 													queue={composerMedia.pasteMediaUploadQueue}
@@ -6726,7 +6727,7 @@
 												altTexts={editorMediaAltTexts}
 												altTextMaxLength={activeAltTextMaxLength}
 												captioningIds={composerMedia.captioningMediaIds}
-												failedCaptionIds={composerMedia.failedCaptionMediaIds}
+												captionFailures={composerMedia.captionFailures}
 												bind:editingAltMediaId={composerMedia.editingAltMediaId}
 												pendingUploads={pendingMediaUploads}
 												queue={composerMedia.pasteMediaUploadQueue}
@@ -6849,6 +6850,8 @@
 												</div>
 											</div>
 
+											{#if i === 0 && !activeVariantAccountId && !isThread && canRewrite}<AiAllowanceHint
+												/>{/if}
 											{#if i === 0 && !activeVariantAccountId && !isThread && ai.postBuilderError}
 												<p class="border-t py-3 text-sm text-destructive" role="alert">
 													{ai.postBuilderError}

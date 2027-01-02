@@ -38,7 +38,7 @@ func (s *Service) HandleJob(ctx context.Context, payload string) error {
 	if terminal(stored.State) && (stored.ProviderRequestID == "" || stored.BillingState != "pending") {
 		return s.clearStaging(ctx, &stored)
 	}
-	return s.advanceLeased(ctx, &stored)
+	return s.advanceLeased(aiusage.ImageContext(ctx, stored.WorkspaceID, stored.ID), &stored)
 }
 
 func (s *Service) advanceLeased(ctx context.Context, stored *record) error {
@@ -180,6 +180,10 @@ func (s *Service) submit(ctx context.Context, stored *record, request ImageGener
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if submitErr != nil {
+		var exhausted *aiusage.Exhausted
+		if errors.As(submitErr, &exhausted) {
+			return s.blocked(writeCtx, stored, exhausted)
+		}
 		if errors.Is(submitErr, ai.ErrImageRejected) {
 			return s.fail(writeCtx, stored, "fal rejected this request. Review the prompt, image and provider configuration before trying again.")
 		}
@@ -251,6 +255,20 @@ func (s *Service) deliveryFailure(ctx context.Context, stored *record) error {
 		return err
 	}
 	return ErrPending
+}
+
+func (s *Service) blocked(ctx context.Context, stored *record, exhausted *aiusage.Exhausted) error {
+	stored.State, stored.ErrorMessage, stored.BillingState = "failed", exhausted.Error(), "not_charged"
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := saveRecord(ctx, tx, stored); err != nil {
+			return err
+		}
+		if err := aiusage.DiscardUndispatched(ctx, tx, "image:"+stored.ID, 1); err != nil {
+			return err
+		}
+		s.notifyEnded(ctx, tx, stored)
+		return nil
+	})
 }
 
 func (s *Service) fail(ctx context.Context, stored *record, message string) error {

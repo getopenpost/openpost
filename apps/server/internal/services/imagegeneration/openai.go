@@ -33,6 +33,10 @@ func (s *Service) submitOpenAI(ctx context.Context, stored *record, input ai.Ima
 	result, err := s.direct.GenerateImage(ctx, input)
 	defer result.Release()
 	if err != nil {
+		var exhausted *aiusage.Exhausted
+		if errors.As(err, &exhausted) {
+			return s.blocked(ctx, stored, exhausted)
+		}
 		return s.finishOpenAIError(ctx, stored, result, err)
 	}
 	staged, err := json.Marshal(result)

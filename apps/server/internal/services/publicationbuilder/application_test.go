@@ -10,6 +10,7 @@ import (
 
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/notifications"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
 	"github.com/openpost/backend/internal/services/sourcecontext"
@@ -376,4 +377,29 @@ func TestStoredWorkBuild(t *testing.T) {
 			require.Error(t, err)
 		}
 	})
+}
+
+func TestAllowanceStopKeepsBuildForRetry(t *testing.T) {
+	db := newBuilderApplicationTestDB(t)
+	now := time.Date(2027, 1, 31, 14, 0, 0, 0, time.UTC)
+	app, err := NewApplication(db, packageBuilderFunc(func(_ context.Context, input BuildInput) (BuildResult, error) {
+		require.Equal(t, "We just opened our second bakery.", input.Idea)
+		return BuildResult{}, fmt.Errorf("draft: %w", &aiusage.Exhausted{Reset: time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)})
+	}), ApplicationConfig{Now: func() time.Time { return now }, AuthorizeStored: func(context.Context, workspaceaccess.StoredAuthority) error { return nil }})
+	require.NoError(t, err)
+	req := testBuildRequest(now, "allowance")
+	req.Input.Idea = "We just opened our second bakery."
+	build, _, err := app.Enqueue(t.Context(), req)
+	require.NoError(t, err)
+	payload, err := EncodeBuildJobPayload(build.ID)
+	require.NoError(t, err)
+	require.NoError(t, app.HandleJob(t.Context(), jobregistry.TypePublicationBuild, payload))
+	failed, err := app.Get(t.Context(), "user-1", build.ID)
+	require.NoError(t, err)
+	require.Equal(t, "ai_allowance_used", failed.ErrorCode)
+	require.Equal(t, "We just opened our second bakery.", failed.Input.Idea)
+	retry, err := app.Retry(t.Context(), "user-1", build.ID)
+	require.NoError(t, err)
+	require.Equal(t, BuildStateQueued, retry.State)
+	require.Equal(t, failed.Input.Idea, retry.Input.Idea)
 }

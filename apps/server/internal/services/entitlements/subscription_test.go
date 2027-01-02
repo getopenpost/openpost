@@ -89,3 +89,34 @@ func TestSubscriptionServiceRejectsExceededActiveSubscriptionLimit(t *testing.T)
 	require.False(t, decision.Allowed)
 	require.Contains(t, decision.Reason, "social_accounts")
 }
+
+func TestHostedAIAllowanceFromSubscription(t *testing.T) {
+	db := newSubscriptionEntitlementTestDB(t)
+	seedBillingSubscription(t, db, "active", "{}")
+	service := NewSubscriptionService(db, NewCloudBootstrapService())
+	for _, tc := range []struct {
+		plan, status, snapshot string
+		want                   int64
+	}{
+		{"founder", "active", "{}", 10},
+		{"team", "active", "{}", 20},
+		{"agency", "active", "{}", 35},
+		{"starter", "active", "{}", 10},
+		{"pro", "active", "{}", 20},
+		{"agency", "trialing", `{"limits":{"ai_usage_monthly_usd":35}}`, 3},
+		{"founder", "active", `{"limits":{"ai_usage_monthly_usd":7}}`, 7},
+		{"unknown", "active", "{}", 0},
+	} {
+		_, err := db.ExecContext(t.Context(), "UPDATE billing_subscriptions SET plan_id=?, status=?, entitlement_snapshot=?", tc.plan, tc.status, tc.snapshot)
+		require.NoError(t, err)
+		req := Request{WorkspaceID: "ws-1", Limit: "ai_usage_monthly_usd", Amount: 1}
+		decision, err := service.Check(t.Context(), req)
+		require.NoError(t, err)
+		require.False(t, decision.Unlimited, tc.plan)
+		require.Equal(t, tc.want, decision.Limit, tc.plan)
+		require.Equal(t, tc.want > 0, decision.Allowed, tc.plan)
+		self, err := NewSelfHostedService().Check(t.Context(), req)
+		require.NoError(t, err)
+		require.True(t, self.Unlimited)
+	}
+}

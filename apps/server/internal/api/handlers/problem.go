@@ -4,12 +4,14 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/operational/logging"
+	"github.com/openpost/backend/internal/services/aiusage"
 )
 
 // ErrorModel is the RFC 9457 problem details body for every product API
@@ -17,9 +19,10 @@ import (
 // is the human explanation and may change wording.
 type ErrorModel struct {
 	huma.ErrorModel
-	cause  error
-	Code   string                         `json:"code" example:"not_found" doc:"A stable, machine-readable error code. Clients branch on this value rather than on detail text."`
-	Issues []capabilities.ValidationIssue `json:"issues,omitempty" doc:"What stops a post from going out, for each account and field, when a request to publish or schedule it is refused."`
+	cause   error
+	ResetAt string                         `json:"reset_at,omitempty" doc:"When the AI allowance starts again, in UTC."`
+	Code    string                         `json:"code" example:"not_found" doc:"A stable, machine-readable error code. Clients branch on this value rather than on detail text."`
+	Issues  []capabilities.ValidationIssue `json:"issues,omitempty" doc:"What stops a post from going out, for each account and field, when a request to publish or schedule it is refused."`
 }
 
 // Stable problem codes. Status-derived codes cover errors without a more
@@ -112,6 +115,18 @@ func newProblem(status int, code, detail string) *ErrorModel {
 		ErrorModel: huma.ErrorModel{Status: status, Title: http.StatusText(status), Detail: detail},
 		Code:       code,
 	}
+}
+
+func allowanceProblem(err error) *ErrorModel {
+	var exhausted *aiusage.Exhausted
+	if !errors.As(err, &exhausted) {
+		return nil
+	}
+	problem := newProblem(http.StatusPaymentRequired, aiusage.AllowanceCode, exhausted.Error())
+	if !exhausted.Reset.IsZero() {
+		problem.ResetAt = exhausted.Reset.UTC().Format(time.RFC3339)
+	}
+	return problem
 }
 
 func newStatusProblem(status int, msg string, errs ...error) huma.StatusError {

@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -362,4 +363,39 @@ func TestHTTPJSONFailureRetainsSafeDiagnosisWithoutRepeatingRequest(t *testing.T
 	require.NotContains(t, receipt.OutputJSON, secret)
 	require.NotContains(t, receipt.OutputJSON, "private-response-body")
 	require.Equal(t, 1, calls)
+}
+
+func TestWorkflowResumesSameStepAfterAllowanceReset(t *testing.T) {
+	s, actor := workflowTestService(t, nil)
+	reset := time.Now().UTC().Truncate(time.Second).Add(31 * 24 * time.Hour)
+	calls := 0
+	s.SetAI(generatorFunc(func(context.Context, ai.GenerateRequest) (ai.GenerateResult, error) {
+		calls++
+		if calls == 1 {
+			return ai.GenerateResult{}, &aiusage.Exhausted{Reset: reset}
+		}
+		return ai.GenerateResult{Text: "A draft"}, nil
+	}), "gpt-6-luna")
+	workflow := saveTestWorkflow(t, s, actor, []Step{{ID: "write", Kind: KindAIText, Inputs: map[string]Value{"text": literal("My notes")}}})
+	ctx := t.Context()
+	run, err := s.Start(ctx, actor, "ws", workflow.ID, ModeLive, map[string]any{}, workflow.Revision)
+	require.NoError(t, err)
+	runJob(t, s, run.ID)
+	paused, err := s.GetRun(ctx, actor, "ws", run.ID)
+	require.NoError(t, err)
+	require.Equal(t, StateWaiting, paused.State)
+	require.True(t, paused.WakeAt.Equal(reset))
+	require.Len(t, paused.Steps, 1)
+	require.Equal(t, "ai_allowance_used", paused.Steps[0].Output["reason"])
+	runJob(t, s, run.ID)
+	require.Equal(t, 1, calls)
+	_, err = s.db.ExecContext(ctx, "UPDATE workflow_runs SET wake_at=now(),created_at=now()-interval '31 days' WHERE id=?", run.ID)
+	require.NoError(t, err)
+	runJob(t, s, run.ID)
+	finished, err := s.GetRun(ctx, actor, "ws", run.ID)
+	require.NoError(t, err)
+	require.Equal(t, StateSucceeded, finished.State)
+	require.Len(t, finished.Steps, 1)
+	require.Equal(t, "A draft", finished.Steps[0].Output["text"])
+	require.Equal(t, 2, calls)
 }

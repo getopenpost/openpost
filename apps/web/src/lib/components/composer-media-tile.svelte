@@ -16,7 +16,7 @@
 		altTexts: Map<string, string>;
 		altTextMaxLength?: number;
 		captioningIds: Set<string>;
-		failedCaptionIds: Set<string>;
+		captionFailures: Map<string, string | null>;
 		editing: boolean;
 		onPreview: (button: HTMLButtonElement) => void;
 		onEdit?: () => void;
@@ -38,7 +38,7 @@
 		altTexts,
 		altTextMaxLength,
 		captioningIds,
-		failedCaptionIds,
+		captionFailures,
 		editing,
 		onPreview,
 		onEdit,
@@ -141,7 +141,7 @@
 		{altTexts}
 		{altTextMaxLength}
 		{captioningIds}
-		{failedCaptionIds}
+		{captionFailures}
 		{editing}
 		{editBusy}
 		onEdit={missing ? undefined : onEdit}

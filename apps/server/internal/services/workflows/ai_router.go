@@ -217,7 +217,7 @@ func (s *Service) routeProgress(ctx context.Context, record runRecord, authority
 		if source.EngagementID == "" {
 			return progress, invalid("Inbox review needs an incoming comment")
 		}
-		effect, err := s.executeEffect(ctx, record, authority, Step{ID: step.ID, Kind: KindCommentHandoff}, map[string]any{"engagement_id": source.EngagementID, "delivery": "handoff"})
+		effect, err := s.executeEffect(ctx, record, authority, Step{ID: step.ID, Kind: KindCommentHandoff}, StepResult{Inputs: map[string]any{"engagement_id": source.EngagementID, "delivery": "handoff"}})
 		if err != nil {
 			return progress, err
 		}

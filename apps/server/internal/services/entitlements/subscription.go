@@ -65,6 +65,7 @@ func (s *SubscriptionService) Check(ctx context.Context, req Request) (Decision,
 	if err != nil {
 		return Decision{}, err
 	}
+	snapshot.Limits[LimitAIUsageMonthlyUSD] = aiLimit(sub, snapshot.Limits)
 	static := NewStaticService(PlanSnapshot{
 		PlanID: sub.PlanID,
 		Limits: snapshot.Limits,

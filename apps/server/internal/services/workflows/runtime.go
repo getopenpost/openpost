@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/bytebudget"
+	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -46,6 +47,19 @@ func (s *Service) executeRun(ctx context.Context, id string) error {
 	if err := json.Unmarshal([]byte(record.AuthorityJSON), &authority); err != nil {
 		return err
 	}
+	var policy struct {
+		Automatic     bool
+		PausedSeconds int64
+	}
+	err = s.db.NewRaw("SELECT automatic,paused_seconds FROM workflow_ai_runs WHERE run_id=?", id).Scan(ctx, &policy)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if policy.Automatic {
+		ctx = aiusage.Background(ctx)
+	}
+	// Waiting for the plan to renew is not active run time.
+	record.CreatedAt = record.CreatedAt.Add(time.Duration(policy.PausedSeconds) * time.Second)
 	if now.After(record.CreatedAt.Add(MaxRunAge)) {
 		return s.finishRunStep(ctx, record, run.Steps, remaining, StateFailed, "The run reached its 30 day limit.", nil, false)
 	}
@@ -77,6 +91,13 @@ func (s *Service) advanceRun(ctx context.Context, record runRecord, run *Run, re
 	if result.Error == "" {
 		progress, err = s.evaluateStep(ctx, record, authority, step, result, remaining)
 		if err != nil {
+			var exhausted *aiusage.Exhausted
+			if errors.As(err, &exhausted) && exhausted.Reset.After(time.Now()) {
+				progress.result.State = StateWaiting
+				progress.result.Output = map[string]any{"reason": aiusage.AllowanceCode, "until": exhausted.Reset.Format(time.RFC3339)}
+				run.Steps[index] = progress.result
+				return s.finishRunStep(ctx, record, run.Steps, remaining, StateWaiting, exhausted.Error(), &exhausted.Reset, false)
+			}
 			progress.result.Error = err.Error()
 		}
 	}
@@ -138,7 +159,8 @@ func enforcePostStepBudgets(record runRecord, step Step, run *Run, index int, re
 	return false
 }
 
-func (s *Service) executeEffect(ctx context.Context, record runRecord, authority workspaceaccess.StoredAuthority, step Step, inputs map[string]any) (EffectResult, error) {
+func (s *Service) executeEffect(ctx context.Context, record runRecord, authority workspaceaccess.StoredAuthority, step Step, result StepResult) (EffectResult, error) {
+	inputs := result.Inputs
 	if s.actions == nil {
 		return EffectResult{}, errors.New("native workflow actions are unavailable")
 	}
@@ -160,7 +182,7 @@ func (s *Service) executeEffect(ctx context.Context, record runRecord, authority
 	if record.Mode == ModeTest && step.Kind != KindBuild {
 		return EffectResult{}, errors.New("use a workflow run to test publication actions")
 	}
-	return s.actions.Execute(ctx, EffectRequest{Kind: step.Kind, Inputs: inputs, Authority: authority, RunID: record.ID, StepID: step.ID, ExpiresAt: record.CreatedAt.Add(MaxRunAge + 24*time.Hour), Test: record.Mode == ModeTest})
+	return s.actions.Execute(ctx, EffectRequest{Kind: step.Kind, Inputs: inputs, ResumeAfterAllowance: result.State == StateWaiting && result.Output["reason"] == aiusage.AllowanceCode, Authority: authority, RunID: record.ID, StepID: step.ID, ExpiresAt: record.CreatedAt.Add(MaxRunAge + 24*time.Hour), Test: record.Mode == ModeTest})
 }
 
 // requireScheduleApproval checks that this run approved the same publication
@@ -217,17 +239,7 @@ func (s *Service) finishRunStep(ctx context.Context, record runRecord, results [
 		committed = true
 		current.Revision++
 		current.CurrentStepID = currentStep
-		switch state {
-		case StateApproval:
-			return s.enqueueApprovalNotice(ctx, tx, current, currentStep, "waiting")
-		case StateQueued, StateWaiting:
-			runAt := time.Now().UTC()
-			if wakeAt != nil {
-				runAt = *wakeAt
-			}
-			return enqueueRun(ctx, tx, current, runAt)
-		}
-		return nil
+		return s.scheduleNextStep(ctx, tx, current, state, message, wakeAt)
 	})
 	if err == nil && committed {
 		s.captureFinishedRun(ctx, record, state, len(results))
@@ -415,4 +427,24 @@ func previewOutput(step Step, inputs map[string]any) map[string]any {
 		output["breakdowns"] = []any{}
 	}
 	return output
+}
+
+func (s *Service) scheduleNextStep(ctx context.Context, tx bun.IDB, current runRecord, state, message string, wakeAt *time.Time) error {
+	switch state {
+	case StateApproval:
+		return s.enqueueApprovalNotice(ctx, tx, current, current.CurrentStepID, "waiting")
+	case StateQueued, StateWaiting:
+		runAt := time.Now().UTC()
+		if wakeAt != nil {
+			runAt = *wakeAt
+		}
+		if state == StateWaiting && message != "" && wakeAt != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO workflow_ai_runs (run_id,automatic,paused_seconds) VALUES (?,false,?)
+				ON CONFLICT (run_id) DO UPDATE SET paused_seconds=workflow_ai_runs.paused_seconds+excluded.paused_seconds`, current.ID, int64(time.Until(runAt).Seconds())); err != nil {
+				return err
+			}
+		}
+		return enqueueRun(ctx, tx, current, runAt)
+	}
+	return nil
 }

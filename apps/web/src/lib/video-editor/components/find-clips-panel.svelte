@@ -4,6 +4,7 @@
 	or projects.
 -->
 <script lang="ts">
+	import AiAllowanceHint from '#lib/components/ai-allowance-hint.svelte';
 	import { onMount, onDestroy } from 'svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
@@ -109,6 +110,7 @@
 			<Button variant="outline" onclick={() => review.cancel()}>{m.common_cancel()}</Button>
 		{/if}
 	</div>
+	<AiAllowanceHint clips />
 	<EditorDisclosure label={m.repurpose_focus()} class="min-w-0 border-b-0">
 		<div class="pt-2">
 			<Label for="find-clips-topic">{m.repurpose_topic()}</Label>

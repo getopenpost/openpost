@@ -9227,6 +9227,18 @@ export interface components {
             revision?: number;
             workspace_activated?: boolean;
         };
+        AllowanceStatus: {
+            available: boolean;
+            by_feature_microusd?: {
+                [key: string]: number;
+            };
+            /** Format: int64 */
+            limit_usd?: number;
+            reset_at?: string;
+            trial?: boolean;
+            /** Format: int64 */
+            used_microusd?: number;
+        };
         AnalyticsMetricMetadata: {
             /** @enum {string} */
             aggregation: "current_snapshot" | "lifetime_total" | "reporting_period_total" | "reporting_period_average";
@@ -9901,6 +9913,8 @@ export interface components {
             readonly $schema?: string;
             /** @description Whether failed payment currently restricts paid-plan access */
             access_restricted: boolean;
+            /** @description Hosted AI availability. Only the paying organization’s billing administrators receive amounts and the reset date. */
+            ai_allowance?: components["schemas"]["AllowanceStatus"];
             /** @description Billing contact email from the latest Paddle customer snapshot, only for people who can manage billing */
             billing_contact_email?: string;
             /**
@@ -12737,6 +12751,8 @@ export interface components {
             instance?: string;
             /** @description What stops a post from going out, for each account and field, when a request to publish or schedule it is refused. */
             issues?: components["schemas"]["ValidationIssue"][] | null;
+            /** @description When the AI allowance starts again, in UTC. */
+            reset_at?: string;
             /**
              * Format: int64
              * @description HTTP status code
@@ -30017,6 +30033,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
+            /** @description Payment Required */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
             /** @description Forbidden */
             403: {
                 headers: {
@@ -36727,6 +36752,7 @@ export interface operations {
                         call_id?: string;
                         /** @description Operations for the open editor to run, on message events */
                         calls?: components["schemas"]["EditorAssistantCall"][] | null;
+                        code?: string;
                         /** @description Error detail, on error events */
                         detail?: string;
                         /** @description The call did not run, on result events */
@@ -36752,6 +36778,7 @@ export interface operations {
                          * @description Output tokens, on done events
                          */
                         output_tokens?: number;
+                        reset_at?: string;
                         /** @description What the call returned, on result events */
                         result?: string;
                         /**
@@ -43000,6 +43027,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
+            /** @description Payment Required */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
             /** @description Forbidden */
             403: {
                 headers: {
@@ -43798,6 +43834,15 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Payment Required */
+            402: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -47100,6 +47145,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
+            /** @description Payment Required */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
             /** @description Forbidden */
             403: {
                 headers: {
@@ -47198,6 +47252,15 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Payment Required */
+            402: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -52771,6 +52834,15 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Payment Required */
+            402: {
                 headers: {
                     [name: string]: unknown;
                 };

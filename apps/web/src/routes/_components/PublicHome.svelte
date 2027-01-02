@@ -11,6 +11,7 @@ FIRST VIEWPORT: Brand and sign-in sit above the offer; entry price and trial ter
 	import { Button } from '@openpost/ui/components/button';
 	import { hostedPlans, type HostedPlanID } from '#lib/billing.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { formatMoney } from '#lib/format-number.ts';
 
 	const productSite = 'https://openpo.st';
 	const planBestFor = {
@@ -177,6 +178,9 @@ FIRST VIEWPORT: Brand and sign-in sit above the offer; entry price and trial ter
 								>
 							</p>
 							<p class="mt-3 text-xs leading-5 text-muted-foreground">{planBestFor[plan.id]()}</p>
+							<p class="text-xs leading-5 text-muted-foreground">
+								{m.ai_allowance_included({ amount: formatMoney(plan.aiUSD) })}
+							</p>
 						</article>
 					{/each}
 				</div>

@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/contentreview"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/sourcecontext"
@@ -494,6 +495,19 @@ func (application *Application) HandleJob(ctx context.Context, jobType, payload 
 		}
 		return err
 	}
+	if key, ok := strings.CutPrefix(record.IdempotencyKey, workflowBuildKeyPrefix); ok {
+		runID, _, _ := strings.Cut(key, ":")
+		automatic, err := application.db.NewSelect().Table("workflow_ai_runs").Where("run_id=? AND automatic", runID).Exists(ctx)
+		if err != nil {
+			return err
+		}
+		if automatic {
+			buildCtx = aiusage.Background(buildCtx)
+		}
+		buildCtx = aiusage.WorkflowContext(buildCtx, record.WorkspaceID, key)
+	}
+	buildCtx, finishStage := aiusage.StartBuild(buildCtx, leaseToken)
+	defer finishStage()
 	var result BuildResult
 	if progressive, ok := application.builder.(progressPackageBuilder); ok {
 		result, err = progressive.BuildWithProgress(buildCtx, input, func(phase string) error {
@@ -907,6 +921,10 @@ func (application *Application) fail(
 			message = explanation
 		}
 	}
+	var exhausted *aiusage.Exhausted
+	if errors.As(cause, &exhausted) {
+		code, message = aiusage.AllowanceCode, exhausted.Error()
+	}
 	var providerFailure *ai.ProviderError
 	if errors.As(cause, &providerFailure) {
 		slog.WarnContext(ctx, "Publication build generation failed",
@@ -944,6 +962,9 @@ func (application *Application) fail(
 		status = providerFailure.StatusCode
 	}
 	application.captureTelemetry(ctx, telemetry.EventPublicationBuildFailed, record, map[string]any{"error_code": code, "http_status": status})
+	if exhausted != nil {
+		return nil
+	}
 	// The file name belongs only in the author's saved build.
 	if code == "source_unavailable" {
 		message = "A selected source is unavailable."

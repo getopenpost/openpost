@@ -188,7 +188,7 @@ func (s *Service) evaluateNativeStep(ctx context.Context, record runRecord, auth
 		progress.result.Output = output
 		return progress, nil
 	}
-	effect, err := s.executeEffect(ctx, record, authority, step, progress.result.Inputs)
+	effect, err := s.executeEffect(ctx, record, authority, step, progress.result)
 	progress.result.Output = effect.Output
 	if err != nil {
 		return progress, err

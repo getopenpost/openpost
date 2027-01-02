@@ -414,6 +414,14 @@ test.describe("alt text failure", () => {
     page,
     request,
   }) => {
+    await captionFailure(page, request, 502);
+  });
+
+  test("a trial allowance stop keeps manual alt text available", async ({ page, request }) => {
+    await captionFailure(page, request, 402);
+  });
+
+  async function captionFailure(page: Page, request: APIRequestContext, status: 402 | 502) {
     test.setTimeout(120_000);
     const auth = await registerUser(request, `alt-text-failure-${randomUUID()}@example.com`);
     const workspace = await createWorkspace(request, auth.token, "Alt text failure");
@@ -442,9 +450,13 @@ test.describe("alt text failure", () => {
       segments: [{ body }],
       renditions: [{ social_account_id: accountID }],
     });
+    const detail =
+      "Your trial includes $3 of AI. You can use AI again when your paid plan starts. You can keep writing and publishing without AI.";
     let captionAttempts = 0;
     await page.route("**/api/v1/media/*/alt-text/generate", (route) => {
       captionAttempts += 1;
+      if (status === 402)
+        return route.fulfill({ status, json: { status, code: "ai_allowance_used", detail } });
       if (captionAttempts === 1) {
         return route.fulfill({ status: 502, json: { detail: "Caption provider unavailable" } });
       }
@@ -476,15 +488,22 @@ test.describe("alt text failure", () => {
       .first();
     const altButton = tile.getByRole("button", { name: "Add alt text", exact: true });
     await altButton.click();
-    const failure = tile.getByText(
-      "OpenPost could not generate alt text. You can try again or write it yourself.",
-      { exact: true },
-    );
-    await expect(failure).toBeVisible();
-    await tile.getByRole("button", { name: "Try again", exact: true }).click();
     const altField = tile.getByRole("textbox", { name: "Alt text", exact: true });
-    await expect(altField).toHaveValue("A calm launch photo");
-    await expect(failure).not.toBeVisible();
+    if (status === 402) {
+      await expect(tile.getByText(detail)).toBeVisible();
+      await expect(tile.getByRole("button", { name: "Try again", exact: true })).toHaveCount(0);
+      await altField.fill("A calm launch photo");
+      await altField.blur();
+    } else {
+      const failure = tile.getByText(
+        "OpenPost could not generate alt text. You can try again or write it yourself.",
+        { exact: true },
+      );
+      await expect(failure).toBeVisible();
+      await tile.getByRole("button", { name: "Try again", exact: true }).click();
+      await expect(altField).toHaveValue("A calm launch photo");
+      await expect(failure).not.toBeVisible();
+    }
 
     type SavedMedia = { alt_text?: string };
     type SavedSegment = { media?: SavedMedia[] };
@@ -502,7 +521,7 @@ test.describe("alt text failure", () => {
           .filter(Boolean);
       })
       .toContain("A calm launch photo");
-  });
+  }
 });
 
 test.describe("cover handoff", () => {

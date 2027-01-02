@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AiAllowanceHint from '#lib/components/ai-allowance-hint.svelte';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { Dialog as DialogPrimitive } from 'bits-ui';
@@ -389,6 +390,7 @@
 														? m.image_ai_edit()
 														: m.image_ai_fill()}</Button
 									>
+									<AiAllowanceHint />
 									<p class="text-xs text-muted-foreground">{m.image_ai_disclosure()}</p>
 								</form>
 							{/if}

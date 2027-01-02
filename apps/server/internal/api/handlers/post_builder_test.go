@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/postgeneration"
 	"github.com/openpost/backend/internal/services/scratchpad"
 	"github.com/openpost/backend/internal/services/voiceprofiles"
@@ -226,4 +227,18 @@ func (s *postBuilderTestServer) post(t *testing.T, path string, payload map[stri
 	recorder := httptest.NewRecorder()
 	s.echo.ServeHTTP(recorder, request)
 	return recorder
+}
+
+func TestGeneratePostReportsAllowanceReset(t *testing.T) {
+	reset := time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)
+	server := newPostBuilderTestServer(t, postBuilderFunc(func(context.Context, postgeneration.Input) (postgeneration.Result, error) {
+		return postgeneration.Result{}, &aiusage.Exhausted{Reset: reset}
+	}))
+	response := server.request(t, []string{"account-x"})
+	require.Equal(t, 402, response.Code, response.Body.String())
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &body))
+	require.Equal(t, "ai_allowance_used", body["code"])
+	require.Equal(t, "2027-02-01T00:00:00Z", body["reset_at"])
+	require.Contains(t, body["detail"], "February 1")
 }

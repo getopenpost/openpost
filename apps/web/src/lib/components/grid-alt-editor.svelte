@@ -10,7 +10,7 @@
 		mediaId: string;
 		maxLength?: number;
 		captioning?: boolean;
-		captionFailed?: boolean;
+		captionFailure?: string | null;
 		canEdit?: boolean;
 		savedValue?: string | null;
 		variant?: 'inline' | 'panel';
@@ -26,7 +26,7 @@
 		mediaId,
 		maxLength,
 		captioning = false,
-		captionFailed = false,
+		captionFailure,
 		canEdit = true,
 		savedValue = null,
 		variant = 'inline',
@@ -92,7 +92,11 @@
 			<p class="mt-1 text-xs text-white/80" aria-live="polite">
 				{m.compose_alt_text_generating()}
 			</p>
-		{:else if captionFailed && onRetryCaption}
+		{:else if captionFailure}
+			<p dir="auto" class="mt-1 text-ui-start text-xs text-white/80" aria-live="polite">
+				{captionFailure}
+			</p>
+		{:else if captionFailure === null && onRetryCaption}
 			<div
 				class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-white/80"
 				aria-live="polite"
@@ -150,7 +154,11 @@
 			<p class="text-xs text-muted-foreground" aria-live="polite">
 				{m.compose_alt_text_generating()}
 			</p>
-		{:else if captionFailed && onRetryCaption}
+		{:else if captionFailure}
+			<p dir="auto" class="text-ui-start text-xs text-muted-foreground" aria-live="polite">
+				{captionFailure}
+			</p>
+		{:else if captionFailure === null && onRetryCaption}
 			<div class="flex flex-wrap items-center gap-2 text-xs text-destructive" aria-live="polite">
 				<span>{m.compose_alt_text_generation_failed()}</span>
 				<Button size="sm" variant="link" onclick={onRetryCaption}>{m.common_retry()}</Button>

@@ -28,6 +28,10 @@
 	const gigabytes = (bytes: number) => `${bytes / 1_000_000_000} GB`;
 	const limitRows = [
 		{ label: 'Workspaces', value: (p: Plan) => count(p.limits.workspaces) },
+		{
+			label: 'AI per organization / month',
+			value: (p: Plan) => dollars(p.limits.ai_usage_monthly_usd)
+		},
 		{ label: 'Social accounts', value: (p: Plan) => count(p.limits.social_accounts) },
 		{ label: 'People, including you', value: (p: Plan) => count(p.limits.team_members) },
 		{
@@ -54,7 +58,10 @@
 
 <div class="pricing-showcase">
 	<div class="pricing-toolbar">
-		<p>{managedTrialNote} No fees per network, no AI credits.</p>
+		<p>
+			{managedTrialNote} The trial includes {dollars(planCatalog.purchase_terms.trial_ai_usage_usd)} of
+			AI.
+		</p>
 		<div class="billing-toggle" role="group" aria-label="Billing period">
 			<Button
 				variant={pressed(billingPeriod === 'monthly', 'default')}
@@ -88,8 +95,9 @@
 		<section aria-labelledby="fair-use-title">
 			<h3 id="fair-use-title">Fair-use limits, no overage bills</h3>
 			<p>
-				They keep the service fast. Need more room? Just
-				<a class="focus-ring" href={resolve('/contact')}>message us</a> and we’ll raise them.
+				AI usage depends on the task. At about $0.001 per draft or $0.05 per picture, $10 covers
+				roughly 10,000 drafts or 200 pictures. You can keep writing and publishing when AI runs out.
+				For help choosing a plan, <a class="focus-ring" href={resolve('/contact')}>message us</a>.
 			</p>
 			<div class="faq-list purchase-details">
 				<details>
@@ -118,8 +126,9 @@
 						</table>
 					</div>
 					<p>
-						Limits are per workspace and reset each calendar month (UTC). One post counts once
-						across all threads and networks. Hitting a cap pauses that action with no overage bill.
+						Your workspaces share one AI allowance. Other limits apply per workspace. Monthly limits
+						reset on the first day of each month (UTC). One post counts once across all threads and
+						networks. Hitting a cap pauses that action with no overage bill.
 					</p>
 				</details>
 				<details>

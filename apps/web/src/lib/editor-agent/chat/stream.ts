@@ -2,7 +2,10 @@
 import type { ChatCall, ChatProblem, WireMessage } from './types';
 
 export class ChatError extends Error {
-	constructor(readonly problem: ChatProblem) {
+	constructor(
+		readonly problem: ChatProblem,
+		readonly allowance?: string
+	) {
 		super(problem);
 	}
 }
@@ -23,6 +26,9 @@ export interface ChatAnswer {
 }
 
 interface ChatEvent {
+	status?: number;
+	code?: string;
+	detail?: string;
 	type?: string;
 	text?: string;
 	message?: WireMessage;
@@ -71,6 +77,12 @@ export async function readChatAnswer(
 				done = true;
 				break;
 			case 'error':
+				if (
+					event.status === 402 &&
+					event.code === 'ai_allowance_used' &&
+					typeof event.detail === 'string'
+				)
+					throw new ChatError('unavailable', event.detail);
 				throw new ChatError('failed');
 		}
 	}

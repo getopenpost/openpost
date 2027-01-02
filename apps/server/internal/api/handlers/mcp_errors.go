@@ -39,9 +39,11 @@ func (e *mcpError) stableCode() string {
 // second text block repeats the code and message as JSON for clients that
 // branch on the code.
 func mcpToolErrorResult(rpcErr *mcpError) map[string]any {
-	payload, _ := json.Marshal(map[string]any{
-		"error": map[string]string{"code": rpcErr.stableCode(), "message": rpcErr.Message},
-	})
+	detail := map[string]string{"code": rpcErr.stableCode(), "message": rpcErr.Message}
+	if rpcErr.ResetAt != "" {
+		detail["reset_at"] = rpcErr.ResetAt
+	}
+	payload, _ := json.Marshal(map[string]any{"error": detail})
 	return map[string]any{
 		"content": []mcpContent{
 			{Type: "text", Text: rpcErr.Message},
@@ -60,7 +62,7 @@ func mcpErrorFromProblem(err error) *mcpError {
 		if problem.Status >= http.StatusInternalServerError {
 			code = mcpCodeInternal
 		}
-		return &mcpError{Code: code, Kind: problem.Code, Message: problem.Detail}
+		return &mcpError{Code: code, Kind: problem.Code, Message: problem.Detail, ResetAt: problem.ResetAt}
 	}
 	var status huma.StatusError
 	if errors.As(err, &status) {

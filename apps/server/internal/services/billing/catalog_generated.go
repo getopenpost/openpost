@@ -5,7 +5,7 @@ package billing
 import "github.com/openpost/backend/internal/services/entitlements"
 
 const (
-	PlanCatalogVersion      = "2026-09-08"
+	PlanCatalogVersion      = "2027-01-01"
 	PlanCatalogTrialDays    = 14
 	PlanCatalogCardRequired = true
 	PlanCatalogDueTodayUSD  = 0
@@ -23,6 +23,7 @@ var canonicalPlanCatalog = map[string]PlanConfig{
 			entitlements.LimitMediaBytesStored:          10000000000,
 			entitlements.LimitMediaBytesUploadedMonthly: 10000000000,
 			entitlements.LimitTeamMembers:               1,
+			entitlements.LimitAIUsageMonthlyUSD:         10,
 		},
 	},
 	"team": {
@@ -34,6 +35,7 @@ var canonicalPlanCatalog = map[string]PlanConfig{
 			entitlements.LimitMediaBytesStored:          10000000000,
 			entitlements.LimitMediaBytesUploadedMonthly: 10000000000,
 			entitlements.LimitTeamMembers:               5,
+			entitlements.LimitAIUsageMonthlyUSD:         20,
 		},
 	},
 	"agency": {
@@ -45,6 +47,7 @@ var canonicalPlanCatalog = map[string]PlanConfig{
 			entitlements.LimitMediaBytesStored:          10000000000,
 			entitlements.LimitMediaBytesUploadedMonthly: 10000000000,
 			entitlements.LimitTeamMembers:               10,
+			entitlements.LimitAIUsageMonthlyUSD:         35,
 		},
 	},
 }

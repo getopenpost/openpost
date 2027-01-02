@@ -35,12 +35,14 @@ export class ApiProblem extends Error {
 	readonly status: number;
 	readonly detail: string;
 	readonly retryAfterSeconds: number | undefined;
-	constructor(status: number, detail: string, retryAfterSeconds?: number) {
+	readonly code?: string;
+	constructor(status: number, detail: string, retryAfterSeconds?: number, code?: string) {
 		super(detail || `HTTP ${status}`);
 		this.name = 'ApiProblem';
 		this.status = status;
 		this.detail = detail;
 		this.retryAfterSeconds = retryAfterSeconds;
+		this.code = code;
 	}
 }
 
@@ -57,7 +59,10 @@ export function apiProblem(result: { error?: unknown; response?: Response }): Ap
 	return new ApiProblem(
 		status,
 		detail,
-		parseRetryAfter(result.response?.headers.get('Retry-After'))
+		parseRetryAfter(result.response?.headers.get('Retry-After')),
+		typeof body === 'object' && body !== null && 'code' in body && typeof body.code === 'string'
+			? body.code
+			: undefined
 	);
 }
 
@@ -213,6 +218,22 @@ function reasonMessage(reason: ErrorReason): string {
  */
 const USER_DETAIL_STATUSES = new Set([400, 402, 409, 422, OUTSIDE_FAILURE]);
 
+export function isAllowanceProblem(
+	error: unknown
+): error is { status: 402; code: 'ai_allowance_used'; detail: string } {
+	return (
+		typeof error === 'object' &&
+		error !== null &&
+		'status' in error &&
+		error.status === 402 &&
+		'code' in error &&
+		error.code === 'ai_allowance_used' &&
+		'detail' in error &&
+		typeof error.detail === 'string' &&
+		!!error.detail.trim()
+	);
+}
+
 /** The server's own explanation when an API problem response carries one users can act on. */
 function ownProblemDetail(error: unknown): string | undefined {
 	if (typeof error !== 'object' || error === null) return undefined;
@@ -276,9 +297,11 @@ function logOnce(error: unknown, context: string): void {
  * logged once.
  */
 export function toUserMessage(error: unknown, context: string): string {
+	if (isAllowanceProblem(error)) return error.detail;
 	logOnce(error, context);
 	let current: unknown = error;
 	for (let depth = 0; depth < 4 && current instanceof Error; depth += 1) {
+		if (isAllowanceProblem(current)) return current.detail;
 		if (current instanceof UserFacingError && current.message.trim() !== '') return current.message;
 		current = current.cause;
 	}

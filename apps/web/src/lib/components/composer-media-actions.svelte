@@ -8,7 +8,7 @@
 		altTexts: Map<string, string>;
 		altTextMaxLength?: number;
 		captioningIds: Set<string>;
-		failedCaptionIds: Set<string>;
+		captionFailures: Map<string, string | null>;
 		editing: boolean;
 		overlay?: boolean;
 		editBusy?: boolean;
@@ -24,7 +24,7 @@
 		altTexts,
 		altTextMaxLength,
 		captioningIds,
-		failedCaptionIds,
+		captionFailures,
 		editing,
 		overlay = false,
 		editBusy = false,
@@ -120,7 +120,7 @@
 	value={altTexts.get(mediaId) ?? ''}
 	maxLength={altTextMaxLength}
 	captioning={captioningIds.has(mediaId)}
-	captionFailed={failedCaptionIds.has(mediaId)}
+	captionFailure={captionFailures.get(mediaId)}
 	variant="inline"
 	onChange={(next) => onAltText(mediaId, next)}
 	onRetryCaption={() => onRetryCaption(mediaId)}

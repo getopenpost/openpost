@@ -115,15 +115,31 @@ func (s *Service) Evaluate(
 		return ai.EvaluationResult{}, ErrDuplicateDecisionAttempt
 	}
 
-	result, evalErr := evaluator.Evaluate(ctx, request)
-	populateDecisionOutcome(ctx, &call, startedAt, result, evalErr)
-
+	result, evalErr := evaluator.Evaluate(call.payer(ctx), request)
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
+	var exhausted *Exhausted
+	if errors.As(evalErr, &exhausted) {
+		// This attempt never went out. A paused workflow may reuse its key.
+		_, err := s.db.NewDelete().Model(&call).WherePK().Exec(writeCtx)
+		return result, errors.Join(evalErr, err)
+	}
+	populateDecisionOutcome(ctx, &call, startedAt, result, evalErr)
 	if _, err := s.db.NewUpdate().Model(&call).WherePK().Exec(writeCtx); err != nil {
 		return result, err
 	}
 	return result, evalErr
+}
+
+func (call DecisionCall) payer(ctx context.Context) context.Context {
+	category := "writing"
+	if call.Feature == "inbox_comment_triage" {
+		category = "inbox"
+	}
+	if call.UserID == nil {
+		ctx = Background(ctx)
+	}
+	return withPayer(ctx, call.WorkspaceID, category, "decision:"+call.Feature+":"+call.AttemptKey)
 }
 
 func populateDecisionOutcome(ctx context.Context, call *DecisionCall, startedAt time.Time, result ai.EvaluationResult, evalErr error) {

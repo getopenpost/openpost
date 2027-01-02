@@ -21,13 +21,8 @@ import (
 	"github.com/uptrace/bun"
 )
 
-// DirectImages returns generated pixels as part of the initial paid call.
-type DirectImages interface {
-	GenerateImage(context.Context, ai.ImageRequest) (ai.ImageResponse, error)
-}
-
 type Service struct {
-	direct   DirectImages
+	direct   ai.DirectImages
 	db       *bun.DB
 	provider ai.ImageProvider
 	storage  mediastore.BlobStorage
@@ -47,7 +42,7 @@ func New(db *bun.DB, provider ai.ImageProvider, storage mediastore.BlobStorage, 
 
 // SetOpenAI routes new requests directly to OpenAI. Existing requests keep
 // their original provider, including fal results still awaiting reconciliation.
-func (s *Service) SetOpenAI(direct DirectImages) { s.direct = direct }
+func (s *Service) SetOpenAI(direct ai.DirectImages) { s.direct = direct }
 
 // SetNotifier connects the notice a requester gets when a slow image ends.
 func (s *Service) SetNotifier(notifier AIWorkNotifier) { s.notifier = notifier }

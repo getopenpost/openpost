@@ -11,6 +11,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/services/accountaccess"
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/uptrace/bun"
 )
@@ -177,7 +178,7 @@ func (h *OwnerHandler) customerAction(ctx context.Context, in *OwnerActionInput)
 			if admin {
 				return huma.Error403Forbidden("cannot revoke administrator sessions")
 			}
-			_, err = tx.ExecContext(ctx, "UPDATE user_sessions SET revoked_at=now() WHERE user_id=? AND revoked_at IS NULL AND expires_at>now()", target)
+			_, err = accountaccess.End(ctx, tx, target, time.Now().UTC(), accountaccess.Keep{})
 		case "grant", "clear_grant":
 			target = b.OrganizationID
 			err = changeOwnerGrant(ctx, tx, in)

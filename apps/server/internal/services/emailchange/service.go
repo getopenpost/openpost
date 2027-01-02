@@ -19,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/emailproof"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/accountaccess"
 	"github.com/openpost/backend/internal/services/credentialguard"
 	"github.com/uptrace/bun"
 )
@@ -331,13 +332,11 @@ func (s *Service) completeInTx(
 	if !saved {
 		return ErrChallengeNotFound
 	}
-	completion.RevokedSessions, err = revokeEmailChangeSessions(ctx, tx, user.ID, currentSessionID, now)
+	ended, err := accountaccess.End(ctx, tx, user.ID, now, accountaccess.Keep{SessionID: currentSessionID, Apps: true})
 	if err != nil {
 		return err
 	}
-	if err := invalidatePasswordResetTokens(ctx, tx, user.ID, now); err != nil {
-		return err
-	}
+	completion.RevokedSessions = int64(ended.Sessions)
 	proof.Apply(user)
 	completion.User = user
 	return nil
@@ -395,34 +394,6 @@ func consumeEmailChangeChallenge(ctx context.Context, tx bun.Tx, challenge *mode
 		return ErrChallengeNotFound
 	}
 	return nil
-}
-
-func revokeEmailChangeSessions(
-	ctx context.Context,
-	tx bun.Tx,
-	userID,
-	currentSessionID string,
-	now time.Time,
-) (int64, error) {
-	query := tx.NewUpdate().Model((*models.UserSession)(nil)).
-		Set("revoked_at = ?", now).
-		Where("user_id = ? AND revoked_at IS NULL", userID)
-	if currentSessionID != "" {
-		query = query.Where("id <> ?", currentSessionID)
-	}
-	result, err := query.Exec(ctx)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-func invalidatePasswordResetTokens(ctx context.Context, tx bun.Tx, userID string, now time.Time) error {
-	_, err := tx.NewUpdate().Model((*models.PasswordResetToken)(nil)).
-		Set("used_at = ?", now).
-		Where("user_id = ? AND used_at IS NULL", userID).
-		Exec(ctx)
-	return err
 }
 
 func (s *Service) configured() bool {

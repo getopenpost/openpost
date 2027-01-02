@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/credentialguard"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -388,7 +389,7 @@ func TestLinkingLocksTheOrganizationFirst(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		done <- sso.service.linkIdentity(t.Context(), *sso.saved(t, func(*models.IdentityProvider) {}), sso.user.ID,
+		done <- sso.service.linkIdentity(t.Context(), *sso.saved(t, func(*models.IdentityProvider) {}), sso.user.ID, "",
 			VerifiedIdentity{Issuer: sso.fake.issuer(), Subject: "subject", Email: "person@company.example"})
 	}()
 	waitForLock(t, sso.db, done)
@@ -396,6 +397,30 @@ func TestLinkingLocksTheOrganizationFirst(t *testing.T) {
 	require.NoError(t, err, "linking holds the provider while it waits for the organization")
 	require.NoError(t, deleting.Commit())
 	require.NoError(t, <-done)
+}
+
+// A link that began in a browser cannot be finished once that browser was
+// signed out, for example by a password reset.
+func TestLinkingStopsWhenTheBrowserWasSignedOut(t *testing.T) {
+	t.Parallel()
+	sso := newOrganizationSSO(t)
+	for _, session := range []models.UserSession{
+		{ID: "signed-in", UserID: sso.user.ID, ExpiresAt: time.Now().Add(time.Hour)},
+		{ID: "signed-out", UserID: sso.user.ID, ExpiresAt: time.Now().Add(time.Hour), RevokedAt: time.Now()},
+	} {
+		_, err := sso.db.NewInsert().Model(&session).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	provider := *sso.saved(t, func(*models.IdentityProvider) {})
+	link := func(sessionID string) error {
+		return sso.service.linkIdentity(t.Context(), provider, sso.user.ID, sessionID,
+			VerifiedIdentity{Issuer: sso.fake.issuer(), Subject: "subject", Email: "person@company.example"})
+	}
+	require.ErrorIs(t, link("signed-out"), credentialguard.ErrAccessEnded)
+	linked, err := sso.db.NewSelect().Model((*models.UserIdentity)(nil)).Where("user_id = ?", sso.user.ID).Count(t.Context())
+	require.NoError(t, err)
+	require.Zero(t, linked)
+	require.NoError(t, link("signed-in"))
 }
 
 // waitForLock returns once the work behind done waits for a row another

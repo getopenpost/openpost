@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
+	"github.com/openpost/backend/internal/services/credentialguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
@@ -225,7 +226,12 @@ func (s *Service) ApproveSessionWithOptions(
 	if err != nil {
 		return err
 	}
-	return s.approveSession(ctx, session.ID, userID, approvedScope, tokenName, workspaceID, options, now)
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := credentialguard.HoldLogin(ctx, tx, userID, actor.SessionID); err != nil {
+			return err
+		}
+		return approveSession(ctx, tx, session.ID, userID, approvedScope, tokenName, workspaceID, options, now)
+	})
 }
 
 func normalizeApprovalScope(requestedScope, approvalScope string) (string, error) {
@@ -269,8 +275,9 @@ func (s *Service) approvalWorkspace(ctx context.Context, actor workspaceaccess.A
 	return workspaceID, nil
 }
 
-func (s *Service) approveSession(
+func approveSession(
 	ctx context.Context,
+	tx bun.Tx,
 	sessionID,
 	userID,
 	scopes,
@@ -279,7 +286,7 @@ func (s *Service) approveSession(
 	options ApprovalOptions,
 	now time.Time,
 ) error {
-	result, err := s.db.NewUpdate().
+	result, err := tx.NewUpdate().
 		Model((*models.CLIAuthSession)(nil)).
 		Set("user_id = ?", userID).
 		Set("requested_scopes = ?", scopes).
@@ -386,8 +393,14 @@ type approvedSessionConsumption struct {
 func (s *Service) consumeApprovedSession(ctx context.Context, session *models.CLIAuthSession, now time.Time) (*PollResult, error) {
 	consumption := &approvedSessionConsumption{}
 	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		if _, err := credentialguard.HoldUser(txCtx, tx, session.UserID); err != nil {
+			return err
+		}
 		return s.consumeApprovedSessionInTx(txCtx, tx, session.ID, now, consumption)
 	})
+	if errors.Is(err, credentialguard.ErrAccessEnded) {
+		return nil, ErrNotFound
+	}
 	if err != nil {
 		return nil, err
 	}

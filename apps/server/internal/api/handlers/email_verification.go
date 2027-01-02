@@ -117,6 +117,8 @@ func (h *AuthHandler) beginEmailVerification(
 		if err != nil {
 			return nil, huma.Error500InternalServerError("failed to load the account")
 		}
+		// The sign-in proved the password it was given, not a newer one.
+		verified.PasswordHash = user.PasswordHash
 		return h.finishSignIn(ctx, verified)
 	}
 	if err != nil {

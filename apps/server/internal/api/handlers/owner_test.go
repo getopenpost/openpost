@@ -98,7 +98,11 @@ func TestOwnerConsole(t *testing.T) {
 	exec("UPDATE owner_access_grants SET expires_at=now()-interval '1 second'")
 	check(false)
 	act("user-2", "clear_grant", "organization-1", 204)
+	exec("INSERT INTO api_tokens(id,user_id,name,token_hash,token_prefix,scope) VALUES('user-2-token','user-2','Script','hash','op','api:read'),('user-3-token','user-3','Script','other','op','api:read')")
 	act("user-2", "revoke_sessions", "", 204)
+	var working []string
+	require.NoError(t, s.db.NewRaw("SELECT id FROM api_tokens WHERE revoked_at IS NULL").Scan(ctx, &working))
+	require.Equal(t, []string{"user-3-token"}, working, "signing someone out everywhere ends their tokens too")
 	require.Contains(t, get("/audit"), "requested support")
 	require.Contains(t, get("/issues"), `"issues":[]`)
 }

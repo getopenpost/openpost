@@ -667,7 +667,7 @@ func (s *Service) resolveUnlinkedIdentity(
 		if request.UserID == "" {
 			return nil, false, ErrInvalidAuthRequest
 		}
-		if err := s.linkIdentity(ctx, provider, request.UserID, verified); err != nil {
+		if err := s.linkIdentity(ctx, provider, request.UserID, request.SessionID, verified); err != nil {
 			return nil, false, err
 		}
 		user, err := s.userByID(ctx, request.UserID)
@@ -697,7 +697,7 @@ func (s *Service) resolveUnlinkedIdentity(
 func (s *Service) linkIdentity(
 	ctx context.Context,
 	provider models.IdentityProvider,
-	userID string,
+	userID, sessionID string,
 	verified VerifiedIdentity,
 ) error {
 	now := s.now()
@@ -712,6 +712,11 @@ func (s *Service) linkIdentity(
 		LastLoginAt: now,
 	}
 	return s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		// The link outlives the session, so the session that asked for it must
+		// still be there.
+		if err := credentialguard.HoldLogin(txCtx, tx, userID, sessionID); err != nil {
+			return err
+		}
 		if err := lockProviderOrganization(txCtx, tx, provider); err != nil {
 			return err
 		}

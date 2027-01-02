@@ -23,6 +23,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/services/apitokens"
+	"github.com/openpost/backend/internal/services/credentialguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
@@ -186,7 +187,14 @@ func (s *Service) CreateAuthorizationCode(ctx context.Context, input Authorizati
 		ExpiresAt:           s.now().Add(AuthorizationCodeLifetime),
 		CreatedAt:           s.now(),
 	}
-	if _, err := s.db.NewInsert().Model(model).Exec(ctx); err != nil {
+	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := credentialguard.HoldLogin(ctx, tx, model.UserID, input.Actor.SessionID); err != nil {
+			return err
+		}
+		_, err := tx.NewInsert().Model(model).Exec(ctx)
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
 
@@ -304,9 +312,18 @@ func (s *Service) issueApprovedToken(ctx context.Context, tx bun.Tx, code *model
 }
 
 func (s *Service) lockExchangeCode(ctx context.Context, tx bun.Tx, input TokenRequest, redirectURI string) (*models.MCPOAuthCode, error) {
+	// Hold the person first, as ending their access does, then read the code.
+	codeHash := hashSecret(strings.TrimSpace(input.Code))
+	var userID string
+	err := tx.NewSelect().Model((*models.MCPOAuthCode)(nil)).Column("user_id").Where("code_hash = ?", codeHash).Scan(ctx, &userID)
+	if err == nil {
+		_, err = credentialguard.HoldUser(ctx, tx, userID)
+	}
 	var code models.MCPOAuthCode
-	err := tx.NewSelect().Model(&code).Where("code_hash = ? AND consumed_at IS NULL", hashSecret(strings.TrimSpace(input.Code))).For("UPDATE").Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
+	if err == nil {
+		err = tx.NewSelect().Model(&code).Where("code_hash = ? AND consumed_at IS NULL", codeHash).For("UPDATE").Scan(ctx)
+	}
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, credentialguard.ErrAccessEnded) {
 		return nil, ErrInvalidGrant
 	}
 	if err != nil {

@@ -91,6 +91,10 @@ func newCLIAuthTestServerWithAuthenticator(
 		CreatedAt:    time.Now().UTC(),
 	}).Exec(ctx)
 	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.UserSession{
+		ID: "session-1", UserID: "user-1", ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now().UTC(),
+	}).Exec(ctx)
+	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.Workspace{ID: "workspace-1", Name: "Launch"}).Exec(ctx)
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.WorkspaceMember{

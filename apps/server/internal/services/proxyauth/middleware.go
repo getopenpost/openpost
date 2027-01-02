@@ -75,7 +75,7 @@ func (m *middleware) handle(next echo.HandlerFunc) echo.HandlerFunc {
 			c.Logger().Errorf("proxy authentication failed: %v", err)
 			return c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "proxy authentication is temporarily unavailable"})
 		}
-		token, err := m.auth.GenerateToken(secondfactor.ByTrustedProxy(user.ID), user.Email)
+		token, err := m.auth.GenerateToken(secondfactor.ByTrustedProxy(user), user.Email)
 		if err != nil {
 			return c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "proxy authentication is temporarily unavailable"})
 		}

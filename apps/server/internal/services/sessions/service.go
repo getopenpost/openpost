@@ -39,7 +39,8 @@ func NewService(db *bun.DB) *Service {
 	return &Service{db: db}
 }
 
-// CreateSession signs in the person the answer is for.
+// CreateSession signs in the person the answer is for. It returns
+// credentialguard.ErrAccessEnded when their password changed meanwhile.
 func (s *Service) CreateSession(ctx context.Context, answer secondfactor.Answer, input CreateInput) (*models.UserSession, error) {
 	userID, err := answer.UserID()
 	if err != nil {
@@ -55,7 +56,14 @@ func (s *Service) CreateSession(ctx context.Context, answer secondfactor.Answer,
 		LastUsedAt: now,
 		CreatedAt:  now,
 	}
-	if _, err := s.db.NewInsert().Model(session).Exec(ctx); err != nil {
+	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := answer.Hold(ctx, tx); err != nil {
+			return err
+		}
+		_, err := tx.NewInsert().Model(session).Exec(ctx)
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
 	return session, nil

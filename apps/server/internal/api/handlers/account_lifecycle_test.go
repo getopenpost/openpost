@@ -56,11 +56,11 @@ func TestAccountExportOmitsSecretsAndDeletionRemovesPersonalData(t *testing.T) {
 	require.NoError(t, insertAccountLifecycleFixture(t.Context(), db, user, now))
 
 	sessionService := sessions.NewService(db)
-	session, err := sessionService.CreateSession(t.Context(), secondfactor.ByTrustedProxy(user.ID), sessions.CreateInput{
+	session, err := sessionService.CreateSession(t.Context(), secondfactor.ByTrustedProxy(user), sessions.CreateInput{
 		ExpiresAt: now.Add(time.Hour),
 	})
 	require.NoError(t, err)
-	token, err := authService.GenerateTokenWithSession(secondfactor.ByTrustedProxy(user.ID), user.Email, session.ID, session.ExpiresAt)
+	token, err := authService.GenerateTokenWithSession(secondfactor.ByTrustedProxy(user), user.Email, session.ID, session.ExpiresAt)
 	require.NoError(t, err)
 	storage := &accountLifecycleStorage{}
 

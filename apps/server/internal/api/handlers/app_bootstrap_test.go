@@ -89,12 +89,12 @@ func TestAppBootstrapFailsClosedWhenAuthenticationIsUnavailable(t *testing.T) {
 		_, err := db.NewInsert().Model(user).Exec(t.Context())
 		require.NoError(t, err)
 		sessionService := sessions.NewService(db)
-		session, err := sessionService.CreateSession(t.Context(), secondfactor.ByTrustedProxy(user.ID), sessions.CreateInput{
+		session, err := sessionService.CreateSession(t.Context(), secondfactor.ByTrustedProxy(user), sessions.CreateInput{
 			ExpiresAt: time.Now().UTC().Add(time.Hour),
 		})
 		require.NoError(t, err)
 		authService := authservice.NewService("bootstrap-test-secret")
-		token, err := authService.GenerateTokenWithSession(secondfactor.ByTrustedProxy(user.ID), user.Email, session.ID, session.ExpiresAt)
+		token, err := authService.GenerateTokenWithSession(secondfactor.ByTrustedProxy(user), user.Email, session.ID, session.ExpiresAt)
 		require.NoError(t, err)
 		authenticator := middleware.NewCompositeServiceWithSessions(authService, nil, sessionService)
 		require.NoError(t, db.Close())

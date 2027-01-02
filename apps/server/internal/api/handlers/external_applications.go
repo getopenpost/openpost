@@ -11,6 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/credentialguard"
 	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
@@ -315,6 +316,8 @@ func revokedExternalOutput() *ExternalRevocationOutput {
 
 func externalApplicationError(err error) error {
 	switch {
+	case errors.Is(err, credentialguard.ErrAccessEnded):
+		return errSignedOut()
 	case errors.Is(err, externalapps.ErrWorkspaceNotAllowed), errors.Is(err, externalapps.ErrAccountNotAllowed):
 		return huma.Error403Forbidden(err.Error())
 	case errors.Is(err, externalapps.ErrInvalidClient), errors.Is(err, externalapps.ErrInvalidGrant), errors.Is(err, externalapps.ErrInvalidScope), errors.Is(err, externalapps.ErrInvalidRequest):

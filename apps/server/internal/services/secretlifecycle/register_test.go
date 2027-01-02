@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/accountaccess"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -71,6 +73,8 @@ func TestEverySecretColumnDeclaresWhoEndsIt(t *testing.T) {
 		require.False(t, seen[table.Name], "%s is registered twice", table.Name)
 		seen[table.Name] = true
 		require.NotEmpty(t, table.Ends, "%s must say what ends its secrets", table.Name)
+		require.Contains(t, []Recovery{RecoveryEnds, RecoveryFollows, RecoverySignIn, RecoveryWorkspace, RecoveryUnrelated}, table.Recovery,
+			"%s must say what happens to it when a person recovers their account", table.Name)
 		require.True(t, len(table.Secrets) > 0 || table.Purge != nil, "%s registers nothing", table.Name)
 		for _, secret := range table.Secrets {
 			name := table.Name + "." + secret.Column
@@ -166,6 +170,95 @@ ORDER BY att.attnum`, table).Scan(t.Context(), &required))
 	_, err := db.ExecContext(t.Context(), fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
 		quoteIdentifier(table), strings.Join(columns, ", "), strings.Join(placeholders, ", ")), arguments...)
 	require.NoError(t, err, table)
+}
+
+// Each fixture is a live secret of one person and what it looks like once they
+// recovered their account. No condition means the row is gone.
+func TestAnAccountRecoveryEndsWhatTheRegisterSays(t *testing.T) {
+	t.Parallel()
+	type fixture struct {
+		person string
+		values map[string]any
+		ended  string
+	}
+	fixtures := map[string]fixture{
+		"oauth_account_selections":      {person: "user_id"},
+		"auth_challenges":               {person: "user_id"},
+		"oidc_auth_requests":            {person: "user_id"},
+		"mcp_oauth_codes":               {person: "user_id"},
+		"cli_auth_sessions":             {person: "user_id", values: map[string]any{"status": "approved"}},
+		"password_reset_tokens":         {person: "user_id", ended: "used_at IS NOT NULL"},
+		"email_verification_challenges": {person: "user_id"},
+		"email_change_challenges":       {person: "user_id", ended: "canceled_at IS NOT NULL"},
+		"bot_connection_nonces":         {person: "created_by_user_id"},
+		"x_oauth_request_tokens":        {person: "user_id"},
+		"x_messaging_auth_requests":     {person: "user_id"},
+		"api_tokens":                    {person: "user_id", ended: "revoked_at IS NOT NULL"},
+		"user_impersonation_grants":     {person: "admin_user_id", ended: "expires_at <= now()"},
+		// These belong to an app the person connected.
+		"external_oauth_codes":           {person: "installation_id"},
+		"external_refresh_tokens":        {person: "installation_id", ended: "revoked_at IS NOT NULL"},
+		"external_webhook_subscriptions": {person: "installation_id", ended: "octet_length(secret_encrypted) = 0 AND secret_hash = ''"},
+	}
+
+	// NoFK: the rows need no workspace or app to show whether they end.
+	db := testdb.NewNoFK(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	// An installation shares its person's ID, so one column names the owner.
+	for _, person := range []string{"recovered", "other"} {
+		_, err := db.NewInsert().Model(&models.User{ID: person, Email: person + "@example.com", PasswordHash: "hash"}).Exec(t.Context())
+		require.NoError(t, err)
+		seedRow(t, db, "external_app_installations", map[string]any{"key": person, "id": person, "sponsor_user_id": person})
+	}
+	var expiring []string
+	require.NoError(t, db.NewRaw(`SELECT table_name::text FROM information_schema.columns
+WHERE table_schema = current_schema() AND column_name = 'expires_at'`).Scan(t.Context(), &expiring))
+	var ending []string
+	for _, table := range tables {
+		if table.Recovery != RecoveryEnds {
+			continue
+		}
+		ending = append(ending, table.Name)
+		fixture, known := fixtures[table.Name]
+		require.True(t, known, "add a live %s row, so its end is proven", table.Name)
+		for _, person := range []string{"recovered", "other"} {
+			values := map[string]any{"key": person, table.PrimaryKey[0]: person, fixture.person: person}
+			if slices.Contains(expiring, table.Name) {
+				values["expires_at"] = now.Add(time.Hour)
+			}
+			for column, value := range fixture.values {
+				values[column] = value
+			}
+			seedRow(t, db, table.Name, values)
+		}
+	}
+	require.Len(t, ending, len(fixtures))
+	stored := func(table, person, condition string) int {
+		var count int
+		require.NoError(t, db.NewRaw(fmt.Sprintf("SELECT count(*) FROM %s WHERE %s = ? AND %s",
+			quoteIdentifier(table), quoteIdentifier(fixtures[table].person), condition), person).Scan(t.Context(), &count), table)
+		return count
+	}
+	for _, table := range ending {
+		if fixtures[table].ended != "" {
+			require.Zero(t, stored(table, "recovered", fixtures[table].ended), "the %s row must be live first", table)
+		}
+	}
+
+	require.NoError(t, db.RunInTx(t.Context(), nil, func(ctx context.Context, tx bun.Tx) error {
+		_, err := accountaccess.End(ctx, tx, "recovered", now.Add(-time.Second), accountaccess.Keep{})
+		return err
+	}))
+	for _, table := range ending {
+		ended := fixtures[table].ended
+		require.Equal(t, 1, stored(table, "other", "true"), "%s of someone else is gone", table)
+		if ended == "" {
+			require.Zero(t, stored(table, "recovered", "true"), "%s survives an account recovery", table)
+			continue
+		}
+		require.Equal(t, 1, stored(table, "recovered", ended), "%s survives an account recovery", table)
+		require.Zero(t, stored(table, "other", ended), "%s of someone else ended", table)
+	}
 }
 
 func TestPurgeDeletesFinishedRowsAndKeepsLiveOnes(t *testing.T) {

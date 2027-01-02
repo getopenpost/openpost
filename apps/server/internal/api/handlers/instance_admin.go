@@ -757,7 +757,7 @@ func (h *InstanceAdminHandler) consumeImpersonationLink(
 	}
 
 	sessionExpiresAt := now.Add(auth.TokenTTL)
-	answer := secondfactor.ByAdministrator(target.ID)
+	answer := secondfactor.ByAdministrator(target)
 	session, err := h.sessions.CreateSession(ctx, answer, sessions.CreateInput{
 		UserAgent: middleware.GetUserAgent(ctx),
 		IPAddress: middleware.GetClientIP(ctx),

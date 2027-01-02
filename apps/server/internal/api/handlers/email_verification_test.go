@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/legalpolicy"
+	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/secondfactor"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/emailverification"
@@ -150,7 +151,7 @@ func TestFounderSignupWaitsForPolicyAndDoesNotRepeatOnRenewal(t *testing.T) {
 	middleware.UseTrustedProxies(e, nil)
 	handler.AcceptAccountPolicy(humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0")))
 	for _, id := range []string{"existing", "sso", "sso"} {
-		token, err := authService.GenerateToken(secondfactor.ByTrustedProxy(id), id+"@example.test")
+		token, err := authService.GenerateToken(secondfactor.ByTrustedProxy(&models.User{ID: id}), id+"@example.test")
 		require.NoError(t, err)
 		response := jsonRequest(t, e, http.MethodPost, "/api/v1/auth/legal-acceptance", map[string]bool{"accepted_legal": true}, token)
 		require.Equal(t, http.StatusOK, response.Code, response.Body.String())

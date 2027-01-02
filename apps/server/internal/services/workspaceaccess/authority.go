@@ -8,6 +8,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
+	"github.com/openpost/backend/internal/services/credentialguard"
 	"github.com/openpost/backend/internal/textutil"
 )
 
@@ -70,9 +71,7 @@ func (a Authorizer) credentialActive(ctx context.Context, actor ActorFacts) (boo
 		if actor.TokenID != "" || actor.ExternalInstallationID != "" || actor.DelegatedScopes != "" {
 			return false, nil
 		}
-		return a.db.NewSelect().Model((*models.UserSession)(nil)).
-			Where("id = ? AND user_id = ?", actor.SessionID, actor.UserID).
-			Where("revoked_at IS NULL AND expires_at > clock_timestamp()").Exists(ctx)
+		return credentialguard.SessionActive(ctx, a.db, actor.UserID, actor.SessionID)
 	}
 	return a.tokenActive(ctx, actor)
 }

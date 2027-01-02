@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
+	"github.com/openpost/backend/internal/services/credentialguard"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -21,10 +22,16 @@ type APITokenHandler struct {
 	tokens *apitokens.Service
 	auth   middleware.Authenticator
 	db     *bun.DB
+	person PersonConfirmer
 }
 
-func NewAPITokenHandler(tokens *apitokens.Service, authenticator middleware.Authenticator, db *bun.DB) *APITokenHandler {
-	return &APITokenHandler{tokens: tokens, auth: authenticator, db: db}
+// PersonConfirmer checks that the signed-in person is the one asking.
+type PersonConfirmer interface {
+	ConfirmPerson(ctx context.Context, action, currentPassword, reauthGrant string) error
+}
+
+func NewAPITokenHandler(tokens *apitokens.Service, authenticator middleware.Authenticator, db *bun.DB, person PersonConfirmer) *APITokenHandler {
+	return &APITokenHandler{tokens: tokens, auth: authenticator, db: db, person: person}
 }
 
 type APITokenResponse struct {
@@ -55,6 +62,9 @@ type CreateAPITokenInput struct {
 		// NeverExpires is a separate flag so a missing or null expires_at keeps
 		// meaning the 90-day default. A token never expires only when asked.
 		NeverExpires bool `json:"never_expires,omitempty" doc:"Create a token that never expires. It stays valid until it is revoked. Cannot be combined with expires_at. An organization token lifetime policy still applies."`
+
+		CurrentPassword string `json:"current_password,omitempty" maxLength:"1024" doc:"Current password. Required unless a reauthentication grant is given."`
+		ReauthGrant     string `json:"reauth_grant,omitempty" doc:"One-time reauthentication grant for security.token.create"`
 	}
 }
 
@@ -110,7 +120,7 @@ func (h *APITokenHandler) registerCreateRoute(api huma.API) {
 		Security:      middleware.SessionOnlySecurity,
 		DefaultStatus: http.StatusCreated,
 		Middlewares:   huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:        []int{400, 403},
+		Errors:        []int{400, 401, 403, 429},
 	}, func(ctx context.Context, input *CreateAPITokenInput) (*CreateAPITokenOutput, error) {
 		return h.createToken(ctx, input)
 	})
@@ -130,6 +140,15 @@ func (h *APITokenHandler) createToken(ctx context.Context, input *CreateAPIToken
 		return nil, err
 	}
 
+	// Only the trusted proxy signs people in without a session. They have no
+	// password here, and the proxy vouches for each request.
+	sessionID := middleware.GetSessionID(ctx)
+	if sessionID != "" {
+		if err := h.person.ConfirmPerson(ctx, reauthActionTokenCreate, input.Body.CurrentPassword, input.Body.ReauthGrant); err != nil {
+			return nil, err
+		}
+	}
+
 	expiresAt := input.Body.ExpiresAt
 	neverExpires := input.Body.NeverExpires
 	if !policyDecision.ExpiresAt.IsZero() {
@@ -138,20 +157,22 @@ func (h *APITokenHandler) createToken(ctx context.Context, input *CreateAPIToken
 		expiresAt = &policyDecision.ExpiresAt
 		neverExpires = false
 	}
-	generated, err := h.tokens.GenerateTokenWithOptions(
-		ctx,
-		userID,
-		input.Body.Name,
-		input.Body.Scope,
-		apitokens.GenerateOptions{
+	var generated *apitokens.GeneratedToken
+	err = h.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := credentialguard.HoldLogin(ctx, tx, userID, sessionID); err != nil {
+			return err
+		}
+		var err error
+		generated, err = h.tokens.GenerateTokenWithOptionsInTx(ctx, tx, userID, input.Body.Name, input.Body.Scope, apitokens.GenerateOptions{
 			ExpiresAt:          expiresAt,
 			NeverExpires:       neverExpires,
 			WorkspaceID:        workspaceID,
 			OrganizationID:     policyDecision.OrganizationID,
 			IdentityProviderID: policyDecision.ProviderID,
 			AssuredAt:          policyDecision.AssuredAt,
-		},
-	)
+		})
+		return err
+	})
 	if err != nil {
 		return nil, apiTokenCreationError(err)
 	}
@@ -211,6 +232,8 @@ func (h *APITokenHandler) authorizeTokenCreation(
 
 func apiTokenCreationError(err error) error {
 	switch {
+	case errors.Is(err, credentialguard.ErrAccessEnded):
+		return errSignedOut()
 	case errors.Is(err, apitokens.ErrInvalidScope):
 		return huma.Error400BadRequest("invalid api token scope")
 	case errors.Is(err, apitokens.ErrInvalidName):

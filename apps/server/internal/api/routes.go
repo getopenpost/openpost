@@ -305,7 +305,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	accountLifecycleHandler.SetInvitationDecryptor(deps.TokenEncryptor)
 	accountLifecycleHandler.RegisterRoutes(api)
 
-	handlers.NewAPITokenHandler(deps.APITokenService, deps.Authenticator, deps.DB).RegisterRoutes(api)
+	handlers.NewAPITokenHandler(deps.APITokenService, deps.Authenticator, deps.DB, authHandler).RegisterRoutes(api)
 	handlers.NewExternalApplicationHandler(deps.ExternalApps, deps.DB, deps.Authenticator).RegisterRoutes(api)
 	handlers.NewExternalWebhookHandler(deps.ExternalWebhooks, deps.DB, deps.Authenticator).RegisterRoutes(api)
 	cliAuthHandler := handlers.NewCLIAuthHandler(deps.CLIAuthService, deps.Authenticator, deps.PublicURL)

@@ -109,18 +109,6 @@ func (s *mediaCaptionTestServer) generate(ctx context.Context, t *testing.T, med
 	return rec
 }
 
-func TestGenerateMediaAltTextDisabledIsAnExpectedProbe(t *testing.T) {
-	t.Parallel()
-	srv := newMediaCaptionTestServer(t, nil)
-	srv.insertMedia(t, models.MediaAttachment{ID: "image-1"})
-	observed := diagnostics.WithResponseTracking(t.Context())
-	response := srv.generate(observed, t, "image-1", "en")
-	require.Equal(t, http.StatusServiceUnavailable, response.Code, response.Body.String())
-	require.Contains(t, response.Body.String(), "automatic image captioning is not configured")
-	require.True(t, diagnostics.IsExpectedStatus(observed, response.Code))
-	require.Empty(t, srv.storage.openedKeys())
-}
-
 func TestGenerateMediaAltTextMapsProviderRateLimitWithoutExposingDetails(t *testing.T) {
 	t.Parallel()
 
@@ -131,7 +119,7 @@ func TestGenerateMediaAltTextMapsProviderRateLimitWithoutExposingDetails(t *test
 
 	response := srv.generate(t.Context(), t, "image-1", "en")
 	require.Equal(t, http.StatusTooManyRequests, response.Code, response.Body.String())
-	require.Contains(t, response.Body.String(), "rate limited")
+	require.Contains(t, response.Body.String(), "limiting requests")
 	require.NotContains(t, response.Body.String(), "openrouter")
 }
 

@@ -54,8 +54,8 @@ func (c *Client) get(ctx context.Context, key, path string, out any) error {
 	return err
 }
 
-// Only fixed API paths receive the bearer. Neither provider error bodies nor
-// transport errors (which may contain signed URLs) cross this boundary.
+// Only fixed API paths receive the bearer. Provider error bodies never cross
+// this boundary, and transport errors lose their URLs, which may be signed.
 func (c *Client) call(ctx context.Context, key, method, path, idempotency string, payload, out any) (string, error) {
 	if key == "" || strings.ContainsAny(key, " \t\r\n") {
 		return "", ErrUnauthorized
@@ -82,7 +82,7 @@ func (c *Client) call(ctx context.Context, key, method, path, idempotency string
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return "", errRequest
+		return "", errors.Join(errRequest, platform.SanitizeTransportError(err))
 	}
 	defer resp.Body.Close()
 	if err := responseError(resp); err != nil {

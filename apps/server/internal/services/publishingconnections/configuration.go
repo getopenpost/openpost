@@ -3,7 +3,6 @@ package publishingconnections
 import (
 	"context"
 	"errors"
-	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -249,10 +248,14 @@ func (s Service) providerError(ctx context.Context, c connection, key string, er
 	if errors.Is(err, zernio.ErrForbidden) || errors.Is(err, zernio.ErrUnauthorized) {
 		return ErrCredential
 	}
-	// Preserve the retry window without forwarding provider details or credentials.
+	// Say how the request failed without forwarding what Zernio wrote.
 	var upstream *platform.HTTPError
-	if errors.As(err, &upstream) && upstream.StatusCode == http.StatusTooManyRequests {
+	if errors.As(err, &upstream) {
 		return errors.Join(ErrDiscovery, &platform.HTTPError{StatusCode: upstream.StatusCode, RetryAfter: upstream.RetryAfter})
+	}
+	var transport *platform.TransportError
+	if errors.As(err, &transport) {
+		return errors.Join(ErrDiscovery, transport)
 	}
 	return ErrDiscovery
 }

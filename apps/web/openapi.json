@@ -8736,10 +8736,15 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"available": {
+						"description": "Whether this server can send the code that confirms a new address",
+						"type": "boolean"
+					},
 					"pending": {
 						"$ref": "#/components/schemas/EmailChangeSummary"
 					}
 				},
+				"required": ["available"],
 				"type": "object"
 			},
 			"EmailChangeSummary": {
@@ -19502,12 +19507,16 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"captions": {
+						"description": "Whether this server can describe images",
+						"type": "boolean"
+					},
 					"rewrite": {
 						"description": "Whether this server can rewrite selected text",
 						"type": "boolean"
 					}
 				},
-				"required": ["rewrite"],
+				"required": ["rewrite", "captions"],
 				"type": "object"
 			},
 			"PostGain": {
@@ -36559,6 +36568,26 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
+					},
 					"500": {
 						"content": {
 							"application/problem+json": {
@@ -36568,6 +36597,16 @@
 							}
 						},
 						"description": "Internal Server Error"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
 					}
 				},
 				"summary": "Exchange Mastodon OOB authorization code",
@@ -36788,6 +36827,26 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
+					},
 					"500": {
 						"content": {
 							"application/problem+json": {
@@ -36797,6 +36856,16 @@
 							}
 						},
 						"description": "Internal Server Error"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
 					}
 				},
 				"summary": "Exchange Pixelfed OOB authorization code",
@@ -37379,6 +37448,11 @@
 						"description": "Bad Gateway"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Remove the Zernio key and disconnect its accounts",
 				"tags": ["Accounts"]
 			},
@@ -37468,6 +37542,11 @@
 						"description": "Bad Gateway"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Read Zernio settings",
 				"tags": ["Accounts"]
 			},
@@ -37559,6 +37638,11 @@
 						"description": "Bad Gateway"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Set the Zernio profile and enabled networks",
 				"tags": ["Accounts"]
 			}
@@ -37659,6 +37743,11 @@
 						"description": "Bad Gateway"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Verify the result of a Zernio sign-in",
 				"tags": ["Accounts"]
 			}
@@ -37766,6 +37855,11 @@
 						"description": "Bad Gateway"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Start a social sign-in through Zernio",
 				"tags": ["Accounts"]
 			}
@@ -37866,6 +37960,11 @@
 						"description": "Bad Gateway"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "List accessible Zernio profiles",
 				"tags": ["Accounts"]
 			}
@@ -38127,6 +38226,26 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
+					},
 					"500": {
 						"content": {
 							"application/problem+json": {
@@ -38311,6 +38430,16 @@
 						},
 						"description": "Not Found"
 					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -38330,16 +38459,6 @@
 							}
 						},
 						"description": "Internal Server Error"
-					},
-					"502": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Bad Gateway"
 					}
 				},
 				"summary": "Revoke a provider grant and disconnect every destination that uses it",
@@ -38422,6 +38541,16 @@
 							}
 						},
 						"description": "Unprocessable Entity"
+					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
 					},
 					"429": {
 						"content": {
@@ -38982,6 +39111,16 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
 					"429": {
 						"content": {
 							"application/problem+json": {
@@ -39089,6 +39228,26 @@
 							}
 						},
 						"description": "Unprocessable Entity"
+					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
 					},
 					"500": {
 						"content": {
@@ -39285,6 +39444,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "List instance AI prompts",
 				"tags": ["Admin"]
 			}
@@ -39336,6 +39500,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Save an instance AI prompt",
 				"tags": ["Admin"]
 			}
@@ -39454,6 +39623,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Get instance AI spending",
 				"tags": ["Admin"]
 			}
@@ -39643,6 +39817,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "List permission-safe instance audit evidence",
 				"tags": ["Workspaces"]
 			}
@@ -39845,6 +40024,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Export permission-safe instance audit evidence as CSV",
 				"tags": ["Workspaces"]
 			}
@@ -40040,6 +40224,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Export permission-safe instance audit evidence as JSON",
 				"tags": ["Workspaces"]
 			}
@@ -40072,6 +40261,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "List registered external applications",
 				"tags": ["Admin"]
 			},
@@ -40139,6 +40333,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Register an external application",
 				"tags": ["Admin"]
 			}
@@ -40208,6 +40407,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Revoke an external application",
 				"tags": ["Admin"]
 			}
@@ -40287,6 +40491,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Rotate a confidential application secret",
 				"tags": ["Admin"]
 			}
@@ -40317,6 +40526,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "List administrator-managed instance settings",
 				"tags": ["Admin"]
 			},
@@ -40355,6 +40569,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Save administrator-managed instance settings",
 				"tags": ["Admin"]
 			}
@@ -40405,6 +40624,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Get instance administration overview",
 				"tags": ["Admin"]
 			}
@@ -40454,6 +40678,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Review recent operator actions",
 				"tags": ["Admin"]
 			}
@@ -40503,6 +40732,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "List Paddle checkout coupons and prices",
 				"tags": ["Admin"]
 			},
@@ -40570,6 +40804,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Create or archive a Paddle checkout coupon",
 				"tags": ["Admin"]
 			}
@@ -40671,6 +40910,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Find Cloud customers and test accounts",
 				"tags": ["Admin"]
 			}
@@ -40740,6 +40984,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Inspect a customer and memberships",
 				"tags": ["Admin"]
 			}
@@ -40812,6 +41061,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Classify an account or update access",
 				"tags": ["Admin"]
 			}
@@ -40881,6 +41135,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Queue a private email for each selected customer",
 				"tags": ["Admin"]
 			}
@@ -41019,6 +41278,11 @@
 						"description": "Service Unavailable"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Find conversations or verified customers",
 				"tags": ["Admin"]
 			}
@@ -41148,6 +41412,11 @@
 						"description": "Service Unavailable"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Read a customer's messages and private notes",
 				"tags": ["Admin"]
 			},
@@ -41258,6 +41527,11 @@
 						"description": "Service Unavailable"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Change status, priority or the follow-up reminder",
 				"tags": ["Admin"]
 			}
@@ -41370,6 +41644,11 @@
 						"description": "Service Unavailable"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Send an in-app message to a verified customer",
 				"tags": ["Admin"]
 			}
@@ -41482,6 +41761,11 @@
 						"description": "Service Unavailable"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Save a private note without contacting the customer",
 				"tags": ["Admin"]
 			}
@@ -41615,6 +41899,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "List owner issues or voluntary feedback",
 				"tags": ["Admin"]
 			},
@@ -41682,6 +41971,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Log an issue",
 				"tags": ["Admin"]
 			}
@@ -41752,6 +42046,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Read an issue and private triage history",
 				"tags": ["Admin"]
 			},
@@ -41830,6 +42129,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Update triage or add a private note",
 				"tags": ["Admin"]
 			}
@@ -41899,6 +42203,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Review an organization’s Paddle subscription",
 				"tags": ["Admin"]
 			},
@@ -41976,6 +42285,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Extend a trial or change renewal at term end",
 				"tags": ["Admin"]
 			}
@@ -42025,6 +42339,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Review Cloud attention, activation and billing",
 				"tags": ["Admin"]
 			}
@@ -42057,6 +42376,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "List configured provider apps",
 				"tags": ["Admin"]
 			},
@@ -42094,6 +42418,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Create or update a provider app",
 				"tags": ["Admin"]
 			}
@@ -42135,6 +42464,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Delete a provider app",
 				"tags": ["Admin"]
 			}
@@ -42216,6 +42550,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Get Hosted publishing health",
 				"tags": ["Admin"]
 			}
@@ -42558,6 +42897,11 @@
 						"description": "Service Unavailable"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Get instance update status",
 				"tags": ["Admin"]
 			}
@@ -42689,6 +43033,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "List instance users",
 				"tags": ["Admin"]
 			},
@@ -42777,6 +43126,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Create a user account",
 				"tags": ["Admin"]
 			}
@@ -42869,6 +43223,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Create a user impersonation link",
 				"tags": ["Admin"]
 			}
@@ -42971,6 +43330,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Set a user plan override",
 				"tags": ["Admin"]
 			}
@@ -44500,7 +44864,7 @@
 						},
 						"description": "OK"
 					},
-					"default": {
+					"403": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -44508,9 +44872,24 @@
 								}
 							}
 						},
-						"description": "Error"
+						"description": "Forbidden"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "List API tokens",
 				"tags": ["Auth"]
 			},
@@ -44578,12 +44957,18 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Create an API token",
 				"tags": ["Auth"]
 			}
 		},
 		"/api-tokens/{id}": {
 			"delete": {
+				"description": "Revokes an API token. A signed-in session may revoke any of its own tokens; an API token may revoke only itself.",
 				"operationId": "revoke-api-token",
 				"parameters": [
 					{
@@ -44607,6 +44992,16 @@
 							}
 						},
 						"description": "OK"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
 					},
 					"404": {
 						"content": {
@@ -44991,9 +45386,6 @@
 				"security": [
 					{},
 					{
-						"bearerAuth": []
-					},
-					{
 						"sessionCookie": []
 					}
 				],
@@ -45052,6 +45444,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"409": {
 						"content": {
 							"application/problem+json": {
@@ -45083,6 +45485,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Permanently delete the current account",
 				"tags": ["Auth"]
 			}
@@ -45111,6 +45518,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"500": {
 						"content": {
 							"application/problem+json": {
@@ -45122,6 +45539,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Preview the impact and blockers for account deletion",
 				"tags": ["Auth"]
 			}
@@ -45167,6 +45589,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -45188,6 +45620,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Export the current user's account data",
 				"tags": ["Auth"]
 			}
@@ -45236,7 +45673,7 @@
 						},
 						"description": "OK"
 					},
-					"default": {
+					"403": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -45244,9 +45681,24 @@
 								}
 							}
 						},
-						"description": "Error"
+						"description": "Forbidden"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Get the pending sign-in email change",
 				"tags": ["Auth"]
 			},
@@ -45293,6 +45745,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"409": {
 						"content": {
 							"application/problem+json": {
@@ -45312,6 +45774,16 @@
 							}
 						},
 						"description": "Unprocessable Entity"
+					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
 					},
 					"429": {
 						"content": {
@@ -45333,7 +45805,7 @@
 						},
 						"description": "Internal Server Error"
 					},
-					"503": {
+					"501": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -45341,9 +45813,14 @@
 								}
 							}
 						},
-						"description": "Service Unavailable"
+						"description": "Not Implemented"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Send a verification code to a new sign-in email",
 				"tags": ["Auth"]
 			}
@@ -45373,6 +45850,16 @@
 							}
 						},
 						"description": "OK"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
 					},
 					"404": {
 						"content": {
@@ -45405,6 +45892,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Cancel a pending sign-in email change",
 				"tags": ["Auth"]
 			}
@@ -45455,6 +45947,16 @@
 						},
 						"description": "Bad Request"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"404": {
 						"content": {
 							"application/problem+json": {
@@ -45505,7 +46007,7 @@
 						},
 						"description": "Internal Server Error"
 					},
-					"503": {
+					"501": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -45513,9 +46015,14 @@
 								}
 							}
 						},
-						"description": "Service Unavailable"
+						"description": "Not Implemented"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Confirm and apply a sign-in email change",
 				"tags": ["Auth"]
 			}
@@ -45556,6 +46063,16 @@
 						},
 						"description": "Bad Request"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"404": {
 						"content": {
 							"application/problem+json": {
@@ -45575,6 +46092,16 @@
 							}
 						},
 						"description": "Unprocessable Entity"
+					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
 					},
 					"429": {
 						"content": {
@@ -45596,7 +46123,7 @@
 						},
 						"description": "Internal Server Error"
 					},
-					"503": {
+					"501": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -45604,9 +46131,14 @@
 								}
 							}
 						},
-						"description": "Service Unavailable"
+						"description": "Not Implemented"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Send a new email-change verification code",
 				"tags": ["Auth"]
 			}
@@ -45927,6 +46459,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -45948,6 +46490,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Accept the current account policy",
 				"tags": ["Auth"]
 			}
@@ -46401,6 +46948,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"500": {
 						"content": {
 							"application/problem+json": {
@@ -46412,6 +46969,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Log out the current web session",
 				"tags": ["Auth"]
 			}
@@ -46523,7 +47085,7 @@
 						},
 						"description": "OK"
 					},
-					"default": {
+					"403": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -46531,9 +47093,24 @@
 								}
 							}
 						},
-						"description": "Error"
+						"description": "Forbidden"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "List OIDC identities linked to the current account",
 				"tags": ["Auth"]
 			}
@@ -46592,6 +47169,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"404": {
 						"content": {
 							"application/problem+json": {
@@ -46623,6 +47210,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Unlink an OIDC identity from the current account",
 				"tags": ["Auth"]
 			}
@@ -46644,7 +47236,7 @@
 						},
 						"description": "OK"
 					},
-					"default": {
+					"403": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -46652,9 +47244,24 @@
 								}
 							}
 						},
-						"description": "Error"
+						"description": "Forbidden"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "List identity providers the current account may explicitly link",
 				"tags": ["Auth"]
 			}
@@ -46760,6 +47367,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -46781,6 +47398,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Start an explicit OIDC identity link",
 				"tags": ["Auth"]
 			}
@@ -46826,7 +47448,7 @@
 							}
 						}
 					},
-					"default": {
+					"403": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -46834,9 +47456,34 @@
 								}
 							}
 						},
-						"description": "Error"
+						"description": "Forbidden"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Revoke the OpenPost session and prepare optional provider logout",
 				"tags": ["Auth"]
 			}
@@ -46909,6 +47556,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -46930,6 +47587,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Start action-bound OIDC reauthentication",
 				"tags": ["Auth"]
 			}
@@ -46978,6 +47640,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -47009,6 +47681,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Change the current account password",
 				"tags": ["Auth"]
 			}
@@ -47204,6 +47881,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -47225,6 +47912,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Update current user profile",
 				"tags": ["Auth"]
 			}
@@ -47253,6 +47945,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"404": {
 						"content": {
 							"application/problem+json": {
@@ -47274,6 +47976,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Remove current user profile avatar",
 				"tags": ["Auth"]
 			}
@@ -47322,6 +48029,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -47343,6 +48060,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Begin action-bound reauthentication with a passkey",
 				"tags": ["Auth"]
 			}
@@ -47391,6 +48113,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -47412,6 +48144,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Complete action-bound reauthentication with a passkey",
 				"tags": ["Auth"]
 			}
@@ -47460,6 +48197,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -47481,6 +48228,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Create an action-bound reauthentication grant with a password",
 				"tags": ["Auth"]
 			}
@@ -47606,7 +48358,7 @@
 						},
 						"description": "OK"
 					},
-					"default": {
+					"403": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -47614,9 +48366,24 @@
 								}
 							}
 						},
-						"description": "Error"
+						"description": "Forbidden"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Get account security settings",
 				"tags": ["Auth"]
 			}
@@ -47665,6 +48432,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -47696,6 +48473,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Begin passkey registration for the current user",
 				"tags": ["Auth"]
 			}
@@ -47744,6 +48526,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -47765,6 +48557,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Finish passkey registration for the current user",
 				"tags": ["Auth"]
 			}
@@ -47825,6 +48622,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"404": {
 						"content": {
 							"application/problem+json": {
@@ -47866,6 +48673,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Remove a passkey from the current user",
 				"tags": ["Auth"]
 			}
@@ -47921,6 +48733,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"409": {
 						"content": {
 							"application/problem+json": {
@@ -47952,6 +48774,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Confirm TOTP enrollment with a verification code",
 				"tags": ["Auth"]
 			}
@@ -48000,6 +48827,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -48031,6 +48868,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Disable TOTP for the current user",
 				"tags": ["Auth"]
 			}
@@ -48079,6 +48921,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"409": {
 						"content": {
 							"application/problem+json": {
@@ -48110,6 +48962,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Enable TOTP after recovery codes are saved",
 				"tags": ["Auth"]
 			}
@@ -48158,6 +49015,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"409": {
 						"content": {
 							"application/problem+json": {
@@ -48189,6 +49056,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Replace old recovery codes after the new set is saved",
 				"tags": ["Auth"]
 			}
@@ -48244,6 +49116,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"409": {
 						"content": {
 							"application/problem+json": {
@@ -48285,6 +49167,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Generate a replacement recovery-code set after reauthentication",
 				"tags": ["Auth"]
 			}
@@ -48333,6 +49220,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"409": {
 						"content": {
 							"application/problem+json": {
@@ -48374,6 +49271,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Get the unused TOTP recovery-code count after reauthentication",
 				"tags": ["Auth"]
 			}
@@ -48429,6 +49331,16 @@
 						},
 						"description": "Unauthorized"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"409": {
 						"content": {
 							"application/problem+json": {
@@ -48470,6 +49382,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Start TOTP enrollment for the current user",
 				"tags": ["Auth"]
 			}
@@ -48512,9 +49429,6 @@
 				},
 				"security": [
 					{},
-					{
-						"bearerAuth": []
-					},
 					{
 						"sessionCookie": []
 					}
@@ -48561,6 +49475,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "List active web sessions",
 				"tags": ["Auth"]
 			}
@@ -48632,6 +49551,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Revoke an active web session",
 				"tags": ["Auth"]
 			}
@@ -48848,7 +49772,7 @@
 		},
 		"/billing/checkout/{attempt_id}": {
 			"get": {
-				"description": "Returns the browser-safe checkout configuration only when the attempt belongs to the signed-in user.",
+				"description": "Returns the browser-safe checkout configuration only when the attempt belongs to the signed-in user and the caller may still manage billing for its organization.",
 				"operationId": "resume-billing-checkout",
 				"parameters": [
 					{
@@ -48872,6 +49796,16 @@
 							}
 						},
 						"description": "OK"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
 					},
 					"404": {
 						"content": {
@@ -48943,6 +49877,16 @@
 							}
 						},
 						"description": "OK"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
 					},
 					"404": {
 						"content": {
@@ -49296,6 +50240,11 @@
 						"description": "Not Implemented"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Confirm the first workspace and purchase",
 				"tags": ["Billing"]
 			}
@@ -49528,6 +50477,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Approve CLI device authorization",
 				"tags": ["Auth"]
 			}
@@ -49627,6 +50581,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Deny CLI device authorization",
 				"tags": ["Auth"]
 			}
@@ -49795,6 +50754,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Get pending CLI authorization details",
 				"tags": ["Auth"]
 			}
@@ -50249,6 +51213,11 @@
 						"description": "Bad Gateway"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "List recent client connection links",
 				"tags": ["Accounts"]
 			},
@@ -50344,6 +51313,11 @@
 						"description": "Bad Gateway"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Create a single-use client connection link",
 				"tags": ["Accounts"]
 			}
@@ -50737,6 +51711,11 @@
 						"description": "Bad Gateway"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Revoke a client connection link",
 				"tags": ["Accounts"]
 			}
@@ -50876,6 +51855,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Get maintainer diagnostics reporting settings",
 				"tags": ["Diagnostics"]
 			}
@@ -51068,6 +52052,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Submit a sanitized diagnostic report to this instance",
 				"tags": ["Diagnostics"]
 			}
@@ -51254,6 +52243,11 @@
 						"description": "Service Unavailable"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Get the editing assistant's next answer",
 				"tags": ["Editor Agent"]
 			}
@@ -51324,6 +52318,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Check editor assistant availability",
 				"tags": ["Editor Agent"]
 			}
@@ -51403,6 +52402,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"tags": ["Editor Agent"]
 			}
 		},
@@ -51915,6 +52919,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Connect an open browser editor to agent tools",
 				"tags": ["Editor Agent"]
 			}
@@ -52003,6 +53012,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Disconnect an editor from agent tools",
 				"tags": ["Editor Agent"]
 			}
@@ -52102,6 +53116,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Poll the next operation for the open editor",
 				"tags": ["Editor Agent"]
 			}
@@ -52198,6 +53217,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Check cancellation before applying an editor operation",
 				"tags": ["Editor Agent"]
 			}
@@ -52305,6 +53329,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Return the result of a live editor operation",
 				"tags": ["Editor Agent"]
 			}
@@ -53551,7 +54580,7 @@
 						},
 						"description": "OK"
 					},
-					"default": {
+					"403": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -53559,9 +54588,24 @@
 								}
 							}
 						},
-						"description": "Error"
+						"description": "Forbidden"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "List connected external applications",
 				"tags": ["Auth"]
 			}
@@ -53589,6 +54633,16 @@
 							}
 						},
 						"description": "OK"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
 					},
 					"404": {
 						"content": {
@@ -53621,6 +54675,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Disconnect an external application",
 				"tags": ["Auth"]
 			}
@@ -53657,6 +54716,16 @@
 						},
 						"description": "OK"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"404": {
 						"content": {
 							"application/problem+json": {
@@ -53688,6 +54757,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Remove one workspace from an external application",
 				"tags": ["Auth"]
 			}
@@ -53757,6 +54831,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Approve an external application connection",
 				"tags": ["Auth"]
 			}
@@ -53803,6 +54882,16 @@
 						},
 						"description": "Bad Request"
 					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -53824,6 +54913,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Inspect an external application authorization request",
 				"tags": ["Auth"]
 			}
@@ -54239,6 +55333,11 @@
 						"description": "Service Unavailable"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Queue a user-approved feedback report",
 				"tags": ["Feedback"]
 			}
@@ -54268,6 +55367,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Get feedback privacy and destination settings",
 				"tags": ["Feedback"]
 			}
@@ -54311,6 +55415,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Read your conversation with the founder",
 				"tags": ["Feedback"]
 			},
@@ -54415,6 +55524,11 @@
 						"description": "Service Unavailable"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Send a message to the founder",
 				"tags": ["Feedback"]
 			}
@@ -54447,6 +55561,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Mark founder replies read through a displayed reply",
 				"tags": ["Feedback"]
 			}
@@ -54476,6 +55595,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Check for unread founder replies",
 				"tags": ["Feedback"]
 			}
@@ -58117,6 +59241,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Create or deny an MCP OAuth authorization response",
 				"tags": ["Auth"]
 			}
@@ -59440,6 +60569,16 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
 					"429": {
 						"content": {
 							"application/problem+json": {
@@ -59459,6 +60598,16 @@
 							}
 						},
 						"description": "Internal Server Error"
+					},
+					"501": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Implemented"
 					},
 					"502": {
 						"content": {
@@ -61661,6 +62810,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Update notification delivery preferences",
 				"tags": ["Notifications"]
 			}
@@ -61952,6 +63106,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Accept an Organization ownership nomination",
 				"tags": ["Workspaces"]
 			}
@@ -62041,6 +63200,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Decline an Organization ownership nomination",
 				"tags": ["Workspaces"]
 			}
@@ -62133,6 +63297,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Review an Organization ownership nomination",
 				"tags": ["Workspaces"]
 			}
@@ -62287,6 +63456,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Permanently delete an Organization and all of its Workspaces",
 				"tags": ["Organizations"]
 			}
@@ -62945,6 +64119,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Cancel pending local Paddle checkout attempts",
 				"tags": ["Organizations"]
 			}
@@ -63512,6 +64691,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Preview permanent Organization deletion",
 				"tags": ["Organizations"]
 			}
@@ -63634,6 +64818,11 @@
 						"description": "Service Unavailable"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Change an Organization member's role",
 				"tags": ["Workspaces"]
 			}
@@ -63715,6 +64904,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Revoke a pending Organization ownership transfer",
 				"tags": ["Workspaces"]
 			},
@@ -63775,6 +64969,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Get the pending Organization ownership transfer",
 				"tags": ["Workspaces"]
 			},
@@ -63895,6 +65094,11 @@
 						"description": "Service Unavailable"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Nominate a successor Organization Owner",
 				"tags": ["Workspaces"]
 			}
@@ -65090,6 +66294,16 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
 					"429": {
 						"content": {
 							"application/problem+json": {
@@ -65109,6 +66323,16 @@
 							}
 						},
 						"description": "Internal Server Error"
+					},
+					"501": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Implemented"
 					},
 					"502": {
 						"content": {
@@ -65190,6 +66414,16 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
 					"429": {
 						"content": {
 							"application/problem+json": {
@@ -65209,6 +66443,16 @@
 							}
 						},
 						"description": "Internal Server Error"
+					},
+					"501": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Implemented"
 					},
 					"502": {
 						"content": {
@@ -70648,6 +71892,16 @@
 						},
 						"description": "Not Found"
 					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -70657,6 +71911,26 @@
 							}
 						},
 						"description": "Unprocessable Entity"
+					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
 					},
 					"500": {
 						"content": {
@@ -70677,6 +71951,16 @@
 							}
 						},
 						"description": "Not Implemented"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
 					}
 				},
 				"summary": "List comments for a published rendition",
@@ -72691,6 +73975,16 @@
 						},
 						"description": "Unprocessable Entity"
 					},
+					"424": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Failed Dependency"
+					},
 					"429": {
 						"content": {
 							"application/problem+json": {
@@ -72710,6 +74004,16 @@
 							}
 						},
 						"description": "Internal Server Error"
+					},
+					"501": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Implemented"
 					},
 					"502": {
 						"content": {
@@ -82935,6 +84239,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Accept a workspace invitation",
 				"tags": ["Workspaces"]
 			}
@@ -83101,6 +84410,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Accept the current user's workspace invitation",
 				"tags": ["Workspaces"]
 			}
@@ -83183,6 +84497,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Preview the current user's workspace invitation",
 				"tags": ["Workspaces"]
 			}
@@ -83433,6 +84752,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Permanently delete a Workspace and its content",
 				"tags": ["Workspaces"]
 			}
@@ -83594,6 +84918,11 @@
 						"description": "Internal Server Error"
 					}
 				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
 				"summary": "Preview permanent Workspace deletion",
 				"tags": ["Workspaces"]
 			}

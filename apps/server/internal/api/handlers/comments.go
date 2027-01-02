@@ -121,7 +121,7 @@ func (h *CommentHandler) listRenditionComments(api huma.API) {
 		Summary:     "List comments for a published rendition",
 		Tags:        []string{tagPublications},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 404, 501},
+		Errors:      []int{400, 403, 404, 409, 424, 429, 501, 502},
 	}, func(ctx context.Context, input *ListRenditionCommentsInput) (*CommentListOutput, error) {
 		rendition, _, account, err := h.loadCommentContext(ctx, input.PathID, middleware.GetUserID(ctx))
 		if err != nil {
@@ -150,7 +150,7 @@ func (h *CommentHandler) listRenditionComments(api huma.API) {
 		}
 		comments, err := commenter.ListComments(ctx, accessToken, account.AccountID, commentPostID)
 		if err != nil && (!errors.Is(err, platform.ErrCommentThreadTruncated) || len(comments) == 0) {
-			return nil, commentProviderError("list provider comments", err)
+			return nil, commentProviderError(ctx, *account, err)
 		}
 		out := CommentListResponse{Comments: make([]CommentResponse, 0, len(comments))}
 		for _, comment := range comments {
@@ -327,7 +327,7 @@ func (h *CommentHandler) commentAdapter(ctx context.Context, account *models.Soc
 	if h.tokenSource != nil {
 		token, err := h.tokenSource.GetValidAccessToken(ctx, account.ID)
 		if err != nil {
-			return nil, "", huma.Error500InternalServerError("failed to load account token")
+			return nil, "", accountCall(*account, doingComments).signInFailed(ctx, err)
 		}
 		return commenter, token, nil
 	}
@@ -408,11 +408,15 @@ func commentActionMessage(message, id string) *CommentActionOutput {
 	return out
 }
 
-func commentProviderError(action string, err error) error {
+const doingComments = "load the comments"
+
+func commentProviderError(ctx context.Context, account models.SocialAccount, err error) error {
 	if errors.Is(err, platform.ErrUnsupportedCommentAction) {
-		return huma.NewError(http.StatusNotImplemented, fmt.Sprintf("provider does not support %s", action))
+		return huma.NewError(http.StatusNotImplemented, fmt.Sprintf("comments are not supported for %s", account.Platform))
 	}
-	return huma.Error502BadGateway("failed to " + action)
+	call := accountCall(account, doingComments)
+	call.missing = "The post may have been deleted there."
+	return call.failed(ctx, err)
 }
 
 func encodeCommentReference(ref commentReference) (string, error) {

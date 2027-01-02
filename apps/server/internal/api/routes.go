@@ -356,7 +356,9 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	handlers.NewVoiceProfileHandler(deps.DB, deps.Authenticator).RegisterRoutes(api)
 	handlers.NewThemeHandler(deps.DB, deps.Authenticator, deps.MediaStorage).RegisterRoutes(api)
 	handlers.NewAppBrandingHandler(deps.DB, deps.Authenticator, deps.MediaStorage).RegisterRoutes(api)
-	handlers.NewPostBuilderHandler(deps.DB, deps.Authenticator, deps.PostBuilder).RegisterRoutes(api)
+	postBuilderHandler := handlers.NewPostBuilderHandler(deps.DB, deps.Authenticator, deps.PostBuilder)
+	postBuilderHandler.Captions = deps.ImageCaptioner != nil
+	postBuilderHandler.RegisterRoutes(api)
 	handlers.NewWebsiteStartHandler(deps.DB, deps.Authenticator, deps.WebsiteReader, ratelimit.NewShared(deps.DB)).RegisterRoutes(api)
 	socialSetHandler := handlers.NewSocialSetHandler(deps.DB, deps.Authenticator)
 	socialSetHandler.SetCapabilityResolver(capabilityResolverHandler)

@@ -628,7 +628,7 @@ func (h *MemeHandler) generateSuggestions(ctx context.Context, input *GenerateMe
 		return nil, huma.Error503ServiceUnavailable("meme generation is not configured")
 	}
 	if h.suggester == nil {
-		return nil, huma.Error503ServiceUnavailable("AI meme suggestions are not configured")
+		return nil, aiNotSetUp()
 	}
 	count := input.Body.Count
 	if count == 0 {
@@ -659,7 +659,7 @@ func (h *MemeHandler) generateSuggestions(ctx context.Context, input *GenerateMe
 		CandidateCount: count, Templates: generationTemplates, VoiceGuidance: voiceGuidance,
 	})
 	if err != nil {
-		return nil, memeSuggestionError(err)
+		return nil, memeSuggestionError(ctx, err)
 	}
 
 	byID := make(map[string]memes.Template, len(shortlist))
@@ -1658,23 +1658,12 @@ func memeImportError(err error) error {
 	return huma.Error500InternalServerError("failed to save generated meme")
 }
 
-func memeSuggestionError(err error) error {
+func memeSuggestionError(ctx context.Context, err error) error {
 	switch {
 	case errors.Is(err, memegeneration.ErrInvalidInput):
 		return huma.Error400BadRequest("meme suggestion input is invalid")
 	case errors.Is(err, memegeneration.ErrInvalidResponse), errors.Is(err, ai.ErrEmptyResponse):
 		return huma.Error502BadGateway("AI meme suggestions returned an invalid response")
-	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
-		return huma.Error503ServiceUnavailable("AI meme suggestions timed out")
 	}
-	var providerErr *ai.ProviderError
-	if errors.As(err, &providerErr) {
-		if providerErr.StatusCode == http.StatusTooManyRequests {
-			return huma.Error429TooManyRequests("AI meme suggestions are rate limited; try again later")
-		}
-		if providerErr.StatusCode == http.StatusUnauthorized || providerErr.StatusCode == http.StatusForbidden {
-			return huma.Error503ServiceUnavailable("AI meme suggestions are not configured correctly")
-		}
-	}
-	return huma.Error502BadGateway("AI meme suggestions failed")
+	return aiCall("suggest memes").failed(ctx, err)
 }

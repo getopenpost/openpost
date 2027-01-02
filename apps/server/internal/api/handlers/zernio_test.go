@@ -32,6 +32,7 @@ const zernioSecret = "temporary-secret-for-redaction"
 
 type zernioStub struct {
 	calls       int
+	profilesErr error
 	startErr    error
 	completeErr error
 	fail        bool
@@ -45,6 +46,9 @@ var zernioIdentity = zernio.Identity{UserID: "remote", WorkspaceID: "team"}
 
 func (s *zernioStub) Profiles(_ context.Context, key string) (zernio.Identity, []zernio.Profile, error) {
 	s.calls++
+	if s.profilesErr != nil {
+		return zernio.Identity{}, nil, s.profilesErr
+	}
 	if s.fail {
 		return zernio.Identity{}, nil, errors.New("upstream error with " + key)
 	}
@@ -139,7 +143,7 @@ func TestZernioSignInRateLimit(t *testing.T) {
 	require.Equal(t, http.StatusTooManyRequests, limited.Code)
 	require.Empty(t, limited.Header().Get("Retry-After"))
 	remote.startErr = &platform.HTTPError{StatusCode: 503, RetryAfter: time.Minute}
-	require.Equal(t, http.StatusBadGateway, start().Code)
+	require.Equal(t, http.StatusFailedDependency, start().Code)
 	remote.startErr = nil
 	require.Equal(t, http.StatusOK, start().Code, "a rate limit must not revoke the key")
 	remote.completeErr = &platform.HTTPError{StatusCode: 429, RetryAfter: time.Minute}

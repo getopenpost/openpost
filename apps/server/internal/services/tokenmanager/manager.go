@@ -30,7 +30,10 @@ const (
 	defaultRefreshWaitInterval = time.Second
 )
 
-var errObsoleteRefreshTarget = errors.New("token refresh target is obsolete")
+var (
+	errObsoleteRefreshTarget = errors.New("token refresh target is obsolete")
+	errSignInExpired         = errors.New("the sign-in expired and cannot be renewed")
+)
 
 const transientRefreshError = "provider_refresh_transient"
 
@@ -38,6 +41,12 @@ const transientRefreshError = "provider_refresh_transient"
 // an active credential owner and can finish without retrying or alerting.
 func IsObsoleteRefreshTarget(err error) bool {
 	return errors.Is(err, errObsoleteRefreshTarget)
+}
+
+// NeedsSignIn reports whether only connecting the account again gives it a
+// working credential.
+func NeedsSignIn(err error) bool {
+	return errors.Is(err, errSignInExpired) || errors.Is(err, errObsoleteRefreshTarget)
 }
 
 type TokenManager struct {
@@ -92,7 +101,7 @@ func (tm *TokenManager) GetValidAccessToken(ctx context.Context, accountID strin
 			if grant.AccessTokenExpiresAt.After(now) {
 				return tm.crypto.Decrypt(grant.AccessTokenEnc)
 			}
-			return "", fmt.Errorf("token expired for account %s and provider does not support refresh", account.ID)
+			return "", fmt.Errorf("%w: account %s has no way to refresh its token", errSignInExpired, account.ID)
 		}
 		return tm.refreshGrant(ctx, account, grant, provider, capability)
 	}
@@ -303,7 +312,7 @@ func (tm *TokenManager) refreshInputForGrant(grant *models.OAuthGrant, source pl
 	}
 	if source == platform.RefreshCredentialRefreshToken {
 		if len(grant.RefreshTokenEnc) == 0 {
-			return input, fmt.Errorf("no refresh token available for grant %s", grant.ID)
+			return input, fmt.Errorf("%w: no refresh token available for grant %s", errSignInExpired, grant.ID)
 		}
 		refreshToken, err := tm.crypto.Decrypt(grant.RefreshTokenEnc)
 		if err != nil {
@@ -568,7 +577,7 @@ func (tm *TokenManager) getValidLegacyAccessToken(ctx context.Context, account *
 			if account.TokenExpiresAt.After(now) {
 				return tm.crypto.Decrypt(account.AccessTokenEnc)
 			}
-			return "", fmt.Errorf("token expired for account %s and provider does not support refresh", account.ID)
+			return "", fmt.Errorf("%w: account %s has no way to refresh its token", errSignInExpired, account.ID)
 		}
 		return tm.refreshLegacyToken(ctx, account, provider, capability)
 	}

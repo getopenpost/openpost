@@ -95,12 +95,16 @@ func publicationStatusError(err error) error {
 		switch statusErr.GetStatus() {
 		case 400:
 			return publicationservice.NewError(publicationservice.ErrorInvalidInput, err)
-		case 401, 403:
+		case 401, 402, 403:
 			return publicationservice.NewError(publicationservice.ErrorAccessDenied, err)
 		case 404:
 			return publicationservice.NewError(publicationservice.ErrorNotFound, err)
 		case 409:
 			return publicationservice.NewError(publicationservice.ErrorInvalidLifecycleState, err)
+		}
+		// Any other refusal is about this request, not about the service.
+		if status := statusErr.GetStatus(); status > 400 && status < 500 {
+			return publicationservice.NewError(publicationservice.ErrorInvalidInput, err)
 		}
 	}
 	return nil

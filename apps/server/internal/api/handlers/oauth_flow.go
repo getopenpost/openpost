@@ -678,10 +678,29 @@ func (h *OAuthHandler) registerCompatExchangeCode(api huma.API, provider string)
 		Summary:     "Exchange " + displayName + " OOB authorization code",
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400},
+		Errors:      []int{400, 424, 429, 502},
 	}, func(ctx context.Context, input *ExchangeCodeInput) (*ExchangeCodeOutput, error) {
 		return h.exchangeCompatCode(ctx, provider, input)
 	})
+}
+
+func compatConnectCall(provider string) outsideCall {
+	again := "Start again and approve everything it asks for."
+	return outsideCall{service: "your " + compatProviderDisplayName(provider) + " server", doing: "connect this account", signIn: again, refused: again}
+}
+
+// compatExchangeError tells a code the server refused from a server that did
+// not help. People paste the code by hand, and it works once.
+func compatExchangeError(ctx context.Context, provider string, err error) error {
+	var answer *platform.HTTPError
+	if errors.As(err, &answer) {
+		switch answer.StatusCode {
+		case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusUnprocessableEntity:
+			return huma.Error400BadRequest("Your " + compatProviderDisplayName(provider) +
+				" server did not accept this code. A code works once and soon expires, so get a new one and paste all of it.")
+		}
+	}
+	return compatConnectCall(provider).failed(ctx, err)
 }
 
 func (h *OAuthHandler) exchangeCompatCode(ctx context.Context, provider string, input *ExchangeCodeInput) (*ExchangeCodeOutput, error) {
@@ -718,7 +737,7 @@ func (h *OAuthHandler) exchangeCompatCode(ctx context.Context, provider string, 
 	tokenResp, err := adapter.ExchangeCode(ctx, input.Body.Code, nil)
 	if err != nil {
 		logAccountConnectionError(provider, "token_exchange_failed", err)
-		return nil, huma.Error500InternalServerError("Provider token exchange failed")
+		return nil, compatExchangeError(ctx, provider, err)
 	}
 	if err := h.requireProviderConnectionCompletion(
 		ctx, provider, instanceURL, string(intent), userID,
@@ -729,7 +748,7 @@ func (h *OAuthHandler) exchangeCompatCode(ctx context.Context, provider string, 
 	identity, profile, err := platform.VerifyProfile(ctx, provider, adapter, tokenResp)
 	if err != nil {
 		logAccountConnectionError(provider, "compat_profile_fetch_failed", err)
-		return nil, huma.Error500InternalServerError("Provider profile lookup failed")
+		return nil, compatConnectCall(provider).failed(ctx, err)
 	}
 
 	if err := h.requireProviderConnectionCompletion(

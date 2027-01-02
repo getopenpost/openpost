@@ -14,7 +14,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/capabilities"
-	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/accountavatar"
@@ -173,7 +172,7 @@ func (h *OAuthHandler) RefreshAccountMetadata(api huma.API) {
 		Summary:     "Refresh a connected account's provider profile metadata",
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{403, 404, 409, 501, 502},
+		Errors:      []int{403, 404, 409, 424, 429, 501, 502},
 	}, func(ctx context.Context, input *RefreshAccountMetadataInput) (*RefreshAccountMetadataOutput, error) {
 		account, err := h.getEditableAccount(ctx, input.AccountID, middleware.GetUserID(ctx))
 		if err != nil {
@@ -189,7 +188,7 @@ func (h *OAuthHandler) RefreshAccountMetadata(api huma.API) {
 			_, bindingErr := h.connectorStore.BindingForAccount(ctx, account.WorkspaceID, account.ID)
 			switch {
 			case bindingErr == nil:
-				return nil, unsupportedProfileRefresh(ctx, "profile refresh is unavailable for connector accounts")
+				return nil, unsupportedProfileRefresh("profile refresh is unavailable for connector accounts")
 			case !errors.Is(bindingErr, sql.ErrNoRows):
 				return nil, huma.Error500InternalServerError("failed to resolve the account provider")
 			}
@@ -197,14 +196,14 @@ func (h *OAuthHandler) RefreshAccountMetadata(api huma.API) {
 
 		adapter := h.providers.ForAccount(ctx, h.db, account)
 		if adapter == nil {
-			return nil, unsupportedProfileRefresh(ctx, "profile refresh is unavailable for this account provider")
+			return nil, unsupportedProfileRefresh("profile refresh is unavailable for this account provider")
 		}
 		accessToken, err := h.tokenSource.GetValidAccessToken(ctx, account.ID)
 		if tokenmanager.IsObsoleteRefreshTarget(err) {
 			return nil, huma.Error409Conflict("The account is no longer connected. Reconnect it to refresh its profile.")
 		}
 		if err != nil {
-			return nil, huma.Error502BadGateway("the provider access token could not be loaded")
+			return nil, accountCall(account, doingProfile).signInFailed(ctx, err)
 		}
 		updated, err := h.refreshAccountProfile(ctx, account, adapter, accessToken)
 		if err != nil {
@@ -216,8 +215,9 @@ func (h *OAuthHandler) RefreshAccountMetadata(api huma.API) {
 	})
 }
 
-func unsupportedProfileRefresh(ctx context.Context, message string) error {
-	diagnostics.ExpectStatus(ctx, http.StatusNotImplemented)
+const doingProfile = "refresh this profile"
+
+func unsupportedProfileRefresh(message string) error {
 	return huma.Error501NotImplemented(message)
 }
 
@@ -228,9 +228,9 @@ func (h *OAuthHandler) refreshAccountProfile(ctx context.Context, account models
 	profile, err := refreshProviderAccountMetadata(ctx, adapter, accessToken, account)
 	if err != nil {
 		if errors.Is(err, platform.ErrAccountMetadataRefreshUnsupported) {
-			return models.SocialAccount{}, unsupportedProfileRefresh(ctx, "profile refresh is unavailable for this account type")
+			return models.SocialAccount{}, unsupportedProfileRefresh("profile refresh is unavailable for this account type")
 		}
-		return models.SocialAccount{}, huma.Error502BadGateway("the provider profile could not be refreshed")
+		return models.SocialAccount{}, accountCall(account, doingProfile).failed(ctx, err)
 	}
 	if profile == nil || strings.TrimSpace(profile.ID) == "" {
 		return models.SocialAccount{}, huma.Error502BadGateway("the provider returned an invalid account profile")
@@ -240,10 +240,11 @@ func (h *OAuthHandler) refreshAccountProfile(ctx context.Context, account models
 	}
 	cachedAvatarURL := ""
 	if h.accountAvatars != nil && strings.TrimSpace(profile.AvatarURL) != "" {
+		// Photos come from another address than the profile. One that cannot be
+		// copied keeps the account's current photo and still updates its name.
 		cachedAvatarURL, err = h.accountAvatars.CacheAvatar(ctx, middleware.GetUserID(ctx), account.ID, profile.AvatarURL)
 		if err != nil {
-			log.Printf("failed to cache %s avatar for account %s", account.Platform, account.ID)
-			return models.SocialAccount{}, huma.Error502BadGateway("the provider profile photo could not be saved")
+			log.Printf("kept the current photo of %s account %s, the new one could not be saved", account.Platform, account.ID)
 		}
 		cachedProfile := *profile
 		cachedProfile.AvatarURL = cachedAvatarURL
@@ -272,9 +273,9 @@ func (h *OAuthHandler) refreshYouTubeAccountProfile(ctx context.Context, account
 			return models.SocialAccount{}, huma.Error409Conflict("This account changed while it was refreshing. Try again.")
 		}
 		if errors.Is(err, platform.ErrAccountMetadataRefreshUnsupported) {
-			return models.SocialAccount{}, unsupportedProfileRefresh(ctx, "profile refresh is unavailable for this account type")
+			return models.SocialAccount{}, unsupportedProfileRefresh("profile refresh is unavailable for this account type")
 		}
-		return models.SocialAccount{}, huma.Error502BadGateway("the provider profile could not be refreshed")
+		return models.SocialAccount{}, accountCall(account, doingProfile).failed(ctx, err)
 	}
 	return h.fetchUpdatedAccount(ctx, account.ID)
 }

@@ -32,7 +32,7 @@ func (a *authorizationRevokingAdapter) RevokeAuthorization(_ context.Context, to
 	return a.err
 }
 
-func TestProviderRevocationFailureKeepsTheLocalGrantRetryable(t *testing.T) {
+func TestAccountIsRemovedWhenTheNetworkDoesNotAnswer(t *testing.T) {
 	t.Parallel()
 	db := testdb.New(t)
 	ctx := t.Context()
@@ -67,14 +67,14 @@ func TestProviderRevocationFailureKeepsTheLocalGrantRetryable(t *testing.T) {
 	handler.RevokeAccountGrant(api)
 
 	response := oauthSelectionRequest(t, e, http.MethodDelete, "/api/v1/accounts/account-1/grant", nil, true)
-	require.Equal(t, http.StatusBadGateway, response.Code, response.Body.String())
-	require.Equal(t, "provider-access", adapter.token)
+	require.Equal(t, http.StatusNoContent, response.Code, response.Body.String())
+	require.Equal(t, "provider-access", adapter.token, "the network is still asked first")
 	require.NoError(t, db.NewSelect().Model(&grant).Where("id = ?", grant.ID).Scan(ctx))
-	require.True(t, grant.RevokedAt.IsZero())
-	require.NotEmpty(t, grant.AccessTokenEnc)
+	require.False(t, grant.RevokedAt.IsZero())
+	require.Empty(t, grant.AccessTokenEnc, "nothing that still opens the account stays behind")
 	var account models.SocialAccount
 	require.NoError(t, db.NewSelect().Model(&account).Where("id = ?", "account-1").Scan(ctx))
-	require.True(t, account.IsActive)
+	require.False(t, account.IsActive)
 }
 
 func TestDisconnectDestinationAndRevokeSharedGrantHaveDistinctImpact(t *testing.T) {

@@ -135,7 +135,7 @@ func (h *OAuthHandler) RevokeAccountGrant(api huma.API) {
 		Summary:     "Revoke a provider grant and disconnect every destination that uses it",
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{403, 404, 502},
+		Errors:      []int{403, 404, 409},
 	}, func(ctx context.Context, input *RevokeAccountGrantInput) (*struct{}, error) {
 		userID := middleware.GetUserID(ctx)
 		account, err := h.getEditableAccount(ctx, input.AccountID, userID)
@@ -145,9 +145,10 @@ func (h *OAuthHandler) RevokeAccountGrant(api huma.API) {
 		if account.PublishingConnectionID != "" {
 			return nil, huma.Error409Conflict("Disconnect this account or remove its publishing connection.")
 		}
+		// Telling the network is a courtesy. Erasing the credential below is what
+		// ends OpenPost's access, so an account can always be removed.
 		if err := h.revokeProviderAuthorization(ctx, account); err != nil {
-			log.Printf("failed to revoke provider authorization account=%s provider=%s: %v", account.ID, account.Platform, err)
-			return nil, huma.Error502BadGateway("failed to revoke provider authorization")
+			log.Printf("removing account %s without an answer from %s: %v", account.ID, account.Platform, err)
 		}
 		now := time.Now().UTC()
 		if err := h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
@@ -274,6 +275,8 @@ func revokeSharedAccountGrant(ctx context.Context, db bun.IDB, account models.So
 }
 
 func (h *OAuthHandler) revokeProviderAuthorization(ctx context.Context, account models.SocialAccount) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	adapter := h.providers.ForAccount(ctx, h.db, account)
 	revoker, ok := adapter.(platform.AuthorizationRevoker)
 	if !ok {

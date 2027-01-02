@@ -27,8 +27,10 @@ type MentionLookupOutput struct {
 	}
 }
 
+const doingMentions = "search for people to mention"
+
 func (h *DestinationOptionsHandler) registerMentionLookup(api huma.API) {
-	huma.Register(api, huma.Operation{OperationID: "lookup-account-mentions", Method: http.MethodGet, Path: "/accounts/{account_id}/mentions", Summary: "Find native mention targets for one destination", Tags: []string{tagAccounts}, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}, Errors: []int{400, 403, 404, 429, 502}}, func(ctx context.Context, input *MentionLookupInput) (*MentionLookupOutput, error) {
+	huma.Register(api, huma.Operation{OperationID: "lookup-account-mentions", Method: http.MethodGet, Path: "/accounts/{account_id}/mentions", Summary: "Find native mention targets for one destination", Tags: []string{tagAccounts}, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}, Errors: []int{400, 403, 404, 424, 429, 502}}, func(ctx context.Context, input *MentionLookupInput) (*MentionLookupOutput, error) {
 		return h.lookupAccountMentions(ctx, input, middleware.GetUserID(ctx))
 	})
 }
@@ -55,7 +57,7 @@ func (h *DestinationOptionsHandler) lookupAccountMentions(ctx context.Context, i
 	defer cancel()
 	token, err := h.tokenSource.GetValidAccessToken(ctx, account.ID)
 	if err != nil {
-		return nil, huma.Error403Forbidden("Reconnect this account to search mentions")
+		return nil, accountCall(account, doingMentions).signInFailed(ctx, err)
 	}
 	candidates, err := adapter.LookupMentions(ctx, token, input.Query)
 	if err != nil {
@@ -68,7 +70,7 @@ func (h *DestinationOptionsHandler) lookupAccountMentions(ctx context.Context, i
 				return nil, huma.Error429TooManyRequests("Mention search is temporarily rate limited. Try again later")
 			}
 		}
-		return nil, huma.Error502BadGateway("Could not search mentions. Try again")
+		return nil, accountCall(account, doingMentions).failed(ctx, err)
 	}
 	output := &MentionLookupOutput{}
 	output.Body.Mode = "accounts"

@@ -412,8 +412,8 @@ func TestMemeSuggestionsAnswerWithinTheirDeadline(t *testing.T) {
 	response := srv.request(t, http.MethodPost, "/api/v1/memes/suggestions", map[string]any{
 		"workspace_id": "ws-1", "idea": "choice", "count": 1,
 	})
-	require.Equal(t, http.StatusServiceUnavailable, response.Code, response.Body.String())
-	require.Contains(t, response.Body.String(), "timed out")
+	require.Equal(t, http.StatusFailedDependency, response.Code, response.Body.String())
+	require.Contains(t, response.Body.String(), "did not answer")
 	require.Less(t, time.Since(started), 5*time.Second)
 }
 

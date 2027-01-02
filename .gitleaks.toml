@@ -66,3 +66,10 @@ targetRules = ["generic-api-key"]
 condition = "AND"
 paths = ['''(?:^|/)apps/server/internal/services/workspacedeletion/service_test\.go$''']
 regexes = ['''^op_inv_ws[12]_legacy$''']
+
+[[allowlists]]
+description = "Bluesky refresh tests use a token that holds only an expiry date and is signed with one letter"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''(?:^|/)apps/server/internal/platform/identity_test\.go$''']
+regexes = ['''^h\.eyJleHAiOjQxMDI0NDQ4MDB9\.s$''']

@@ -246,7 +246,7 @@ func HasAnyUnresolvedOverlap(ctx context.Context, db bun.IDB, account models.Soc
 		now = time.Now().UTC()
 	}
 
-	receipts, err := loadUnresolvedDeliveries(ctx, db, account, now)
+	receipts, err := loadUnresolvedDeliveries(ctx, db, account, now.Add(-tiktokAwaitingUserHorizon))
 	if err != nil {
 		return false, err
 	}
@@ -270,7 +270,7 @@ func HasActiveUnresolvedPublish(ctx context.Context, db bun.IDB, account models.
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
-	receipts, err := loadUnresolvedDeliveries(ctx, db, account, now)
+	receipts, err := loadUnresolvedDeliveries(ctx, db, account, now.Add(-tiktokAwaitingUserHorizon))
 	if err != nil {
 		return false, err
 	}
@@ -304,7 +304,7 @@ func HasActiveUnresolvedPublish(ctx context.Context, db bun.IDB, account models.
 	return false, nil
 }
 
-func loadUnresolvedDeliveries(ctx context.Context, db bun.IDB, account models.SocialAccount, now time.Time) ([]unresolvedDelivery, error) {
+func loadUnresolvedDeliveries(ctx context.Context, db bun.IDB, account models.SocialAccount, since time.Time) ([]unresolvedDelivery, error) {
 	isZernio := strings.TrimSpace(account.PublishingConnectionID) != ""
 	isDirectAmbiguousPlatform := !isZernio && (account.Platform == "instagram" || account.Platform == "tiktok")
 	if !isDirectAmbiguousPlatform && !isZernio {
@@ -320,7 +320,7 @@ func loadUnresolvedDeliveries(ctx context.Context, db bun.IDB, account models.So
 		Join("LEFT JOIN renditions AS r ON r.id = pd.rendition_id").
 		Where("pd.social_account_id = ?", account.ID).
 		Where("pd.state IN (?)", bun.List(states)).
-		Where("pd.current_attempt_created_at >= ?", now.AddDate(0, 0, -30)).
+		Where("pd.current_attempt_created_at >= ?", since).
 		Where("NOT (pd.state IN (?, ?) AND COALESCE(r.status, '') IN (?, ?))", "submitted", "processing", models.RenditionStatusFailed, models.RenditionStatusDraft)
 
 	if account.WorkspaceID != "" {

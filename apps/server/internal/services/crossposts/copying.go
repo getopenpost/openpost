@@ -2,6 +2,7 @@ package crossposts
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -55,15 +56,18 @@ const (
 	reasonSameText    = "Already posted there"
 	reasonOnItsWay    = "Already on its way there"
 	reasonInactive    = "This account is disconnected."
-	reasonTakenOut    = "You took this account out of the rule."
+	reasonRuleChanged = "The rule changed before this copy went out."
+	reasonEdited      = "This copy was edited, so publish it yourself."
+	reasonTooOld      = "This could not go out within a day. Publish it if it still fits."
+	reasonSameAccount = "The same account is in this rule twice."
 	reasonPostDeleted = "Its post was deleted in OpenPost."
 	reasonEmpty       = "Nothing is left of this post without its hashtag."
 	reasonUnchecked   = "OpenPost could not finish checking this post."
 )
 
 var (
-	errClaimed = errors.New("an account already has a copy of this post")
-	errRuleOff = errors.New("the rule was turned off")
+	errClaimed     = errors.New("an account already has a copy of this post")
+	errRuleChanged = errors.New("the rule changed")
 )
 
 // postpone is an answer that may be different later.
@@ -147,8 +151,8 @@ func (s *Service) claimItem(ctx context.Context, busy []string) (models.Crosspos
 			WHERE due.state IN ('checking', 'waiting', 'copying') AND due.due_at <= ? AND (due.leased_until IS NULL OR due.leased_until <= ?)
 				AND due.workspace_id <> ALL(?)
 			ORDER BY due.due_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-		RETURNING item.id, item.workspace_id, item.rule_id, item.origin_account_id, item.original_id, item.excerpt, item.source_url, item.posted_at,
-			item.last_part_at, item.parts, item.state, item.reason, item.due_at, item.leased_until, item.attempts, item.created_at`,
+		RETURNING item.id, item.workspace_id, item.rule_id, item.origin_account_id, item.original_id, item.excerpt, item.text_hash, item.source_url, item.posted_at,
+			item.last_part_at, item.parts, item.state, item.reason, item.rule_revision, item.due_at, item.leased_until, item.attempts, item.created_at`,
 		now.Add(itemLease), now, now, pgdialect.Array(busy)).Scan(ctx, &item)
 	if errors.Is(err, sql.ErrNoRows) {
 		return item, false, nil
@@ -215,44 +219,55 @@ func (s *Service) advance(ctx context.Context, item *models.CrosspostItem) error
 	if job.authority, err = decodeAuthority(job.rule.Authority); err != nil {
 		return err
 	}
+	next := s.start
 	if started {
-		err = s.holdUnwanted(ctx, *item, job.rule)
-	} else if ended, startErr := s.start(ctx, &job, item); startErr != nil || ended {
-		return startErr
+		next = s.resume
 	}
-	if err != nil {
+	if ended, err := next(ctx, &job, item); err != nil || ended {
 		return err
 	}
-	return s.deliver(ctx, item, job.authority)
+	return s.deliver(ctx, item, &job)
 }
 
-// holdUnwanted leaves drafts to a person that the rule would not publish any
-// more, because it or what the network tells changed while their files were checked.
-func (s *Service) holdUnwanted(ctx context.Context, item models.CrosspostItem, rule models.CrosspostRule) error {
-	itemID := item.ID
-	if rule.AskFirst {
-		return s.holdAll(ctx, itemID, "", "")
-	}
+// resume leaves drafts to a person that should no longer go out by themselves,
+// because the rule or what the network tells changed, or the day is over. It
+// reports true when that ends the work on the post.
+func (s *Service) resume(ctx context.Context, job *work, item *models.CrosspostItem) (bool, error) {
 	accounts, err := s.loadAccounts(ctx, s.db, []string{item.OriginAccountID})
 	if err != nil {
-		return err
+		return false, err
 	}
-	if support := s.support(ctx, accounts[item.OriginAccountID]); support.NeedsReview {
-		return s.holdAll(ctx, itemID, "", support.Note)
+	support, reason := s.support(ctx, accounts[item.OriginAccountID]), ""
+	switch {
+	case item.RuleRevision != job.rule.Revision:
+		reason = reasonRuleChanged
+	case s.tooOld(*item):
+		reason = reasonTooOld
+	case support.NeedsReview:
+		reason = support.Note
+	default:
+		return false, nil
 	}
-	destinations, err := loadDestinations(ctx, s.db, []string{rule.ID})
-	if err != nil {
-		return err
+	if err := s.holdAll(ctx, item.ID, "", reason); err != nil {
+		return false, err
 	}
-	var removed []string
-	query := s.unsent(itemID).Column("destination_account_id").Where("automatic")
-	if wanted := destinations[rule.ID]; len(wanted) > 0 {
-		query = query.Where("destination_account_id NOT IN (?)", bun.List(wanted))
+	return true, s.finish(ctx, item, job.authority)
+}
+
+// tooOld reports that nobody expects a copy of this post any more.
+func (s *Service) tooOld(item models.CrosspostItem) bool {
+	return s.now().Sub(item.PostedAt) > tooLate && s.now().Sub(item.LastPartAt) > tooLate
+}
+
+// unchanged is the first step of every transaction that makes or sends copies.
+// It keeps the rule as it was decided with until the transaction ends.
+func (job *work) unchanged(ctx context.Context, tx bun.Tx) error {
+	same, err := tx.NewSelect().Model((*models.CrosspostRule)(nil)).
+		Where("id = ? AND enabled AND revision = ?", job.rule.ID, job.rule.Revision).For("SHARE").Exists(ctx)
+	if err == nil && !same {
+		err = errRuleChanged
 	}
-	if err := query.Scan(ctx, &removed); err != nil {
-		return fmt.Errorf("find copies the rule no longer makes: %w", err)
-	}
-	return s.holdCopies(ctx, s.db, itemID, "", removed, reasonTakenOut)
+	return err
 }
 
 // stop leaves drafts that exist to a person. A post without any waits, because
@@ -272,7 +287,7 @@ func (s *Service) tooLateToStart(item models.CrosspostItem, rule models.Crosspos
 	switch {
 	case !rule.Enabled || madeBefore(item.PostedAt, rule.EnabledAt):
 		return reasonRuleOff
-	case s.now().Sub(item.PostedAt) <= tooLate || s.now().Sub(item.LastPartAt) <= tooLate:
+	case !s.tooOld(item):
 		return ""
 	case item.State == models.CrosspostItemChecking:
 		return reasonUnsure
@@ -352,7 +367,7 @@ func (s *Service) holdForAll(ctx context.Context, job *work, thread []platform.A
 // withoutOwn leaves out what OpenPost published itself. It reports true when
 // that ends the post, and waits while a publish on the account is unresolved.
 func (s *Service) withoutOwn(ctx context.Context, job *work, thread []platform.AuthoredPost) ([]platform.AuthoredPost, bool, error) {
-	own, err := s.loadOwnPosts(ctx, job.origin)
+	own, err := s.loadOwnPosts(ctx, job.origin, oldestOf(thread, time.Time{}))
 	if err != nil {
 		return nil, false, err
 	}
@@ -374,6 +389,11 @@ func (s *Service) withoutOwn(ctx context.Context, job *work, thread []platform.A
 // present returns the post as it is now, with the author's own replies, or a
 // postponement when the network cannot say.
 func (s *Service) present(ctx context.Context, origin models.SocialAccount, postID string) ([]platform.AuthoredPost, error) {
+	if until, err := s.waitsUntil(ctx, origin.ID); err != nil {
+		return nil, err
+	} else if !until.IsZero() {
+		return nil, &postpone{until: until}
+	}
 	page, err := s.readThread(ctx, origin, postID)
 	var known *platform.NativePostError
 	switch {
@@ -389,7 +409,8 @@ func (s *Service) present(ctx context.Context, origin models.SocialAccount, post
 	case errors.Is(err, errBudgetUsed):
 		return nil, &postpone{until: s.now().Add(budgetPoll)}
 	case errors.As(err, &known) && known.Status == platform.NativePostRateLimited:
-		return nil, &postpone{until: s.now().Add(max(known.RetryAfter, time.Minute))}
+		until := s.now().Add(networkWait(known))
+		return nil, &postpone{until: until, cause: s.leaveAlone(ctx, origin.ID, until)}
 	case errors.As(err, &known) && known.Status != platform.NativePostFailed:
 		// The watched account shows the same problem and what helps.
 		return nil, &postpone{until: s.now().Add(quietPace)}
@@ -400,7 +421,7 @@ func (s *Service) present(ctx context.Context, origin models.SocialAccount, post
 // refresh stores the present version, which is what people see from now on.
 func (s *Service) refresh(ctx context.Context, job *work, thread []platform.AuthoredPost, quiet time.Duration) error {
 	root := thread[0]
-	job.item.Excerpt, job.item.SourceURL = textutil.TruncateRunes(root.Text, excerptLength), root.URL
+	job.item.Excerpt, job.item.TextHash, job.item.SourceURL = textutil.TruncateRunes(root.Text, excerptLength), textHash(root.Text), root.URL
 	job.item.PostedAt, job.item.LastPartAt, job.item.Parts = root.CreatedAt, root.CreatedAt, len(thread)
 	for _, part := range thread {
 		if part.CreatedAt.After(job.item.LastPartAt) {
@@ -408,7 +429,7 @@ func (s *Service) refresh(ctx context.Context, job *work, thread []platform.Auth
 		}
 	}
 	job.item.DueAt = dueAt(job.item, job.rule, quiet)
-	_, err := s.db.NewUpdate().Model(&job.item).Column("excerpt", "source_url", "posted_at", "last_part_at", "parts").WherePK().Exec(ctx)
+	_, err := s.db.NewUpdate().Model(&job.item).Column("excerpt", "text_hash", "source_url", "posted_at", "last_part_at", "parts").WherePK().Exec(ctx)
 	return err
 }
 
@@ -566,16 +587,20 @@ func (s *Service) judgeAll(ctx context.Context, job *work, parts []draftPart, wa
 	if err != nil {
 		return nil, err
 	}
-	var copies []models.CrosspostCopy
-	if err := s.db.NewSelect().Model(&copies).Where("origin_account_id = ? AND original_id = ?", job.item.OriginAccountID, job.item.OriginalID).Scan(ctx); err != nil {
+	taken, err := s.takenAccounts(ctx, job)
+	if err != nil {
 		return nil, err
 	}
 	outcomes := make([]outcome, 0, len(ids))
+	// The identities this post reached, its own account first.
+	reached := map[string]bool{networkIdentity(job.origin): true}
 	for _, id := range ids {
 		each := outcome{account: accounts[id]}
-		taken := slices.ContainsFunc(copies, func(copy models.CrosspostCopy) bool { return copy.DestinationAccountID == id })
+		identity := networkIdentity(each.account)
 		switch {
-		case taken:
+		case reached[identity]:
+			each.skip, each.hasPost = reasonSameAccount, true
+		case taken[id], taken[identity]:
 			each.skip, each.hasPost = reasonOtherRule, true
 		case !each.account.IsActive:
 			each.skip = reasonInactive
@@ -591,9 +616,30 @@ func (s *Service) judgeAll(ctx context.Context, job *work, parts []draftPart, wa
 		if each.skip == "" {
 			each.hold = textutil.FirstNonEmpty(hold, each.hold)
 		}
+		reached[identity] = reached[identity] || each.skip == "" || each.hasPost
 		outcomes = append(outcomes, each)
 	}
 	return outcomes, nil
+}
+
+// takenAccounts holds the connections that have a copy of this post, and the
+// identities that got one by itself, perhaps through another workspace.
+func (s *Service) takenAccounts(ctx context.Context, job *work) (map[string]bool, error) {
+	var copies []models.CrosspostCopy
+	if err := s.db.NewSelect().Model(&copies).Where("original_id = ?", job.item.OriginalID).
+		Where("(origin_account_id = ? OR (automatic AND origin_identity = ?))", job.item.OriginAccountID, networkIdentity(job.origin)).Scan(ctx); err != nil {
+		return nil, fmt.Errorf("load copies: %w", err)
+	}
+	taken := map[string]bool{}
+	for _, copy := range copies {
+		if copy.OriginAccountID == job.item.OriginAccountID {
+			taken[copy.DestinationAccountID] = true
+		}
+		if copy.Automatic {
+			taken[copy.DestinationIdentity] = true
+		}
+	}
+	return taken, nil
 }
 
 // normalized compares texts by their words, whatever their spacing and case.
@@ -601,45 +647,75 @@ func normalized(text string) string {
 	return strings.Join(strings.Fields(strings.ToLower(strings.ReplaceAll(text, "@", ""))), " ")
 }
 
+// textHash recognizes a text without keeping it.
+func textHash(text string) string {
+	if text = normalized(text); text == "" {
+		return ""
+	}
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(text)))
+}
+
 // sameText says that these words are on the account already, or on their way
-// there: from OpenPost, or by hand on an account that is watched too.
+// there: from OpenPost, or by hand on an account that is watched too. A draft
+// that waits for a person is not on its way.
 func (s *Service) sameText(ctx context.Context, account models.SocialAccount, item models.CrosspostItem, parts []draftPart) (string, error) {
 	bodies := make([]string, len(parts))
 	for i, part := range parts {
 		bodies[i] = part.text.body
 	}
-	text, beginning := normalized(strings.Join(bodies, " ")), normalized(item.Excerpt)
+	text := normalized(strings.Join(bodies, " "))
 	if len([]rune(text)) < sameTextLength {
 		return "", nil
 	}
 	since := s.now().Add(-sameTextWindow)
-	var byHand []string
-	if err := s.db.NewSelect().Model((*models.CrosspostItem)(nil)).Column("excerpt").
-		Where("origin_account_id = ? AND posted_at > ?", account.ID, since).Scan(ctx, &byHand); err != nil {
-		return "", fmt.Errorf("load noticed posts of an account: %w", err)
+	connections, err := s.connectionsHere(ctx, account)
+	if err != nil {
+		return "", err
 	}
-	if beginning != "" && slices.ContainsFunc(byHand, func(excerpt string) bool { return normalized(excerpt) == beginning }) {
+	byHand, err := s.db.NewSelect().Model((*models.CrosspostItem)(nil)).
+		Where("origin_account_id IN (?) AND posted_at > ? AND text_hash <> '' AND text_hash = ?", bun.List(connections), since, item.TextHash).Exists(ctx)
+	if err != nil {
+		return "", fmt.Errorf("look for noticed posts of an account: %w", err)
+	}
+	if byHand {
 		return reasonSameText, nil
 	}
 	var recent []struct{ Body, Status string }
 	// A post that was just handed over, or is planned for later, is scheduled.
 	if err := s.db.NewRaw(`SELECT COALESCE(NULLIF(string_agg(segment.body, ' ' ORDER BY segment.position), ''), rendition.body) AS body, rendition.status
 		FROM renditions AS rendition LEFT JOIN rendition_segments AS segment ON segment.rendition_id = rendition.id
-		WHERE rendition.social_account_id = ? AND (rendition.status = 'scheduled'
+		WHERE rendition.social_account_id IN (?) AND (rendition.status = 'scheduled'
+			OR (rendition.status IN ('draft', 'ready') AND EXISTS (SELECT 1 FROM crosspost_copies AS copy JOIN crosspost_items AS item ON item.id = copy.item_id
+				WHERE copy.publication_id = rendition.publication_id AND copy.destination_account_id = rendition.social_account_id AND copy.automatic AND item.state = 'copying'))
 			OR (rendition.updated_at > ? AND (rendition.status IN ('publishing', 'published') OR (rendition.status = 'failed' AND rendition.error_code = ?))))
-		GROUP BY rendition.id`, account.ID, since, deliveryfailure.CodeUnconfirmed).Scan(ctx, &recent); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		GROUP BY rendition.id`, bun.List(connections), since, deliveryfailure.CodeUnconfirmed).Scan(ctx, &recent); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", fmt.Errorf("load recent posts of an account: %w", err)
 	}
 	for _, post := range recent {
 		if normalized(post.Body) != text {
 			continue
 		}
-		if post.Status == models.RenditionStatusScheduled || post.Status == models.RenditionStatusPublishing {
-			return reasonOnItsWay, nil
+		if post.Status == models.RenditionStatusPublished || post.Status == models.RenditionStatusFailed {
+			return reasonSameText, nil
 		}
-		return reasonSameText, nil
+		return reasonOnItsWay, nil
 	}
 	return "", nil
+}
+
+// connectionsHere lists every connection of the workspace to the same account.
+func (s *Service) connectionsHere(ctx context.Context, account models.SocialAccount) ([]string, error) {
+	var all []models.SocialAccount
+	if err := s.db.NewSelect().Model(&all).Where("workspace_id = ? AND platform = ?", account.WorkspaceID, account.Platform).Scan(ctx); err != nil {
+		return nil, fmt.Errorf("load connections of an account: %w", err)
+	}
+	ids := []string{account.ID}
+	for _, other := range all {
+		if other.ID != account.ID && sameIdentity(account, other) {
+			ids = append(ids, other.ID)
+		}
+	}
+	return ids, nil
 }
 
 // savedMentions finds people the workspace saved, by their profile on the
@@ -742,28 +818,29 @@ func copyPost(parts []draftPart, group []outcome, size int, media map[string]str
 }
 
 // createDrafts writes the drafts and the one copy each account may ever get
-// in one step. It reports true when the rule was turned off meanwhile.
+// in one step. A rule that changed meanwhile decides again.
 func (s *Service) createDrafts(ctx context.Context, job *work, posts []CopyPost, outcomes []outcome) (bool, error) {
-	_, err := s.posts.Create(ctx, job.authority, job.item.ID, posts, func(ctx context.Context, tx bun.Tx, publicationIDs []string) error {
-		enabled, err := tx.NewSelect().Model((*models.CrosspostRule)(nil)).Where("id = ? AND enabled", job.rule.ID).For("SHARE").Exists(ctx)
-		if err != nil {
-			return err
-		}
+	_, err := s.posts.Create(ctx, job.authority, job.item.ID, posts, job.unchanged, func(ctx context.Context, tx bun.Tx, publicationIDs []string) error {
 		started, err := s.end(ctx, tx, &job.item, models.CrosspostItemCopying, "")
 		if err != nil {
 			return err
 		}
-		if !enabled || !started {
-			return errRuleOff
+		if !started {
+			return errRuleChanged
 		}
-		holds := map[string]bool{}
+		job.item.RuleRevision = job.rule.Revision
+		if _, err := tx.NewUpdate().Model(&job.item).Column("rule_revision").WherePK().Exec(ctx); err != nil {
+			return fmt.Errorf("remember the rule of a copy: %w", err)
+		}
+		decided := map[string]outcome{}
 		for _, each := range outcomes {
-			holds[each.account.ID] = each.hold != ""
+			decided[each.account.ID] = each
 		}
 		var copies []models.CrosspostCopy
 		for i, post := range posts {
 			for _, destination := range post.Destinations {
-				copies = append(copies, newCopy(job.item, destination.AccountID, publicationIDs[i], !job.rule.AskFirst && !holds[destination.AccountID], s.now()))
+				each := decided[destination.AccountID]
+				copies = append(copies, newCopy(job.item, job.origin, each.account, publicationIDs[i], !job.rule.AskFirst && each.hold == "", s.now()))
 			}
 		}
 		if err := insertCopies(ctx, tx, copies); err != nil {
@@ -778,10 +855,8 @@ func (s *Service) createDrafts(ctx context.Context, job *work, posts []CopyPost,
 	switch {
 	case errors.As(err, &refused):
 		return true, s.finishSkipped(ctx, &job.item, refused.Message)
-	case errors.Is(err, errRuleOff):
-		return true, s.finishSkipped(ctx, &job.item, reasonRuleOff)
-	case errors.Is(err, errClaimed):
-		// Another rule was faster. The next look sees its copy.
+	case errors.Is(err, errRuleChanged), errors.Is(err, errClaimed):
+		// The next look sees the present rule, or the copy of a faster one.
 		return false, &postpone{until: s.now()}
 	}
 	return false, err
@@ -808,7 +883,7 @@ func (s *Service) saveReasons(ctx context.Context, db bun.IDB, itemID string, ou
 
 // deliver publishes what may go out by itself and separates what waits for a
 // person. It works from stored rows only, so it can run again at any point.
-func (s *Service) deliver(ctx context.Context, item *models.CrosspostItem, authority workspaceaccess.StoredAuthority) error {
+func (s *Service) deliver(ctx context.Context, item *models.CrosspostItem, job *work) error {
 	byPost, err := s.copiesByPost(ctx, item.ID)
 	if err != nil {
 		return err
@@ -817,14 +892,24 @@ func (s *Service) deliver(ctx context.Context, item *models.CrosspostItem, autho
 		if !slices.ContainsFunc(copies, func(copy models.CrosspostCopy) bool { return copy.Automatic }) {
 			continue
 		}
-		if err := s.deliverPost(ctx, item, authority, publicationID, copies); err != nil {
+		if err := s.deliverPost(ctx, item, job, publicationID, copies); err != nil {
 			return err
 		}
 	}
-	return s.finish(ctx, item, authority)
+	return s.finish(ctx, item, job.authority)
 }
 
-func (s *Service) deliverPost(ctx context.Context, item *models.CrosspostItem, authority workspaceaccess.StoredAuthority, publicationID string, copies []models.CrosspostCopy) error {
+// deliverPost publishes only the post that OpenPost wrote. One that somebody
+// edited since is theirs.
+func (s *Service) deliverPost(ctx context.Context, item *models.CrosspostItem, job *work, publicationID string, copies []models.CrosspostCopy) error {
+	authority, revision := job.authority, copies[0].PublicationRevision
+	untouched, err := s.db.NewSelect().Model((*models.Publication)(nil)).Where("id = ? AND revision = ?", publicationID, revision).Exists(ctx)
+	if err != nil {
+		return fmt.Errorf("load the post of a copy: %w", err)
+	}
+	if !untouched {
+		return s.holdAll(ctx, item.ID, publicationID, reasonEdited)
+	}
 	check, err := s.posts.Check(ctx, authority, publicationID)
 	if err != nil {
 		return s.holdRefused(ctx, item.ID, publicationID, err)
@@ -851,35 +936,60 @@ func (s *Service) deliverPost(ctx context.Context, item *models.CrosspostItem, a
 		return nil
 	}
 	if len(held) > 0 {
-		slices.Sort(held)
-		err := s.posts.Move(ctx, authority, item.ID+":held:"+strings.Join(held, ","), publicationID, held, func(ctx context.Context, tx bun.Tx, moved []string) error {
-			_, err := tx.NewUpdate().Model((*models.CrosspostCopy)(nil)).Set("publication_id = ?", moved[0]).
-				Where("item_id = ? AND publication_id = ? AND destination_account_id IN (?)", item.ID, publicationID, bun.List(held)).Exec(ctx)
-			return err
-		})
-		if err != nil {
+		if revision, err = s.separate(ctx, item, authority, publicationID, revision, held); err != nil {
 			return s.holdRefused(ctx, item.ID, publicationID, err)
 		}
 	}
-	return s.holdRefused(ctx, item.ID, publicationID, s.posts.Publish(ctx, authority, item.ID+":publish:"+publicationID, publicationID))
+	err = s.posts.Publish(ctx, authority, item.ID+":publish:"+publicationID, publicationID, revision, job.unchanged)
+	if errors.Is(err, errRuleChanged) {
+		// The next look sees what the rule says now.
+		return &postpone{until: s.now()}
+	}
+	return s.holdRefused(ctx, item.ID, publicationID, err)
+}
+
+// separate moves the accounts that wait for a person into a draft of their own
+// and returns the revision of the post that is left.
+func (s *Service) separate(ctx context.Context, item *models.CrosspostItem, authority workspaceaccess.StoredAuthority, publicationID string, revision int, held []string) (int, error) {
+	slices.Sort(held)
+	err := s.posts.Move(ctx, authority, item.ID+":held:"+strings.Join(held, ","), publicationID, revision, held, func(ctx context.Context, tx bun.Tx, moved []string) error {
+		if _, err := tx.NewUpdate().Model((*models.CrosspostCopy)(nil)).Set("publication_id = ?", moved[0]).
+			Where("item_id = ? AND publication_id = ? AND destination_account_id IN (?)", item.ID, publicationID, bun.List(held)).Exec(ctx); err != nil {
+			return err
+		}
+		return rememberRevisions(ctx, tx, publicationID, moved[0])
+	})
+	if err != nil {
+		return 0, err
+	}
+	if err := s.db.NewSelect().Model((*models.CrosspostCopy)(nil)).Column("publication_revision").
+		Where("item_id = ? AND publication_id = ?", item.ID, publicationID).Limit(1).Scan(ctx, &revision); err != nil {
+		return 0, fmt.Errorf("load the revision of a copy: %w", err)
+	}
+	return revision, nil
 }
 
 // holdRefused turns a final refusal of the whole post into a draft that waits
 // for a person. Any other error is tried again.
 func (s *Service) holdRefused(ctx context.Context, itemID, publicationID string, err error) error {
 	var refused *Refusal
-	if errors.As(err, &refused) {
+	switch {
+	case errors.Is(err, ErrEdited):
+		return s.holdAll(ctx, itemID, publicationID, reasonEdited)
+	case errors.As(err, &refused):
 		return s.holdAll(ctx, itemID, publicationID, refused.Message)
 	}
 	return err
 }
 
+// isDraft is the condition that the post of a copy has not gone anywhere.
+const isDraft = "EXISTS (SELECT 1 FROM publications AS post WHERE post.id = crosspost_copy.publication_id AND post.status IN (?, ?))"
+
 // unsent finds the copies that are still drafts. What is on its way, or live,
 // stays as it is.
 func (s *Service) unsent(itemID string) *bun.SelectQuery {
 	return s.db.NewSelect().Model((*models.CrosspostCopy)(nil)).Where("item_id = ?", itemID).
-		Where("EXISTS (SELECT 1 FROM publications AS post WHERE post.id = crosspost_copy.publication_id AND post.status IN (?, ?))",
-			models.PublicationStatusDraft, models.PublicationStatusReady)
+		Where(isDraft, models.PublicationStatusDraft, models.PublicationStatusReady)
 }
 
 func (s *Service) copiesByPost(ctx context.Context, itemID string) (map[string][]models.CrosspostCopy, error) {

@@ -19,6 +19,19 @@ const (
 	// A metered network charges for what it returns, so these bound one read.
 	meteredListPosts   = 20
 	meteredThreadPosts = 30
+	// X takes this many files in one post.
+	meteredPostFiles = 4
+)
+
+// The most a read of X returns. A list has posts only. A thread comes with its
+// author's profile and every file.
+var (
+	listCost   = []usage.ProviderCostLine{{Operation: usage.XOperationPostRead, Units: meteredListPosts}}
+	threadCost = []usage.ProviderCostLine{
+		{Operation: usage.XOperationPostRead, Units: meteredThreadPosts},
+		{Operation: usage.XOperationUserRead, Units: 1},
+		{Operation: usage.XOperationMediaRead, Units: meteredThreadPosts * meteredPostFiles},
+	}
 )
 
 // errBudgetUsed stops a metered read before it costs anything.
@@ -107,14 +120,14 @@ func (s *Service) xBudget(ctx context.Context, workspaceID string) (bool, error)
 
 // readThread asks for one post with the author's own replies.
 func (s *Service) readThread(ctx context.Context, account models.SocialAccount, postID string) (platform.AuthoredPostPage, error) {
-	return s.read(ctx, account, meteredThreadPosts, func(reader platform.AuthoredPostReader, token string, input platform.AuthoredPostRequest) (platform.AuthoredPostPage, error) {
+	return s.read(ctx, account, meteredThreadPosts, threadCost, func(reader platform.AuthoredPostReader, token string, input platform.AuthoredPostRequest) (platform.AuthoredPostPage, error) {
 		return reader.ReadAuthoredThread(ctx, token, input, postID)
 	})
 }
 
 // read checks the connection, holds the cost of a metered read and settles it
 // with what the network returned.
-func (s *Service) read(ctx context.Context, account models.SocialAccount, meteredPosts int, ask func(platform.AuthoredPostReader, string, platform.AuthoredPostRequest) (platform.AuthoredPostPage, error)) (platform.AuthoredPostPage, error) {
+func (s *Service) read(ctx context.Context, account models.SocialAccount, meteredPosts int, most []usage.ProviderCostLine, ask func(platform.AuthoredPostReader, string, platform.AuthoredPostRequest) (platform.AuthoredPostPage, error)) (platform.AuthoredPostPage, error) {
 	reader := s.reader(ctx, account)
 	if reader == nil {
 		return platform.AuthoredPostPage{}, platform.NewNativePostError(platform.NativePostUnsupported, "", 0)
@@ -141,7 +154,7 @@ func (s *Service) read(ctx context.Context, account models.SocialAccount, metere
 		return ask(reader, token, input)
 	}
 	input.MaxPosts = meteredPosts
-	settle, err := s.reserve(ctx, account.WorkspaceID, int64(meteredPosts))
+	settle, err := s.reserve(ctx, account.WorkspaceID, most)
 	if err != nil {
 		return platform.AuthoredPostPage{}, err
 	}
@@ -164,55 +177,36 @@ func (s *Service) connectionEnded(ctx context.Context, accountID string) bool {
 	return err == nil && revoked
 }
 
-func (s *Service) reserve(ctx context.Context, workspaceID string, posts int64) (func(platform.AuthoredPostPage, error), error) {
+// reserve holds the most a read can cost. Without enough left for a thread,
+// which every copy needs, a list is not paid for either.
+func (s *Service) reserve(ctx context.Context, workspaceID string, most []usage.ProviderCostLine) (func(platform.AuthoredPostPage, error), error) {
 	if s.costs == nil {
 		return nil, errBudgetUsed
 	}
-	key := "crosspost:" + uuid.NewString()
-	occurred := s.now()
-	event := func(operation, suffix string, units int64) usage.ProviderCostEventInput {
-		return usage.ProviderCostEventInput{
-			WorkspaceID: workspaceID, Provider: usage.ProviderX, Operation: operation,
-			OperationKey: key + suffix, Units: units, OccurredAt: occurred,
-		}
+	request := usage.ProviderCostRequest{
+		WorkspaceID: workspaceID, Provider: usage.ProviderX, Key: "crosspost:" + uuid.NewString(), OccurredAt: s.now(),
+		Most: most, Leads: threadCost,
 	}
-	reserved, err := s.costs.ReserveProviderCost(ctx, event(usage.XOperationPostRead, "", posts))
-	if errors.Is(err, usage.ErrProviderCostBudgetExceeded) {
+	if err := s.costs.ReserveProviderRequest(ctx, request); errors.Is(err, usage.ErrProviderCostBudgetExceeded) {
 		return nil, errBudgetUsed
-	}
-	if err != nil {
+	} else if err != nil {
 		return nil, err
-	}
-	if !reserved.Enabled || !reserved.Reserved || reserved.CostMicrousd <= 0 {
-		return nil, errBudgetUsed
 	}
 	return func(page platform.AuthoredPostPage, readErr error) {
 		settleCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
+		var err error
 		if chargeUnknown(readErr) {
-			if err := s.costs.MarkProviderCostUnknown(settleCtx, key); err != nil {
-				slog.WarnContext(ctx, "Cost of a read stays open", "error", err)
-			}
-			return
-		}
-		// The reservation covered the most this read could return. What it did
-		// return replaces it.
-		err := s.costs.ReleaseProviderCost(settleCtx, key)
-		for _, charge := range []struct {
-			operation, suffix string
-			units             int
-		}{
-			{usage.XOperationPostRead, ":posts", page.BilledPosts},
-			{usage.XOperationMediaRead, ":media", page.BilledMedia},
-			{usage.XOperationUserRead, ":users", page.BilledUsers},
-		} {
-			if charge.units > 0 {
-				_, recordErr := s.costs.RecordProviderCost(settleCtx, event(charge.operation, charge.suffix, int64(charge.units)))
-				err = errors.Join(err, recordErr)
-			}
+			err = s.costs.MarkProviderRequestUnknown(settleCtx, request)
+		} else {
+			err = s.costs.SettleProviderRequest(settleCtx, request, []usage.ProviderCostLine{
+				{Operation: usage.XOperationPostRead, Units: int64(page.BilledPosts)},
+				{Operation: usage.XOperationUserRead, Units: int64(page.BilledUsers)},
+				{Operation: usage.XOperationMediaRead, Units: int64(page.BilledMedia)},
+			})
 		}
 		if err != nil {
-			slog.WarnContext(ctx, "Cost of a read could not be recorded", "error", err)
+			slog.WarnContext(ctx, "Cost of a read stays reserved", "error", err)
 		}
 	}, nil
 }

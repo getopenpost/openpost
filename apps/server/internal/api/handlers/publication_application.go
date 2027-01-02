@@ -847,6 +847,8 @@ func (commands publicationApplication) PublishNow(
 	return result, err
 }
 
+// PublishNowIdempotent takes steps that run first in the queue transaction. An
+// error there keeps the post from being queued.
 func (commands publicationApplication) PublishNowIdempotent(
 	ctx context.Context,
 	userID string,
@@ -854,6 +856,7 @@ func (commands publicationApplication) PublishNowIdempotent(
 	expectedRevision int,
 	intent providerreadiness.ExecutionIntent,
 	request idempotency.Request,
+	admit ...func(context.Context, bun.Tx) error,
 ) (enqueueResult publicationEnqueueResult, replayed bool, err error) {
 	defer categorizePublicationError(&err)
 	publication, request, err := commands.prepareEnqueueIdempotency(
@@ -876,6 +879,11 @@ func (commands publicationApplication) PublishNowIdempotent(
 		commands.handler.db,
 		request,
 		func(txCtx context.Context, tx bun.Tx) (publicationEnqueueResult, error) {
+			for _, step := range admit {
+				if err := step(txCtx, tx); err != nil {
+					return publicationEnqueueResult{}, err
+				}
+			}
 			return commands.handler.queuePublicationWithRunAtTx(
 				txCtx,
 				tx,

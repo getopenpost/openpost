@@ -60,6 +60,8 @@ CREATE TABLE crosspost_items (
     origin_account_id text NOT NULL REFERENCES social_accounts(id) ON DELETE CASCADE,
     original_id text NOT NULL,
     excerpt text NOT NULL DEFAULT '',
+    -- Recognizes the same words on another account. Empty without any words.
+    text_hash text NOT NULL DEFAULT '',
     source_url text NOT NULL DEFAULT '',
     posted_at timestamp with time zone NOT NULL,
     last_part_at timestamp with time zone NOT NULL,
@@ -69,6 +71,9 @@ CREATE TABLE crosspost_items (
     -- done: the destinations say what happened.
     state text NOT NULL CHECK (state IN ('checking', 'waiting', 'copying', 'done', 'skipped')),
     reason text NOT NULL DEFAULT '',
+    -- The version of the rule its drafts were made with. Another one leaves
+    -- what has not gone out to a person.
+    rule_revision integer NOT NULL DEFAULT 0,
     due_at timestamp with time zone NOT NULL,
     leased_until timestamp with time zone,
     attempts integer NOT NULL DEFAULT 0,
@@ -94,19 +99,25 @@ CREATE INDEX crosspost_item_destinations_account_idx ON crosspost_item_destinati
 
 -- The primary key is the promise of at most one copy per original and account.
 -- A row is written in the transaction that creates the post and outlives the
--- item, the rule and the post.
+-- item, the rule and the post. An account can be connected more than once, here
+-- and in other workspaces, so the identities name the accounts on their network.
 CREATE TABLE crosspost_copies (
     origin_account_id text NOT NULL REFERENCES social_accounts(id) ON DELETE CASCADE,
     original_id text NOT NULL,
     destination_account_id text NOT NULL REFERENCES social_accounts(id) ON DELETE CASCADE,
     workspace_id text NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    origin_identity text NOT NULL,
+    destination_identity text NOT NULL,
     item_id text REFERENCES crosspost_items(id) ON DELETE SET NULL,
     publication_id text REFERENCES publications(id) ON DELETE SET NULL,
+    -- The post as OpenPost wrote it. A later revision belongs to its editor.
+    publication_revision integer NOT NULL DEFAULT 0,
     -- OpenPost publishes this post itself. Otherwise a person decides.
     automatic boolean NOT NULL DEFAULT false,
     created_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (origin_account_id, original_id, destination_account_id)
 );
+CREATE UNIQUE INDEX crosspost_copies_automatic_idx ON crosspost_copies (origin_identity, original_id, destination_identity) WHERE automatic;
 CREATE INDEX crosspost_copies_destination_idx ON crosspost_copies (destination_account_id);
 CREATE INDEX crosspost_copies_workspace_idx ON crosspost_copies (workspace_id);
 CREATE INDEX crosspost_copies_item_idx ON crosspost_copies (item_id);

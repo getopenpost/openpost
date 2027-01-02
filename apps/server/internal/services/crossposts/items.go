@@ -313,8 +313,8 @@ func (s *Service) draftFor(ctx context.Context, item models.CrosspostItem, autho
 	if err != nil {
 		return "", err
 	}
-	ids, err := s.posts.Create(ctx, authority, item.ID+":draft:"+accountKey(missing), []CopyPost{post}, func(ctx context.Context, tx bun.Tx, publicationIDs []string) error {
-		if err := s.claimCopies(ctx, tx, item, publicationIDs[0], missing); err != nil {
+	ids, err := s.posts.Create(ctx, authority, item.ID+":draft:"+accountKey(missing), []CopyPost{post}, nil, func(ctx context.Context, tx bun.Tx, publicationIDs []string) error {
+		if err := s.claimCopies(ctx, tx, item, job.origin, publicationIDs[0], missing); err != nil {
 			return err
 		}
 		return s.saveReasons(ctx, tx, item.ID, missing)
@@ -351,29 +351,48 @@ func accountKey(group []outcome) string {
 	return strings.Join(ids, ",")
 }
 
-func (s *Service) claimCopies(ctx context.Context, tx bun.Tx, item models.CrosspostItem, publicationID string, group []outcome) error {
+func (s *Service) claimCopies(ctx context.Context, tx bun.Tx, item models.CrosspostItem, origin models.SocialAccount, publicationID string, group []outcome) error {
 	copies := make([]models.CrosspostCopy, len(group))
 	for i, each := range group {
-		copies[i] = newCopy(item, each.account.ID, publicationID, false, s.now())
+		copies[i] = newCopy(item, origin, each.account, publicationID, false, s.now())
 	}
 	return insertCopies(ctx, tx, copies)
 }
 
-func newCopy(item models.CrosspostItem, accountID, publicationID string, automatic bool, now time.Time) models.CrosspostCopy {
+func newCopy(item models.CrosspostItem, origin, account models.SocialAccount, publicationID string, automatic bool, now time.Time) models.CrosspostCopy {
 	return models.CrosspostCopy{
-		OriginAccountID: item.OriginAccountID, OriginalID: item.OriginalID, DestinationAccountID: accountID,
+		OriginAccountID: item.OriginAccountID, OriginalID: item.OriginalID, DestinationAccountID: account.ID,
+		OriginIdentity: networkIdentity(origin), DestinationIdentity: networkIdentity(account),
 		WorkspaceID: item.WorkspaceID, ItemID: item.ID, PublicationID: publicationID, Automatic: automatic, CreatedAt: now,
 	}
 }
 
-// insertCopies fails as a whole when one of the accounts already has its copy.
+// insertCopies fails as a whole when one of the accounts already has its copy,
+// or gets one from another rule that leads to the same account. Everyone takes
+// the accounts in one order, so two workers wait for each other only once.
 func insertCopies(ctx context.Context, tx bun.Tx, copies []models.CrosspostCopy) error {
-	result, err := tx.NewInsert().Model(&copies).On("CONFLICT (origin_account_id, original_id, destination_account_id) DO NOTHING").Exec(ctx)
+	slices.SortFunc(copies, func(a, b models.CrosspostCopy) int {
+		return strings.Compare(a.DestinationIdentity, b.DestinationIdentity)
+	})
+	result, err := tx.NewInsert().Model(&copies).On("CONFLICT DO NOTHING").Exec(ctx)
 	if err != nil {
 		return fmt.Errorf("claim copies: %w", err)
 	}
 	if written, err := result.RowsAffected(); err != nil || int(written) != len(copies) {
 		return errors.Join(errClaimed, err)
+	}
+	ids := make([]string, len(copies))
+	for i, copy := range copies {
+		ids[i] = copy.PublicationID
+	}
+	return rememberRevisions(ctx, tx, ids...)
+}
+
+// rememberRevisions notes posts as OpenPost just wrote them.
+func rememberRevisions(ctx context.Context, tx bun.Tx, publicationIDs ...string) error {
+	if _, err := tx.NewRaw(`UPDATE crosspost_copies AS copy SET publication_revision = post.revision
+		FROM publications AS post WHERE post.id = copy.publication_id AND post.id IN (?)`, bun.List(publicationIDs)).Exec(ctx); err != nil {
+		return fmt.Errorf("remember written posts: %w", err)
 	}
 	return nil
 }

@@ -17,7 +17,8 @@ const noCopyTag = "nocopy"
 
 var (
 	hashtag = regexp.MustCompile(`#[\p{L}\p{M}\p{N}_]+`)
-	address = regexp.MustCompile(`(?i)https?://\S+`)
+	// An address ends at a space or at the punctuation of scripts without spaces.
+	address = regexp.MustCompile(`(?i)https?://[^\s、。，！？；：「」『』（）【】《》]+`)
 	// A handle written in the text, with or without its server.
 	handle = regexp.MustCompile(`@[\p{L}\p{N}_][\p{L}\p{N}_.-]*(?:@[\p{L}\p{N}.-]+)?`)
 )
@@ -31,12 +32,19 @@ type copyText struct {
 	whole [][2]int
 }
 
-// tagRanges finds a hashtag written on its own, in any letter case.
+// inAddress reports whether a place in the text belongs to a link.
+func inAddress(links [][]int, at int) bool {
+	return slices.ContainsFunc(links, func(link []int) bool { return at >= link[0] && at < link[1] })
+}
+
+// tagRanges finds a hashtag written on its own, in any letter case. The last
+// part of an address can look like one.
 func tagRanges(text, tag string) [][2]int {
 	var found [][2]int
+	links := address.FindAllStringIndex(text, -1)
 	for _, match := range hashtag.FindAllStringIndex(text, -1) {
 		before, _ := utf8.DecodeLastRuneInString(text[:match[0]])
-		if strings.EqualFold(text[match[0]+1:match[1]], tag) && (match[0] == 0 || !tagRune(before)) {
+		if strings.EqualFold(text[match[0]+1:match[1]], tag) && (match[0] == 0 || !tagRune(before)) && !inAddress(links, match[0]) {
 			found = append(found, [2]int{match[0], match[1]})
 		}
 	}
@@ -111,8 +119,7 @@ func writtenPeople(text string) []textEdit {
 	links := address.FindAllStringIndex(text, -1)
 	for _, match := range handle.FindAllStringIndex(text, -1) {
 		before, _ := utf8.DecodeLastRuneInString(text[:match[0]])
-		inLink := slices.ContainsFunc(links, func(link []int) bool { return match[0] >= link[0] && match[0] < link[1] })
-		if inLink || (match[0] > 0 && (tagRune(before) || before == '/' || before == '.')) {
+		if inAddress(links, match[0]) || (match[0] > 0 && (tagRune(before) || before == '/' || before == '.')) {
 			continue
 		}
 		written := strings.TrimRight(text[match[0]:match[1]], ".-")

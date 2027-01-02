@@ -208,7 +208,8 @@ func (s *Service) saveSource(ctx context.Context, db bun.IDB, source models.Cros
 	if !update.keep {
 		query = query.Set("position = ?, state = ?, state_message = ?, failures = ?, refused_connection = ?, last_checked_at = ?",
 			update.position, update.state, update.message, update.failures, update.refused, s.now()).
-			Set("not_before = ?", bun.NullTime{Time: update.notBefore}).
+			// Reading a thread may have been told to wait meanwhile.
+			Set("not_before = GREATEST(not_before, ?)", bun.NullTime{Time: update.notBefore}).
 			Set("last_post_at = GREATEST(last_post_at, ?)", bun.NullTime{Time: update.lastPost})
 	}
 	if _, err := query.Exec(ctx); err != nil {
@@ -224,6 +225,35 @@ func notBefore(update sourceUpdate) time.Time {
 	return update.notBefore
 }
 
+// networkWait is how long a network wants to be left alone.
+func networkWait(limited *platform.NativePostError) time.Duration {
+	if limited.RetryAfter <= 0 {
+		return 15 * time.Minute
+	}
+	return limited.RetryAfter
+}
+
+// waitsUntil is set while the network of a watched account wants no questions.
+func (s *Service) waitsUntil(ctx context.Context, accountID string) (time.Time, error) {
+	var until bun.NullTime
+	err := s.db.NewSelect().Model((*models.CrosspostSource)(nil)).Column("not_before").
+		Where("social_account_id = ? AND not_before > ?", accountID, s.now()).Scan(ctx, &until)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, fmt.Errorf("load waiting time of an account: %w", err)
+	}
+	return until.Time, nil
+}
+
+// leaveAlone makes every later read of a watched account wait.
+func (s *Service) leaveAlone(ctx context.Context, accountID string, until time.Time) error {
+	if _, err := s.db.NewUpdate().Model((*models.CrosspostSource)(nil)).
+		Set("not_before = GREATEST(not_before, ?), next_check_at = GREATEST(next_check_at, ?)", until, until).
+		Where("social_account_id = ?", accountID).Exec(ctx); err != nil {
+		return fmt.Errorf("save waiting time of an account: %w", err)
+	}
+	return nil
+}
+
 // notice reads one account and records its new posts.
 func (s *Service) notice(ctx context.Context, entry watched) error {
 	source, now := entry.source, s.now()
@@ -236,7 +266,7 @@ func (s *Service) notice(ctx context.Context, entry watched) error {
 			return s.saveSource(ctx, s.db, source, sourceUpdate{next: now.Add(reconnectPoll), keep: true})
 		}
 	}
-	page, err := s.read(ctx, entry.account, meteredListPosts, func(reader platform.AuthoredPostReader, token string, input platform.AuthoredPostRequest) (platform.AuthoredPostPage, error) {
+	page, err := s.read(ctx, entry.account, meteredListPosts, listCost, func(reader platform.AuthoredPostReader, token string, input platform.AuthoredPostRequest) (platform.AuthoredPostPage, error) {
 		input.Position, input.Since = source.Position, source.Since
 		return reader.ListAuthoredPosts(ctx, token, input)
 	})
@@ -286,11 +316,7 @@ func (s *Service) noticeFailure(ctx context.Context, entry watched, readErr erro
 		update.next = now.Add(reconnectPoll)
 		return s.askToReconnect(ctx, entry, update)
 	case status == platform.NativePostRateLimited:
-		wait := known.RetryAfter
-		if wait <= 0 {
-			wait = 15 * time.Minute
-		}
-		update.next = now.Add(wait)
+		update.next = now.Add(networkWait(known))
 		update.notBefore = update.next
 	case status == platform.NativePostCostLimited:
 		update.state, update.next = models.CrosspostSourcePaused, now.Add(budgetPoll)
@@ -371,7 +397,7 @@ func (s *Service) record(ctx context.Context, entry watched, page platform.Autho
 	}
 	var own ownPosts
 	if len(posts) > 0 {
-		if own, err = s.loadOwnPosts(ctx, account); err != nil {
+		if own, err = s.loadOwnPosts(ctx, account, oldestOf(posts, now.Add(-tooLate))); err != nil {
 			return err
 		}
 		posts = slices.DeleteFunc(posts, func(post platform.AuthoredPost) bool { return own.published(account.Platform, post.ID, post.Aliases) })
@@ -494,7 +520,7 @@ func recordPosts(ctx context.Context, tx bun.Tx, account models.SocialAccount, p
 func newItem(account models.SocialAccount, rule models.CrosspostRule, post platform.AuthoredPost, own ownPosts, quiet time.Duration, now time.Time) (models.CrosspostItem, bool) {
 	item := models.CrosspostItem{
 		ID: uuid.NewString(), WorkspaceID: rule.WorkspaceID, RuleID: rule.ID, OriginAccountID: account.ID,
-		OriginalID: post.ID, Excerpt: textutil.TruncateRunes(post.Text, excerptLength), SourceURL: post.URL,
+		OriginalID: post.ID, Excerpt: textutil.TruncateRunes(post.Text, excerptLength), TextHash: textHash(post.Text), SourceURL: post.URL,
 		PostedAt: post.CreatedAt, LastPartAt: post.CreatedAt, Parts: 1, State: models.CrosspostItemWaiting, CreatedAt: now,
 	}
 	if madeBefore(post.CreatedAt, rule.EnabledAt) || (rule.OnlyTag != "" && !hasTag(post.Text, rule.OnlyTag)) {
@@ -538,9 +564,27 @@ type ownPosts struct {
 	pending []ownpostidentity.Window
 }
 
+// oldestOf finds the first post made after a time. Older ones are past any doubt.
+func oldestOf(posts []platform.AuthoredPost, after time.Time) time.Time {
+	oldest := time.Time{}
+	for _, post := range posts {
+		if post.CreatedAt.IsZero() {
+			continue
+		}
+		if post.CreatedAt.Before(after) {
+			return after
+		}
+		if oldest.IsZero() || post.CreatedAt.Before(oldest) {
+			oldest = post.CreatedAt
+		}
+	}
+	return oldest
+}
+
 // loadOwnPosts reads unresolved publishing first. A receipt that arrives in
-// between is then among the identities.
-func (s *Service) loadOwnPosts(ctx context.Context, account models.SocialAccount) (ownPosts, error) {
+// between is then among the identities. Publishing counts when it can concern
+// a post made at oldest or later.
+func (s *Service) loadOwnPosts(ctx context.Context, account models.SocialAccount, oldest time.Time) (ownPosts, error) {
 	own := ownPosts{ids: map[string]struct{}{}}
 	connections := []models.SocialAccount{account}
 	if account.AccountID != "" {
@@ -553,7 +597,7 @@ func (s *Service) loadOwnPosts(ctx context.Context, account models.SocialAccount
 		return other.ID != account.ID && !sameIdentity(account, other)
 	})
 	for _, connection := range connections {
-		pending, err := ownpostidentity.UnresolvedWindows(ctx, s.db, connection, s.now())
+		pending, err := ownpostidentity.UnresolvedWindows(ctx, s.db, connection, oldest, s.now())
 		if err != nil {
 			return own, err
 		}

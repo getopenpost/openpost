@@ -197,6 +197,12 @@ func (s *Service) Delete(ctx context.Context, workspaceID, ruleID string, actor 
 		if err != nil {
 			return err
 		}
+		// Without its rule nothing publishes a draft any more.
+		if _, err := tx.NewUpdate().Model((*models.CrosspostCopy)(nil)).Set("automatic = FALSE").
+			Where("automatic AND item_id IN (SELECT id FROM crosspost_items WHERE rule_id = ?)", ruleID).
+			Where(isDraft, models.PublicationStatusDraft, models.PublicationStatusReady).Exec(ctx); err != nil {
+			return fmt.Errorf("leave drafts to a person: %w", err)
+		}
 		if _, err := tx.NewDelete().Model(&rule).WherePK().Exec(ctx); err != nil {
 			return err
 		}
@@ -288,6 +294,11 @@ func (s *Service) checkInput(ctx context.Context, workspaceID string, actor work
 	if err := checkAccounts(workspaceID, origin, input.DestinationAccountIDs, accounts); err != nil || !input.Enabled {
 		return err
 	}
+	// Accounts can turn out to be the same later, and the rule can still be
+	// turned off then.
+	if err := checkIdentities(input.DestinationAccountIDs, accounts); err != nil {
+		return err
+	}
 	budget, err := s.xBudget(ctx, workspaceID)
 	if err != nil {
 		return err
@@ -321,12 +332,33 @@ func checkAccounts(workspaceID string, origin models.SocialAccount, destinationI
 	return nil
 }
 
-// sameIdentity reports whether two connections lead to the same account on
-// the network, such as a direct one and one through another service.
-func sameIdentity(a, b models.SocialAccount) bool {
-	return a.Platform == b.Platform && a.AccountID != "" && a.AccountID == b.AccountID &&
-		platform.CanonicalServerURL(a.InstanceURL) == platform.CanonicalServerURL(b.InstanceURL)
+func checkIdentities(destinationIDs []string, accounts map[string]models.SocialAccount) error {
+	seen := map[string]bool{}
+	for _, id := range destinationIDs {
+		identity := networkIdentity(accounts[id])
+		if seen[identity] {
+			return &InputError{Message: accountLabel(accounts[id]) + " is connected twice. Choose one of them."}
+		}
+		seen[identity] = true
+	}
+	return nil
 }
+
+// networkIdentity names an account on its network, whatever connection leads
+// there: a direct one, one through another service or one of another
+// workspace. Only some networks have servers that each give out their own IDs.
+func networkIdentity(account models.SocialAccount) string {
+	if account.AccountID == "" {
+		return "connection " + account.ID
+	}
+	server := ""
+	if platform.IsInstanceScopedProvider(account.Platform) {
+		server = platform.CanonicalServerURL(account.InstanceURL)
+	}
+	return account.Platform + " " + server + " " + account.AccountID
+}
+
+func sameIdentity(a, b models.SocialAccount) bool { return networkIdentity(a) == networkIdentity(b) }
 
 func saveRule(ctx context.Context, tx bun.Tx, rule models.CrosspostRule, destinationIDs []string) error {
 	if _, err := tx.NewUpdate().Model(&rule).WherePK().ExcludeColumn("id", "workspace_id", "created_at").Exec(ctx); err != nil {

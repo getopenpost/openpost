@@ -43,6 +43,11 @@
 
 	const missing = new SvelteSet<string>();
 
+	/** Another post can share the picture, so it may already be gone when this one fails to load. */
+	function leaveOut(picture: { id: string } | undefined) {
+		if (picture) missing.add(picture.id);
+	}
+
 	/** The picture's own shape, held between a tall portrait and a wide banner. */
 	function shape({ width, height }: { width?: number; height?: number }) {
 		if (!width || !height) return '4 / 3';
@@ -90,14 +95,14 @@
 										loading="lazy"
 										decoding="async"
 										class="size-full object-cover"
-										onerror={() => missing.add(picture.id)}
+										onerror={() => leaveOut(picture)}
 									/>
 								{:else}
 									<MediaPreviewImage
 										mediaId={picture.id}
 										alt=""
 										class="size-full object-cover"
-										onMissing={() => missing.add(picture.id)}
+										onMissing={() => leaveOut(picture)}
 									/>
 								{/if}
 							</div>

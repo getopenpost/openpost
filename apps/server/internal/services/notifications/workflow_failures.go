@@ -32,9 +32,9 @@ func NewWorkflowFailureOutcome(facts WorkflowFailureFacts) (Outcome, error) {
 
 func materializeWorkflowFailure(value semanticOutcome) (createInput, error) {
 	input := baseOutcomeInput(value)
-	input.Title, input.Body = "A workflow failed", "Open the run to see why and fix it."
+	input.Title, input.Body = "A workflow failed", "Open the run to see why."
 	if name := payloadString(value.payload["workflow_name"]); name != "" {
-		input.Body = `"` + name + `" could not finish. Open the run to see why and fix it.`
+		input.Body = `"` + name + `" could not finish. Open the run to see why.`
 	}
 	input.Href = workflowRunHref(payloadString(value.payload["run_id"]), value.workspaceID)
 	input.Actions = []models.NotificationAction{{Label: "View workflow run", Href: input.Href, Kind: "primary"}}

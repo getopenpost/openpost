@@ -128,6 +128,7 @@ func TestPlainRoutesSayWhatLimitsStrangers(t *testing.T) {
 	mcp := handlers.NewMCPHandler(db, authenticator)
 	mcp.SetMediaHandler(media)
 
+	var developmentBuild bool
 	newServer := func(withMetadata bool) *echo.Echo {
 		e := echo.New()
 		if withMetadata {
@@ -145,7 +146,7 @@ func TestPlainRoutesSayWhatLimitsStrangers(t *testing.T) {
 			discovery:     handlers.NewPublicDiscoveryHandler("https://openpost.test", "1.0.0"),
 			mcp:           mcp, mcpOAuth: oauth,
 		}.register(e)
-		handlers.NewE2EDeliveryProjectionHandler(db, authenticator).RegisterRoutes(e)
+		developmentBuild = registerE2EDeliveryProjection(e, db, authenticator, true) == nil
 		registerSpaRoutesFromFS(e, withAppRoutes(fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}, "/"), db, "", false, true, nil)
 		return e
 	}
@@ -181,6 +182,8 @@ func TestPlainRoutesSayWhatLimitsStrangers(t *testing.T) {
 		})
 	}
 	for route := range plainRouteRules {
-		require.True(t, registered[route], "%s is gone, remove its rule", route)
+		if developmentBuild || !strings.Contains(route, "/e2e/") {
+			require.True(t, registered[route], "%s is gone, remove its rule", route)
+		}
 	}
 }

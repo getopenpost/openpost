@@ -115,8 +115,6 @@ func (s *AccountSaver) SaveAccountFromInput(ctx context.Context, input SaveAccou
 // alongside runs last inside that transaction. A caller that must change its
 // own rows together with the accounts does it there, and an error from it saves
 // nothing. It must only touch the database, because the workspace is locked.
-//
-//nolint:gocyclo // Validation, grant grouping, slug allocation, and writes share one transaction boundary.
 func (s *AccountSaver) SaveAccountsFromInputs(ctx context.Context, inputs []SaveAccountInput, alongside ...func(context.Context, bun.Tx) error) ([]*models.SocialAccount, error) {
 	if len(inputs) == 0 {
 		return nil, fmt.Errorf("at least one account is required")

@@ -120,7 +120,7 @@ func OpenPool(ctx context.Context, dsn, role string) (*pgxpool.Pool, error) {
 	config.ConnConfig.RuntimeParams["timezone"] = "UTC"
 	config.AfterConnect = scanTimesInUTC
 	pool := poolConfigForRole(role)
-	config.MaxConns = int32(pool.MaxOpenConnections) //nolint:gosec // Role budgets are small constants.
+	config.MaxConns = int32(pool.MaxOpenConnections)
 	config.MaxConnLifetime = pool.ConnectionMaxLifetime
 	config.MaxConnIdleTime = pool.ConnectionMaxIdleTime
 	return pgxpool.NewWithConfig(ctx, config)

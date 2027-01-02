@@ -217,5 +217,5 @@ func randomJitter(interval time.Duration) time.Duration {
 	if interval < 10 {
 		return 0
 	}
-	return rand.N(interval / 10)
+	return rand.N(interval / 10) //nolint:gosec // It only spreads work over time.
 }

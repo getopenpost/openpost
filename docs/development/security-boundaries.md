@@ -6,6 +6,8 @@ description: Who owns each security decision in OpenPost, and which check fails 
 
 Each decision below has one owner. New code calls the owner, and a test or linter rule fails when it doesn't. When such a check fails, move the code to the owner. An exception belongs in the list next to the check, with its reason.
 
+The linter also catches the general patterns that have no owner here, such as weak random numbers, cookies without their flags and SQL put together from text (`gosec`). An exception names its rule and says why the line is safe.
+
 ## Who is asking
 
 | You are adding                                     | Use                                                                                                                                                                 | Fails without it                                                                         |

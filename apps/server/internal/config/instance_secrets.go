@@ -260,7 +260,7 @@ func writeInstanceSecrets(path string, stored instanceSecretsFile) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("create the instance secrets folder %s: %w", dir, err)
 	}
-	encoded, err := json.MarshalIndent(stored, "", "  ")
+	encoded, err := json.MarshalIndent(stored, "", "  ") //nolint:gosec // This file is where they are kept.
 	if err != nil {
 		return err
 	}

@@ -357,7 +357,6 @@ func TestDirectUploadTemporaryFailureKeepsSessionRetryable(t *testing.T) {
 		// immediately before inspectMediaImage runs.
 		reqCtx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		//nolint:staticcheck // Test hook fires synchronously right before inspectMediaImage.
 		srv.db.AddQueryHook(&cancelAfterQueryHook{fragment: "COALESCE(SUM(size), 0)", cancel: cancel})
 
 		payload, err := json.Marshal(map[string]any{"workspace_id": "ws-1"})

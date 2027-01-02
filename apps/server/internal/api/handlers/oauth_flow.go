@@ -329,7 +329,6 @@ func isXOAuth1Callback(input *OAuthCallbackInput) bool {
 	return input.Platform == "x" && (input.OAuthToken != "" || input.Denied != "")
 }
 
-//nolint:gocyclo
 func (h *OAuthHandler) Callback(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "oauth-callback",

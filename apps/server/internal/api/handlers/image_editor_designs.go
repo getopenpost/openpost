@@ -309,7 +309,6 @@ func (h *ImageEditorHandler) getDesign(ctx context.Context, input *GetImageEdito
 	return &GetImageEditorDesignOutput{Body: *response}, nil
 }
 
-//nolint:gocyclo // The transaction keeps validation, CAS, page replacement, references, and recovery atomic.
 func (h *ImageEditorHandler) updateDesign(ctx context.Context, input *UpdateImageEditorDesignInput) (*UpdateImageEditorDesignOutput, error) {
 	if err := h.ensureEnabled(); err != nil {
 		return nil, err

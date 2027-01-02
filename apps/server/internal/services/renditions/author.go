@@ -211,8 +211,6 @@ func (a *Authoring) outputInputs(input VariantInput, join bool) ([]OutputInput, 
 
 // output derives one post of an account: its own decisions where it made any,
 // the shared content everywhere else.
-//
-//nolint:gocyclo // Text, mentions, polls, links and media of one output resolve in this order.
 func (a *Authoring) output(rendition models.Rendition, destination map[string]any, input OutputInput, position, outputCount int) (Output, error) {
 	index, found := a.sourceFor(position, input.PublicationSegmentID)
 	if !found {

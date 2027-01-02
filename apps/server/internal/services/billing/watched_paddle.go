@@ -20,7 +20,7 @@ func newWatchedPaddle(refused func()) watchedPaddle {
 }
 
 func (c watchedPaddle) Do(request *http.Request) (*http.Response, error) {
-	response, err := c.Client.Do(request)
+	response, err := c.Client.Do(request) //nolint:gosec // The Paddle SDK writes the address.
 	if err == nil && c.refused != nil &&
 		(response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden) {
 		c.refused()

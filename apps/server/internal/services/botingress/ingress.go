@@ -196,7 +196,6 @@ func (s *Service) prepareNonConnectionEvent(request AcceptRequest) (*models.BotI
 	return buildIngressEvent(provider, normalized, credentialClaims{}, now), now, nil
 }
 
-//nolint:gocyclo // Local code check, DB lookup, per-sender rate limit, and registered provider check must stay ordered.
 func (s *Service) prepareConnectionEvent(ctx context.Context, request AcceptRequest) (*models.BotIngressEvent, credentialClaims, time.Time, error) {
 	provider, normalized, now, err := s.decodeAndNormalizeRequest(request)
 	if err != nil {

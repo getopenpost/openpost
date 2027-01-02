@@ -670,7 +670,7 @@ func styleBuiltinDefaultText(value string) string {
 }
 
 func mockBuiltinText(value string) string {
-	rng := rand.New(rand.NewSource(0))
+	rng := rand.New(rand.NewSource(0)) //nolint:gosec // The same words always get the same letters.
 	out := make([]rune, 0, len([]rune(value)))
 	lastWasUpper := true
 	swapChance := 0.5

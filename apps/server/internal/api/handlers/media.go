@@ -480,7 +480,6 @@ type CompleteMediaUploadSessionOutput struct {
 	Body       MediaUploadResult
 }
 
-//nolint:gocyclo
 func (h *MediaHandler) RegisterRoutes(api huma.API) {
 	h.registerMediaReadRoutes(api)
 	h.registerMediaMutationRoutes(api)

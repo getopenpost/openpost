@@ -284,8 +284,6 @@ type mcpVariantMetrics struct {
 // getPostMetrics reads stored analytics snapshots for a post's variants. It
 // never calls providers: collection stays in the analytics service, and this
 // operation only normalizes what is already stored.
-//
-//nolint:gocyclo // Snapshot measurement keys must stay distinct from unmeasured zero values.
 func (h *MCPHandler) getPostMetrics(ctx context.Context, userID string, args map[string]any) (any, *mcpError) {
 	postID, rpcErr := decodeMCPPublicationID(args, "invalid get_post_metrics arguments")
 	if rpcErr != nil {

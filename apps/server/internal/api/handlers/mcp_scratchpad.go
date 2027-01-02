@@ -84,7 +84,6 @@ func mcpScratchpadTools() []mcpOperationDefinition {
 	}
 }
 
-//nolint:gocyclo // Flat operation dispatch, with a shared authorization and validation boundary.
 func (h *MCPHandler) callScratchpadTool(ctx context.Context, userID, name string, args map[string]any) (any, *mcpError) {
 	workspaceID := workspaceIDFromMCPArguments(args)
 	if err := h.ensureWorkspaceEditAccess(ctx, userID, workspaceID); err != nil {

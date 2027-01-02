@@ -59,7 +59,6 @@ type candidateBuilder struct {
 	signals        map[string]struct{}
 }
 
-//nolint:gocyclo
 func (b *BlueskyAdapter) DiscoverGrowthCandidates(ctx context.Context, input GrowthDiscoveryInput) ([]GrowthCandidate, error) {
 	if strings.TrimSpace(input.AccessToken) == "" {
 		return nil, fmt.Errorf("bluesky discovery requires an access token")

@@ -318,7 +318,7 @@ func copyTree(source, destination string) error {
 			if err != nil {
 				return err
 			}
-			return os.Symlink(link, target)
+			return os.Symlink(link, target) //nolint:gosec // The operator copies folders of their own stopped server.
 		}
 		if !entry.Type().IsRegular() {
 			return fmt.Errorf("cannot copy %s: unsupported file type", path)

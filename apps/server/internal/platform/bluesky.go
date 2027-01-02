@@ -897,7 +897,7 @@ var blueskyRecordKeyPattern = regexp.MustCompile(`^[234567a-j][2-7a-z]{12}$`)
 // newBlueskyRecordKey returns an AT Protocol TID, the key format post records
 // require: 53 bits of microseconds and 10 random bits in sortable base32.
 func newBlueskyRecordKey(now time.Time) string {
-	return blueskyRecordKey(now, rand.IntN(1<<10))
+	return blueskyRecordKey(now, rand.IntN(1<<10)) //nolint:gosec // A record key is public.
 }
 
 func blueskyRecordKey(at time.Time, clock int) string {

@@ -181,7 +181,6 @@ func (h *OAuthHandler) GetAccountSelection(api huma.API) {
 	})
 }
 
-//nolint:gocyclo // Validation and the atomic multi-account handoff share one OAuth completion boundary.
 func (h *OAuthHandler) CompleteAccountSelection(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "complete-account-selection",

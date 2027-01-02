@@ -349,7 +349,6 @@ func validateImageImageEditorBackground(background *ImageEditorPageBackground) e
 	return nil
 }
 
-//nolint:gocyclo // Layer-specific validation is centralized so every write path enforces identical limits.
 func validateImageEditorLayer(layer ImageEditorLayer) error {
 	if err := validateImageEditorBaseLayer(layer); err != nil {
 		return err

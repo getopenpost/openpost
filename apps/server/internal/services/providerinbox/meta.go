@@ -74,7 +74,7 @@ func (app MetaApp) verifySubscription(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	_, _ = io.WriteString(w, query.Get("hub.challenge"))
+	_, _ = io.WriteString(w, query.Get("hub.challenge")) //nolint:gosec // Plain text, for callers who know the verify token.
 }
 
 func (s *Service) receiveMeta(w http.ResponseWriter, r *http.Request, app MetaApp) {

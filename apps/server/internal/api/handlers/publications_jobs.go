@@ -98,7 +98,6 @@ func (h *PublicationHandler) queuePublicationNowExpected(
 	})
 }
 
-//nolint:gocyclo // Queue creation, revision checks, schedule state, and rendition state must commit as one transition.
 func (h *PublicationHandler) queuePublicationWithRunAt(
 	ctx context.Context,
 	publicationID string,

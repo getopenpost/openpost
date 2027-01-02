@@ -349,7 +349,6 @@ func parseMessageCursor(value string) (*messaging.MessageCursor, error) {
 	}, nil
 }
 
-//nolint:gocyclo // Each branch registers an independent, typed capability endpoint.
 func (h *EngagementMessagingHandler) RegisterRoutes(api huma.API) {
 	h.registerEngagementRoutes(api)
 	h.registerConversationRoutes(api)

@@ -626,7 +626,6 @@ func (s *Service) AppendCertification(ctx context.Context, approvalReviewID stri
 	return s.ledger.AppendCertification(ctx, approvalReviewID, evidence)
 }
 
-//nolint:gocyclo // Validation keeps read and publish evidence bound to their independently derived contracts.
 func (s *Service) validateCertificationContract(config RuntimeConfiguration, evidence CertificationEvidence) error {
 	if evidence.Subject.DeploymentEnvironment != s.deployment ||
 		!config.matches(evidence.Subject) {

@@ -262,10 +262,11 @@ func copyTable(ctx context.Context, tx pgx.Tx, source *sql.Tx, table tablePlan, 
 		selects[i] = "+" + quoteSQLite(column.Name)
 		names[i] = column.Name
 	}
-	rows, err := source.QueryContext(ctx, "SELECT "+strings.Join(selects, ", ")+" FROM "+quoteSQLite(table.Name)+" ORDER BY rowid")
+	query := "SELECT " + strings.Join(selects, ", ") + " FROM " + quoteSQLite(table.Name) //nolint:gosec // Every name in it is quoted.
+	rows, err := source.QueryContext(ctx, query+" ORDER BY rowid")
 	if err != nil {
 		// WITHOUT ROWID tables have no rowid; their order does not matter.
-		rows, err = source.QueryContext(ctx, "SELECT "+strings.Join(selects, ", ")+" FROM "+quoteSQLite(table.Name))
+		rows, err = source.QueryContext(ctx, query)
 	}
 	if err != nil {
 		return 0, fmt.Errorf("read SQLite table %s: %w", table.Name, err)

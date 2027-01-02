@@ -311,7 +311,6 @@ func (h *PublicationHandler) RegisterRoutes(api huma.API) {
 	h.replyToRendition(api)
 }
 
-//nolint:gocyclo
 func (h *PublicationHandler) createPublication(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "create-publication",

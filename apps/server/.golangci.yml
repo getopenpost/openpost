@@ -14,11 +14,13 @@ linters:
     - gocritic
     - gocyclo
     - godot
+    - gosec
     - govet
     - ineffassign
     - misspell
     - nakedret
     - noctx
+    - nolintlint
     - prealloc
     - revive
     - rowserrcheck
@@ -118,6 +120,17 @@ linters:
         - pattern: '^html\.Parse(WithOptions|Fragment|FragmentWithOptions)?$'
           pkg: '^golang\.org/x/net/html$'
           msg: "Use internal/webhtml.Parse instead of html.Parse*."
+    # Security patterns no other rule here covers. Left out: the ones that
+    # flag reviewed, ordinary code all over the server.
+    gosec:
+      excludes:
+        - G101 # names that contain "token" or "secret"
+        - G104 # unchecked errors, which errcheck reports
+        - G115 # integer conversions
+        - G304 # opening a file by a variable name
+        - G602 # slice bounds, which it misjudges in loops
+        - G703 # the same, followed through the program
+        - G706 # log lines with outside text, which slog escapes
     gocyclo:
       min-complexity: 15
     gocognit:
@@ -134,6 +147,11 @@ linters:
         - atomic
       disable:
         - shadow
+    # An exception says which rule it is for and why it is safe.
+    nolintlint:
+      require-specific: true
+      require-explanation: true
+      allow-no-explanation: [gocyclo, misspell]
     revive:
       rules:
         - name: blank-imports
@@ -192,6 +210,7 @@ linters:
           - errcheck
           - gocyclo
           - gocognit
+          - gosec
         path: _test\.go
       - linters:
           - dupl

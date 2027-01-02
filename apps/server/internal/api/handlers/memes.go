@@ -713,7 +713,6 @@ func (h *MemeHandler) previewMeme(ctx context.Context, input *PreviewMemeInput) 
 	return output, nil
 }
 
-//nolint:gocyclo // The save, recipe, and compensation branches stay together so partial success is handled in one place.
 func (h *MemeHandler) renderMeme(ctx context.Context, input *RenderMemeInput) (*RenderMemeOutput, error) {
 	if err := h.requireWorkspaceAccess(ctx, input.Body.WorkspaceID, true); err != nil {
 		return nil, err

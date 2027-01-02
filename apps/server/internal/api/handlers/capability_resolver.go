@@ -728,7 +728,6 @@ func (h *CapabilityResolverHandler) resolveSegments(
 	return segments, nil
 }
 
-//nolint:gocyclo
 func (h *CapabilityResolverHandler) mergeAccountCapability(
 	ctx context.Context,
 	account models.SocialAccount,

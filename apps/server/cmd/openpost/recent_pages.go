@@ -88,8 +88,12 @@ func (p *recentPages) keepFile(webFS fs.FS, name string, now time.Time) error {
 }
 
 func (p *recentPages) prune(before time.Time) error {
-	root := filepath.Join(p.dir, filepath.FromSlash(pageCodeRoot))
-	return filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
+	dir, err := os.OpenRoot(p.dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Close() }()
+	return fs.WalkDir(dir.FS(), pageCodeRoot, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
 		}
@@ -98,7 +102,7 @@ func (p *recentPages) prune(before time.Time) error {
 			return err
 		}
 		if info.ModTime().Before(before) {
-			return os.Remove(name)
+			return dir.Remove(name)
 		}
 		return nil
 	})

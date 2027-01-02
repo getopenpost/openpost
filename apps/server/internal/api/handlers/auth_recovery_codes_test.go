@@ -89,7 +89,6 @@ func TestTOTPRecoveryCodeLifecycle(t *testing.T) {
 	require.NotContains(t, setupChallenge.Payload, setupBody.Body.ManualEntryKey)
 	var setupPayload totpSetupPayload
 	require.NoError(t, json.Unmarshal([]byte(setupChallenge.Payload), &setupPayload))
-	require.Empty(t, setupPayload.Secret)
 	require.NotEmpty(t, setupPayload.SecretEncrypted)
 	secretBytes, err := base64.StdEncoding.DecodeString(setupPayload.SecretEncrypted)
 	require.NoError(t, err)

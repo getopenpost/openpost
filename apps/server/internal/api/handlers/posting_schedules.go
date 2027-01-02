@@ -583,7 +583,6 @@ func suggestionDays(requested []int) ([]int, error) {
 	return days, nil
 }
 
-//nolint:gocyclo
 func (h *PostingScheduleHandler) GetNextAvailableSlot(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "get-next-available-slot",

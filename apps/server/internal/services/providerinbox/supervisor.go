@@ -53,7 +53,7 @@ func (s *Service) RunLeasedStream(ctx context.Context, accountID string, eligibl
 		if s.now().Sub(started) > time.Minute {
 			delay = time.Second
 		}
-		timer := time.NewTimer(delay + time.Duration(rand.Int64N(int64(delay/2+1))))
+		timer := time.NewTimer(delay + time.Duration(rand.Int64N(int64(delay/2+1)))) //nolint:gosec // It only spreads work over time.
 		select {
 		case <-ctx.Done():
 			timer.Stop()

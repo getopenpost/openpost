@@ -426,7 +426,6 @@ type loginChallengePayload struct {
 }
 
 type totpSetupPayload struct {
-	Secret             string   `json:"secret,omitempty"`
 	SecretEncrypted    string   `json:"secret_encrypted,omitempty"`
 	RecoveryBatchID    string   `json:"recovery_batch_id,omitempty"`
 	RecoveryCodeHashes []string `json:"recovery_code_hashes,omitempty"`
@@ -2226,7 +2225,7 @@ func (h *AuthHandler) issueAuthSession(
 }
 
 func sessionCookie(token string, expiresAt time.Time, secure bool) *http.Cookie {
-	return &http.Cookie{
+	return &http.Cookie{ //nolint:gosec // Secure is off only when people reach the server over HTTP.
 		Name:     "openpost_session",
 		Value:    token,
 		Path:     "/",
@@ -2239,7 +2238,7 @@ func sessionCookie(token string, expiresAt time.Time, secure bool) *http.Cookie 
 }
 
 func expiredSessionCookie(secure bool) *http.Cookie {
-	cookie := sessionCookie("", time.Unix(1, 0), secure)
+	cookie := sessionCookie("", time.Unix(1, 0), secure) //nolint:gosec // It has the flags of the cookie it ends.
 	cookie.MaxAge = -1
 	return cookie
 }
@@ -2340,14 +2339,11 @@ func (h *AuthHandler) deleteChallenge(ctx context.Context, challengeID string) e
 }
 
 func (h *AuthHandler) resolveTOTPSetupSecret(payload totpSetupPayload) (string, error) {
-	if payload.SecretEncrypted != "" {
-		secretEnc, err := base64.StdEncoding.DecodeString(payload.SecretEncrypted)
-		if err != nil {
-			return "", err
-		}
-		return h.encryptor.Decrypt(secretEnc)
+	secretEnc, err := base64.StdEncoding.DecodeString(payload.SecretEncrypted)
+	if err != nil {
+		return "", err
 	}
-	return payload.Secret, nil
+	return h.encryptor.Decrypt(secretEnc)
 }
 
 func (h *AuthHandler) loadVerifiedTOTPSetupChallenge(

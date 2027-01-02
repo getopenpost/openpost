@@ -167,7 +167,7 @@ func selectTarget(row models.TrackedLink, now time.Time) (string, string) {
 		total += t.Weight
 	}
 	if total > 0 {
-		choice := rand.IntN(total)
+		choice := rand.IntN(total) //nolint:gosec // It only shares visitors between addresses.
 		for i, t := range row.Targets {
 			choice -= t.Weight
 			if choice < 0 {

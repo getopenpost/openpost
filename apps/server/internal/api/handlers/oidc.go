@@ -839,7 +839,7 @@ func oidcRedirectWithCookies(location string, cookies ...*http.Cookie) *huma.Str
 }
 
 func oidcBindingCookie(value string, expiresAt time.Time, secure bool) *http.Cookie {
-	return &http.Cookie{
+	return &http.Cookie{ //nolint:gosec // Secure is off only when people reach the server over HTTP.
 		Name:     oidcBindingCookieName,
 		Value:    value,
 		Path:     "/api/v1/auth/oidc/",
@@ -852,7 +852,7 @@ func oidcBindingCookie(value string, expiresAt time.Time, secure bool) *http.Coo
 }
 
 func expiredOIDCBindingCookie(secure bool) *http.Cookie {
-	cookie := oidcBindingCookie("", time.Unix(1, 0), secure)
+	cookie := oidcBindingCookie("", time.Unix(1, 0), secure) //nolint:gosec // It has the flags of the cookie it ends.
 	cookie.MaxAge = -1
 	return cookie
 }

@@ -1909,8 +1909,6 @@ func withoutUnmetDependencies(definitions []SettingDefinition, settings map[stri
 
 // mediaItemCapability selects the capability for one media item, keeping only
 // the media-item settings that apply to that item's own shape.
-//
-//nolint:gocyclo
 func mediaItemCapability(provider, outputProfile, fallbackProfile string, media MediaItem) (Capability, bool) {
 	shape := resolveMediaShape([]ResolveSegment{{Media: []MediaItem{media}}}, "")
 	capability, ok := findOutputForValidation(provider, outputProfile, fallbackProfile, shape)

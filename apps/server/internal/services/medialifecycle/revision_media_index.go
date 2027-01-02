@@ -276,7 +276,7 @@ func designRevisionSnapshotMediaIDs(compressed []byte) ([]string, error) {
 	if err != nil {
 		return nil, designRevisionSnapshotIndexError{code: "invalid_compression", err: err}
 	}
-	defer reader.Close() //nolint:errcheck
+	defer reader.Close()
 	data, err := bounded.Prefix(reader, revisionSnapshotBackfillLimit+1)
 	if err != nil {
 		return nil, designRevisionSnapshotIndexError{code: "read_failed", err: err}

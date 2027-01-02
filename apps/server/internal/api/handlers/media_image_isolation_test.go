@@ -286,7 +286,7 @@ func TestMediaUploadParallelUploadsBoundWorkersAcrossCallers(t *testing.T) {
 	}
 
 	stats := imageprepare.Stats()
-	require.LessOrEqual(t, stats.PeakChildren, imageprepare.PoolTotalUnits, "concurrent image worker children must stay within the pool limit")
+	require.LessOrEqual(t, stats.PeakChildren, imageprepare.MaxWorkers, "concurrent image worker children must stay within the pool limit")
 	require.Zero(t, stats.ActiveChildren)
 }
 

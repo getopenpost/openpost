@@ -87,6 +87,9 @@ func (h *MediaHandler) prepareImage(ctx context.Context, userID, mediaID string,
 		if errors.Is(err, imageprepare.ErrAnimated) {
 			return nil, huma.Error422UnprocessableEntity("Animated images cannot be fitted without losing frames")
 		}
+		if errors.Is(err, imageprepare.ErrNeedsMoreMemory) {
+			return nil, huma.Error422UnprocessableEntity("This image is too large for this server to resize. Make it smaller or save it as a JPEG")
+		}
 		return nil, huma.Error422UnprocessableEntity("Could not fit this image within destination limits")
 	}
 	altText := original.AltText

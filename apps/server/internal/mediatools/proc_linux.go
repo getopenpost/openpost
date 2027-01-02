@@ -5,6 +5,7 @@ package mediatools
 import (
 	"errors"
 	"os"
+	"strconv"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -34,6 +35,8 @@ func applyMemoryLimit(pid int, limitBytes uint64) error {
 	if err := unix.Prlimit(pid, unix.RLIMIT_AS, nil, &cur); err == nil && cur.Max < limitBytes {
 		limitBytes = cur.Max
 	}
+	// When the server itself runs out of memory, this child goes first.
+	_ = os.WriteFile("/proc/"+strconv.Itoa(pid)+"/oom_score_adj", []byte("500"), 0)
 	if err := unix.Prlimit(pid, unix.RLIMIT_AS, &unix.Rlimit{Cur: limitBytes, Max: limitBytes}, nil); !errors.Is(err, syscall.ESRCH) {
 		return err
 	}

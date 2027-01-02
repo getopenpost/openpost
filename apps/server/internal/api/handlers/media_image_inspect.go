@@ -93,6 +93,8 @@ func mapMediaImageInspectError(err error) error {
 		return mediaImageTemporaryHTTPError(err)
 	case errors.Is(err, imageprepare.ErrTIFF):
 		return errors.New("TIFF images are not supported; convert the image to JPEG or PNG")
+	case errors.Is(err, imageprepare.ErrNeedsMoreMemory):
+		return errors.New("this picture is too large for this server to open; make it smaller or save it as a JPEG")
 	case errors.Is(err, imageprepare.ErrDimensions):
 		return fmt.Errorf("image cannot exceed %d pixels", mediaUploadMaxImagePixels)
 	default:

@@ -24,10 +24,9 @@ const (
 	maxWorkerHeaderBytes = 64 * 1024
 	defaultWaitTimeout   = 10 * time.Second
 
-	// PoolTotalUnits represents a 2 GiB combined memory budget across active
-	// image workers (512 MiB per unit). Small images take 1 unit (four run at
-	// once across callers); the largest images take all 4 units and run alone.
-	PoolTotalUnits int64 = 4
+	// MaxWorkers is how many pictures are worked on at the same time. Their
+	// memory is bounded separately, by what the server has (memory.go).
+	MaxWorkers int64 = 4
 
 	opInspect     = "inspect"
 	opFit         = "fit"
@@ -84,7 +83,7 @@ func CallerFor(userID, workspaceID string) Caller {
 // sweeps) to one shared background caller capped at one concurrent worker.
 func BackgroundCaller() Caller { return Caller{key: "background", background: true} }
 
-var defaultRunner = newWorkerRunner(PoolTotalUnits, 2, 16)
+var defaultRunner = newWorkerRunner(serverBudget, MaxWorkers, 2, 16)
 
 // WorkerStats reports lifetime and active concurrency metrics for image workers.
 type WorkerStats struct {
@@ -127,7 +126,7 @@ type workerRunner struct {
 	bgPool        *inflight.Pool
 	callerPool    *inflight.Pool
 	memoryPool    *inflight.Pool
-	totalUnits    int64
+	budget        memoryBudget
 	waitTimeout   time.Duration
 	decodeTimeout time.Duration
 	spawnCmd      func(context.Context) (*exec.Cmd, error)
@@ -137,12 +136,12 @@ type workerRunner struct {
 	peakChildren   atomic.Int64
 }
 
-func newWorkerRunner(totalUnits, perCaller int64, waitingPerCaller int) *workerRunner {
+func newWorkerRunner(budget memoryBudget, workers, perCaller int64, waitingPerCaller int) *workerRunner {
 	return &workerRunner{
 		bgPool:        inflight.New(inflight.Limits{Total: 1, PerCaller: 1, WaitingPerCaller: 4}),
-		callerPool:    inflight.New(inflight.Limits{Total: totalUnits, PerCaller: perCaller, WaitingPerCaller: waitingPerCaller}),
-		memoryPool:    inflight.New(inflight.Limits{Total: totalUnits, PerCaller: totalUnits, WaitingPerCaller: waitingPerCaller}),
-		totalUnits:    totalUnits,
+		callerPool:    inflight.New(inflight.Limits{Total: workers, PerCaller: perCaller, WaitingPerCaller: waitingPerCaller}),
+		memoryPool:    budget.newPool(waitingPerCaller),
+		budget:        budget,
 		waitTimeout:   defaultWaitTimeout,
 		decodeTimeout: defaultDecodeTimeout,
 		spawnCmd: func(ctx context.Context) (*exec.Cmd, error) {
@@ -208,11 +207,15 @@ func (r *workerRunner) prepare(ctx context.Context, caller Caller, input []byte,
 	}, nil
 }
 
-func (r *workerRunner) acquire(ctx context.Context, caller Caller, units int64) (func(), error) {
+// acquire waits for a worker slot and the memory one request needs, in MiB.
+func (r *workerRunner) acquire(ctx context.Context, caller Caller, memory int64) (func(), error) {
 	if caller.key == "" {
 		return nil, inflight.ErrNoCaller
 	}
-	units = min(max(units, 1), r.totalUnits)
+	if memory > r.budget.alone {
+		return nil, ErrNeedsMoreMemory
+	}
+	memory = min(memory, r.budget.pool)
 	waitCtx, waitCancel := context.WithTimeout(ctx, r.waitTimeout)
 	defer waitCancel()
 
@@ -224,7 +227,7 @@ func (r *workerRunner) acquire(ctx context.Context, caller Caller, units int64) 
 	if caller.background && r.bgPool != nil {
 		steps = append(steps, step{r.bgPool, 1})
 	}
-	steps = append(steps, step{r.callerPool, 1}, step{r.memoryPool, units})
+	steps = append(steps, step{r.callerPool, 1}, step{r.memoryPool, memory})
 
 	releases := make([]func(), 0, len(steps))
 	releaseAll := func() {
@@ -256,7 +259,8 @@ func (r *workerRunner) call(ctx context.Context, caller Caller, req workerReques
 	if HasTIFFSignature(input) || HasTIFFSignature(second) {
 		return workerResponse{}, nil, nil, ErrTIFF
 	}
-	release, err := r.acquire(ctx, caller, estimateWorkerUnits(req.Op, input, second))
+	memory := req.reservation(input, second)
+	release, err := r.acquire(ctx, caller, memory)
 	if err != nil {
 		return workerResponse{}, nil, nil, err
 	}
@@ -271,7 +275,7 @@ func (r *workerRunner) call(ctx context.Context, caller Caller, req workerReques
 	decodeCtx, decodeCancel := context.WithTimeout(ctx, r.decodeTimeout)
 	defer decodeCancel()
 
-	resp, payload, thumbs, err := r.execWorker(ctx, decodeCtx, io.MultiReader(&headerBuf, bytes.NewReader(input), bytes.NewReader(second)))
+	resp, payload, thumbs, err := r.execWorker(ctx, decodeCtx, memory, io.MultiReader(&headerBuf, bytes.NewReader(input), bytes.NewReader(second)))
 	if err != nil {
 		return workerResponse{}, nil, nil, err
 	}
@@ -281,12 +285,13 @@ func (r *workerRunner) call(ctx context.Context, caller Caller, req workerReques
 	return resp, payload, thumbs, nil
 }
 
-func (r *workerRunner) execWorker(ctx, decodeCtx context.Context, stdin io.Reader) (workerResponse, []byte, []Thumbnail, error) {
+func (r *workerRunner) execWorker(ctx, decodeCtx context.Context, memory int64, stdin io.Reader) (workerResponse, []byte, []Thumbnail, error) {
 	cmd, err := r.spawnCmd(decodeCtx)
 	if err != nil {
 		return workerResponse{}, nil, nil, workerContextOrUnavailable(ctx, decodeCtx)
 	}
-	cmd.Env = []string{"GOGC=50", "GOMEMLIMIT=1024MiB", "GOMAXPROCS=" + strconv.Itoa(min(4, max(2, runtime.GOMAXPROCS(0))))}
+	// Near its reservation the worker collects its garbage more eagerly.
+	cmd.Env = []string{"GOGC=50", "GOMEMLIMIT=" + strconv.FormatInt(memory, 10) + "MiB", "GOMAXPROCS=" + strconv.Itoa(min(4, max(2, runtime.GOMAXPROCS(0))))}
 	cmd.Stdin = stdin
 	cmd.Stderr = nil
 	cmd.WaitDelay = time.Second
@@ -324,62 +329,6 @@ func workerContextOrUnavailable(ctx, decodeCtx context.Context) error {
 		return decodeCtx.Err()
 	}
 	return ErrUnavailable
-}
-
-// estimateWorkerUnits maps an input image's header dimensions and codec to pool
-// units (1..PoolTotalUnits) without decoding pixels in the web process.
-func estimateWorkerUnits(op string, input, second []byte) int64 {
-	if op == opOptimizePNG {
-		if len(input) > 4<<20 {
-			return 2
-		}
-		return 1
-	}
-	units := imageUnits(input)
-	if len(second) > 0 {
-		units = max(units, imageUnits(second))
-	}
-	return units
-}
-
-func imageUnits(input []byte) int64 {
-	if len(input) == 0 || HasTIFFSignature(input) {
-		return 1
-	}
-	if isICOSignature(input) {
-		if len(input) > 1<<20 {
-			return 2
-		}
-		return 1
-	}
-	cfg, format, err := DecodeHeader(input)
-	if err != nil {
-		if isAVIFSignature(input) {
-			return PoolTotalUnits
-		}
-		return 1
-	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width) > MaxPixels/int64(cfg.Height) {
-		return 1
-	}
-	weight := weightedImagePixels(input, format, int64(cfg.Width)*int64(cfg.Height))
-	switch {
-	case weight <= 4_000_000:
-		return 1
-	case weight <= 16_000_000:
-		return 2
-	case weight <= 32_000_000:
-		return 3
-	default:
-		return PoolTotalUnits
-	}
-}
-
-func weightedImagePixels(input []byte, format string, pixels int64) int64 {
-	if format == "avif" || (format == "png" && len(input) >= 29 && input[24] == 16) || (format == "jpeg" && isProgressiveJPEG(input)) {
-		return pixels * 2
-	}
-	return pixels
 }
 
 func readWorkerResponseFrame(r io.Reader) (workerResponse, []byte, []Thumbnail, error) {

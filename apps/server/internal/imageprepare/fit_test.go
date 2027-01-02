@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"image/png"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -69,6 +70,7 @@ func TestFitNarrowImageRespectsPixelBudget(t *testing.T) {
 
 func TestMain(m *testing.M) {
 	if handled, err := RunWorker(os.Args[1:], os.Stdin, os.Stdout); handled {
+		reportPeakMemory()
 		if err != nil {
 			os.Exit(1)
 		}
@@ -78,6 +80,16 @@ func TestMain(m *testing.M) {
 		return
 	}
 	os.Exit(m.Run())
+}
+
+// reportPeakMemory writes this worker's own peak in KiB to the pipe that
+// TestWorkersStayWithinTheirReservation passes as its first extra file. Other
+// tests pass none, and the write fails.
+func reportPeakMemory() {
+	status, _ := os.ReadFile("/proc/self/status")
+	if _, peak, ok := strings.Cut(string(status), "VmHWM:"); ok {
+		_, _ = os.NewFile(3, "peak memory").WriteString(strings.Fields(peak)[0] + "\n")
+	}
 }
 
 func TestFitKeepsUnscaledPixelsCentered(t *testing.T) {

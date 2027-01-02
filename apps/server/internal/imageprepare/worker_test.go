@@ -2,7 +2,6 @@ package imageprepare
 
 import (
 	"bytes"
-	"compress/zlib"
 	"context"
 	"encoding/binary"
 	"hash/crc32"
@@ -87,49 +86,6 @@ func testPNGBytes(t *testing.T, width, height int, transparent bool) []byte {
 	}
 	var out bytes.Buffer
 	require.NoError(t, png.Encode(&out, img))
-	return out.Bytes()
-}
-
-func makeStreamPNG(t *testing.T, width, height int) []byte {
-	t.Helper()
-	var idat bytes.Buffer
-	zw, err := zlib.NewWriterLevel(&idat, zlib.BestSpeed)
-	require.NoError(t, err)
-	row := make([]byte, 1+width*4)
-	for x := range width {
-		row[1+x*4+0] = 30
-		row[1+x*4+1] = 140
-		row[1+x*4+2] = 210
-		row[1+x*4+3] = 255
-	}
-	for range height {
-		_, err := zw.Write(row)
-		require.NoError(t, err)
-	}
-	require.NoError(t, zw.Close())
-	var out bytes.Buffer
-	out.WriteString("\x89PNG\r\n\x1a\n")
-	writeChunk := func(kind string, payload []byte) {
-		var length [4]byte
-		binary.BigEndian.PutUint32(length[:], uint32(len(payload)))
-		out.Write(length[:])
-		out.WriteString(kind)
-		out.Write(payload)
-		crc := crc32.NewIEEE()
-		_, _ = crc.Write([]byte(kind))
-		_, _ = crc.Write(payload)
-		var sum [4]byte
-		binary.BigEndian.PutUint32(sum[:], crc.Sum32())
-		out.Write(sum[:])
-	}
-	var ihdr [13]byte
-	binary.BigEndian.PutUint32(ihdr[0:4], uint32(width))
-	binary.BigEndian.PutUint32(ihdr[4:8], uint32(height))
-	ihdr[8] = 8
-	ihdr[9] = 6
-	writeChunk("IHDR", ihdr[:])
-	writeChunk("IDAT", idat.Bytes())
-	writeChunk("IEND", nil)
 	return out.Bytes()
 }
 
@@ -312,7 +268,7 @@ func TestWorkerFaultsReturnTemporaryErrorsAndNeverErrDecode(t *testing.T) {
 		{"timeout", 150 * time.Millisecond, context.DeadlineExceeded},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
-			runner := newWorkerRunner(2, 1, 2)
+			runner := newWorkerRunner(budgetWithin(0), 2, 1, 2)
 			runner.decodeTimeout = tc.timeout
 			runner.spawnCmd = func(ctx context.Context) (*exec.Cmd, error) {
 				return exec.CommandContext(ctx, executable, faultyWorkerFlag, tc.mode), nil
@@ -327,7 +283,7 @@ func TestWorkerFaultsReturnTemporaryErrorsAndNeverErrDecode(t *testing.T) {
 	}
 
 	t.Run("spawn-error", func(t *testing.T) {
-		runner := newWorkerRunner(2, 1, 2)
+		runner := newWorkerRunner(budgetWithin(0), 2, 1, 2)
 		runner.spawnCmd = func(ctx context.Context) (*exec.Cmd, error) {
 			return exec.CommandContext(ctx, "/nonexistent-openpost-worker-binary"), nil
 		}
@@ -343,7 +299,7 @@ func TestDecodeDeadlineStartsAfterWaitingForSlot(t *testing.T) {
 	executable, err := os.Executable()
 	require.NoError(t, err)
 
-	runner := newWorkerRunner(2, 1, 4)
+	runner := newWorkerRunner(budgetWithin(0), 2, 1, 4)
 	runner.waitTimeout = 4 * time.Second
 	runner.decodeTimeout = 2 * time.Second
 	runner.spawnCmd = func(ctx context.Context) (*exec.Cmd, error) {
@@ -371,15 +327,12 @@ func TestDecodeDeadlineStartsAfterWaitingForSlot(t *testing.T) {
 	require.True(t, IsTemporary(err))
 }
 
-func TestWorkerPoolUnitsCallerIsolationAndBackgroundCap(t *testing.T) {
+func TestWorkerPoolCallerIsolationAndBackgroundCap(t *testing.T) {
 	small := testPNGBytes(t, 64, 64, false)
-	hugeHeader := makeStreamPNG(t, 8000, 8000)
-	require.EqualValues(t, 1, imageUnits(small))
-	require.EqualValues(t, PoolTotalUnits, imageUnits(hugeHeader))
 
 	// Prove 4 small images run concurrently across callers while 1-unit caller
 	// cap prevents a single caller from blocking another.
-	runner := newWorkerRunner(4, 2, 8)
+	runner := newWorkerRunner(budgetWithin(0), 4, 2, 8)
 	var wg sync.WaitGroup
 	for _, user := range []string{"alice", "bob", "carol"} {
 		for range 4 {
@@ -400,7 +353,7 @@ func TestWorkerPoolUnitsCallerIsolationAndBackgroundCap(t *testing.T) {
 	require.Zero(t, stats.ActiveChildren, "one-shot children exit after every request")
 
 	// Prove caller A saturating its own per-caller slots cannot block caller B.
-	fairRunner := newWorkerRunner(2, 1, 4)
+	fairRunner := newWorkerRunner(budgetWithin(0), 2, 1, 4)
 	releaseA, err := fairRunner.acquire(t.Context(), UserCaller("flooder"), 1)
 	require.NoError(t, err)
 	defer releaseA()
@@ -419,7 +372,7 @@ func TestWorkerPoolUnitsCallerIsolationAndBackgroundCap(t *testing.T) {
 
 	// Prove BackgroundCaller is capped at 1 concurrent worker and leaves room
 	// for interactive callers.
-	bgRunner := newWorkerRunner(4, 2, 4)
+	bgRunner := newWorkerRunner(budgetWithin(0), 4, 2, 4)
 	bgRunner.waitTimeout = 80 * time.Millisecond
 	releaseBG, err := bgRunner.acquire(t.Context(), BackgroundCaller(), 1)
 	require.NoError(t, err)
@@ -431,13 +384,4 @@ func TestWorkerPoolUnitsCallerIsolationAndBackgroundCap(t *testing.T) {
 	res, err = bgRunner.inspect(t.Context(), UserCaller("interactive"), small, InspectOptions{DeclaredMIME: "image/png"})
 	require.NoError(t, err)
 	require.Equal(t, 64, res.Width)
-
-	// Prove largest (4-unit) image waits for all 4 memory units and runs alone.
-	memRunner := newWorkerRunner(4, 2, 4)
-	memRunner.waitTimeout = 80 * time.Millisecond
-	releaseOne, err := memRunner.acquire(t.Context(), UserCaller("small-holder"), 1)
-	require.NoError(t, err)
-	defer releaseOne()
-	_, err = memRunner.acquire(t.Context(), UserCaller("big-caller"), PoolTotalUnits)
-	require.ErrorIs(t, err, inflight.ErrBusy, "4-unit image must wait until the whole pool is free so it runs alone")
 }

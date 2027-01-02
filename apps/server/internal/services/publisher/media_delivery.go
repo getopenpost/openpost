@@ -778,7 +778,7 @@ func (s *Service) checkPublicMediaFile(ctx context.Context, plan *deliveryPlan, 
 		}
 	}
 	// Reconcile an earlier submission even if the local copy disappeared.
-	scope := plan.writeScope(segment.id, "publish")
+	scope := plan.writeScope(segment.id, providerwrite.OperationPublish)
 	receipt, lookupErr := providerwrite.New(s.db).HasReceipt(ctx, scope.operationID)
 	if lookupErr != nil {
 		return &renditionRecoveryError{cause: lookupErr}

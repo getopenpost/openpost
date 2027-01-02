@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/settingx"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/textutil"
@@ -72,7 +73,7 @@ func (s *Service) executePlan(ctx context.Context, plan *deliveryPlan) error {
 		if i > 0 && parentExternalID == "" {
 			return s.persistRenditionSegmentOutcome(ctx, segment.row, errThreadParentUnknown)
 		}
-		scope := plan.writeScope(segment.id, "publish")
+		scope := plan.writeScope(segment.id, providerwrite.OperationPublish)
 		result, err := s.publishPreparedSegment(ctx, plan, segment, scope, parentExternalID)
 		if err != nil {
 			return s.persistRenditionSegmentOutcome(ctx, segment.row, err)
@@ -129,7 +130,7 @@ func (s *Service) executeThreadPlan(ctx context.Context, plan *deliveryPlan, pro
 		WorkspaceID: publication.WorkspaceID, Content: first.Content, RenditionID: rendition.ID, Profile: rendition.Profile, OutputProfile: rendition.OutputProfile,
 		Title: first.Title, Description: first.Description,
 	}
-	scope := plan.writeScope(rendition.ID, "publish")
+	scope := plan.writeScope(rendition.ID, providerwrite.OperationPublish)
 	result, err := s.writeWithFreshToken(ctx, scope, func(phase string) (platform.PublishResult, error) {
 		return s.publishThreadWithUsage(ctx, scope, phase, provider, root, posts)
 	})
@@ -313,7 +314,7 @@ func (s *Service) publishRenditionReply(
 	if err != nil {
 		return err
 	}
-	_, err = s.publishWithFreshToken(ctx, target.writeScope(rendition.ID, "reply"), req, nil)
+	_, err = s.publishWithFreshToken(ctx, target.writeScope(rendition.ID, providerwrite.OperationReply), req, nil)
 	return err
 }
 

@@ -858,7 +858,7 @@ func (s *Service) syncDeliveryTx(
 }
 
 func (s *Service) projectDelivery(ctx context.Context, tx bun.Tx, attempt models.ProviderWriteAttempt, reconciled bool) error {
-	if attempt.PublicationID == "" || attempt.RenditionID == "" {
+	if attempt.PublicationID == "" || attempt.RenditionID == "" || attempt.Operation != OperationPublish {
 		return nil
 	}
 	now := s.now()

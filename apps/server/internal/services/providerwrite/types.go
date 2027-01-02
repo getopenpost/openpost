@@ -38,6 +38,13 @@ const (
 	RecoveryManualResolution = "manual_resolution"
 )
 
+// What a write about a post does. A destination's delivery tells only what
+// became of its post, never of a reply under it.
+const (
+	OperationPublish = "publish"
+	OperationReply   = "reply"
+)
+
 func DeliveryRecoveryAction(delivery models.ProviderDelivery) string {
 	switch delivery.State {
 	case DeliveryRejected:

@@ -146,6 +146,97 @@ export const marketingGuides = [
     next: { label: "Check supported networks", href: "/platforms" },
   },
   crossPostingGuide,
+  {
+    slug: "moving-from-tweet-hunter",
+    thumbnail: "best-time-to-post-calculator",
+    reviewedAt: "2027-01-02",
+    pageTitle: "Moving from Tweet Hunter: what to save before it closes - OpenPost",
+    question: "Tweet Hunter is closing. What should I save, and where do I go?",
+    socialDescription:
+      "Tweet Hunter closes on 31 January 2027. What to export, which scheduled posts to copy by hand, and what OpenPost does and does not replace.",
+    answer:
+      "Tweet Hunter closes on 31 January 2027. Export your drafts and published posts before then, and copy out every post scheduled for February or later, because those can’t be exported and won’t go out.",
+    sections: [
+      {
+        title: "Save these before 31 January",
+        text: "Tweet Hunter deletes accounts and data by the end of February 2027. Export before it closes, even if you haven’t picked a new tool yet.",
+        items: [
+          "Use Export as CSV on the Drafts page, the Published page, your saved tweets and your lists.",
+          "Copy scheduled posts by hand. There is no export for them.",
+          "Keep pictures and videos in a folder of their own if you don’t have the originals.",
+        ],
+      },
+      {
+        title: "Know what happens to your plan and your queue",
+        text: "These are Tweet Hunter’s own answers from its help center.",
+        items: [
+          "Posts scheduled for 31 January or before go out as usual. Later ones are not published.",
+          "Writing, scheduling, auto-retweet and analytics work until that day. Auto-DM already stopped on 31 December 2026.",
+          "You get your money back for paid days after 31 January, on the card you used. You don’t have to ask.",
+          "Support stays open until the end of February 2027.",
+        ],
+      },
+      {
+        title: "What OpenPost takes over",
+        text: "If you mostly wrote, scheduled and reposted, OpenPost covers it, on X and on your other networks.",
+        table: {
+          caption: "From Tweet Hunter to OpenPost",
+          columns: ["In Tweet Hunter", "In OpenPost"],
+          rows: [
+            ["Posts and threads on a schedule", "Yes, with weekly posting times and a calendar"],
+            [
+              "Auto-retweet",
+              "Yes. Repost your own post after a delay, or once it has enough likes",
+            ],
+            ["Post to LinkedIn too", "Yes, with a version of the text for each network"],
+            [
+              "Analytics",
+              "Yes. For X it is off until you turn it on, because reading from X uses your budget",
+            ],
+            ["Saved tweets", "Partly. Keep links and excerpts in Ideas, one at a time"],
+          ],
+        },
+      },
+      {
+        title: "What OpenPost doesn’t replace",
+        text: "If one of these is why you paid for Tweet Hunter, look for another tool.",
+        items: [
+          "There is no library of other people’s tweets to search.",
+          "There are no automatic DMs on X.",
+          "There are no lists of people to follow up with.",
+          "It can’t import Tweet Hunter’s CSV files. You paste the drafts you still want.",
+        ],
+      },
+      {
+        title: "Make the move",
+        text: "You don’t need everything from the old account. The posts that still have to go out are enough to start.",
+        items: [
+          "Connect X in OpenPost, and your other accounts if you have them.",
+          "Set the times you usually post.",
+          "Paste the posts planned for February and later, and schedule them. If you move a January post too, delete it in Tweet Hunter, or it goes out twice.",
+          "Turn on a repost rule if you used auto-retweet.",
+        ],
+        links: [
+          { label: "Connect an account", href: "https://openpo.st/docs/guides/accounts" },
+          { label: "Schedule posts", href: "https://openpo.st/docs/guides/scheduling" },
+          { label: "Repost automatically", href: "https://openpo.st/docs/workflows/reposts" },
+        ],
+      },
+    ],
+    sources: [
+      {
+        label: "Tweet Hunter: closing date, exports and refunds",
+        href: "https://intercom.help/tweethunter/en/articles/19020141-tweethunter-is-closing-what-you-need-to-know",
+      },
+      {
+        label: "Tweet Hunter: auto-retweet and posting to LinkedIn",
+        href: "https://intercom.help/tweethunter/en/articles/10096945-tweet-hunter-advanced-options",
+      },
+      { label: "OpenPost: reposts", href: "https://openpo.st/docs/workflows/runs#reposts" },
+      { label: "OpenPost: ideas", href: "https://openpo.st/docs/guides/ideas" },
+    ],
+    next: { label: "See OpenPost pricing", href: "/pricing" },
+  },
   ...comparisonGuides,
   ...crossPostingPairs,
 ];

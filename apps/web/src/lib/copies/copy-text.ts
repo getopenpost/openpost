@@ -22,11 +22,15 @@ function namedAccount(account: SocialAccount): string {
 	return `\u2068${name === network ? name : m.copies_account_named({ name, network })}\u2069`;
 }
 
-/** "LinkedIn and X". Two accounts on one network are told apart by their names. */
-function destinationNames(ids: readonly string[], accounts: readonly SocialAccount[]): string {
+/** "LinkedIn and X". Accounts of the rule on one network are told apart by their names. */
+function destinationNames(
+	ids: readonly string[],
+	from: SocialAccount | undefined,
+	accounts: readonly SocialAccount[]
+): string {
 	const found = ids.map((id) => accounts.find((account) => account.id === id));
 	const sharesNetwork = (account: SocialAccount) =>
-		found.filter(
+		[from, ...found].filter(
 			(other) => other && getPlatformKey(other.platform) === getPlatformKey(account.platform)
 		).length > 1;
 	const names = found.map((account) =>
@@ -47,7 +51,7 @@ export function copySentence(choice: Choice, accounts: readonly SocialAccount[])
 	if (!choice.destination_account_ids.length) return '';
 	const sentence = {
 		account: from ? namedAccount(from) : m.copies_a_removed_account(),
-		destinations: destinationNames(choice.destination_account_ids, accounts)
+		destinations: destinationNames(choice.destination_account_ids, from, accounts)
 	};
 	return choice.ask_first ? m.copies_sentence_ask(sentence) : m.copies_sentence(sentence);
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	apiroutes "github.com/openpost/backend/internal/api"
+	telegramservice "github.com/openpost/backend/internal/services/telegram"
 	"github.com/stretchr/testify/require"
 )
 
@@ -70,5 +71,21 @@ func TestDrainUsesOneBoundedDeadlineForWebAndWorker(t *testing.T) {
 		require.True(t, web.draining, "web shuts down after readiness is withdrawn")
 		require.True(t, worker.draining, "worker quiesces after readiness is withdrawn")
 		require.True(t, worker.quiesced)
+	})
+}
+
+func TestTelegramRegistrationRecoversWithoutRestart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var calls int
+		start := time.Now()
+		retryTelegramWebhook(t.Context(), "https://example.test", func(ctx context.Context, url string) error {
+			calls++
+			if calls == 1 {
+				return telegramservice.ErrProviderUnavailable
+			}
+			return nil
+		})
+		require.Equal(t, 2, calls)
+		require.Equal(t, 3*time.Minute, time.Since(start))
 	})
 }

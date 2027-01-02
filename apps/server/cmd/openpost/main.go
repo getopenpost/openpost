@@ -165,7 +165,7 @@ func main() {
 		return
 	}
 	if err := godotenv.Load(); err != nil {
-		log.Println("No .env file found, using environment variables")
+		slog.Debug("dotenv_unavailable")
 	}
 
 	if command.importSQLite != nil {
@@ -336,7 +336,7 @@ func main() {
 		}
 		// Incomplete settings could be saved when feedback defaulted to off.
 		// Keep the instance usable without sending reports to another recipient.
-		log.Printf("In-app feedback disabled: %v", err)
+		slog.Warn("feedback_disabled", "error", err)
 		feedbackService = feedback.NewService(db, feedback.Config{SupportURL: cfg.FeedbackSupportURL, AppVersion: version}, nil)
 	}
 
@@ -361,10 +361,10 @@ func main() {
 		FirstParty: firstPartyIdentityProviders,
 	})
 	if err := identityService.SyncEnvironmentProvider(context.Background()); err != nil {
-		log.Printf("OIDC provider configuration is unavailable: %v", err)
+		slog.Warn("oidc_configuration_unavailable", "error", err)
 	}
 	if _, err := identityService.ApplyBreakGlassEmails(context.Background(), cfg.OIDCBreakGlassEmails); err != nil {
-		log.Printf("Failed to apply SSO break-glass account configuration: %v", err)
+		slog.Error("sso_recovery_configuration_failed", "error", err)
 	}
 	apiTokenService := apitokens.NewService(db)
 	sessionService := sessions.NewService(db)
@@ -468,7 +468,7 @@ func main() {
 		fatalfWithDiagnostics(diagnosticsReporter, "failed to load provider app registry from database: %v", err)
 	}
 	if len(dbProviderApps) > 0 {
-		log.Printf("Loaded %d provider app config(s) from database", len(dbProviderApps))
+		slog.Debug("provider_apps_loaded", "count", len(dbProviderApps))
 	}
 	// Direct and file-backed environment values are the operator-owned layer
 	// and remain authoritative over administrator-managed database fallbacks.
@@ -526,17 +526,16 @@ func main() {
 	if telegramConnectionService != nil {
 		telegramConnectionService.SetProviderReadiness(providerReadinessService)
 	}
-	if command.role.runsWeb() && telegramConnectionService != nil {
+	var retryTelegram bool
+	if command.role.runsWeb() && telegramConnectionService != nil && !slices.Contains(cfg.DisabledProviders, capabilities.ProviderTelegram) {
 		configureCtx, cancelConfigure := context.WithTimeout(context.Background(), 15*time.Second)
-		if err := telegramConnectionService.ConfigureWebhook(configureCtx, cfg.PublicURL); err != nil {
-			cancelConfigure()
-			if errors.Is(err, telegramservice.ErrProviderUnavailable) {
-				log.Printf("Telegram webhook registration skipped: provider readiness is unavailable")
-			} else {
-				fatalWithDiagnostics(diagnosticsReporter, "failed to configure Telegram webhook")
-			}
-		} else {
-			cancelConfigure()
+		configureErr := telegramConnectionService.ConfigureWebhook(configureCtx, cfg.PublicURL)
+		cancelConfigure()
+		if errors.Is(configureErr, telegramservice.ErrProviderUnavailable) {
+			slog.Warn("telegram_webhook_pending", "retry_in", "1m")
+			retryTelegram = true
+		} else if configureErr != nil {
+			fatalWithDiagnostics(diagnosticsReporter, "failed to configure Telegram webhook")
 		}
 	}
 	configured, providerEntries, err := platform.BuildAdapterRegistry(providerAppConfigs, platform.RegistryOptions{
@@ -572,7 +571,7 @@ func main() {
 		fatalfWithDiagnostics(diagnosticsReporter, "failed to synchronize connector registry: %v", err)
 	}
 	for _, entry := range connectorRegistry.All() {
-		log.Printf("Loaded connector installation %s: %s", entry.InstallationID, entry.Status)
+		slog.Debug("connector_loaded", "installation_id", entry.InstallationID, "status", entry.Status)
 	}
 	publishSvc.SetConnectorRegistry(connectorRegistry, connectorStore)
 	if cfg.Edition == config.EditionCloud {
@@ -603,7 +602,7 @@ func main() {
 		}
 	}
 	for _, entry := range providerEntries {
-		log.Printf("Registered provider adapter: %s", entry.Key)
+		slog.Debug("provider_registered", "provider", entry.Key)
 	}
 	publishSvc.SetProviderReadiness(providerReadinessService)
 	publishSvc.SetTelemetry(telemetryRecorder)
@@ -1010,7 +1009,7 @@ func main() {
 		}
 		// Correcting old records is no reason to keep a server from starting.
 		if err := publishRecheckService.Schedule(context.Background()); err != nil {
-			log.Printf("Could not schedule the check of older Instagram posts: %v", err)
+			slog.Warn("instagram_recheck_schedule_failed", "error", err)
 		}
 	}
 
@@ -1207,6 +1206,9 @@ func main() {
 
 	workerCtx, cancelWorker := context.WithCancel(context.Background())
 	defer cancelWorker()
+	if retryTelegram {
+		go retryTelegramWebhook(workerCtx, cfg.PublicURL, telegramConnectionService.ConfigureWebhook)
+	}
 	var inboxBackground *inboxProcess
 	if worker != nil {
 		go worker.Start(workerCtx)
@@ -1219,14 +1221,14 @@ func main() {
 		if discordPresenceService != nil {
 			discordPresenceService.Start(workerCtx)
 		}
-		log.Printf("Starting OpenPost %s process", command.role)
+		slog.Info("workers_starting", "role", command.role)
 	}
 
 	var serverErrCh <-chan error
 	if command.role.runsWeb() {
 		address := listenAddress(cfg.Port)
-		log.Println("Starting OpenPost on " + address)
-		log.Println("OpenAPI spec available at http://localhost:" + cfg.Port + "/openapi.json")
+		slog.Info("http_starting", "address", address)
+		slog.Debug("openapi_available", "port", cfg.Port)
 		serverErrors := make(chan error, 1)
 		serverErrCh = serverErrors
 		go func() {
@@ -1241,7 +1243,7 @@ func main() {
 	var runtimeErr error
 	select {
 	case sig := <-sigCh:
-		log.Printf("Shutting down after %s...", sig)
+		slog.Info("process_draining", "role", command.role, "signal", sig)
 	case err := <-serverErrCh:
 		if err != nil && err != http.ErrServerClosed {
 			runtimeErr = err
@@ -1264,15 +1266,44 @@ func main() {
 		workerRuntime = inboxBackground
 	}
 	for _, err := range drainRuntime(shutdownCtx, readiness, webRuntime, workerRuntime) {
-		log.Printf("Process drain error: %v", err)
+		if errors.Is(err, context.DeadlineExceeded) {
+			slog.Warn("process_drain_timeout", "role", command.role, "timeout", processShutdownTimeout.String())
+		} else {
+			slog.Error("process_drain_failed", "role", command.role, "error", err)
+		}
 	}
 	cancelWorker()
 	closeTelemetry(telemetryRecorder)
 	if runtimeErr != nil {
-		log.Printf("Server error: %v", runtimeErr)
+		slog.Error("http_server_failed", "error", runtimeErr)
 		return
 	}
-	log.Printf("OpenPost %s process stopped", command.role)
+	slog.Info("process_stopped", "role", command.role)
+}
+
+// Registration is idempotent. A temporarily unavailable readiness check
+// must not leave the bot waiting for the next process restart.
+func retryTelegramWebhook(ctx context.Context, publicURL string, configure func(context.Context, string) error) {
+	for delay := time.Minute; ; delay = min(delay*2, 30*time.Minute) {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(delay):
+		}
+		attempt, cancel := context.WithTimeout(ctx, 15*time.Second)
+		err := configure(attempt, publicURL)
+		cancel()
+		switch {
+		case ctx.Err() != nil:
+			return
+		case err == nil:
+			slog.Info("telegram_webhook_registered")
+			return
+		case !errors.Is(err, telegramservice.ErrProviderUnavailable):
+			slog.Error("telegram_webhook_registration_failed")
+			return
+		}
+	}
 }
 
 func runCheckConfigCommand(cfg *config.Config, diagnosticsReporter *diagnostics.Reporter) {
@@ -1317,7 +1348,7 @@ func openApplicationDatabase(cfg *config.Config, command processCommand, backupP
 	}
 	closeDatabase := func() {
 		if closeErr := db.Close(); closeErr != nil {
-			log.Printf("database shutdown failed: %v", closeErr)
+			slog.Warn("database_close_failed", "error", closeErr)
 		}
 		stopBundledPostgres()
 	}
@@ -1524,7 +1555,7 @@ func runKeyRotationCommand(db *bun.DB, tokenEncryptor *crypto.TokenEncryptor, cl
 
 func closeTelemetry(recorder telemetry.Recorder) {
 	if closeErr := recorder.Close(); closeErr != nil {
-		log.Printf("PostHog shutdown failed: %v", closeErr)
+		slog.Warn("telemetry_close_failed", "error", closeErr)
 	}
 }
 
@@ -1595,7 +1626,7 @@ func closeDiagnostics(reporter *diagnostics.Reporter) {
 		return
 	}
 	if err := reporter.Close(); err != nil {
-		log.Printf("diagnostics shutdown failed: %v", err)
+		slog.Warn("diagnostics_close_failed", "error", err)
 	}
 }
 

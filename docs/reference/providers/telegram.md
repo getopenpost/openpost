@@ -14,6 +14,8 @@ Do not advertise or enable public Telegram bot operations unless the exact bot, 
 
 Connect, publish, observation, and analytics are independent gates. Evidence for one operation never enables another.
 
+The web process checks connection readiness before registering the webhook. If registration is unavailable at startup, it tries again after a minute and doubles the interval up to 30 minutes. A disabled provider stays disabled.
+
 The bot is instance-owned. Its token and webhook secret remain in encrypted operator configuration and must not be copied into workspace data, jobs, logs, connection links, or later API responses. A one-time `/connect` command is returned only through its authenticated issuance response and expires after 15 minutes.
 
 ## Implemented contract inventory

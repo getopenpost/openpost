@@ -4,10 +4,10 @@ package discordpresence
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/bwmarrin/discordgo"
@@ -106,7 +106,7 @@ func (s *Service) run(ctx context.Context) {
 			return
 		}
 		if err := s.runSession(ctx); err != nil {
-			log.Printf("Discord presence Gateway unavailable: %v; retrying in %s", err, delay)
+			slog.Warn("discord_gateway_unavailable", "error", err, "retry_in", delay.String())
 		}
 		if ctx.Err() != nil {
 			return
@@ -123,42 +123,39 @@ func (s *Service) runSession(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// DiscordGo can deliver Connect inside Open, and again on reconnect.
+	connected := make(chan struct{}, 1)
+	remove := session.AddHandler(func(_ *discordgo.Session, _ *discordgo.Connect) {
+		select {
+		case connected <- struct{}{}:
+		default:
+		}
+	})
+	defer remove()
 	if err := session.Open(); err != nil {
 		return fmt.Errorf("opening Discord Gateway: %w", err)
 	}
 	defer func() {
 		if err := session.Close(); err != nil {
-			log.Printf("Discord presence Gateway shutdown failed: %v", err)
+			slog.Warn("discord_gateway_close_failed", "error", err)
 		}
 	}()
 
 	activityIndex := 0
-	var activityMu sync.Mutex
-	updateCurrentPresence := func() {
-		activityMu.Lock()
-		defer activityMu.Unlock()
-		if err := updatePresence(session, activityIndex, s.streamURL); err != nil {
-			log.Printf("Discord presence update failed: %v", err)
-		}
-	}
-	removeConnectHandler := session.AddHandler(func(_ *discordgo.Session, _ *discordgo.Connect) {
-		updateCurrentPresence()
-	})
-	defer removeConnectHandler()
-	updateCurrentPresence()
 	ticker := time.NewTicker(s.rotation)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-connected:
 		case <-ticker.C:
-			activityMu.Lock()
 			activityIndex = (activityIndex + 1) % len(activityNames)
-			if err := updatePresence(session, activityIndex, s.streamURL); err != nil {
-				log.Printf("Discord presence update failed: %v", err)
-			}
-			activityMu.Unlock()
+		}
+		// During reconnect there is no socket to update. Connect above
+		// restores the current activity as soon as the session returns.
+		if err := updatePresence(session, activityIndex, s.streamURL); err != nil && !errors.Is(err, discordgo.ErrWSNotFound) {
+			slog.Warn("discord_presence_update_failed", "error", err)
 		}
 	}
 }

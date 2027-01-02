@@ -1,4 +1,5 @@
 import { comparisonGuides } from "./comparisons.js";
+import { crossPostingGuide, crossPostingPairs } from "./cross-posting.js";
 
 // Shared by the route manifest and the rendered guides so titles and answers stay together.
 export const marketingGuides = [
@@ -144,5 +145,7 @@ export const marketingGuides = [
     ],
     next: { label: "Check supported networks", href: "/platforms" },
   },
+  crossPostingGuide,
   ...comparisonGuides,
+  ...crossPostingPairs,
 ];

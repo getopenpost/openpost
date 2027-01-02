@@ -135,9 +135,10 @@
 					<summary class="focus-ring">Can I cross-post this to other networks?</summary>
 					<p>
 						Yes. Write the post once, adjust the copy and media for each network, and schedule them
-						from the same calendar.
+						from the same calendar. OpenPost can also copy what you post in one network’s own app to
+						your other accounts.
 					</p>
-					<a href="/platforms">See all networks</a>
+					<a href="/guides/cross-post-automatically">See what fits on each network</a>
 				</details>
 				<details>
 					<summary class="focus-ring">Do I need to install anything?</summary>

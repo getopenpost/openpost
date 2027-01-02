@@ -18,7 +18,9 @@
 
 <script lang="ts">
 	import { ditherSurface } from '@openpost/dither';
+	import { ArrowRight } from '@lucide/svelte';
 	import ComparisonVisual from './ComparisonVisual.svelte';
+	import PlatformGlyph from '../_components/PlatformGlyph.svelte';
 	let { guide, size = 'card' }: { guide: MarketingGuide; size?: 'card' | 'large' } = $props();
 	// A card shows the first two section titles in full; the large visual shows up to four.
 	const steps = $derived(guide.sections.slice(0, size === 'large' ? 4 : 2));
@@ -26,6 +28,12 @@
 
 {#if guide.comparison}
 	<ComparisonVisual comparison={guide.comparison} />
+{:else if guide.pair}
+	<div class="content-visual pair" data-dither-panel use:ditherSurface aria-hidden="true">
+		<span class="network"><PlatformGlyph platform={guide.pair.from} class="size-9" /></span>
+		<ArrowRight size={28} />
+		<span class="network"><PlatformGlyph platform={guide.pair.to} class="size-9" /></span>
+	</div>
 {:else}
 	<!-- The guide's own outline, so each card shows what the reader will get. -->
 	<div
@@ -64,6 +72,20 @@
 	.content-visual.schedule {
 		background: var(--marketing-blue);
 		color: var(--marketing-blue-ink);
+	}
+	.content-visual.pair {
+		grid-template-columns: auto auto auto;
+		justify-content: center;
+		gap: 20px;
+	}
+	.network {
+		display: grid;
+		width: 80px;
+		height: 80px;
+		place-items: center;
+		border-radius: 16px;
+		background: var(--card);
+		color: var(--foreground);
 	}
 	.sheet {
 		width: min(100%, 320px);

@@ -1,14 +1,46 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { marketingGuides } from '@openpost/social-images/marketing';
+	import { crossPostingSlug, marketingGuides } from '@openpost/social-images/marketing';
 	import { Button } from '@openpost/ui/components/button';
 	import { ArrowRight, ArrowLeft } from '@lucide/svelte';
 	import HeroCoast from '../../_components/HeroCoast.svelte';
 	import GuideVisual, { readingMinutes } from '../GuideVisual.svelte';
 	import type { PageData } from './$types';
 	let { data }: { data: PageData } = $props();
+	const back = $derived.by(() => {
+		if (data.guide.pair)
+			return {
+				href: resolve('/guides/[slug]', { slug: crossPostingSlug }),
+				label: 'All networks'
+			};
+		if (data.guide.comparison) return { href: '/comparisons', label: 'All comparisons' };
+		return { href: resolve('guides'), label: 'All guides' };
+	});
 	const relatedGuides = $derived.by(() => {
-		const otherGuides = marketingGuides.filter((guide) => guide.slug !== data.guide.slug);
+		const { pair } = data.guide;
+		if (pair) {
+			// The way back first, then others from the same network or to it.
+			const closeness = (other: typeof pair) =>
+				other.from === pair.to && other.to === pair.from
+					? 0
+					: other.from === pair.from
+						? 1
+						: other.to === pair.to
+							? 2
+							: 3;
+			return marketingGuides
+				.flatMap((guide) =>
+					guide.pair && guide.slug !== data.guide.slug
+						? [{ guide, rank: closeness(guide.pair) }]
+						: []
+				)
+				.sort((a, b) => a.rank - b.rank)
+				.slice(0, 3)
+				.map(({ guide }) => guide);
+		}
+		const otherGuides = marketingGuides.filter(
+			(guide) => guide.slug !== data.guide.slug && !guide.pair
+		);
 		const sameCategory = otherGuides.filter(
 			(guide) => guide.comparison?.category === data.guide.comparison?.category
 		);
@@ -30,11 +62,11 @@
 			<HeroCoast />
 			<div class="hero-copy">
 				<a
-					href={data.guide.comparison ? '/comparisons' : resolve('guides')}
+					href={back.href}
 					class="focus-ring inline-flex min-h-11 items-center gap-2 rounded-md text-sm text-primary"
 				>
 					<ArrowLeft size={16} aria-hidden="true" />
-					{data.guide.comparison ? 'All comparisons' : 'All guides'}
+					{back.label}
 				</a>
 
 				<h1 class="guide-title mt-5">{data.guide.question}</h1>
@@ -106,6 +138,20 @@
 						{#if section.items}
 							<ul class="section-text mt-4 list-disc space-y-3 ps-5 text-muted-foreground">
 								{#each section.items as item (item)}<li>{item}</li>{/each}
+							</ul>
+						{/if}
+						{#if section.links}
+							<ul class="section-links mt-4" class:columns={section.links.length > 3}>
+								{#each section.links as link (link.href)}
+									<li>
+										<a
+											href={link.href}
+											class="focus-ring inline-flex min-h-11 items-center gap-2 rounded-md font-medium text-primary underline-offset-4 hover:underline"
+										>
+											{link.label}<ArrowRight size={16} aria-hidden="true" />
+										</a>
+									</li>
+								{/each}
 							</ul>
 						{/if}
 					</section>
@@ -299,6 +345,11 @@
 	.section-text {
 		font-size: 17px;
 		line-height: 1.7;
+	}
+	.section-links.columns {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+		column-gap: 24px;
 	}
 	.guide-table caption {
 		font-size: 15px;

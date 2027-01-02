@@ -84,6 +84,9 @@ export const standaloneTools: readonly StandaloneTool[];
 
 export interface MarketingGuide {
   slug: string;
+  pageTitle?: string;
+  /** Two networks a page is about. Such pages are listed by the cross-posting guide, not the directory. */
+  pair?: { from: string; to: string; fromName: string; toName: string };
   thumbnail?: "post-preview-generator" | "thread-splitter" | "best-time-to-post-calculator";
   comparison?: {
     name: string;
@@ -101,11 +104,13 @@ export interface MarketingGuide {
     text: string;
     items?: string[];
     table?: { caption: string; columns: string[]; rows: string[][] };
+    links?: { label: string; href: string }[];
   }[];
   sources: { label: string; href: string }[];
   next: { label: string; href: string };
 }
 export const marketingGuides: MarketingGuide[];
+export const crossPostingSlug: string;
 export type ImageToolFormat = "png" | "jpeg" | "webp";
 export type ImageConversionSlug =
   | "png-to-jpg"

@@ -12,7 +12,7 @@
 	let query = $state('');
 	const groupOf = (guide: MarketingGuide) => guide.comparison?.category ?? 'Content guides';
 	const entries = $derived(
-		marketingGuides.filter((guide) => collection === 'all' || guide.comparison)
+		marketingGuides.filter((guide) => !guide.pair && (collection === 'all' || guide.comparison))
 	);
 	const filtered = $derived(
 		entries.filter(

@@ -16,6 +16,7 @@ export {
   audioFormats,
 } from "./media-tools.js";
 export { marketingGuides } from "./guides.js";
+export { crossPostingSlug } from "./cross-posting.js";
 
 export const marketingSiteUrl = "https://openpo.st";
 export const docsBasePath = "/docs";
@@ -175,7 +176,7 @@ const staticMarketingEntries = [
     label: guide.comparison ? "Tool comparison" : "Content guide",
     kind: "document",
     agentRepresentation: "static",
-    agentDiscovery: { membership: "primary" },
+    agentDiscovery: { membership: guide.pair ? "optional" : "primary" },
     priority: "0.7",
     lastModified: guide.reviewedAt,
   })),

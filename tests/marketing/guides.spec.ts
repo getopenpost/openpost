@@ -5,7 +5,10 @@ import { dismissTelemetryConsent } from "./helpers";
 test.describe("marketing guides", () => {
   const comparisons = marketingGuides.filter((guide) => guide.comparison);
   const images = comparisons.filter((guide) => guide.comparison?.category === "Images");
-  const content = marketingGuides.filter((guide) => !guide.comparison);
+  // Pages about two networks are listed by the cross-posting guide.
+  const pairs = marketingGuides.filter((guide) => guide.pair);
+  const listed = marketingGuides.filter((guide) => !guide.pair);
+  const content = listed.filter((guide) => !guide.comparison);
 
   function categoryFilters(page: Page, guides: MarketingGuide[]) {
     const group = page.getByRole("group", { name: "Filter resources by category" });
@@ -45,10 +48,10 @@ test.describe("marketing guides", () => {
       await expect(
         page.getByRole("searchbox", { name: "Search guides and comparisons" }),
       ).toBeDisabled();
-      for (const filter of categoryFilters(page, marketingGuides)) {
+      for (const filter of categoryFilters(page, listed)) {
         await expect(filter).toBeDisabled();
       }
-      await expectResources(page, marketingGuides);
+      await expectResources(page, listed);
       const sitemapText = await (await request.get("/sitemap.xml")).text();
       // Follow a real link, then check the remaining pages without downloading the hub again.
       await guideLink(page, marketingGuides[0]).click();
@@ -81,6 +84,14 @@ test.describe("marketing guides", () => {
         const markdown = await request.get(new URL(markdownURL).pathname);
         expect(markdown.ok()).toBe(true);
         expect(await markdown.text()).toContain(guide.question);
+      }
+      await page.goto("/guides/cross-post-automatically");
+      for (const { slug, pair } of pairs) {
+        await expect(
+          page
+            .getByRole("main")
+            .getByRole("link", { name: `${pair?.fromName} to ${pair?.toName}`, exact: true }),
+        ).toHaveAttribute("href", `/guides/${slug}`);
       }
     });
   });

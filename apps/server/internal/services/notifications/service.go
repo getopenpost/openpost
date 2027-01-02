@@ -202,6 +202,9 @@ type Service struct {
 	encryptor *servicecrypto.TokenEncryptor
 	publicURL string
 	now       func() time.Time
+	// AskForNames is told which comments a page of notices showed without a
+	// name, so the network can be asked for them in the background.
+	AskForNames func(ctx context.Context, workspaceID string, itemIDs []string)
 	// beforeDigestPreferenceLock is a deterministic concurrency seam for tests.
 	beforeDigestPreferenceLock func()
 	// beforeOptionalMuteCheck is a deterministic producer-boundary seam for tests.

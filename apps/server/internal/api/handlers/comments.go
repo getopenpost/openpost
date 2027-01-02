@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -16,6 +18,7 @@ import (
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/textutil"
 	"github.com/uptrace/bun"
 )
 
@@ -152,6 +155,7 @@ func (h *CommentHandler) listRenditionComments(api huma.API) {
 		if err != nil && (!errors.Is(err, platform.ErrCommentThreadTruncated) || len(comments) == 0) {
 			return nil, commentProviderError("list provider comments", err)
 		}
+		nameCommentAuthors(ctx, commenter, accessToken, comments)
 		out := CommentListResponse{Comments: make([]CommentResponse, 0, len(comments))}
 		for _, comment := range comments {
 			ref, err := encodeCommentReference(commentReference{RenditionID: rendition.ID, ProviderCommentID: comment.ID})
@@ -384,13 +388,41 @@ func commentAdapterNeedsToken(account *models.SocialAccount, commenter platform.
 	return false
 }
 
+// nameCommentAuthors fills in who wrote, for networks that list comments
+// without names. The comments are worth showing without them too.
+func nameCommentAuthors(ctx context.Context, commenter platform.CommentAdapter, accessToken string, comments []platform.Comment) {
+	reader, ok := commenter.(platform.PeopleReader)
+	if !ok {
+		return
+	}
+	var ids []string
+	for _, comment := range comments {
+		if comment.AuthorName == "" && comment.AuthorID != "" {
+			ids = append(ids, comment.AuthorID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	slices.Sort(ids)
+	people, err := reader.ReadPeople(ctx, accessToken, slices.Compact(ids))
+	if err != nil {
+		log.Printf("comments: people without a name: %s", platform.ProviderErrorDiagnostic(err))
+	}
+	for index, comment := range comments {
+		if person, found := people[comment.AuthorID]; found && comment.AuthorName == "" {
+			comments[index].AuthorName, comments[index].AuthorHandle, comments[index].AuthorAvatarURL = person.Name, person.Handle, person.AvatarURL
+		}
+	}
+}
+
 func commentResponse(renditionID, encodedID string, comment platform.Comment) CommentResponse {
 	return CommentResponse{
 		ID:                encodedID,
 		RenditionID:       renditionID,
 		ProviderCommentID: comment.ID,
 		AuthorID:          comment.AuthorID,
-		AuthorName:        comment.AuthorName,
+		AuthorName:        textutil.FirstNonEmpty(comment.AuthorName, comment.AuthorHandle),
 		AuthorAvatarURL:   comment.AuthorAvatarURL,
 		Text:              comment.Text,
 		CreatedAt:         comment.CreatedAt,

@@ -74,7 +74,6 @@ func TestEngagementReceivedOutcomeUsesStableEventIDForDedup(t *testing.T) {
 		EngagementID:    "row-uuid-2",
 		EventID:         "account-1:remote-comment-1",
 		Provider:        "instagram",
-		AuthorName:      "fan",
 	})
 	require.NoError(t, err)
 
@@ -83,4 +82,5 @@ func TestEngagementReceivedOutcomeUsesStableEventIDForDedup(t *testing.T) {
 	require.Equal(t, "new_engagement:account-1:remote-comment-1", input.DedupKey)
 	require.Equal(t, "/inbox/engagement?item=row-uuid-2", input.Href)
 	require.Equal(t, "row-uuid-2", input.Payload["engagement_id"])
+	require.NotContains(t, input.Payload, "author_name", "the comment owns its author's name")
 }

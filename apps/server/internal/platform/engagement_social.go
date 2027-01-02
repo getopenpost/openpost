@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -223,22 +224,25 @@ func (x *XAdapter) EngagementSupport() EngagementSupport {
 }
 
 func (x *XAdapter) ListComments(ctx context.Context, accessToken, accountID, externalID string) ([]Comment, error) {
-	page, err := x.ListCommentPage(ctx, accessToken, accountID, externalID, IncrementalCommentRequest{Limit: 100})
+	page, err := x.ListCommentPage(ctx, accessToken, accountID, []string{externalID}, IncrementalCommentRequest{Limit: 100})
 	return page.Comments, err
 }
 
 //nolint:gocyclo // One bounded page maps X query cursors, expansions, attachments, and safe provider errors.
 func (x *XAdapter) ListCommentPage(
 	ctx context.Context,
-	accessToken, accountID, externalID string,
+	accessToken, accountID string, externalIDs []string,
 	request IncrementalCommentRequest,
 ) (IncrementalCommentPage, error) {
+	if len(externalIDs) == 0 || len(externalIDs) > CommentPagePosts {
+		return IncrementalCommentPage{}, fmt.Errorf("one X search covers 1 to %d posts, not %d", CommentPagePosts, len(externalIDs))
+	}
 	limit := request.Limit
 	if limit < 10 || limit > 100 {
 		limit = 100
 	}
 	query := url.Values{
-		"query":        {"conversation_id:" + externalID},
+		"query":        {"conversation_id:" + strings.Join(externalIDs, " OR conversation_id:")},
 		"tweet.fields": {"author_id,created_at,conversation_id,in_reply_to_user_id,referenced_tweets,attachments"},
 		"expansions":   {"author_id,attachments.media_keys"},
 		"user.fields":  {"username,name,profile_image_url"},
@@ -310,11 +314,12 @@ func (x *XAdapter) ListCommentPage(
 	}
 	comments := make([]Comment, 0, len(response.Data))
 	for _, tweet := range response.Data {
-		if tweet.ID == externalID {
-			continue
-		}
 		conversationID := strings.TrimSpace(tweet.ConversationID)
-		if conversationID != "" && conversationID != externalID {
+		named := conversationID != ""
+		if !named && len(externalIDs) == 1 {
+			conversationID = externalIDs[0]
+		}
+		if tweet.ID == conversationID || !slices.Contains(externalIDs, conversationID) {
 			continue
 		}
 		user := users[tweet.AuthorID]
@@ -332,11 +337,11 @@ func (x *XAdapter) ListCommentPage(
 			}
 		}
 		comments = append(comments, Comment{
-			ID: tweet.ID, ParentID: parentID, ConversationID: externalID, AuthorID: tweet.AuthorID,
+			ID: tweet.ID, ParentID: parentID, ConversationID: conversationID, AuthorID: tweet.AuthorID,
 			AuthorName: user.Name, AuthorHandle: prefixHandle(user.Username), AuthorAvatarURL: user.Avatar,
 			Text: tweet.Text, CreatedAt: tweet.CreatedAt, IsOurs: tweet.AuthorID == accountID,
 			Attachments: attachments, CanReply: true, CanDelete: tweet.AuthorID == accountID,
-			CanHide: tweet.AuthorID != accountID && conversationID == externalID,
+			CanHide: named && tweet.AuthorID != accountID,
 			CanLike: true, CanUnlike: true,
 		})
 	}

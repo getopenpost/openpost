@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/aiusage"
+	"github.com/openpost/backend/internal/services/dataretention"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/uptrace/bun"
 )
@@ -41,8 +42,17 @@ func commentState(item models.EngagementItem) (json.RawMessage, string) {
 	state, _ := json.Marshal(struct {
 		Author string `json:"author"`
 		Body   string `json:"body"`
-	}{item.AuthorName, item.Body})
+	}{triageAuthor(item), item.Body})
 	return state, fmt.Sprintf("%x", sha256.Sum256(state))
+}
+
+// triageAuthor leaves out a name that comes and goes. It may not be passed on,
+// and a comment must not be assessed again each time it returns.
+func triageAuthor(item models.EngagementItem) string {
+	if dataretention.ExpiringNames(item.Platform) {
+		return ""
+	}
+	return item.AuthorName
 }
 
 func isCommentTriageEligible(item models.EngagementItem) bool {
@@ -135,7 +145,7 @@ const engagementItemColumns = `e.id, e.workspace_id, e.rendition_id, e.kind, e.s
  e.review_reply_check_at, e.review_reply_written_at, e.social_account_id,
  e.platform, e.remote_id, e.native_remote_id, e.parent_remote_id,
  e.conversation_remote_id, e.author_remote_id, e.author_name, e.author_handle,
- e.author_avatar_url, e.body, e.attachments_json, e.is_ours, e.can_reply,
+ e.author_avatar_url, e.author_known_until, e.body, e.attachments_json, e.is_ours, e.can_reply,
  e.can_hide, e.can_delete, e.can_like, e.can_unlike, e.liked, e.hidden,
  e.read_at, e.archived_at, e.follow_up_at, e.edited_at, e.deleted_at,
  e.remote_created_at, e.last_seen_at, e.created_at, e.updated_at,
@@ -206,7 +216,7 @@ func (s *Service) recordAssessment(ctx context.Context, item models.EngagementIt
  model=?,rubric_version=?,updated_at=now()
  FROM engagement_items e JOIN workspace_triage_settings s ON s.workspace_id=e.workspace_id
  WHERE t.workspace_id=? AND t.engagement_item_id=? AND t.content_fingerprint=? AND t.intent IS NULL
- AND e.workspace_id=t.workspace_id AND e.id=t.engagement_item_id AND e.author_name=? AND e.body=? AND `+eligibleComment,
+ AND e.workspace_id=t.workspace_id AND e.id=t.engagement_item_id AND (e.author_name=? OR e.platform='linkedin') AND e.body=? AND `+eligibleComment,
 			intent.Choice, probability, reply >= 0.5, reply, spam >= 0.98, spam, result.Model, triageRubric, item.WorkspaceID, item.ID, fp, item.AuthorName, item.Body)
 		if err != nil {
 			return err

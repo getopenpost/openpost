@@ -33,6 +33,7 @@ const (
 	TypeEngagementSync          = "engagement_sync"
 	TypeEngagementExternalSync  = "engagement_external_sync"
 	TypeEngagementAccountSync   = "engagement_account_sync"
+	TypeEngagementNames         = "engagement_names"
 	TypeMessagesSync            = "messages_sync"
 	TypeEngagementAction        = "engagement_action"
 	TypeEngagementReviewAction  = "engagement_review_action"
@@ -271,6 +272,8 @@ var definitions = withRuntimePolicy(map[string]Definition{
 		"External post comment collection failed. OpenPost will retry when the failure is temporary.", ""),
 	TypeEngagementAccountSync: providerReadDefinition(TypeEngagementAccountSync, 5, ExecuteEngagement, RecoveryRequeue,
 		"Account activity collection failed. OpenPost will retry when the failure is temporary.", ""),
+	TypeEngagementNames: providerReadDefinition(TypeEngagementNames, 3, ExecuteEngagement, RecoveryRequeue,
+		"The names of the people who wrote could not be stored. OpenPost will retry when the failure is temporary.", ""),
 	TypeMessagingSweep: providerReadDefinition(TypeMessagingSweep, 5, ExecuteMessaging, RecoverySupersedeSweep,
 		"Messaging collection failed. OpenPost will retry when the failure is temporary.",
 		"A later Messaging sweep remains queued; this sweep will not retry."),
@@ -378,6 +381,7 @@ var (
 		TypeEngagementSync:          LaneCollection,
 		TypeEngagementExternalSync:  LaneCollection,
 		TypeEngagementAccountSync:   LaneCollection,
+		TypeEngagementNames:         LaneInboxCollection,
 		TypeAnalyticsAccount:        LaneCollection,
 		TypeAnalyticsExternal:       LaneCollection,
 		TypeAnalyticsRendition:      LaneCollection,

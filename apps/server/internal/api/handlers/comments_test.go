@@ -197,6 +197,39 @@ func (commentsTokenSource) GetValidAccessToken(context.Context, string) (string,
 	return "token", nil
 }
 
+// namingCommentAdapter lists comments with only the id of who wrote them.
+type namingCommentAdapter struct {
+	fakeCommentAdapter
+	people  map[string]platform.PersonProfile
+	readErr error
+}
+
+func (f namingCommentAdapter) ReadPeople(context.Context, string, []string) (map[string]platform.PersonProfile, error) {
+	return f.people, f.readErr
+}
+
+func TestListRenditionCommentsNamesPeople(t *testing.T) {
+	t.Parallel()
+	adapter := namingCommentAdapter{
+		fakeCommentAdapter: fakeCommentAdapter{comments: []platform.Comment{
+			{ID: "1", AuthorID: "ana", Text: "Hi"}, {ID: "2", AuthorID: "rui", Text: "Hello"}, {ID: "3", AuthorHandle: "@kiln", Text: "Hey"},
+		}},
+		people:  map[string]platform.PersonProfile{"ana": {Name: "Ana Ribeiro", AvatarURL: "https://media.example/ana.jpg"}},
+		readErr: &platform.HTTPError{StatusCode: http.StatusBadGateway},
+	}
+	srv := newCommentsTestServer(t, map[string]platform.Adapter{"x": adapter})
+
+	resp := srv.request(t, http.MethodGet, "/api/v1/renditions/rendition-1/comments", nil)
+	require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+	var out CommentListResponse
+	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &out))
+	require.Len(t, out.Comments, 3, "a failed name keeps the comments")
+	require.Equal(t, "Ana Ribeiro", out.Comments[0].AuthorName)
+	require.Equal(t, "https://media.example/ana.jpg", out.Comments[0].AuthorAvatarURL)
+	require.Empty(t, out.Comments[1].AuthorName)
+	require.Equal(t, "@kiln", out.Comments[2].AuthorName)
+}
+
 type fakeCommentAdapter struct {
 	comments []platform.Comment
 	listErr  error

@@ -61,6 +61,7 @@ type EngagementItem struct {
 	AuthorName           string                 `bun:"author_name,notnull,default:''" json:"author_name"`
 	AuthorHandle         string                 `bun:"author_handle,notnull,default:''" json:"author_handle"`
 	AuthorAvatarURL      string                 `bun:"author_avatar_url,notnull,default:''" json:"author_avatar_url"`
+	AuthorKnownUntil     time.Time              `bun:"author_known_until,nullzero" json:"-"`
 	Body                 string                 `bun:",notnull,default:''" json:"body"`
 	AttachmentsJSON      string                 `bun:"attachments_json,notnull,default:'[]'" json:"-"`
 	IsOurs               bool                   `bun:"is_ours,notnull,default:false" json:"is_ours"`
@@ -209,7 +210,8 @@ type EngagementSyncState struct {
 }
 
 // XEngagementReadBudget is the durable UTC-day provider-read fence shared by
-// scheduled and manual engagement collection for one X account.
+// scheduled and manual engagement collection for one X account, and the pace
+// that spreads those reads over the day.
 type XEngagementReadBudget struct {
 	bun.BaseModel `bun:"table:x_engagement_read_budgets"`
 
@@ -219,6 +221,9 @@ type XEngagementReadBudget struct {
 	AttemptsUsed    int       `bun:"attempts_used,notnull,default:0" json:"attempts_used"`
 	BlockedUntil    time.Time `bun:"blocked_until,nullzero" json:"blocked_until"`
 	BlockCode       string    `bun:"block_code,notnull,default:''" json:"block_code"`
+	LastReadAt      time.Time `bun:"last_read_at,nullzero" json:"last_read_at"`
+	NextReadAt      time.Time `bun:"next_read_at,nullzero" json:"next_read_at"`
+	Continuation    string    `bun:"continuation,notnull,default:''" json:"-"`
 	CreatedAt       time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
 	UpdatedAt       time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
 }

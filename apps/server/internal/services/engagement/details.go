@@ -28,7 +28,7 @@ func (s *Service) GetEngagement(ctx context.Context, actor Actor, workspaceID, i
 	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelRead); err != nil {
 		return result, err
 	}
-	if err := dataretention.PurgeYouTube(ctx, s.db, s.now(), workspaceID, ""); err != nil {
+	if err := s.purgeExpired(ctx, workspaceID); err != nil {
 		return result, err
 	}
 	if err := s.db.NewSelect().Model(&result.Item).Where("id=? AND workspace_id=?", itemID, workspaceID).

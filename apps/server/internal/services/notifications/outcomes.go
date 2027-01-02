@@ -186,7 +186,6 @@ type EngagementReceivedFacts struct {
 	PublicationID   string
 	RenditionID     string
 	Provider        string
-	AuthorName      string
 }
 
 func NewEngagementReceivedOutcome(facts EngagementReceivedFacts) (Outcome, error) {
@@ -201,7 +200,6 @@ func NewEngagementReceivedOutcome(facts EngagementReceivedFacts) (Outcome, error
 	payload := map[string]any{"engagement_id": facts.EngagementID, "provider": facts.Provider, "activity_kind": kind}
 	putOptionalFact(payload, "publication_id", facts.PublicationID)
 	putOptionalFact(payload, "rendition_id", facts.RenditionID)
-	putOptionalFact(payload, "author_name", facts.AuthorName)
 	return newOutcome(semanticOutcome{
 		recipientID: facts.RecipientUserID, workspaceID: facts.WorkspaceID,
 		topic: TypeNewEngagement, eventID: eventID,

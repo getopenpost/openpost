@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestXIncrementalCommentsSendSinceIDAndBoundedNextToken(t *testing.T) {
@@ -39,17 +41,44 @@ func TestXIncrementalCommentsSendSinceIDAndBoundedNextToken(t *testing.T) {
 	adapter := NewXAdapter("consumer-key", "consumer-secret", "")
 	adapter.apiBaseURL = server.URL
 
-	page, err := adapter.ListCommentPage(t.Context(), "access-token|access-secret", "account-1", "post-1", IncrementalCommentRequest{SinceID: "100", Limit: 25})
+	page, err := adapter.ListCommentPage(t.Context(), "access-token|access-secret", "account-1", []string{"post-1"}, IncrementalCommentRequest{SinceID: "100", Limit: 25})
 	if err != nil {
 		t.Fatalf("first page: %v", err)
 	}
 	if page.HighestID != "101" || page.NextToken != "opaque-page-2" || len(page.Comments) != 1 {
 		t.Fatalf("unexpected page: %#v", page)
 	}
-	_, err = adapter.ListCommentPage(t.Context(), "access-token|access-secret", "account-1", "post-1", IncrementalCommentRequest{SinceID: "100", NextToken: page.NextToken, Limit: 25})
+	_, err = adapter.ListCommentPage(t.Context(), "access-token|access-secret", "account-1", []string{"post-1"}, IncrementalCommentRequest{SinceID: "100", NextToken: page.NextToken, Limit: 25})
 	if err != nil {
 		t.Fatalf("second page: %v", err)
 	}
+}
+
+func TestXListCommentPageReadsSeveralPostsInOneSearch(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "/2/tweets/search/recent", r.URL.Path)
+		require.Equal(t, "conversation_id:1900000000000000001 OR conversation_id:1900000000000000002", r.URL.Query().Get("query"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[
+			{"id":"1900000000000000009","text":"To the second","author_id":"reader","conversation_id":"1900000000000000002"},
+			{"id":"1900000000000000008","text":"To the first","author_id":"reader","conversation_id":"1900000000000000001"},
+			{"id":"1900000000000000007","text":"Elsewhere","author_id":"reader","conversation_id":"1900000000000000003"},
+			{"id":"1900000000000000001","text":"The post itself","author_id":"account-1","conversation_id":"1900000000000000001"}
+		],"meta":{"newest_id":"1900000000000000009"}}`))
+	}))
+	defer server.Close()
+	adapter := NewXAdapter("consumer-key", "consumer-secret", "")
+	adapter.apiBaseURL = server.URL
+
+	page, err := adapter.ListCommentPage(t.Context(), "access-token|access-secret", "account-1",
+		[]string{"1900000000000000001", "1900000000000000002"}, IncrementalCommentRequest{Limit: 100})
+
+	require.NoError(t, err)
+	posts := map[string]string{}
+	for _, comment := range page.Comments {
+		posts[comment.Text] = comment.ConversationID
+	}
+	require.Equal(t, map[string]string{"To the second": "1900000000000000002", "To the first": "1900000000000000001"}, posts)
 }
 
 func TestBuildXTweetPayloadRejectsMutuallyExclusiveAttachments(t *testing.T) {

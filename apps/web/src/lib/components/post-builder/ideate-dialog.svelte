@@ -404,7 +404,7 @@
 	}
 
 	function startGeneration(request: PublicationBuildRequest) {
-		const regenerate = build && ['ready', 'committed', 'cancelled'].includes(build.state);
+		const regenerate = build && ['ready', 'committed', 'cancelled', 'failed'].includes(build.state);
 		stopPolling();
 		error = '';
 		unseenFailure = false;
@@ -532,6 +532,11 @@
 	}
 	async function retry() {
 		if (build?.state !== 'failed' || busy) return;
+		// The retry endpoint replays the saved request, including removed files.
+		if (requestFingerprint && requestFingerprint !== JSON.stringify(buildRequest())) {
+			await generate();
+			return;
+		}
 		const current = scope();
 		busy = true;
 		error = '';
@@ -640,6 +645,7 @@
 			mayPublish: asset.may_publish
 		}));
 		availableAssets = assets;
+		requestFingerprint = JSON.stringify(buildRequest());
 	}
 
 	$effect(() => {
@@ -1226,7 +1232,12 @@
 								{m.common_accounts()}
 							</Button>
 						{:else if build?.state === 'failed'}
-							<Button variant="ghost" size="sm" onclick={() => void retry()}>
+							<Button
+								variant="ghost"
+								size="sm"
+								disabled={generateDisabled}
+								onclick={() => void retry()}
+							>
 								{m.common_retry()}
 							</Button>
 						{:else if restoringBuildId && !build}

@@ -76,8 +76,10 @@ type openRouterChatCompletion struct {
 }
 
 type openRouterChatChoice struct {
-	Message struct {
+	FinishReason string `json:"finish_reason"`
+	Message      struct {
 		Content json.RawMessage `json:"content"`
+		Refusal string          `json:"refusal"`
 	} `json:"message"`
 }
 
@@ -178,30 +180,40 @@ func (o *OpenRouter) Generate(ctx context.Context, request GenerateRequest) (Gen
 		// Gateways backed by Anthropic or Gemini cap strict grammar size and
 		// branching. Retry once with the schema as instructions and plain JSON
 		// output; callers still validate the result natively.
-		fallback := request
-		fallback.SystemPrompt = schemaInstructions(request)
-		fallback.ResponseSchema = nil
+		if request.CallerRetries {
+			return GenerateResult{}, fmt.Errorf("%w: %w", ErrSchemaRejected, o.providerError(err))
+		}
+		fallback := request.WithSchemaPrompt()
 		response, err = o.complete(ctx, fallback, true)
 	}
 	if err != nil {
 		return GenerateResult{}, o.providerError(err)
 	}
 
+	return o.generationResult(request, response)
+}
+
+func (o *OpenRouter) generationResult(request GenerateRequest, response openRouterChatCompletion) (GenerateResult, error) {
+	result := GenerateResult{Model: response.Model, RequestID: response.ID, Usage: o.completionUsage(request.Model, response.Usage)}
+	for _, choice := range response.Choices {
+		if choice.Message.Refusal != "" || choice.FinishReason == "content_filter" {
+			return result, ErrAnswerRefused
+		}
+		if choice.FinishReason == "length" {
+			return result, ErrAnswerCutOff
+		}
+	}
 	text := extractOpenRouterText(response)
 	if text == "" {
-		return GenerateResult{Model: response.Model, RequestID: response.ID, Usage: o.completionUsage(request.Model, response.Usage)}, ErrEmptyResponse
+		return result, ErrEmptyResponse
 	}
 	model := strings.TrimSpace(response.Model)
 	if model == "" {
 		model = strings.TrimSpace(request.Model)
 	}
 
-	return GenerateResult{
-		Text:      text,
-		Model:     model,
-		RequestID: response.ID,
-		Usage:     o.completionUsage(request.Model, response.Usage),
-	}, nil
+	result.Text, result.Model = text, model
+	return result, nil
 }
 
 func (o *OpenRouter) complete(ctx context.Context, request GenerateRequest, jsonObject bool) (openRouterChatCompletion, error) {
@@ -213,13 +225,16 @@ func (o *OpenRouter) complete(ctx context.Context, request GenerateRequest, json
 	if jsonObject {
 		chatRequest.ResponseFormat.OfJSONObject = &shared.ResponseFormatJSONObjectParam{}
 	}
+	if request.CallerRetries || o.direct {
+		requestOptions = append(requestOptions, option.WithMaxRetries(0))
+	}
 	if o.direct {
-		requestOptions = append(requestOptions, option.WithMaxRetries(0), option.WithJSONSet("store", false))
+		requestOptions = append(requestOptions, option.WithJSONSet("store", false))
 	}
 	var response openRouterChatCompletion
 	requestOptions = append(requestOptions, option.WithResponseBodyInto(&response))
 	_, err = o.client.Chat.Completions.New(ctx, chatRequest, requestOptions...)
-	if err != nil && !jsonObject && !o.direct && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+	if err != nil && !request.CallerRetries && !jsonObject && !o.direct && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 		// The SDK exhausted its retry scope before the feature request budget.
 		// Start one fresh read-only generation while the caller can still wait.
 		response = openRouterChatCompletion{}
@@ -461,6 +476,19 @@ func openRouterFileContent(file File) (openai.ChatCompletionContentPartUnionPara
 	}), nil
 }
 
+var audioFormats = map[string]string{
+	"audio/aac": "aac", "audio/aiff": "aiff", "audio/flac": "flac",
+	"audio/m4a": "m4a", "audio/mp4": "m4a", "audio/mpeg": "mp3",
+	"audio/ogg": "ogg", "audio/wav": "wav", "audio/x-aiff": "aiff",
+	"audio/x-m4a": "m4a", "audio/x-wav": "wav",
+}
+
+// SupportsAudio tells source loaders whether this client can encode the file.
+func SupportsAudio(mediaType string) bool {
+	_, ok := audioFormats[mediaType]
+	return ok
+}
+
 func openRouterAudioContent(audio Audio) (openai.ChatCompletionContentPartUnionParam, error) {
 	if len(audio.Data) == 0 {
 		return openai.ChatCompletionContentPartUnionParam{}, errors.New("data is required")
@@ -469,12 +497,7 @@ func openRouterAudioContent(audio Audio) (openai.ChatCompletionContentPartUnionP
 	if err != nil || !strings.HasPrefix(mediaType, "audio/") {
 		return openai.ChatCompletionContentPartUnionParam{}, errors.New("valid audio MIME type is required")
 	}
-	format, ok := map[string]string{
-		"audio/aac": "aac", "audio/aiff": "aiff", "audio/flac": "flac",
-		"audio/m4a": "m4a", "audio/mp4": "m4a", "audio/mpeg": "mp3",
-		"audio/ogg": "ogg", "audio/wav": "wav", "audio/x-aiff": "aiff",
-		"audio/x-m4a": "m4a", "audio/x-wav": "wav",
-	}[mediaType]
+	format, ok := audioFormats[mediaType]
 	if !ok {
 		return openai.ChatCompletionContentPartUnionParam{}, errors.New("supported audio MIME type is required")
 	}
@@ -668,7 +691,12 @@ func sanitizeProviderError(provider string, err error, includeDetail bool) error
 	if status == 0 {
 		return &ProviderError{Provider: provider, cause: sanitized}
 	}
-	return &ProviderError{Provider: provider, StatusCode: status, Detail: detail}
+	failure := &ProviderError{Provider: provider, StatusCode: status, Detail: detail}
+	var apiError *openai.Error
+	if errors.As(err, &apiError) && apiError.Response != nil {
+		failure.RetryAfter = apiError.Response.Header.Get("Retry-After")
+	}
+	return failure
 }
 
 func openRouterStatusCode(err error) int {
@@ -679,12 +707,19 @@ func openRouterStatusCode(err error) int {
 	return 0
 }
 
-func schemaInstructions(request GenerateRequest) string {
+// WithSchemaPrompt keeps the schema as instructions for gateways that
+// cannot constrain their output. The caller still validates the answer.
+func (request GenerateRequest) WithSchemaPrompt() GenerateRequest {
+	if request.ResponseSchema == nil {
+		return request
+	}
 	schema, err := json.Marshal(compatibleResponseSchema(request.ResponseSchema.Schema))
 	if err != nil {
-		return request.SystemPrompt
+		return request
 	}
-	return strings.TrimSpace(request.SystemPrompt + "\n\nReturn only one JSON object that satisfies this JSON Schema, with no other text:\n" + string(schema))
+	request.SystemPrompt = strings.TrimSpace(request.SystemPrompt + "\n\nReturn only one JSON object that satisfies this JSON Schema, with no other text:\n" + string(schema))
+	request.ResponseSchema = nil
+	return request
 }
 
 func rejectsRequestShape(status int) bool {

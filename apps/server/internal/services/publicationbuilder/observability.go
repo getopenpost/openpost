@@ -12,7 +12,9 @@ import (
 )
 
 const (
-	maxGenerationCalls   = (1+maxDestinationCount+2)*maxGenerationAttempts + 1
+	// Each stage can fall back to a schema prompt once. The initial call
+	// and its one repair each allow one transient retry.
+	maxGenerationCalls   = (1+maxDestinationCount+2)*(maxGenerationAttempts*2+1) + 1
 	maxGenerationModel   = 200
 	maxGenerationRequest = 256
 	maxGenerationAccount = 200
@@ -139,7 +141,7 @@ func (trace *generationTrace) encoded() (model, requestID, usageJSON string) {
 
 func safeGenerationStage(stage string) string {
 	switch stage {
-	case "angles", "director", "adapter", "single_decision", "reviewer", "options_director", "options_writer", "options_decision", "options_review":
+	case "series", "angles", "director", "adapter", "single_decision", "reviewer", "options_director", "options_writer", "options_decision", "options_review":
 		return stage
 	default:
 		return "unknown"

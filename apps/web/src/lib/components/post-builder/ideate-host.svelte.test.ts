@@ -86,12 +86,14 @@ const failed: PublicationBuild = {
 
 let build: PublicationBuild;
 let requests: string[];
+let sent: unknown[];
 const pill = (name: string | RegExp) => page.getByRole('button', { name });
 const dialog = page.getByRole('dialog');
 
 beforeEach(async () => {
 	sessionStorage.clear();
 	requests = [];
+	sent = [];
 	// SAFETY: The builder reads only the fields listed here.
 	workspaceCtx.currentWorkspace = {
 		id: workspaceId,
@@ -109,7 +111,9 @@ beforeEach(async () => {
 		data: path === '/publication-builds/{id}' ? build : {},
 		response: new Response()
 	})) as never);
-	vi.spyOn(window, 'fetch').mockImplementation(async (input) => {
+	vi.spyOn(window, 'fetch').mockImplementation(async (input, init) => {
+		if (String(input).includes('/media/metadata')) return Response.json({ media: [] });
+		if (typeof init?.body === 'string') sent.push(JSON.parse(init.body));
 		requests.push(String(input));
 		build = writing;
 		return Response.json(build);
@@ -243,4 +247,19 @@ it('says the work goes on alone only once it is slow', async () => {
 	} finally {
 		vi.useRealTimers();
 	}
+});
+
+it('retries with the edited sources when the author removes an unreadable file', async () => {
+	open({
+		...failed,
+		error_message: 'The file is missing. Remove it and try again.',
+		assets: [{ media_id: 'photo.jpg', role: 'context', may_publish: false }]
+	});
+	await expect.element(dialog.getByRole('button', { name: 'Remove photo.jpg' })).toBeVisible();
+	await dialog.getByRole('button', { name: 'Remove photo.jpg' }).click();
+	await dialog.getByRole('button', { name: 'Try again' }).click();
+	await vi.waitFor(() => expect(requests).toEqual(['/api/v1/publication-builds']));
+	expect(sent).toEqual([
+		expect.objectContaining({ idea: 'The kiln is open', account_ids: ['account'], assets: [] })
+	]);
 });

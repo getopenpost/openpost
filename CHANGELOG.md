@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.54.0] - 2027-01-02
+
+### Fixed
+
+- Exporting a design with a copied page no longer calls the copy "Page 1" too.
+- In the Image Editor, clicking a layer shows its frame and handles again, and they follow a size or position typed in the panel.
+- On a phone, Forward pressed right after Back goes to the next page. Before, the app could step back again.
+
+### Changed
+
+- OpenPost no longer emails the owner when Discord refuses diagnostic alerts. The Owner console still shows it.
+- The Discord webhook for diagnostic alerts is optional. Without one, reports appear only under Issues in the Owner console.
+
 ## [9.53.0] - 2027-01-02
 
 ### Fixed

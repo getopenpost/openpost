@@ -405,25 +405,31 @@ export class CloudVideoProjectRepository<TDocument extends object> {
 
 	// Keep only the open comparison in memory. A query cache entry per inspected
 	// revision would retain every timeline the user had opened.
-	async historyDocument(
-		id: string,
-		entry: number | string,
-		signal: AbortSignal
-	): Promise<TDocument> {
-		const query = { workspace_id: this.workspaceId };
+	async revisionDocument(id: string, revision: number, signal: AbortSignal): Promise<TDocument> {
 		const { data } = await queryGET({
 			signal,
 			fallback: m.video_editor_history_failed(),
 			request: (signal) =>
-				typeof entry === 'number'
-					? client.GET('/video-projects/{id}/revisions/{revision}', {
-							params: { path: { id, revision: entry }, query },
-							signal
-						})
-					: client.GET('/video-projects/{id}/conflicts/{conflict_id}', {
-							params: { path: { id, conflict_id: entry }, query },
-							signal
-						})
+				client.GET('/video-projects/{id}/revisions/{revision}', {
+					params: { path: { id, revision }, query: { workspace_id: this.workspaceId } },
+					signal
+				})
+		});
+		return documentFromAPI<TDocument>(data.document);
+	}
+
+	async conflictDocument(id: string, conflictId: string, signal: AbortSignal): Promise<TDocument> {
+		const { data } = await queryGET({
+			signal,
+			fallback: m.video_editor_history_failed(),
+			request: (signal) =>
+				client.GET('/video-projects/{id}/conflicts/{conflict_id}', {
+					params: {
+						path: { id, conflict_id: conflictId },
+						query: { workspace_id: this.workspaceId }
+					},
+					signal
+				})
 		});
 		return documentFromAPI<TDocument>(data.document);
 	}

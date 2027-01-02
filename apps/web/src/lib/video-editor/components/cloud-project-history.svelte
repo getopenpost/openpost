@@ -20,6 +20,8 @@
 	import CloudRevisionDetails from './cloud-revision-details.svelte';
 	import type { Project } from '#lib/video-editor/project/types.ts';
 
+	type HistoryEntry = CloudVideoProjectRevision | CloudVideoProjectConflict;
+
 	let {
 		open = $bindable(false),
 		projectId,
@@ -42,7 +44,7 @@
 	let error = $state('');
 	let revisionCursor = $state('');
 	let conflictCursor = $state('');
-	let inspected = $state<number | string | null>(null);
+	let inspected = $state.raw<HistoryEntry | null>(null);
 	let comparison = $state.raw<Promise<[Project, Project]> | null>(null);
 	const head = $derived(revisions[0]?.revision);
 	let generation = 0;
@@ -67,9 +69,13 @@
 		}
 		const controller = new AbortController();
 		const repo = repository();
-		const current = repo.historyDocument(projectId, head, controller.signal);
+		const current = repo.revisionDocument(projectId, head, controller.signal);
 		const selected =
-			inspected === head ? current : repo.historyDocument(projectId, inspected, controller.signal);
+			'headRevision' in inspected
+				? repo.conflictDocument(projectId, inspected.id, controller.signal)
+				: inspected.revision === head
+					? current
+					: repo.revisionDocument(projectId, inspected.revision, controller.signal);
 		comparison = Promise.all([current, selected]);
 		return () => controller.abort();
 	});
@@ -188,7 +194,7 @@
 			const repo = repository();
 			const sourceProjectId = projectId;
 			const document = conflict
-				? await repo.historyDocument(sourceProjectId, conflict.id, new AbortController().signal)
+				? await repo.conflictDocument(sourceProjectId, conflict.id, new AbortController().signal)
 				: localCopy;
 			if (!document) return;
 			const copyName = m.image_editor_layer_copy_name({ name: document.name });
@@ -233,16 +239,18 @@
 	}
 </script>
 
-{#snippet details(entry: number | string)}
+{#snippet details(entry: HistoryEntry)}
 	<Button
 		size="sm"
 		variant="ghost"
 		aria-expanded={inspected === entry}
-		onclick={() => (inspected = inspected === entry ? null : entry)}>{m.common_details()}</Button
+		onclick={() => (inspected = inspected === entry ? null : entry)}
 	>
+		{m.common_details()}
+	</Button>
 {/snippet}
 
-{#snippet preview(entry: number | string, deviceId = '')}
+{#snippet preview(entry: HistoryEntry, deviceId = '')}
 	{#if inspected === entry}
 		<div class="mt-2">
 			{#if deviceId}<p class="font-mono text-xs break-all">{deviceId}</p>{/if}
@@ -325,12 +333,13 @@
 								<p class="text-xs text-muted-foreground">
 									{conflict.origin === 'this_browser'
 										? m.video_editor_conflict_origin_this_browser()
-										: m.video_editor_conflict_origin_another_device()} ·
+										: m.video_editor_conflict_origin_another_device()}
+									·
 									<code>{conflict.deviceId.slice(0, 8)}</code>
 								</p>
 							{/if}
-							{@render details(conflict.id)}
-							{@render preview(conflict.id, conflict.deviceId)}
+							{@render details(conflict)}
+							{@render preview(conflict, conflict.deviceId)}
 							<p class="mt-1 text-xs text-muted-foreground">
 								{formatRecordTime(conflict.createdAt)}
 							</p>
@@ -404,7 +413,7 @@
 												{#if revision.checkpoints.length > 1}{checkpoint.name}{/if}
 											</Button>
 										{/each}
-										{@render details(revision.revision)}
+										{@render details(revision)}
 										{#if index > 0}
 											<Button
 												size="sm"
@@ -417,7 +426,7 @@
 										{/if}
 									</div>
 								</div>
-								{@render preview(revision.revision)}
+								{@render preview(revision)}
 							</li>
 						{/each}
 					</ul>

@@ -73,10 +73,16 @@ const imperativeReadAllowlist = [
     reason: "the draft just created from an idea, read once for the revision its new time needs",
   },
   {
-    file: "apps/web/src/lib/server-connection.svelte.ts",
-    endpoint: "/health",
+    file: "apps/web/src/lib/video-editor/cloud/project-repository.ts",
+    endpoint: "/video-projects/{id}/revisions/{revision}",
     count: 1,
-    reason: "uncached reachability probe that decides whether queries can run at all",
+    reason: "the version a person has open; a cache entry for each would retain whole timelines",
+  },
+  {
+    file: "apps/web/src/lib/video-editor/cloud/project-repository.ts",
+    endpoint: "/video-projects/{id}/conflicts/{conflict_id}",
+    count: 1,
+    reason: "the unsaved version a person has open, for the same reason",
   },
   {
     file: "apps/web/src/lib/media-upload-client.ts",

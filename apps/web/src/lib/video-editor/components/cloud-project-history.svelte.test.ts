@@ -38,7 +38,7 @@ it.each([320, 390, 1100])(
 				reads.push(path);
 				const params = JSON.stringify(request);
 				const response = new Response();
-				let data: unknown;
+				let data;
 				if (path === history) {
 					if (params.includes('"cursor":"older"'))
 						data = [{ revision: 3, created_at, checkpoint_names: ['Approved'] }];

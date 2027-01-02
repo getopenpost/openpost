@@ -67,8 +67,6 @@ func (loader *MediaAssetLoader) Load(
 	var rows []models.MediaAttachment
 	err := loader.db.NewSelect().Model(&rows).
 		Where("workspace_id = ?", workspaceID).
-		Where("processing_status = ?", "ready").
-		Where("trashed_at IS NULL").
 		Where("id IN (?)", bun.List(ids)).
 		Scan(ctx)
 	if err != nil {
@@ -87,39 +85,48 @@ func (loader *MediaAssetLoader) Load(
 		}
 		media, ok := byID[strings.TrimSpace(asset.MediaID)]
 		if !ok {
-			return LoadedAssets{}, assetSourceFailure(index, errors.New("builder media source is missing or outside the Workspace"))
+			return LoadedAssets{}, &sourceResolutionError{kind: "asset", index: index + 1, message: fmt.Sprintf("File %d is no longer available. Remove it and try again.", index+1)}
+		}
+		filename := safeBuilderFilename(media.OriginalFilename, media.MimeType, index)
+		failure := func(reason string) error {
+			return &sourceResolutionError{kind: "asset", index: index + 1, message: fmt.Sprintf("File %d (%s) %s", index+1, boundedGenerationText(filename, 100), reason)}
+		}
+		switch {
+		case !media.TrashedAt.IsZero():
+			return LoadedAssets{}, failure("is in the trash. Restore it or remove it and try again.")
+		case media.ProcessingStatus == "failed":
+			return LoadedAssets{}, failure("could not be used because processing failed. Replace or remove it and try again.")
+		case media.ProcessingStatus != "ready":
+			return LoadedAssets{}, failure("is still processing. Wait a moment or remove it and try again.")
 		}
 		mediaType, _, err := mime.ParseMediaType(strings.TrimSpace(media.MimeType))
-		if err != nil || !strings.Contains(mediaType, "/") {
-			return LoadedAssets{}, assetSourceFailure(index, errors.New("builder media source has an invalid MIME type"))
+		if err != nil || !strings.Contains(mediaType, "/") || (strings.HasPrefix(mediaType, "audio/") && !ai.SupportsAudio(mediaType)) {
+			return LoadedAssets{}, failure("has an unsupported format. Replace or remove it and try again.")
 		}
-		mediaType = strings.ToLower(mediaType)
 		limit := builderAssetByteLimit(mediaType)
-		if media.Size < 0 || media.Size > limit || media.Size > maxBuilderAssetBytes {
-			return LoadedAssets{}, assetSourceFailure(index, errors.New("builder media source exceeds its size limit"))
+		if media.Size < 0 || media.Size > limit {
+			return LoadedAssets{}, failure(fmt.Sprintf("must be at most %d MB. Replace or remove it and try again.", limit>>20))
 		}
+		const tooLarge = "puts the total over 30 MB. Remove a file and try again."
 		if totalBytes+media.Size > maxBuilderAssetTotalBytes {
-			return LoadedAssets{}, assetSourceFailure(index, errors.New("builder media sources exceed the total size limit"))
+			return LoadedAssets{}, failure(tooLarge)
 		}
 
+		const unreadable = "could not be read from storage. Try again or remove the file."
 		reader, err := mediastore.OpenMedia(ctx, loader.storage, media)
 		if err != nil {
-			return LoadedAssets{}, assetSourceFailure(index, errors.New("builder media source bytes are unavailable"))
+			return LoadedAssets{}, failure(unreadable)
 		}
 		data, readErr := readBuilderAsset(reader, limit)
 		closeErr := reader.Close()
-		if readErr != nil {
-			return LoadedAssets{}, assetSourceFailure(index, readErr)
-		}
-		if closeErr != nil {
-			return LoadedAssets{}, assetSourceFailure(index, errors.New("builder media source could not be closed"))
+		if readErr != nil || closeErr != nil {
+			return LoadedAssets{}, failure(unreadable)
 		}
 		totalBytes += int64(len(data))
 		if totalBytes > maxBuilderAssetTotalBytes {
-			return LoadedAssets{}, assetSourceFailure(index, errors.New("builder media sources exceed the total size limit"))
+			return LoadedAssets{}, failure(tooLarge)
 		}
 
-		filename := safeBuilderFilename(media.OriginalFilename, mediaType, index)
 		kind := builderAssetKind(mediaType)
 		output.Sources = append(output.Sources, SourceMaterial{
 			ID: "media:" + media.ID, Kind: kind, Label: filename, MIMEType: mediaType,
@@ -184,7 +191,7 @@ func builderAssetKind(mediaType string) string {
 }
 
 func safeBuilderFilename(value, mediaType string, index int) string {
-	value = filepath.Base(strings.TrimSpace(value))
+	value = filepath.Base(strings.ReplaceAll(strings.TrimSpace(value), "\\", "/"))
 	value = strings.ReplaceAll(value, "\x00", "")
 	value = strings.ReplaceAll(value, "\r", "")
 	value = strings.ReplaceAll(value, "\n", "")

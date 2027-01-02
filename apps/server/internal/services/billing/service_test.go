@@ -27,6 +27,7 @@ type fakePaddleAPI struct {
 	portalCalls  int
 	cancelCalls  int
 	subGets      int
+	subErr       error
 	customerGets int
 
 	preview       *paddle.SubscriptionPreview
@@ -48,7 +49,7 @@ func (f *fakePaddleAPI) PreviewSubscriptionUpdate(_ context.Context, input *padd
 
 func (f *fakePaddleAPI) GetSubscription(context.Context, *paddle.GetSubscriptionRequest) (*paddle.Subscription, error) {
 	f.subGets++
-	return f.subscription, nil
+	return f.subscription, f.subErr
 }
 
 func (f *fakePaddleAPI) CancelSubscription(_ context.Context, input *paddle.CancelSubscriptionRequest) (*paddle.Subscription, error) {
@@ -269,4 +270,35 @@ func TestSubscriptionReconciliationRejectsCheckoutPriceSubstitution(t *testing.T
 			require.Zero(t, api.customerGets)
 		})
 	}
+}
+
+func TestCompletedTransactionWaitsForItsSubscription(t *testing.T) {
+	channel := newBillingChannel(t)
+	channel.api.transaction.SubscriptionID = nil
+	require.Error(t, channel.event("transaction.completed", "txn_1"))
+	require.Zero(t, channel.api.subGets)
+
+	// A later read has the subscription ID. Only the transaction carries checkout_id.
+	channel.api.transaction.SubscriptionID = &channel.api.subscription.ID
+	channel.api.subscription.CustomData = paddle.CustomData{"other": "value"}
+	require.NoError(t, channel.event("transaction.completed", "txn_1"))
+	var stored models.BillingSubscription
+	require.NoError(t, channel.db.NewSelect().Model(&stored).Where("organization_id = ?", "org-1").Scan(t.Context()))
+	require.Equal(t, "sub_1", stored.ProviderSubscriptionID)
+	require.Equal(t, "founder", stored.PlanID)
+
+	// Once bound, a plan change is read from the current subscription.
+	channel.api.subscription.Items[0].Price.ID = "pri_agency_month"
+	channel.api.subscription.UpdatedAt = channel.now.Add(time.Hour).Format(time.RFC3339)
+	require.NoError(t, channel.event("subscription.updated", "sub_1"))
+	require.NoError(t, channel.db.NewSelect().Model(&stored).Where("organization_id = ?", "org-1").Scan(t.Context()))
+	require.Equal(t, "agency", stored.PlanID)
+}
+
+func TestWebhookDistinguishesKeyAccessFromTemporaryFailure(t *testing.T) {
+	channel := newBillingChannel(t)
+	channel.api.subErr = fmt.Errorf("lookup: %w", paddle.ErrForbidden)
+	require.True(t, IsConfigurationError(channel.event("subscription.updated", "sub_1")))
+	channel.api.subErr = context.DeadlineExceeded
+	require.ErrorIs(t, channel.event("subscription.updated", "sub_1"), context.DeadlineExceeded)
 }

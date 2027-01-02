@@ -95,6 +95,10 @@ func (service *Service) buildSingle(ctx context.Context, input BuildInput, repor
 		return BuildResult{}, err
 	}
 	skipped = append(skipped, decisionSkips...)
+	if len(decisionSkips) > 0 {
+		supported = reviewDestinations(supported, &director, destinationPlans)
+		input.Destinations = supported
+	}
 	if err := reportBuildProgress(report, BuildPhaseReviewing); err != nil {
 		return BuildResult{}, err
 	}
@@ -133,6 +137,21 @@ func (service *Service) buildSingle(ctx context.Context, input BuildInput, repor
 		Skipped:       skipped,
 		ReviewFlags:   flags,
 	}, nil
+}
+
+// Keep failed versions out of review without changing the saved request.
+func reviewDestinations(supported []Destination, director *DirectorPlan, plans []DestinationPlan) []Destination {
+	included := make(map[string]bool, len(plans))
+	for _, plan := range plans {
+		included[plan.AccountID] = true
+	}
+	for i, decision := range director.Destinations {
+		if decision.Include && !included[decision.AccountID] {
+			director.Destinations[i].Include = false
+			director.Destinations[i].Reason = skippedVersionReason
+		}
+	}
+	return slices.DeleteFunc(supported, func(d Destination) bool { return !included[d.AccountID] })
 }
 
 func reportBuildProgress(report func(string) error, phase string) error {
@@ -191,36 +210,39 @@ func (service *Service) draftDestinations(
 		included = append(included, destination)
 	}
 
-	type generatedPlan struct {
-		index int
-		plan  DestinationPlan
-		err   error
-	}
-	results := make(chan generatedPlan, len(included))
+	plans := make([]DestinationPlan, len(included))
+	failures := make([]error, len(included))
 	var wait sync.WaitGroup
 	for index, destination := range included {
-		index, destination := index, destination
-		wait.Add(1)
-		go func() {
-			defer wait.Done()
+		wait.Go(func() {
 			policy, _ := policyFor(destination.Platform)
-			plan, err := service.draftDestination(ctx, input, director, destination, policy)
-			results <- generatedPlan{index: index, plan: plan, err: err}
-		}()
+			plans[index], failures[index] = service.draftDestination(ctx, input, director, destination, policy)
+		})
 	}
-	go func() {
-		wait.Wait()
-		close(results)
-	}()
-
-	plans := make([]DestinationPlan, len(included))
-	for result := range results {
-		if result.err != nil {
-			return nil, nil, result.err
+	// Collect every call before taking the usage snapshot, even on failure.
+	wait.Wait()
+	kept := plans[:0]
+	for index, err := range failures {
+		if err == nil {
+			kept = append(kept, plans[index])
+			continue
 		}
-		plans[result.index] = result.plan
+		if !knownGenerationProblem(generationProblem(err)) {
+			return nil, nil, err
+		}
+		skipped = append(skipped, failedDestination(included[index]))
 	}
-	return plans, skipped, nil
+	if len(kept) == 0 {
+		return nil, nil, failures[0]
+	}
+	return kept, skipped, nil
+}
+
+const skippedVersionReason = "OpenPost could not prepare a usable version for this account."
+
+func failedDestination(destination Destination) SkippedDestination {
+	return SkippedDestination{AccountID: destination.AccountID, Platform: destination.Platform,
+		Reason: skippedVersionReason}
 }
 
 func (service *Service) draftDestination(ctx context.Context, input BuildInput, director DirectorPlan, destination Destination, policy platformPolicy) (DestinationPlan, error) {

@@ -788,6 +788,10 @@ func parseDigestTime(value string) (int, int, error) {
 	return parsed.Hour(), parsed.Minute(), nil
 }
 
+// Email providers can echo private message content and action URLs. Keep
+// their response out of the job record, including for optional notifications.
+var ErrEmailDelivery = errors.New("notification email delivery failed")
+
 func (s *Service) HandleJob(ctx context.Context, jobType, payload string) error {
 	if jobType == jobregistry.TypeQueueReminderSweep {
 		return s.RunQueueReminderSweep(ctx)
@@ -848,12 +852,10 @@ func (s *Service) handleImmediateEmail(ctx context.Context, job emailDeliveryJob
 		PreferencesURL: preferencesURL,
 		IdempotencyKey: "notification-" + job.DeliveryID,
 	})
-	if err != nil && job.Classification == EmailClassificationRequired {
-		// Provider responses may echo action content. Required notifications can
-		// carry sensitive account actions, so worker evidence uses a fixed error.
-		return errors.New("required notification email delivery failed")
+	if err != nil {
+		return ErrEmailDelivery
 	}
-	return err
+	return nil
 }
 
 func notificationSemanticData(input createInput) map[string]string {
@@ -918,7 +920,7 @@ func (s *Service) handleDailyDigestEmail(ctx context.Context, job emailDeliveryJ
 		Recipient: email, Title: "Your daily OpenPost digest", Body: body,
 		PreferencesURL: preferencesURL, IdempotencyKey: "notification-digest-" + job.DeliveryID,
 	}); err != nil {
-		return err
+		return ErrEmailDelivery
 	}
 	_, err = s.db.NewUpdate().Model((*models.UserNotificationDigestItem)(nil)).
 		Set("delivered_at = ?", s.now()).
@@ -1065,9 +1067,7 @@ func (s *Service) handleWorkspaceInvitationEmail(ctx context.Context, job emailD
 		IdempotencyKey: "notification-" + job.DeliveryID,
 	})
 	if err != nil {
-		// Provider responses may echo request content. Keep the acceptance URL
-		// out of worker logs and telemetry by returning a fixed error.
-		return errors.New("workspace invitation email delivery failed")
+		return ErrEmailDelivery
 	}
 	return nil
 }

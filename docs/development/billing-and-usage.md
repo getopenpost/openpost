@@ -140,11 +140,15 @@ Webhooks may be duplicated or arrive out of order. The worker therefore retrieve
 - Paddle allows a change while a cancellation is scheduled but keeps the cancellation, and it cannot clear both in one request. OpenPost refuses; **Don't cancel** in the customer portal removes it.
 - A session advisory lock per organization keeps two changes apart without holding a transaction open while Paddle collects the payment. The returned subscription is reconciled at once. The later webhook is a no-op.
 
+When a completed transaction names an open checkout but Paddle has not linked the subscription yet, its job waits at least a minute before reading Paddle again, within the normal retry limit. If the subscription omits the checkout ID, the linked transaction can supply it.
+
 The checkout still fixes the price of a subscription's first snapshot. Once the subscription is bound to its checkout attempt, reconciliation accepts any catalogue price and takes the plan and period from it. The attempt keeps the original choice.
 
 ## Rotating the Paddle API key
 
 Paddle API keys expire after 90 days unless you choose another date or no expiry when you create them. An expired key cannot be extended. Webhooks still arrive because they use a separate secret, but every `billing_paddle_webhook` job fails with `request_error.forbidden` and paid checkouts never gain access. Create the production key without an expiry, or record the date and replace the key before then.
+
+A forbidden response stops that job immediately. The worker logs the key warning once per process.
 
 The key needs read access to customers, subscriptions and transactions, plus write access to subscriptions and customer portal sessions. Set the new key on web and worker and restart both. To recover checkouts that failed in the meantime, first cancel any duplicate subscriptions in Paddle, then reset the failed `billing_paddle_webhook` jobs for the subscription you kept: `status` to `pending`, `attempts` to `0`, and `run_at` to the current time.
 

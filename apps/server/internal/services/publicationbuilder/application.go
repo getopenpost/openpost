@@ -509,7 +509,7 @@ func (application *Application) HandleJob(ctx context.Context, jobType, payload 
 		return application.fail(ctx, &record, leaseToken, trace, "generation_failed", "OpenPost could not build this post. You can retry it.", err)
 	}
 	if request.SeriesOrigin != nil && len(result.Options) == 0 {
-		result.Options = []PostOption{{ID: "post", Label: "Post", CanonicalText: result.CanonicalText, Direction: result.Direction, Destinations: result.Destinations, ReviewFlags: result.ReviewFlags}}
+		result.Options = []PostOption{{ID: "post", Label: "Post", CanonicalText: result.CanonicalText, Direction: result.Direction, Destinations: result.Destinations, Skipped: result.Skipped, ReviewFlags: result.ReviewFlags}}
 	}
 	result.Sources = resolvedSourceIndex(input)
 	if input.SeriesCount > 0 {
@@ -858,9 +858,10 @@ func (application *Application) ResolvePlanningInput(
 }
 
 type sourceResolutionError struct {
-	kind  string
-	index int
-	cause error
+	message string
+	kind    string
+	index   int
+	cause   error
 }
 
 func (failure *sourceResolutionError) Error() string {
@@ -872,7 +873,13 @@ func (failure *sourceResolutionError) Unwrap() error { return failure.cause }
 func sourceFailureMessage(err error) string {
 	var failure *sourceResolutionError
 	if errors.As(err, &failure) {
-		return fmt.Sprintf("OpenPost could not read selected %s %d.", failure.kind, failure.index)
+		if failure.message != "" {
+			return failure.message
+		}
+		if failure.kind == "link" {
+			return fmt.Sprintf("OpenPost could not read link %d. Check the link or remove it and try again.", failure.index)
+		}
+		return fmt.Sprintf("OpenPost could not read file %d. Try again or remove the file.", failure.index)
 	}
 	return "OpenPost could not read one of the selected sources."
 }
@@ -894,19 +901,16 @@ func (application *Application) fail(
 	message string,
 	cause error,
 ) error {
-	var generation *generationFailure
-	if errors.As(cause, &generation) {
-		code = generation.code
-	} else if code == "generation_failed" && errors.Is(cause, context.DeadlineExceeded) {
-		code = "generation_timeout"
+	if code == "generation_failed" {
+		code = generationProblem(cause)
+		if explanation := buildMessage(code, application.model); explanation != "" {
+			message = explanation
+		}
 	}
-	// Operators need the failure code, and the provider's rejection when there
-	// is one, to diagnose a failed build. The stored message stays generic and
-	// telemetry carries only the status.
 	var providerFailure *ai.ProviderError
 	if errors.As(cause, &providerFailure) {
 		slog.WarnContext(ctx, "Publication build generation failed",
-			"build_id", record.ID, "error_code", code, "http_status", providerFailure.StatusCode, "provider_detail", providerFailure.Detail)
+			"build_id", record.ID, "error_code", code, "http_status", providerFailure.StatusCode)
 	} else {
 		slog.WarnContext(ctx, "Publication build failed", "build_id", record.ID, "error_code", code)
 	}
@@ -926,21 +930,24 @@ func (application *Application) fail(
 		Where("id = ? AND state = ? AND lease_token = ?", record.ID, BuildStateBuilding, leaseToken).
 		Exec(ctx)
 	if updateErr != nil {
-		return &safeBuildJobError{code: code, message: message}
+		return errors.New("could not save the build failure")
 	}
 	rows, rowsErr := result.RowsAffected()
 	if rowsErr != nil {
-		return &safeBuildJobError{code: code, message: message}
+		return errors.New("could not verify the saved build failure")
 	}
 	if rows == 0 {
 		return nil
 	}
 	status := 0
-	var provider *ai.ProviderError
-	if errors.As(cause, &provider) {
-		status = provider.StatusCode
+	if providerFailure != nil {
+		status = providerFailure.StatusCode
 	}
 	application.captureTelemetry(ctx, telemetry.EventPublicationBuildFailed, record, map[string]any{"error_code": code, "http_status": status})
+	// The file name belongs only in the author's saved build.
+	if code == "source_unavailable" {
+		message = "A selected source is unavailable."
+	}
 	return &safeBuildJobError{code: code, message: message}
 }
 

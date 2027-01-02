@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -219,4 +220,20 @@ func TestEngagementOutcomesRetainMissingOptionalContext(t *testing.T) {
 	titles := []string{rows[0].Title, rows[1].Title, rows[2].Title}
 	require.Contains(t, titles, "New mention on Bluesky")
 	require.Contains(t, titles, "New review on Bluesky")
+}
+
+func TestEmailProviderResponseStaysOutOfJob(t *testing.T) {
+	db := notificationsTestDB(t)
+	sender := &recordingNotificationSender{err: errors.New("private address and action link")}
+	service := NewService(db, Options{EmailDelivery: sender})
+	outcome, err := NewPublicationResultOutcome(PublicationResultFacts{RecipientUserID: "user-1", WorkspaceID: "workspace-1", PublicationID: "post", DeliveryID: "delivery", FailedDestinations: []string{"LinkedIn"}})
+	require.NoError(t, err)
+	require.NoError(t, service.Record(t.Context(), outcome))
+	var job models.Job
+	require.NoError(t, db.NewSelect().Model(&job).Where("type = ?", JobTypeEmailDelivery).Scan(t.Context()))
+	err = service.HandleJob(t.Context(), job.Type, job.Payload)
+	require.Len(t, sender.messages, 1)
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), "private address")
+	require.Nil(t, errors.Unwrap(err))
 }

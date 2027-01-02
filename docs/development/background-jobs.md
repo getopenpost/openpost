@@ -79,7 +79,28 @@ The same hourly run deletes expired and used short-lived credentials, such as pe
 - The first page reports `X-Total-Count`; cursor pages report 0 and use `X-Has-More`. `offset` paging remains for existing clients.
 - The CLI mirrors this with `openpost jobs list --limit 50 --offset 50`.
 
+## Failure reports
+
+A failed job keeps its outcome in the owning feature and job history. All job kinds use the same classification for worker diagnostics and terminal exception telemetry. The latter runs only after the terminal state commits. A panic or an unexpected persistence or execution failure still needs investigation.
+
+| Job                       | Failure                                                                 | Diagnostics | Exception        |
+| ------------------------- | ----------------------------------------------------------------------- | ----------- | ---------------- |
+| Any                       | Panic, lost worker, unexpected internal error                           | Yes         | Yes, if terminal |
+| Any                       | Intentional cancellation or waiting for a lease                         | No          | No               |
+| Provider jobs             | Rate limit or temporary outage                                          | Count only  | No               |
+| `refresh_token`           | Expired authorization                                                   | No          | No               |
+| `publish_publication`     | Network refused the content or denied permission                        | No          | No               |
+| `publish_publication`     | Reconciliation expired with delivery uncertain                          | Yes         | Yes              |
+| `engagement_account_sync` | Collection deadline                                                     | No          | No               |
+| `notification_email`      | Email sender returned an error                                          | No          | No               |
+| `publication_build`       | Unavailable source, model rejection, unusable output or rejected review | No          | No               |
+| `billing_paddle_webhook`  | Checkout waiting for a subscription or installation configuration error | No          | No               |
+
+A permanent grant refresh failure records the reconnect notice for each active sibling account in the same transaction as the account warning. Each connector and Workspace administrator gets one notice per account until recovery. The existing email preference applies.
+
 ## Reply collection outcomes
+
+The account activity job has 45 seconds. The service uses a shorter deadline for each collection and commits completed activity pages with their cursor. A timeout uses the ordinary bounded retry policy so other accounts get a turn.
 
 A successful `engagement_sync` job means the collection outcome was saved. It does not prove the provider returned replies. Collection cadence and provider backoff belong to `engagement_sync_states`, rather than a second queue retry loop.
 

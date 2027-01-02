@@ -382,6 +382,12 @@ func TestProviderFailureTelemetryWaitsForTerminalAttempt(t *testing.T) {
 	_, err = db.NewUpdate().Model((*models.Job)(nil)).Set("status = ?", jobStatusProcessing).Set("locked_by = ?", worker.workerID).Where("id = ?", job.ID).Exec(t.Context())
 	require.NoError(t, err)
 	worker.finishFailedJob(t.Context(), job, &publisher.RetryableError{Failure: deliveryfailure.Classify(providerErr)})
+	require.Empty(t, recorder.Exceptions, "an outage is counted without raising a product exception")
+
+	// Unknown delivery outcomes still need the provider's structured evidence.
+	failure := deliveryfailure.Classify(providerErr)
+	failure.Kind = deliveryfailure.KindUnknown
+	worker.recordTerminalFailure(t.Context(), job, &publisher.RetryableError{Failure: failure}, classifiedJobFailure{})
 	require.Len(t, recorder.Exceptions, 1)
 	props := recorder.Exceptions[0].Properties
 	require.Equal(t, "4279009", props["error_subcode"])

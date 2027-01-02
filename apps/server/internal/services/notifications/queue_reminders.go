@@ -442,11 +442,14 @@ func (s *Service) handleQueueReminderEmail(ctx context.Context, job emailDeliver
 	if s.publicURL != "" {
 		preferencesURL = s.publicURL + "/settings?tab=notifications"
 	}
-	return s.email.DeliverNotificationEmail(ctx, EmailMessage{
+	if err := s.email.DeliverNotificationEmail(ctx, EmailMessage{
 		Recipient: strings.TrimSpace(email), Title: job.Title, Body: job.Body,
 		ActionURL: actionURL, PreferencesURL: preferencesURL,
 		IdempotencyKey: "queue-reminder-" + job.DeliveryID,
-	})
+	}); err != nil {
+		return ErrEmailDelivery
+	}
+	return nil
 }
 
 func (s *Service) queueReminderDeliverySubscription(

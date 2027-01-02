@@ -361,6 +361,7 @@ var (
 		TypeOwnerGitHub:             55 * time.Second,
 		TypeOwnerTriage:             75 * time.Second,
 		TypeFeedbackChatSync:        45 * time.Second,
+		TypeEngagementAccountSync:   45 * time.Second, // 20s activity or 30s discovery plus checkpoint overhead
 		TypeEngagementAction:        2 * time.Minute,
 		TypeEngagementCommentTriage: 30 * time.Second,
 	}

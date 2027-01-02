@@ -222,18 +222,16 @@ func (tm *TokenManager) refreshGrant(ctx context.Context, account *models.Social
 
 		input, err := tm.refreshInputForGrant(grant, capability.CredentialSource)
 		if err != nil {
-			tm.releaseRefreshLease(ctx, grant.ID, grant.WorkspaceID, owner, "credential_unavailable")
-			return "", err
+			return "", tm.failRefresh(ctx, grant, owner, "credential_unavailable", err)
 		}
 		tokenResp, err := provider.RefreshToken(ctx, input)
 		if err != nil {
 			log.Printf("[TokenManager] Failed to refresh grant %s for %s: %v", grant.ID, account.Platform, err)
 			if isTransientRefreshError(err) {
 				tm.releaseTransientRefreshLease(ctx, grant.ID, grant.WorkspaceID, owner)
-			} else {
-				tm.releaseRefreshLease(ctx, grant.ID, grant.WorkspaceID, owner, "provider_refresh_failed")
+				return "", fmt.Errorf("failed to refresh token: %w", err)
 			}
-			return "", fmt.Errorf("failed to refresh token: %w", err)
+			return "", tm.failRefresh(ctx, grant, owner, "provider_refresh_failed", fmt.Errorf("failed to refresh token: %w", err))
 		}
 		return tm.persistRefreshedGrant(ctx, account, grant, owner, tokenResp)
 	}
@@ -316,20 +314,17 @@ func (tm *TokenManager) refreshInputForGrant(grant *models.OAuthGrant, source pl
 
 func (tm *TokenManager) persistRefreshedGrant(ctx context.Context, account *models.SocialAccount, grant *models.OAuthGrant, owner string, tokenResp *platform.TokenResult) (string, error) {
 	if tokenResp == nil || tokenResp.AccessToken == "" {
-		tm.releaseRefreshLease(ctx, grant.ID, grant.WorkspaceID, owner, "invalid_provider_response")
-		return "", fmt.Errorf("provider refresh returned no access token")
+		return "", tm.failRefresh(ctx, grant, owner, "invalid_provider_response", fmt.Errorf("provider refresh returned no access token"))
 	}
 	encAccess, err := tm.crypto.Encrypt(tokenResp.AccessToken)
 	if err != nil {
-		tm.releaseRefreshLease(ctx, grant.ID, grant.WorkspaceID, owner, "credential_encryption_failed")
-		return "", fmt.Errorf("failed to encrypt access token: %w", err)
+		return "", tm.failRefresh(ctx, grant, owner, "credential_encryption_failed", fmt.Errorf("failed to encrypt access token: %w", err))
 	}
 	encRefresh := grant.RefreshTokenEnc
 	if tokenResp.RefreshToken != "" {
 		encRefresh, err = tm.crypto.Encrypt(tokenResp.RefreshToken)
 		if err != nil {
-			tm.releaseRefreshLease(ctx, grant.ID, grant.WorkspaceID, owner, "credential_encryption_failed")
-			return "", fmt.Errorf("failed to encrypt refresh token: %w", err)
+			return "", tm.failRefresh(ctx, grant, owner, "credential_encryption_failed", fmt.Errorf("failed to encrypt refresh token: %w", err))
 		}
 	}
 	now := time.Now().UTC()
@@ -397,39 +392,52 @@ func (tm *TokenManager) persistRefreshedGrant(ctx context.Context, account *mode
 	return tokenResp.AccessToken, nil
 }
 
-func (tm *TokenManager) releaseRefreshLease(ctx context.Context, grantID, workspaceID, owner, errorClass string) {
+func (tm *TokenManager) failRefresh(ctx context.Context, grant *models.OAuthGrant, owner, errorClass string, cause error) error {
+	if err := tm.releaseRefreshLease(ctx, grant.ID, grant.WorkspaceID, owner, errorClass); err != nil {
+		return err
+	}
+	return cause
+}
+
+func (tm *TokenManager) releaseRefreshLease(ctx context.Context, grantID, workspaceID, owner, errorClass string) error {
 	now := time.Now().UTC()
-	var claimedAccounts []models.SocialAccount
 	err := tm.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		if _, err := tx.NewUpdate().Model((*models.OAuthGrant)(nil)).
+		result, err := tx.NewUpdate().Model((*models.OAuthGrant)(nil)).
 			Set("refresh_lease_owner = ''").
 			Set("refresh_lease_expires_at = NULL").
 			Set("last_refresh_finished_at = ?", now).
 			Set("last_refresh_error = ?", errorClass).
 			Set("validation_status = 'refresh_failed'").
 			Set("updated_at = ?", now).
-			Where("id = ? AND workspace_id = ? AND refresh_lease_owner = ?", grantID, workspaceID, owner).
-			Exec(txCtx); err != nil {
+			Where("id = ? AND workspace_id = ? AND refresh_lease_owner = ? AND revoked_at IS NULL", grantID, workspaceID, owner).
+			Exec(txCtx)
+		if err != nil {
+			return err
+		}
+		if rows, err := result.RowsAffected(); err != nil || rows == 0 {
 			return err
 		}
 		if _, err := tx.NewUpdate().Model((*models.SocialAccount)(nil)).
-			Set("error_message = ?", "OAuth credential refresh failed. Reconnect this provider grant if the problem continues.").
-			Where("oauth_grant_id = ? AND workspace_id = ?", grantID, workspaceID).
+			Set("error_message = ?", "Reconnect this account to keep publishing.").
+			Where("oauth_grant_id = ? AND workspace_id = ? AND is_active = ?", grantID, workspaceID, true).
 			Exec(txCtx); err != nil {
 			return err
 		}
 		if tm.notifications == nil {
 			return nil
 		}
-		var claimErr error
-		claimedAccounts, claimErr = claimRefreshFailureAccounts(txCtx, tx, grantID, workspaceID)
-		return claimErr
+		accounts, err := claimRefreshFailureAccounts(txCtx, tx, grantID, workspaceID)
+		if err != nil {
+			return err
+		}
+		return tm.notifyRefreshFailureAccounts(txCtx, tx, accounts)
 	})
-	tm.notifyGrant(ctx, grantID)
-	if err != nil || tm.notifications == nil {
-		return
+	if err != nil {
+		tm.releaseTransientRefreshLease(ctx, grantID, workspaceID, owner)
+		return fmt.Errorf("recording account refresh failure: %w", err)
 	}
-	tm.notifyRefreshFailureAccounts(ctx, claimedAccounts)
+	tm.notifyGrant(ctx, grantID)
+	return nil
 }
 
 func claimRefreshFailureAccounts(ctx context.Context, tx bun.Tx, grantID, workspaceID string) ([]models.SocialAccount, error) {
@@ -465,13 +473,12 @@ func claimRefreshFailureAccounts(ctx context.Context, tx bun.Tx, grantID, worksp
 	return claimed, nil
 }
 
-func (tm *TokenManager) notifyRefreshFailureAccounts(ctx context.Context, accounts []models.SocialAccount) {
+func (tm *TokenManager) notifyRefreshFailureAccounts(ctx context.Context, tx bun.Tx, accounts []models.SocialAccount) error {
 	for i := range accounts {
 		account := &accounts[i]
-		recipients, err := notifications.AccountCredentialFailureRecipients(ctx, tm.db, account)
+		recipients, err := notifications.AccountCredentialFailureRecipients(ctx, tx, account)
 		if err != nil {
-			log.Printf("[TokenManager] Failed to resolve credential failure recipients for account %s: %v", account.ID, err)
-			continue
+			return err
 		}
 		label := textutil.FirstNonEmpty(account.AccountUsername, account.AccountID, account.Platform)
 		for _, recipientID := range recipients {
@@ -484,14 +491,14 @@ func (tm *TokenManager) notifyRefreshFailureAccounts(ctx context.Context, accoun
 				AccountLabel:    label,
 			})
 			if err != nil {
-				log.Printf("[TokenManager] Failed to build credential failure notification for account %s: %v", account.ID, err)
-				continue
+				return err
 			}
-			if err := tm.notifications.Record(ctx, outcome); err != nil {
-				log.Printf("[TokenManager] Failed to record credential failure notification for account %s: %v", account.ID, err)
+			if err := tm.notifications.RecordWithDB(ctx, tx, outcome); err != nil {
+				return err
 			}
 		}
 	}
+	return nil
 }
 
 func (tm *TokenManager) releaseTransientRefreshLease(ctx context.Context, grantID, workspaceID, owner string) {
@@ -516,7 +523,7 @@ func (tm *TokenManager) notifyGrant(ctx context.Context, grantID string) {
 }
 
 func isTransientRefreshError(err error) bool {
-	if errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		return true
 	}
 	var providerErr *platform.HTTPError

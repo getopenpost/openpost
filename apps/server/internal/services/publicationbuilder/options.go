@@ -159,7 +159,6 @@ func (service *Service) buildOptions(ctx context.Context, input BuildInput, repo
 			if err != nil {
 				return err
 			}
-			option.Skipped = append(option.Skipped, skipped...)
 			options[index] = option
 			return nil
 		})
@@ -169,6 +168,9 @@ func (service *Service) buildOptions(ctx context.Context, input BuildInput, repo
 	}
 	if err := build.replaceRetold(ctx, options, plans); err != nil {
 		return BuildResult{}, err
+	}
+	for i := range options {
+		options[i].Skipped = append(options[i].Skipped, skipped...)
 	}
 	return BuildResult{Options: options, Sources: resolvedSourceIndex(input)}, nil
 }
@@ -183,7 +185,7 @@ func (build *optionBuild) replaceRetold(ctx context.Context, options []PostOptio
 	}
 	var writers errgroup.Group
 	for index := range options {
-		if plans[index].Image.Kind != "none" || !slices.ContainsFunc(written[:index], func(text string) bool { return retells(written[index], text) }) {
+		if len(options[index].Skipped) > 0 || plans[index].Image.Kind != "none" || !slices.ContainsFunc(written[:index], func(text string) bool { return retells(written[index], text) }) {
 			continue
 		}
 		writers.Go(func() error {
@@ -192,7 +194,9 @@ func (build *optionBuild) replaceRetold(ctx context.Context, options []PostOptio
 				slog.WarnContext(ctx, "A post that repeats another could not be replaced", "error", err)
 				return ctx.Err()
 			}
-			option.Skipped = options[index].Skipped
+			if len(option.Skipped) > 0 {
+				return nil
+			}
 			options[index] = option
 			return nil
 		})
@@ -389,7 +393,7 @@ func (build *optionBuild) write(ctx context.Context, index int, plans []optionPl
 	if len(written) > 0 {
 		system += optionReplacementPrompt
 	}
-	var option PostOption
+	var option, partial PostOption
 	_, err = generateValidated(ctx, build.service, "options_writer", "", ai.GenerateRequest{
 		SystemPrompt: system, UserPrompt: prompt, ResponseSchema: optionDraftSchema(build, plan, templates, len(written) > 0),
 		Parts: input.Parts, Images: append(slices.Clone(input.Images), images...), Files: input.Files, Audio: input.Audio, Videos: input.Videos,
@@ -398,13 +402,24 @@ func (build *optionBuild) write(ctx context.Context, index int, plans []optionPl
 		if len(written) > 0 {
 			plan.Label, plan.Point = draft.Label, draft.Point
 		}
-		assembled, err := build.assemble(index, plan, *draft, templates)
+		assembled, err := build.assemble(index, plan, *draft, templates, partial.Destinations)
 		if err != nil {
+			if len(assembled.Destinations) > 0 {
+				partial = assembled
+			}
 			return err
 		}
 		option = assembled
 		return build.check(ctx, option, templates)
 	})
+	if err != nil && len(partial.Destinations) > 0 && knownGenerationProblem(generationProblem(err)) {
+		// A broken repair must not discard the usable accounts. They still
+		// need the same factual and author-choice review as a complete post.
+		if reviewErr := build.check(ctx, partial, templates); reviewErr != nil {
+			return PostOption{}, &generationFailure{code: failureReviewRejected, cause: reviewErr}
+		}
+		return partial, nil
+	}
 	return option, err
 }
 
@@ -425,21 +440,24 @@ func optionVisualPrompt(plan optionPlan, accounts []optionAccount) string {
 
 // assemble turns a draft into one complete rendition per account and applies
 // each network's own limits.
-func (build *optionBuild) assemble(index int, plan optionPlan, draft optionDraft, templates []memes.Template) (PostOption, error) {
-	media, err := build.draftMedia(plan, draft, templates)
+func (build *optionBuild) assemble(index int, plan optionPlan, draft optionDraft, templates []memes.Template, kept []DestinationPlan) (PostOption, error) {
+	media, err := build.draftMedia(plan, draft, templates, kept)
 	if err != nil {
 		return PostOption{}, err
 	}
-	versions := map[string]optionVersion{}
-	for _, version := range draft.Versions {
-		if _, repeated := versions[version.Account]; repeated || !slices.ContainsFunc(build.context.Accounts, func(account optionAccount) bool { return account.Account == version.Account }) {
-			return PostOption{}, fmt.Errorf("versions names an unknown or repeated account %q", version.Account)
-		}
-		versions[version.Account] = version
+	versions, err := build.versionsByAccount(draft)
+	if err != nil {
+		return PostOption{}, err
 	}
 	option := PostOption{ID: fmt.Sprintf("option-%d", index+1), Label: strings.TrimSpace(plan.Label), Destinations: []DestinationPlan{}, Skipped: []SkippedDestination{}, ReviewFlags: []ReviewFlag{}}
 	uploads := []DestinationPlan{}
+	var problems []error
 	for position, account := range build.context.Accounts {
+		destination := build.input.Destinations[position]
+		if i := slices.IndexFunc(kept, func(plan DestinationPlan) bool { return plan.AccountID == destination.AccountID }); i >= 0 {
+			option.Destinations = append(option.Destinations, kept[i])
+			continue
+		}
 		version, own := versions[account.Account]
 		if !own || len(version.Parts) == 0 {
 			version.Parts = []string{draft.Text}
@@ -447,9 +465,11 @@ func (build *optionBuild) assemble(index int, plan optionPlan, draft optionDraft
 		if strings.TrimSpace(version.Title) == "" {
 			version.Title = draft.Title
 		}
-		rendition, planned, err := build.rendition(build.input.Destinations[position], account, version, media, draft.UploadBrief)
+		rendition, planned, err := build.rendition(destination, account, version, media, draft.UploadBrief)
 		if err != nil {
-			return PostOption{}, fmt.Errorf("account %s: %w", account.Account, err)
+			problems = append(problems, fmt.Errorf("account %s: %w", account.Account, err))
+			option.Skipped = append(option.Skipped, failedDestination(destination))
+			continue
 		}
 		if planned || build.input.DestinationPolicy == DestinationPolicyRequireAll {
 			option.Destinations = append(option.Destinations, rendition)
@@ -465,9 +485,23 @@ func (build *optionBuild) assemble(index int, plan optionPlan, draft optionDraft
 	for _, rendition := range uploads {
 		option.Skipped = append(option.Skipped, SkippedDestination{AccountID: rendition.AccountID, Platform: rendition.Platform, Reason: "This account needs a picture or video of its own."})
 	}
+	if len(option.Destinations) == 0 {
+		return PostOption{}, errors.Join(problems...)
+	}
 	option.CanonicalText = sharedText(option.Destinations)
 	option.Direction = build.direction(plan, option, media)
-	return option, nil
+	return option, errors.Join(problems...)
+}
+
+func (build *optionBuild) versionsByAccount(draft optionDraft) (map[string]optionVersion, error) {
+	versions := map[string]optionVersion{}
+	for _, version := range draft.Versions {
+		if _, repeated := versions[version.Account]; repeated || !slices.ContainsFunc(build.context.Accounts, func(account optionAccount) bool { return account.Account == version.Account }) {
+			return nil, fmt.Errorf("versions names an unknown or repeated account %q", version.Account)
+		}
+		versions[version.Account] = version
+	}
+	return versions, nil
 }
 
 // rendition fits one post into the first format that carries it. It reports
@@ -519,7 +553,13 @@ func threadOrder(profile OutputProfile, parts int) int {
 	return 0
 }
 
-func (build *optionBuild) draftMedia(plan optionPlan, draft optionDraft, templates []memes.Template) (MediaPlan, error) {
+func (build *optionBuild) draftMedia(plan optionPlan, draft optionDraft, templates []memes.Template, kept []DestinationPlan) (MediaPlan, error) {
+	// All accounts that use a generated visual must share the same document.
+	for _, version := range kept {
+		if version.Media.Document != nil {
+			return version.Media, nil
+		}
+	}
 	media := plan.media()
 	if media.Treatment != "meme" && media.Treatment != "template" {
 		return media, nil
@@ -578,7 +618,9 @@ func (build *optionBuild) check(ctx context.Context, option PostOption, template
 	}
 	written := post{}
 	for _, rendition := range option.Destinations {
-		written.Visual = rendition.Media.Document
+		if rendition.Media.Document != nil {
+			written.Visual = rendition.Media.Document
+		}
 		for _, segment := range rendition.Segments {
 			if text := strings.TrimSpace(segment.Title + "\n" + segment.Body); text != "" && !slices.Contains(written.Texts, text) {
 				written.Texts = append(written.Texts, text)

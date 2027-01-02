@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -271,15 +272,10 @@ func (w *BackgroundWorker) executeJobGuarded(ctx context.Context, job *models.Jo
 }
 
 // reportWorkerDiagnostic reports an unexpected worker failure independently
-// of whether the job's final state persisted. Expected conditions (expired
-// credentials, rate limits, temporary provider outages) use structured
-// codes and aggregate as counts; validation errors, 404s, and intentional
-// cancellations are ignored.
+// of whether the job's final state persisted. Temporary outages and rate
+// limits aggregate as counts. Expected user outcomes stay in the app.
 func (w *BackgroundWorker) reportWorkerDiagnostic(job *models.Job, processErr error) {
 	if w.services.Diagnostics == nil || processErr == nil {
-		return
-	}
-	if errors.Is(processErr, context.Canceled) {
 		return
 	}
 	code, expected := classifyWorkerDiagnostic(processErr, job.Type)
@@ -292,16 +288,6 @@ func (w *BackgroundWorker) reportWorkerDiagnostic(job *models.Job, processErr er
 		code = diagnostics.CodeWorkerFailed
 		operation += ".worker_stopped"
 		attempts = job.Attempts
-	}
-	if job.Type == jobregistry.TypePublicationBuild && code == diagnostics.CodeWorkerFailed {
-		var failure interface{ FailureCode() string }
-		if errors.As(processErr, &failure) && failure.FailureCode() == "review_rejected" {
-			// A rejected draft can still be repaired by the existing build job.
-			if job.Attempts+1 < job.MaxAttempts {
-				return
-			}
-			operation += ".review_rejected"
-		}
 	}
 	provider := ""
 	if directed := (*publisher.RetryableError)(nil); errors.As(processErr, &directed) {
@@ -333,27 +319,83 @@ func classifyWorkerDiagnostic(processErr error, jobType string) (string, bool) {
 	if panicErr := (*diagnostics.PanicError)(nil); errors.As(processErr, &panicErr) {
 		return diagnostics.CodeWorkerPanic, false
 	}
+	// A sweep can join an expired credential with a persistence failure.
+	// Keep the unexpected failure, even if the provider answered first.
+	if batch, ok := processErr.(interface{ Unwrap() []error }); ok {
+		return classifyBatchDiagnostic(batch.Unwrap(), jobType)
+	}
+	if expectedJobOutcome(processErr, jobType) {
+		return "", true
+	}
 	if directed := (*publisher.RetryableError)(nil); errors.As(processErr, &directed) {
 		if code, expected, handled := diagnosticForFailure(directed.Failure); handled {
 			return code, expected
 		}
 	}
-	if code, expected, handled := diagnosticForFailure(deliveryfailure.Classify(processErr)); handled {
-		return code, expected
+	if hasDeliveryCause(processErr) {
+		if code, expected, handled := diagnosticForFailure(deliveryfailure.Classify(processErr)); handled {
+			return code, expected
+		}
 	}
-	lower := strings.ToLower(processErr.Error())
-	if strings.Contains(lower, "not found") || strings.Contains(lower, "404") ||
-		strings.Contains(lower, "validation") || strings.Contains(lower, "invalid") ||
-		strings.Contains(lower, "cancel") {
-		return "", false
+	if jobType == jobregistry.TypePublishPost || jobType == jobregistry.TypePublishPublication {
+		if !providerwrite.IsAmbiguous(processErr) && (platform.ErrorProvesRefusal(processErr) || legacyPublishOutcome(processErr)) {
+			return "", true
+		}
 	}
 	return workerCodeForJobType(jobType), false
+}
+
+func classifyBatchDiagnostic(batch []error, jobType string) (string, bool) {
+	var count string
+	for _, err := range batch {
+		code, expected := classifyWorkerDiagnostic(err, jobType)
+		if code == "" {
+			continue
+		}
+		if !expected {
+			return code, false
+		}
+		count = code
+	}
+	return count, true
+}
+
+func legacyPublishOutcome(err error) bool {
+	lower := strings.ToLower(err.Error())
+	return strings.Contains(lower, "not found") || strings.Contains(lower, "404") || strings.Contains(lower, "validation")
+}
+
+// Delivery guidance also recognizes words such as "refresh" and "token".
+// Those words alone cannot distinguish a provider response from a broken job.
+func hasDeliveryCause(err error) bool {
+	var provider *platform.HTTPError
+	var classified deliveryfailure.ClassifiedError
+	var credential deliveryfailure.CredentialCauseError
+	var network net.Error
+	return errors.As(err, &provider) || errors.As(err, &classified) || errors.As(err, &credential) ||
+		errors.As(err, &network) || errors.Is(err, context.Canceled) || errors.Is(err, providerwrite.ErrReconciliationExpired)
+}
+
+// Only failures the owning service has already explained to a person belong
+// here. Database, persistence and unexpected execution errors still surface.
+func expectedJobOutcome(err error, kind string) bool {
+	switch kind {
+	case jobregistry.TypeNotificationEmail:
+		return errors.Is(err, notifications.ErrEmailDelivery)
+	case jobregistry.TypePublicationBuild:
+		return publicationbuilder.IsBuildOutcome(err)
+	case jobregistry.TypeBillingWebhook:
+		return billingservice.IsConfigurationError(err) || errors.Is(err, billingservice.ErrSubscriptionPending)
+	case jobregistry.TypeEngagementAccountSync:
+		return errors.Is(err, context.DeadlineExceeded)
+	}
+	return false
 }
 
 func diagnosticForFailure(failure deliveryfailure.Failure) (string, bool, bool) {
 	switch failure.Kind {
 	case deliveryfailure.KindAuthExpired, deliveryfailure.KindReconnectRequired:
-		return diagnostics.CodeProviderAuthExpired, true, true
+		return "", true, true
 	case deliveryfailure.KindRateLimited:
 		return diagnostics.CodeProviderRateLimited, true, true
 	case deliveryfailure.KindNetwork, deliveryfailure.KindProviderServer:
@@ -362,10 +404,10 @@ func diagnosticForFailure(failure deliveryfailure.Failure) (string, bool, bool) 
 		deliveryfailure.KindBillingRequired, deliveryfailure.KindDuplicateContent:
 		return "", false, true
 	case deliveryfailure.KindProviderProcessing:
-		if failure.Retryable {
-			return "", false, true
+		if failure.Code == "provider_reconciliation_expired" {
+			return diagnostics.CodePublishFailed, false, true
 		}
-		return diagnostics.CodePublishFailed, false, true
+		return "", true, true
 	default:
 		return "", false, failure.Code == deliveryfailure.CodeInterrupted
 	}
@@ -1088,6 +1130,9 @@ func (w *BackgroundWorker) recordTerminalFailure(ctx context.Context, job *model
 	if w.services.Telemetry == nil {
 		return
 	}
+	if code, expected := classifyWorkerDiagnostic(processErr, job.Type); code == "" || expected {
+		return
+	}
 	properties := map[string]any{
 		"job_id": job.ID, "job_type": job.Type, "attempts": job.Attempts, "max_attempts": job.MaxAttempts,
 		"error_type": telemetry.ErrorType(processErr), "error_boundary": "background_job", "retryable": failure.retryable,
@@ -1225,6 +1270,14 @@ func (w *BackgroundWorker) classifyJobFailure(ctx context.Context, job *models.J
 	if job.Type == jobregistry.TypeRepurposeSuggestions {
 		return classifyRepurposeFailure(processErr)
 	}
+	if job.Type == jobregistry.TypeBillingWebhook {
+		switch {
+		case billingservice.IsConfigurationError(processErr):
+			return classifiedJobFailure{message: "Check the Paddle configuration before replaying this event."}
+		case errors.Is(processErr, billingservice.ErrSubscriptionPending):
+			return classifiedJobFailure{retryable: true, retryAfter: time.Minute, message: billingservice.ErrSubscriptionPending.Error()}
+		}
+	}
 
 	if continuation, ok := classifyJobContinuation(processErr); ok {
 		return continuation
@@ -1232,6 +1285,10 @@ func (w *BackgroundWorker) classifyJobFailure(ctx context.Context, job *models.J
 	if job.Type == jobregistry.TypePublicationBuild {
 		return classifyPublicationBuildFailure(processErr)
 	}
+	return w.classifyRegistryFailure(ctx, job, processErr)
+}
+
+func (w *BackgroundWorker) classifyRegistryFailure(ctx context.Context, job *models.Job, processErr error) classifiedJobFailure {
 	result := classifiedJobFailure{retryable: true, message: processErr.Error()}
 	definition, ok := jobregistry.Lookup(job.Type)
 	if !ok {
@@ -1269,6 +1326,8 @@ func (w *BackgroundWorker) classifyJobFailure(ctx context.Context, job *models.J
 
 func classifyPublicationBuildFailure(processErr error) classifiedJobFailure {
 	switch {
+	case publicationbuilder.IsBuildOutcome(processErr):
+		return classifiedJobFailure{message: "OpenPost could not finish this draft. Check the build for details."}
 	case errors.Is(processErr, publicationbuilder.ErrRuntimeUnavailable):
 		return classifiedJobFailure{retryable: true, retryAfter: publicationBuilderUnavailableRetry, message: "Publication Builder is temporarily unavailable. OpenPost will retry when it is configured.", preserveAttempts: true}
 	case errors.Is(processErr, publicationbuilder.ErrTooManyActiveBuilds):

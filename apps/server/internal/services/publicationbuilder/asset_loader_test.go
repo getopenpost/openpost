@@ -37,3 +37,28 @@ func TestMediaAssetLoaderReadsLocallyStoredUploads(t *testing.T) {
 	require.NotNil(t, loaded.Parts[0].Image)
 	require.Equal(t, content, loaded.Parts[0].Image.Data)
 }
+
+func TestMediaAssetLoaderExplainsUnavailableFiles(t *testing.T) {
+	db := newBuilderApplicationTestDB(t)
+	loader := NewMediaAssetLoader(db, mediastore.NewLocalStorage(t.TempDir(), "/media"))
+	for _, tc := range []struct{ id, status, mime, reason string }{
+		{"pending", "processing", "image/jpeg", "processing"},
+		{"unreadable", "ready", "image/jpeg", "read"},
+		{"unsupported", "ready", "audio/webm", "format"},
+		{"failed", "failed", "image/jpeg", "processing failed"},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			_, err := db.NewInsert().Model(&models.MediaAttachment{ID: tc.id, WorkspaceID: "workspace-1", OriginalFilename: "/private/my-photo.jpg", MimeType: tc.mime, ProcessingStatus: tc.status, FileHash: tc.id, FilePath: "missing", Size: 5}).Exec(t.Context())
+			require.NoError(t, err)
+			_, err = loader.Load(t.Context(), "workspace-1", []BuildAsset{{MediaID: tc.id}})
+			require.Error(t, err)
+			message := sourceFailureMessage(err)
+			require.Contains(t, message, "my-photo.jpg")
+			require.Contains(t, message, tc.reason)
+			require.NotContains(t, message, "/private")
+		})
+	}
+	_, err := loader.Load(t.Context(), "another-workspace", []BuildAsset{{MediaID: "pending"}})
+	require.Error(t, err)
+	require.NotContains(t, sourceFailureMessage(err), "my-photo.jpg")
+}

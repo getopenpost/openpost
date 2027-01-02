@@ -68,8 +68,8 @@ func TestPermanentRefreshFailureNotifiesConnectorAndAdminOncePerGeneration(t *te
 		require.Equal(t, notifications.TypeAccountNeedsAttention, n.Type)
 		recipients[n.UserID]++
 	}
-	require.GreaterOrEqual(t, recipients["user-connector"], 1)
-	require.GreaterOrEqual(t, recipients["user-admin"], 1)
+	require.Equal(t, 2, recipients["user-connector"])
+	require.Equal(t, 2, recipients["user-admin"])
 	require.Zero(t, recipients["user-editor"], "non-admin non-connector must not receive reconnect alert")
 
 	// Second failure for the same unhealthy break must not spam another generation.
@@ -97,5 +97,19 @@ func TestPermanentRefreshFailureNotifiesConnectorAndAdminOncePerGeneration(t *te
 
 	var thirdBatch []models.UserNotification
 	require.NoError(t, db.NewSelect().Model(&thirdBatch).Scan(t.Context()))
-	require.Greater(t, len(thirdBatch), len(firstBatch))
+	require.Len(t, thirdBatch, 8)
+}
+
+func TestExpiredRefreshLeaseCannotMarkReconnectedSiblings(t *testing.T) {
+	db := newGrantTestDB(t)
+	encryptor := crypto.NewTokenEncryptor("grant-notify-secret")
+	seedSharedGrant(t, db, encryptor)
+	manager := NewTokenManager(db, encryptor)
+	require.NoError(t, manager.releaseRefreshLease(t.Context(), "grant-shared", "workspace-1", "old-owner", "provider_refresh_failed"))
+	var accounts []models.SocialAccount
+	require.NoError(t, db.NewSelect().Model(&accounts).Scan(t.Context()))
+	require.Len(t, accounts, 2)
+	for _, account := range accounts {
+		require.Empty(t, account.ErrorMessage)
+	}
 }

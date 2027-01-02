@@ -92,6 +92,8 @@ type WebSearchConfig struct {
 }
 
 type GenerateRequest struct {
+	// CallerRetries leaves transport retries to callers that meter each attempt.
+	CallerRetries   bool
 	Model           string
 	SystemPrompt    string
 	UserPrompt      string
@@ -128,6 +130,9 @@ type GenerateResult struct {
 	Usage     Usage
 }
 
+var ErrSchemaRejected = errors.New("AI service rejected the structured request")
+var ErrAnswerCutOff = errors.New("AI generation reached its output limit")
+var ErrAnswerRefused = errors.New("AI generation was refused")
 var ErrEmptyResponse = errors.New("AI generation returned an empty response")
 
 // ProviderError exposes only operationally useful metadata. Error never
@@ -137,6 +142,7 @@ var ErrEmptyResponse = errors.New("AI generation returned an empty response")
 type ProviderError struct {
 	Provider   string
 	StatusCode int
+	RetryAfter string
 	Detail     string
 	cause      error
 }

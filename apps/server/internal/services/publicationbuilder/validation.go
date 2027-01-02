@@ -1,7 +1,6 @@
 package publicationbuilder
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -130,10 +129,13 @@ func validateBuildInputWithStoredReferences(input BuildInput, hasStoredReference
 
 func decodeStrictJSON(text string, target any) error {
 	trimmed := strings.TrimSpace(text)
-	trimmed = strings.TrimPrefix(trimmed, "```json")
-	trimmed = strings.TrimPrefix(trimmed, "```")
-	trimmed = strings.TrimSuffix(trimmed, "```")
-	decoder := json.NewDecoder(bytes.NewBufferString(strings.TrimSpace(trimmed)))
+	// Accept prose or fences around one object, never select one of several
+	// answers or unwrap an array. The decoder still checks every field.
+	start, end := strings.IndexByte(trimmed, '{'), strings.LastIndexByte(trimmed, '}')
+	if start >= 0 && end > start && !strings.ContainsAny(trimmed[:start]+trimmed[end+1:], "[]") {
+		trimmed = trimmed[start : end+1]
+	}
+	decoder := json.NewDecoder(strings.NewReader(trimmed))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
 		return fmt.Errorf("decode structured AI output: %w", err)

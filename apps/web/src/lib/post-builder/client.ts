@@ -349,10 +349,10 @@ async function awaitPlanningRun<T>(
 	}
 	if (background?.onScreen?.() ?? true) readFinishedNotice(input.workspace_id, run);
 	if (run.state === 'cancelled') throw new DOMException('Planning run cancelled', 'AbortError');
-	// The server answered; the search itself found nothing usable. The caller says what failed.
-	if (run.state === 'failed' && run.error_message?.trim())
-		throw new UserFacingError(run.error_message.trim());
-	if (run.state === 'failed') throw new Error('Planning run failed');
+	if (run.state === 'failed') {
+		const reason = run.error_message?.trim();
+		throw reason ? new UserFacingError(reason) : new Error('Planning run failed');
+	}
 	return run;
 }
 

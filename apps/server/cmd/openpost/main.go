@@ -886,7 +886,7 @@ func runOpenPost(startupCtx context.Context) {
 		planningRuns.Register(planningruns.KindAngles, publicationbuilder.AnglePlanExecutor(publicationBuilderApplication, publicationBuilderService), "AI directions could not be created. Try again.")
 	}
 	if publicationDiscoveryService != nil {
-		planningRuns.Register(planningruns.KindDiscovery, publicationdiscovery.RunExecutor(publicationDiscoveryService), "Publication discovery failed.")
+		planningRuns.Register(planningruns.KindDiscovery, publicationdiscovery.RunExecutor(publicationDiscoveryService), publicationdiscovery.NoIdeas)
 	}
 
 	var memeProvider memes.Provider

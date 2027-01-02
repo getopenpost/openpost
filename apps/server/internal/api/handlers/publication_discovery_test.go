@@ -92,7 +92,7 @@ func TestPublicationDiscoveryHandlerKeepsScheduledPostsInRecentContext(t *testin
 	run := publicationDiscoveryRun(t, server.echo, decodeDiscoveryRun(t, response).ID)
 	require.True(t, generated, "valid stored planning context must reach the AI provider")
 	require.Equal(t, "failed", run.State)
-	require.Equal(t, "Publication discovery failed.", run.ErrorMessage)
+	require.Equal(t, "OpenPost could not find ideas.", run.ErrorMessage)
 }
 
 func TestPublicationDiscoveryAnswersBeforeTheProviderAndCompletesInTheJob(t *testing.T) {
@@ -216,7 +216,7 @@ func newPublicationDiscoveryTestServer(
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler := NewPublicationDiscoveryHandler(db, publicationDiscoveryAuthenticator{}, discoverer)
 	runs := planningruns.New(db)
-	runs.Register(planningruns.KindDiscovery, publicationdiscovery.RunExecutor(discoverer), "Publication discovery failed.")
+	runs.Register(planningruns.KindDiscovery, publicationdiscovery.RunExecutor(discoverer), publicationdiscovery.NoIdeas)
 	handler.SetPlanningRuns(runs)
 	handler.RegisterRoutes(api)
 	return &publicationDiscoveryTestServer{echo: e, db: db, handler: handler, runs: runs}

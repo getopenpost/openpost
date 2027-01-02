@@ -96,16 +96,16 @@ describe('planning runs', () => {
 			'GET /api/v1/publication-opportunities/discover/existing'
 		]);
 	});
-	it('says once what failed when a run ends without ideas', async () => {
+	it('says why a run ended without ideas', async () => {
 		replies.push(
 			{ id: 'run-1', state: 'queued' },
-			{ id: 'run-1', state: 'failed', error_message: 'Publication discovery failed.' }
+			{ id: 'run-1', state: 'failed', error_message: 'Finding ideas took too long.' }
 		);
 		const found = discoverPublicationOpportunities(request).catch((cause: unknown) =>
 			toUserMessage(cause, 'OpenPost could not find ideas.')
 		);
 		await vi.advanceTimersByTimeAsync(PLANNING_RUN_POLL_MS);
-		await expect(found).resolves.toBe('OpenPost could not find ideas.');
+		await expect(found).resolves.toBe('Finding ideas took too long.');
 	});
 
 	it('cancels the server run when the caller aborts', async () => {

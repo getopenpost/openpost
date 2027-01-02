@@ -32,18 +32,22 @@ func RunExecutor(discoverer Discoverer) planningruns.Executor {
 	}
 }
 
-// FailureMessage describes a discovery error without provider details.
+// NoIdeas says that a search ended without a result.
+const NoIdeas = "OpenPost could not find ideas."
+
+// FailureMessage tells the person why the search ended, without provider
+// details. The page shows it beside its own button to try again.
 func FailureMessage(err error) string {
 	switch {
 	case errors.Is(err, ErrInvalidInput):
-		return "Publication discovery context is invalid."
+		return "OpenPost could not use these choices to find ideas."
 	case errors.Is(err, ErrUnavailable):
-		return "Publication discovery is unavailable."
+		return "Finding ideas is not available on this server."
 	case errors.Is(err, context.DeadlineExceeded):
-		return "Publication discovery timed out."
+		return "Finding ideas took too long."
 	case errors.Is(err, ErrInvalidOutput):
-		return "Publication discovery returned an invalid response."
+		return "The model answered with ideas OpenPost could not use."
 	default:
-		return "Publication discovery failed."
+		return NoIdeas
 	}
 }

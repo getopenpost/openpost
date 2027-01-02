@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/jobregistry"
@@ -280,6 +281,10 @@ func (w *BackgroundWorker) reportWorkerDiagnostic(job *models.Job, processErr er
 		return
 	}
 	if errors.Is(processErr, context.Canceled) {
+		return
+	}
+	if database.IsUnavailable(processErr) {
+		w.services.Diagnostics.Report(diagnostics.DatabaseReport())
 		return
 	}
 	code, expected := classifyWorkerDiagnostic(processErr, job.Type)

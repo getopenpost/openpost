@@ -108,7 +108,7 @@ func Open(dsn, role string) (*bun.DB, error) {
 	sqldb.SetMaxIdleConns(pool.MaxIdleConnections)
 	sqldb.SetConnMaxLifetime(pool.ConnectionMaxLifetime)
 	sqldb.SetConnMaxIdleTime(pool.ConnectionMaxIdleTime)
-	return bun.NewDB(sqldb, pgdialect.New()).WithQueryHook(newPoolObserverHook(log.Printf)), nil
+	return bun.NewDB(sqldb, pgdialect.New()).WithQueryHook(newPoolObserverHook(log.Printf)).WithQueryHook(availabilityHook{}), nil
 }
 
 // OpenPool returns a native pgx pool for work that database/sql cannot carry,

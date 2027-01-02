@@ -7,7 +7,11 @@ import {
 	settleQueryUnauthorized
 } from '#lib/query/authorization-boundary.ts';
 import { applyTelemetryRequestHeaders } from '@openpost/telemetry';
-import { isGatewayFailure, serverConnection } from '#lib/server-connection.svelte.ts';
+import {
+	isDatabaseOutage,
+	isGatewayFailure,
+	serverConnection
+} from '#lib/server-connection.svelte.ts';
 import { takeStartRead } from '#lib/start-reads.ts';
 
 // Re-export schema types for convenience
@@ -40,7 +44,9 @@ function createApiClient(baseUrl = '/api/v1', fetchImpl?: typeof fetch) {
 		},
 		async onResponse({ request, response }) {
 			feedbackDiagnostics.recordResponse(request, response);
-			if (isGatewayFailure(response)) serverConnection.suspect();
+			if (isGatewayFailure(response) || (await isDatabaseOutage(response))) {
+				serverConnection.suspect();
+			}
 			return response;
 		},
 		onError({ error }) {

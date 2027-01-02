@@ -1,29 +1,39 @@
 import { observeBrowserConnection } from '#lib/browser-connection.ts';
 import { errorStatus } from '#lib/errors.ts';
 
-/** `offline` is the browser's own report; `unreachable` means OpenPost stopped answering. */
-export type ServerConnectionStatus = 'online' | 'offline' | 'unreachable';
+/** The problem code of every answer OpenPost could not give because its database is away. */
+const DATABASE_UNAVAILABLE = 'database_unavailable';
+
+type ServerAnswer = 'online' | 'database' | 'unreachable';
+
+/**
+ * `offline` is the browser's own report; `unreachable` means OpenPost stopped answering, and
+ * `database` that it answers but cannot reach its database.
+ */
+export type ServerConnectionStatus = ServerAnswer | 'offline';
 
 const FIRST_WAIT_MS = 2_000;
 const LONGEST_WAIT_MS = 15_000;
 const PROBE_TIMEOUT_MS = 6_000;
 
-async function probeHealth(): Promise<boolean> {
-	try {
-		const response = await fetch('/api/v1/health', {
+async function askServer(): Promise<ServerAnswer> {
+	const ask = (path: string) =>
+		fetch(path, {
 			cache: 'no-store',
 			credentials: 'omit',
 			signal: AbortSignal.timeout(PROBE_TIMEOUT_MS)
 		});
-		return response.ok;
+	try {
+		if (!(await ask('/api/v1/health')).ok) return 'unreachable';
+		return (await isDatabaseOutage(await ask('/api/v1/ready'))) ? 'database' : 'online';
 	} catch {
-		return false;
+		return 'unreachable';
 	}
 }
 
 /**
- * Whether OpenPost can be reached. A failed request only raises the question: the health endpoint
- * confirms it, so one blocked or broken request never reports an outage. While the server is away
+ * Whether OpenPost can be used. A failed request only raises the question: the server's own checks
+ * confirm it, so one blocked or broken request never reports an outage. While the server is away
  * this keeps asking, with longer waits, and at once when the browser reconnects or the person
  * returns to the tab.
  */
@@ -36,9 +46,9 @@ export class ServerConnection {
 	#failures = 0;
 	#browserOnline = true;
 	#waiting: (() => void)[] = [];
-	readonly #probe: () => Promise<boolean>;
+	readonly #probe: () => Promise<ServerAnswer>;
 
-	constructor(probe: () => Promise<boolean> = probeHealth) {
+	constructor(probe: () => Promise<ServerAnswer> = askServer) {
 		this.#probe = probe;
 	}
 
@@ -60,7 +70,7 @@ export class ServerConnection {
 		};
 	}
 
-	/** A request got no answer, or an answer from something in front of OpenPost. */
+	/** A request got no answer, or one that says OpenPost or its database is away. */
 	suspect() {
 		if (this.status === 'online') void this.check();
 	}
@@ -82,18 +92,19 @@ export class ServerConnection {
 	async #attempt() {
 		clearTimeout(this.#timer);
 		this.waitMs = 0;
-		if (await this.#probe()) {
+		const answer = await this.#probe();
+		if (answer === 'online') {
 			this.#failures = 0;
 			this.status = 'online';
 			for (const resolve of this.#waiting.splice(0)) resolve();
 			return;
 		}
-		this.#lost();
+		this.#lost(answer);
 	}
 
-	#lost() {
+	#lost(answer: Exclude<ServerAnswer, 'online'> = 'unreachable') {
 		clearTimeout(this.#timer);
-		this.status = this.#browserOnline ? 'unreachable' : 'offline';
+		this.status = this.#browserOnline ? answer : 'offline';
 		this.waitMs = Math.min(FIRST_WAIT_MS * 1.5 ** this.#failures++, LONGEST_WAIT_MS);
 		this.#timer = setTimeout(() => void this.check(), this.waitMs);
 	}
@@ -110,4 +121,15 @@ export function wasUnanswered(error: unknown): boolean {
 /** A 5xx that OpenPost did not write: its own problems are JSON, a proxy's are not. */
 export function isGatewayFailure(response: Response): boolean {
 	return response.status >= 500 && !(response.headers.get('content-type') ?? '').includes('json');
+}
+
+/** An answer OpenPost could not give because its database is away. Leaves the body unread. */
+export async function isDatabaseOutage(response: Response): Promise<boolean> {
+	if (response.status < 500 || isGatewayFailure(response)) return false;
+	try {
+		const problem: { code?: string } | null = await response.clone().json();
+		return problem?.code === DATABASE_UNAVAILABLE;
+	} catch {
+		return false;
+	}
 }

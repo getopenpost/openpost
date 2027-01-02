@@ -665,16 +665,18 @@ func RegisterHealth(api huma.API, db *bun.DB, readiness *Readiness, storage medi
 			Storage  string `json:"storage,omitempty" doc:"Required object storage dependency status"`
 		}
 	}, error) {
+		// Probes ask so that they hear this answer. What is behind it is
+		// reported by the work it stops.
+		diagnostics.ExpectStatus(ctx, http.StatusServiceUnavailable)
 		if !readiness.IsReady() {
-			diagnostics.ExpectStatus(ctx, http.StatusServiceUnavailable)
 			return nil, huma.NewError(http.StatusServiceUnavailable, "process is draining")
 		}
 		if db == nil {
-			return nil, huma.NewError(http.StatusServiceUnavailable, "database is not ready")
+			return nil, handlers.DatabaseNotReady()
 		}
 		var one int
 		if err := db.NewSelect().ColumnExpr("1").Scan(ctx, &one); err != nil {
-			return nil, huma.NewError(http.StatusServiceUnavailable, "database is not ready")
+			return nil, handlers.DatabaseNotReady()
 		}
 		remoteStorageReady := false
 		if storage != nil && storage.Driver() == "s3" {

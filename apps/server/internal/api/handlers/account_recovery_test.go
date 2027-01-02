@@ -372,7 +372,7 @@ func TestAnAppThatNeverCollectedItsAccessIsNotConnected(t *testing.T) {
 		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 		var list []struct{ Status string }
 		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &list))
-		var states []string
+		states := make([]string, 0, len(list))
 		for _, installation := range list {
 			states = append(states, installation.Status)
 		}

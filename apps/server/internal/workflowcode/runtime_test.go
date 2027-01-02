@@ -34,8 +34,8 @@ func TestEvaluateBoundsUntrustedPrograms(t *testing.T) {
 	}
 }
 
+// Not parallel: it takes every slot, and another test would find none.
 func TestEvaluateRejectsExcessConcurrentGuestsAndReleasesSlots(t *testing.T) {
-	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan struct{}, 4)

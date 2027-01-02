@@ -641,6 +641,11 @@ func (s *Service) persistResult(
 	durableCtx, cancel := DurableContext(ctx)
 	defer cancel()
 	err := s.db.RunInTx(durableCtx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		if result.SubmissionState != platform.PublishSubmissionAccepted {
+			if err := requireNotSuperseded(txCtx, tx); err != nil {
+				return err
+			}
+		}
 		query := tx.NewUpdate().Model((*models.ProviderWriteAttempt)(nil)).
 			Set("status = ?", status).
 			Set("submission_state = ?", result.SubmissionState).
@@ -703,6 +708,9 @@ func (s *Service) persistDefiniteFailure(
 	durableCtx, cancel := DurableContext(ctx)
 	defer cancel()
 	return s.db.RunInTx(durableCtx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		if err := requireNotSuperseded(txCtx, tx); err != nil {
+			return err
+		}
 		result, err := tx.NewUpdate().Model((*models.ProviderWriteAttempt)(nil)).
 			Set("status = ?", StatusDefiniteFailure).
 			Set("submission_state = ?", submission).
@@ -736,6 +744,9 @@ func (s *Service) persistAmbiguous(ctx context.Context, attempt *models.Provider
 	durableCtx, cancel := DurableContext(ctx)
 	defer cancel()
 	return s.db.RunInTx(durableCtx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		if err := requireNotSuperseded(txCtx, tx); err != nil {
+			return err
+		}
 		updated, err := tx.NewUpdate().Model((*models.ProviderWriteAttempt)(nil)).
 			Set("status = ?", StatusAmbiguous).
 			Set("submission_state = ?", platform.PublishSubmissionUnknown).

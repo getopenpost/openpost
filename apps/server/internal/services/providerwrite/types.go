@@ -3,6 +3,7 @@ package providerwrite
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -67,6 +68,7 @@ var (
 	ErrOutcomePending        = errors.New("provider write is pending provider reconciliation")
 	ErrReconciliationExpired = errors.New("provider reconciliation expired; check the provider before publishing again")
 	ErrWriteInProgress       = errors.New("provider write is already in progress")
+	ErrSuperseded            = errors.New("another worker took over this provider write")
 	ErrFenceNotEntered       = errors.New("provider adapter returned without entering the durable write fence")
 	ErrOperationChanged      = errors.New("provider write operation fingerprint or ownership changed")
 )
@@ -203,4 +205,26 @@ func RequireCurrentJobExecution(ctx context.Context, db bun.IDB, jobID string) e
 		return ErrWriteInProgress
 	}
 	return nil
+}
+
+// requireNotSuperseded refuses what a worker wants to record after another one
+// has taken over its job. What it saw is older than what the new worker saved,
+// so it could call a live post refused. Only a live post is worth recording
+// then. The lock lets the next worker start after this transaction.
+func requireNotSuperseded(ctx context.Context, tx bun.Tx) error {
+	execution, ok := JobExecutionFromContext(ctx)
+	if !ok || execution.LeaseGeneration == 0 {
+		return nil
+	}
+	var generation int64
+	err := tx.NewSelect().Model((*models.Job)(nil)).Column("lease_generation").
+		Where("id = ?", execution.ID).For("SHARE").Scan(ctx, &generation)
+	if errors.Is(err, sql.ErrNoRows) {
+		// Nobody else will tell how this write ended.
+		return nil
+	}
+	if err == nil && generation != execution.LeaseGeneration {
+		err = &OutcomeError{Kind: StatusAmbiguous, Err: ErrSuperseded}
+	}
+	return err
 }

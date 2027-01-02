@@ -2,6 +2,7 @@ package providerwrite
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -504,6 +505,76 @@ func TestProviderWriteFenceAcceptsHeartbeatButRejectsAReclaimedLease(t *testing.
 				require.NoError(t, err)
 				require.Equal(t, 1, calls)
 			}
+		})
+	}
+}
+
+// A worker can be paused while it waits for the network, for so long that another
+// one takes over its job. Its old answer must not replace what that one saved,
+// unless the post is live.
+func TestAWorkerThatLostItsJobRecordsOnlyALivePost(t *testing.T) {
+	older := platform.PublishResult{SubmissionState: platform.PublishSubmissionPending, ProviderReference: "older", RetrySafety: platform.PublishRetryReconcileOnly}
+	refusal := &platform.HTTPError{StatusCode: http.StatusBadRequest}
+	const (
+		takenOver = `UPDATE jobs SET lease_generation = 2; UPDATE provider_write_attempts SET provider_reference = 'newer'`
+		gone      = `DELETE FROM jobs`
+	)
+	for name, tc := range map[string]struct {
+		meanwhile         string
+		answer            func(*Control) (platform.PublishResult, error)
+		status, reference string
+	}{
+		"refused": {takenOver, func(*Control) (platform.PublishResult, error) {
+			return platform.RefusedResult(older), refusal
+		}, StatusSending, "newer"},
+		"never sent": {takenOver, func(*Control) (platform.PublishResult, error) {
+			return platform.NotSentResult(older), platform.NotSent(errors.New("the run has ended"))
+		}, StatusSending, "newer"},
+		"still pending": {takenOver, func(*Control) (platform.PublishResult, error) {
+			return older, nil
+		}, StatusSending, "newer"},
+		"one step further": {takenOver, func(control *Control) (platform.PublishResult, error) {
+			return older, control.Checkpoint(older)
+		}, StatusSending, "newer"},
+		"no answer": {takenOver, func(*Control) (platform.PublishResult, error) {
+			return platform.PublishResult{}, errors.New("connection reset")
+		}, StatusSending, "newer"},
+		"live": {takenOver, func(*Control) (platform.PublishResult, error) {
+			return platform.AcceptedPublishResult("live-post"), nil
+		}, StatusAccepted, "newer"},
+		"refused, and nobody took over": {"", func(*Control) (platform.PublishResult, error) {
+			return platform.RefusedResult(older), refusal
+		}, StatusDefiniteFailure, ""},
+		"refused, and its job is gone": {gone, func(*Control) (platform.PublishResult, error) {
+			return platform.RefusedResult(older), refusal
+		}, StatusDefiniteFailure, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := newProviderWriteTestDB(t)
+			input := providerWriteTestInput(t, "taken-over")
+			input.JobID = "paused-job"
+			started := time.Now().UTC().Add(-16 * time.Minute)
+			_, err := db.NewInsert().Model(&models.Job{ID: input.JobID, Type: "publish_publication", Status: "processing", LockedAt: started, LockedBy: "worker", LeaseGeneration: 1}).Exec(t.Context())
+			require.NoError(t, err)
+
+			_, err = New(db).Execute(WithJobExecution(t.Context(), input.JobID, 0, started, 1), input, func(_ context.Context, control *Control) (platform.PublishResult, error) {
+				require.NoError(t, control.Begin(platform.PublishResult{RetrySafety: platform.PublishRetryNever}))
+				if tc.meanwhile != "" {
+					_, err := db.NewRaw(tc.meanwhile).Exec(t.Context())
+					require.NoError(t, err)
+				}
+				return tc.answer(control)
+			}, nil)
+			attempt := latestProviderWriteAttempt(t, db, input.OperationID)
+			require.Equal(t, tc.status, attempt.Status)
+			require.Equal(t, tc.reference, attempt.ProviderReference)
+			if tc.status == StatusAccepted {
+				require.NoError(t, err)
+				require.Equal(t, "live-post", attempt.ExternalID)
+				return
+			}
+			require.Error(t, err)
+			require.Equal(t, tc.status == StatusSending, errors.Is(err, ErrSuperseded))
 		})
 	}
 }

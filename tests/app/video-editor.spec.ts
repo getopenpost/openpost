@@ -665,9 +665,7 @@ test.describe("video editor repair", () => {
     } finally {
       releaseFailure();
     }
-    await expect(
-      page.getByText("Cloud Video Project save is waiting for a connection"),
-    ).toBeVisible();
+    await expect(page.getByText("Your latest changes are not saved yet.")).toBeVisible();
     await expect(projectMenu(page)).toHaveCount(0);
     await page.locator('header [data-editor-status="error"]').click();
     await page.getByRole("button", { name: "Try again", exact: true }).click();

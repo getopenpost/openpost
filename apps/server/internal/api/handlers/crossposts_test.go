@@ -53,6 +53,7 @@ type copyNetwork struct {
 
 	mu        sync.Mutex
 	metered   bool
+	tells     platform.AuthoredPostSupport
 	posts     []platform.AuthoredPost
 	readErr   error
 	lists     int
@@ -68,7 +69,11 @@ type copyNetwork struct {
 }
 
 func (n *copyNetwork) AuthoredPostSupport() platform.AuthoredPostSupport {
-	return platform.AuthoredPostSupport{Supported: true, MinInterval: time.Minute, ThreadQuiet: 2 * time.Minute, Metered: n.metered}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	support := n.tells
+	support.Supported, support.MinInterval, support.ThreadQuiet, support.Metered = true, time.Minute, 2*time.Minute, n.metered
+	return support
 }
 
 func (n *copyNetwork) ListAuthoredPosts(_ context.Context, token string, input platform.AuthoredPostRequest) (platform.AuthoredPostPage, error) {
@@ -664,6 +669,93 @@ func TestPostsThatStayWhereTheyAre(t *testing.T) {
 		"A typo I regret":             "You deleted it before it was copied.",
 	}, got)
 	require.Zero(t, w.count("publications"))
+}
+
+func (w *copyWorld) origin(accountID string) crossposts.CrosspostOrigin {
+	w.t.Helper()
+	var settings crossposts.CrosspostSettings
+	w.ask(http.MethodGet, "/crosspost-rules?workspace_id=workspace-1", "", &settings)
+	index := slices.IndexFunc(settings.Origins, func(origin crossposts.CrosspostOrigin) bool { return origin.AccountID == accountID })
+	require.GreaterOrEqual(w.t, index, 0)
+	return settings.Origins[index]
+}
+
+// Such a network says nothing about the audience of any post, so its page
+// carries the warning. What it does say still counts.
+func TestANetworkThatNeverTellsTheAudienceIsCopied(t *testing.T) {
+	t.Parallel()
+	w := newCopyWorld(t, "threads", "bluesky")
+	w.networks["threads"].change(func(n *copyNetwork) {
+		n.tells = platform.AuthoredPostSupport{AudienceUnknown: true, Note: "Nobody can tell who sees this."}
+	})
+	require.Equal(t, "Nobody can tell who sees this.", w.origin("threads").Note)
+	require.False(t, w.origin("threads").ReviewRequired)
+	w.rule(nil, "threads", "bluesky")
+	w.write("threads", "The kiln is open", func(post *platform.AuthoredPost) { post.Audience = platform.AuthoredAudienceUnknown })
+	w.write("threads", "Gone by tomorrow", func(post *platform.AuthoredPost) { post.Audience = platform.AuthoredLimited })
+	w.cycle()
+	require.Equal(t, []string{"The kiln is open"}, w.networks["bluesky"].live())
+	got := map[string]string{}
+	for _, item := range w.items() {
+		got[item.Text] = item.State
+	}
+	require.Equal(t, map[string]string{"The kiln is open": "copied", "Gone by tomorrow": "skipped"}, got)
+}
+
+func TestAnOriginThatNeedsReviewOnlyLeavesDrafts(t *testing.T) {
+	t.Parallel()
+	const note = "Check each copy first."
+	needsReview := func(n *copyNetwork) {
+		n.tells = platform.AuthoredPostSupport{AudienceUnknown: true, NeedsReview: true, Note: note}
+	}
+	create := func(w *copyWorld, enabled, ask bool) *httptest.ResponseRecorder {
+		return w.request(http.MethodPost, "/crosspost-rules", fmt.Sprintf(`{"workspace_id":"workspace-1","origin_account_id":"threads","destination_account_ids":["bluesky"],"enabled":%t,"ask_first":%t,"delay_minutes":0}`, enabled, ask))
+	}
+
+	t.Run("from the start", func(t *testing.T) {
+		t.Parallel()
+		w := newCopyWorld(t, "threads", "bluesky")
+		w.networks["threads"].change(needsReview)
+		require.True(t, w.origin("threads").ReviewRequired)
+		refused := create(w, true, false)
+		require.Equal(t, http.StatusBadRequest, refused.Code)
+		require.Contains(t, refused.Body.String(), note)
+		require.Zero(t, w.count("crosspost_rules"))
+		require.Equal(t, http.StatusCreated, create(w, true, true).Code)
+		w.write("threads", "Ask me")
+		w.cycle()
+		require.Empty(t, w.networks["bluesky"].live())
+		require.Equal(t, map[string]string{"bluesky": "ask: "}, reasons(w.item()))
+	})
+
+	t.Run("later", func(t *testing.T) {
+		t.Parallel()
+		w := newCopyWorld(t, "threads", "bluesky")
+		posts := &checkedLater{Posts: w.posts}
+		w.service.SetPosts(posts)
+		rule := w.rule(nil, "threads", "bluesky")
+		w.write("threads", "On its way when that changed")
+		w.cycle()
+		require.Equal(t, "waiting", w.item().State)
+		w.networks["threads"].change(needsReview)
+		posts.done.Store(true)
+		w.write("threads", "Written afterwards")
+		w.cycle()
+		w.cycle()
+		require.Empty(t, w.networks["bluesky"].live())
+		items := w.items()
+		require.Len(t, items, 2)
+		for _, item := range items {
+			require.Equal(t, map[string]string{"bluesky": "ask: " + note}, reasons(item), item.Text)
+		}
+		require.Equal(t, 2, w.count("publications"))
+		require.True(t, w.readRule().AskFirst, "the rule says what happens now")
+
+		w.networks["threads"].change(func(n *copyNetwork) { n.tells = platform.AuthoredPostSupport{} })
+		require.False(t, w.readRule().AskFirst, "nothing about it was stored")
+		w.networks["threads"].change(needsReview)
+		w.save(rule, func(input *crossposts.CrosspostRuleInput) { input.Enabled = false })
+	})
 }
 
 func TestOnlyTaggedPostsAreCopiedWithoutTheirTag(t *testing.T) {

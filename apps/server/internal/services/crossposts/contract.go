@@ -26,7 +26,7 @@ type CrosspostRule struct {
 	OriginAccountID       string   `json:"origin_account_id" doc:"Account whose new posts are copied"`
 	DestinationAccountIDs []string `json:"destination_account_ids" nullable:"false" doc:"Accounts that receive the copies"`
 	Enabled               bool     `json:"enabled"`
-	AskFirst              bool     `json:"ask_first" doc:"Prepare a draft and ask instead of publishing the copy"`
+	AskFirst              bool     `json:"ask_first" doc:"Prepare a draft and ask instead of publishing the copy. Always true when the origin needs review"`
 	DelayMinutes          int      `json:"delay_minutes" enum:"0,10,60" doc:"Shortest time between the original and its copies"`
 	OnlyTag               string   `json:"only_tag,omitempty" doc:"Copy only posts with this hashtag. The copy leaves the tag out"`
 	SkipPhrase            string   `json:"skip_phrase,omitempty" doc:"Private phrase that keeps a post from being copied. #nocopy always does"`
@@ -56,7 +56,10 @@ type CrosspostOrigin struct {
 	Available   bool   `json:"available"`
 	Unavailable string `json:"unavailable,omitempty" doc:"Why new posts of this account cannot be copied"`
 	Typical     string `json:"typical,omitempty" enum:"minutes,hours" doc:"How soon a new post is usually noticed"`
-	Metered     bool   `json:"metered" doc:"The network charges for each post it reports, which counts toward the workspace's monthly X usage"`
+	// ReviewRequired and Note are about available origins only.
+	ReviewRequired bool   `json:"review_required" doc:"OpenPost cannot see everything a copy would lose, so a rule can only run with ask_first"`
+	Note           string `json:"note,omitempty" doc:"What the network does not tell OpenPost about posts of this account"`
+	Metered        bool   `json:"metered" doc:"The network charges for each post it reports, which counts toward the workspace's monthly X usage"`
 }
 
 // CrosspostSettings is what the page needs to show and change rules.

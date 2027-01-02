@@ -10,6 +10,32 @@ A rule watches one connected account and copies what its owner posts on the netw
 - X charges per post. Each read reserves the most it can return and settles with what came back, inside the workspace's monthly X budget.
 - A connection that was refused is not asked again until it changes. Its person gets the usual account notice once.
 
+## What each network tells
+
+`AuthoredPostSupport` says what a reader cannot know. The API shows it as `note` and `review_required`, and the page repeats the note beside the choice it is about.
+
+- `AudienceUnknown`: the network never says who can see a post, so a post of unknown audience is copied. Posts it does call limited never are. A network that usually tells keeps the old answer: unknown is not public, and is skipped.
+- `NeedsReview`: the reader cannot see things a copy would lose. A rule can then only run with `ask_first`. This is asked again for every copy and stored nowhere, so when a network stops telling enough, copies of running rules become drafts with the note as their reason, and the API shows those rules as `ask_first`.
+
+| Origin                      | What starts a copy                                 | By itself or ask first | What is not seen                                                             |
+| --------------------------- | -------------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------- |
+| Mastodon, Pixelfed, Bluesky | A check every few minutes                          | By itself              | Nothing                                                                      |
+| X                           | A check within the monthly X budget                | By itself              | Nothing                                                                      |
+| Threads                     | A check every few minutes                          | By itself, with a note | Whether the profile is public                                                |
+| Instagram                   | A check every few minutes                          | By itself, with a note | Whether a post is for close friends                                          |
+| Facebook Page               | A check every few minutes                          | By itself              | Reels that Facebook leaves out of the Page's posts                           |
+| YouTube                     | The channel's public feed, about every 15 minutes  | By itself              | Anything but the title. The copy is the title and the link                   |
+| Threads (Zernio)            | A sync request and a check, about every 15 minutes | Ask first              | Audience, polls, quotes, further parts of a thread, a deletion before a sync |
+| Instagram (Zernio)          | The same                                           | By itself, with a note | Whether a post is for close friends, a deletion before a sync                |
+| Facebook Page (Zernio)      | The same                                           | Ask first              | Audience, shared posts, a deletion before a sync                             |
+
+LinkedIn, TikTok, Pinterest and every other Zernio network cannot be copied from. Their readers say why in `UnavailableReason`.
+
+- Instagram stories and ads, and posts somebody else started, such as a collaboration, are left out. A video with licensed music has no address, so its copy becomes a draft.
+- A Facebook post is public when its privacy is `EVERYONE` and it has no `targeting`. Reels have an edge of their own, `video_reels`, which is not read: it says nothing about targeting, and a Reel can appear in both lists under different IDs. One that the Page's posts do contain is copied like any video.
+- YouTube's feed holds the newest 15 videos and needs no quota. `videos.list` costs one unit and proves the audience right before the copy. `#nocopy` has to be in the title.
+- Zernio stores posts when it syncs, by its own clock within hours. Each check therefore asks for a sync and reads what the last one brought. A refused request changes nothing. After a rate limit no sync is asked for until `Retry-After` has passed, one hour when it is missing, and that pause lives in memory. Zernio has no address for one post, so the reader looks for it in the list again before copying. Its media addresses are signed, so a file is named by its post and place.
+
 ## Whose post it is
 
 Copies must not be copied. A post whose identity belongs to OpenPost is dropped (`services/ownpostidentity`). While a publish on the same network identity is unresolved, a new post from that time is stored as `checking`, which nobody sees, and looked at again each minute. Identities are compared, never words.
@@ -20,12 +46,12 @@ The `crosspost_copy` job takes posts whose author is finished: the reader's `Thr
 
 Four workspaces are served at a time. The posts of one workspace go one after another, because each decision looks at what the workspace just sent.
 
-| Outcome                 | When                                                                                                                                                                                                    |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Not recorded            | Replies, reposts, posts without the rule's hashtag, posts older than the rule                                                                                                                           |
-| Skipped                 | Not public or unknown, `#nocopy` or the private phrase in any part, a quote, noticed after 24 hours                                                                                                     |
-| Skipped for one account | The network needs media the post lacks, another rule copied it there, or the same words are there already or on their way: from OpenPost, or written by hand on an account that is watched too          |
-| Draft and notice        | A copy would lose something or our own check refuses it, the thread still grows after 30 minutes, the rule asks first, the rule changed while the files were checked, or it copied 50 posts in 24 hours |
+| Outcome                 | When                                                                                                                                                                                                              |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Not recorded            | Replies, reposts, posts without the rule's hashtag, posts older than the rule                                                                                                                                     |
+| Skipped                 | Not public, or unknown on a network that usually tells, `#nocopy` or the private phrase in any part, a quote, noticed after 24 hours                                                                              |
+| Skipped for one account | The network needs media the post lacks, another rule copied it there, or the same words are there already or on their way: from OpenPost, or written by hand on an account that is watched too                    |
+| Draft and notice        | A copy would lose something or our own check refuses it, the thread still grows after 30 minutes, the rule asks first or has to, the rule changed while the files were checked, or it copied 50 posts in 24 hours |
 
 Only the accounts concerned are skipped or held. A hold is decided per account and the others go out. Accounts that take the same number of posts share one Publication.
 

@@ -292,8 +292,11 @@ func (s *Service) checkInput(ctx context.Context, workspaceID string, actor work
 	if err != nil {
 		return err
 	}
-	if support := s.origin(ctx, origin, budget); !support.Available {
+	switch support := s.origin(ctx, origin, budget); {
+	case !support.Available:
 		return &InputError{Message: support.Unavailable}
+	case support.ReviewRequired && !input.AskFirst:
+		return &InputError{Message: support.Note}
 	}
 	return nil
 }
@@ -436,9 +439,11 @@ func (s *Service) visibleRules(ctx context.Context, workspaceID string, actor wo
 	}
 	access := newAccessCheck(s.db)
 	for _, row := range rows {
+		// A network that stopped telling enough makes every rule of its accounts ask.
+		asks := row.AskFirst || s.support(ctx, accounts[row.OriginAccountID]).NeedsReview
 		rule := CrosspostRule{
 			ID: row.ID, WorkspaceID: row.WorkspaceID, OriginAccountID: row.OriginAccountID,
-			DestinationAccountIDs: destinations[row.ID], Enabled: row.Enabled, AskFirst: row.AskFirst,
+			DestinationAccountIDs: destinations[row.ID], Enabled: row.Enabled, AskFirst: asks,
 			DelayMinutes: row.DelayMinutes, OnlyTag: row.OnlyTag, SkipPhrase: row.SkipPhrase,
 			EnabledAt: formatTime(row.EnabledAt), State: "off", Revision: row.Revision,
 			CreatedAt: formatTime(row.CreatedAt), UpdatedAt: formatTime(row.UpdatedAt),

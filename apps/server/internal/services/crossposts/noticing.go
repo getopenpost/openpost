@@ -356,7 +356,7 @@ func (s *Service) askToReconnect(ctx context.Context, entry watched, update sour
 // record stores the new posts and the position after them in one step.
 func (s *Service) record(ctx context.Context, entry watched, page platform.AuthoredPostPage) error {
 	source, account, now := entry.source, entry.account, s.now()
-	support := s.reader(ctx, account).AuthoredPostSupport()
+	support := s.support(ctx, account)
 	quiet := threadQuiet(support)
 
 	lastPost := source.LastPostAt

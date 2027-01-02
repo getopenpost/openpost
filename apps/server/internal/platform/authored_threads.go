@@ -3,10 +3,7 @@ package platform
 import (
 	"context"
 	"encoding/json"
-	"net/http"
 	"net/url"
-	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -14,115 +11,54 @@ import (
 )
 
 const (
-	threadsDiscoveryScope = "threads_profile_discovery"
-	threadsReadBase       = "https://graph.threads.net/v1.0/"
-	threadsListFields     = "id,text,owner,timestamp,username,permalink,is_reply,is_quote_post,reposted_post,ghost_post_status,ghost_post_expiration_timestamp"
-	threadsDetailFields   = threadsListFields + ",media_type,media_url,alt_text,gif_url,link_attachment_url,poll_attachment,text_entities,text_attachment,is_spoiler_media,children{id,media_type,media_url,alt_text,is_spoiler_media}"
+	threadsReadBase     = "https://graph.threads.net/v1.0/"
+	threadsListFields   = "id,text,owner,timestamp,username,permalink,is_reply,is_quote_post,reposted_post,ghost_post_status,ghost_post_expiration_timestamp"
+	threadsDetailFields = threadsListFields + ",media_type,media_url,alt_text,gif_url,link_attachment_url,poll_attachment,text_entities,text_attachment,is_spoiler_media,children{id,media_type,media_url,alt_text,is_spoiler_media}"
 )
 
 func (t *ThreadsAdapter) AuthoredPostSupport() AuthoredPostSupport {
-	return AuthoredPostSupport{Supported: true, RequiredScopes: []string{"threads_basic", threadsReadRepliesScope, threadsDiscoveryScope}, MinInterval: 3 * time.Minute, ThreadQuiet: 3 * time.Minute}
+	return AuthoredPostSupport{
+		Supported: true, RequiredScopes: []string{"threads_basic", threadsReadRepliesScope},
+		MinInterval: 3 * time.Minute, ThreadQuiet: 3 * time.Minute,
+		// A profile can be private, and the API never says so.
+		AudienceUnknown: true,
+		Note:            "Threads doesn't say whether your profile is public. Choose Ask me first if it's private.",
+	}
 }
 
 type authoredThreadsPost struct {
-	nativeGraphPost
-	Username     string
+	authoredGraphPost
 	Quote        bool            `json:"is_quote_post"`
 	Ghost        string          `json:"ghost_post_status"`
 	Expiration   string          `json:"ghost_post_expiration_timestamp"`
-	MediaType    string          `json:"media_type"`
-	MediaURL     string          `json:"media_url"`
-	AltText      string          `json:"alt_text"`
 	Link         string          `json:"link_attachment_url"`
 	GIF          string          `json:"gif_url"`
 	Poll         json.RawMessage `json:"poll_attachment"`
-	Spoiler      bool            `json:"is_spoiler_media"`
 	TextEntities json.RawMessage `json:"text_entities"`
 	Attachment   *struct {
 		Plaintext *string
 		Link      string `json:"link_attachment_url"`
 	} `json:"text_attachment"`
-	Children metaGraphCollection[authoredThreadsPost]
-}
-
-func threadsPosition(p AuthoredPost) string {
-	return strconv.FormatInt(p.CreatedAt.Unix(), 10) + ":" + p.ID
 }
 
 func (t *ThreadsAdapter) ListAuthoredPosts(ctx context.Context, token string, input AuthoredPostRequest) (AuthoredPostPage, error) {
 	if !validThreadsID(input.AccountID) {
 		return AuthoredPostPage{}, authoredFailure("invalid_account")
 	}
-	q := url.Values{"fields": {threadsListFields}, "limit": {"20"}, oauthParamAccessToken: {token}}
-	since := input.Since.Unix()
-	if input.Position != "" {
-		stamp, _, _ := strings.Cut(input.Position, ":")
-		at, err := strconv.ParseInt(stamp, 10, 64)
-		if err != nil {
-			return AuthoredPostPage{}, authoredFailure("invalid_position")
-		}
-		since = max(since, at)
-	}
-	if since > 0 {
-		q.Set("since", strconv.FormatInt(since, 10))
-	}
-	endpoint := threadsReadBase + input.AccountID + "/threads?" + q.Encode()
-	items, err := fetchMetaGraphEdge[authoredThreadsPost](ctx, endpoint, "threads", &metaGraphBudget{})
-	if err != nil {
-		return AuthoredPostPage{}, classifyNativePostError(normalizeMetaPublishError(err))
-	}
-	var posts []AuthoredPost
-	for _, item := range items {
-		if item.Owner.ID != input.AccountID || item.IsReply {
-			continue
-		}
-		p := item.post()
-		if !validThreadsID(p.ID) || p.CreatedAt.IsZero() {
-			return AuthoredPostPage{}, authoredFailure("invalid_thread")
-		}
-		if threadsPosition(p) == input.Position {
-			break
-		}
-		if p.CreatedAt.After(input.Since) && p.CreatedAt.Unix() >= since {
-			posts = append(posts, p)
-		}
-	}
-	return authoredList(input, posts, threadsPosition), nil
+	return listMetaAuthoredPosts(ctx, threadsReadBase+input.AccountID+"/threads", threadsListFields, token, input, func(item authoredThreadsPost) (AuthoredPost, bool) {
+		return item.post(), item.Owner.ID == input.AccountID && !item.IsReply
+	})
 }
 
 func readThreadsPart(ctx context.Context, token, id string) (authoredThreadsPost, error) {
-	var item authoredThreadsPost
 	if !validThreadsID(id) {
-		return item, authoredFailure("invalid_post")
+		return authoredThreadsPost{}, authoredFailure("invalid_post")
 	}
-	endpoint := threadsReadBase + id + "?fields=" + url.QueryEscape(threadsDetailFields)
-	body, err := doMetaRequest(ctx, http.MethodGet, endpoint, nil, bearerHeaders(token))
-	if err != nil {
-		return item, authoredReadError(metaCommentReadError(err))
+	item, err := readMetaAuthoredPost[authoredThreadsPost](ctx, threadsReadBase+id, threadsDetailFields, token)
+	if err == nil && (item.ID != id || ProviderTime(item.Timestamp).IsZero()) {
+		err = authoredFailure("invalid_thread")
 	}
-	if json.Unmarshal(body, &item) != nil || item.ID != id || ProviderTime(item.Timestamp).IsZero() {
-		return item, authoredFailure("invalid_thread")
-	}
-	return item, nil
-}
-
-// The owner's feed also shows private posts. Check the exact post on
-// Meta's public profile edge rather than inferring visibility from a link
-// or from who can reply.
-func publicThreadsPosts(ctx context.Context, token, username string, root AuthoredPost, budget *metaGraphBudget) (map[string]bool, error) {
-	ids := map[string]bool{}
-	if username == "" || root.Audience == AuthoredLimited {
-		return ids, nil
-	}
-	q := url.Values{"fields": {"id"}, "username": {username}, "since": {strconv.FormatInt(root.CreatedAt.Unix()-1, 10)}, oauthParamAccessToken: {token}}
-	items, err := fetchMetaGraphEdge[struct{ ID string }](ctx, threadsReadBase+"profile_posts?"+q.Encode(), "public posts", budget)
-	if err != nil {
-		return nil, classifyNativePostError(normalizeMetaPublishError(err))
-	}
-	for _, item := range items {
-		ids[item.ID] = true
-	}
-	return ids, nil
+	return item, err
 }
 
 func (t *ThreadsAdapter) ReadAuthoredThread(ctx context.Context, token string, input AuthoredPostRequest, id string) (AuthoredPostPage, error) {
@@ -134,15 +70,7 @@ func (t *ThreadsAdapter) ReadAuthoredThread(ctx context.Context, token string, i
 		return AuthoredPostPage{}, authoredFailure("post_mismatch")
 	}
 	root := item.post()
-	budget := &metaGraphBudget{}
-	public, err := publicThreadsPosts(ctx, token, item.Username, root, budget)
-	if err != nil {
-		return AuthoredPostPage{}, err
-	}
-	if public[root.ID] {
-		root.Audience = AuthoredPublic
-	}
-	replies, err := threadsReplyEdges(ctx, token, id, public, budget)
+	replies, err := threadsReplyEdges(ctx, token, id)
 	if err != nil {
 		return AuthoredPostPage{}, err
 	}
@@ -192,46 +120,17 @@ func (item authoredThreadsPost) post() AuthoredPost {
 	if item.GIF != "" {
 		p.Media = append(p.Media, AuthoredMedia{Kind: AuthoredGIF, ID: item.ID + " gif", URL: item.GIF})
 	}
-	if item.MediaType == "CAROUSEL_ALBUM" {
-		for _, child := range item.Children.Data {
-			child.addMedia(&p)
-		}
-		if len(item.Children.Data) == 0 || item.Children.Paging.Next != "" {
-			p.OtherParts = append(p.OtherParts, "more carousel items")
-		}
-	} else {
-		item.addMedia(&p)
-	}
+	item.addFiles(&p)
 	return p
 }
 
-func (item authoredThreadsPost) addMedia(p *AuthoredPost) {
-	p.Sensitive = p.Sensitive || item.Spoiler
-	m := AuthoredMedia{ID: item.ID, URL: item.MediaURL, AltText: item.AltText}
-	switch item.MediaType {
-	case "IMAGE":
-		m.Kind = AuthoredImage
-	case "VIDEO":
-		m.Kind = AuthoredVideo
-	case "", "TEXT_POST", "REPOST_FACADE":
-		return
-	case "AUDIO":
-		p.OtherParts = append(p.OtherParts, "an audio recording")
-		return
-	default:
-		p.OtherParts = append(p.OtherParts, "an attachment")
-		return
-	}
-	p.Media = append(p.Media, m)
-}
-
-func threadsReplyEdges(ctx context.Context, token, id string, public map[string]bool, budget *metaGraphBudget) ([]AuthoredPost, error) {
+func threadsReplyEdges(ctx context.Context, token, id string) ([]AuthoredPost, error) {
 	q := url.Values{"fields": {"id,timestamp,is_reply_owned_by_me,root_post,replied_to,hide_status"}, oauthParamAccessToken: {token}}
 	type reply struct {
 		threadsGraphComment
 		Root struct{ ID string } `json:"root_post"`
 	}
-	conversation, err := fetchMetaGraphEdge[reply](ctx, threadsReadBase+id+"/conversation?"+q.Encode(), "threads replies", budget)
+	conversation, err := fetchMetaGraphEdge[reply](ctx, threadsReadBase+id+"/conversation?"+q.Encode(), "threads replies", &metaGraphBudget{})
 	if err != nil {
 		return nil, authoredReadError(metaCommentReadError(err))
 	}
@@ -243,9 +142,6 @@ func threadsReplyEdges(ctx context.Context, token, id string, public map[string]
 		p := AuthoredPost{ID: r.ID, RootID: id, ParentID: r.RepliedTo.ID, Kind: AuthoredSelfReply, CreatedAt: ProviderTime(r.Timestamp)}
 		switch r.HideStatus {
 		case "", "NOT_HUSHED", "UNHUSHED":
-			if public[p.ID] {
-				p.Audience = AuthoredPublic
-			}
 		default:
 			p.Audience = AuthoredLimited
 		}
@@ -253,10 +149,6 @@ func threadsReplyEdges(ctx context.Context, token, id string, public map[string]
 	}
 	return replies, nil
 }
-
-// Threads returns visible handles without the identities behind them.
-// Keep the byte spans for plain-name fallback and leave IDs unknown.
-var threadsHandle = regexp.MustCompile(`(?:^|[[:space:](])(@[a-zA-Z0-9_][a-zA-Z0-9_.]*)`)
 
 func (item authoredThreadsPost) addText(p *AuthoredPost) {
 	if a := item.Attachment; a != nil {
@@ -271,9 +163,5 @@ func (item authoredThreadsPost) addText(p *AuthoredPost) {
 		p.card(a.Link)
 	}
 	p.card(item.Link)
-	for _, match := range threadsHandle.FindAllStringSubmatchIndex(p.Text, -1) {
-		start := match[2]
-		handle := strings.TrimRight(p.Text[start+1:match[3]], ".")
-		p.Mentions = append(p.Mentions, AuthoredMention{Start: start, End: start + 1 + len(handle), Handle: handle})
-	}
+	p.Mentions = MetaMentions(p.Text)
 }

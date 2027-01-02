@@ -185,15 +185,19 @@ func (post nativeGraphPost) eligible(accountID, provider string, includeReposts 
 		return includeReposts && provider == providerThreads && post.ownedRepost(accountID)
 	}
 	if provider == providerFacebook {
-		if post.From.ID != accountID || post.ParentID != "" || (post.IsPublished != nil && !*post.IsPublished) {
-			return false
-		}
-		if pageID, _, compound := strings.Cut(strings.TrimSpace(post.ID), "_"); compound && pageID != accountID {
-			return false
-		}
-		return true
+		return post.ParentID == "" && post.publishedBy(accountID)
 	}
 	return post.Owner.ID == "" || post.Owner.ID == accountID
+}
+
+// publishedBy reports whether the Page itself has this post live. A compound
+// ID names the Page that wrote it, whoever shows it.
+func (post nativeGraphPost) publishedBy(pageID string) bool {
+	if post.From.ID != pageID || (post.IsPublished != nil && !*post.IsPublished) {
+		return false
+	}
+	author, _, compound := strings.Cut(strings.TrimSpace(post.ID), "_")
+	return !compound || author == pageID
 }
 
 // Only the member's own repost ID can be sent to the insights endpoint.

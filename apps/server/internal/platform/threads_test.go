@@ -12,15 +12,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestThreadsAuthorizationRequestsReplyReadAccess(t *testing.T) {
+func TestThreadsAuthorizationRequestsExactlyItsPermissions(t *testing.T) {
 	authURL, _ := NewThreadsAdapter("client", "secret", "https://app.example/callback").GenerateAuthURL("state")
 	parsed, err := url.Parse(authURL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(parsed.Query().Get("scope"), "threads_read_replies") {
-		t.Fatal("Threads authorization must request permission to read incoming replies")
-	}
+	// Meta refuses the whole request when an app lacks one of the permissions.
+	require.Equal(t, "threads_basic threads_content_publish threads_read_replies threads_manage_mentions threads_manage_replies threads_manage_insights threads_location_tagging", parsed.Query().Get("scope"))
 }
 
 func TestThreadsExchangeCodeRecordsGrantedOptionalScopes(t *testing.T) {

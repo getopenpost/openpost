@@ -7159,6 +7159,14 @@
 						"description": "The network charges for each post it reports, which counts toward the workspace's monthly X usage",
 						"type": "boolean"
 					},
+					"note": {
+						"description": "What the network does not tell OpenPost about posts of this account",
+						"type": "string"
+					},
+					"review_required": {
+						"description": "OpenPost cannot see everything a copy would lose, so a rule can only run with ask_first",
+						"type": "boolean"
+					},
 					"typical": {
 						"description": "How soon a new post is usually noticed",
 						"enum": ["minutes", "hours"],
@@ -7169,7 +7177,7 @@
 						"type": "string"
 					}
 				},
-				"required": ["account_id", "available", "metered"],
+				"required": ["account_id", "available", "review_required", "metered"],
 				"type": "object"
 			},
 			"CrosspostRule": {
@@ -7183,7 +7191,7 @@
 						"type": "string"
 					},
 					"ask_first": {
-						"description": "Prepare a draft and ask instead of publishing the copy",
+						"description": "Prepare a draft and ask instead of publishing the copy. Always true when the origin needs review",
 						"type": "boolean"
 					},
 					"created_at": {

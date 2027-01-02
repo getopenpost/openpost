@@ -1,0 +1,157 @@
+---
+title: Copy new posts
+description: Keep posting in the app you like, and have each new post published on your other accounts too.
+icon: Copy
+---
+
+<BeforeYouStart>
+
+- At least two [connected accounts](/guides/accounts)
+- Admin access to the workspace
+
+</BeforeYouStart>
+
+## Set it up
+
+<Steps>
+  <Step title="Open Automations and choose Copy new posts.">
+    For the first one, select **Choose accounts**. Later, select **Copy another account**.
+  </Step>
+  <Step title="Under From, choose the account you post on.">
+    Accounts that cannot be copied from say why.
+  </Step>
+  <Step title="Under To, choose the accounts that get the copies.">
+    Any connected account that can publish works, including LinkedIn.
+  </Step>
+  <Step title="Select Start copying.">
+    Only posts you publish from now on are copied. Older posts stay where they are.
+  </Step>
+</Steps>
+
+Publish something on the **From** account. It shows up under **Recent posts** within a few minutes, with what became of it on each account.
+
+If another app already copies between these accounts, turn it off there. OpenPost cannot see what that app sent, so posts would appear twice.
+
+## Choose what goes out
+
+These settings are under **More options**. Where a network leaves something out, **When there is a new post** is shown above them, with a note.
+
+| Setting                          | What it does                                                                                               |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| **When there is a new post**     | **Post automatically** publishes the copy. **Ask me first** makes a draft for you to check and publish.    |
+| **Wait before copying**          | **As soon as you finish**, **10 minutes** or **1 hour**. The wait is your time to fix or delete a mistake. |
+| **Only posts with this hashtag** | Everything without the hashtag stays where it is. The copy leaves the hashtag out.                         |
+| **Skip posts that contain**      | A private phrase. A post with these words is not copied, and readers see nothing unusual.                  |
+
+To keep a single post where it is, write `#nocopy` anywhere in it. In a thread, one part is enough. The hashtag stays visible on the original.
+
+## What a copy looks like
+
+- **Your words stay yours.** Nothing is rewritten. People you mention are written by name without the `@`, because the same handle can belong to someone else on another network. People you saved as mentions in the workspace keep their own handle on each network.
+- **Threads stay threads** on X, Bluesky, Mastodon, Threads and Pixelfed. LinkedIn, Facebook and Instagram get the parts joined in one post. OpenPost waits a few minutes after your last part, so a thread is copied whole.
+- **Long text becomes a thread** where the network has threads. It is cut between paragraphs, sentences or words, never inside a link. Elsewhere, text that does not fit waits for you as a draft.
+- **Pictures, videos and their descriptions come along.** A picture can have 50 MB and a video 1 GB.
+- **Posts without a picture or video are skipped** on Instagram and TikTok, which need one.
+
+### What waits for you
+
+Some posts would lose something in a copy. They become a draft, and a notification opens it. This happens when a post:
+
+- has a poll, or quotes another post in the middle of a thread
+- has more pictures than the other network takes in one post
+- has a content warning or sensitive media, and the other network cannot show that
+- goes to a network that needs more than words and files, such as a board on Pinterest or a title on YouTube
+- belongs to a thread that is still growing after 30 minutes
+
+After 50 copied posts in 24 hours, the next ones wait too. The other accounts get their copy when only one of them has a problem.
+
+### What is never copied
+
+Replies to other people, reposts, and posts that quote another post stay where they are. So do posts that are not public, and posts you published with OpenPost.
+
+An account gets each post once, even when two rules lead to it or you copy in both directions. If you already posted the same words there yourself, OpenPost skips that account when it watches it too.
+
+## Networks you can copy from
+
+Copies from all of these can go out by themselves.
+
+| From              | Good to know                                                                                                                                                     |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Bluesky**       | Nothing is missing.                                                                                                                                              |
+| **Mastodon**      | Only posts set to public are copied.                                                                                                                             |
+| **Pixelfed**      | Only posts set to public are copied.                                                                                                                             |
+| **X**             | Reading posts [uses your X budget](#what-it-costs-on-x).                                                                                                         |
+| **Threads**       | Threads does not say whether your profile is public. Choose **Ask me first** if it is private.                                                                   |
+| **Instagram**     | Instagram does not say when a post is for close friends. Choose **Ask me first** if you share such posts. Stories are not copied.                                |
+| **Facebook Page** | A Reel that Facebook leaves out of the Page's list of posts is not noticed.                                                                                      |
+| **YouTube**       | The copy is the video's title and link, not the video file. New videos are looked for about every 15 minutes. Write `#nocopy` in the title, not the description. |
+
+**LinkedIn, TikTok and Pinterest cannot be copied from**, and neither can any network that is not in the table. They do work under **To**.
+
+Accounts connected [through Zernio](/guides/accounts#sign-in-through-zernio) can be copied from on Instagram, Threads and Facebook Pages. New posts take longer to be noticed there. Threads and Facebook Pages through Zernio always use **Ask me first**, because that connection cannot tell who a post is for.
+
+## When a post is noticed
+
+OpenPost looks at an account about every 3 minutes. After a week without posts it looks every 10 minutes, and after a month every 30. To look right away, open **⋯** beside the rule and choose **Check now**.
+
+A post noticed more than a day late is not copied. You can still make a draft of it.
+
+## See what happened
+
+**Recent posts** lists each noticed post for 90 days, with every account it was meant for:
+
+- **Copied** links to the live copy.
+- **Needs your decision** opens the draft and says why it waits.
+- **Skipped** gives the reason, such as `#nocopy` or a missing picture. Choose **Make a draft** to publish it anyway.
+- **Failed** opens the post so you can see what the network refused.
+
+A copy is an ordinary post in **Posts**, marked with the network it came from.
+
+## Edits and deletions
+
+Changes you make before the copy goes out count. A post you delete in time is not copied. After that the original and the copy are separate: editing or deleting one changes nothing on the other.
+
+A copy you edit in OpenPost before it goes out is yours to publish. The same is true when the rule changes or a day passes first.
+
+## When it pauses
+
+| What you see                                                      | What to do                                                                             |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Reconnect this account                                            | [Reconnect it](/guides/accounts#reconnect-or-remove-an-account) with the same profile. |
+| The workspace used its monthly X budget                           | Copying from X starts again on the first of next month.                                |
+| The person who turned this on can no longer manage this workspace | Another admin opens the rule and saves it.                                             |
+| The workspace has no plan                                         | Choose a plan to start copying again.                                                  |
+
+Turning a rule off or deleting it stops new copies. Copies that are already live stay.
+
+## What it costs on X
+
+X charges for each post an app reads. On OpenPost Cloud, this comes out of the workspace's monthly X budget, which publishing to X also uses. When the budget is used up, copying from X pauses until the next month. See what is left under **Settings → Plan and usage**.
+
+The pictures and videos of every copy count toward your storage.
+
+## Self-hosting
+
+Copying needs no extra setup for the networks you already connected, with one exception: copying **from** X needs the X budget that only OpenPost Cloud has, so a self-hosted server cannot do it. Copying **to** X works.
+
+## For developers
+
+The API can [manage rules and list noticed posts](/api-reference/copy-new-posts/read-crosspost-rules). A post that is a copy carries `copied_from` with the network, account and address of the original.
+
+<WhatsNext>
+  <Card
+    href="/workflows/reposts"
+    title="Repost automatically"
+    description="Show a post again on the same network."
+  />
+  <Card
+    href="/guides/accounts"
+    title="Connect accounts"
+    description="Add the account you want to copy to."
+  />
+  <Card
+    href="/guides/notifications"
+    title="Notifications"
+    description="Choose how you hear about waiting drafts."
+  />
+</WhatsNext>

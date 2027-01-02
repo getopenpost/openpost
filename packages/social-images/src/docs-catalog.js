@@ -2348,6 +2348,22 @@ export const docsPageCatalog = Object.freeze([
     }
   },
   {
+    "page": "workflows/copy-new-posts.mdx",
+    "title": "Copy new posts",
+    "description": "Keep posting in the app you like, and have each new post published on your other accounts too.",
+    "route": "/workflows/copy-new-posts",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "workflows"
+    }
+  },
+  {
     "page": "workflows/editor.mdx",
     "title": "Build steps on the canvas",
     "description": "Add steps, branch paths, and save drafts on the workflow canvas.",

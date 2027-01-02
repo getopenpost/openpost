@@ -434,9 +434,11 @@ func (h *MCPHandler) replyToRendition(ctx context.Context, userID string, args m
 	if rpcErr := h.ensureWorkspaceEditAccess(ctx, userID, publication.WorkspaceID); rpcErr != nil {
 		return nil, rpcErr
 	}
-	runAt := time.Now().UTC()
+	// A retry without a time is the same request, whenever it comes.
+	runAt, givenRunAt := time.Now().UTC(), ""
 	if input.RunAt != nil {
 		runAt = input.RunAt.UTC()
+		givenRunAt = runAt.Format(time.RFC3339Nano)
 	}
 	queue := func() (string, error) {
 		return (&PublicationHandler{db: h.db}).queueRenditionReply(
@@ -451,12 +453,13 @@ func (h *MCPHandler) replyToRendition(ctx context.Context, userID string, args m
 		if ok {
 			request.ResourceID = publication.ID
 			request.RequestHash, _ = idempotency.Hash(struct {
-				RenditionID string                 `json:"variant_id"`
-				Body        string                 `json:"body"`
-				ParentID    string                 `json:"parent_id"`
-				Settings    map[string]interface{} `json:"settings"`
-				RunAt       string                 `json:"run_at"`
-			}{rendition.ID, input.Body, input.ParentID, input.Settings, runAt.Format(time.RFC3339Nano)})
+				RenditionID string                  `json:"variant_id"`
+				Body        string                  `json:"body"`
+				ParentID    string                  `json:"parent_id"`
+				Settings    map[string]interface{}  `json:"settings"`
+				Media       []PublicationMediaInput `json:"media,omitempty"`
+				RunAt       string                  `json:"run_at"`
+			}{rendition.ID, input.Body, input.ParentID, input.Settings, input.Media, givenRunAt})
 			result, err := idempotency.ExecuteWithIdentity(ctx, h.db, request, func(_ context.Context, tx bun.Tx) (string, error) {
 				// queueRenditionReply manages its own transaction; the
 				// idempotency claim commits atomically around it.

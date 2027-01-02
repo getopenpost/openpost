@@ -670,7 +670,7 @@ func TestExternalAppGrantEndsReplays(t *testing.T) {
 		"cancel_post":      func(s reachSide) map[string]any { return s.post("booked") },
 		"delete_post":      func(s reachSide) map[string]any { return s.post("draft", "confirm", true) },
 		"reply_to_variant": func(s reachSide) map[string]any {
-			return reachArgs("variant_id", s.variant("live"), "body", "Thanks", "run_at", time.Now().UTC().Add(time.Hour).Format(time.RFC3339))
+			return reachArgs("variant_id", s.variant("live"), "body", "Thanks")
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

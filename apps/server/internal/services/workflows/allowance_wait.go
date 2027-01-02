@@ -62,20 +62,23 @@ func (s *Service) resumeWithAllowance(ctx context.Context, now time.Time) error 
 
 func (s *Service) resumePaused(ctx context.Context, workspaceID string, automatic bool, now, later time.Time) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		var runs []runRecord
-		// The wait was counted in full when it began.
+		var runs []struct {
+			ID       string
+			Revision int
+		}
+		// The wait was counted in full when it began. The next sweep wakes the rest.
 		if err := tx.NewRaw(`WITH paused AS (
  SELECT r.id,r.wake_at FROM workflow_runs r JOIN workflow_ai_runs a ON a.run_id=r.id
- WHERE r.workspace_id=? AND a.automatic=? AND r.state=? AND r.wake_at>? AND r.error<>'' FOR UPDATE OF r
+ WHERE r.workspace_id=? AND a.automatic=? AND r.state=? AND r.wake_at>? AND r.error<>'' ORDER BY r.created_at,r.id LIMIT 500 FOR UPDATE OF r
 ), counted AS (
  UPDATE workflow_ai_runs a SET paused_seconds=GREATEST(0,a.paused_seconds-EXTRACT(epoch FROM paused.wake_at-?)::bigint) FROM paused WHERE a.run_id=paused.id
 )
 UPDATE workflow_runs r SET wake_at=?,updated_at=?,revision=r.revision+1 FROM paused WHERE r.id=paused.id
-RETURNING r.id,r.workspace_id,r.revision`, workspaceID, automatic, StateWaiting, later, now, now, now).Scan(ctx, &runs); err != nil {
+RETURNING r.id,r.revision`, workspaceID, automatic, StateWaiting, later, now, now, now).Scan(ctx, &runs); err != nil {
 			return err
 		}
 		for _, run := range runs {
-			if err := enqueueRun(ctx, tx, run, now); err != nil {
+			if err := enqueueRun(ctx, tx, runRecord{ID: run.ID, WorkspaceID: workspaceID, Revision: run.Revision}, now); err != nil {
 				return err
 			}
 		}

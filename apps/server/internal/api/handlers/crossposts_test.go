@@ -516,13 +516,13 @@ func (c *crashingPosts) after(step string, err error) error {
 	return context.Canceled
 }
 
-func (c *crashingPosts) Create(ctx context.Context, authority workspaceaccess.StoredAuthority, key string, posts []crossposts.CopyPost, record crossposts.RecordPosts) ([]string, error) {
-	ids, err := c.Posts.Create(ctx, authority, key, posts, record)
+func (c *crashingPosts) Create(ctx context.Context, authority workspaceaccess.StoredAuthority, key string, posts []crossposts.CopyPost, admit crossposts.Admission, record crossposts.RecordPosts) ([]string, error) {
+	ids, err := c.Posts.Create(ctx, authority, key, posts, admit, record)
 	return ids, c.after("create", err)
 }
 
-func (c *crashingPosts) Move(ctx context.Context, authority workspaceaccess.StoredAuthority, key, publicationID string, accountIDs []string, record crossposts.RecordPosts) error {
-	return c.after("move", c.Posts.Move(ctx, authority, key, publicationID, accountIDs, record))
+func (c *crashingPosts) Move(ctx context.Context, authority workspaceaccess.StoredAuthority, key, publicationID string, revision int, accountIDs []string, record crossposts.RecordPosts) error {
+	return c.after("move", c.Posts.Move(ctx, authority, key, publicationID, revision, accountIDs, record))
 }
 
 func (c *crashingPosts) Check(ctx context.Context, authority workspaceaccess.StoredAuthority, publicationID string) (crossposts.PostCheck, error) {
@@ -530,8 +530,8 @@ func (c *crashingPosts) Check(ctx context.Context, authority workspaceaccess.Sto
 	return check, c.after("check", err)
 }
 
-func (c *crashingPosts) Publish(ctx context.Context, authority workspaceaccess.StoredAuthority, key, publicationID string) error {
-	return c.after("publish", c.Posts.Publish(ctx, authority, key, publicationID))
+func (c *crashingPosts) Publish(ctx context.Context, authority workspaceaccess.StoredAuthority, key, publicationID string, revision int, admit crossposts.Admission) error {
+	return c.after("publish", c.Posts.Publish(ctx, authority, key, publicationID, revision, admit))
 }
 
 func (c *crashingPosts) ImportMedia(ctx context.Context, authority workspaceaccess.StoredAuthority, key string, media platform.AuthoredMedia) (string, error) {
@@ -891,6 +891,14 @@ func (w *copyWorld) secondWorkspace(tag, origin, destination string) {
 		`{"workspace_id":"workspace-2","origin_account_id":"%s-2","destination_account_ids":["%s-2"],"enabled":true,"ask_first":false,"delay_minutes":0,"only_tag":%q}`, origin, destination, tag), nil)
 }
 
+// secondWorkspaceRule connects one more account of the second workspace.
+func (w *copyWorld) secondWorkspaceRule(origin, destination string) {
+	w.t.Helper()
+	w.connect(destination+"-2", "workspace-2", destination)
+	w.ask(http.MethodPost, "/crosspost-rules", fmt.Sprintf(
+		`{"workspace_id":"workspace-2","origin_account_id":"%s-2","destination_account_ids":["%s-2"],"enabled":true,"ask_first":false,"delay_minutes":0}`, origin, destination), nil)
+}
+
 func TestASlowFileHoldsUpNoOtherWorkspace(t *testing.T) {
 	t.Parallel()
 	w := newCopyWorld(t, "mastodon", "bluesky")
@@ -912,7 +920,7 @@ func TestASlowFileHoldsUpNoOtherWorkspace(t *testing.T) {
 	w.write("mastodon", "A short note #shop")
 	w.cycle()
 	require.True(t, arrived.Load(), "the short note waited for the long talk")
-	require.Equal(t, []string{"A short note", "A long talk", "A short note #shop"}, w.networks["bluesky"].live())
+	require.Equal(t, []string{"A short note", "A long talk"}, w.networks["bluesky"].live(), "both workspaces post to one account, so it gets the note once")
 }
 
 func (w *copyWorld) noticeCount() int {
@@ -957,8 +965,9 @@ func TestReadingXStopsWithItsBudgetAndStartsAgain(t *testing.T) {
 
 	// The first day of a month, so that only the budget can end the reading.
 	w.pass(usage.MonthStart(time.Now().UTC()).AddDate(0, 2, 1).Sub(time.Now().UTC()))
-	// One read of the list holds 20 posts at half a cent, so this pays for one.
-	require.NoError(t, w.costs.SetProviderCostPolicy(usage.NewXProviderCostPolicy(104_000, 0, 0)))
+	// A thread can cost 30 posts and 120 files at half a cent and its author's
+	// profile at one cent. After the first list not enough is left for that.
+	require.NoError(t, w.costs.SetProviderCostPolicy(usage.NewXProviderCostPolicy(764_000, 0, 0)))
 	w.rule(nil, "x", "bluesky")
 	w.write("x", "Posted on X before the money ran out")
 	w.pass(4 * time.Minute)
@@ -966,7 +975,7 @@ func TestReadingXStopsWithItsBudgetAndStartsAgain(t *testing.T) {
 	lists := w.networks["x"].lists
 	require.Equal(t, 1, lists)
 	require.NoError(t, w.service.CopyDue(t.Context()))
-	require.Zero(t, w.networks["x"].threads, "150,000 more would exceed the budget")
+	require.Zero(t, w.networks["x"].threads, "760,000 more could exceed the budget")
 	w.cycle()
 	rule := w.readRule()
 	require.Equal(t, "paused", rule.State)
@@ -1140,7 +1149,7 @@ func TestAChangedRuleStopsCopiesOnTheirWay(t *testing.T) {
 	t.Parallel()
 	for name, want := range map[string]struct {
 		edit    func(*crossposts.CrosspostRuleInput)
-		live    int
+		again   func(*crossposts.CrosspostRuleInput)
 		reasons map[string]string
 		notices int
 	}{
@@ -1150,17 +1159,29 @@ func TestAChangedRuleStopsCopiesOnTheirWay(t *testing.T) {
 		},
 		"asks first": {
 			edit:    func(input *crossposts.CrosspostRuleInput) { input.AskFirst = true },
-			reasons: map[string]string{"bluesky": "ask: ", "linkedin": "ask: "}, notices: 1,
+			reasons: map[string]string{"bluesky": "ask: The rule changed before this copy went out.", "linkedin": "ask: The rule changed before this copy went out."}, notices: 1,
 		},
 		"account taken out": {
 			edit:    func(input *crossposts.CrosspostRuleInput) { input.DestinationAccountIDs = []string{"linkedin"} },
-			live:    1,
-			reasons: map[string]string{"bluesky": "ask: You took this account out of the rule.", "linkedin": "copied: "}, notices: 1,
+			reasons: map[string]string{"bluesky": "ask: The rule changed before this copy went out.", "linkedin": "ask: The rule changed before this copy went out."}, notices: 1,
+		},
+		"other words stay put": {
+			edit:    func(input *crossposts.CrosspostRuleInput) { input.SkipPhrase = "while the rule" },
+			reasons: map[string]string{"bluesky": "ask: The rule changed before this copy went out.", "linkedin": "ask: The rule changed before this copy went out."}, notices: 1,
+		},
+		"another origin": {
+			edit:    func(input *crossposts.CrosspostRuleInput) { input.OriginAccountID = "threads" },
+			reasons: map[string]string{"bluesky": "ask: The rule changed before this copy went out.", "linkedin": "ask: The rule changed before this copy went out."}, notices: 1,
+		},
+		"turned off and on again": {
+			edit:    func(input *crossposts.CrosspostRuleInput) { input.Enabled = false },
+			again:   func(input *crossposts.CrosspostRuleInput) { input.Enabled = true },
+			reasons: map[string]string{"bluesky": "ask: The rule changed before this copy went out.", "linkedin": "ask: The rule changed before this copy went out."}, notices: 1,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			w := newCopyWorld(t, "mastodon", "bluesky", "linkedin")
+			w := newCopyWorld(t, "mastodon", "bluesky", "linkedin", "threads")
 			posts := &checkedLater{Posts: w.posts}
 			w.service.SetPosts(posts)
 			rule := w.rule(nil, "mastodon", "bluesky", "linkedin")
@@ -1169,12 +1190,15 @@ func TestAChangedRuleStopsCopiesOnTheirWay(t *testing.T) {
 			require.Equal(t, 1, w.count("publications"))
 			require.Equal(t, "waiting", w.item().State)
 
-			w.save(rule, want.edit)
+			rule = w.save(rule, want.edit)
+			if want.again != nil {
+				w.save(rule, want.again)
+			}
 			posts.done.Store(true)
 			w.cycle()
 			w.cycle()
 			require.Empty(t, w.networks["bluesky"].live())
-			require.Len(t, w.networks["linkedin"].live(), want.live)
+			require.Empty(t, w.networks["linkedin"].live())
 			require.Equal(t, want.reasons, reasons(w.item()))
 			require.Equal(t, want.notices, w.noticeCount())
 		})
@@ -1222,7 +1246,7 @@ func TestACopyTheNetworkDidNotConfirmIsForItsPersonToCheck(t *testing.T) {
 // refusingPosts is an owner of publications that does not take a post.
 type refusingPosts struct{ crossposts.Posts }
 
-func (refusingPosts) Create(context.Context, workspaceaccess.StoredAuthority, string, []crossposts.CopyPost, crossposts.RecordPosts) ([]string, error) {
+func (refusingPosts) Create(context.Context, workspaceaccess.StoredAuthority, string, []crossposts.CopyPost, crossposts.Admission, crossposts.RecordPosts) ([]string, error) {
 	return nil, &crossposts.Refusal{Message: "A post holds 100 files at most."}
 }
 
@@ -1494,4 +1518,363 @@ func TestASweepReadsAThousandAccounts(t *testing.T) {
 	require.EqualValues(t, accounts, crowd.reads.Load())
 	require.LessOrEqual(t, crowd.most.Load(), int32(8))
 	require.Less(t, statements.Load(), int64(8*accounts))
+}
+
+// heldBack is a world whose first copy still waits for the check of its post.
+func heldBack(t *testing.T) (*copyWorld, *checkedLater) {
+	t.Helper()
+	w := newCopyWorld(t, "mastodon", "bluesky", "linkedin", "threads")
+	posts := &checkedLater{Posts: w.posts}
+	w.service.SetPosts(posts)
+	w.rule(nil, "mastodon", "bluesky")
+	w.write("mastodon", "Our second product is out today")
+	w.cycle()
+	require.Equal(t, 1, w.count("publications"))
+	require.Equal(t, "waiting", w.item().State)
+	return w, posts
+}
+
+// edit changes the draft of the only copy the way its person does.
+func (w *copyWorld) edit(publicationID string) {
+	w.t.Helper()
+	var post PublicationResponse
+	w.ask(http.MethodGet, "/publications/"+publicationID, "", &post)
+	w.ask(http.MethodPut, "/publications/"+publicationID, fmt.Sprintf(
+		`{"expected_revision":%d,"source_text":"Half a sentence","segments":[{"body":"Half a sentence"}],"renditions":[{"social_account_id":"bluesky"},{"social_account_id":"linkedin"}]}`, post.Revision), nil)
+}
+
+func TestAnEditedCopyIsPublishedByItsEditor(t *testing.T) {
+	t.Parallel()
+	w, posts := heldBack(t)
+	w.edit(w.item().Destinations[0].PublicationID)
+	posts.done.Store(true)
+	w.cycle()
+	require.Empty(t, w.networks["bluesky"].live())
+	require.Empty(t, w.networks["linkedin"].live(), "the rule never named this account")
+	require.Equal(t, map[string]string{"bluesky": "ask: This copy was edited, so publish it yourself."}, reasons(w.item()))
+	require.Equal(t, 1, w.noticeCount())
+}
+
+func TestAnUntouchedCopyGoesOutAfterItsCheck(t *testing.T) {
+	t.Parallel()
+	w, posts := heldBack(t)
+	posts.done.Store(true)
+	w.cycle()
+	require.Equal(t, []string{"Our second product is out today"}, w.networks["bluesky"].live())
+	require.Equal(t, "copied", w.item().State)
+}
+
+// afterCheck does something between the check of a post and its handover.
+type afterCheck struct {
+	crossposts.Posts
+	then func()
+}
+
+func (p *afterCheck) Check(ctx context.Context, authority workspaceaccess.StoredAuthority, publicationID string) (crossposts.PostCheck, error) {
+	check, err := p.Posts.Check(ctx, authority, publicationID)
+	if then := p.then; err == nil && then != nil {
+		p.then = nil
+		then()
+	}
+	return check, err
+}
+
+// The person acts after the last look at the post and the rule.
+func TestAChangeAtTheLastMomentStopsACopy(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]struct {
+		change func(*copyWorld, crossposts.CrosspostRule)
+		reason string
+	}{
+		"the draft is edited": {
+			change: func(w *copyWorld, _ crossposts.CrosspostRule) {
+				var id string
+				require.NoError(w.t, w.db.NewSelect().Model((*models.CrosspostCopy)(nil)).Column("publication_id").Scan(w.t.Context(), &id))
+				w.edit(id)
+			},
+			reason: "ask: This copy was edited, so publish it yourself.",
+		},
+		"the rule is turned off": {
+			change: func(w *copyWorld, rule crossposts.CrosspostRule) {
+				w.save(rule, func(input *crossposts.CrosspostRuleInput) { input.Enabled = false })
+			},
+			reason: "ask: The rule was turned off before this was copied.",
+		},
+		"the rule asks first": {
+			change: func(w *copyWorld, rule crossposts.CrosspostRule) {
+				w.save(rule, func(input *crossposts.CrosspostRuleInput) { input.AskFirst = true })
+			},
+			reason: "ask: The rule changed before this copy went out.",
+		},
+		"the rule is deleted": {
+			change: func(w *copyWorld, rule crossposts.CrosspostRule) {
+				w.ask(http.MethodDelete, "/crosspost-rules/"+rule.ID+"?workspace_id=workspace-1", "", nil)
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newCopyWorld(t, "mastodon", "bluesky", "linkedin")
+			rule := w.rule(nil, "mastodon", "bluesky")
+			posts := &afterCheck{Posts: w.posts, then: func() { want.change(w, rule) }}
+			w.service.SetPosts(posts)
+			w.write("mastodon", "Our second product is out today")
+			w.cycle()
+			require.Nil(t, posts.then, "the change happened")
+			require.Empty(t, w.networks["bluesky"].live())
+			require.Equal(t, 1, w.count("publications"), "the draft stays for its person")
+			if want.reason == "" {
+				require.Empty(t, w.items())
+				automatic, err := w.db.NewSelect().Model((*models.CrosspostCopy)(nil)).Where("automatic").Count(t.Context())
+				require.NoError(t, err)
+				require.Zero(t, automatic)
+				return
+			}
+			require.Equal(t, map[string]string{"bluesky": want.reason}, reasons(w.item()))
+		})
+	}
+}
+
+func TestACopyThatCouldNotGoOutWithinADayWaitsForItsPerson(t *testing.T) {
+	t.Parallel()
+	w, posts := heldBack(t)
+	w.pass(25 * time.Hour)
+	posts.done.Store(true)
+	w.cycle()
+	require.Empty(t, w.networks["bluesky"].live())
+	require.Equal(t, map[string]string{"bluesky": "ask: This could not go out within a day. Publish it if it still fits."}, reasons(w.item()))
+	require.Equal(t, 1, w.noticeCount())
+}
+
+func TestAHashtagInAnAddressIsNoHashtag(t *testing.T) {
+	t.Parallel()
+	w := newCopyWorld(t, "mastodon", "bluesky")
+	w.rule(func(input *crossposts.CrosspostRuleInput) { input.OnlyTag = "launch" }, "mastodon", "bluesky")
+	w.write("mastodon", "Only for here https://example.org/guide/#launch")
+	w.write("mastodon", "For everyone https://example.org/guide/#launch #launch")
+	w.write("mastodon", "How we use tags https://example.org/tags/#nocopy #Launch")
+	w.cycle()
+	require.Equal(t, []string{"For everyone https://example.org/guide/#launch", "How we use tags https://example.org/tags/#nocopy"}, w.networks["bluesky"].live())
+}
+
+func TestWordsThatAlreadyWaitToGoOutAreNotSentTwice(t *testing.T) {
+	t.Parallel()
+	w, posts := heldBack(t)
+	w.rule(nil, "threads", "bluesky")
+	w.write("threads", "Our second product is out today")
+	w.cycle()
+	posts.done.Store(true)
+	w.cycle()
+	w.cycle()
+	require.Equal(t, []string{"Our second product is out today"}, w.networks["bluesky"].live())
+	for _, item := range w.items() {
+		if item.OriginAccountID == "threads" {
+			require.Equal(t, map[string]string{"bluesky": "skipped: Already on its way there"}, reasons(item))
+		}
+	}
+}
+
+func TestLongPostsThatOnlyBeginAlikeAreBothCopied(t *testing.T) {
+	t.Parallel()
+	w := newCopyWorld(t, "mastodon", "linkedin")
+	w.rule(nil, "mastodon", "linkedin")
+	w.rule(nil, "linkedin", "mastodon")
+	opening := strings.Repeat("This week's news in the studio. ", 9)
+	w.write("mastodon", opening+"Porto")
+	w.write("linkedin", opening+"Lisbon")
+	w.cycle()
+	require.Equal(t, []string{opening + "Porto"}, w.networks["linkedin"].live())
+	require.Equal(t, []string{opening + "Lisbon"}, w.networks["mastodon"].live())
+}
+
+// The network accepted a copy at the edge of a day and its answer was lost.
+func TestDoubtAboutAPostLastsUntilItIsTooOldToCopy(t *testing.T) {
+	t.Parallel()
+	w := newCopyWorld(t, "mastodon", "bluesky")
+	w.rule(nil, "mastodon", "bluesky")
+	w.rule(nil, "bluesky", "mastodon")
+	w.networks["bluesky"].change(func(n *copyNetwork) { n.lost = errors.New("connection reset") })
+	w.write("mastodon", "We're live!")
+	look := func() {
+		t.Helper()
+		require.NoError(t, w.service.Sweep(t.Context()))
+		require.NoError(t, w.service.CopyDue(t.Context()))
+		w.settle()
+	}
+	w.pass(4 * time.Minute)
+	look()
+	require.Equal(t, "ask", w.item().State)
+	var write models.ProviderWriteAttempt
+	require.NoError(t, w.db.NewSelect().Model(&write).Where("social_account_id = 'bluesky'").Scan(t.Context()))
+	// The network's clock is 45 seconds ahead.
+	w.networks["bluesky"].change(func(n *copyNetwork) { n.posts[0].CreatedAt = write.CreatedAt.Add(45 * time.Second) })
+	w.pass(4 * time.Minute)
+	look()
+	for _, age := range []time.Duration{24*time.Hour + 10*time.Second, 25 * time.Hour} {
+		w.pass(write.CreatedAt.Add(age).Sub(w.now()))
+		look()
+		require.Empty(t, w.networks["mastodon"].live(), age)
+	}
+	for _, item := range w.items() {
+		if item.OriginAccountID == "bluesky" {
+			require.Equal(t, "OpenPost could not tell whether it published this post itself.", item.Reason)
+		}
+	}
+}
+
+// connect adds another connection to an account that is connected already.
+func (w *copyWorld) connect(id, workspaceID, like string) {
+	w.t.Helper()
+	var account models.SocialAccount
+	require.NoError(w.t, w.db.NewSelect().Model(&account).Where("id = ?", like).Scan(w.t.Context()))
+	account.ID, account.Slug, account.WorkspaceID, account.OAuthGrantID = id, id, workspaceID, ""
+	_, err := w.db.NewInsert().Model(&account).Exec(w.t.Context())
+	require.NoError(w.t, err)
+	w.signIn()
+}
+
+func TestTwoConnectionsToOneAccountGetOneCopy(t *testing.T) {
+	t.Parallel()
+	w := newCopyWorld(t, "bluesky", "mastodon")
+	w.connect("second", "workspace-1", "mastodon")
+	rec := w.request(http.MethodPost, "/crosspost-rules", `{"workspace_id":"workspace-1","origin_account_id":"bluesky","destination_account_ids":["mastodon","second"],"enabled":true,"ask_first":false,"delay_minutes":0}`)
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+
+	// Another person on the same server gets a copy of their own.
+	_, err := w.db.ExecContext(t.Context(), "UPDATE social_accounts SET account_id = 'somebody' WHERE id = 'second'")
+	require.NoError(t, err)
+	w.rule(nil, "bluesky", "mastodon", "second")
+	w.write("bluesky", "For two different people")
+	w.cycle()
+	require.Len(t, w.networks["mastodon"].live(), 2)
+
+	// Both connections lead to one account from now on.
+	_, err = w.db.ExecContext(t.Context(), "UPDATE social_accounts SET account_id = 'owner' WHERE id = 'second'")
+	require.NoError(t, err)
+	w.write("bluesky", "For one person")
+	w.cycle()
+	require.Equal(t, []string{"For two different people", "For two different people", "For one person"}, w.networks["mastodon"].live())
+	require.Equal(t, map[string]string{"mastodon": "copied: ", "second": "skipped: The same account is in this rule twice."}, reasons(w.items()[0]))
+}
+
+func TestTwoWorkspacesCopyAPostToAnAccountOnce(t *testing.T) {
+	t.Parallel()
+	w := newCopyWorld(t, "mastodon", "bluesky", "linkedin")
+	w.rule(nil, "mastodon", "bluesky")
+	w.secondWorkspace("", "mastodon", "bluesky")
+	w.secondWorkspaceRule("mastodon", "linkedin")
+	w.write("mastodon", "Hello from both of our workspaces")
+	w.cycle()
+	require.Len(t, w.networks["bluesky"].live(), 1)
+	require.Len(t, w.networks["linkedin"].live(), 1, "nobody else copies to this account")
+	skipped, err := w.db.NewSelect().Model((*models.CrosspostItemDestination)(nil)).
+		Where("has_post AND reason = 'Another rule already copied it there.'").Count(t.Context())
+	require.NoError(t, err)
+	require.EqualValues(t, 1, skipped)
+}
+
+// A copy that waits for a person promises nothing to anybody else.
+func TestACopyThatWaitsForItsPersonHoldsNobodyElseBack(t *testing.T) {
+	t.Parallel()
+	w := newCopyWorld(t, "mastodon", "bluesky")
+	w.rule(func(input *crossposts.CrosspostRuleInput) { input.AskFirst = true }, "mastodon", "bluesky")
+	w.write("mastodon", "An older post for the first workspace only")
+	w.cycle()
+	w.secondWorkspace("", "mastodon", "bluesky")
+	w.write("mastodon", "Hello from both of our workspaces")
+	w.cycle()
+	require.Equal(t, []string{"Hello from both of our workspaces"}, w.networks["bluesky"].live())
+}
+
+// detailedNetwork answers like X: a thread costs its posts, its author and the
+// files, and never has more posts than were asked for.
+type detailedNetwork struct {
+	*copyNetwork
+	files int
+	spent atomic.Int64
+}
+
+func (n *detailedNetwork) ReadAuthoredThread(ctx context.Context, token string, input platform.AuthoredPostRequest, id string) (platform.AuthoredPostPage, error) {
+	page, err := n.copyNetwork.ReadAuthoredThread(ctx, token, input, id)
+	page.Posts = page.Posts[:min(len(page.Posts), input.MaxPosts)]
+	page.BilledPosts, page.BilledUsers, page.BilledMedia = len(page.Posts), 1, n.files*len(page.Posts)
+	n.spent.Add(int64(page.BilledPosts)*5000 + int64(page.BilledUsers)*10_000 + int64(page.BilledMedia)*5000)
+	return page, err
+}
+
+func TestReadingXNeverCostsMoreThanItsBudget(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]struct{ budget, threads int64 }{
+		"enough for the longest thread": {budget: 765_000, threads: 1},
+		"a cent less":                   {budget: 764_999, threads: 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newCopyWorld(t, "x", "bluesky")
+			w.pass(usage.MonthStart(w.now()).AddDate(0, 1, 1).Sub(w.now()))
+			x := &detailedNetwork{copyNetwork: w.networks["x"], files: 4}
+			var registry *platform.Registry
+			platformtest.Add(&registry, "x", x)
+			tokens := tokenmanager.NewTokenManager(w.db, w.encryptor)
+			tokens.Adapters = registry
+			w.service = crossposts.NewService(crossposts.Config{DB: w.db, Adapters: registry, Tokens: tokens, Costs: w.costs, Now: w.now})
+			w.service.SetPosts(w.posts)
+			require.NoError(t, w.costs.SetProviderCostPolicy(usage.NewXProviderCostPolicy(want.budget, 0, 0)))
+			rule := w.rule(nil, "x", "bluesky")
+			root := w.write("x", "Thirty things we learned")
+			w.pass(4 * time.Minute)
+			require.NoError(t, w.service.Sweep(t.Context()))
+			require.Equal(t, 1, x.lists)
+			for i := range 29 {
+				w.reply("x", root, fmt.Sprintf("Lesson %d", i))
+			}
+			w.pass(4 * time.Minute)
+			require.NoError(t, w.service.CopyDue(t.Context()))
+			w.settle()
+
+			require.EqualValues(t, want.threads, x.threads)
+			costs, err := w.costs.SnapshotProviderCosts(t.Context(), "workspace-1", w.now())
+			require.NoError(t, err)
+			require.Len(t, costs, 1)
+			require.Equal(t, 5000+x.spent.Load(), costs[0].CostMicrousd, "what was paid is what is recorded")
+			require.LessOrEqual(t, costs[0].CostMicrousd, want.budget)
+			require.Zero(t, costs[0].ReservedMicrousd)
+
+			// A list that can lead to no copy is not paid for either.
+			w.pass(4 * time.Minute)
+			require.NoError(t, w.service.Sweep(t.Context()))
+			require.Equal(t, 1, x.lists)
+			require.Equal(t, "paused", w.readRule().State, rule.ID)
+		})
+	}
+}
+
+func TestANetworkThatAskedToWaitIsNotAskedForAThreadEither(t *testing.T) {
+	t.Parallel()
+	w := newCopyWorld(t, "mastodon", "bluesky")
+	w.rule(func(input *crossposts.CrosspostRuleInput) { input.DelayMinutes = 10 }, "mastodon", "bluesky")
+	w.write("mastodon", "Written before the network had enough")
+	look := func(wantLists, wantThreads int) {
+		t.Helper()
+		w.pass(4 * time.Minute)
+		require.NoError(t, w.service.Sweep(t.Context()))
+		require.NoError(t, w.service.CopyDue(t.Context()))
+		require.Equal(t, []int{wantLists, wantThreads}, []int{w.networks["mastodon"].lists, w.networks["mastodon"].threads})
+	}
+	busy := platform.NewNativePostError(platform.NativePostRateLimited, "", time.Hour)
+	look(1, 0)
+	w.networks["mastodon"].change(func(n *copyNetwork) { n.readErr = busy })
+	look(2, 0)
+	look(2, 0) // due now, and the list was told to wait
+	w.pass(52 * time.Minute)
+	require.NoError(t, w.service.CopyDue(t.Context()))
+	require.Equal(t, 0, w.networks["mastodon"].threads)
+	w.pass(5 * time.Minute)
+	require.NoError(t, w.service.CopyDue(t.Context()))
+	require.Equal(t, 1, w.networks["mastodon"].threads)
+	look(2, 1) // the list waits for what the thread was told
+	w.networks["mastodon"].change(func(n *copyNetwork) { n.readErr = nil })
+	w.pass(time.Hour)
+	w.cycle()
+	require.Equal(t, []string{"Written before the network had enough"}, w.networks["bluesky"].live())
 }

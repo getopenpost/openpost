@@ -63,7 +63,7 @@ func crosspostReceipt(authority workspaceaccess.StoredAuthority, operation, key 
 	}
 }
 
-func (p crosspostPosts) Create(ctx context.Context, authority workspaceaccess.StoredAuthority, key string, posts []crossposts.CopyPost, record crossposts.RecordPosts) ([]string, error) {
+func (p crosspostPosts) Create(ctx context.Context, authority workspaceaccess.StoredAuthority, key string, posts []crossposts.CopyPost, admit crossposts.Admission, record crossposts.RecordPosts) ([]string, error) {
 	ctx, err := p.act(ctx, authority)
 	if err != nil {
 		return nil, err
@@ -72,7 +72,7 @@ func (p crosspostPosts) Create(ctx context.Context, authority workspaceaccess.St
 	for i, post := range posts {
 		inputs[i] = crosspostBody(authority.WorkspaceID, post)
 	}
-	ids, err := p.write(ctx, authority, crosspostReceipt(authority, "create", key), inputs, record)
+	ids, err := p.write(ctx, authority, crosspostReceipt(authority, "create", key), inputs, admit, record)
 	return ids, crosspostRefusal(err)
 }
 
@@ -101,7 +101,7 @@ func crosspostBody(workspaceID string, post crossposts.CopyPost) CreatePublicati
 
 // write creates drafts in one transaction with what the caller records about
 // them. The receipt makes a repeat return the first drafts.
-func (p crosspostPosts) write(ctx context.Context, authority workspaceaccess.StoredAuthority, receipt idempotency.Request, inputs []CreatePublicationBody, record crossposts.RecordPosts) ([]string, error) {
+func (p crosspostPosts) write(ctx context.Context, authority workspaceaccess.StoredAuthority, receipt idempotency.Request, inputs []CreatePublicationBody, admit crossposts.Admission, record crossposts.RecordPosts) ([]string, error) {
 	commands := p.publications.publicationApplication()
 	var err error
 	// The key names the original. Its text may change between two tries, so the
@@ -124,6 +124,9 @@ func (p crosspostPosts) write(ctx context.Context, authority workspaceaccess.Sto
 	}
 	receipt.ResourceID = publications[0].ID
 	result, err := idempotency.Execute(ctx, p.publications.db, receipt, func(ctx context.Context, tx bun.Tx) ([]string, error) {
+		if err := admission(admit)(ctx, tx); err != nil {
+			return nil, err
+		}
 		ids := make([]string, len(publications))
 		for i, publication := range publications {
 			if _, err := commands.persistCreateTx(ctx, tx, publication, prepared[i]); err != nil {
@@ -139,8 +142,21 @@ func (p crosspostPosts) write(ctx context.Context, authority workspaceaccess.Sto
 	return result.Value, err
 }
 
+// admission marks a refusal as the caller's own, so it comes back unchanged.
+func admission(admit crossposts.Admission) func(context.Context, bun.Tx) error {
+	return func(ctx context.Context, tx bun.Tx) error {
+		if admit == nil {
+			return nil
+		}
+		if err := admit(ctx, tx); err != nil {
+			return &recordError{err}
+		}
+		return nil
+	}
+}
+
 // Move writes the new draft and takes the accounts out of the old one together.
-func (p crosspostPosts) Move(ctx context.Context, authority workspaceaccess.StoredAuthority, key, publicationID string, accountIDs []string, record crossposts.RecordPosts) error {
+func (p crosspostPosts) Move(ctx context.Context, authority workspaceaccess.StoredAuthority, key, publicationID string, revision int, accountIDs []string, record crossposts.RecordPosts) error {
 	ctx, err := p.act(ctx, authority)
 	if err != nil {
 		return err
@@ -161,9 +177,9 @@ func (p crosspostPosts) Move(ctx context.Context, authority workspaceaccess.Stor
 	if err != nil {
 		return crosspostRefusal(err)
 	}
-	if _, err := p.write(ctx, authority, crosspostReceipt(authority, "hold", key), []CreatePublicationBody{input}, func(ctx context.Context, tx bun.Tx, ids []string) error {
+	if _, err := p.write(ctx, authority, crosspostReceipt(authority, "hold", key), []CreatePublicationBody{input}, nil, func(ctx context.Context, tx bun.Tx, ids []string) error {
 		if _, err := commands.changeTx(ctx, tx, authority.UserID, postChange{
-			existing: existing, expectedRevision: post.Revision, now: commands.now().UTC(),
+			existing: existing, expectedRevision: revision, now: commands.now().UTC(),
 			event: lifecycle.EventDraftUpdated, message: "Publication draft updated",
 			apply: func(_ context.Context, edit *postEdit) error {
 				for _, accountID := range accountIDs {
@@ -249,7 +265,7 @@ func crosspostIssue(issue capabilities.ValidationIssue) string {
 	return message + "."
 }
 
-func (p crosspostPosts) Publish(ctx context.Context, authority workspaceaccess.StoredAuthority, key, publicationID string) error {
+func (p crosspostPosts) Publish(ctx context.Context, authority workspaceaccess.StoredAuthority, key, publicationID string, revision int, admit crossposts.Admission) error {
 	ctx, err := p.act(ctx, authority)
 	if err != nil {
 		return err
@@ -262,7 +278,7 @@ func (p crosspostPosts) Publish(ctx context.Context, authority workspaceaccess.S
 	if publication.Status != models.PublicationStatusDraft && publication.Status != models.PublicationStatusReady {
 		return nil
 	}
-	_, _, err = commands.PublishNowIdempotent(ctx, authority.UserID, publicationID, publication.Revision, providerreadiness.ExecutionIntentProduction, crosspostReceipt(authority, "publish", key))
+	_, _, err = commands.PublishNowIdempotent(ctx, authority.UserID, publicationID, revision, providerreadiness.ExecutionIntentProduction, crosspostReceipt(authority, "publish", key), admission(admit))
 	return crosspostRefusal(err)
 }
 
@@ -349,6 +365,8 @@ func crosspostRefusal(err error) error {
 		return err
 	}
 	switch category {
+	case publicationservice.ErrorRevisionConflict:
+		return crossposts.ErrEdited
 	case publicationservice.ErrorInvalidInput, publicationservice.ErrorAccessDenied, publicationservice.ErrorNotFound,
 		publicationservice.ErrorInvalidLifecycleState, publicationservice.ErrorProviderReadiness:
 		message := strings.TrimRight(strings.TrimSpace(err.Error()), ".")

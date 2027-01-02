@@ -423,6 +423,7 @@ var reviewedNonSecrets = map[string]string{
 	"billing_checkout_attempts.confirmation_key":            "idempotency key chosen by the browser",
 	"bot_ingress_events.connection_nonce_id":                "row ID of a connection link, not the nonce",
 	"cli_auth_sessions.token_expires_at":                    "time",
+	"crosspost_items.text_hash":                             "hash of a post, to recognize the same words",
 	"decision_ai_calls.input_tokens":                        "AI usage count",
 	"decision_ai_calls.output_tokens":                       "AI usage count",
 	"decision_ai_calls.total_tokens":                        "AI usage count",

@@ -95,3 +95,20 @@ func TestTheRulesTagLeavesNoGap(t *testing.T) {
 		require.Equal(t, want, prepareText(platform.AuthoredPost{Text: written}, "post", nobody).body, written)
 	}
 }
+
+func TestAHashtagStandsOnItsOwn(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]bool{
+		"#launch":                               true,
+		"Out now (#Launch)":                     true,
+		"https://example.org/guide #launch":     true,
+		"请看 https://example.org/guide，#launch":  true,
+		"https://example.org/guide#launch":      false,
+		"https://example.org/#/a/#launch":       false,
+		"HTTPS://EXAMPLE.ORG/?next=/#launch ok": false,
+		"#launchday":                            false,
+		"re#launch":                             false,
+	} {
+		require.Equal(t, want, hasTag(text, "launch"), text)
+	}
+}

@@ -81,12 +81,14 @@ type CrosspostItem struct {
 	OriginAccountID string       `bun:"origin_account_id,notnull"`
 	OriginalID      string       `bun:"original_id,notnull"`
 	Excerpt         string       `bun:"excerpt,notnull"`
+	TextHash        string       `bun:"text_hash,notnull"`
 	SourceURL       weblink.Link `bun:"source_url,notnull"`
 	PostedAt        time.Time    `bun:"posted_at,notnull"`
 	LastPartAt      time.Time    `bun:"last_part_at,notnull"`
 	Parts           int          `bun:"parts,notnull"`
 	State           string       `bun:"state,notnull"`
 	Reason          string       `bun:"reason,notnull"`
+	RuleRevision    int          `bun:"rule_revision,notnull"`
 	DueAt           time.Time    `bun:"due_at,notnull"`
 	LeasedUntil     time.Time    `bun:"leased_until,nullzero"`
 	Attempts        int          `bun:"attempts,notnull"`
@@ -106,6 +108,8 @@ type CrosspostItemDestination struct {
 }
 
 // CrosspostCopy is the one copy of an original that an account may ever get.
+// The identities name both accounts on their network, whatever connection
+// leads there.
 type CrosspostCopy struct {
 	bun.BaseModel `bun:"table:crosspost_copies"`
 
@@ -113,8 +117,11 @@ type CrosspostCopy struct {
 	OriginalID           string    `bun:"original_id,pk"`
 	DestinationAccountID string    `bun:"destination_account_id,pk"`
 	WorkspaceID          string    `bun:"workspace_id,notnull"`
+	OriginIdentity       string    `bun:"origin_identity,notnull"`
+	DestinationIdentity  string    `bun:"destination_identity,notnull"`
 	ItemID               string    `bun:"item_id,nullzero"`
 	PublicationID        string    `bun:"publication_id,nullzero"`
+	PublicationRevision  int       `bun:"publication_revision,notnull"`
 	Automatic            bool      `bun:"automatic,notnull"`
 	CreatedAt            time.Time `bun:"created_at,notnull"`
 }

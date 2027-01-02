@@ -1,3 +1,3 @@
-### Security
+### Fixed
 
-- If a caller loses access, the editor skips that request and stays connected for other callers.
+- When someone loses access, an open editor skips their request and stays connected for everyone else.

@@ -1,3 +1,3 @@
 ### Security
 
-- Organization ownership transfers and member role changes require an unscoped browser session. An app grant cannot authorize either action.
+- Only a signed-in person can transfer an organization or change a member's role. An installed app cannot.

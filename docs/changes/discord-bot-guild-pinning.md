@@ -1,3 +1,3 @@
 ### Security
 
-- Discord bot connections now pin server selection to the guild returned in Discord's OAuth token response in addition to verifying Manage Server or Administrator permissions.
+- A Discord bot connects only to the server you picked in Discord, and only when you may manage that server.

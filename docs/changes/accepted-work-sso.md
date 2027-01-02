@@ -1,3 +1,3 @@
-### Security
+### Fixed
 
-- Changing sign-in providers keeps review links, queue reminders and workflows active. OpenPost checks the current provider when issuing a token.
+- Changing an organization's sign-in provider no longer stops review links, queue reminders and workflows. New tokens need a sign-in with the current provider.

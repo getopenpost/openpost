@@ -1,3 +1,3 @@
 ### Security
 
-- Instance backups omit pending MCP uploads and their authorization records together. Request a fresh upload ticket after restoring a backup.
+- Instance backups leave out MCP uploads that were not finished. After restoring one, ask for a new upload ticket.

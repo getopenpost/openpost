@@ -1,3 +1,3 @@
 ### Security
 
-- The webhook for X messages no longer answers a challenge that could double as a signed message delivery.
+- The webhook for X messages no longer signs anything that could pass for a message from X.

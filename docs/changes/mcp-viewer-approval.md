@@ -1,3 +1,3 @@
-### Security
+### Changed
 
-- Viewers can approve an MCP connection to a single workspace. Each tool still enforces the viewer’s current permissions.
+- Viewers can connect an AI client to a single workspace. It can do only what a viewer may do.

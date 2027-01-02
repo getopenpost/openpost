@@ -1,3 +1,3 @@
 ### Fixed
 
-- Server errors now include the request ID and available cause in one log entry. Routine asset requests and successful health checks no longer fill the logs.
+- A server error is one log entry with its request ID and cause. Successful health checks and requests for files no longer fill the log.

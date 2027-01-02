@@ -1,4 +1,4 @@
 ### Security
 
-- Limit API tokens to workspace automation and, when unbound, organization operations; personal account settings, connected applications, other API tokens, and instance administration now require a signed-in OpenPost session.
-- Re-verify organization billing management access before resuming a saved billing checkout attempt or confirming its return.
+- API tokens can no longer change your personal account, connected apps, other tokens or the instance. Those need you to be signed in. Tokens still work with workspaces and, unless they are limited to one workspace, with organizations.
+- Continuing a saved checkout checks again that you may manage the organization's billing.

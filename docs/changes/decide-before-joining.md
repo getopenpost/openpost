@@ -1,5 +1,5 @@
 ### Security
 
-- Device pairing now shows the code on the approval page so you can match it against your device, accepts a typed code when opened directly, and links to **Settings → Developer → CLI devices and API tokens** after approval so you know where to remove the device.
-- Workspace invitation links and notifications now show the workspace, inviter, and role and wait for you to choose **Join workspace** before joining.
-- Mobile draft links no longer trigger automatic AI rewrites when opened.
+- Approving a device shows its code, so you can compare it with the one on the device, or lets you type it in. The page then links to **Settings → Developer → CLI devices and API tokens**, where you can remove the device.
+- An invitation shows the workspace, who invited you and your role. You join only when you choose **Join workspace**.
+- Opening a link to a draft on the phone no longer starts an AI rewrite.

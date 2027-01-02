@@ -1,3 +1,3 @@
 ### Fixed
 
-- Tell Instagram that a video slide in a carousel is a video. Instagram rejected such carousels with error 100.
+- Instagram carousels that contain a video can be published. Instagram refused them with error 100.

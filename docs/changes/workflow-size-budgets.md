@@ -1,3 +1,3 @@
 ### Security
 
-- Workflow template interpolation, text and data transforms, JavaScript steps, and persisted run snapshots now enforce pre-allocation content-byte budgets (288 KiB per resolved field and step output, 576 KiB per step input set, 4 MiB per run, and 10,000 JSON nesting levels). Oversized samples and node tests return HTTP 400, pure steps that exceed a budget fail cleanly without exhausting worker memory, and side-effecting steps check run headroom before acting or keep a compact identifying output if an oversized reply arrives after the action completes.
+- Workflows have size limits: 288 KiB for a field or the output of a step, 576 KiB for everything a step reads and 4 MiB for a run. A step that would go over stops before it does anything and says why. When the answer to a finished action is too large, the run keeps a short record of it.

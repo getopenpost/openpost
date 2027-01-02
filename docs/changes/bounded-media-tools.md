@@ -1,4 +1,4 @@
 ### Security
 
-- Video analysis, AI video previews, and Bluesky GIF uploads now reject playlist files disguised as media and run with bounded concurrency, memory, and output limits.
-- Videos larger than 8K still report metadata without decoding a poster frame, and Bluesky GIF conversions scale within 1280x1280 and stream through temporary storage instead of buffering the full MP4 in memory.
+- Video tools on the server open only real media files, within fixed limits for memory, time and size.
+- Videos larger than 8K get no preview picture. GIFs for Bluesky are sent at up to 1280 × 1280, with up to 3,000 frames and 10 minutes.

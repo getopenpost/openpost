@@ -1,4 +1,7 @@
+### Changed
+
+- Workflows and queued actions keep running after you sign out or a token expires. They stop when the person or app that asked for them loses access.
+
 ### Security
 
-- OpenPost checks current access before accepting an upload or editor request. After upgrading, request fresh tickets for pending MCP uploads and reconnect open editors.
-- Workflows and queued actions keep running after sign-out or access token expiry. They stop if the person or app loses the required access.
+- OpenPost checks that you still have access before it accepts an upload or a request from an editor. After upgrading, ask for new tickets for waiting MCP uploads and reconnect open editors.

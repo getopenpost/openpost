@@ -1,3 +1,3 @@
 ### Security
 
-- OpenPost checks membership and organization token restrictions again when the CLI collects an approved token. A refused approval must be requested again.
+- The command line gets its token only if you may still use the workspace at that moment. A refused approval has to be requested again.

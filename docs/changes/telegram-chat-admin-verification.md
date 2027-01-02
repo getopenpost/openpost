@@ -1,3 +1,7 @@
+### Fixed
+
+- Scheduled posts keep going out when a Telegram group becomes a supergroup.
+
 ### Security
 
-- Telegram bot connections now verify that the person posting `/connect` administers the destination chat via the chat administrator list, re-check administrator status before saving, prevent queued commands from undoing a disconnect, keep scheduled posts publishing after group-to-supergroup migration, ignore forwarded, edited, and linked-channel messages, and rate-limit repeated connection attempts per sender without consuming valid codes on fixable refusals.
+- Connecting a Telegram chat needs an administrator of that chat. Forwarded or edited messages and posts from a linked channel no longer count as `/connect`.

@@ -1,3 +1,3 @@
-### Security
+### Fixed
 
-- You can retry an interrupted MCP upload with its original ticket until it expires. Only one upload can use the ticket at a time.
+- An interrupted MCP upload can be sent again with the same ticket until the ticket expires.

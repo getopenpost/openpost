@@ -1,3 +1,3 @@
 ### Security
 
-- OpenPost checks workspace access and organization policy again before issuing an MCP token. If approval no longer applies, start a new connection.
+- Before an AI client gets its token, OpenPost checks again that you may use the workspace. If that changed, connect again.

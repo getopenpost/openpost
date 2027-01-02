@@ -1,4 +1,4 @@
 ### Security
 
-- Enforce shared redirect, timeout, response-size, upload-host, and remote capability-limit safeguards across outbound HTTP requests, webhook deliveries, and media uploads.
-- Strip request URLs from outbound transport errors so private webhook paths, query parameters, and token-bearing addresses are not stored in delivery records, job errors, or API responses.
+- Requests to other servers share one set of limits for time, size, redirects and where files may be uploaded. If a webhook or server address redirects, enter its final address.
+- Error messages and delivery records no longer contain the private address of a webhook or an upload.

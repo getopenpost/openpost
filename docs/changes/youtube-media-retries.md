@@ -1,3 +1,3 @@
-### Security
+### Fixed
 
-- YouTube thumbnail uploads can follow redirects, and older connections can refresh their profile pictures within the workspace download limit.
+- YouTube thumbnails can be uploaded when YouTube redirects the request, and older connections can refresh their profile picture.

@@ -1,3 +1,3 @@
 ### Security
 
-- Withdrawing an installed app’s permissions also stops existing access tokens from using those permissions.
+- Taking a permission away from an installed app also takes it from the access the app already has.

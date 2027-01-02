@@ -122,23 +122,47 @@ export function rememberNewVideoStorage(storage: ProjectStorage): void {
 	}
 }
 
-export async function createVideoProject(options: {
+interface NewVideoProject {
 	name: string;
 	settings: ProjectCreationSettings;
 	storage: ProjectStorage;
 	workspaceId: string;
-}): Promise<string> {
+	/** Id for a cloud project. Asking again with the same id returns the same project. */
+	cloudId?: string;
+}
+
+export async function createVideoProject(options: NewVideoProject): Promise<string> {
 	const { createBlankProject } = await import('./defaults');
 	const project = createBlankProject(
 		options.name.trim() || m.video_editor_project_untitled(),
 		options.settings
 	);
 	if (options.storage === 'cloud') {
-		const created = await cloudProjectRepository(options.workspaceId).create(project.name, project);
+		const created = await cloudProjectRepository(options.workspaceId).createWithId(
+			options.cloudId ?? crypto.randomUUID(),
+			project.name,
+			project
+		);
 		return created.id;
 	}
 	await createProject(project);
 	return project.id;
+}
+
+/**
+ * Creates projects for one form or page. When an answer gets lost the project
+ * may exist already, so pressing Create again asks for that one instead of
+ * making a second. Another name, format or Workspace is a new project.
+ */
+export function createVideoProjectOnce(): (options: NewVideoProject) => Promise<string> {
+	let unanswered: { request: string; cloudId: string } | undefined;
+	return async (options) => {
+		const request = JSON.stringify([options.workspaceId, options.name.trim(), options.settings]);
+		if (unanswered?.request !== request) unanswered = { request, cloudId: crypto.randomUUID() };
+		const id = await createVideoProject({ ...options, cloudId: unanswered.cloudId });
+		unanswered = undefined;
+		return id;
+	};
 }
 
 /** The stored project document (cloud documents come from the server or the offline copy). */

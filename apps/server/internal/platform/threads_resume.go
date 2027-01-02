@@ -297,6 +297,9 @@ func threadsPostIDInWindow(posts []threadsGraphComment, writeTime time.Time) str
 // publishReadyContainer makes the one irreversible call. Once its intent is
 // saved, only an explicit "not ready" answer makes the container usable again.
 func (t *ThreadsAdapter) publishReadyContainer(ctx context.Context, token, userID string, req *PublishRequest, id string) (PublishResult, error) {
+	if pending, err := req.MaySend(pendingThreads(threadsFinal, []string{id})); err != nil {
+		return pending, err
+	}
 	intent := pendingThreadsPublish(id, time.Now())
 	if err := req.Checkpoint(intent); err != nil {
 		return intent, err

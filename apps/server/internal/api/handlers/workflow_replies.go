@@ -11,6 +11,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/capabilities"
+	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/providerwrite"
@@ -30,9 +31,20 @@ const (
 // network has answered, so a run never counts a reply that did not go out.
 func (a workflowActions) reply(ctx context.Context, input workflows.EffectRequest) (workflows.EffectResult, error) {
 	renditionID := workflowText(input.Inputs, "rendition_id")
-	jobID := workflowText(input.Previous, "job_id")
+	// A worker can stop between queueing the reply and noting it. The receipt
+	// still knows, also once the post is gone.
+	jobID, err := a.queuedReply(ctx, input)
+	if err != nil {
+		return workflows.EffectResult{}, err
+	}
+	if earlier := workflowText(input.Previous, "job_id"); jobID == "" && earlier != "" {
+		// A retry follows the reply of the run that failed. Only one that
+		// certainly never went out is sent again.
+		if result, err := a.replyOutcome(ctx, renditionID, earlier); result.Output["status"] != "failed" {
+			return result, err
+		}
+	}
 	if jobID == "" {
-		var err error
 		jobID, err = a.queueReply(ctx, input, renditionID)
 		var problem *ErrorModel
 		switch {
@@ -55,21 +67,77 @@ func (a workflowActions) queueReply(ctx context.Context, input workflows.EffectR
 	if publication.WorkspaceID != input.Authority.WorkspaceID {
 		return "", workflows.ErrAccess
 	}
-	runAt, err := time.Parse(time.RFC3339Nano, workflowText(input.Inputs, "run_at"))
+	reply, err := workflowReply(input)
 	if err != nil {
-		return "", errors.New("reply time is unavailable")
+		return "", err
 	}
-	body := workflowText(input.Inputs, "text")
-	if strings.TrimSpace(body) == "" {
+	if strings.TrimSpace(reply.Body) == "" {
 		return "", errors.New("enter reply text")
 	}
 	receipt := workflowReceipt(input, "reply")
-	return a.publications.queueRenditionReply(ctx, rendition, publication, renditionReply{
-		Body: body, RunAt: runAt, WorkflowID: input.WorkflowID, WorkflowRunID: input.RunID,
-	}, &receipt)
+	return a.publications.queueRenditionReply(ctx, rendition, publication, reply, &receipt)
+}
+
+func workflowReply(input workflows.EffectRequest) (renditionReply, error) {
+	runAt, err := time.Parse(time.RFC3339Nano, workflowText(input.Inputs, "run_at"))
+	if err != nil {
+		return renditionReply{}, errors.New("reply time is unavailable")
+	}
+	return renditionReply{
+		Body: workflowText(input.Inputs, "text"), RunAt: runAt,
+		WorkflowID: input.WorkflowID, WorkflowRunID: input.RunID,
+	}, nil
+}
+
+// queuedReply finds the reply that this run already queued in this step.
+func (a workflowActions) queuedReply(ctx context.Context, input workflows.EffectRequest) (string, error) {
+	reply, err := workflowReply(input)
+	if err != nil {
+		return "", err
+	}
+	receipt := workflowReceipt(input, "reply")
+	if receipt.RequestHash, err = reply.requestHash(workflowText(input.Inputs, "rendition_id")); err != nil {
+		return "", err
+	}
+	queued, _, err := idempotency.Replay[string](ctx, a.publications.db, receipt)
+	return queued.Value, err
+}
+
+var _ workflows.EffectFollower = workflowActions{}
+
+// FollowEffect finds the reply that a failed run had handed over. One that has
+// not gone out is taken back, so that the retry sends its own right away.
+func (a workflowActions) FollowEffect(ctx context.Context, input workflows.EffectRequest) (map[string]any, error) {
+	// Whoever was told to look at the post decides that the reply is missing.
+	if input.Kind != workflows.KindReply || input.Previous["status"] == replyUnconfirmed || input.Inputs["run_at"] == nil {
+		return nil, nil
+	}
+	jobID, err := a.queuedReply(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	if jobID = textutil.FirstNonEmpty(jobID, workflowText(input.Previous, "job_id")); jobID == "" {
+		return nil, nil
+	}
+	var taken []string
+	err = a.publications.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) (err error) {
+		taken, err = takeBackReplies(ctx, tx, input.Authority.WorkspaceID, "id", jobID)
+		return err
+	})
+	if err != nil || len(taken) > 0 {
+		return nil, err
+	}
+	return queuedReplyOutput(workflowText(input.Inputs, "rendition_id"), jobID), nil
 }
 
 const goneReply = "This post is no longer in OpenPost."
+
+// replyUnconfirmed is a reply that the network may have.
+const replyUnconfirmed = "unconfirmed"
+
+func queuedReplyOutput(renditionID, jobID string) map[string]any {
+	return map[string]any{"rendition_id": renditionID, "job_id": jobID, "status": "queued"}
+}
 
 func postGone(err error) bool {
 	var problem huma.StatusError
@@ -86,7 +154,7 @@ func skippedReply(renditionID, reason string) workflows.EffectResult {
 // open, because a run that fails invites someone to send the reply again.
 func (a workflowActions) replyOutcome(ctx context.Context, renditionID, jobID string) (workflows.EffectResult, error) {
 	db := a.publications.db
-	result := workflows.EffectResult{Output: map[string]any{"rendition_id": renditionID, "job_id": jobID, "status": "queued"}}
+	result := workflows.EffectResult{Output: queuedReplyOutput(renditionID, jobID)}
 	var job models.Job
 	err := db.NewSelect().Model(&job).Column("status", "last_error", "run_at").Where("id = ?", jobID).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -95,6 +163,7 @@ func (a workflowActions) replyOutcome(ctx context.Context, renditionID, jobID st
 		kept, err = db.NewSelect().Model((*models.Rendition)(nil)).Where("id = ?", renditionID).Exists(ctx)
 		switch {
 		case err == nil && kept:
+			result.Output["status"] = replyUnconfirmed
 			return result, errors.New("this reply left the queue without a result; check the post before you send it again")
 		case err == nil:
 			return skippedReply(renditionID, goneReply), nil
@@ -127,7 +196,7 @@ func (a workflowActions) failedReply(ctx context.Context, result workflows.Effec
 	case slices.Contains(sent, providerwrite.StatusAccepted):
 		result.Output["status"] = "published"
 	case len(sent) > 0:
-		result.Output["status"] = "unconfirmed"
+		result.Output["status"] = replyUnconfirmed
 		return result, errors.New("this reply may already be live; check the post before you send it again")
 	default:
 		result.Output["status"] = "failed"
@@ -139,47 +208,50 @@ func (a workflowActions) failedReply(ctx context.Context, result workflows.Effec
 var _ workflows.ReplyStopper = workflowActions{}
 
 // StopReplies takes back the replies that a cancelled run, or every run of a
-// workflow, still has in the queue.
-func (a workflowActions) StopReplies(ctx context.Context, tx bun.IDB, authority workspaceaccess.StoredAuthority, workflowID, runID string) error {
-	if err := takeBackWorkflowReplies(ctx, tx, authority.WorkspaceID, workflowID, runID); err != nil {
+// workflow, still has in the queue. What is being sent at that moment stays, and
+// the write fence refuses to repeat it.
+func (a workflowActions) StopReplies(ctx context.Context, tx bun.IDB, workspaceID, workflowID, runID string) error {
+	owner, id := jobPayloadTextExpr("workflow_run_id"), runID
+	if workflowID != "" {
+		owner, id = jobPayloadTextExpr("workflow_id"), workflowID
+	}
+	if _, err := takeBackReplies(ctx, tx, workspaceID, owner, id); err != nil {
 		return err
 	}
 	if a.engagement == nil {
 		return nil
 	}
-	return a.engagement.StopWorkflowReplies(ctx, tx, authority, workflowID, runID)
+	return a.engagement.StopWorkflowReplies(ctx, tx, workspaceID, workflowID, runID)
 }
 
-// takeBackWorkflowReplies removes what has not gone out, also from a worker that
-// has only just taken it: a worker locks its job right before it sends, and sends
-// nothing once the job is gone. What the network has, or may have, stays, so that
-// its outcome is still recorded.
-func takeBackWorkflowReplies(ctx context.Context, tx bun.IDB, workspaceID, workflowID, runID string) error {
-	owner, id := jobPayloadTextExpr("workflow_run_id"), runID
-	if workflowID != "" {
-		owner, id = jobPayloadTextExpr("workflow_id"), workflowID
-	}
+// takeBackReplies removes the replies whose field holds this value and that have
+// not gone out, also from a worker that has only just taken one: a worker locks
+// its job right before it sends, and sends nothing once the job is gone. What the
+// network has, or may have, stays, so that its outcome is still recorded.
+func takeBackReplies(ctx context.Context, tx bun.IDB, workspaceID, field, value string) ([]string, error) {
 	posts := tx.NewSelect().Model((*models.Publication)(nil)).Column("id").Where("workspace_id = ?", workspaceID)
 	var jobIDs []string
 	err := tx.NewSelect().Model((*models.Job)(nil)).Column("id").
 		Where("type = ? AND status IN (?)", jobTypePublishPublication, bun.List([]string{jobStatusPending, jobStatusProcessing})).
 		Where(jobPayloadTextExpr("action")+" = 'reply'").
-		Where(owner+" = ?", id).
+		Where(field+" = ?", value).
 		Where("scope_id IN (?)", posts).
 		Order("id").For("UPDATE").
 		Scan(ctx, &jobIDs)
 	if err != nil || len(jobIDs) == 0 {
-		return err
+		return nil, err
 	}
 	// A statement of its own, so that it sees what a worker wrote while the one
 	// above waited for its lock.
 	sent := tx.NewSelect().Model((*models.ProviderWriteAttempt)(nil)).Column("job_id").
 		Where("job_id IN (?) AND status IN (?)", bun.List(jobIDs), bun.List(unsettledWriteStatuses))
+	var taken []string
 	_, err = tx.NewDelete().Model((*models.Job)(nil)).
 		Where("id IN (?)", bun.List(jobIDs)).
 		Where("id NOT IN (?)", sent).
-		Exec(ctx)
-	return err
+		Returning("id").
+		Exec(ctx, &taken)
+	return taken, err
 }
 
 // ValidateSource checks, before a workflow is turned on, that the accounts it

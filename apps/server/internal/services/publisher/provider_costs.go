@@ -112,9 +112,10 @@ func (s *Service) settleProviderCost(ctx context.Context, reservation providerCo
 	}
 }
 
+// The network bills nothing it refused, and nothing that stopped at the fence.
 func isDefiniteUnbilledProviderFailure(err error) bool {
 	var providerErr *platform.HTTPError
-	return errors.As(err, &providerErr)
+	return errors.As(err, &providerErr) || errors.Is(err, errRunEnded) || errors.Is(err, providerwrite.ErrWriteInProgress)
 }
 
 func providerCostOperationKey(ctx context.Context, workspaceID, providerName, subject, phase string) string {

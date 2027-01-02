@@ -13,7 +13,6 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/medialifecycle"
-	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/stretchr/testify/require"
@@ -243,7 +242,7 @@ func TestReplyWithInstanceCredentialDoesNotRequireAccountToken(t *testing.T) {
 	_, err := srv.db.NewUpdate().Model((*models.OAuthGrant)(nil)).Set("access_token_encrypted = ?", []byte("not-encrypted")).Where("1 = 1").Exec(ctx)
 	require.NoError(t, err)
 
-	require.NoError(t, srv.service.publishRenditionReply(ctx, "rendition-1", "Follow-up", "parent-post", map[string]any{}, &receipt, providerreadiness.ExecutionIntentProduction))
+	require.NoError(t, srv.service.publishRenditionReply(ctx, publishJobPayload{RenditionID: "rendition-1", Body: "Follow-up", ParentID: "parent-post"}, &receipt))
 	require.Equal(t, 1, adapter.publishCalls)
 	require.Equal(t, "parent-post", adapter.lastRequest.ReplyToID)
 }
@@ -276,7 +275,7 @@ func TestReplyGoesWhereThePostWent(t *testing.T) {
 			var receipt models.PublicationAuthorization
 			require.NoError(t, srv.db.NewSelect().Model(&receipt).Where("rendition_id = ?", "rendition-1").Scan(ctx))
 
-			require.NoError(t, srv.service.publishRenditionReply(ctx, "rendition-1", "Follow-up", tc.parentID, tc.asked, &receipt, providerreadiness.ExecutionIntentProduction))
+			require.NoError(t, srv.service.publishRenditionReply(ctx, publishJobPayload{RenditionID: "rendition-1", Body: "Follow-up", ParentID: tc.parentID, Settings: tc.asked}, &receipt))
 			require.Equal(t, 1, adapter.publishCalls)
 			require.Equal(t, cmp.Or(tc.parentID, "live-post"), adapter.lastRequest.ReplyToID)
 			require.Equal(t, tc.answersComment, adapter.lastRequest.AnswersComment)

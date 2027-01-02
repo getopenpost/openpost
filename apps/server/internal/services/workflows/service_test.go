@@ -149,7 +149,7 @@ type stoppableActions struct {
 	stop func(runID string) error
 }
 
-func (a stoppableActions) StopReplies(_ context.Context, _ bun.IDB, _ workspaceaccess.StoredAuthority, _, runID string) error {
+func (a stoppableActions) StopReplies(_ context.Context, _ bun.IDB, _, _, runID string) error {
 	return a.stop(runID)
 }
 

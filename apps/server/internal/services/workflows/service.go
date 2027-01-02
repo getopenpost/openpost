@@ -370,8 +370,7 @@ func (s *Service) SetAILimits(enabled bool, monthlyCalls int64) {
 }
 
 func (s *Service) StopReplies(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, id string, expected int) (Workflow, error) {
-	authority, err := s.authorize(ctx, actor, workspaceID, workspaceaccess.LevelAdminister)
-	if err != nil {
+	if _, err := s.authorize(ctx, actor, workspaceID, workspaceaccess.LevelAdminister); err != nil {
 		return Workflow{}, err
 	}
 	current, err := s.Get(ctx, actor, workspaceID, id)
@@ -397,7 +396,7 @@ func (s *Service) StopReplies(ctx context.Context, actor workspaceaccess.ActorFa
 		if _, err := s.cancelActiveRuns(ctx, tx, workspaceID, tx.NewUpdate().Where("workflow_id = ?", id)); err != nil {
 			return err
 		}
-		return s.stopReplies(ctx, tx, authority, id, "")
+		return s.stopReplies(ctx, tx, workspaceID, id, "")
 	})
 	if err != nil {
 		return Workflow{}, err

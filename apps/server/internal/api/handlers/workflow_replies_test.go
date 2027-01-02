@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/services/engagement"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workflows"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -203,6 +204,14 @@ func TestWorkflowReplyWhosePostIsRemoved(t *testing.T) {
 		s.change(t, removePost)
 		require.Equal(t, "published", s.run(t).Output["status"])
 	})
+	t.Run("after the reply went out, before the run noted it", func(t *testing.T) {
+		t.Parallel()
+		s := newWorkflowReplyTest(t)
+		s.run(t)
+		s.setJob(t, jobregistry.StatusCompleted, "", time.Now().UTC())
+		s.change(t, removePost)
+		require.Equal(t, "published", s.run(t).Output["status"])
+	})
 	t.Run("together with its queued reply", func(t *testing.T) {
 		t.Parallel()
 		s := newWorkflowReplyTest(t).queued(t)
@@ -227,14 +236,15 @@ func TestWorkflowReplyWhosePostIsRemoved(t *testing.T) {
 		t.Parallel()
 		s := newWorkflowReplyTest(t).queued(t)
 		s.change(t, `DELETE FROM jobs`)
-		_, err := s.actions.Execute(t.Context(), s.input)
+		result, err := s.actions.Execute(t.Context(), s.input)
 		require.EqualError(t, err, "this reply left the queue without a result; check the post before you send it again")
+		require.Equal(t, "unconfirmed", result.Output["status"])
 	})
 }
 
 func (s workflowReplyTest) stop(ctx context.Context, runID string) error {
 	return organizationguard.WithWorkspace(ctx, s.db, "ws-1", func(ctx context.Context, tx bun.IDB) error {
-		return s.actions.(workflows.ReplyStopper).StopReplies(ctx, tx, s.input.Authority, "", runID)
+		return s.actions.(workflows.ReplyStopper).StopReplies(ctx, tx, "ws-1", "", runID)
 	})
 }
 
@@ -300,6 +310,161 @@ func TestCancellingMeetsAWorkerThatIsAboutToSend(t *testing.T) {
 	require.NoError(t, worker.Commit())
 	require.NoError(t, <-stopped)
 	require.True(t, pipelineJobExists(t, s.db, job.ID), "the worker was first, so its result is still recorded")
+}
+
+// replyRuns sends the reply as the only step of a workflow in the real engine.
+type replyRuns struct {
+	workflowReplyTest
+	service *workflows.Service
+	actor   workspaceaccess.ActorFacts
+}
+
+func newReplyRuns(t *testing.T) replyRuns {
+	t.Helper()
+	s := replyRuns{workflowReplyTest: newWorkflowReplyTest(t), actor: workspaceaccess.ActorFacts{UserID: "user-1", SessionID: "session"}}
+	now := time.Now().UTC()
+	_, err := s.db.NewInsert().Model(&models.UserSession{ID: "session", UserID: "user-1", CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(time.Hour)}).Exec(t.Context())
+	require.NoError(t, err)
+	s.actions = NewWorkflowActionsWithEngagement(s.handler.publicationHandler(), nil, nil, engagement.NewService(s.db, nil, nil))
+	s.service = workflows.NewService(s.db, s.actions, servicecrypto.NewTokenEncryptor("workflow-test"))
+	return s
+}
+
+// start returns a run that waits for its queued reply.
+func (s replyRuns) start(t *testing.T) workflows.Run {
+	t.Helper()
+	saved, err := s.service.Save(t.Context(), s.actor, "ws-1", "", workflows.SaveRequest{Name: "Follow up", Definition: workflows.Definition{
+		Schema: workflows.SchemaVersion, Source: workflows.Source{Kind: "manual"},
+		Steps: []workflows.Step{{ID: "reply", Kind: workflows.KindReply, Inputs: map[string]workflows.Value{"rendition_id": {Literal: "rendition-live"}, "text": {Literal: "More detail"}}}},
+	}})
+	require.NoError(t, err)
+	run, err := s.service.Start(t.Context(), s.actor, "ws-1", saved.ID, workflows.ModeLive, map[string]any{}, saved.Revision)
+	require.NoError(t, err)
+	run = s.advance(t, run.ID)
+	require.Equal(t, workflows.StateWaiting, run.State)
+	return run
+}
+
+// advance lets a worker take the run once more, whenever that is due.
+func (s replyRuns) advance(t *testing.T, id string) workflows.Run {
+	t.Helper()
+	s.change(t, `UPDATE workflow_runs SET wake_at = NULL, lease_until = NULL WHERE id = '`+id+`'`)
+	require.NoError(t, s.service.HandleJob(t.Context(), jobregistry.TypeWorkflowRun, mustJSON(map[string]string{"run_id": id})))
+	run, err := s.service.GetRun(t.Context(), s.actor, "ws-1", id)
+	require.NoError(t, err)
+	return run
+}
+
+// failAround ends a run while its reply is under way, because its owner may not
+// run workflows for a moment.
+func (s replyRuns) failAround(t *testing.T, id string) {
+	t.Helper()
+	s.change(t, `UPDATE workspace_members SET role = 'viewer' WHERE workspace_id = 'ws-1'`)
+	require.Equal(t, workflows.StateFailed, s.advance(t, id).State)
+	s.change(t, `UPDATE workspace_members SET role = 'admin' WHERE workspace_id = 'ws-1'`)
+}
+
+func (s replyRuns) retry(t *testing.T, id string) workflows.Run {
+	t.Helper()
+	run, err := s.service.Retry(t.Context(), s.actor, "ws-1", id, workflows.RetryFromFailedStep)
+	require.NoError(t, err)
+	return s.advance(t, run.ID)
+}
+
+// A run can fail while its reply is under way. A retry follows that reply, and
+// sends one of its own only where the first certainly never went out.
+func TestRetryingARunNeverSendsItsReplyTwice(t *testing.T) {
+	t.Parallel()
+	const waiting, succeeded, failed = workflows.StateWaiting, workflows.StateSucceeded, workflows.StateFailed
+	for name, tc := range map[string]struct {
+		job, attempt string
+		// The worker stopped before it noted the reply in the run.
+		unnoted       bool
+		state, status string
+		replies       int
+		followed      bool
+	}{
+		"published":                       {job: jobregistry.StatusCompleted, state: succeeded, status: "published", replies: 1, followed: true},
+		"published and never noted":       {job: jobregistry.StatusCompleted, unnoted: true, state: succeeded, status: "published", replies: 1, followed: true},
+		"taken, then its worker stopped":  {job: jobregistry.StatusFailed, attempt: "accepted", state: succeeded, status: "published", replies: 1, followed: true},
+		"being sent":                      {job: jobregistry.StatusProcessing, attempt: "sending", state: waiting, status: "queued", replies: 1, followed: true},
+		"never confirmed":                 {job: jobregistry.StatusFailed, attempt: "ambiguous", state: failed, status: "unconfirmed", replies: 1, followed: true},
+		"refused":                         {job: jobregistry.StatusFailed, attempt: "definite_failure", state: waiting, status: "queued", replies: 2},
+		"still in the queue":              {job: jobregistry.StatusPending, state: waiting, status: "queued", replies: 1},
+		"refused once, waiting to repeat": {job: jobregistry.StatusPending, attempt: "definite_failure", state: waiting, status: "queued", replies: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newReplyRuns(t)
+			run := s.start(t)
+			first := s.jobs(t)[0].ID
+			if tc.attempt != "" {
+				seedPipelineAttempt(t, s.db, "attempt", first, "rendition-live", tc.attempt)
+			}
+			s.setJob(t, tc.job, "X refused this reply.", time.Now().UTC().Add(time.Hour))
+			s.failAround(t, run.ID)
+			if tc.unnoted {
+				s.change(t, `UPDATE workflow_runs SET results_json = jsonb_set(results_json, '{0,output}', '{}') WHERE id = '`+run.ID+`'`)
+			}
+
+			retried := s.retry(t, run.ID)
+			require.Equal(t, tc.state, retried.State, retried.Error)
+			require.Equal(t, tc.status, retried.Steps[0].Output["status"])
+			require.Len(t, s.jobs(t), tc.replies)
+			require.Equal(t, tc.followed, retried.Steps[0].Output["job_id"] == first)
+		})
+	}
+}
+
+// Someone who was told to look at the post decides that the reply is missing.
+func TestAnUnconfirmedReplyIsSentAgainOnlyOnPurpose(t *testing.T) {
+	t.Parallel()
+	s := newReplyRuns(t)
+	run := s.start(t)
+	first := s.jobs(t)[0].ID
+	seedPipelineAttempt(t, s.db, "attempt", first, "rendition-live", "ambiguous")
+	s.setJob(t, jobregistry.StatusFailed, "connection reset", time.Now().UTC())
+	s.failAround(t, run.ID)
+
+	told := s.retry(t, run.ID)
+	require.Equal(t, workflows.StateFailed, told.State)
+	require.Equal(t, "this reply may already be live; check the post before you send it again", told.Error)
+	require.Len(t, s.jobs(t), 1)
+
+	again := s.retry(t, told.ID)
+	require.Equal(t, workflows.StateWaiting, again.State)
+	require.NotEqual(t, first, again.Steps[0].Output["job_id"])
+	require.Len(t, s.jobs(t), 2)
+}
+
+func TestARetryOfARetryFollowsTheSameReply(t *testing.T) {
+	t.Parallel()
+	s := newReplyRuns(t)
+	run := s.start(t)
+	first := s.jobs(t)[0].ID
+	seedPipelineAttempt(t, s.db, "attempt", first, "rendition-live", "sending")
+	s.setJob(t, jobregistry.StatusProcessing, "", time.Now().UTC())
+	s.failAround(t, run.ID)
+	second := s.retry(t, run.ID)
+	s.failAround(t, second.ID)
+
+	s.setJob(t, jobregistry.StatusCompleted, "", time.Now().UTC())
+	third := s.retry(t, second.ID)
+	require.Equal(t, workflows.StateSucceeded, third.State, third.Error)
+	require.Equal(t, first, third.Steps[0].Output["job_id"])
+	require.Len(t, s.jobs(t), 1)
+}
+
+// Not parallel: the plan rule is on for the whole process while this runs.
+func TestARunIsCancelledWithoutAPlan(t *testing.T) {
+	s := newReplyRuns(t)
+	run := s.start(t)
+	workspaceaccess.RequirePlans(true)
+	t.Cleanup(func() { workspaceaccess.RequirePlans(false) })
+	cancelled, err := s.service.Cancel(t.Context(), s.actor, "ws-1", run.ID, run.Revision)
+	require.NoError(t, err)
+	require.Equal(t, workflows.StateCancelled, cancelled.State)
+	require.Empty(t, s.jobs(t), "its reply is taken back")
 }
 
 func TestACancelledRunCannotQueueItsReply(t *testing.T) {

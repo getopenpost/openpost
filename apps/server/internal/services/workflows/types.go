@@ -264,9 +264,16 @@ type WorkflowCredentialRequest struct {
 
 // ReplyStopper takes back what a cancelled run, or every run of a workflow,
 // still has in the queue. It works in the transaction that cancels the runs,
-// which holds the organization lock.
+// which holds the organization lock. Whoever cancels them has been authorized.
 type ReplyStopper interface {
-	StopReplies(ctx context.Context, tx bun.IDB, authority workspaceaccess.StoredAuthority, workflowID, runID string) error
+	StopReplies(ctx context.Context, tx bun.IDB, workspaceID, workflowID, runID string) error
+}
+
+// EffectFollower finds what a failed run already handed over in the step that a
+// retry begins with. The retry follows it, as a step that waits, instead of
+// doing it again. It answers nil when nothing is under way or done.
+type EffectFollower interface {
+	FollowEffect(context.Context, EffectRequest) (map[string]any, error)
 }
 type SourceValidator interface {
 	ValidateSource(context.Context, workspaceaccess.StoredAuthority, Source, []Step) error

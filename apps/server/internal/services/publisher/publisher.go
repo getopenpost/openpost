@@ -138,7 +138,7 @@ func (s *Service) HandlePublishPublicationJob(ctx context.Context, jobPayload st
 		if err != nil {
 			return err
 		}
-		return s.publishRenditionReply(ctx, payload.RenditionID, payload.Body, payload.ParentID, payload.Settings, &receipts[0], publisherReadinessIntent(receipts[0].ExecutionIntent))
+		return s.publishRenditionReply(ctx, payload, &receipts[0])
 	case payload.RenditionID == "":
 		return s.publishSharedJob(ctx, payload)
 	default:

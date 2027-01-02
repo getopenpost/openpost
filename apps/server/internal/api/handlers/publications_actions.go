@@ -440,6 +440,18 @@ type renditionReply struct {
 	WorkflowRunID string
 }
 
+// requestHash covers everything of the reply that its author decided.
+func (r renditionReply) requestHash(renditionID string) (string, error) {
+	return idempotency.Hash(struct {
+		RenditionID string
+		Body        string
+		ParentID    string
+		Settings    map[string]interface{}
+		Media       any
+		RunAt       time.Time
+	}{renditionID, r.Body, r.ParentID, r.Settings, r.Media, r.RunAt.UTC()})
+}
+
 // queueRenditionReply stores the reply and, with a request, its receipt together,
 // so repeating the request never sends a second one. A caller whose request reads
 // differently sets its own hash.
@@ -456,10 +468,10 @@ func (h *PublicationHandler) queueRenditionReply(
 		return "", huma.Error400BadRequest("replies can't include media here. Send the reply without it")
 	}
 	confirmedAt := time.Now().UTC()
-	runAt := reply.RunAt.UTC()
-	if runAt.IsZero() {
-		runAt = confirmedAt
+	if reply.RunAt = reply.RunAt.UTC(); reply.RunAt.IsZero() {
+		reply.RunAt = confirmedAt
 	}
+	runAt := reply.RunAt
 	jobID := uuid.NewString()
 	batchID := uuid.NewString()
 	payload := map[string]any{
@@ -512,15 +524,7 @@ func (h *PublicationHandler) queueRenditionReply(
 		return jobID, err
 	}
 	if request.RequestHash == "" {
-		request.RequestHash, err = idempotency.Hash(struct {
-			RenditionID string
-			Body        string
-			ParentID    string
-			Settings    map[string]interface{}
-			Media       any
-			RunAt       time.Time
-		}{rendition.ID, reply.Body, reply.ParentID, reply.Settings, reply.Media, runAt})
-		if err != nil {
+		if request.RequestHash, err = reply.requestHash(rendition.ID); err != nil {
 			return "", err
 		}
 	}

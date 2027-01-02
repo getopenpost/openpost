@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/providerwrite"
+	"github.com/openpost/backend/internal/services/workflows"
 	"github.com/openpost/backend/internal/settingx"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/textutil"
@@ -277,45 +278,60 @@ func (s *Service) prepareSegmentRequest(
 
 func (s *Service) publishRenditionReply(
 	ctx context.Context,
-	renditionID, body, parentID string,
-	settings map[string]interface{},
+	reply publishJobPayload,
 	authorization *models.PublicationAuthorization,
-	intent providerreadiness.ExecutionIntent,
 ) error {
 	rendition := new(models.Rendition)
-	if err := s.db.NewSelect().Model(rendition).Where("id = ?", renditionID).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(rendition).Where("id = ?", reply.RenditionID).Scan(ctx); err != nil {
 		return fmt.Errorf("rendition not found: %w", err)
 	}
 	publication := new(models.Publication)
 	if err := s.db.NewSelect().Model(publication).Where("id = ?", rendition.PublicationID).Scan(ctx); err != nil {
 		return fmt.Errorf("publication not found: %w", err)
 	}
-	answersComment := parentID != "" && parentID != rendition.ExternalID
-	settings, err := replySettings(rendition, answersComment, settings)
+	answersComment := reply.ParentID != "" && reply.ParentID != rendition.ExternalID
+	settings, err := replySettings(rendition, answersComment, reply.Settings)
 	if err != nil {
 		return err
 	}
 	req := &platform.PublishRequest{
 		WorkspaceID:    publication.WorkspaceID,
-		Content:        body,
+		Content:        reply.Body,
 		Profile:        rendition.Profile,
 		OutputProfile:  rendition.OutputProfile,
 		Title:          rendition.Title,
 		Description:    rendition.Description,
 		Settings:       settings,
 		SettingsJSON:   mustPublisherJSON(settings),
-		ReplyToID:      textutil.FirstNonEmptyRaw(parentID, rendition.ExternalID),
+		ReplyToID:      textutil.FirstNonEmptyRaw(reply.ParentID, rendition.ExternalID),
 		AnswersComment: answersComment,
 	}
 	if req.ReplyToID == "" {
 		return fmt.Errorf("reply requires a parent external id")
 	}
-	target, err := s.resolveDeliveryTarget(ctx, publication, rendition, authorization, intent)
+	target, err := s.resolveDeliveryTarget(ctx, publication, rendition, authorization, publisherReadinessIntent(authorization.ExecutionIntent))
 	if err != nil {
 		return err
 	}
-	_, err = s.publishWithFreshToken(ctx, target.writeScope(rendition.ID, providerwrite.OperationReply), req, nil)
+	scope := target.writeScope(rendition.ID, providerwrite.OperationReply)
+	scope.guard = requireWorkflowRun(reply.WorkflowRunID)
+	_, err = s.publishWithFreshToken(ctx, scope, req, nil)
 	return err
+}
+
+// requireWorkflowRun refuses a reply whose run was cancelled or failed. A worker
+// that had the reply in hand at that moment, or repeats it later, stops here.
+func requireWorkflowRun(runID string) func(context.Context, bun.IDB) error {
+	if runID == "" {
+		return nil
+	}
+	return func(ctx context.Context, db bun.IDB) error {
+		active, err := workflows.RunActive(ctx, db, runID)
+		if err == nil && !active {
+			err = errRunEnded
+		}
+		return err
+	}
 }
 
 // replySettings sends a reply where the post went. A follow-up under our own

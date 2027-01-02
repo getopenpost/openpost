@@ -29,7 +29,7 @@ Editing a workflow changes future runs only after you [publish it again](/workfl
 
 Metrics steps require successful, recent Analytics observations. Missing or stale metrics fail the step rather than becoming zero.
 
-**Reply to post** stays open until the network has taken the reply. If the network refuses it, the run fails and shows why. If the network's answer was lost, the run asks you to check the post before you send the reply again. If the post is gone or the account can't reply, the step is marked **Skipped** with the reason and the run ends there.
+**Reply to post** stays open until the network has taken the reply. If the network refuses it, the run fails and shows why. Retrying a failed run never repeats a reply that went out. If the network's answer was lost, the run asks you to check the post first, because retrying then sends the reply again. If the post is gone or the account can't reply, the step is marked **Skipped** with the reason and the run ends there.
 
 Replies work from X, Bluesky, Mastodon, Pixelfed, Threads, LinkedIn, Facebook and Discord accounts that OpenPost connects directly. Accounts connected through Zernio can't send them. In a Discord channel connected by webhook, the reply arrives as a new message.
 

@@ -2,6 +2,7 @@ package publisher
 
 import (
 	"github.com/openpost/backend/internal/deliveryfailure"
+	"github.com/openpost/backend/internal/platform"
 )
 
 const (
@@ -54,6 +55,22 @@ func (threadParentUnknownError) DeliveryFailure() deliveryfailure.Failure {
 		Code:    "thread_parent_unknown",
 		Action:  deliveryfailure.ActionProvider,
 		Message: "The post before this one is live, but the provider did not say which post it is. Add the rest of the thread there yourself.",
+	}
+}
+
+// errRunEnded stops a reply whose workflow run was cancelled or failed before
+// the network had it.
+var errRunEnded = platform.NotSent(runEndedError{})
+
+type runEndedError struct{}
+
+func (runEndedError) Error() string { return "the workflow run ended before this reply was sent" }
+
+func (runEndedError) DeliveryFailure() deliveryfailure.Failure {
+	return deliveryfailure.Failure{
+		Kind:    deliveryfailure.KindValidation,
+		Code:    "workflow_run_ended",
+		Message: "The workflow run ended before this reply was sent.",
 	}
 }
 

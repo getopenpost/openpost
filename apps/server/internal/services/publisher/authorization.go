@@ -23,6 +23,8 @@ type publishJobPayload struct {
 	Media                    []map[string]any `json:"media"`
 	AuthorizationScheduledAt string           `json:"authorization_scheduled_at"`
 	ReadinessIntent          string           `json:"readiness_intent"`
+	// WorkflowRunID names the run a reply belongs to.
+	WorkflowRunID string `json:"workflow_run_id,omitempty"`
 }
 
 func (s *Service) preflightPublicationAuthorization(

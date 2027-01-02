@@ -58,6 +58,16 @@ func (c *Control) BindPublishRequest(req *platform.PublishRequest) {
 	req.SetWriteFence(c.Begin, c.Checkpoint)
 }
 
+// GuardPublishRequest adds the owner's rule to a bound request. It is asked at
+// every point where the write can still be stopped: when the fence opens, and
+// before an adapter continues a write that began earlier.
+func (c *Control) GuardPublishRequest(req *platform.PublishRequest, guard func(context.Context, bun.IDB) error) {
+	req.SetWriteFence(func(result platform.PublishResult) error {
+		return c.BeginGuarded(result, func(ctx context.Context, tx bun.Tx) error { return guard(ctx, tx) })
+	}, c.Checkpoint)
+	req.SetStillWanted(func() error { return guard(c.ctx, c.service.db) })
+}
+
 func (c *Control) Begin(result platform.PublishResult) error { return c.BeginGuarded(result, nil) }
 
 // BeginGuarded commits owner authorization and write admission under one fence.

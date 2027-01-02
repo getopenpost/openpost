@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/publicationtracking"
+	"github.com/uptrace/bun"
 )
 
 // writeReadiness is the readiness evidence resolved once per destination. Every
@@ -37,6 +38,8 @@ type providerWriteScope struct {
 	operationID string
 	subject     string
 	operation   string
+	// guard says whether this may still go out.
+	guard func(context.Context, bun.IDB) error
 }
 
 func publisherReadinessIntent(raw string) providerreadiness.ExecutionIntent {
@@ -239,6 +242,9 @@ func (s *Service) executeProviderWrite(
 		}
 		requestCopy := *req
 		control.BindPublishRequest(&requestCopy)
+		if scope.guard != nil {
+			control.GuardPublishRequest(&requestCopy, scope.guard)
+		}
 		result, callErr := call(&requestCopy)
 		s.settleProviderCost(dispatchCtx, reservation, callErr, isDefiniteUnbilledProviderFailure(callErr))
 		return result, callErr

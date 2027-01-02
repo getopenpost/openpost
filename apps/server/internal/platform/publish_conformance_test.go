@@ -3,6 +3,7 @@ package platform_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -176,6 +177,8 @@ func (s publishScenario) run(t *testing.T, db *bun.DB) {
 	}
 	t.Run("422", func(t *testing.T) { s.checkRefused(t, db) })
 	t.Run("429", func(t *testing.T) { s.checkLimited(t, db) })
+	t.Run("not wanted and absent", func(t *testing.T) { s.checkNotWanted(t, db, false) })
+	t.Run("not wanted but live", func(t *testing.T) { s.checkNotWanted(t, db, true) })
 }
 
 // conformanceRun is one logical publish with its own fake provider.
@@ -191,7 +194,9 @@ type conformanceRun struct {
 	fault func(fakeCall) (reply, bool)
 	// absent holds the calls whose answer proved that the post does not exist.
 	absent map[int]bool
-	err    error
+	// unwanted says that whoever asked for the post has stopped it.
+	unwanted bool
+	err      error
 }
 
 func (s publishScenario) start(t *testing.T, db *bun.DB) *conformanceRun {
@@ -276,6 +281,12 @@ func (run *conformanceRun) execute() {
 		request.WorkspaceID = run.input.WorkspaceID
 		request.RenditionID = run.input.RenditionID
 		control.BindPublishRequest(&request)
+		control.GuardPublishRequest(&request, func(context.Context, bun.IDB) error {
+			if run.unwanted {
+				return platform.NotSent(errors.New("nobody wants this post any more"))
+			}
+			return nil
+		})
 		return &request
 	}
 	send := func(ctx context.Context, control *providerwrite.Control) (platform.PublishResult, error) {
@@ -393,6 +404,23 @@ func (s publishScenario) checkUnknown(t *testing.T, db *bun.DB, fault reply, liv
 		}
 	}
 	run.requireSingleWrite()
+}
+
+// checkNotWanted stops a post while the answer to its first request is lost.
+// What is not live stays that way, and what is live is never called a failure.
+func (s publishScenario) checkNotWanted(t *testing.T, db *bun.DB, live bool) {
+	run := s.start(t, db)
+	run.arrives, run.answer = live, &reply{status: http.StatusBadGateway}
+	run.execute()
+	require.Len(t, run.irreversibleCalls(), 1)
+	run.unwanted = true
+	for range 3 {
+		run.execute()
+		require.Len(t, run.irreversibleCalls(), 1, "the post was sent after it had been stopped")
+		if live {
+			require.NotEqual(t, providerwrite.StatusDefiniteFailure, run.attempt().Status, "the post is live: %v", run.err)
+		}
+	}
 }
 
 func (s publishScenario) checkRefused(t *testing.T, db *bun.DB) {

@@ -170,12 +170,11 @@ func (s *Service) loadRun(ctx context.Context, workspaceID, id string) (runRecor
 }
 
 func (s *Service) Cancel(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, id string, expected int) (Run, error) {
-	authority, err := s.authorize(ctx, actor, workspaceID, workspaceaccess.LevelAdminister)
-	if err != nil {
+	if _, err := s.authorize(ctx, actor, workspaceID, workspaceaccess.LevelAdminister); err != nil {
 		return Run{}, err
 	}
 	var cancelled runRecord
-	err = organizationguard.WithWorkspace(ctx, s.db, workspaceID, func(ctx context.Context, tx bun.IDB) error {
+	err := organizationguard.WithWorkspace(ctx, s.db, workspaceID, func(ctx context.Context, tx bun.IDB) error {
 		runs, err := s.cancelActiveRuns(ctx, tx, workspaceID, tx.NewUpdate().Where("id = ? AND revision = ?", id, expected))
 		if err != nil {
 			return err
@@ -184,7 +183,7 @@ func (s *Service) Cancel(ctx context.Context, actor workspaceaccess.ActorFacts, 
 			return ErrState
 		}
 		cancelled = runs[0]
-		return s.stopReplies(ctx, tx, authority, "", id)
+		return s.stopReplies(ctx, tx, workspaceID, "", id)
 	})
 	if err != nil {
 		return Run{}, err
@@ -193,12 +192,12 @@ func (s *Service) Cancel(ctx context.Context, actor workspaceaccess.ActorFacts, 
 	return s.GetRun(ctx, actor, workspaceID, id)
 }
 
-func (s *Service) stopReplies(ctx context.Context, tx bun.IDB, authority workspaceaccess.StoredAuthority, workflowID, runID string) error {
+func (s *Service) stopReplies(ctx context.Context, tx bun.IDB, workspaceID, workflowID, runID string) error {
 	stopper, ok := s.actions.(ReplyStopper)
 	if !ok {
 		return nil
 	}
-	return stopper.StopReplies(ctx, tx, authority, workflowID, runID)
+	return stopper.StopReplies(ctx, tx, workspaceID, workflowID, runID)
 }
 
 func findResult(results []StepResult, stepID string) *StepResult {

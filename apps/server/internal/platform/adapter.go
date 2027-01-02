@@ -63,6 +63,7 @@ type PublishRequest struct {
 
 	writeBoundary   PublishWriteBoundary
 	writeCheckpoint PublishWriteCheckpoint
+	stillWanted     func() error
 }
 
 type PublishSubmissionState string
@@ -182,6 +183,25 @@ func (r *PublishRequest) Checkpoint(result PublishResult) error {
 		return nil
 	}
 	return r.writeCheckpoint(result)
+}
+
+// SetStillWanted adds the rule behind MaySend. An error marked NotSent says that
+// nobody wants this write any more. Any other error says that nobody knows.
+func (r *PublishRequest) SetStillWanted(check func() error) { r.stillWanted = check }
+
+// MaySend asks whether a write that began earlier may still go out. An adapter
+// that publishes what it prepared before, or sends again what the provider does
+// not have, asks right before that call. A write nobody wants then ends as not
+// sent. Without an answer it stays pending.
+func (r *PublishRequest) MaySend(pending PublishResult) (PublishResult, error) {
+	if r == nil || r.stillWanted == nil {
+		return pending, nil
+	}
+	err := r.stillWanted()
+	if ErrorProvesRefusal(err) {
+		return NotSentResult(PublishResult{}), err
+	}
+	return pending, err
 }
 
 type MediaItem struct {

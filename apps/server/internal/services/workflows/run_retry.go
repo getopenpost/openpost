@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"time"
 
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
@@ -82,5 +83,36 @@ func (s *Service) retryFromFailedStep(ctx context.Context, record workflowRecord
 			results = append(results, result)
 		}
 	}
+	followed, err := s.handedOver(ctx, original, findResult(run.Steps, remaining[0].ID))
+	if err != nil {
+		return Run{}, err
+	}
+	if followed != nil {
+		results = append(results, *followed)
+	}
 	return s.admitRun(ctx, record, run.Definition, authority, original.Mode, original.SourceJSON, runSeed{remaining: remaining, results: results, revision: original.WorkflowRevision})
+}
+
+// handedOver returns the step that a retry begins with as one that waits, when
+// what the failed run started there is under way or done.
+func (s *Service) handedOver(ctx context.Context, original runRecord, result *StepResult) (*StepResult, error) {
+	follower, ok := s.actions.(EffectFollower)
+	if !ok || result == nil || original.Mode != ModeLive {
+		return nil, nil
+	}
+	var authority workspaceaccess.StoredAuthority
+	if err := json.Unmarshal([]byte(original.AuthorityJSON), &authority); err != nil {
+		return nil, err
+	}
+	output, err := follower.FollowEffect(ctx, EffectRequest{
+		Kind: result.Kind, Inputs: result.Inputs, Previous: result.Output, Authority: authority,
+		WorkflowID: original.WorkflowID, RunID: original.ID, StepID: result.StepID,
+	})
+	if err != nil || output == nil {
+		return nil, err
+	}
+	return &StepResult{
+		StepID: result.StepID, Kind: result.Kind, Name: result.Name, State: StateWaiting,
+		Inputs: result.Inputs, Output: output, StartedAt: time.Now().UTC(),
+	}, nil
 }

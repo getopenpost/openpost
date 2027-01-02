@@ -959,7 +959,7 @@
 										<span class="min-w-0 flex-1">
 											<span class="block truncate">{outcomeLabel(outcome)}</span>
 											<span
-												class="block truncate text-xs font-normal text-[var(--video-editor-muted)]"
+												class="block text-xs font-normal text-pretty text-[var(--video-editor-muted)]"
 											>
 												{outcomeHint(outcome)}
 											</span>

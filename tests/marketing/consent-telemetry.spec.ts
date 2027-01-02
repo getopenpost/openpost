@@ -73,6 +73,8 @@ test.describe("cookie consent", () => {
     ["Use cookie-free analytics", "cookieless"],
   ] as const) {
     test(`cookie choice ${label} persists and can be changed`, async ({ page, context }) => {
+      // Two full page loads of about 260 files each.
+      test.setTimeout(60_000);
       // Defer page.route() until consent is granted so initial loads keep the
       // browser cache enabled and avoid CDP interception on ~260 static assets.
       let posthogAllowed = false;

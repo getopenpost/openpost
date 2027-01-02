@@ -150,7 +150,7 @@ func NewOpenRouter(config OpenRouterConfig) (*OpenRouter, error) {
 // The SDK reads both completion and error bodies in full before decoding.
 // Keep the original close behavior and reject overflow even on chunked replies.
 func boundAIResponse(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
-	resp, err := next(req)
+	resp, err := paidRequest(req, next)
 	if err == nil {
 		resp.Body = http.MaxBytesReader(nil, resp.Body, 8<<20)
 	}

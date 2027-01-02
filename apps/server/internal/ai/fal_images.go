@@ -68,7 +68,7 @@ func (f *FalImages) SubmitImage(ctx context.Context, input ImageRequest) (string
 	req.Header.Set("Content-Type", "application/json")
 	// Prevent net/http from replaying the body after a transport interruption.
 	req.GetBody = nil
-	resp, err := f.http.Do(req)
+	resp, err := paidRequest(req, f.http.Do)
 	if err != nil {
 		return "", errors.New("fal submission receipt unavailable")
 	}

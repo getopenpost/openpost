@@ -122,7 +122,7 @@ func allowanceProblem(err error) *ErrorModel {
 	if !errors.As(err, &exhausted) {
 		return nil
 	}
-	problem := newProblem(http.StatusPaymentRequired, aiusage.AllowanceCode, exhausted.Error())
+	problem := newProblem(http.StatusPaymentRequired, exhausted.Code(), exhausted.Error())
 	if !exhausted.Reset.IsZero() {
 		problem.ResetAt = exhausted.Reset.UTC().Format(time.RFC3339)
 	}

@@ -13354,6 +13354,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/GenerateMediaAltTextInputBody.json
              */
             readonly $schema?: string;
+            /** @description Nobody asked for this description. Automatic work stops before the AI allowance is used up */
+            automatic?: boolean;
             /** @description BCP 47 locale for the generated alt text; defaults to English */
             locale?: string;
             /** @description Optional post text used only to disambiguate details visible in the image */

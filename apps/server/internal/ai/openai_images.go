@@ -106,7 +106,7 @@ func (c *OpenAIImages) GenerateImage(ctx context.Context, input ImageRequest) (I
 	req.GetBody = nil // Never replay paid work on a transport interruption.
 	req.Header.Set("Authorization", "Bearer "+c.key)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.http.Do(req)
+	resp, err := paidRequest(req, c.http.Do)
 	if err != nil {
 		return ImageResponse{}, errors.New("OpenAI image response unavailable")
 	}

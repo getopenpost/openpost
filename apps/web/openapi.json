@@ -11024,6 +11024,10 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"automatic": {
+						"description": "Nobody asked for this description. Automatic work stops before the AI allowance is used up",
+						"type": "boolean"
+					},
 					"locale": {
 						"description": "BCP 47 locale for the generated alt text; defaults to English",
 						"maxLength": 35,

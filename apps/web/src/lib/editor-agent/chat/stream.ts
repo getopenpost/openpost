@@ -76,13 +76,18 @@ export async function readChatAnswer(
 			case 'done':
 				done = true;
 				break;
-			case 'error':
+			case 'error': {
+				// The rest of the allowance comes free again within minutes.
+				const busy = event.code === 'ai_allowance_busy';
 				if (
-					(event.code === 'ai_allowance_used' || event.code === 'provider_access_refused') &&
+					(busy ||
+						event.code === 'ai_allowance_used' ||
+						event.code === 'provider_access_refused') &&
 					typeof event.detail === 'string'
 				)
-					throw new ChatError('unavailable', event.detail);
+					throw new ChatError(busy ? 'failed' : 'unavailable', event.detail);
 				throw new ChatError('failed');
+			}
 		}
 	}
 

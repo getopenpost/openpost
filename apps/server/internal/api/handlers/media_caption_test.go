@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/imagecaption"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/stretchr/testify/require"
@@ -94,12 +95,17 @@ func (s *mediaCaptionTestServer) insertMedia(t *testing.T, media models.MediaAtt
 
 func (s *mediaCaptionTestServer) generate(ctx context.Context, t *testing.T, mediaID, locale string, postContext ...string) *httptest.ResponseRecorder {
 	t.Helper()
-
-	body := bytes.NewBuffer(nil)
-	payload := map[string]string{"locale": locale}
+	payload := map[string]any{"locale": locale}
 	if len(postContext) > 0 {
 		payload["post_context"] = postContext[0]
 	}
+	return s.send(ctx, t, mediaID, payload)
+}
+
+func (s *mediaCaptionTestServer) send(ctx context.Context, t *testing.T, mediaID string, payload map[string]any) *httptest.ResponseRecorder {
+	t.Helper()
+
+	body := bytes.NewBuffer(nil)
 	require.NoError(t, json.NewEncoder(body).Encode(payload))
 	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/media/"+mediaID+"/alt-text/generate", body)
 	req.Header.Set("Authorization", "Bearer web-token")
@@ -140,6 +146,45 @@ func TestGenerateMediaAltTextFailsClosedWhenMediumThumbnailIsMissing(t *testing.
 	require.Contains(t, response.Body.String(), "preview is unavailable")
 	require.Zero(t, providerCalls)
 	require.Empty(t, srv.storage.openedKeys())
+}
+
+type captionWriter struct{ ai.Client }
+
+func (captionWriter) ProviderName() string { return "openrouter" }
+
+func (captionWriter) Generate(context.Context, ai.GenerateRequest) (ai.GenerateResult, error) {
+	usd := 0.00012
+	return ai.GenerateResult{Text: "A boat in the harbour.", Usage: ai.Usage{CostUSD: &usd}}, nil
+}
+
+func TestAutomaticAltTextLeavesTheRestOfTheAllowanceToPeople(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	var captioner imagecaption.Captioner
+	srv := newMediaCaptionTestServer(t, captionerFunc(func(ctx context.Context, in imagecaption.Input) (imagecaption.Result, error) {
+		return captioner.Caption(ctx, in)
+	}))
+	_, err := srv.db.NewInsert().Model(&models.Organization{ID: "caption-org", Name: "Studio", CreatedByID: "user-1"}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = srv.db.ExecContext(ctx, "UPDATE workspaces SET organization_id='caption-org' WHERE id='ws-1'")
+	require.NoError(t, err)
+	_, err = srv.db.NewInsert().Model(&models.BillingSubscription{OrganizationID: "caption-org", WorkspaceID: "ws-1", Provider: "paddle", ProviderCustomerID: "cus", ProviderSubscriptionID: "sub", PlanID: "founder", Status: "active"}).Exec(ctx)
+	require.NoError(t, err)
+	meter := aiusage.NewAllowance(srv.db, nil)
+	settle, err := meter.Hold(aiusage.WorkflowContext(ctx, "ws-1", "earlier"), 8_000_000)
+	require.NoError(t, err)
+	settle(8_000_000)
+	writer, err := ai.Account{Meter: meter}.Client(captionWriter{}, nil)
+	require.NoError(t, err)
+	captioner, err = imagecaption.New(aiusage.NewService(srv.db).Track(writer, "alt_text"), "openai/gpt-6-luna")
+	require.NoError(t, err)
+	srv.insertMedia(t, models.MediaAttachment{ID: "image-1"})
+
+	pasted := srv.send(ctx, t, "image-1", map[string]any{"locale": "en", "automatic": true})
+	require.Equal(t, http.StatusPaymentRequired, pasted.Code, pasted.Body.String())
+	require.Contains(t, pasted.Body.String(), "reserved for work you start")
+	asked := srv.send(ctx, t, "image-1", map[string]any{"locale": "en"})
+	require.Equal(t, http.StatusOK, asked.Code, asked.Body.String())
 }
 
 var _ mediastore.BlobStorage = (*recordingCaptionStorage)(nil)

@@ -98,7 +98,7 @@ func (s *Service) sweep(ctx context.Context) error {
 		}
 	}
 	// Approval waits also expire. They have no running worker or recurring job.
-	return errors.Join(sweepErr, s.expireApprovals(ctx, now))
+	return errors.Join(sweepErr, s.resumeWithAllowance(ctx, now), s.expireApprovals(ctx, now))
 }
 
 func (s *Service) expireApprovals(ctx context.Context, now time.Time) error {
@@ -110,6 +110,7 @@ func (s *Service) expireApprovals(ctx context.Context, now time.Time) error {
 		query := s.db.NewSelect().Model(&expiring).
 			Column("id", "workspace_id", "workflow_id", "mode", "revision", "current_step_id", "created_at").
 			Where("state = ? AND created_at < ?", StateApproval, now.Add(-MaxRunAge)).
+			Where(runClock+" < ?", now.Add(-MaxRunAge)).
 			Order("created_at ASC", "id ASC").Limit(100)
 		if s.telemetry != nil {
 			query = query.Column("results_json", "authority_json")

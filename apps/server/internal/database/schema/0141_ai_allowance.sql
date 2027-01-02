@@ -19,9 +19,11 @@ CREATE TABLE ai_allowance_calls (
     feature text NOT NULL,
     amount bigint NOT NULL CHECK (amount >= 0),
     held boolean NOT NULL DEFAULT true,
+    created_at timestamptz NOT NULL DEFAULT now(),
     FOREIGN KEY (organization_id, period) REFERENCES ai_allowance_periods ON DELETE CASCADE
 );
 CREATE INDEX ai_allowance_breakdown ON ai_allowance_calls (organization_id, period, feature);
+CREATE INDEX ai_allowance_unsettled ON ai_allowance_calls (created_at) WHERE held;
 
 -- Distinguish source admissions from manual runs of the very same definition.
 CREATE TABLE workflow_ai_runs (
@@ -29,3 +31,14 @@ CREATE TABLE workflow_ai_runs (
     automatic boolean NOT NULL,
     paused_seconds bigint NOT NULL DEFAULT 0
 );
+
+-- Runs a source started before this table existed may still be waiting. The
+-- source records its event moments before it starts the run.
+INSERT INTO workflow_ai_runs (run_id, automatic)
+SELECT run.id, true FROM workflow_runs run
+WHERE run.state NOT IN ('succeeded', 'failed', 'cancelled')
+  AND EXISTS (
+    SELECT 1 FROM workflow_events event
+    WHERE event.workflow_id = run.workflow_id
+      AND event.created_at BETWEEN run.created_at - interval '10 seconds' AND run.created_at
+  );

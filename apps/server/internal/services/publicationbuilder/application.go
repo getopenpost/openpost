@@ -923,7 +923,7 @@ func (application *Application) fail(
 	}
 	var exhausted *aiusage.Exhausted
 	if errors.As(cause, &exhausted) {
-		code, message = aiusage.AllowanceCode, exhausted.Error()
+		code, message = exhausted.Code(), exhausted.Error()
 	}
 	var providerFailure *ai.ProviderError
 	if errors.As(cause, &providerFailure) {

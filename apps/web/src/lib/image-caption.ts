@@ -7,6 +7,8 @@ export type ImageCaptionResult = components['schemas']['GenerateMediaAltTextOutp
 export type ImageCaptionOptions = {
 	locale: string;
 	postContext?: string;
+	/** Nobody asked for it, so it leaves the last of the AI allowance alone. */
+	automatic?: boolean;
 	signal?: AbortSignal;
 };
 
@@ -32,6 +34,7 @@ export async function generateImageAltText(
 		locale: options.locale
 	};
 	if (postContext) body.post_context = postContext;
+	if (options.automatic) body.automatic = true;
 	const { data, error, response } = await client.POST('/media/{id}/alt-text/generate', {
 		params: { path: { id: mediaID } },
 		body,

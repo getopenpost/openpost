@@ -49,6 +49,8 @@ function setup(
 		settingsForAccount: () => ({}),
 		getVariantMediaIds: (accountId: string, postKey: string) =>
 			host.variants.get(accountId)?.[postKey]?.mediaIds,
+		getEditorMediaIdsForPost: (item: { mediaIds: string[] }) => item.mediaIds,
+		getEditorContentForPost: () => '',
 		scheduleAutoSave: vi.fn(),
 		scheduleCapabilityResolve: vi.fn(),
 		...overrides
@@ -203,4 +205,14 @@ it('describes images only where the server can', async () => {
 	const { media } = setup();
 	await media.generateMissingMediaAltText(['big'], 'post');
 	expect(media.mediaAltTexts.get('big')).toBe('A lighthouse');
+});
+
+it('tells the server which image descriptions nobody asked for', async () => {
+	post.mockResolvedValue({ data: { alt_text: '' }, response: new Response() } as never);
+	const { media } = setup();
+	await media.generateMissingMediaAltText(['big'], 'post');
+	media.retryMediaAltText('big');
+	await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+	expect(post.mock.calls[0][1]).toMatchObject({ body: { automatic: true } });
+	expect(post.mock.calls[1][1]).not.toMatchObject({ body: { automatic: true } });
 });

@@ -1,12 +1,6 @@
 package ai
 
-import (
-	"context"
-	"errors"
-	"math"
-	"net"
-	"net/http"
-)
+import "context"
 
 // Meter reserves before dispatch. It is nil on self-hosted installations.
 // Image receipts may have a price only after the provider finishes the job.
@@ -40,69 +34,41 @@ func (a Account) Client(client Client, err error) (Client, error) {
 func (m metered) ProviderName() string    { return m.client.ProviderName() }
 func (m metered) SupportsWebSearch() bool { return m.client.SupportsWebSearch() }
 
-func priced[T any](ctx context.Context, account Account, estimate int64, call func() (T, *float64, error)) (T, error) {
+func priced[T any](ctx context.Context, account Account, model string, estimate int64, call func(context.Context) (T, *float64, error)) (T, error) {
 	settle, err := account.hold(ctx, estimate)
 	if err != nil {
 		var zero T
 		return zero, err
 	}
-	result, usd, err := call()
-	amount := estimate
-	if usd != nil && *usd >= 0 && *usd < 1e6 {
-		amount = int64(math.Round(*usd * 1e6))
-	} else if notCharged(err) {
-		amount = 0
-	}
-	settle(amount)
+	counting, requests := countRequests(ctx)
+	result, usd, err := call(counting)
+	settle(callCost(ctx, model, estimate, microUSD(usd), requests.Load(), err))
 	account.watch(err)
 	return result, err
 }
 
-// notCharged reports a call that cost nothing for certain: it never reached
-// the provider, or the provider answered that it refused or failed. After a
-// timeout or a lost answer the work may have been done and paid.
-func notCharged(err error) bool {
-	if errors.Is(err, ErrImageRejected) {
-		return true
-	}
-	if network := (*net.OpError)(nil); errors.As(err, &network) {
-		return network.Op == "dial"
-	}
-	if answer := (*ProviderError)(nil); errors.As(err, &answer) {
-		switch answer.StatusCode {
-		case http.StatusRequestTimeout, http.StatusGatewayTimeout, statusOriginTimeout:
-			return false
-		}
-		return answer.StatusCode >= http.StatusBadRequest
-	}
-	return false
-}
-
-// statusOriginTimeout is Cloudflare's answer when the server behind it is late.
-const statusOriginTimeout = 524
-
 func (m metered) Generate(ctx context.Context, r GenerateRequest) (GenerateResult, error) {
-	return priced(ctx, m.account, r.estimate(), func() (GenerateResult, *float64, error) {
+	return priced(ctx, m.account, r.Model, r.estimate(), func(ctx context.Context) (GenerateResult, *float64, error) {
 		result, err := m.client.Generate(ctx, r)
 		return result, result.Usage.CostUSD, err
 	})
 }
 func (m metered) Chat(ctx context.Context, r ChatRequest, onText func(string)) (ChatResult, error) {
-	return priced(ctx, m.account, r.estimate(), func() (ChatResult, *float64, error) {
+	return priced(ctx, m.account, r.Model, r.estimate(), func(ctx context.Context) (ChatResult, *float64, error) {
 		result, err := m.client.Chat(ctx, r, onText)
 		return result, result.Usage.CostUSD, err
 	})
 }
 func (m metered) Evaluate(ctx context.Context, r EvaluationRequest) (EvaluationResult, error) {
 	estimate := tokenEstimate(r.Model, len(r.State)+encodedSize(r.Questions), 0, 0, 0, true)
-	return priced(ctx, m.account, estimate, func() (EvaluationResult, *float64, error) {
+	return priced(ctx, m.account, r.Model, estimate, func(ctx context.Context) (EvaluationResult, *float64, error) {
 		result, err := m.client.Evaluate(ctx, r)
 		return result, result.Usage.CostUSD, err
 	})
 }
 func (m metered) Decide(ctx context.Context, r DecisionRequest) (DecisionResult, error) {
 	estimate := tokenEstimate(r.Model, len(r.Criteria)+len(r.Input), 0, 0, 0, true)
-	return priced(ctx, m.account, estimate, func() (DecisionResult, *float64, error) {
+	return priced(ctx, m.account, r.Model, estimate, func(ctx context.Context) (DecisionResult, *float64, error) {
 		result, err := m.client.Decide(ctx, r)
 		return result, result.Usage.CostUSD, err
 	})
@@ -119,18 +85,14 @@ type directImages struct {
 func (a Account) DirectImages(provider DirectImages) DirectImages { return directImages{provider, a} }
 
 func (m directImages) GenerateImage(ctx context.Context, r ImageRequest) (ImageResponse, error) {
-	amount := r.estimate()
-	settle, err := m.account.hold(ctx, amount)
+	estimate := r.estimate()
+	settle, err := m.account.hold(ctx, estimate)
 	if err != nil {
 		return ImageResponse{}, err
 	}
-	result, err := m.provider.GenerateImage(ctx, r)
-	if result.CostMicrousd != nil {
-		amount = *result.CostMicrousd
-	} else if notCharged(err) {
-		amount = 0
-	}
-	settle(amount)
+	counting, requests := countRequests(ctx)
+	result, err := m.provider.GenerateImage(counting, r)
+	settle(callCost(ctx, r.Model, estimate, result.CostMicrousd, requests.Load(), err))
 	m.account.watch(err)
 	return result, err
 }
@@ -142,19 +104,32 @@ type queuedImages struct {
 
 func (a Account) QueuedImages(provider ImageProvider) ImageProvider { return queuedImages{provider, a} }
 
+// SubmitImage keeps the estimate on hold: the price follows once the picture is
+// done. Without a receipt it never will.
 func (m queuedImages) SubmitImage(ctx context.Context, r ImageRequest) (string, error) {
-	amount := r.estimate()
-	settle, err := m.account.hold(ctx, amount)
+	estimate := r.estimate()
+	settle, err := m.account.hold(ctx, estimate)
 	if err != nil {
 		return "", err
 	}
-	id, err := m.ImageProvider.SubmitImage(ctx, r)
-	if notCharged(err) {
-		amount = 0
+	counting, requests := countRequests(ctx)
+	id, err := m.ImageProvider.SubmitImage(counting, r)
+	if err != nil {
+		settle(callCost(ctx, r.Model, estimate, nil, requests.Load(), err))
 	}
-	settle(amount)
 	m.account.watch(err)
 	return id, err
+}
+
+// ImageStatus gives the estimate back when the provider could not make the
+// picture: fal charges nothing for its own failures, and a price it names after
+// all still counts. https://fal.ai/docs/model-apis/faq
+func (m queuedImages) ImageStatus(ctx context.Context, endpoint, id string) (ImageStatus, error) {
+	status, err := m.ImageProvider.ImageStatus(ctx, endpoint, id)
+	if err == nil && status.Failed && m.account.Meter != nil {
+		err = m.account.Meter.ReconcileImage(ctx, 0)
+	}
+	return status, err
 }
 func (m queuedImages) ImageCost(ctx context.Context, endpoint, id string) (*int64, error) {
 	cost, err := m.ImageProvider.ImageCost(ctx, endpoint, id)

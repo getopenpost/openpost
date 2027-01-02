@@ -89,8 +89,8 @@ func approvalPublicationID(result StepResult) string {
 	return strings.TrimSpace(publicationID)
 }
 
-func approvalDaysLeft(record runRecord, now time.Time) int {
-	remaining := record.CreatedAt.Add(MaxRunAge).Sub(now)
+func approvalDaysLeft(clock, now time.Time) int {
+	remaining := clock.Add(MaxRunAge).Sub(now)
 	return max(0, int(math.Ceil(remaining.Hours()/24)))
 }
 
@@ -201,10 +201,14 @@ func (s *Service) deliverApprovalNoticeToRecipient(ctx context.Context, record r
 		if step == nil || stepID == "" {
 			return nil
 		}
+		policy, err := loadAIPolicy(ctx, tx, current.ID)
+		if err != nil {
+			return err
+		}
 		outcome, err := notifications.NewWorkflowApprovalOutcome(notifications.WorkflowApprovalFacts{
 			RecipientUserID: recipient.userID, WorkspaceID: current.WorkspaceID, RunID: current.ID, StepID: stepID,
 			State: state, Audience: recipient.audience, PublicationID: approvalPublicationID(*step), EngagementID: commentApprovalID(*step),
-			WorkflowName: current.WorkflowName, DaysLeft: approvalDaysLeft(current, time.Now().UTC()),
+			WorkflowName: current.WorkflowName, DaysLeft: approvalDaysLeft(policy.clock(current), time.Now().UTC()),
 		})
 		if err != nil {
 			return err
@@ -224,7 +228,8 @@ func (s *Service) remindApprovals(ctx context.Context, now time.Time) error {
 	for {
 		reminding := []runRecord{}
 		query := s.db.NewSelect().Model(&reminding).Column("id", "current_step_id", "created_at").
-			Where("state = ? AND created_at <= ? AND created_at >= ?", StateApproval, cutoff, now.Add(-MaxRunAge)).
+			Where("state = ? AND created_at <= ?", StateApproval, cutoff).
+			Where(runClock+" <= ? AND "+runClock+" >= ?", cutoff, now.Add(-MaxRunAge)).
 			Order("created_at ASC", "id ASC").Limit(100)
 		if cursorID != "" {
 			query = query.Where("(created_at, id) > (?, ?)", cursorTime, cursorID)

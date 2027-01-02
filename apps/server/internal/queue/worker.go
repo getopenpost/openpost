@@ -719,6 +719,9 @@ func (w *BackgroundWorker) pruneFinishedJobs(ctx context.Context) {
 	if pruned > 0 {
 		slog.Debug("jobs_pruned", "worker", w.workerID, "count", pruned)
 	}
+	if err := aiusage.NewAllowance(w.db, w.services.Notifications).SettleForgotten(ctx); err != nil && ctx.Err() == nil {
+		slog.Warn("ai_allowance_settle_failed", "worker", w.workerID, "error", err)
+	}
 	if err := aiusage.Prune(ctx, w.db, time.Now().UTC()); err != nil && ctx.Err() == nil {
 		slog.Warn("ai_allowance_prune_failed", "worker", w.workerID, "error", err)
 	}

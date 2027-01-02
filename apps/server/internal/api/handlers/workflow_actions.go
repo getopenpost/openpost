@@ -251,7 +251,7 @@ func (a workflowActions) metrics(ctx context.Context, input workflows.EffectRequ
 	return result, nil
 }
 func (a workflowActions) failedBuild(ctx context.Context, input workflows.EffectRequest, build publicationbuilder.Build) (workflows.EffectResult, error) {
-	if build.ErrorCode == aiusage.AllowanceCode {
+	if build.ErrorCode == aiusage.AllowanceCode || build.ErrorCode == aiusage.AllowanceBusyCode {
 		plan, err := entitlements.ResolveAIPlan(ctx, a.builds.db, "", input.Authority.WorkspaceID, time.Now())
 		if err != nil {
 			return workflows.EffectResult{}, err
@@ -261,6 +261,9 @@ func (a workflowActions) failedBuild(ctx context.Context, input workflows.Effect
 				return workflows.EffectResult{}, err
 			}
 			return workflows.EffectResult{Pending: true, Output: map[string]any{"build_id": build.ID}}, nil
+		}
+		if build.ErrorCode == aiusage.AllowanceBusyCode {
+			return workflows.EffectResult{}, aiusage.Busy(time.Now())
 		}
 		return workflows.EffectResult{}, &aiusage.Exhausted{Reset: plan.Reset, Trial: plan.Trial}
 	}

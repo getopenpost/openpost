@@ -42,7 +42,7 @@ func (s *stage) hold(ctx context.Context, a *Allowance, p payer, estimate int64)
 	} else if extra := s.used + estimate - s.reservation.amount; extra > 0 {
 		h := s.reservation
 		err := a.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-			if err := h.increase(ctx, tx, extra); err != nil {
+			if err := h.increase(ctx, tx, extra, a.now()); err != nil {
 				return err
 			}
 			_, err := tx.ExecContext(ctx, "UPDATE ai_allowance_calls SET amount=amount+? WHERE receipt=?", extra, h.id)

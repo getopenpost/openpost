@@ -91,12 +91,14 @@ it.each([
 	[
 		402,
 		'ai_allowance_used',
-		'Your trial includes $3 of AI. You can use AI again when your paid plan starts.'
+		'Your trial includes $3 of AI. You can use AI again when your paid plan starts.',
+		0
 	],
-	[424, 'provider_access_refused', 'AI help is not working right now. Try again later.']
+	[402, 'ai_allowance_busy', 'Other AI work is using the rest. Try again in a few minutes.', 1],
+	[424, 'provider_access_refused', 'AI help is not working right now. Try again later.', 0]
 ])(
-	'keeps the prompt and explains a %i stop from the answer stream',
-	async (status, code, detail) => {
+	'keeps the prompt and explains a %i %s stop from the answer stream',
+	async (status, code, detail, retries) => {
 		const event = JSON.stringify({ type: 'error', status, code, detail });
 		openPanel(() => readChatAnswer(new Blob([event + '\n']).stream(), vi.fn()));
 		const field = page.getByRole('textbox');
@@ -104,6 +106,6 @@ it.each([
 		await userEvent.keyboard('{Enter}');
 		await expect.element(page.getByRole('alert')).toHaveTextContent(detail);
 		expect(field.element()).toHaveValue('Crop the picture to a square');
-		expect(page.getByRole('button', { name: 'Retry' }).elements()).toHaveLength(0);
+		expect(page.getByRole('button', { name: 'Try again' }).elements()).toHaveLength(retries);
 	}
 );

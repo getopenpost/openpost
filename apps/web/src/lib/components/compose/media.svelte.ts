@@ -325,12 +325,16 @@ export class ComposerMedia {
 		await Promise.all(
 			candidates.map((mediaId) => {
 				this.captionPostContexts.set(mediaId, boundedPostContext);
-				return this.generateMediaAltText(mediaId, boundedPostContext);
+				return this.generateMediaAltText(mediaId, boundedPostContext, true);
 			})
 		);
 	};
 
-	private generateMediaAltText = async (mediaId: string, postContext: string) => {
+	private generateMediaAltText = async (
+		mediaId: string,
+		postContext: string,
+		automatic = false
+	) => {
 		const controller = new AbortController();
 		this.captionRequests.set(mediaId, controller);
 		this.captioningMediaIds.add(mediaId);
@@ -340,6 +344,7 @@ export class ComposerMedia {
 			const pending = generateImageAltText(mediaId, {
 				locale: getLocaleTag(),
 				postContext,
+				automatic,
 				signal: controller.signal
 			});
 			this.pendingCaptionResults.set(mediaId, pending);

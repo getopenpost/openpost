@@ -259,13 +259,12 @@ func (s *Service) Approve(ctx context.Context, actor workspaceaccess.ActorFacts,
 		step.Output = effect.Output
 		step.State = StateQueued
 	} else {
-		inputs := map[string]any{"publication_id": step.Inputs["publication_id"], "revision": publicationRevision}
-		approved, err := s.actions.Execute(ctx, EffectRequest{Kind: KindApproval, Inputs: inputs, Authority: authority, RunID: id, StepID: step.StepID, ExpiresAt: record.CreatedAt.Add(MaxRunAge)})
+		output, err := s.approvePost(ctx, record, authority, step, publicationRevision)
 		if err != nil {
 			return Run{}, err
 		}
 		now := time.Now().UTC()
-		step.Output = approved.Output
+		step.Output = output
 		step.Output["approved_by"] = actor.UserID
 		step.State = StateSucceeded
 		step.CompletedAt = &now
@@ -274,6 +273,18 @@ func (s *Service) Approve(ctx context.Context, actor workspaceaccess.ActorFacts,
 		return Run{}, err
 	}
 	return s.GetRun(ctx, actor, workspaceID, id)
+}
+
+func (s *Service) approvePost(ctx context.Context, record runRecord, authority workspaceaccess.StoredAuthority, step *StepResult, revision int) (map[string]any, error) {
+	policy, err := loadAIPolicy(ctx, s.db, record.ID)
+	if err != nil {
+		return nil, err
+	}
+	approved, err := s.actions.Execute(ctx, EffectRequest{
+		Kind: KindApproval, Inputs: map[string]any{"publication_id": step.Inputs["publication_id"], "revision": revision},
+		Authority: authority, RunID: record.ID, StepID: step.StepID, ExpiresAt: policy.clock(record).Add(MaxRunAge),
+	})
+	return approved.Output, err
 }
 
 func (s *Service) resumeApprovedRun(ctx context.Context, record runRecord, results []StepResult, advance bool) error {

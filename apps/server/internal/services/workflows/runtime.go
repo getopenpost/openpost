@@ -47,19 +47,14 @@ func (s *Service) executeRun(ctx context.Context, id string) error {
 	if err := json.Unmarshal([]byte(record.AuthorityJSON), &authority); err != nil {
 		return err
 	}
-	var policy struct {
-		Automatic     bool
-		PausedSeconds int64
-	}
-	err = s.db.NewRaw("SELECT automatic,paused_seconds FROM workflow_ai_runs WHERE run_id=?", id).Scan(ctx, &policy)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	policy, err := loadAIPolicy(ctx, s.db, id)
+	if err != nil {
 		return err
 	}
 	if policy.Automatic {
 		ctx = aiusage.Background(ctx)
 	}
-	// Waiting for the plan to renew is not active run time.
-	record.CreatedAt = record.CreatedAt.Add(time.Duration(policy.PausedSeconds) * time.Second)
+	record.CreatedAt = policy.clock(record)
 	if now.After(record.CreatedAt.Add(MaxRunAge)) {
 		return s.finishRunStep(ctx, record, run.Steps, remaining, StateFailed, "The run reached its 30 day limit.", nil, false)
 	}

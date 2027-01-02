@@ -34,6 +34,7 @@ type GenerateMediaAltTextInput struct {
 	Body   struct {
 		Locale      string `json:"locale,omitempty" maxLength:"35" pattern:"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$" doc:"BCP 47 locale for the generated alt text; defaults to English"`
 		PostContext string `json:"post_context,omitempty" maxLength:"1000" doc:"Optional post text used only to disambiguate details visible in the image"`
+		Automatic   bool   `json:"automatic,omitempty" doc:"Nobody asked for this description. Automatic work stops before the AI allowance is used up"`
 	}
 }
 
@@ -96,6 +97,9 @@ func (h *MediaHandler) generateMediaAltText(
 
 	requestCtx, cancel := context.WithTimeout(ctx, imageCaptionRequestTimeout)
 	defer cancel()
+	if input.Body.Automatic {
+		requestCtx = aiusage.Background(requestCtx)
+	}
 	generated, err := captioner.Caption(aiusage.WithActor(requestCtx, media.WorkspaceID, userID), imagecaption.Input{
 		Image:       thumbnail,
 		MIMEType:    "image/jpeg",

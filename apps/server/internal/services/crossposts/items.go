@@ -86,6 +86,7 @@ type destinationRow struct {
 	HasPost         bool         `bun:"has_post"`
 	Claimed         bool         `bun:"claimed"`
 	Automatic       bool         `bun:"automatic"`
+	OnItsWay        bool         `bun:"on_its_way"`
 	PublicationID   string       `bun:"publication_id"`
 	RenditionStatus string       `bun:"rendition_status"`
 	ErrorCode       string       `bun:"error_code"`
@@ -105,10 +106,11 @@ func (s *Service) itemDestinations(ctx context.Context, items []models.Crosspost
 	}
 	var rows []destinationRow
 	if err := s.db.NewRaw(`SELECT destination.item_id, destination.social_account_id AS account_id, destination.reason, destination.has_post,
-			copy.item_id IS NOT NULL AS claimed, COALESCE(copy.automatic, FALSE) AS automatic, COALESCE(copy.publication_id, '') AS publication_id,
+			copy.item_id IS NOT NULL AS claimed, COALESCE(copy.automatic, FALSE) AS automatic, item.state = 'copying' AS on_its_way, COALESCE(copy.publication_id, '') AS publication_id,
 			COALESCE(rendition.status, '') AS rendition_status, COALESCE(rendition.error_code, '') AS error_code, COALESCE(rendition.error_message, '') AS error_message,
 			CASE WHEN rendition.remote_unavailable_at IS NULL THEN COALESCE(rendition.external_url, '') ELSE '' END AS external_url
 		FROM crosspost_item_destinations AS destination
+		JOIN crosspost_items AS item ON item.id = destination.item_id
 		LEFT JOIN crosspost_copies AS copy ON copy.item_id = destination.item_id AND copy.destination_account_id = destination.social_account_id
 		LEFT JOIN LATERAL (SELECT r.status, r.error_code, r.error_message, r.external_url, r.remote_unavailable_at FROM renditions AS r
 			WHERE r.publication_id = copy.publication_id AND r.social_account_id = copy.destination_account_id ORDER BY r.position LIMIT 1) AS rendition ON TRUE
@@ -139,8 +141,11 @@ func (row destinationRow) response() CrosspostItemDestination {
 		result.State, result.Reason = "failed", row.ErrorMessage
 	case row.RenditionStatus == models.RenditionStatusScheduled, row.RenditionStatus == models.RenditionStatusPublishing:
 		result.State, result.Reason = "scheduled", ""
-	case row.Automatic:
+	case row.Automatic && row.OnItsWay:
 		result.State, result.Reason = "waiting", ""
+	case row.Automatic:
+		// Someone took it out of the queue, so it will not go out by itself.
+		result.State, result.Reason = "ask", "This copy was stopped before it went out."
 	default:
 		result.State = "ask"
 	}

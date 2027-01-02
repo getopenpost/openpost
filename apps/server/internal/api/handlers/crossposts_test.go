@@ -177,6 +177,7 @@ type copyWorld struct {
 	posts    crossposts.Posts
 	media    *MediaHandler
 	costs    *usage.Service
+	worker   *queue.BackgroundWorker
 	echo     *echo.Echo
 	offset   time.Duration
 	made     int
@@ -265,6 +266,7 @@ func newCopyWorld(t *testing.T, platforms ...string) *copyWorld {
 	publish.SetUsage(w.costs)
 	worker := queue.NewWorker(db, "copy-publish", 10*time.Millisecond, queue.Services{Publisher: publish, Tokens: tokens})
 	worker.SetLane(jobregistry.LanePublish)
+	w.worker = worker
 	go worker.Start(t.Context())
 	t.Cleanup(func() {
 		worker.Quiesce()
@@ -1343,6 +1345,32 @@ func TestAChangedRuleLeavesWhatWasSentAlone(t *testing.T) {
 	require.Equal(t, []string{"Sent just before the change"}, w.networks["bluesky"].live())
 	require.Equal(t, "copied", w.item().State)
 	require.Zero(t, w.noticeCount())
+}
+
+// A copy someone takes out of the queue is a draft again. It is no longer on
+// its way, so the list asks instead of waiting for it forever.
+func TestACopyTakenOutOfTheQueueIsForItsPerson(t *testing.T) {
+	t.Parallel()
+	w := newCopyWorld(t, "mastodon", "bluesky")
+	w.worker.Quiesce()
+	w.rule(nil, "mastodon", "bluesky")
+	w.write("mastodon", "Not this one after all")
+	for range 2 {
+		w.pass(4 * time.Minute)
+		require.NoError(t, w.service.Sweep(t.Context()))
+		require.NoError(t, w.service.CopyDue(t.Context()))
+	}
+	require.Equal(t, map[string]string{"bluesky": "scheduled: "}, reasons(w.item()))
+
+	id := w.item().Destinations[0].PublicationID
+	var post PublicationResponse
+	w.ask(http.MethodGet, "/publications/"+id, "", &post)
+	w.ask(http.MethodPost, "/publications/"+id+"/cancel", fmt.Sprintf(`{"expected_revision":%d}`, post.Revision), nil)
+
+	item := w.item()
+	require.Equal(t, "ask", item.State)
+	require.Equal(t, map[string]string{"bluesky": "ask: This copy was stopped before it went out."}, reasons(item))
+	require.Equal(t, id, item.Destinations[0].PublicationID, "its draft stays in reach")
 }
 
 // A copy that may be live is never offered as one that failed.

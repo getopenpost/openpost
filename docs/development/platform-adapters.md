@@ -18,15 +18,19 @@ Keep these interfaces separate. A network can support publishing without support
 
 ## Reading posts for copying
 
-Resolve `AuthoredPostReader` through the account adapter or the connection's `FeatureResolver`. Check `AuthoredPostSupport` and the account's grants before reading. Keep the opaque `ListAuthoredPosts` position per account and continue while `More` is set. Use only a fresh `ReadAuthoredThread` result for a copy. Treat an unknown audience as limited. Never persist or log a media URL.
+[Copying new posts](copying-new-posts.md#what-each-network-tells) lists which networks can be read and what each one leaves out. These rules are for writing a reader.
+
+Resolve `AuthoredPostReader` through the account adapter or the connection's `FeatureResolver`. Check `AuthoredPostSupport` and the account's grants before reading. Keep the opaque `ListAuthoredPosts` position per account and continue while `More` is set. The position moves past everything the read saw, also past posts it left out, and one odd post never stops a list. Use only a fresh `ReadAuthoredThread` result for a copy.
+
+What the network cannot tell belongs in `AuthoredPostSupport`: `AudienceUnknown`, `NeedsReview` and a `Note` for people. Callers read it each time and store none of it. Where a network usually names the audience, a post without one counts as limited. Name files by their ID. Media URLs are for the download and never stored or logged.
 
 Every part must belong to the account and trace back to the original through the author's own replies. A conversation ID alone cannot establish that chain. Match the root ID and provider-confirmed aliases against publication receipts. Keep mention offsets in UTF-8 bytes after expanding links.
 
 - Bluesky reads [repository records](https://docs.bsky.app/docs/api/com-atproto-repo-list-records) in descending key order. The AT URI survives an edit. Fetch original [blobs](https://atproto.com/specs/blob) from the account's server.
 - Mastodon and Pixelfed use account statuses and the [status context](https://docs.joinmastodon.org/methods/statuses/#context). Keep the content warning separate from the body. A preview image cannot replace a missing file.
-- X uses a five-post timeline page without expansions. Reserve at least 11 posts for a thread read, one for the original and at least ten for the reply search. Budget for the author and media too. Settle the returned counts even if the second request failed. The first [edit history ID](https://docs.x.com/x-api/posts/lookup/integrate) identifies the post.
-- Threads checks the exact ID against the [public profile feed](https://developers.facebook.com/documentation/threads/retrieve-and-discover-posts/retrieve-posts). Owner access and reply settings cannot establish public visibility. The [conversation](https://developers.facebook.com/documentation/threads/retrieve-and-manage-replies/replies-and-conversations) identifies owned replies. Read their full attachments separately.
-- The [Zernio external posts list](https://docs.zernio.com/v2/external-posts/list-team-external-posts) provides stored analytics data. It does not confirm the entire text or the audience, so these connections cannot supply copies.
+- X charges for what an answer contains, and nothing for an error. Fill `BilledPosts`, `BilledMedia` and `BilledUsers` on every return, also when a later request failed. The first [edit history ID](https://docs.x.com/x-api/posts/lookup/integrate) identifies the post.
+- Threads names owned replies in the [conversation](https://developers.facebook.com/documentation/threads/retrieve-and-manage-replies/replies-and-conversations). Read their full attachments separately.
+- The [Zernio external posts list](https://docs.zernio.com/v2/external-posts/list-team-external-posts) holds what its last sync brought. It has whole texts and every picture, but no audience, poll, quote or further part of a thread.
 
 ## Asynchronous publication and recovery
 

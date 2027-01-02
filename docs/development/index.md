@@ -17,6 +17,7 @@ description: Find the architecture, setup, API, frontend, backend, testing, cont
 - [Backend](backend.md) covers Go backend conventions.
 - [API Reference](api-reference.md) links to the operation pages and OpenAPI contract.
 - [API Tokens](api-tokens.md) documents one-time secrets, expiry, scopes, workspace boundaries, and revocation.
+- [Security boundaries](security-boundaries.md) names who owns each security decision, and the check that catches code going around the owner.
 - [Roles and Permissions](roles-and-permissions.md) is the capability matrix for organization and workspace roles and where each is enforced.
 - [External Applications](external-applications.md) documents delegated OAuth, workspace and account consent, rotating credentials, and signed webhooks.
 - [Background Jobs](background-jobs.md) covers durable job behavior.

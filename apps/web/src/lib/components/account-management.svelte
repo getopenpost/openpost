@@ -76,6 +76,7 @@
 	import AccountFeaturePresentation from '#lib/components/account-feature-presentation.svelte';
 	import AccountFeatureSetupDialog from '#lib/components/account-feature-setup-dialog.svelte';
 	import PostImportSettings from '#lib/components/post-import-settings.svelte';
+	import AccountCopies from '#lib/copies/account-copies.svelte';
 	import type { components } from '#lib/api/types.js';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import {
@@ -2896,6 +2897,14 @@
 								canEdit={canEditWorkspace}
 							/>
 						{/key}
+					{/if}
+
+					{#if selectedWorkspaceId}
+						<AccountCopies
+							workspaceID={selectedWorkspaceId}
+							accountID={editingAccount.id}
+							canManage={workspace?.role === 'admin'}
+						/>
 					{/if}
 
 					<Disclosure summary={m.accounts_developer_shortcut()} boxed class="bg-muted/10">

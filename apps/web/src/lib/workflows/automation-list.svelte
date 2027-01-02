@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { SocialAccount } from '@openpost/query-catalog';
+	import type { CrosspostRule, SocialAccount } from '@openpost/query-catalog';
 	import type { components } from '#lib/api/types.js';
 	import type { ObjectMenuEntry } from '#lib/components/object-menu-entries.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
@@ -18,6 +18,7 @@
 		setRepostPolicyEnabled,
 		type Workflow
 	} from './api';
+	import CopyRuleRows from '#lib/copies/copy-rule-rows.svelte';
 	import ItemList from '#lib/components/item-list.svelte';
 	import AutomationRow, { type AutomationStatus } from './automation-row.svelte';
 	import GraphPreview from './graph-preview.svelte';
@@ -31,6 +32,7 @@
 		workspaceID,
 		workflows,
 		reposts,
+		copies = [],
 		accounts,
 		canManage,
 		runHref
@@ -38,6 +40,7 @@
 		workspaceID: string;
 		workflows: Workflow[];
 		reposts?: RepostSettings;
+		copies?: CrosspostRule[];
 		accounts: SocialAccount[];
 		canManage: boolean;
 		runHref: (id: string) => string;
@@ -223,6 +226,7 @@
 				>{/snippet}
 		</AutomationRow>
 	{/each}
+	<CopyRuleRows {workspaceID} rules={copies} {accounts} {canManage} canCheck={canManage} />
 </ItemList>
 
 <DestructiveConfirmDialog

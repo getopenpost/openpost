@@ -16,6 +16,8 @@
  *   tab's `sessionStorage` state.
  */
 import { page } from '$app/state';
+import type { SocialAccount } from '@openpost/query-catalog';
+import { QueryClientProvider } from '@tanstack/svelte-query';
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-svelte';
@@ -24,6 +26,13 @@ import { auth } from '#lib/stores/auth.ts';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 import { queryClient } from '#lib/query/client.ts';
 import { userProfileDefaults } from '#lib/test-fixtures/user-profile.ts';
+
+// No router runs here, so a page cannot give itself another address.
+// oxlint-disable-next-line anti-slop/no-module-mocking
+vi.mock(import('#lib/back-to-close.svelte.ts'), async (original) => ({
+	...(await original()),
+	replaceAddress: async () => {}
+}));
 
 type PageModule = { default: Component };
 type LoadResult = void | Record<string, string | number | boolean | null | undefined>;
@@ -47,7 +56,8 @@ const MOUNTED_ROUTES = [
 	'./approve/+page.svelte',
 	'./draft-import/+page.svelte',
 	'./reset-password/+page.svelte',
-	'./verify-email/+page.svelte'
+	'./verify-email/+page.svelte',
+	'./workflows/copies/+page.svelte'
 ] as const;
 
 type MountedRoute = (typeof MOUNTED_ROUTES)[number];
@@ -195,7 +205,7 @@ const adminWorkspace: Workspace = {
 type RecordedCall = { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string };
 type RecordedFetch = { method: string; url: string };
 
-function createRecorder() {
+function createRecorder(accounts: readonly SocialAccount[] = []) {
 	const calls: RecordedCall[] = [];
 	const fetchCalls: RecordedFetch[] = [];
 
@@ -248,7 +258,19 @@ function createRecorder() {
 			};
 		}
 		if (path === '/accounts') {
-			return { data: [], response: new Response() };
+			return { data: accounts, response: new Response() };
+		}
+		if (path === '/crosspost-rules') {
+			return {
+				data: {
+					rules: [],
+					origins: accounts.map(({ id }) => ({ account_id: id, available: true, metered: false }))
+				},
+				response: new Response()
+			};
+		}
+		if (path === '/crosspost-items') {
+			return { data: { items: [] }, response: new Response() };
 		}
 		return {
 			data: undefined,
@@ -347,7 +369,11 @@ async function openRoute(route: MountedRoute, url: URL, params: Record<string, s
 		}
 	}
 	const pageModule = await ALL_PAGE_MODULES[route]();
-	const screen = await render(pageModule.default);
+	const screen = await render(
+		pageModule.default,
+		{},
+		{ wrapper: QueryClientProvider, wrapperProps: { client: queryClient } }
+	);
 	await vi.advanceTimersByTimeAsync(0);
 	await vi.advanceTimersByTimeAsync(60_000);
 	vi.useRealTimers();
@@ -547,6 +573,39 @@ describe('link-reached pages stay read-only until a click', () => {
 			new URL('http://localhost/verify-email?challenge=ch-1&email=person@example.com')
 		);
 		expect(recorder.allCalls()).toEqual([]);
+		expect(recorder.fetchCalls()).toEqual([]);
+	});
+
+	it('copying new posts (/workflows/copies) fills in the linked account without saving', async () => {
+		recorder = createRecorder(
+			['bluesky', 'mastodon'].map((platform) => ({
+				id: platform,
+				slug: platform,
+				platform,
+				account_id: platform,
+				account_username: `launch-${platform}`,
+				account_avatar_url: '',
+				instance_url: '',
+				is_active: true,
+				thread_replies_supported: true,
+				messaging_supported: false,
+				messages_enabled: false,
+				grant_destination_count: 1,
+				shared_grant: false
+			}))
+		);
+		const screen = await openRoute(
+			'./workflows/copies/+page.svelte',
+			new URL('http://localhost/workflows/copies?from=bluesky')
+		);
+		await expect
+			.element(screen.getByRole('dialog').getByLabelText('From'))
+			.toHaveTextContent('launch-bluesky');
+		const calls = recorder.allCalls();
+		expect(new Set(calls.map(({ path }) => path))).toEqual(
+			new Set(['/accounts', '/crosspost-rules', '/crosspost-items'])
+		);
+		expect(calls.filter(({ method }) => method !== 'GET')).toEqual([]);
 		expect(recorder.fetchCalls()).toEqual([]);
 	});
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   analyticsQueryKeys,
+  crosspostQueryKeys,
   imageEditorQueryKeys,
   inboxQueryKeys,
   mediaQueryKeys,
@@ -28,6 +29,11 @@ describe("workspace key partitioning", () => {
         name: "media metadata",
         a: mediaQueryKeys.metadata("workspace-a", ["media-1"]),
         b: mediaQueryKeys.metadata("workspace-b", ["media-1"]),
+      },
+      {
+        name: "crossposts",
+        a: crosspostQueryKeys.all("workspace-a"),
+        b: crosspostQueryKeys.all("workspace-b"),
       },
       {
         name: "image-editor",

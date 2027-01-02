@@ -17,6 +17,8 @@
 		title: Snippet;
 		/** One quiet line under the title. */
 		detail?: Snippet;
+		/** What one line cannot hold, such as an outcome for each account. Its controls stay on top. */
+		body?: Snippet;
 		/** Shown on hover and keyboard focus, always on touch. Their space is reserved. */
 		actions?: Snippet;
 		/** Status, date or number. Digits line up between rows. */
@@ -42,6 +44,7 @@
 		leadingFromSm = false,
 		title,
 		detail,
+		body,
 		actions,
 		trailing,
 		menu,
@@ -88,6 +91,7 @@
 			{#if detail}
 				<p class="mt-0.5 truncate text-xs text-muted-foreground">{@render detail()}</p>
 			{/if}
+			{#if body}<div class="item-control mt-2">{@render body()}</div>{/if}
 		</div>
 		{#if actions}
 			<div class="item-control item-actions flex max-w-full shrink-0 flex-wrap items-center gap-1">

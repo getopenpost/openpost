@@ -24,6 +24,7 @@ const workspaceRoutes = [
   "/inbox/notifications",
   "/workflows",
   "/workflows/reposts",
+  "/workflows/copies",
   "/workflows/connections",
   "/accounts",
   "/settings",

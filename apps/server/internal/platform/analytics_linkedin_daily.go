@@ -96,7 +96,8 @@ func (p linkedinDailyPoint) add(byDay map[string]AnalyticsMeasurements, key stri
 	if byDay[date] == nil {
 		byDay[date] = AnalyticsMeasurements{}
 	}
-	if _, duplicate := byDay[date][key]; duplicate || p.Count == nil || *p.Count < 0 {
+	// LinkedIn reports daily activity as a signed Long, including net losses.
+	if _, duplicate := byDay[date][key]; duplicate || p.Count == nil {
 		return NewAnalyticsError(AnalyticsStatusFailed, "invalid_linkedin_daily_count")
 	}
 	byDay[date][key] = AnalyticsMeasurement{

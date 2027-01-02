@@ -29,6 +29,7 @@
 	import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { counterpartName } from '#lib/person-name.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { getPlatformName } from '#lib/utils.ts';
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
@@ -553,7 +554,7 @@
 		change(
 			conversation,
 			followUpOnly ? { read: true, follow_up: false } : { read: true },
-			m.inbox_done_notice({ name: counterpartLabel(conversation) })
+			m.inbox_done_notice({ name: counterpartName(conversation) })
 		);
 	}
 
@@ -892,14 +893,6 @@
 		notify(message, tone, { position: 'top-center' });
 	}
 
-	function counterpartLabel(conversation: Conversation) {
-		return (
-			conversation.counterpart_name ||
-			conversation.counterpart_handle ||
-			conversation.remote_conversation_id
-		);
-	}
-
 	function sendStatus(message: DirectMessage, platform: string) {
 		switch (message.send_status) {
 			case 'queued':
@@ -1035,7 +1028,7 @@
 				open={Boolean(selectedId)}
 				label={m.common_messages()}
 				conversationLabel={selected
-					? m.inbox_conversation_with({ name: counterpartLabel(selected) })
+					? m.inbox_conversation_with({ name: counterpartName(selected) })
 					: m.common_loading()}
 				busy={loading || loadingMore}
 				aside={people.aside ? personAside : undefined}
@@ -1045,7 +1038,7 @@
 						{#each conversations as conversation (conversation.id)}
 							<InboxRow
 								id={conversation.id}
-								name={counterpartLabel(conversation)}
+								name={counterpartName(conversation)}
 								platform={conversation.platform}
 								avatarUrl={conversation.counterpart_avatar_url}
 								preview={conversation.last_message_preview || m.messages_no_content()}
@@ -1173,7 +1166,7 @@
 	)}
 	{@const draft = outgoing.has(conversation.id) ? '' : (drafts.get(conversation.id) ?? '')}
 	<ConversationHeader
-		name={counterpartLabel(conversation)}
+		name={counterpartName(conversation)}
 		handle={conversation.counterpart_handle}
 		platform={conversation.platform}
 		avatarUrl={conversation.counterpart_avatar_url}
@@ -1210,7 +1203,7 @@
 							size="icon-sm"
 							class="[@media(pointer:coarse)]:size-11"
 							aria-label={m.engagement_more_item_actions({
-								author: counterpartLabel(conversation)
+								author: counterpartName(conversation)
 							})}
 						>
 							<ThemeIcon role="more-horizontal" class="size-4" />

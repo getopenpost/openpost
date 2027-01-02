@@ -148,6 +148,15 @@ func (s *Service) attachSubjects(ctx context.Context, userID, workspaceID string
 			sources.describe(&items[index], fact)
 		}
 	}
+	var nameless []string
+	for id, item := range sources.engagement {
+		if item.AuthorName == "" {
+			nameless = append(nameless, id)
+		}
+	}
+	if len(nameless) > 0 && s.AskForNames != nil {
+		s.AskForNames(ctx, workspaceID, nameless)
+	}
 	return nil
 }
 

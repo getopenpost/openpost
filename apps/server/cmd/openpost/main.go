@@ -647,6 +647,7 @@ func runOpenPost(startupCtx context.Context) {
 	publishSvc.SetRepostScheduler(repostService)
 	engagementService := engagementservice.NewService(db, tokenManager, notificationService)
 	engagementService.Adapters = providers
+	notificationService.AskForNames = engagementService.AskForNames
 	engagementService.SetXDailyReadBudget(cfg.XEngagementDailyReadBudget)
 	messagingService := messagingservice.NewService(db, tokenManager, notificationService)
 	messagingService.Adapters = providers

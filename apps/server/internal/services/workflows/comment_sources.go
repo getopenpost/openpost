@@ -10,6 +10,8 @@ import (
 
 	"github.com/openpost/backend/internal/bytebudget"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/dataretention"
+	"github.com/openpost/backend/internal/textutil"
 	"github.com/uptrace/bun"
 )
 
@@ -59,7 +61,11 @@ func (s *Service) commentItems(ctx context.Context, workspaceID string, source S
 		if excluded && record == nil {
 			continue
 		}
-		items = append(items, SourceItem{Excluded: excluded, ID: row.ID, EngagementID: row.ID, AccountID: row.SocialAccountID, RenditionID: row.RenditionID, Body: row.Body, Title: row.AuthorName, AuthorName: row.AuthorName, Platform: row.Platform, CreatedAt: row.RemoteCreatedAt.UTC().Format(time.RFC3339)})
+		author := textutil.FirstNonEmpty(row.AuthorName, row.AuthorHandle)
+		if dataretention.ExpiringNames(row.Platform) {
+			author = "" // a run keeps what it read for longer than the name may stay
+		}
+		items = append(items, SourceItem{Excluded: excluded, ID: row.ID, EngagementID: row.ID, AccountID: row.SocialAccountID, RenditionID: row.RenditionID, Body: row.Body, Title: author, AuthorName: author, Platform: row.Platform, CreatedAt: row.RemoteCreatedAt.UTC().Format(time.RFC3339)})
 	}
 	if record != nil {
 		slices.Reverse(items)

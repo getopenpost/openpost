@@ -15,6 +15,29 @@ survive budget exhaustion and failed later pages. Missing items never imply
 deletion. Generation, current OAuth grant consent, feature activation and worker
 lease fence commits. Page reads use stored state. X has no account-activity reader.
 
+## Names
+
+LinkedIn lists comments with only the ID of who wrote them, and allows a member's
+name, handle and picture to be stored for 24 hours. `askForNames` runs after an
+Inbox, Today or notification read, and queues one `engagement_names` job per
+account for the people just shown without a name. The job asks for them in one
+batch, and the Inbox journal announces the result. `engagement_items.author_known_until`
+is when the answer ends, also for someone LinkedIn does not show.
+`dataretention.PurgeLinkedInNames` blanks names after 23 hours. Never copy a name
+for which `dataretention.ExpiringNames` is true into a notification, run or prompt.
+
+## Replies on X
+
+X bills each returned post and OpenPost limits reads per account and UTC day, so
+one `engagement_sync` job covers up to 12 posts of an account in one search.
+Reads are spread over the day. They take the newest posts first, and every fourth
+one takes the older posts that waited longest. `x_engagement_read_budgets` holds
+the allowance, the last and next read, and an unfinished result's next page.
+
+`ListEngagementSyncStates` returns only problems someone can act on. A spent
+allowance, a post that is gone and an outage of less than a day are left out. The
+`replies` feed reports when an X account was last read and is read next.
+
 Bluesky retains URI/CID reply roots and stable author DIDs. Mastodon excludes
 direct visibility from Engagement and preserves visibility when replying.
 Threads stores opaque continuation tokens, never upstream URLs containing

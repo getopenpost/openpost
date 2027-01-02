@@ -30,7 +30,7 @@ func TestReviewOnlyClientReceivesOnlyNotificationsInsideTheirScope(t *testing.T)
 		t.Helper()
 		for _, build := range []func() (Outcome, error){
 			func() (Outcome, error) {
-				return NewEngagementReceivedOutcome(EngagementReceivedFacts{RecipientUserID: recipient, WorkspaceID: workspace, EngagementID: "engagement-" + id, Provider: "x", AuthorName: "A stranger"})
+				return NewEngagementReceivedOutcome(EngagementReceivedFacts{RecipientUserID: recipient, WorkspaceID: workspace, EngagementID: "engagement-" + id, Provider: "x"})
 			},
 			func() (Outcome, error) {
 				return NewPostReviewOutcome(PostReviewFacts{RecipientUserID: recipient, WorkspaceID: workspace, PublicationID: "post-" + id, ReviewID: "review-" + id, State: "pending"})

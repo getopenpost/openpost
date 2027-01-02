@@ -1,14 +1,18 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { QueryClient, QueryClientProvider } from '@tanstack/svelte-query';
 import { inboxQueryKeys, openPostQueryDefaults } from '@openpost/query-catalog';
 import type { Workspace } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
 import { queryAPI } from '#lib/query/api.ts';
 import { featureQueryAPI } from '#lib/query/features.ts';
 import { inboxQueryAPI } from '#lib/query/inbox.ts';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 import EngagementInbox from './engagement-inbox.svelte';
+
+type EngagementItem = components['schemas']['EngagementItem'];
+type EngagementSyncState = components['schemas']['EngagementSyncState'];
 
 const workspace: Workspace = {
 	id: 'ws-inbox',
@@ -122,3 +126,80 @@ it.each([
 			.toHaveLength(explains ? 0 : 1);
 	}
 );
+
+function syncState(fields: Partial<EngagementSyncState>): EngagementSyncState {
+	return {
+		id: 'state',
+		feed: 'comments',
+		workspace_id: workspace.id,
+		rendition_id: '',
+		social_account_id: 'acc-1',
+		platform: 'x',
+		status: 'ok',
+		error_code: '',
+		error_message: '',
+		created_at: '2026-09-01T10:00:00Z',
+		updated_at: '2026-09-01T10:00:00Z',
+		...fields
+	} as EngagementSyncState;
+}
+
+function listComment(fields: Partial<EngagementItem>, sync_states: EngagementSyncState[] = []) {
+	workspaceCtx.currentWorkspace = workspace;
+	vi.spyOn(inboxQueryAPI, 'listEngagement').mockResolvedValue({
+		items: [
+			{
+				id: 'comment-1',
+				workspace_id: workspace.id,
+				social_account_id: 'acc-1',
+				platform: 'linkedin',
+				author_name: '',
+				author_handle: '',
+				author_avatar_url: '',
+				body: 'What time do you open?',
+				created_at: '2026-09-01T10:00:00Z',
+				...fields
+			} as EngagementItem
+		],
+		total: 1,
+		next_cursor: '',
+		sync_states,
+		triage_enabled: false
+	});
+	connectOneAccount();
+	renderInbox();
+}
+
+it.each([
+	{ platform: 'linkedin', author_handle: '', name: 'LinkedIn member' },
+	{ platform: 'youtube', author_handle: '', name: 'Someone on YouTube' },
+	{ platform: 'mastodon', author_handle: '@ana@example.social', name: '@ana@example.social' }
+])('calls a $platform commenter without a name "$name"', async ({ name, ...item }) => {
+	listComment(item);
+	await expect.element(page.getByText(name, { exact: true }).first()).toBeVisible();
+	await expect.element(page.getByText('User', { exact: true })).not.toBeInTheDocument();
+});
+
+it('says what a missing permission is for, and when X is read next', async () => {
+	const at = (hours: number) => new Date(Date.now() + hours * 3_600_000 + 60_000).toISOString();
+	listComment({ platform: 'x', author_name: 'Clara Nunes' }, [
+		syncState({
+			id: 'mentions',
+			feed: 'mentions',
+			platform: 'mastodon',
+			status: 'permission_required'
+		}),
+		syncState({ id: 'replies', feed: 'replies', last_success_at: at(-3), next_sync_at: at(2) })
+	]);
+	await page.getByRole('button', { name: 'Collection issues (1)' }).click();
+	await expect.element(page.getByText('Reconnect Mastodon to see mentions')).toBeVisible();
+	await expect.element(page.getByRole('link', { name: 'Reconnect account' })).toBeVisible();
+	await expect.element(page.getByTestId('x-reply-times')).not.toBeInTheDocument();
+	await userEvent.keyboard('{Escape}');
+	await page.getByRole('button', { name: 'Filters' }).click();
+	await page.getByText('All networks').click();
+	await page.getByRole('option', { name: 'X', exact: true }).click();
+	await expect
+		.element(page.getByTestId('x-reply-times'))
+		.toHaveTextContent('Replies on X were last read 2 hours ago. Next read in 2 hours.');
+});

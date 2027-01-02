@@ -44,5 +44,21 @@ type IncrementalCommentPage struct {
 // IncrementalCommentAdapter is an optional seam for providers that support a
 // high-water mark and bounded continuation-token paging.
 type IncrementalCommentAdapter interface {
-	ListCommentPage(ctx context.Context, accessToken, accountID, externalID string, request IncrementalCommentRequest) (IncrementalCommentPage, error)
+	// ListCommentPage reads the replies to several posts at once, at most
+	// CommentPagePosts of them. Each comment names its post as the conversation.
+	ListCommentPage(ctx context.Context, accessToken, accountID string, externalIDs []string, request IncrementalCommentRequest) (IncrementalCommentPage, error)
+}
+
+// CommentPagePosts is how many posts one comment page can cover. X accepts
+// search queries of up to 512 characters.
+const CommentPagePosts = 12
+
+// PersonProfile is what a network shows about someone who wrote.
+type PersonProfile struct{ Name, Handle, AvatarURL string }
+
+// PeopleReader is implemented by networks that list comments with only the id
+// of who wrote them. Someone the network does not show is missing from the
+// answer. Names that arrived are returned even when another part failed.
+type PeopleReader interface {
+	ReadPeople(ctx context.Context, accessToken string, ids []string) (map[string]PersonProfile, error)
 }

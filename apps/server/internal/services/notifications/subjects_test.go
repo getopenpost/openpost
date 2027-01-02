@@ -138,7 +138,7 @@ func TestEmailNamesNetworksButNeverQuotesPeopleOrPosts(t *testing.T) {
 	require.NoError(t, err)
 	failed, err := NewPublicationResultOutcome(PublicationResultFacts{RecipientUserID: "user-1", WorkspaceID: "workspace-1", PublicationID: "post", DeliveryID: "1", FailedDestinations: []string{"X @tejo", "LinkedIn Tejo"}})
 	require.NoError(t, err)
-	reply, err := NewEngagementReceivedOutcome(EngagementReceivedFacts{RecipientUserID: "user-1", WorkspaceID: "workspace-1", EngagementID: "comment", Provider: "bluesky", AuthorName: "Clara"})
+	reply, err := NewEngagementReceivedOutcome(EngagementReceivedFacts{RecipientUserID: "user-1", WorkspaceID: "workspace-1", EngagementID: "comment", Provider: "bluesky"})
 	require.NoError(t, err)
 	require.NoError(t, service.Record(t.Context(), failed))
 	require.NoError(t, service.Record(t.Context(), reply))

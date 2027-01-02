@@ -72,6 +72,7 @@ func (h *MCPHandler) listRenditionComments(ctx context.Context, userID string, a
 		}
 		return nil, &mcpError{Code: -32603, Message: "failed to list provider comments"}
 	}
+	nameCommentAuthors(ctx, commenter, accessToken, comments[:min(limit, len(comments))])
 	out := make([]CommentResponse, 0, len(comments))
 	for _, comment := range comments {
 		ref, err := encodeCommentReference(commentReference{RenditionID: rendition.ID, ProviderCommentID: comment.ID})

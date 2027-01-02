@@ -1,6 +1,7 @@
 import type { Person, Regular } from '@openpost/query-catalog';
 import { getLocaleTag } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { namelessPerson } from '#lib/person-name.ts';
 import { formatDate } from '#lib/relative-time.ts';
 
 const DAY = 86_400_000;
@@ -69,4 +70,4 @@ export const regularFacts = (regular: Regular, now: number) =>
 	[m.people_days({ days: regular.days }), contact(regular, now)].filter(Boolean).join(' · ');
 
 export const personName = (person: Person) =>
-	person.name || person.handle || m.common_untitled_user();
+	person.name || person.handle || namelessPerson(person.platform);

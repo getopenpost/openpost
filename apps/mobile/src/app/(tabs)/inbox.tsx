@@ -379,7 +379,9 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
             action={
               syncIssues.every(
                 (state) =>
-                  state.error_code === "authentication" || state.error_code === "missing_scope",
+                  state.status === "permission_required" ||
+                  state.error_code === "authentication" ||
+                  state.error_code === "missing_scope",
               )
                 ? "Reconnect"
                 : "Settings"

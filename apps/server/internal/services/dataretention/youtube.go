@@ -86,7 +86,7 @@ func PurgeYouTube(ctx context.Context, db bun.IDB, now time.Time, workspaceID, a
 	if err := clearYouTubeExternalCommentCursors(ctx, db, now, cutoff, workspaceID, accountID); err != nil {
 		return err
 	}
-	if err := purgeYouTubeWebhookReceipts(ctx, db, cutoff, workspaceID, accountID); err != nil {
+	if err := purgeWebhookReceipts(ctx, db, "youtube", cutoff, workspaceID, accountID); err != nil {
 		return err
 	}
 	return purgeYouTubeComments(ctx, db, cutoff, workspaceID, accountID)
@@ -213,11 +213,11 @@ func clearYouTubeExternalCommentCursors(ctx context.Context, db bun.IDB, now, cu
 	return nil
 }
 
-func purgeYouTubeWebhookReceipts(ctx context.Context, db bun.IDB, cutoff time.Time, workspaceID, accountID string) error {
+func purgeWebhookReceipts(ctx context.Context, db bun.IDB, platform string, cutoff time.Time, workspaceID, accountID string) error {
 	accounts := db.NewSelect().
 		Model((*models.SocialAccount)(nil)).
 		Column("id").
-		Where("platform = ?", "youtube")
+		Where("platform = ?", platform)
 	if workspaceID != "" {
 		accounts = accounts.Where("workspace_id = ?", workspaceID)
 	}
@@ -231,7 +231,7 @@ func purgeYouTubeWebhookReceipts(ctx context.Context, db bun.IDB, cutoff time.Ti
 		q = q.Where("created_at <= ?", cutoff)
 	}
 	if _, err := q.Exec(ctx); err != nil {
-		return fmt.Errorf("purge YouTube webhook receipts: %w", err)
+		return fmt.Errorf("purge %s webhook receipts: %w", platform, err)
 	}
 	return nil
 }

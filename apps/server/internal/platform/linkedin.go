@@ -1108,19 +1108,9 @@ func (l *LinkedInAdapter) sendComment(ctx context.Context, accessToken, activity
 }
 
 type linkedinGraphComment struct {
-	ID           string `json:"id"`
-	CommentURN   string `json:"commentUrn"`
-	Actor        string `json:"actor"`
-	ActorProfile struct {
-		FirstName      string                   `json:"localizedFirstName"`
-		LastName       string                   `json:"localizedLastName"`
-		VanityName     string                   `json:"vanityName"`
-		Name           string                   `json:"localizedName"`
-		Logo           linkedInOrganizationLogo `json:"logoV2"`
-		ProfilePicture struct {
-			DisplayImage linkedInPlayableStreams `json:"displayImage~"`
-		} `json:"profilePicture"`
-	} `json:"actor~"`
+	ID            string `json:"id"`
+	CommentURN    string `json:"commentUrn"`
+	Actor         string `json:"actor"`
 	ParentComment string `json:"parentComment"`
 	Created       struct {
 		Time int64 `json:"time"`
@@ -1133,90 +1123,102 @@ type linkedinGraphComment struct {
 	} `json:"commentsSummary"`
 }
 
+// linkedInCommentFromGraph leaves the author's name empty: LinkedIn lists a
+// comment with the id of who wrote it only. ReadPeople asks for the names.
 func linkedInCommentFromGraph(item linkedinGraphComment, actorURN, parentID string) Comment {
-	id := textutil.FirstNonEmpty(item.CommentURN, item.ID)
 	isOurs := actorURN != "" && item.Actor == actorURN
-	if parentID == "" {
-		parentID = item.ParentComment
-	}
-	profile := item.ActorProfile
-	avatar := (linkedInOrganizationLogo{OriginalStreams: profile.ProfilePicture.DisplayImage}).avatarURL()
-	handle := ""
-	if profile.VanityName != "" {
-		handle = prefixHandle(profile.VanityName)
-	}
 	return Comment{
-		ID:              id,
-		ParentID:        parentID,
-		AuthorID:        item.Actor,
-		AuthorName:      textutil.FirstNonEmpty(strings.TrimSpace(profile.FirstName+" "+profile.LastName), profile.Name),
-		AuthorHandle:    handle,
-		AuthorAvatarURL: textutil.FirstNonEmpty(avatar, profile.Logo.avatarURL()),
-		Text:            item.Message.Text,
-		CreatedAt:       linkedInTimestamp(item.Created.Time),
-		CanReply:        true,
-		CanDelete:       isOurs,
-		IsOurs:          isOurs,
+		ID:        textutil.FirstNonEmpty(item.CommentURN, item.ID),
+		ParentID:  textutil.FirstNonEmpty(item.ParentComment, parentID),
+		AuthorID:  item.Actor,
+		Text:      item.Message.Text,
+		CreatedAt: linkedInTimestamp(item.Created.Time),
+		CanReply:  true,
+		CanDelete: isOurs,
+		IsOurs:    isOurs,
 	}
 }
 
-// linkedInCommentActorProjection decorates each comment's actor URN with the
-// commenter's name and picture (person) or name and logo (organization).
-const linkedInCommentActorProjection = "(paging,elements*(*,actor~(localizedFirstName,localizedLastName,vanityName,localizedName,profilePicture(displayImage~:playableStreams),logoV2(original~:playableStreams))))"
+const (
+	linkedInCommentPageSize = 100
+	// linkedInCommentPages bounds one collection, comments and replies together.
+	linkedInCommentPages = 100
+)
 
-func fetchLinkedInComments(ctx context.Context, accessToken, objectURN string) ([]linkedinGraphComment, error) {
+// linkedInCommentPager reads the comments of one post within a shared number
+// of requests.
+type linkedInCommentPager struct {
+	token string
+	left  int
+}
+
+// list returns what it read together with ErrCommentThreadTruncated when the
+// requests run out. Any other failed page fails the whole list, because a part
+// of a thread must not pass for all of it.
+func (p *linkedInCommentPager) list(ctx context.Context, objectURN string) ([]linkedinGraphComment, error) {
 	endpoint := "https://api.linkedin.com/rest/socialActions/" + url.QueryEscape(objectURN) + "/comments"
-	respBody, err := linkedInGet(ctx, endpoint+"?projection="+url.QueryEscape(linkedInCommentActorProjection), accessToken)
-	var providerErr *HTTPError
-	if errors.As(err, &providerErr) && (providerErr.StatusCode == http.StatusBadRequest || providerErr.StatusCode == http.StatusForbidden) {
-		// Commenter names are optional. An app LinkedIn refuses the actor
-		// decoration for must still list the comments.
-		respBody, err = linkedInGet(ctx, endpoint, accessToken)
+	var comments []linkedinGraphComment
+	for start := 0; ; start += linkedInCommentPageSize {
+		if p.left == 0 {
+			return comments, ErrCommentThreadTruncated
+		}
+		p.left--
+		body, err := linkedInGet(ctx, fmt.Sprintf("%s?start=%d&count=%d", endpoint, start, linkedInCommentPageSize), p.token)
+		if err != nil {
+			return nil, fmt.Errorf("linkedin comments: %w", err)
+		}
+		var page struct {
+			Paging struct {
+				Total int `json:"total"`
+			} `json:"paging"`
+			Elements []linkedinGraphComment `json:"elements"`
+		}
+		if err := json.Unmarshal(body, &page); err != nil {
+			return nil, fmt.Errorf("decoding linkedin comments: %w", err)
+		}
+		comments = append(comments, page.Elements...)
+		// A page can be short while the total says more follow. Without a
+		// total, only a full page does.
+		next := start + linkedInCommentPageSize
+		if len(page.Elements) == 0 || (page.Paging.Total > 0 && next >= page.Paging.Total) ||
+			(page.Paging.Total == 0 && len(page.Elements) < linkedInCommentPageSize) {
+			return comments, nil
+		}
 	}
-	if err != nil {
-		return nil, fmt.Errorf("linkedin comments: %w", err)
-	}
-	var result struct {
-		Elements []linkedinGraphComment `json:"elements"`
-	}
-	if err := json.Unmarshal(respBody, &result); err != nil {
-		return nil, fmt.Errorf("decoding linkedin comments: %w", err)
-	}
-	return result.Elements, nil
 }
 
 func (l *LinkedInAdapter) ListComments(ctx context.Context, accessToken, accountID string, externalID string) ([]Comment, error) {
-	items, err := fetchLinkedInComments(ctx, accessToken, externalID)
-	if err != nil {
-		return nil, err
+	pager := &linkedInCommentPager{token: accessToken, left: linkedInCommentPages}
+	items, listErr := pager.list(ctx, externalID)
+	if listErr != nil && !errors.Is(listErr, ErrCommentThreadTruncated) {
+		return nil, listErr
 	}
-
 	comments := make([]Comment, 0, len(items))
 	actorURN := linkedInAuthorURN(accountID)
-	for _, item := range items {
-		comment := linkedInCommentFromGraph(item, actorURN, "")
+	add := func(item linkedinGraphComment, parentID string) string {
+		comment := linkedInCommentFromGraph(item, actorURN, parentID)
 		comment.ConversationID = externalID
 		comments = append(comments, comment)
-		if item.CommentsSummary.TotalFirstLevelComments <= 0 {
+		return comment.ID
+	}
+	for _, item := range items {
+		id := add(item, "")
+		if item.CommentsSummary.TotalFirstLevelComments <= 0 || listErr != nil {
 			continue
 		}
 		// Nested replies are a separate comments edge on the comment URN,
 		// not included in GET /socialActions/{shareUrn}/comments.
-		replies, err := fetchLinkedInComments(ctx, accessToken, comment.ID)
-		if err != nil {
+		replies, err := pager.list(ctx, id)
+		if errors.Is(err, ErrCommentThreadTruncated) {
+			listErr = err
+		} else if err != nil {
 			return nil, err
 		}
 		for _, reply := range replies {
-			parentID := reply.ParentComment
-			if parentID == "" {
-				parentID = comment.ID
-			}
-			replyComment := linkedInCommentFromGraph(reply, actorURN, parentID)
-			replyComment.ConversationID = externalID
-			comments = append(comments, replyComment)
+			add(reply, id)
 		}
 	}
-	return comments, nil
+	return comments, listErr
 }
 
 func (l *LinkedInAdapter) ReplyToComment(ctx context.Context, accessToken, accountID, commentID, message string) (string, error) {

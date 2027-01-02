@@ -1963,6 +1963,22 @@ export const docsPageCatalog = Object.freeze([
     }
   },
   {
+    "page": "self-hosting/startup.mdx",
+    "title": "OpenPost does not start",
+    "description": "Match the last database message in your logs to the steps that get OpenPost running again.",
+    "route": "/self-hosting/startup",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "self-hosting"
+    }
+  },
+  {
     "page": "self-hosting/umbrelos.mdx",
     "title": "Install on umbrelOS",
     "description": "Run OpenPost on umbrelOS through Portainer, check it locally, and set up public HTTPS before you connect social accounts.",

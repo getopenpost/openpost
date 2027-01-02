@@ -1,0 +1,65 @@
+---
+title: OpenPost does not start
+description: Match the last database message in your logs to the steps that get OpenPost running again.
+---
+
+Run `docker compose logs --tail=100 openpost` or `docker logs --tail=100 openpost`. For a binary, read the terminal or service log. While OpenPost is down, it cannot publish scheduled posts. Keep your database and data volume.
+
+## Waiting for PostgreSQL
+
+OpenPost retries the connection for up to one minute. If the database comes online, startup continues on its own. If the process exits, find the last message below. The log shows the host and port when it can read them.
+
+| Message                                        | What to check                                                                                                                                |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| No database address is set                     | For a binary, set `OPENPOST_DATABASE_URL`. The official image can [run PostgreSQL for you](/self-hosting/configuration#external-postgresql). |
+| OpenPost cannot read the database address      | Check the URL format and [encode special characters in the password](/self-hosting/maintenance#the-database-url-is-rejected).                |
+| The database host could not be found           | In Compose, use the database service name, such as `postgres`. Inside the app container, `localhost` points back to the app.                 |
+| OpenPost cannot reach PostgreSQL               | Check the port, firewall and network shared by the containers.                                                                               |
+| PostgreSQL is still starting or shutting down  | Check the database logs. Wait for recovery to finish before restarting OpenPost.                                                             |
+| PostgreSQL has no free connections             | Close unused connections or ask your provider to raise the limit.                                                                            |
+| PostgreSQL refused the sign-in                 | Confirm the username and password with the database owner. Check that the server accepts connections from the OpenPost machine.              |
+| PostgreSQL could not find the database         | Check the name after the port. On an existing installation, find the original database before continuing.                                    |
+| OpenPost cannot verify the database connection | Check the provider's TLS mode, certificate and hostname.                                                                                     |
+| OpenPost could not connect to its database     | Compare the address and time with the PostgreSQL logs.                                                                                       |
+
+## Storage and permissions
+
+| Message                                                | What to do                                                                                                                       |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| Another OpenPost process is using the bundled database | Stop the old container. Only one process can use the bundled database at a time.                                                 |
+| The bundled database could not start                   | Read the preceding PostgreSQL lines. Check space and permissions on `/data`.                                                     |
+| OpenPost cannot write to its data folder               | Remove any Compose `user:` override. Check that the mount allows writes and ownership changes.                                   |
+| The database disk is full                              | Expand the database volume or free space outside the database files.                                                             |
+| The database is read-only                              | Connect to the writable primary server.                                                                                          |
+| PostgreSQL is too old                                  | [Back up the database](/self-hosting/maintenance#back-up-external-postgresql-or-s3-storage) and upgrade to PostgreSQL 17.        |
+| A required PostgreSQL extension is unavailable         | Ask the administrator to [enable citext, pg_trgm and unaccent](/self-hosting/maintenance#permission-denied-to-create-extension). |
+| OpenPost cannot change the database                    | Run the upgrade as the role that owns the existing tables. Check that it can create objects in the schema.                       |
+
+## An upgrade stopped
+
+Each upgrade step runs in its own transaction. OpenPost waits up to two minutes for a database lock unless PostgreSQL has a different nonzero lock timeout. This limit only applies while waiting for a lock. Restarting resumes from the first unfinished step. Keep the step number, such as `0117`, and the preceding error for support.
+
+| Message                                                                        | What to do                                                                                                     |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Another connection blocked the database upgrade                                | Wait for the other upgrade to finish. Stop any old process holding the tables open.                            |
+| PostgreSQL stopped the upgrade before it finished                              | Check for locks or a short `statement_timeout`. Allow time for large indexes to rebuild.                       |
+| The database needs a matching OpenPost build                                   | Run the release that last upgraded this database or a compatible newer one. Keep the migration history intact. |
+| The database is missing part of the OpenPost schema                            | Verify the restore. If you run separate processes, finish `openpost migrate` before starting web and worker.   |
+| A database object already exists                                               | Check for a partial restore or another app in this database. Keep the existing tables.                         |
+| Duplicate values blocked the database upgrade                                  | Back up the data and review the conflicting records with the database owner.                                   |
+| Email addresses or Social Set names differ only in case                        | Resolve the duplicates in the original installation before upgrading.                                          |
+| A record refers to missing data                                                | Check that the restore included the parent records.                                                            |
+| A record does not meet the new database rules                                  | Check the named table and constraint before changing any data.                                                 |
+| The upgrade found invalid JSON                                                 | Back up the database and repair the records listed in the local log.                                           |
+| The upgrade could not read a stored value                                      | Check the failing column for invalid or oversized values.                                                      |
+| PostgreSQL could not finish the upgrade, or a database upgrade blocked startup | Check the PostgreSQL logs for resource limits. Save a backup before attempting repairs.                        |
+
+## An import from v7 stopped
+
+For **The database needs a v7 upgrade first**, back up the original database and start v7.45.0 once. Follow the [v7 upgrade guide](/self-hosting/upgrade-to-v8).
+
+If OpenPost could not check, read or import the v7 database, check file permissions and the original encryption key. If the log says **The v7 data was copied** or **committed to PostgreSQL**, keep the PostgreSQL database and the SQLite backup. Fix the reported problem and restart. Do not import a second time.
+
+## Check that publishing can resume
+
+After changing `.env`, run `docker compose up -d` to recreate the container. [Check readiness](/self-hosting/maintenance#check-health), then review scheduled posts and their delivery status before retrying anything.

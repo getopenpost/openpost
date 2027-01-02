@@ -56,8 +56,8 @@ func normalizeRole(role string) string {
 }
 
 var (
-	errDatabaseURLRequired = errors.New("OPENPOST_DATABASE_URL is required")
-	errInvalidDatabaseURL  = errors.New("parse OPENPOST_DATABASE_URL: invalid PostgreSQL connection string")
+	ErrDatabaseURLRequired = errors.New("OPENPOST_DATABASE_URL is required")
+	ErrInvalidDatabaseURL  = errors.New("parse OPENPOST_DATABASE_URL: invalid PostgreSQL connection string")
 )
 
 // parseConnConfig parses a PostgreSQL URL or keyword/value string and pins the
@@ -65,11 +65,11 @@ var (
 // the password.
 func parseConnConfig(dsn string) (*pgx.ConnConfig, error) {
 	if strings.TrimSpace(dsn) == "" {
-		return nil, errDatabaseURLRequired
+		return nil, ErrDatabaseURLRequired
 	}
 	config, err := pgx.ParseConfig(dsn)
 	if err != nil {
-		return nil, errInvalidDatabaseURL
+		return nil, ErrInvalidDatabaseURL
 	}
 	config.RuntimeParams["timezone"] = "UTC"
 	return config, nil
@@ -93,6 +93,10 @@ func Open(dsn, role string) (*bun.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	return openConfigured(connConfig, role), nil
+}
+
+func openConfigured(connConfig *pgx.ConnConfig, role string) *bun.DB {
 	configureQueryModes(connConfig)
 	pool := poolConfigForRole(role)
 	log.Printf(
@@ -108,7 +112,7 @@ func Open(dsn, role string) (*bun.DB, error) {
 	sqldb.SetMaxIdleConns(pool.MaxIdleConnections)
 	sqldb.SetConnMaxLifetime(pool.ConnectionMaxLifetime)
 	sqldb.SetConnMaxIdleTime(pool.ConnectionMaxIdleTime)
-	return bun.NewDB(sqldb, pgdialect.New()).WithQueryHook(newPoolObserverHook(log.Printf)), nil
+	return bun.NewDB(sqldb, pgdialect.New()).WithQueryHook(newPoolObserverHook(log.Printf))
 }
 
 // OpenPool returns a native pgx pool for work that database/sql cannot carry,
@@ -116,11 +120,11 @@ func Open(dsn, role string) (*bun.DB, error) {
 // same session settings as Open; the caller closes it.
 func OpenPool(ctx context.Context, dsn, role string) (*pgxpool.Pool, error) {
 	if strings.TrimSpace(dsn) == "" {
-		return nil, errDatabaseURLRequired
+		return nil, ErrDatabaseURLRequired
 	}
 	config, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
-		return nil, errInvalidDatabaseURL
+		return nil, ErrInvalidDatabaseURL
 	}
 	config.ConnConfig.RuntimeParams["timezone"] = "UTC"
 	config.AfterConnect = scanTimesInUTC

@@ -28,6 +28,12 @@ Reports never contain user or workspace identities, post text, prompts, media UR
 
 Known error types are recovered from typed errors, without reading their messages. A handler that writes a 5xx response without returning an error supplies only its HTTP method and status. The absence of an error type does not mean the request had no underlying error.
 
+### Database startup
+
+A `startup_failed` report uses the existing operation field. Older releases can send just `db_init` or `db_migrate`. Newer ones add a known reason, the migration number when available and a recognized PostgreSQL error code. For example, `db_migrate.schema_0117.duplicate_value.23505` means duplicate values blocked step 0117. The Owner console groups these failures by operation and shows the reason in the issue title. The report excludes database messages, addresses, names, queries and row values.
+
+The sender makes at most one attempt per operation per UTC day, even across restarts. It creates a marker in a `.startup` directory beside `OPENPOST_DIAGNOSTICS_STATE_FILE` before sending. If it cannot create the marker, it skips the report. Keep this directory on persistent storage with the installation ID. The [startup guide](https://openpo.st/docs/self-hosting/startup) explains the local messages.
+
 ## Investigate a report
 
 Compare the report's build with the current release and inspect changes since that version. Match its operation and UTC observation time against the reporting operator's local logs. Ask for the full local stack or error privately when the report lacks a known error type or points only to a route. An installation ID cannot identify its operator or grant access to their logs.

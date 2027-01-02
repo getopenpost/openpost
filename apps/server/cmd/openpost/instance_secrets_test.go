@@ -389,10 +389,10 @@ func TestMigrationFailureReportsOnlyShippedSchemaNumberAndCategory(t *testing.T)
 	require.ErrorAs(t, err, &stage)
 	require.ErrorContains(t, err, "already exists")
 	harness, reporter := newDiagnosticsHTTPHarness(t)
-	reporter.ReportStartupFailureSync(stage.stage, diagnostics.CodeStartupFailed)
+	reporter.ReportStartupFailureSync(diagnostics.DatabaseStartupOperation(stage.stage, err))
 	reports := harness.all()
 	require.Len(t, reports, 1)
-	require.Equal(t, "db_migrate.schema_0001.duplicate_table", reports[0].Operation)
+	require.Equal(t, "db_migrate.schema_0001.duplicate_table.42P07", reports[0].Operation)
 }
 
 func unpackV7Fixture(t *testing.T, dir string) string {

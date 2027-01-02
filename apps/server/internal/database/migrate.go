@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"database/sql/driver"
 	"embed"
 	"encoding/hex"
 	"errors"
@@ -48,6 +49,9 @@ const (
 // ErrV7SchemaTooOld reports a database from before v7.0. Only v7 can bring it
 // forward.
 var ErrV7SchemaTooOld = errors.New("database was created by an OpenPost older than v7.0")
+
+// ErrSchemaMissing means a non-migrating role started before the upgrade.
+var ErrSchemaMissing = errors.New("database schema is incomplete")
 
 // ErrUnknownSchema indicates an incompatible build, never a migration to replay.
 var ErrUnknownSchema = errors.New("database was migrated by a newer or different build")
@@ -179,6 +183,27 @@ func loadSchemaFiles(fsys fs.FS) ([]schemaFile, error) {
 	return files, nil
 }
 
+func acquireMigrationLock(ctx context.Context, conn *sql.Conn) error {
+	// Bound waits on a second upgrader or an old process holding a table.
+	// Keep any operator-supplied lock timeout and leave index builds unbounded.
+	if _, err := conn.ExecContext(ctx, `SELECT set_config('lock_timeout','2min',false)
+		WHERE current_setting('lock_timeout')='0'`); err != nil {
+		return fmt.Errorf("set migration lock timeout: %w", err)
+	}
+	var acquired bool
+	if err := conn.QueryRowContext(ctx, "SELECT pg_try_advisory_lock($1)", migrationLockID).Scan(&acquired); err != nil {
+		return fmt.Errorf("check migration lock: %w", err)
+	}
+	if acquired {
+		return nil
+	}
+	log.Print("Waiting for another OpenPost process to finish upgrading the database")
+	if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_lock($1)", migrationLockID); err != nil {
+		return fmt.Errorf("acquire migration lock: %w", err)
+	}
+	return nil
+}
+
 func migrate(ctx context.Context, db *bun.DB, files []schemaFile) (err error) {
 	conn, err := db.DB.Conn(ctx)
 	if err != nil {
@@ -186,14 +211,17 @@ func migrate(ctx context.Context, db *bun.DB, files []schemaFile) (err error) {
 	}
 	defer func() { _ = conn.Close() }()
 
-	if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_lock($1)", migrationLockID); err != nil {
-		return fmt.Errorf("acquire migration lock: %w", err)
+	// The migration session owns its lock timeout and temporary schema.
+	// Do not return either to the application's pool.
+	defer func() { _ = conn.Raw(func(any) error { return driver.ErrBadConn }) }()
+	if err := acquireMigrationLock(ctx, conn); err != nil {
+		return err
 	}
 	defer func() {
 		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		if _, unlockErr := conn.ExecContext(releaseCtx, "SELECT pg_advisory_unlock($1)", migrationLockID); unlockErr != nil && err == nil {
-			err = fmt.Errorf("release migration lock: %w", unlockErr)
+		if _, releaseErr := conn.ExecContext(releaseCtx, "SELECT pg_advisory_unlock($1)", migrationLockID); releaseErr != nil && err == nil {
+			err = fmt.Errorf("release migration lock: %w", releaseErr)
 		}
 	}()
 
@@ -277,7 +305,7 @@ func adoptV7Schema(ctx context.Context, conn *sql.Conn, baseline schemaFile) (bo
 			ErrV7SchemaTooOld, latestV7.Int64, OldestV7Migration, FinalV7Release,
 		)
 	case latestV7.Int64 > FinalV7Migration:
-		return false, fmt.Errorf("database is at v7 migration %d, newer than OpenPost %s (migration %d)", latestV7.Int64, FinalV7Release, FinalV7Migration)
+		return false, fmt.Errorf("database is at v7 migration %d, newer than OpenPost %s (migration %d): %w", latestV7.Int64, FinalV7Release, FinalV7Migration, ErrUnknownSchema)
 	}
 	if _, err := conn.ExecContext(ctx,
 		"INSERT INTO schema_versions (version, name) VALUES ($1, $2)",
@@ -322,7 +350,7 @@ func requireApplied(ctx context.Context, db bun.IDB, files []schemaFile) error {
 		return fmt.Errorf("detect schema_versions: %w", err)
 	}
 	if !exists {
-		return errors.New("schema_versions table is missing")
+		return fmt.Errorf("schema_versions table is missing: %w", ErrSchemaMissing)
 	}
 	var versions []int64
 	if err := db.NewRaw("SELECT version FROM schema_versions").Scan(ctx, &versions); err != nil {
@@ -334,7 +362,7 @@ func requireApplied(ctx context.Context, db bun.IDB, files []schemaFile) error {
 	}
 	for _, file := range files {
 		if !applied[file.Version] {
-			return fmt.Errorf("schema %s has not been applied", file.Name)
+			return fmt.Errorf("schema %s has not been applied: %w", file.Name, ErrSchemaMissing)
 		}
 	}
 	return nil

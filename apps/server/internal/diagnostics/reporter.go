@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -265,7 +266,7 @@ func (r *Reporter) collect(lane *lane, report Report) {
 // migrations). It performs one best-effort synchronous POST with a short
 // timeout and never panics, logs credentials, or blocks shutdown for long.
 // SIGKILL and abrupt shutdowns cannot be caught, so delivery is best-effort.
-func (r *Reporter) ReportStartupFailureSync(operation, errorCode string) {
+func (r *Reporter) ReportStartupFailureSync(operation string) {
 	r.mu.Lock()
 	decided := r.decided
 	installationID := r.installationID
@@ -280,7 +281,7 @@ func (r *Reporter) ReportStartupFailureSync(operation, errorCode string) {
 		Revision:       config.Revision,
 		Surface:        SurfaceBackend,
 		Operation:      operation,
-		ErrorCode:      errorCode,
+		ErrorCode:      CodeStartupFailed,
 		DBDriver:       config.DBDriver,
 		StorageDriver:  config.StorageDriver,
 		FirstSeen:      r.now().UTC(),
@@ -290,9 +291,39 @@ func (r *Reporter) ReportStartupFailureSync(operation, errorCode string) {
 	if err := ValidateReport(report); err != nil {
 		return
 	}
+	if !claimStartupReport(config.InstallationIDFile, report.Operation, report.FirstSeen) {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), defaultStartupSendTimeout)
 	defer cancel()
 	_ = r.postReport(ctx, strings.TrimRight(config.ReceiverURL, "/"), observed, report)
+}
+
+// Claim before sending so concurrent containers and even failed deliveries
+// get one attempt per UTC day. The installation ID already needs persistent
+// storage. An unwritable directory must not turn a restart loop into a flood.
+func claimStartupReport(identity, operation string, now time.Time) bool {
+	dir := strings.TrimSpace(identity) + ".startup"
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return false
+	}
+	day := now.Format(time.DateOnly)
+	marker, err := os.OpenFile(filepath.Join(dir, day+"."+operation), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return false
+	}
+	_ = marker.Close()
+	entries, _ := os.ReadDir(dir)
+	for _, entry := range entries {
+		date, cause, _ := strings.Cut(entry.Name(), ".")
+		if _, err := time.Parse(time.DateOnly, date); err != nil || date >= day || !entry.Type().IsRegular() {
+			continue
+		}
+		if _, _, ok := StartupAdvice(cause); ok {
+			_ = os.Remove(filepath.Join(dir, entry.Name()))
+		}
+	}
+	return true
 }
 
 // Flush delivers pending reports synchronously with the normal per-report

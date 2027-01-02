@@ -33,7 +33,7 @@ func startupReport(t *testing.T, publicURL func(receiver string) string, respond
 		DeploymentSecret:   "one-secret-every-role-of-a-deployment-has",
 		InstallationIDFile: filepath.Join(t.TempDir(), "id"), Version: "9.1.0",
 	})
-	reporter.ReportStartupFailureSync("db_init", CodeStartupFailed)
+	reporter.ReportStartupFailureSync("db_init")
 	require.NoError(t, reporter.Close())
 	return seen
 }

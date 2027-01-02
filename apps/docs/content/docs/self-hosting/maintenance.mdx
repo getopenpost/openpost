@@ -158,6 +158,8 @@ Read the startup error with `docker compose logs --tail=100 openpost` or, for `d
 
 ### The container keeps restarting
 
+For a database error, [match the last line to the startup guide](/self-hosting/startup).
+
 - `OPENPOST_ENCRYPTION_KEY is not set`, `is shorter than 32 characters` or `is a published example value` followed by `does not decrypt with it` means [automatic replacement](/self-hosting/upgrade-to-v8#weak-secrets-from-v7) stopped without changes. Set `OPENPOST_ENCRYPTION_KEY` to the original key.
 - `... protected by a different key that is not in /data/secrets/instance.json` means the replacement key is missing. Restore `/data/secrets/instance.json` from backup. The old weak value no longer works.
 - For `the generated encryption key ... does not match` or `cannot decrypt this database's data`, set the original `OPENPOST_ENCRYPTION_KEY` or restore `/data/secrets/instance.json`.
@@ -193,7 +195,7 @@ A password with characters such as `@`, `:`, `/`, `?`, `#` or `%` must be percen
 
 ### The import from v7 failed
 
-The log names the failing table or check, and OpenPost leaves the v7 file untouched. Fix the cause and restart, or follow [Upgrade to v8](/self-hosting/upgrade-to-v8#roll-back) to go back.
+Check [whether the import committed](/self-hosting/startup#an-import-from-v7-stopped) before retrying. If it stopped before commit, OpenPost leaves the v7 file untouched. Fix the cause and restart, or follow [Upgrade to v8](/self-hosting/upgrade-to-v8#roll-back) to go back.
 
 ### Sign-in fails or loops behind a proxy
 

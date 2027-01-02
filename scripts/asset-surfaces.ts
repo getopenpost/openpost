@@ -152,6 +152,7 @@ export const assetSurfaceManifest = {
     "logos/comparisons/postiz.svg",
     "logos/comparisons/metricool.webp",
     "logos/comparisons/hootsuite.svg",
+    "logos/comparisons/ferryman.png",
     "logos/comparisons/photoshop.svg",
     "logos/comparisons/davinci-resolve.png",
     "logos/comparisons/premiere-pro.svg",

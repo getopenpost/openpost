@@ -275,5 +275,81 @@ export const comparisonGuides = [
     ],
     next: { label: "See OpenPost pricing", href: "/pricing" },
   },
+  {
+    slug: "openpost-vs-ferryman",
+    comparison: {
+      name: "Ferryman",
+      logo: "/assets/logos/comparisons/ferryman.png",
+      category: "Publishing",
+    },
+    reviewedAt: "2027-01-02",
+    question: "OpenPost vs Ferryman: which should copy your posts?",
+    socialDescription:
+      "Compare OpenPost and Ferryman on which networks they copy from, what happens to a post that doesn’t fit, prices, and what else comes with the plan.",
+    answer:
+      "Pick Ferryman if you post from LinkedIn, TikTok or Twitch and want those posts copied. Pick OpenPost if you want a copy that would lose something to wait for you, with an inbox and image and video editors in the same plan.",
+    sections: [
+      {
+        title: "Ferryman copies from more places",
+        text: "Both tools notice what you publish in a network’s own app and post it to your other accounts. Ferryman covers origins that OpenPost doesn’t, and more places to send copies to.",
+        items: [
+          "It copies new posts from a public LinkedIn profile, TikTok videos, and Twitch clips you mark as Featured. OpenPost can’t copy from any of those three.",
+          "It can send copies to Substack Notes, Tumblr and Dev.to, which OpenPost doesn’t publish to.",
+          "It has a tool for moving older Shorts, TikToks and Instagram videos to your other accounts. OpenPost only copies what you publish after you turn a rule on.",
+        ],
+      },
+      {
+        title: "Ferryman’s plans differ by flows and posts a day",
+        text: "A flow is one origin and the accounts it copies to. Monthly prices in USD, with two months free on yearly billing and a 7-day trial. Its help center also describes a free plan for your first 10 posts.",
+        table: {
+          caption: "Ferryman plans",
+          columns: ["Plan", "Billing", "Flows", "Copies and accounts"],
+          rows: [
+            ["Creator", "$30/month", "3", "10 posts copied a day; 15 accounts"],
+            ["Pro", "$60/month", "6", "25 posts copied a day; 30 accounts; 5 people"],
+            ["Max", "$100/month", "Unlimited", "Unlimited copies and accounts under fair use"],
+          ],
+        },
+        items: ["One original counts once, however many accounts it goes to."],
+      },
+      openPostPlans,
+      {
+        title: "OpenPost copies from eight networks, and asks when a post doesn’t fit",
+        text: "You can copy from X, Bluesky, Mastodon, Threads, Instagram, Pixelfed, Facebook Pages and YouTube. Copying from X works on OpenPost Cloud only. Each rule can send copies by itself or ask you first.",
+        items: [
+          "A copy that would lose a picture, a poll or a content warning waits as a draft, and you get a message saying why.",
+          "A long post becomes a thread where the network has threads. Links are never cut.",
+          "Each rule copies up to 50 posts in 24 hours. Later ones wait for you. A workspace can have 25 rules.",
+        ],
+      },
+      {
+        title: "OpenPost fits better when copying is only part of the work",
+        text: "Ferryman also has drafts, a planner and analytics. Every OpenPost plan has those, plus an inbox for comments and replies, a screen recorder, and image and video editors. Copied posts sit in the same list as the ones you wrote.",
+        items: [
+          "You can run OpenPost on your own server for free, without copying from X.",
+          "With either tool, editing or deleting the original doesn’t change the copies.",
+        ],
+      },
+    ],
+    sources: [
+      { label: "Ferryman prices and plan limits", href: "https://ferryman.io/pricing" },
+      { label: "Ferryman help center", href: "https://ferryman.io/help" },
+      { label: "Networks Ferryman copies from and to", href: "https://ferryman.io/integrations" },
+      {
+        label: "Ferryman’s tool for older short videos",
+        href: "https://ferryman.io/features/bulk-short-form-backfill",
+      },
+      {
+        label: "Ferryman on edited and deleted posts",
+        href: "https://ferryman.io/blog/edit-delete-cross-posted-content",
+      },
+      {
+        label: "How OpenPost copies new posts",
+        href: "https://openpo.st/docs/workflows/copy-new-posts",
+      },
+      ...openPostSources,
+    ],
+    next: { label: "See OpenPost pricing", href: "/pricing" },
+  },
   ...creativeComparisons,
 ];

@@ -5,7 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -42,6 +44,56 @@ func authoredList(input AuthoredPostRequest, posts []AuthoredPost, position func
 	page := AuthoredPostPage{Posts: posts[:n], More: n < len(posts), Next: input.Position}
 	if n > 0 {
 		page.Next = position(posts[n-1])
+	}
+	return page
+}
+
+// A position in a feed without cursors of its own. Times are compared in whole
+// seconds, because some networks give no finer ones, so it also names its post.
+func timedPosition(p AuthoredPost) string {
+	return strconv.FormatInt(p.CreatedAt.Unix(), 10) + ":" + p.ID
+}
+
+// AuthoredSince is the second from which a feed without cursors is read again.
+func AuthoredSince(input AuthoredPostRequest) (time.Time, error) {
+	since := input.Since.Unix()
+	if input.Position != "" {
+		stamp, _, _ := strings.Cut(input.Position, ":")
+		at, err := strconv.ParseInt(stamp, 10, 64)
+		if err != nil {
+			return time.Time{}, authoredFailure("invalid_position")
+		}
+		since = max(since, at)
+	}
+	return time.Unix(max(since, 0), 0).UTC(), nil
+}
+
+// FreshAuthoredPosts cuts a list that comes newest first where an earlier read
+// ended. A post without an identity or a time never holds up the others.
+func FreshAuthoredPosts(input AuthoredPostRequest, posts []AuthoredPost) []AuthoredPost {
+	since, err := AuthoredSince(input)
+	if err != nil {
+		return nil
+	}
+	posts = slices.DeleteFunc(slices.Clone(posts), func(p AuthoredPost) bool {
+		return !safeContentID.MatchString(p.ID) || p.CreatedAt.IsZero()
+	})
+	end := slices.IndexFunc(posts, func(p AuthoredPost) bool {
+		return p.CreatedAt.Before(since) || timedPosition(p) == input.Position
+	})
+	if end < 0 {
+		return posts
+	}
+	return posts[:end]
+}
+
+// FreshAuthoredPage returns those of the fresh posts that the account made,
+// oldest first, and continues after all of them.
+func FreshAuthoredPage(input AuthoredPostRequest, fresh []AuthoredPost, own func(AuthoredPost) bool) AuthoredPostPage {
+	kept := slices.DeleteFunc(slices.Clone(fresh), func(p AuthoredPost) bool { return !own(p) })
+	page := authoredList(input, kept, timedPosition)
+	if len(fresh) > 0 {
+		page.seen(timedPosition(fresh[0]))
 	}
 	return page
 }

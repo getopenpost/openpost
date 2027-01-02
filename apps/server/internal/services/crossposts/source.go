@@ -33,6 +33,14 @@ func (s *Service) reader(ctx context.Context, account models.SocialAccount) plat
 	return reader
 }
 
+// support is what the account's network can tell now.
+func (s *Service) support(ctx context.Context, account models.SocialAccount) platform.AuthoredPostSupport {
+	if reader := s.reader(ctx, account); reader != nil {
+		return reader.AuthoredPostSupport()
+	}
+	return platform.AuthoredPostSupport{}
+}
+
 // origin says whether the account's new posts can be noticed now.
 func (s *Service) origin(ctx context.Context, account models.SocialAccount, budget bool) CrosspostOrigin {
 	origin := CrosspostOrigin{AccountID: account.ID}
@@ -56,6 +64,7 @@ func (s *Service) origin(ctx context.Context, account models.SocialAccount, budg
 		origin.Unavailable = reconnectSentence(account)
 	default:
 		origin.Available, origin.Typical = true, "minutes"
+		origin.ReviewRequired, origin.Note = support.NeedsReview, support.Note
 		if support.MinInterval >= time.Hour {
 			origin.Typical = "hours"
 		}

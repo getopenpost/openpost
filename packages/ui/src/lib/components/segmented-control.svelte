@@ -8,6 +8,7 @@
 		value: T;
 		label: string;
 		count?: number;
+		disabled?: boolean;
 		testId?: string;
 	}
 
@@ -55,6 +56,7 @@
 			)}
 			data-testid={option.testId}
 			aria-pressed={value === option.value}
+			disabled={option.disabled}
 			onclick={() => onchange(option.value)}
 			>{option.label}{#if option.count}<span class="text-xs tabular-nums">{option.count}</span
 				>{/if}</Button

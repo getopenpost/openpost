@@ -17,11 +17,22 @@ const watched: readonly Platform[] = ['threads', 'bluesky', 'mastodon'];
 
 const origins: Schemas['CrosspostOrigin'][] = accounts.map(({ id: account_id, platform }) =>
 	watched.includes(platform)
-		? { account_id, available: true, metered: false, typical: 'minutes' }
+		? {
+				account_id,
+				available: true,
+				metered: false,
+				review_required: false,
+				typical: 'minutes',
+				note:
+					platform === 'threads'
+						? 'Threads doesn’t say whether your profile is public. Choose Ask me first if it’s private.'
+						: undefined
+			}
 		: {
 				account_id,
 				available: false,
 				metered: false,
+				review_required: false,
 				unavailable: 'Posts made in this network’s own app cannot be read yet.'
 			}
 );

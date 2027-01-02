@@ -216,7 +216,7 @@ func (s *Service) advance(ctx context.Context, item *models.CrosspostItem) error
 		return err
 	}
 	if started {
-		err = s.holdUnwanted(ctx, item.ID, job.rule)
+		err = s.holdUnwanted(ctx, *item, job.rule)
 	} else if ended, startErr := s.start(ctx, &job, item); startErr != nil || ended {
 		return startErr
 	}
@@ -227,10 +227,18 @@ func (s *Service) advance(ctx context.Context, item *models.CrosspostItem) error
 }
 
 // holdUnwanted leaves drafts to a person that the rule would not publish any
-// more, because it changed while their files were checked.
-func (s *Service) holdUnwanted(ctx context.Context, itemID string, rule models.CrosspostRule) error {
+// more, because it or what the network tells changed while their files were checked.
+func (s *Service) holdUnwanted(ctx context.Context, item models.CrosspostItem, rule models.CrosspostRule) error {
+	itemID := item.ID
 	if rule.AskFirst {
 		return s.holdAll(ctx, itemID, "", "")
+	}
+	accounts, err := s.loadAccounts(ctx, s.db, []string{item.OriginAccountID})
+	if err != nil {
+		return err
+	}
+	if support := s.support(ctx, accounts[item.OriginAccountID]); support.NeedsReview {
+		return s.holdAll(ctx, itemID, "", support.Note)
 	}
 	destinations, err := loadDestinations(ctx, s.db, []string{rule.ID})
 	if err != nil {
@@ -302,7 +310,8 @@ func (s *Service) prepare(ctx context.Context, job *work) (bool, error) {
 		return ended, err
 	}
 
-	quiet := threadQuiet(s.reader(ctx, job.origin).AuthoredPostSupport())
+	support := s.support(ctx, job.origin)
+	quiet := threadQuiet(support)
 	if err := s.refresh(ctx, job, thread, quiet); err != nil {
 		return false, err
 	}
@@ -313,7 +322,7 @@ func (s *Service) prepare(ctx context.Context, job *work) (bool, error) {
 			return false, &postpone{until: job.item.DueAt, state: models.CrosspostItemWaiting}
 		}
 	}
-	if skip, untagged := skipReason(thread, job.rule); untagged {
+	if skip, untagged := skipReason(thread, job.rule, support.AudienceUnknown); untagged {
 		return true, s.forget(ctx, job.item.ID)
 	} else if skip != "" {
 		return true, s.finishSkipped(ctx, &job.item, skip)
@@ -333,6 +342,9 @@ func (s *Service) holdForAll(ctx context.Context, job *work, thread []platform.A
 	}
 	if reason := holdReason(thread, job.origin); reason != "" {
 		return reason, nil
+	}
+	if support := s.support(ctx, job.origin); support.NeedsReview && !job.rule.AskFirst {
+		return support.Note, nil
 	}
 	return s.overDailyLimit(ctx, job.item)
 }
@@ -402,7 +414,7 @@ func (s *Service) refresh(ctx context.Context, job *work, thread []platform.Auth
 
 // skipReason is set when the author or the rule keeps the post from being
 // copied. untagged means the rule never wanted it.
-func skipReason(thread []platform.AuthoredPost, rule models.CrosspostRule) (reason string, untagged bool) {
+func skipReason(thread []platform.AuthoredPost, rule models.CrosspostRule, audienceUnknown bool) (reason string, untagged bool) {
 	tagged := rule.OnlyTag == ""
 	for i, part := range thread {
 		switch {
@@ -410,7 +422,10 @@ func skipReason(thread []platform.AuthoredPost, rule models.CrosspostRule) (reas
 			return reasonNoCopy, false
 		case hasPhrase(part.Text, rule.SkipPhrase):
 			return reasonPhrase, false
-		case part.Audience != platform.AuthoredPublic && (i == 0 || part.Audience != platform.AuthoredUnlisted):
+		case part.Audience == platform.AuthoredPublic,
+			part.Audience == platform.AuthoredUnlisted && i > 0,
+			part.Audience == platform.AuthoredAudienceUnknown && audienceUnknown:
+		default:
 			reason = reasonNotPublic
 		}
 		tagged = tagged || hasTag(part.Text, rule.OnlyTag)

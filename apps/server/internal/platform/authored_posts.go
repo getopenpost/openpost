@@ -33,7 +33,15 @@ type AuthoredPostSupport struct {
 	Supported bool
 	// UnavailableReason is a sentence for people, set when Supported is false.
 	UnavailableReason string
-	RequiredScopes    []string
+	// AudienceUnknown is set when the network never says who can see a post.
+	// AuthoredAudienceUnknown then says nothing against copying one.
+	AudienceUnknown bool
+	// NeedsReview is set when something a copy would lose, such as a poll,
+	// cannot be seen. Every copy then waits for its person.
+	NeedsReview bool
+	// Note tells people what OpenPost cannot see, in a sentence or two.
+	Note           string
+	RequiredScopes []string
 	// MinInterval is the shortest polite time between two checks of one account.
 	MinInterval time.Duration
 	// ThreadQuiet is how long after the author's last part a thread counts as
@@ -91,7 +99,8 @@ const (
 	// Authors use it for the later parts of a thread.
 	AuthoredUnlisted AuthoredAudience = "unlisted"
 	AuthoredLimited  AuthoredAudience = "limited"
-	// AuthoredAudienceUnknown must be treated like a limited audience.
+	// AuthoredAudienceUnknown must be treated like a limited audience, unless
+	// the reader's support says that its network never tells.
 	AuthoredAudienceUnknown AuthoredAudience = ""
 )
 

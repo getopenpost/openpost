@@ -67,14 +67,27 @@ beforeEach(() => {
 	settings = {
 		rules: [],
 		origins: [
-			{ account_id: 'bluesky', available: true, metered: false, typical: 'minutes' },
+			{
+				account_id: 'bluesky',
+				available: true,
+				metered: false,
+				review_required: false,
+				typical: 'minutes'
+			},
 			{
 				account_id: 'linkedin',
 				available: false,
 				metered: false,
+				review_required: false,
 				unavailable: 'LinkedIn does not let apps read personal posts.'
 			},
-			{ account_id: 'mastodon', available: true, metered: false, typical: 'minutes' }
+			{
+				account_id: 'mastodon',
+				available: true,
+				metered: false,
+				review_required: false,
+				typical: 'minutes'
+			}
 		]
 	};
 	items = [];
@@ -174,6 +187,58 @@ it('keeps an account that cannot be read in the list and says why', async () => 
 	await expect
 		.element(screen.getByText('LinkedIn does not let apps read personal posts.'))
 		.toBeVisible();
+});
+
+it('says what a network does not tell, and only asks where that matters', async () => {
+	settings.origins = [
+		{
+			account_id: 'bluesky',
+			available: true,
+			metered: false,
+			review_required: false,
+			note: 'Nobody can tell who sees these.'
+		},
+		{
+			account_id: 'mastodon',
+			available: true,
+			metered: false,
+			review_required: true,
+			note: 'Check each copy first.'
+		}
+	];
+	const post = vi.spyOn(client, 'POST').mockImplementation(vi.fn(async () => answer(rule)));
+	const screen = await open();
+	await page.viewport(320, 700);
+	await screen.getByRole('button', { name: 'Choose accounts' }).click();
+	const form = screen.getByRole('dialog');
+	const automatic = form.getByRole('button', { name: 'Post automatically' });
+	const ask = form.getByRole('button', { name: 'Ask me first' });
+	const pressed = (control: Locator, value: boolean) =>
+		expect.element(control).toHaveAttribute('aria-pressed', String(value));
+
+	await form.getByLabelText('From').click();
+	await screen.getByRole('option', { name: /ana\.example/ }).click();
+	await expect.element(form.getByText('Nobody can tell who sees these.')).toBeVisible();
+	await pressed(automatic, true);
+	await ask.click();
+	await expect.element(form.getByText('Nobody can tell who sees these.')).not.toBeInTheDocument();
+	await automatic.click();
+	await expect.element(form.getByText('Nobody can tell who sees these.')).toBeVisible();
+
+	await form.getByLabelText('From').click();
+	await screen.getByRole('option', { name: /Mastodon/ }).click();
+	await expect.element(automatic).toBeDisabled();
+	await pressed(ask, true);
+	await expect.element(form.getByText('Check each copy first.')).toBeVisible();
+	await form.getByRole('checkbox', { name: 'Ana Reis' }).click();
+	await expect.element(form.getByText(/become drafts for LinkedIn/)).toBeVisible();
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+	await form.getByRole('button', { name: 'Start copying' }).click();
+	await vi.waitFor(() =>
+		expect(post).toHaveBeenCalledExactlyOnceWith('/crosspost-rules', {
+			body: expect.objectContaining({ origin_account_id: 'mastodon', ask_first: true })
+		})
+	);
 });
 
 it('keeps what was typed when someone else changed the rule first', async () => {

@@ -11695,6 +11695,10 @@ export interface components {
             available: boolean;
             /** @description The network charges for each post it reports, which counts toward the workspace's monthly X usage */
             metered: boolean;
+            /** @description What the network does not tell OpenPost about posts of this account */
+            note?: string;
+            /** @description OpenPost cannot see everything a copy would lose, so a rule can only run with ask_first */
+            review_required: boolean;
             /**
              * @description How soon a new post is usually noticed
              * @enum {string}
@@ -11710,7 +11714,7 @@ export interface components {
              * @example https://example.com/api/v1/schemas/CrosspostRule.json
              */
             readonly $schema?: string;
-            /** @description Prepare a draft and ask instead of publishing the copy */
+            /** @description Prepare a draft and ask instead of publishing the copy. Always true when the origin needs review */
             ask_first: boolean;
             created_at: string;
             /**

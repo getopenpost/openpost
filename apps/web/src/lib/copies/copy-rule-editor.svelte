@@ -90,7 +90,10 @@
 			.sort((a, b) => Number(a.disabled) - Number(b.disabled))
 	);
 	const destinations = $derived(accounts.filter(({ id }) => id !== choices.origin_account_id));
-	const sentence = $derived(choices.origin_account_id ? copySentence(choices, accounts) : '');
+	const asks = $derived(choices.ask_first || Boolean(origin?.review_required));
+	const sentence = $derived(
+		choices.origin_account_id ? copySentence({ ...choices, ask_first: asks }, accounts) : ''
+	);
 	const waitLabel = (minutes: (typeof WAITS)[number]) =>
 		minutes === 0
 			? m.copies_wait_none()
@@ -99,7 +102,7 @@
 				: m.common_minutes({ minutes });
 	const chosenOptions = $derived(
 		[
-			choices.ask_first ? m.copies_mode_ask() : m.copies_mode_auto(),
+			!origin?.note && (asks ? m.copies_mode_ask() : m.copies_mode_auto()),
 			waitLabel(choices.delay_minutes),
 			plainTag(choices.only_tag) && `#${plainTag(choices.only_tag)}`
 		]
@@ -184,6 +187,7 @@
 		const editing = base;
 		const input = {
 			...$state.snapshot(choices),
+			ask_first: asks,
 			only_tag: plainTag(choices.only_tag),
 			skip_phrase: choices.skip_phrase.trim()
 		};
@@ -221,129 +225,128 @@
 			}}
 		>
 			<Panel.Body>
-				<fieldset disabled={saving} class="grid min-w-0 grid-cols-1 gap-5">
-					<FormField
-						id="copy-from"
-						label={m.common_from()}
-						error={fromError}
-						touched={submitted}
-						description={origin?.metered
-							? m.copies_metered()
-							: origin?.typical === 'hours'
-								? m.copies_hours()
-								: undefined}
-					>
-						{#snippet children({ id, describedBy, invalid })}
-							<AppSelect
-								{id}
-								value={choices.origin_account_id}
-								options={sources}
-								placeholder={m.copies_choose_from()}
-								contentClass="max-w-(--bits-select-anchor-width)"
-								ariaDescribedBy={describedBy}
-								ariaInvalid={invalid}
-								onValueChange={copyFrom}
-							/>
-						{/snippet}
-					</FormField>
-
-					<div role="group" aria-labelledby="copy-to" class="min-w-0 space-y-2" data-copy-to>
-						<p id="copy-to" class="text-sm font-medium">{m.media_to()}</p>
-						<AccountPickerList
-							accounts={destinations}
-							columns="single"
-							searchText={(account) =>
-								`${accountName(account)} ${account.account_username} ${getPlatformName(account.platform)}`}
+				<!-- A fieldset that is the grid itself keeps an old height when a row joins, and the accounts vanish. -->
+				<fieldset disabled={saving} class="min-w-0">
+					<div class="grid grid-cols-1 gap-5">
+						<FormField
+							id="copy-from"
+							label={m.common_from()}
+							error={fromError}
+							touched={submitted}
+							description={origin?.metered
+								? m.copies_metered()
+								: origin?.typical === 'hours'
+									? m.copies_hours()
+									: undefined}
 						>
-							{#snippet children(account)}
-								<AccountPickerRow
-									name={accountName(account)}
-									platform={account.platform}
-									avatarUrl={account.account_avatar_url}
-									selected={choices.destination_account_ids.includes(account.id)}
-									onToggle={() => toggleDestination(account.id)}
+							{#snippet children({ id, describedBy, invalid })}
+								<AppSelect
+									{id}
+									value={choices.origin_account_id}
+									options={sources}
+									placeholder={m.copies_choose_from()}
+									contentClass="max-w-(--bits-select-anchor-width)"
+									ariaDescribedBy={describedBy}
+									ariaInvalid={invalid}
+									onValueChange={copyFrom}
 								/>
 							{/snippet}
-						</AccountPickerList>
-						<FieldFeedback id="copy-to-error" error={toError} touched={submitted} />
-					</div>
+						</FormField>
 
-					{#if sentence}
-						<div class="space-y-3 rounded-lg bg-muted p-4 text-sm">
-							<CopyFlow
-								from={choices.origin_account_id}
-								to={choices.destination_account_ids}
-								{accounts}
-							/>
-							<p class="font-medium wrap-anywhere" aria-live="polite">{sentence}</p>
-							{#if !rule}<p class="text-muted-foreground">{m.copies_double()}</p>{/if}
+						<div role="group" aria-labelledby="copy-to" class="min-w-0 space-y-2" data-copy-to>
+							<p id="copy-to" class="text-sm font-medium">{m.media_to()}</p>
+							<AccountPickerList
+								accounts={destinations}
+								columns="single"
+								searchText={(account) =>
+									`${accountName(account)} ${account.account_username} ${getPlatformName(account.platform)}`}
+							>
+								{#snippet children(account)}
+									<AccountPickerRow
+										name={accountName(account)}
+										platform={account.platform}
+										avatarUrl={account.account_avatar_url}
+										selected={choices.destination_account_ids.includes(account.id)}
+										onToggle={() => toggleDestination(account.id)}
+									/>
+								{/snippet}
+							</AccountPickerList>
+							<FieldFeedback id="copy-to-error" error={toError} touched={submitted} />
 						</div>
-					{/if}
 
-					<Disclosure summary={m.common_more_options()} description={chosenOptions}>
-						<div class="grid grid-cols-1 gap-5 pt-1">
-							<div class="space-y-2">
-								<p class="text-sm font-medium">{m.copies_mode()}</p>
-								<SegmentedControl
-									label={m.copies_mode()}
-									fill
-									value={choices.ask_first ? 'ask' : 'auto'}
-									options={[
-										{ value: 'auto', label: m.copies_mode_auto() },
-										{ value: 'ask', label: m.copies_mode_ask() }
-									]}
-									onchange={(value) => (choices.ask_first = value === 'ask')}
+						{#if sentence}
+							<div class="space-y-3 rounded-lg bg-muted p-4 text-sm">
+								<CopyFlow
+									from={choices.origin_account_id}
+									to={choices.destination_account_ids}
+									{accounts}
 								/>
-								{#if choices.ask_first}
-									<p class="text-xs leading-5 text-muted-foreground">{m.copies_mode_ask_hint()}</p>
-								{/if}
+								<p class="font-medium wrap-anywhere" aria-live="polite">{sentence}</p>
+								{#if !rule}<p class="text-muted-foreground">{m.copies_double()}</p>{/if}
 							</div>
-							<FormField id="copy-wait" label={m.copies_wait()} description={m.copies_wait_hint()}>
-								{#snippet children({ id, describedBy })}
-									<AppSelect
-										{id}
-										value={String(choices.delay_minutes)}
-										options={WAITS.map((minutes) => ({
-											value: String(minutes),
-											label: waitLabel(minutes)
-										}))}
-										ariaDescribedBy={describedBy}
-										onValueChange={(value) =>
-											(choices.delay_minutes =
-												WAITS.find((minutes) => String(minutes) === value) ?? 0)}
-									/>
-								{/snippet}
-							</FormField>
-							<FormField id="copy-tag" label={m.copies_tag()} description={m.copies_tag_hint()}>
-								{#snippet children({ id, describedBy })}
-									<Input
-										{id}
-										dir="auto"
-										maxlength={100}
-										autocapitalize="none"
-										autocomplete="off"
-										spellcheck={false}
-										placeholder={m.common_optional()}
-										bind:value={choices.only_tag}
-										aria-describedby={describedBy}
-									/>
-								{/snippet}
-							</FormField>
-							<FormField id="copy-skip" label={m.copies_skip()} description={m.copies_skip_hint()}>
-								{#snippet children({ id, describedBy })}
-									<Input
-										{id}
-										dir="auto"
-										maxlength={100}
-										autocomplete="off"
-										placeholder={m.common_optional()}
-										bind:value={choices.skip_phrase}
-										aria-describedby={describedBy}
-									/>
-								{/snippet}
-							</FormField>
-						</div>
-					</Disclosure>
+						{/if}
+
+						<!-- What a network does not say decides this choice, so it is not tucked away. -->
+						{#if origin?.note}{@render mode()}{/if}
+
+						<Disclosure summary={m.common_more_options()} description={chosenOptions}>
+							<div class="grid grid-cols-1 gap-5 pt-1">
+								{#if !origin?.note}{@render mode()}{/if}
+								<FormField
+									id="copy-wait"
+									label={m.copies_wait()}
+									description={m.copies_wait_hint()}
+								>
+									{#snippet children({ id, describedBy })}
+										<AppSelect
+											{id}
+											value={String(choices.delay_minutes)}
+											options={WAITS.map((minutes) => ({
+												value: String(minutes),
+												label: waitLabel(minutes)
+											}))}
+											ariaDescribedBy={describedBy}
+											onValueChange={(value) =>
+												(choices.delay_minutes =
+													WAITS.find((minutes) => String(minutes) === value) ?? 0)}
+										/>
+									{/snippet}
+								</FormField>
+								<FormField id="copy-tag" label={m.copies_tag()} description={m.copies_tag_hint()}>
+									{#snippet children({ id, describedBy })}
+										<Input
+											{id}
+											dir="auto"
+											maxlength={100}
+											autocapitalize="none"
+											autocomplete="off"
+											spellcheck={false}
+											placeholder={m.common_optional()}
+											bind:value={choices.only_tag}
+											aria-describedby={describedBy}
+										/>
+									{/snippet}
+								</FormField>
+								<FormField
+									id="copy-skip"
+									label={m.copies_skip()}
+									description={m.copies_skip_hint()}
+								>
+									{#snippet children({ id, describedBy })}
+										<Input
+											{id}
+											dir="auto"
+											maxlength={100}
+											autocomplete="off"
+											placeholder={m.common_optional()}
+											bind:value={choices.skip_phrase}
+											aria-describedby={describedBy}
+										/>
+									{/snippet}
+								</FormField>
+							</div>
+						</Disclosure>
+					</div>
 				</fieldset>
 			</Panel.Body>
 			<Panel.Footer>
@@ -370,3 +373,24 @@
 		</form>
 	</Panel.Content>
 </Panel.Root>
+
+{#snippet mode()}
+	<div class="space-y-2">
+		<p class="text-sm font-medium">{m.copies_mode()}</p>
+		<SegmentedControl
+			label={m.copies_mode()}
+			fill
+			value={asks ? 'ask' : 'auto'}
+			options={[
+				{ value: 'auto', label: m.copies_mode_auto(), disabled: origin?.review_required },
+				{ value: 'ask', label: m.copies_mode_ask() }
+			]}
+			onchange={(value) => (choices.ask_first = value === 'ask')}
+		/>
+		{#if origin?.note && (origin.review_required || !asks)}
+			<p class="text-ui-start text-xs leading-5 text-muted-foreground" dir="auto">{origin.note}</p>
+		{:else if asks}
+			<p class="text-xs leading-5 text-muted-foreground">{m.copies_mode_ask_hint()}</p>
+		{/if}
+	</div>
+{/snippet}

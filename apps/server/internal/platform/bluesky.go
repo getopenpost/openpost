@@ -809,12 +809,12 @@ func (b *BlueskyAdapter) ResumePublish(ctx context.Context, accessToken, account
 	if !errors.As(err, &answer) || answer.Code != "RecordNotFound" {
 		return pendingBlueskyPost(key), NotAboutWrite(fmt.Errorf("looking up bluesky post: %w", err))
 	}
-	if pending, err := req.MaySend(pendingBlueskyPost(key)); err != nil {
-		return pending, err
-	}
 	record, err := b.preparePostRecord(ctx, accessToken, accountID, req)
 	if err != nil {
 		return pendingBlueskyPost(key), NotAboutWrite(err)
+	}
+	if pending, err := req.MaySend(pendingBlueskyPost(key)); err != nil {
+		return pending, err
 	}
 	return b.createPostRecord(ctx, accessToken, accountID, req, key, record, gate)
 }

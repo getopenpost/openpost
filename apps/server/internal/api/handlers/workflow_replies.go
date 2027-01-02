@@ -108,8 +108,17 @@ var _ workflows.EffectFollower = workflowActions{}
 // FollowEffect finds the reply that a failed run had handed over. One that has
 // not gone out is taken back, so that the retry sends its own right away.
 func (a workflowActions) FollowEffect(ctx context.Context, input workflows.EffectRequest) (map[string]any, error) {
-	// Whoever was told to look at the post decides that the reply is missing.
-	if input.Kind != workflows.KindReply || input.Previous["status"] == replyUnconfirmed || input.Inputs["run_at"] == nil {
+	if input.Kind != workflows.KindReply || input.Inputs["run_at"] == nil {
+		return nil, nil
+	}
+	renditionID := workflowText(input.Inputs, "rendition_id")
+	if input.Previous["status"] == replyUnconfirmed {
+		// Whoever was told to look at the post decides that the reply is missing,
+		// unless the network has confirmed it since.
+		jobID := workflowText(input.Previous, "job_id")
+		if result, _ := a.replyOutcome(ctx, renditionID, jobID); result.Output["status"] == "published" {
+			return queuedReplyOutput(renditionID, jobID), nil
+		}
 		return nil, nil
 	}
 	jobID, err := a.queuedReply(ctx, input)
@@ -127,7 +136,7 @@ func (a workflowActions) FollowEffect(ctx context.Context, input workflows.Effec
 	if err != nil || len(taken) > 0 {
 		return nil, err
 	}
-	return queuedReplyOutput(workflowText(input.Inputs, "rendition_id"), jobID), nil
+	return queuedReplyOutput(renditionID, jobID), nil
 }
 
 const goneReply = "This post is no longer in OpenPost."
@@ -163,8 +172,8 @@ func (a workflowActions) replyOutcome(ctx context.Context, renditionID, jobID st
 		kept, err = db.NewSelect().Model((*models.Rendition)(nil)).Where("id = ?", renditionID).Exists(ctx)
 		switch {
 		case err == nil && kept:
-			result.Output["status"] = replyUnconfirmed
-			return result, errors.New("this reply left the queue without a result; check the post before you send it again")
+			// Finished jobs are not kept forever. What was written is.
+			return a.writtenReply(ctx, result, jobID, "this reply left the queue before it was sent")
 		case err == nil:
 			return skippedReply(renditionID, goneReply), nil
 		}
@@ -175,7 +184,7 @@ func (a workflowActions) replyOutcome(ctx context.Context, renditionID, jobID st
 	case job.Status == jobregistry.StatusCompleted:
 		result.Output["status"] = "published"
 	case job.Status == jobregistry.StatusFailed:
-		return a.failedReply(ctx, result, jobID, job.LastError)
+		return a.writtenReply(ctx, result, jobID, textutil.FirstNonEmpty(job.LastError, "the network did not take this reply"))
 	default:
 		result.Pending = true
 		result.RetryAfter = min(max(time.Until(job.RunAt), soonestReplyCheck), latestReplyCheck)
@@ -183,9 +192,9 @@ func (a workflowActions) replyOutcome(ctx context.Context, renditionID, jobID st
 	return result, nil
 }
 
-// failedReply tells a reply that never went out from one the network has, or may
-// have. Only the first can be sent again without looking there.
-func (a workflowActions) failedReply(ctx context.Context, result workflows.EffectResult, jobID, reason string) (workflows.EffectResult, error) {
+// writtenReply tells a reply that never went out, for this reason, from one the
+// network has, or may have. Only the first can be sent again without looking there.
+func (a workflowActions) writtenReply(ctx context.Context, result workflows.EffectResult, jobID, reason string) (workflows.EffectResult, error) {
 	var sent []string
 	err := a.publications.db.NewSelect().Model((*models.ProviderWriteAttempt)(nil)).Column("status").
 		Where("job_id = ? AND status IN (?)", jobID, bun.List(unsettledWriteStatuses)).
@@ -200,7 +209,7 @@ func (a workflowActions) failedReply(ctx context.Context, result workflows.Effec
 		return result, errors.New("this reply may already be live; check the post before you send it again")
 	default:
 		result.Output["status"] = "failed"
-		return result, errors.New(textutil.FirstNonEmpty(reason, "the network did not take this reply"))
+		return result, errors.New(reason)
 	}
 	return result, nil
 }

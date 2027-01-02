@@ -383,7 +383,9 @@ func (t *ThreadsAdapter) ReplyToComment(ctx context.Context, accessToken, userID
 	if err != nil {
 		return "", NotSent(threadsStatusError(threadsFinal, nil, err))
 	}
-	return t.publishContainer(ctx, accessToken, userID, containerID)
+	return retryMetaPropagation(ctx, func() (string, error) {
+		return t.publishContainer(ctx, accessToken, userID, containerID)
+	}, threadsNotReady)
 }
 
 func (t *ThreadsAdapter) HideComment(ctx context.Context, accessToken, _ string, commentID string) error {
@@ -690,7 +692,7 @@ func (t *ThreadsAdapter) publishContainer(ctx context.Context, accessToken, user
 		oauthParamAccessToken: accessToken,
 	}
 
-	respBody, err := doMetaPropagationForm(ctx, publishURL, payload, metaCodeKey{code: "24", subcode: "4279009"})
+	respBody, err := DoFormURLEncoded(ctx, http.MethodPost, publishURL, payload, nil)
 	if err != nil {
 		return "", &MediaItemError{Operation: MediaItemPublishContainer, Err: err}
 	}

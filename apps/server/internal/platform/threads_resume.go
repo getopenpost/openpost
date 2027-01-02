@@ -20,7 +20,7 @@ const (
 	threadsPublishing = "publishing"
 
 	// threadsPublishWindow is how long after the publish intent a live post can
-	// still be this one. The readiness retries alone span about 20 seconds.
+	// still be this one.
 	threadsPublishWindow = time.Minute
 )
 
@@ -294,9 +294,24 @@ func threadsPostIDInWindow(posts []threadsGraphComment, writeTime time.Time) str
 	return match
 }
 
-// publishReadyContainer makes the one irreversible call. Once its intent is
-// saved, only an explicit "not ready" answer makes the container usable again.
+// publishReadyContainer repeats the call while Threads answers that a container
+// it reported as finished is not ready.
 func (t *ThreadsAdapter) publishReadyContainer(ctx context.Context, token, userID string, req *PublishRequest, id string) (PublishResult, error) {
+	return retryMetaPropagation(ctx, func() (PublishResult, error) {
+		return t.publishContainerOnce(ctx, token, userID, req, id)
+	}, threadsNotReady)
+}
+
+// threadsNotReady is the only answer to threads_publish that leaves a container
+// usable.
+func threadsNotReady(err *HTTPError) bool {
+	answer := err.providerFacts()
+	return answer.status == http.StatusBadRequest && answer.code == "24" && answer.subcode == "4279009"
+}
+
+// publishContainerOnce makes the one irreversible call. Once its intent is
+// saved, only an explicit "not ready" answer makes the container usable again.
+func (t *ThreadsAdapter) publishContainerOnce(ctx context.Context, token, userID string, req *PublishRequest, id string) (PublishResult, error) {
 	if pending, err := req.MaySend(pendingThreads(threadsFinal, []string{id})); err != nil {
 		return pending, err
 	}
@@ -314,8 +329,7 @@ func (t *ThreadsAdapter) publishReadyContainer(ctx context.Context, token, userI
 	if !errors.As(err, &providerErr) {
 		return intent, err
 	}
-	answer := providerErr.providerFacts()
-	if answer.status == http.StatusBadRequest && answer.code == "24" && answer.subcode == "4279009" {
+	if threadsNotReady(providerErr) {
 		reusable := pendingThreads(threadsFinal, []string{id})
 		if checkpointErr := req.Checkpoint(reusable); checkpointErr != nil {
 			return intent, checkpointErr

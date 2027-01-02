@@ -321,11 +321,16 @@ func (s *Service) publishRenditionReply(
 
 // requireWorkflowRun refuses a reply whose run was cancelled or failed. A worker
 // that had the reply in hand at that moment, or repeats it later, stops here.
+// Cancelling a run locks the jobs of its replies, so the job comes first: what is
+// read after that is the last word.
 func requireWorkflowRun(runID string) func(context.Context, bun.IDB) error {
 	if runID == "" {
 		return nil
 	}
 	return func(ctx context.Context, db bun.IDB) error {
+		if err := providerwrite.RequireCurrentJobExecution(ctx, db, ""); err != nil {
+			return err
+		}
 		active, err := workflows.RunActive(ctx, db, runID)
 		if err == nil && !active {
 			err = errRunEnded

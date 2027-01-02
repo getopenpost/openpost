@@ -232,14 +232,34 @@ func TestWorkflowReplyWhosePostIsRemoved(t *testing.T) {
 		require.Equal(t, gone, result.Output["reason"])
 		require.Empty(t, s.jobs(t))
 	})
-	t.Run("only the reply is gone", func(t *testing.T) {
-		t.Parallel()
-		s := newWorkflowReplyTest(t).queued(t)
-		s.change(t, `DELETE FROM jobs`)
-		result, err := s.actions.Execute(t.Context(), s.input)
-		require.EqualError(t, err, "this reply left the queue without a result; check the post before you send it again")
-		require.Equal(t, "unconfirmed", result.Output["status"])
-	})
+}
+
+// Finished jobs are not kept forever. What was written to the network is.
+func TestWorkflowReplyWhoseJobIsGone(t *testing.T) {
+	t.Parallel()
+	const neverSent = "this reply left the queue before it was sent"
+	for name, tc := range map[string]struct{ attempt, status, message string }{
+		"never sent":      {"", "failed", neverSent},
+		"refused":         {"definite_failure", "failed", neverSent},
+		"never confirmed": {"ambiguous", "unconfirmed", "this reply may already be live; check the post before you send it again"},
+		"live":            {"accepted", "published", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newWorkflowReplyTest(t).queued(t)
+			if tc.attempt != "" {
+				seedPipelineAttempt(t, s.db, "attempt", s.jobs(t)[0].ID, "rendition-live", tc.attempt)
+			}
+			s.change(t, `DELETE FROM jobs`)
+			result, err := s.actions.Execute(t.Context(), s.input)
+			require.Equal(t, tc.status, result.Output["status"])
+			if tc.message == "" {
+				require.NoError(t, err)
+			} else {
+				require.EqualError(t, err, tc.message)
+			}
+		})
+	}
 }
 
 func (s workflowReplyTest) stop(ctx context.Context, runID string) error {
@@ -435,6 +455,25 @@ func TestAnUnconfirmedReplyIsSentAgainOnlyOnPurpose(t *testing.T) {
 	require.Equal(t, workflows.StateWaiting, again.State)
 	require.NotEqual(t, first, again.Steps[0].Output["job_id"])
 	require.Len(t, s.jobs(t), 2)
+}
+
+// The network can confirm a reply after someone was told to look at the post.
+func TestAReplyThatIsConfirmedLaterIsNotSentAgain(t *testing.T) {
+	t.Parallel()
+	s := newReplyRuns(t)
+	run := s.start(t)
+	first := s.jobs(t)[0].ID
+	seedPipelineAttempt(t, s.db, "attempt", first, "rendition-live", "ambiguous")
+	s.setJob(t, jobregistry.StatusFailed, "connection reset", time.Now().UTC())
+	s.failAround(t, run.ID)
+	told := s.retry(t, run.ID)
+	require.Equal(t, "unconfirmed", told.Steps[0].Output["status"])
+
+	s.change(t, `UPDATE provider_write_attempts SET status = 'accepted'`)
+	again := s.retry(t, told.ID)
+	require.Equal(t, workflows.StateSucceeded, again.State, again.Error)
+	require.Equal(t, first, again.Steps[0].Output["job_id"])
+	require.Len(t, s.jobs(t), 1)
 }
 
 func TestARetryOfARetryFollowsTheSameReply(t *testing.T) {

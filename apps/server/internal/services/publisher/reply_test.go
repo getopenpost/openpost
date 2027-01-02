@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
+	"github.com/openpost/backend/internal/services/publishrecovery"
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/stretchr/testify/require"
@@ -150,6 +151,39 @@ func TestAnEndedRunDoesNotRepeatAnUnconfirmedReply(t *testing.T) {
 	require.Contains(t, statuses, providerwrite.StatusAmbiguous, "the first one may still be live")
 }
 
+// Cancelling a run locks the jobs of its replies. A worker that meets it right
+// before it repeats a reply waits for it, and then sends nothing.
+func TestCancellingARunStopsAWorkerThatIsAboutToRepeatItsReply(t *testing.T) {
+	t.Parallel()
+	adapter := &answeringAdapter{safety: platform.PublishResult{RetrySafety: platform.PublishRetryIdempotent, IdempotencyTTL: time.Hour}}
+	srv := newPublisherLifecycleTestServer(t, adapter)
+	srv.queueReply(t, replyRunID)
+	adapter.answer = func(int) (platform.PublishResult, error) {
+		return platform.PublishResult{}, errors.New("connection reset")
+	}
+	require.True(t, deliveryfailure.Classify(srv.sendReply(t)).Retryable)
+
+	ctx, payload := srv.claimJob(t, replyJobID)
+	cancelling, err := srv.db.BeginTx(t.Context(), nil)
+	require.NoError(t, err)
+	defer func() { _ = cancelling.Rollback() }()
+	_, err = cancelling.NewRaw(`UPDATE workflow_runs SET state = 'cancelled' WHERE id = ?`, replyRunID).Exec(t.Context())
+	require.NoError(t, err)
+	_, err = cancelling.NewRaw(`SELECT id FROM jobs WHERE id = ? FOR UPDATE`, replyJobID).Exec(t.Context())
+	require.NoError(t, err)
+	repeated := make(chan error, 1)
+	go func() { repeated <- srv.service.HandlePublishPublicationJob(ctx, payload) }()
+	require.Eventually(t, func() bool {
+		var waiting int
+		err := srv.db.NewRaw(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(t.Context(), &waiting)
+		return err == nil && waiting == 1
+	}, 10*time.Second, 20*time.Millisecond, "the worker waits for the cancellation")
+	require.NoError(t, cancelling.Commit())
+
+	require.Equal(t, "workflow_run_ended", deliveryfailure.Classify(<-repeated).Code)
+	require.Equal(t, 1, adapter.sent)
+}
+
 func TestAReplyThatIsNotSentCostsNothing(t *testing.T) {
 	t.Parallel()
 	adapter := &answeringAdapter{}
@@ -223,6 +257,58 @@ func (s *publisherLifecycleTestServer) makeReplyDue(t *testing.T) {
 	t.Helper()
 	_, err := s.db.NewUpdate().Model((*models.ProviderWriteAttempt)(nil)).Set("reconcile_after = NULL").Where("job_id = ?", replyJobID).Exec(t.Context())
 	require.NoError(t, err)
+}
+
+// pausedAdapter lets a test decide what happens while a worker continues a reply.
+type pausedAdapter struct {
+	*answeringAdapter
+	resume func(*platform.PublishRequest) (platform.PublishResult, error)
+}
+
+func (a *pausedAdapter) ResumePublish(_ context.Context, _, _ string, req *platform.PublishRequest, _ string) (platform.PublishResult, error) {
+	return a.resume(req)
+}
+
+// A worker can be paused for so long that another one takes over and sends the
+// reply. When it wakes up its run may have ended, but the reply may be live.
+func TestAWorkerThatWakesUpLateNeverCallsASentReplyUnsent(t *testing.T) {
+	t.Parallel()
+	adapter := &pausedAdapter{answeringAdapter: &answeringAdapter{}}
+	srv := newPublisherLifecycleTestServer(t, adapter)
+	srv.queueReply(t, replyRunID)
+	adapter.answer = func(int) (platform.PublishResult, error) { return preparedReply("container-1"), nil }
+	_, pending := providerwrite.IsPending(srv.sendReply(t))
+	require.True(t, pending)
+	srv.makeReplyDue(t)
+
+	workers, sent := 0, 0
+	adapter.resume = func(req *platform.PublishRequest) (platform.PublishResult, error) {
+		workers++
+		if workers == 1 {
+			cutoff := time.Now().UTC().Add(-15 * time.Minute)
+			_, err := srv.db.NewRaw(`UPDATE jobs SET locked_at = ? WHERE id = ?`, cutoff.Add(-time.Minute), replyJobID).Exec(t.Context())
+			require.NoError(t, err)
+			_, err = providerwrite.New(srv.db).MarkStaleJobAttempts(t.Context(), cutoff)
+			require.NoError(t, err)
+			require.NoError(t, publishrecovery.Recover(t.Context(), srv.db, []string{replyJobID}, cutoff))
+			_, pending := providerwrite.IsPending(srv.sendReply(t))
+			require.True(t, pending)
+			srv.endRun(t, "cancelled")
+		}
+		if result, err := req.MaySend(preparedReply("container-1")); err != nil {
+			return result, err
+		}
+		require.NoError(t, req.Checkpoint(preparedReply("sending-1")))
+		sent++
+		return preparedReply("sending-1"), errors.New("connection reset")
+	}
+	require.ErrorIs(t, srv.sendReply(t), providerwrite.ErrSuperseded)
+	require.Equal(t, 2, workers)
+	require.Equal(t, 1, sent)
+	var attempt models.ProviderWriteAttempt
+	require.NoError(t, srv.db.NewSelect().Model(&attempt).Where("job_id = ?", replyJobID).Scan(t.Context()))
+	require.Equal(t, providerwrite.StatusSending, attempt.Status)
+	require.Equal(t, "sending-1", attempt.ProviderReference, "the next look needs it")
 }
 
 type lookedUpAdapter struct {

@@ -383,8 +383,9 @@ func (s *Service) CancelCommentReplyRuns(ctx context.Context, tx bun.Tx, workspa
 	return err
 }
 
-// RunActive reports whether a run may still act. To a caller that holds the
-// organization lock, no cancellation can overtake the answer.
+// RunActive reports whether a run may still act. To a caller that holds the lock
+// of the organization, or of the job with this run's reply, no cancellation can
+// overtake the answer.
 func RunActive(ctx context.Context, db bun.IDB, runID string) (bool, error) {
 	return db.NewSelect().Model((*runRecord)(nil)).Where("id = ? AND state IN (?)", runID, bun.List(activeRunStates)).Exists(ctx)
 }

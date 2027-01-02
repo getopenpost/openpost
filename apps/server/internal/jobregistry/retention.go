@@ -35,7 +35,7 @@ var recurringJobTypes = []string{
 	TypeMessagingSweep, TypeMessagesSync, TypeFeedbackChatSync, TypeOwnerGitHub, TypeOwnerTriage,
 	TypeRepostSweep, TypeRepostEvaluate,
 	TypeQueueReminderSweep, TypeYouTubeProfileSweep, TypeYouTubeProfileAccount,
-	TypeTrackedLinkSweep, TypeWorkflowSweep, TypeWorkflowPoll, TypeScheduledAccountCheck,
+	TypeTrackedLinkSweep, TypeWorkflowSweep, TypeWorkflowPoll, TypeCrosspostSweep, TypeCrosspostCopy, TypeScheduledAccountCheck,
 	TypeMediaCleanup, TypePostImportSync, TypeRefreshToken,
 }
 

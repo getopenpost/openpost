@@ -31,6 +31,10 @@ const notificationPresentation = {
 		label: m.notifications_event_ai_work_finished,
 		icon: { kind: 'theme', role: 'sparkles' }
 	},
+	copy_needs_decision: {
+		label: m.notifications_event_copy_needs_decision,
+		icon: { kind: 'theme', role: 'feedback' }
+	},
 	new_engagement: {
 		label: m.notifications_event_new_engagement,
 		icon: { kind: 'theme', role: 'feedback' }

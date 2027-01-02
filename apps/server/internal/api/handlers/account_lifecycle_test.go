@@ -54,6 +54,17 @@ func TestAccountExportOmitsSecretsAndDeletionRemovesPersonalData(t *testing.T) {
 		PasswordHash: passwordHash, CreatedAt: now,
 	}
 	require.NoError(t, insertAccountLifecycleFixture(t.Context(), db, user, now))
+	for _, row := range []any{
+		&models.CrosspostRule{ID: "rule-1", WorkspaceID: "workspace-1", OriginAccountID: "account-1", OnlyTag: "launch", CreatedAt: now, UpdatedAt: now},
+		&models.CrosspostRuleDestination{RuleID: "rule-1", SocialAccountID: "account-1"},
+		&models.CrosspostItem{
+			ID: "noticed-1", WorkspaceID: "workspace-1", RuleID: "rule-1", OriginAccountID: "account-1", OriginalID: "original-1",
+			Excerpt: "Written on the network", PostedAt: now, LastPartAt: now, Parts: 1, State: models.CrosspostItemSkipped, CreatedAt: now,
+		},
+	} {
+		_, err := db.NewInsert().Model(row).Exec(t.Context())
+		require.NoError(t, err)
+	}
 
 	sessionService := sessions.NewService(db)
 	session, err := sessionService.CreateSession(t.Context(), secondfactor.ByTrustedProxy(user), sessions.CreateInput{
@@ -77,6 +88,8 @@ func TestAccountExportOmitsSecretsAndDeletionRemovesPersonalData(t *testing.T) {
 		"current_password": "current-password-123",
 	}, token)
 	require.Equal(t, http.StatusOK, exported.Code, exported.Body.String())
+	require.Contains(t, exported.Body.String(), `"destination_account_ids":["account-1"]`)
+	require.Contains(t, exported.Body.String(), "Written on the network")
 	require.Contains(t, exported.Header().Get("Content-Disposition"), "openpost-account-export")
 	require.Contains(t, exported.Body.String(), "person@example.com")
 	require.Contains(t, exported.Body.String(), "Draft content")
@@ -108,7 +121,7 @@ func TestAccountExportOmitsSecretsAndDeletionRemovesPersonalData(t *testing.T) {
 	}
 	requireNoReferences(t, db, []string{
 		"user-1", "org-1", "workspace-1", "account-1", "media-1", "publication-1", "segment-1",
-		"rendition-1", "rendition-segment-1", "token-1", "job-1", session.ID,
+		"rendition-1", "rendition-segment-1", "token-1", "job-1", "rule-1", "noticed-1", session.ID,
 	})
 }
 

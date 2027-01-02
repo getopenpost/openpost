@@ -21,6 +21,7 @@ var accountSQL = map[string]string{
 	"jobs.go:getWorkspaceScopedJob":                            "Finds the workspace of a job the caller was already allowed to see.",
 	"owner_customers.go:customer":                              "The owner console refuses application credentials.",
 	"owner_overview.go:package":                                "The owner console refuses application credentials.",
+	"publications_list_loader.go:attachOriginals":              "Names the original of a copied post only when the application was given that account.",
 	"publications_validation.go:refreshPublicationPublicMedia": "Refreshes the media of a post the caller was already allowed to check.",
 	"social_sets.go:loadSocialSetResponses":                    "Social Sets are not offered to applications.",
 }

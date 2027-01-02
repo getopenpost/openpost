@@ -22,6 +22,7 @@ import (
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/botingress"
 	cliauth "github.com/openpost/backend/internal/services/cli_auth"
+	"github.com/openpost/backend/internal/services/crossposts"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/emailchange"
 	"github.com/openpost/backend/internal/services/emailverification"
@@ -63,6 +64,7 @@ import (
 	telegramservice "github.com/openpost/backend/internal/services/telegram"
 	"github.com/openpost/backend/internal/services/trackedlinks"
 	"github.com/openpost/backend/internal/services/updatestatus"
+	"github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/services/waitlist"
 	"github.com/openpost/backend/internal/services/workflows"
 	"github.com/openpost/backend/internal/telemetry"
@@ -147,7 +149,7 @@ type RouteDeps struct {
 	XMessagingService            *oauth2messaging.Service
 	EngagementService            *engagementservice.Service
 	RepostService                *repostservice.Service
-	CrosspostService             handlers.CrosspostService
+	CrosspostService             *crossposts.Service
 	NotificationService          *notifications.Service
 	OrganizationOwnershipService *organizationownership.Service
 	UpdateStatusService          *updatestatus.Service
@@ -369,7 +371,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	handlers.NewEditorPreferencesHandler(deps.DB, deps.Authenticator).RegisterRoutes(api)
 	handlers.NewEditorAgentAssistantHandler(deps.DB, deps.Authenticator, deps.Entitlement, deps.EditorAgentGenerator, deps.EditorAgentModel, deps.Edition).RegisterRoutes(api)
 	handlers.NewRepostHandler(deps.DB, deps.RepostService, deps.Authenticator).RegisterRoutes(api)
-	handlers.NewCrosspostHandler(deps.DB, deps.CrosspostService, deps.Authenticator).RegisterRoutes(api)
+	registerCrosspostRoutes(api, deps, publications, mediaHandler)
 	commentHandler := handlers.NewCommentHandler(deps.DB, deps.Authenticator, deps.Providers, deps.TokenEncryptor)
 	commentHandler.SetTokenSource(deps.TokenSource)
 	commentHandler.SetConnectionFeatures(deps.ConnectionFeatures)
@@ -763,6 +765,23 @@ func registerWorkflowRoutes(api huma.API, deps RouteDeps, publications *Publicat
 		publications.WireWorkflowActions(fallbackDeps)
 	}
 	handlers.NewWorkflowHandler(workflowService, deps.Authenticator).RegisterRoutes(api)
+}
+
+// WireCrossposts lets copied posts go through the same owner as every other post.
+func (p *PublicationHandlers) WireCrossposts(service *crossposts.Service, media *handlers.MediaHandler) {
+	service.SetPosts(handlers.NewCrosspostPosts(p.publication, media))
+}
+
+func registerCrosspostRoutes(api huma.API, deps RouteDeps, publications *PublicationHandlers, media *handlers.MediaHandler) {
+	service := deps.CrosspostService
+	if service == nil {
+		service = crossposts.NewService(crossposts.Config{
+			DB: deps.DB, Adapters: deps.Providers, Connections: deps.ConnectionFeatures, Tokens: deps.TokenSource,
+			Costs: usage.NewService(deps.DB), Notifications: deps.NotificationService,
+		})
+		publications.WireCrossposts(service, media)
+	}
+	handlers.NewCrosspostHandler(deps.DB, service, deps.Authenticator).RegisterRoutes(api)
 }
 
 // templateRendererFor shares the publication builder's renderer when one is

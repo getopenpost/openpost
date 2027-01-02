@@ -19,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/organizationdeletion"
 	"github.com/openpost/backend/internal/services/workspacedeletion"
+	"github.com/openpost/backend/internal/weblink"
 	"github.com/uptrace/bun"
 )
 
@@ -144,6 +145,29 @@ type AccountExportPersonNote struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+type AccountExportCrosspostRule struct {
+	ID                    string    `json:"id"`
+	WorkspaceID           string    `json:"workspace_id"`
+	OriginAccountID       string    `json:"origin_account_id"`
+	DestinationAccountIDs []string  `json:"destination_account_ids" bun:"destination_account_ids,array"`
+	Enabled               bool      `json:"enabled"`
+	AskFirst              bool      `json:"ask_first"`
+	DelayMinutes          int       `json:"delay_minutes"`
+	OnlyTag               string    `json:"only_tag"`
+	SkipPhrase            string    `json:"skip_phrase"`
+	CreatedAt             time.Time `json:"created_at"`
+}
+
+// AccountExportCrosspostItem is what OpenPost kept of a post noticed on a network.
+type AccountExportCrosspostItem struct {
+	RuleID          string       `json:"rule_id"`
+	OriginAccountID string       `json:"origin_account_id"`
+	Text            string       `json:"text" bun:"excerpt"`
+	URL             weblink.Link `json:"url,omitempty" bun:"source_url"`
+	PostedAt        time.Time    `json:"posted_at"`
+	Reason          string       `json:"reason"`
+}
+
 type AccountExportToken struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
@@ -188,6 +212,8 @@ type AccountExport struct {
 	Posts                          []AccountExportPost                     `json:"posts"`
 	Media                          []AccountExportMedia                    `json:"media"`
 	PersonNotes                    []AccountExportPersonNote               `json:"person_notes"`
+	CrosspostRules                 []AccountExportCrosspostRule            `json:"crosspost_rules"`
+	CrosspostItems                 []AccountExportCrosspostItem            `json:"crosspost_items"`
 	APITokens                      []AccountExportToken                    `json:"api_tokens"`
 	PublicationAuthorizations      []AccountExportPublicationAuthorization `json:"publication_authorizations"`
 	SharedWorkspaceContentExcluded bool                                    `json:"shared_workspace_content_excluded"`
@@ -406,6 +432,8 @@ func (h *AccountLifecycleHandler) buildExport(ctx context.Context, user *models.
 		Posts:                     []AccountExportPost{},
 		Media:                     []AccountExportMedia{},
 		PersonNotes:               []AccountExportPersonNote{},
+		CrosspostRules:            []AccountExportCrosspostRule{},
+		CrosspostItems:            []AccountExportCrosspostItem{},
 		APITokens:                 []AccountExportToken{},
 		PublicationAuthorizations: []AccountExportPublicationAuthorization{},
 	}
@@ -467,6 +495,17 @@ func (h *AccountLifecycleHandler) loadExportPersonalWorkspaceData(ctx context.Co
 	if err := h.db.NewSelect().Table("person_notes").
 		ColumnExpr("workspace_id, platform, remote_id, body AS note, created_at, updated_at").
 		Where("workspace_id IN (?)", bun.List(personalWorkspaceIDs)).Order("created_at ASC").Scan(ctx, &exported.PersonNotes); !isNoRowsOrNil(err) {
+		return err
+	}
+	if err := h.db.NewSelect().TableExpr("crosspost_rules AS rule").
+		ColumnExpr("rule.id, rule.workspace_id, rule.origin_account_id, rule.enabled, rule.ask_first, rule.delay_minutes, rule.only_tag, rule.skip_phrase, rule.created_at").
+		ColumnExpr("ARRAY(SELECT destination.social_account_id FROM crosspost_rule_destinations AS destination WHERE destination.rule_id = rule.id ORDER BY destination.position) AS destination_account_ids").
+		Where("rule.workspace_id IN (?)", bun.List(personalWorkspaceIDs)).Order("rule.created_at ASC").Scan(ctx, &exported.CrosspostRules); !isNoRowsOrNil(err) {
+		return err
+	}
+	if err := h.db.NewSelect().Table("crosspost_items").
+		Column("rule_id", "origin_account_id", "excerpt", "source_url", "posted_at", "reason").
+		Where("workspace_id IN (?)", bun.List(personalWorkspaceIDs)).Order("posted_at ASC").Scan(ctx, &exported.CrosspostItems); !isNoRowsOrNil(err) {
 		return err
 	}
 	return nil

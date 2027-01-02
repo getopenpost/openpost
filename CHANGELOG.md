@@ -4,6 +4,35 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.53.0] - 2027-01-02
+
+### Fixed
+
+- An AI client that repeats a reply to a post or comment with the same idempotency key never sends it twice.
+- Answers on Mastodon and Pixelfed go to the people who can read the comment. Before, an answer to an unlisted or private comment was public. On Mastodon the answer now mentions the person, so they are told about it.
+- Unlisted and private comments on Mastodon posts made outside OpenPost can now be answered in the inbox.
+- A private message on Mastodon always reaches the person you are writing to, also when your text mentions someone with a similar name.
+- A follow-up under your own post keeps the post's audience on Mastodon and Pixelfed, and goes to the post's channel when a Discord bot sent it.
+- In the inbox, a comment you mark as **Not spam** leaves the **Suspected spam** list every time, and **Undo** brings it back. The conversation you are reading stays open when that list empties. Changing a label or liking a comment no longer says **Sending** under your reply.
+- The iPhone app starts when you build it from source with Xcode 27.
+- If OpenPost was interrupted while it sent a post, a live post could be recorded as not sent. This no longer happens.
+- A reply sent from OpenPost no longer takes the place of its post. The link to the post opened the latest reply instead, and a refused reply could make a live post look rejected.
+- On phones with larger text, the buttons under a panel or dialog keep their whole label. A button that does not fit beside another moves to its own row.
+- Turning a workflow on again starts from that moment. Releases, feed items, posts and failures from the time it was off no longer start a run each.
+- When many new items start a workflow at once, **Build draft** steps take turns. Before, every run after the third failed. Workflows also leave room for you to build a post yourself meanwhile.
+- A workflow's **Reply to post** step now waits for the network. If the reply does not go out, the run fails, shows why and can tell you. Before, it counted as done as soon as the reply was queued.
+- Where an account can't reply, such as on TikTok, the step is skipped with the reason. OpenPost says so when you turn on a workflow whose accounts can't reply at all.
+- Cancelling a run takes back its reply if it has not gone out yet.
+- If the network's answer to a reply was lost, the run asks you to check the post before you send it again.
+- A workflow's reply from a Discord bot is now a real reply to your post. Before, it was a separate message.
+- A short database outage no longer fails a running workflow. The step runs again.
+- The API, command line and AI clients are told at once when an account can't reply. The error code is `reply_unavailable`.
+- A YouTube channel keeps its current name when its photo cannot be copied. Before, one broken photo stopped the whole profile from refreshing until the name disappeared too.
+
+### Added
+
+- When a workflow that runs by itself fails, OpenPost tells the person who turned it on, in the app and by email, at most once a day for each workflow. You can change this under **Workflow failed** in **Settings → Notifications**.
+
 ## [9.52.0] - 2027-01-02
 
 ### Fixed

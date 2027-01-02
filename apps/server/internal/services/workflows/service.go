@@ -224,7 +224,7 @@ func (s *Service) activateWorkflow(ctx context.Context, record workflowRecord, d
 		return err
 	}
 	now := time.Now().UTC()
-	initialized := workflowSourceInitialized(record, definition, fingerprint)
+	initialized := workflowSourceInitialized(record, fingerprint)
 	var baseline []SourceItem
 	if !initialized {
 		baseline, err = s.readSource(ctx, workspaceID, definition.Source, now)
@@ -417,6 +417,8 @@ func (s *Service) validateCommentAutomation(ctx context.Context, authority works
 	return nil
 }
 
-func workflowSourceInitialized(record workflowRecord, definition Definition, fingerprint string) bool {
-	return record.SourceInitialized && record.SourceFingerprint == fingerprint && (record.Enabled || definition.Source.Kind != "comment_received")
+// A workflow that was off starts from the moment it is turned on, like a new
+// one. What its source held by then never starts a run.
+func workflowSourceInitialized(record workflowRecord, fingerprint string) bool {
+	return record.Enabled && record.SourceInitialized && record.SourceFingerprint == fingerprint
 }

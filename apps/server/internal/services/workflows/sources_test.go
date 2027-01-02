@@ -1,6 +1,8 @@
 package workflows
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -9,6 +11,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/jobregistry"
+	"github.com/openpost/backend/internal/models"
 	"github.com/stretchr/testify/require"
 )
 
@@ -122,6 +125,80 @@ func TestKnownFeedEntriesStartNoRunAfterAnUpgrade(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, runs, 1)
 	require.Equal(t, "tag:new", runs[0].Source["id"])
+}
+
+// A release workflow was off for eight weeks. Turning it back on started a run
+// for each of the 74 releases published in between.
+func TestTurningAWorkflowBackOnStartsFromThatMoment(t *testing.T) {
+	t.Parallel()
+	for name, source := range map[string]Source{
+		"feed":     {Kind: "rss", URL: "https://8.8.8.8/feed"},
+		"releases": {Kind: "github_release", Repository: "example/releases"},
+		"posts":    {Kind: "publication_created"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, actor := workflowTestService(t, nil)
+			if source.Kind == "github_release" {
+				s.urlPolicy.Resolver = githubResolver("140.82.112.5")
+			}
+			var published []string
+			publish := func(title string) {
+				published = append(published, title)
+				now := time.Now().UTC()
+				_, err := s.db.NewInsert().Model(&models.Publication{ID: title, WorkspaceID: "ws", CreatedByID: "user", Title: title, SourceText: title, CreatedAt: now, UpdatedAt: now}).Exec(t.Context())
+				require.NoError(t, err)
+			}
+			s.client = &http.Client{Transport: responseTransport(func(r *http.Request) (*http.Response, error) {
+				feed, releases := "<rss><channel>", make([]map[string]any, 0, len(published))
+				for i, title := range published {
+					feed += "<item><guid>" + title + "</guid><title>" + title + "</title></item>"
+					releases = append(releases, map[string]any{"id": i + 1, "name": title, "published_at": time.Now().UTC().Format(time.RFC3339)})
+				}
+				body := []byte(feed + "</channel></rss>")
+				if r.Header.Get("X-GitHub-Api-Version") != "" {
+					var err error
+					body, err = json.Marshal(releases)
+					require.NoError(t, err)
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(body)), Header: make(http.Header)}, nil
+			})}
+			poll := func(workflow Workflow) []string {
+				require.NoError(t, s.HandleJob(t.Context(), jobregistry.TypeWorkflowPoll, fmt.Sprintf(`{"workflow_id":%q}`, workflow.ID)))
+				runs, err := s.Runs(t.Context(), actor, "ws", workflow.ID)
+				require.NoError(t, err)
+				titles := make([]string, 0, len(runs))
+				for _, run := range runs {
+					titles = append(titles, run.Source["title"].(string))
+				}
+				return titles
+			}
+			workflow := saveTestWorkflow(t, s, actor, []Step{{ID: "wait", Kind: KindWait, Inputs: map[string]Value{"minutes": literal(1)}}})
+			workflow.Definition.Source = source
+			workflow, err := s.Save(t.Context(), actor, "ws", workflow.ID, SaveRequest{Name: workflow.Name, ExpectedRevision: workflow.Revision, Definition: workflow.Definition})
+			require.NoError(t, err)
+			workflow, err = s.Publish(t.Context(), actor, "ws", workflow.ID, workflow.Revision)
+			require.NoError(t, err)
+			publish("While on")
+			require.Equal(t, []string{"While on"}, poll(workflow))
+
+			workflow, err = s.Pause(t.Context(), actor, "ws", workflow.ID, workflow.Revision)
+			require.NoError(t, err)
+			publish("While off")
+			workflow, err = s.Publish(t.Context(), actor, "ws", workflow.ID, workflow.Revision)
+			require.NoError(t, err)
+			require.Equal(t, []string{"While on"}, poll(workflow))
+
+			publish("On again")
+			require.ElementsMatch(t, []string{"While on", "On again"}, poll(workflow))
+
+			// Publishing an edit of a workflow that is on loses nothing in between.
+			publish("Before the edit")
+			workflow, err = s.Publish(t.Context(), actor, "ws", workflow.ID, workflow.Revision)
+			require.NoError(t, err)
+			require.ElementsMatch(t, []string{"While on", "On again", "Before the edit"}, poll(workflow))
+		})
+	}
 }
 
 func TestFeedItemsRejectsExcessiveItemCountAndNonFeeds(t *testing.T) {

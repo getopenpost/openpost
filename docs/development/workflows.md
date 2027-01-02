@@ -50,7 +50,7 @@ Approval reads the current native post and binds the decision to the revision di
 
 ## Sources and credentials
 
-Activation establishes a baseline before reporting success. RSS/Atom uses GUIDs or links, with a stable fallback when neither exists. Feed history is limited to the items the publisher still exposes. GitHub uses release IDs. Every poll checks recent releases and a persisted cursor scans older pages, allowing catch-up beyond the first 100 releases without unbounded requests. Reconciliation of older pages can take multiple polls.
+Activation establishes a baseline before reporting success, also when a workflow that was off is turned on again, so nothing from that time starts a run. Publishing an edit of a workflow that is on keeps its position. RSS/Atom uses GUIDs or links, with a stable fallback when neither exists. Feed history is limited to the items the publisher still exposes. GitHub uses release IDs. Every poll checks recent releases and a persisted cursor scans older pages, allowing catch-up beyond the first 100 releases without unbounded requests. Reconciliation of older pages can take multiple polls.
 
 Published-variant sources read successful native lifecycle events, deduplicate by variant, and drain unadmitted records in bounded pages. Poll failures never advance away from unadmitted native events. Source admission and job creation share a transaction. When capacity is limited, a poll admits only the available slots and retains its cursor for the remainder. Publishing commits the completed variant and its lifecycle event atomically, including thread completion.
 

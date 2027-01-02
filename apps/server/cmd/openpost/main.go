@@ -284,36 +284,7 @@ func main() {
 	e.Use(echo.WrapMiddleware(telemetryRecorder.WrapHTTP))
 	e.Use(middleware.RequestID())
 	e.Use(apimiddleware.RecordClientClosedRequests())
-	e.Use(middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
-		LogLatency:      true,
-		LogRemoteIP:     true,
-		LogMethod:       true,
-		LogURIPath:      true,
-		LogRoutePath:    true,
-		LogRequestID:    true,
-		LogUserAgent:    true,
-		LogStatus:       true,
-		LogError:        true,
-		LogResponseSize: true,
-		HandleError:     true,
-		LogValuesFunc: func(c echo.Context, values middleware.RequestLoggerValues) error {
-			route := normalizedRequestRoute(values.RoutePath)
-			runtimeLogger.Info(
-				"http_request",
-				"method", values.Method,
-				"path", values.URIPath,
-				"route", route,
-				"consumer", requestConsumerClass(route, values.UserAgent, c.Request().Header.Get("X-OpenPost-Client")),
-				"status", values.Status,
-				"latency_ms", values.Latency.Milliseconds(),
-				"bytes_out", values.ResponseSize,
-				"remote_ip", values.RemoteIP,
-				"request_id", values.RequestID,
-				"error", values.Error,
-			)
-			return nil
-		},
-	}))
+	e.Use(operationallogging.RequestLogger())
 	e.Use(middleware.Recover())
 	e.Use(capturePanics(telemetryRecorder, diagnosticsReporter))
 	e.Use(observeHTTPFailures(telemetryRecorder, diagnosticsReporter))

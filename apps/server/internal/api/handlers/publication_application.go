@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
 	"maps"
 	"slices"
 	"strings"
@@ -55,7 +54,6 @@ func publicationApplicationError(err error) error {
 	if status := publicationStatusError(err); status != nil {
 		return status
 	}
-	log.Printf("publicationApplicationError: unrecognized error (category=ErrorTemporaryUnavailable): %v", err)
 	return publicationservice.NewError(publicationservice.ErrorTemporaryUnavailable, err)
 }
 

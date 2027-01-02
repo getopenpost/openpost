@@ -23,6 +23,7 @@ import (
 	"github.com/andybalholm/brotli"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/operational/logging"
 	"github.com/openpost/backend/internal/publicprofiles"
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/usernames"
@@ -358,7 +359,7 @@ func (h spaRequestHandler) servePath(c echo.Context, reqPath, relPath string) er
 		}
 		return h.writeFallback(c, reqPath)
 	}
-	return echo.NewHTTPError(http.StatusInternalServerError, err.Error())
+	return echo.NewHTTPError(http.StatusInternalServerError).SetInternal(err)
 }
 
 func (h spaRequestHandler) serveExistingPath(
@@ -621,8 +622,9 @@ func serveStaticAsset(c echo.Context, webFS fs.FS, relPath string, originalInfo 
 			info = compressedInfo
 		}
 	}
+	c.Set(logging.StaticAssetKey, true)
 	http.ServeContent(
-		c.Response().Writer,
+		c.Response(),
 		c.Request(),
 		path.Base(relPath),
 		info.ModTime(),

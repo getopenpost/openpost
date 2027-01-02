@@ -1,6 +1,9 @@
 package api
 
-import "github.com/danielgtaylor/huma/v2"
+import (
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/openpost/backend/internal/api/handlers"
+)
 
 const openAPIDescription = "OpenPost HTTP API for workspace-scoped social publishing. Use it to inspect accounts and provider readiness, manage media and publications, schedule work, and read publishing results. Every operation still follows token scopes, workspace roles, plan limits, provider capabilities, and destination validation."
 
@@ -10,6 +13,7 @@ func OpenAPIConfig(version string) huma.Config {
 	InstallProblemDetails()
 	config := huma.DefaultConfig("OpenPost API", version)
 	configureAutomationContract(&config)
+	config.Transformers = append(config.Transformers, handlers.TrackServerProblem)
 	// Huma builds the reference URL while registering routes, before finalization.
 	config.Servers = []*huma.Server{{URL: "https://example.com/api/v1"}}
 	config.Info.Description = openAPIDescription

@@ -188,7 +188,7 @@ func (h *PostingScheduleHandler) ListFreeTimes(api huma.API) {
 		}
 		plan, err := loadPostingPlan(ctx, h.db, workspace.ID, from, to, loc, delay)
 		if err != nil {
-			return nil, huma.Error500InternalServerError(err.Error())
+			return nil, huma.Error500InternalServerError("failed to load posting schedule", err)
 		}
 		if input.PublicationID != "" {
 			plan.publications = slices.DeleteFunc(plan.publications, func(publication models.Publication) bool {

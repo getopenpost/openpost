@@ -8,6 +8,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/capabilities"
+	"github.com/openpost/backend/internal/operational/logging"
 )
 
 // ErrorModel is the RFC 9457 problem details body for every product API
@@ -15,6 +16,7 @@ import (
 // is the human explanation and may change wording.
 type ErrorModel struct {
 	huma.ErrorModel
+	cause  error
 	Code   string                         `json:"code" example:"not_found" doc:"A stable, machine-readable error code. Clients branch on this value rather than on detail text."`
 	Issues []capabilities.ValidationIssue `json:"issues,omitempty" doc:"What stops a post from going out, for each account and field, when a request to publish or schedule it is refused."`
 }
@@ -100,12 +102,32 @@ func newProblem(status int, code, detail string) *ErrorModel {
 
 func newStatusProblem(status int, msg string, errs ...error) huma.StatusError {
 	problem := newProblem(status, statusProblemCode(status), msg)
+	if status >= http.StatusInternalServerError {
+		problem.cause = errors.Join(errs...)
+		return problem
+	}
 	for _, err := range errs {
 		if err != nil {
 			problem.Add(err)
 		}
 	}
 	return problem
+}
+
+// TrackServerProblem runs before Huma wraps a response with its schema.
+// Status errors returned directly from handlers bypass NewErrorWithContext.
+func TrackServerProblem(ctx huma.Context, status string, body any) (any, error) {
+	if !strings.HasPrefix(status, "5") {
+		return body, nil
+	}
+	if err, ok := body.(error); ok {
+		var problem *ErrorModel
+		if errors.As(err, &problem) && problem.cause != nil {
+			err = problem.cause
+		}
+		logging.RecordCause(ctx.Context(), err)
+	}
+	return body, nil
 }
 
 // InstallProblemDetails makes every Huma error, including request validation
@@ -124,6 +146,9 @@ func InstallProblemDetails() {
 func writeProblem(c echo.Context, status int, code, detail string) error {
 	if code == "" {
 		code = statusProblemCode(status)
+	}
+	if status >= http.StatusInternalServerError {
+		logging.RecordCause(c.Request().Context(), errors.New(detail))
 	}
 	c.Response().Header().Set(echo.HeaderContentType, "application/problem+json")
 	return c.JSON(status, map[string]any{

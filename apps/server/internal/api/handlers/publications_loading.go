@@ -292,7 +292,12 @@ func publicationCategoryProblem(err error, category publicationservice.ErrorCate
 		publicationservice.ErrorProviderReadiness:
 		return newProblem(http.StatusConflict, code, publicationLifecycleMessage(err))
 	case publicationservice.ErrorTemporaryUnavailable:
-		return newProblem(http.StatusServiceUnavailable, code, fallback)
+		out := newProblem(http.StatusServiceUnavailable, code, fallback)
+		out.cause = err
+		if problem != nil && problem.cause != nil {
+			out.cause = problem.cause
+		}
+		return out
 	}
 	return nil
 }
@@ -328,7 +333,7 @@ func publicationMutationHTTPError(err error, fallback string) error {
 		errors.Is(err, errPublicationScheduleRequired):
 		return huma.Error400BadRequest(err.Error())
 	default:
-		return huma.Error500InternalServerError(fallback)
+		return huma.Error500InternalServerError(fallback, err)
 	}
 }
 

@@ -88,7 +88,7 @@ func (h *NotificationHandler) RegisterRoutes(api huma.API) {
 			return nil, huma.Error400BadRequest("invalid notification cursor")
 		}
 		if err != nil {
-			return nil, huma.Error500InternalServerError("failed to load notifications")
+			return nil, huma.Error500InternalServerError("failed to load notifications", err)
 		}
 		return &ListNotificationsOutput{Body: page}, nil
 	})

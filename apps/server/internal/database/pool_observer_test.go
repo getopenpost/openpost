@@ -34,15 +34,16 @@ func TestPoolObserverReportsConnectionPressureOncePerChange(t *testing.T) {
 	var logs bytes.Buffer
 	observer := newPoolObserverHook(slog.New(slog.NewTextHandler(&logs, nil)))
 	stats := db.Stats()
+	require.Positive(t, stats.WaitDuration, "the pool counts the wait")
+	observer.observe(stats)
+	require.Empty(t, logs.String(), "a few milliseconds are no reason to warn")
+	stats.WaitDuration += 2 * time.Second
 	observer.observe(stats)
 	require.Contains(t, logs.String(), "max_open=1")
-	require.Contains(t, logs.String(), "wait_duration="+stats.WaitDuration.String())
+	require.Contains(t, logs.String(), "wait_duration=2s")
 	logs.Reset()
 	observer.observe(stats)
 	require.Empty(t, logs.String())
-	stats.WaitDuration += 3 * time.Millisecond
-	observer.observe(stats)
-	require.Contains(t, logs.String(), "wait_duration=3ms")
 }
 
 func TestPoolObserverHookChecksABusyPoolOncePerInterval(t *testing.T) {

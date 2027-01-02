@@ -16,6 +16,10 @@ import (
 // a later check still reports them.
 const poolCheckInterval = 10 * time.Second
 
+// poolWaitWarning keeps the harmless waits quiet: workers that look for work in
+// the same moment wait a few milliseconds for each other.
+const poolWaitWarning = time.Second
+
 // A single query wins each interval. WaitDuration increases only once
 // someone finishes waiting, possibly well after WaitCount went up.
 type poolObserverHook struct {
@@ -43,7 +47,7 @@ func (h *poolObserverHook) AfterQuery(_ context.Context, event *bun.QueryEvent) 
 
 func (h *poolObserverHook) observe(stats sql.DBStats) {
 	waited := stats.WaitDuration - time.Duration(h.lastWait.Swap(int64(stats.WaitDuration)))
-	if waited > 0 {
+	if waited >= poolWaitWarning {
 		h.logger.Warn("database_pool_wait", "max_open", stats.MaxOpenConnections, "wait_duration", waited.String())
 	}
 }

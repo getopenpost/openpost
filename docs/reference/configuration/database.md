@@ -19,7 +19,7 @@ OPENPOST_DATABASE_URL=postgres://openpost:secret@db.internal:5432/openpost?sslmo
 - Percent-encode special characters in the password. Set `sslmode` to match the server.
 - Release binaries outside the image always need `OPENPOST_DATABASE_URL`.
 
-Connection pools use explicit per-process limits. The worker and combined roles each allow 24 open connections so all 22 workers can check for expired leases together. The web role allows 16 and migration allows 2. Count these limits across every replica when sizing the PostgreSQL service. OpenPost logs the effective budget at startup. The `database_pool_wait` warning reports total time spent waiting for connections since the previous check. Checks run at most once every 10 seconds. Using the last connection alone produces no warning.
+Connection pools use explicit per-process limits. The worker and combined roles each allow 24 open connections so all 22 workers can check for expired leases together. The web role allows 16 and migration allows 2. Count these limits across every replica when sizing the PostgreSQL service. OpenPost logs the effective budget at startup. The `database_pool_wait` warning reports the time spent waiting for connections since the previous check, when it adds up to a second or more. Checks run at most once every 10 seconds. Using the last connection alone produces no warning.
 
 ## Importing v7 SQLite data
 

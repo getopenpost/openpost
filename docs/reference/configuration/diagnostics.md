@@ -24,7 +24,7 @@ Reports answer "what broke, in which build, under what technical conditions":
 - provider (allowlisted platforms only), HTTP method and status, retry/attempt counts, database/storage drivers, sanitized stack frames, occurrence counts
 - known error types, such as a deadline, DNS failure, refused connection, missing file, browser TypeError, or exhausted browser storage. Unknown errors omit this field.
 
-Reports never contain user or workspace identities, post text, prompts, media URLs, credentials, raw provider responses, instance domains, request/response bodies, cookies, headers, or client IPs. Payloads are built from an allowlist; unknown fields are rejected. Browser reports include known error types and up to 24 compiled app script locations, without function names or message text. When no script location exists, they use a route template, without project IDs or usernames.
+Reports never contain user or workspace identities, post text, prompts, media URLs, credentials, raw provider responses, instance domains, request/response bodies, cookies, headers, or client IPs. Payloads are built from an allowlist; unknown fields are rejected. Browser reports include known error types, up to four compiled app script locations and the route template of the page, without function names, message text, project IDs or usernames. The first location is the first place in OpenPost's own code. The others are its callers, without Svelte's runtime. When no script location exists, the route template takes its place.
 
 Known error types are recovered from typed errors, without reading their messages. A handler that writes a 5xx response without returning an error supplies only its HTTP method and status. The absence of an error type does not mean the request had no underlying error.
 
@@ -38,7 +38,7 @@ These are privacy-limited reports, not anonymous telemetry: each installation ge
 
 ## Coverage
 
-- Uncaught browser exceptions and unhandled promise rejections (chunk-load deployment skew is excluded; it has its own recovery).
+- Uncaught browser exceptions and unhandled promise rejections. Chunk-load deployment skew is excluded because it has its own recovery. Cancelled work, skipped page transitions, layout notices from the browser and errors of browser extensions or other sites are not failures of OpenPost, so they are not reported.
 - Unexpected API failures and panics, including Huma-generated 5xx responses the error hook never sees.
 - Worker panics, failed publishing, media processing, and editor export failures, reported even when the terminal job state could not persist.
 - First occurrence plus samples with counts for repeated background failures.
@@ -105,7 +105,7 @@ A network is the sender's IP address after trusted proxies, shortened to a `/24`
 
 ### How issues are grouped
 
-The [Hosted owner console](../../development/owner-console.md) groups first-party and browser reports in PostgreSQL by operation, surface, HTTP method and status, error category, error kind and provider. It stores a hash of the installation ID to count affected installations separately from occurrences. Repeated snapshots of a reporting window count only increases. If storage fails, the receiver responds with HTTP 503. Discord delivery remains best effort.
+The [Hosted owner console](../../development/owner-console.md) groups first-party and browser reports in PostgreSQL by operation, surface, HTTP method and status, error category, error kind and provider. For a browser error, the operation is the first place in OpenPost's own code. The page's route template and the callers appear in the issue but never split it. Reports from older versions have neither and join the same issue when they name the same place. The console stores a hash of the installation ID to count affected installations separately from occurrences. Repeated snapshots of a reporting window count only increases. If storage fails, the receiver responds with HTTP 503. Discord delivery remains best effort.
 
 Resolving a first-party diagnostic silences matching reports from the same and older stable releases, including reports from other installations. Their counts still update. A newer release can reopen the issue without restarting alerts for old versions. A custom build newer than the receiver can only silence its exact version. Development builds with a known Git revision use its short hash.
 

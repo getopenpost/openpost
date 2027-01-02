@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"net/netip"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -257,6 +258,9 @@ func (in *Ingester) acceptFirstParty(ctx context.Context, report Report) error {
 	return err
 }
 
+// The web app sends the place that failed and up to three callers.
+const maxSummaryCallers = 3
+
 var developmentRevision = regexp.MustCompile(`^[a-fA-F0-9]{7,64}$`)
 
 func issueSample(r Report) ownerissues.Input {
@@ -276,6 +280,7 @@ func issueSample(r Report) ownerissues.Input {
 		r.Version = ""
 	}
 	summary := strings.Join(strings.Fields(strings.Join([]string{r.Surface, r.HTTPMethod, operation, r.Provider, r.ErrorKind}, " ")), " ")
+	summary += browserContext(r)
 	key := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{r.Surface, r.HTTPMethod, r.Operation, r.ErrorCode, r.ErrorKind, r.Provider}, "|"))))
 	sample := ownerissues.Input{Source: "diagnostic", DedupeKey: key, Title: title, Summary: summary,
 		Category: r.ErrorCode, Priority: priority, Version: r.Version, Occurrences: r.OccurrenceCount, FirstSeen: r.FirstSeen, LastSeen: r.LastSeen}
@@ -289,6 +294,34 @@ func issueSample(r Report) ownerissues.Input {
 		sample.State = "resolved"
 	}
 	return sample
+}
+
+// browserContext says which page a browser failure happened on and what called
+// the code that failed. Neither decides which issue a report belongs to, so
+// reports without them join the same one.
+func browserContext(r Report) string {
+	if r.Surface != SurfaceBrowser {
+		return ""
+	}
+	var context strings.Builder
+	if r.Route != "" && !containsSensitiveString(r.Route) {
+		context.WriteString(" · on " + r.Route)
+	}
+	callers := make([]string, 0, maxSummaryCallers)
+	for _, frame := range r.Frames[min(1, len(r.Frames)):] {
+		if len(callers) == maxSummaryCallers {
+			break
+		}
+		caller := fmt.Sprintf("%s:%d", path.Base(frame.Module), frame.Line)
+		if frame.Column > 0 {
+			caller += fmt.Sprintf(":%d", frame.Column)
+		}
+		callers = append(callers, caller)
+	}
+	if len(callers) > 0 {
+		context.WriteString(" · called from " + strings.Join(callers, ", "))
+	}
+	return context.String()
 }
 
 // admit applies the first-party quotas.

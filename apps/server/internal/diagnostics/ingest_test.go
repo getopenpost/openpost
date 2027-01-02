@@ -170,6 +170,26 @@ func TestReceiverRetriesFailedWritesWithCumulativeSamples(t *testing.T) {
 	})
 }
 
+func TestBrowserIssueSaysWhereItHappened(t *testing.T) {
+	old := validReport()
+	old.Surface, old.ErrorCode, old.ErrorKind = SurfaceBrowser, CodeBrowserUncaught, "type_error"
+	old.HTTPMethod, old.HTTPStatus = "", 0
+	old.Operation = "/_app/immutable/nodes/46.CzdDP4-Z.js:2:11579"
+	old.Frames = nil
+
+	full := old
+	full.Route = "/publications/:param"
+	full.Frames = []Frame{
+		{Module: "_app/immutable/nodes/46.CzdDP4-Z.js", Function: "browser", Line: 2, Column: 11579},
+		{Module: "_app/immutable/chunks/CJxa5Bvj.js", Function: "browser", Line: 3, Column: 42},
+		{Module: "_app/immutable/entry/app.DzH3.js", Function: "browser", Line: 9},
+	}
+	require.Equal(t, issueSample(old).DedupeKey, issueSample(full).DedupeKey, "both tell of one failure")
+	require.Equal(t, "browser /_app/immutable/nodes/46.CzdDP4-Z.js:2:11579 type_error", issueSample(old).Summary)
+	require.Equal(t, "browser /_app/immutable/nodes/46.CzdDP4-Z.js:2:11579 type_error"+
+		" · on /publications/:param · called from CJxa5Bvj.js:3:42, app.DzH3.js:9", issueSample(full).Summary)
+}
+
 func TestIssueSampleBuildIdentityAndCompatibility(t *testing.T) {
 	r := validReport()
 	r.Version, r.Revision = "dev", "abcdef0123456789"

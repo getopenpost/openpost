@@ -13325,6 +13325,11 @@
 						"maxLength": 128,
 						"type": "string"
 					},
+					"route": {
+						"description": "Route pattern of the page a browser failure happened on, never its address",
+						"maxLength": 160,
+						"type": "string"
+					},
 					"storage_driver": {
 						"description": "Normalized media storage driver",
 						"maxLength": 16,
@@ -28883,6 +28888,11 @@
 						"format": "int64",
 						"minimum": 0,
 						"type": "integer"
+					},
+					"route": {
+						"description": "Route pattern of the page a browser failure happened on, never its address",
+						"maxLength": 160,
+						"type": "string"
 					},
 					"surface": {
 						"description": "Surface where the failure was observed",

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+	failureFromErrorEvent,
+	failureFromRejection,
 	maintainerDiagnosticsAllowed,
 	maybeReportBrowserFailure,
 	normalizeBrowserFailure,
@@ -124,6 +126,100 @@ describe('normalizeBrowserFailure', () => {
 			'/video-editor/[id]'
 		);
 		expect(templated?.location).toBe('/video-editor/:param');
+	});
+});
+
+describe('where a failure is reported', () => {
+	const origin = 'https://app.example';
+	const at = (file: string, line: number, column: number) =>
+		`    at f (${origin}/_app/immutable/${file}:${line}:${column})`;
+
+	it('names the first place outside Svelte, its callers and the page', () => {
+		const stack = [
+			"TypeError: Cannot read properties of undefined (reading 'id')",
+			at('chunks/svelte.js', 1, 10),
+			at('nodes/46.js', 2, 11579),
+			at('chunks/svelte.js', 1, 20),
+			at('chunks/list.js', 3, 30),
+			at('chunks/menu.js', 4, 40),
+			at('chunks/shell.js', 5, 50),
+			at('entry/app.js', 6, 60)
+		].join('\n');
+		const failure = normalizeBrowserFailure(
+			'error',
+			'TypeError',
+			'',
+			stack,
+			'/(app)/publications/[id]',
+			origin,
+			'/_app/immutable/chunks/svelte.js'
+		);
+		expect(failure?.location).toBe('/_app/immutable/nodes/46.js:2:11579');
+		expect(failure?.route).toBe('/publications/:param');
+		expect(
+			failure?.frames?.map(({ module, line }) => `${module.split('/').at(-1)}:${line}`)
+		).toEqual(['46.js:2', 'list.js:3', 'menu.js:4', 'shell.js:5']);
+	});
+
+	it('names Svelte when nothing else is known', () => {
+		const failure = normalizeBrowserFailure(
+			'error',
+			'Error',
+			'',
+			at('chunks/svelte.js', 1, 10),
+			'/unknown',
+			origin,
+			'/_app/immutable/chunks/svelte.js'
+		);
+		expect(failure?.location).toBe('/_app/immutable/chunks/svelte.js:1:10');
+		expect(failure?.route).toBeUndefined();
+	});
+
+	it('leaves out failures of extensions and other sites', () => {
+		const report = (stack: string) =>
+			normalizeBrowserFailure('error', 'TypeError', '', stack, '/today', origin);
+		expect(report('TypeError: x\n    at f (chrome-extension://abcdef/content.js:1:2)')).toBeNull();
+		expect(report('f@safari-web-extension://abcdef/content.js:1:2')).toBeNull();
+		expect(report('TypeError: x\n    at f (https://widgets.example/w.js:1:2)')).toBeNull();
+		expect(
+			report(
+				`TypeError: x\n    at f (chrome-extension://abcdef/content.js:1:2)\n${at('nodes/3.js', 7, 8)}`
+			)?.location
+		).toBe('/_app/immutable/nodes/3.js:7:8');
+	});
+
+	it('uses the position the browser gives when what was thrown is no error', () => {
+		const source = failureFromErrorEvent({
+			error: 'private text',
+			message: 'Uncaught private text',
+			filename: `${origin}/_app/immutable/nodes/9.js`,
+			lineno: 12,
+			colno: 34
+		});
+		const failure = normalizeBrowserFailure(
+			'error',
+			source?.name ?? '',
+			source?.message ?? '',
+			source?.stack,
+			'/today',
+			origin
+		);
+		expect(failure?.location).toBe('/_app/immutable/nodes/9.js:12:34');
+		expect(JSON.stringify(failure)).not.toContain('private');
+		expect(failureFromRejection({ status: 500 })?.stack).toBeUndefined();
+	});
+
+	it('reports nothing when nothing failed', () => {
+		const event = { error: null, filename: '', lineno: 0, colno: 0 };
+		expect(
+			failureFromErrorEvent({
+				...event,
+				message: 'ResizeObserver loop completed with undelivered notifications.'
+			})
+		).toBeNull();
+		expect(failureFromErrorEvent({ ...event, message: 'Script error.' })).toBeNull();
+		expect(failureFromRejection(new DOMException('Cancelled', 'AbortError'))).toBeNull();
+		expect(failureFromRejection(new TypeError('Real'))?.name).toBe('TypeError');
 	});
 });
 

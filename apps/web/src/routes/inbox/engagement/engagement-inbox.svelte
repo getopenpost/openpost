@@ -327,7 +327,7 @@
 	const initialLoading = $derived(
 		Boolean(workspaceId) &&
 			((engagementQuery.isPending && !engagementQuery.data) ||
-				(unreadIsEmpty && readItemsQuery.isLoading) ||
+				(unreadIsEmpty && !active && readItemsQuery.isLoading) ||
 				(accountsQuery.isPending && !accountsQuery.data) ||
 				(accounts.length > 0 && featuresQuery.isPending && !featuresQuery.data)) &&
 			!error
@@ -527,7 +527,7 @@
 		if (!canEdit || busy.has(item.id)) return;
 		const view = captureEngagementMutationView(item.id);
 		const previousTriage = item.triage;
-		busy.add(item.id);
+		busy.set(item.id, 'label');
 		try {
 			const { error, response } = await client.PUT('/engagement/{item_id}/triage', {
 				params: { path: { item_id: item.id } },
@@ -556,6 +556,8 @@
 				},
 				invalidate: [{ ...affected[0], refetchType: 'none' }]
 			});
+			// Only the server knows who still belongs in a list filtered by label.
+			if (triageFilter) void engagementQuery.refetch();
 			if (selection.id === item.id && active) {
 				selection.hold({ ...active, triage: nextTriage });
 			}
@@ -782,7 +784,7 @@
 		}
 		const release = pending.retain();
 		const submittedReply = action === 'reply' ? (retried?.body ?? draftFor(item)) : '';
-		busy.add(item.id);
+		busy.set(item.id, action);
 		if (action === 'reply') sendErrors.delete(item.id);
 		try {
 			const operation = await inboxSendOperation(
@@ -1527,9 +1529,10 @@
 				count={measured.count}
 				over={measured.over}
 				canSend={Boolean(draftFor(item).trim()) &&
+					!busy.has(item.id) &&
 					!measured.over &&
 					draftFor(item) !== item.subject?.review?.owner_reply?.text}
-				sending={busy.has(item.id)}
+				sending={busy.get(item.id) === 'reply'}
 				error={sendErrors.get(item.id) ??
 					(unresolved && unresolvedInField
 						? unresolvedReplyReason(unresolved, item.platform)

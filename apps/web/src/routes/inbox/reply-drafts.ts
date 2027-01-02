@@ -31,5 +31,6 @@ export const engagementDrafts = pendingDrafts((workspace: string) => ({
 		(reply) => reply.state === 'sending'
 	),
 	recovered: new KeptMap(workspace, 'engagement:recovered', keptText),
-	busy: new SvelteSet<string>()
+	/** What an item waits for. Only a reply counts as sending. */
+	busy: new SvelteMap<string, string>()
 }));

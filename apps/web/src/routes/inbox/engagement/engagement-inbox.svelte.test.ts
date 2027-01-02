@@ -3,9 +3,10 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { QueryClient, QueryClientProvider } from '@tanstack/svelte-query';
 import { inboxQueryKeys, openPostQueryDefaults } from '@openpost/query-catalog';
-import type { Workspace } from '#lib/api/client.ts';
+import { client as api, type Workspace } from '#lib/api/client.ts';
 import type { components } from '#lib/api/types.js';
 import { queryAPI } from '#lib/query/api.ts';
+import { queryClient } from '#lib/query/client.ts';
 import { featureQueryAPI } from '#lib/query/features.ts';
 import { inboxQueryAPI } from '#lib/query/inbox.ts';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
@@ -35,6 +36,7 @@ const workspace: Workspace = {
 
 afterEach(() => {
 	workspaceCtx.currentWorkspace = null;
+	queryClient.clear();
 	vi.restoreAllMocks();
 });
 
@@ -60,8 +62,7 @@ function connectOneAccount() {
 	vi.spyOn(featureQueryAPI, 'listAccountFeatures').mockResolvedValue([]);
 }
 
-function renderInbox() {
-	const client = new QueryClient({ defaultOptions: openPostQueryDefaults });
+function renderInbox(client = new QueryClient({ defaultOptions: openPostQueryDefaults })) {
 	client.setQueryData(inboxQueryKeys.summary(workspace.id), {
 		unread_comments: 0,
 		unread_conversations: 0
@@ -204,4 +205,63 @@ it('says what a missing permission is for, and when X is read next', async () =>
 	await expect
 		.element(page.getByTestId('x-reply-times'))
 		.toHaveTextContent('Replies on X were last read 2 hours ago. Next read in 2 hours.');
+});
+
+it('drops a comment that is not spam from the spam list and keeps its conversation open', async () => {
+	await page.viewport(1280, 800);
+	workspaceCtx.currentWorkspace = workspace;
+	let spam = true;
+	vi.spyOn(inboxQueryAPI, 'listEngagement').mockImplementation(async (_, filters) => {
+		const comment = {
+			id: 'comment-1',
+			workspace_id: workspace.id,
+			social_account_id: 'acc-1',
+			platform: 'bluesky',
+			kind: 'comment',
+			author_name: 'Jo',
+			author_handle: '',
+			author_avatar_url: '',
+			body: 'Try my promotion',
+			can_reply: true,
+			created_at: '2026-09-01T10:00:00Z',
+			triage: { suspected_spam: spam, needs_reply: false }
+			// SAFETY: The Inbox reads only these fields of a comment.
+		} as EngagementItem;
+		const items = spam || filters.triageFilter !== 'suspected_spam' ? [comment] : [];
+		return {
+			items,
+			total: items.length,
+			next_cursor: '',
+			sync_states: [],
+			triage_enabled: true
+		};
+	});
+	// The detail is late, so the page has only what the list gave it.
+	vi.spyOn(inboxQueryAPI, 'getEngagement').mockReturnValue(new Promise(() => {}));
+	const saved = Promise.withResolvers<void>();
+	vi.spyOn(api, 'PUT').mockImplementation(async () => {
+		await saved.promise;
+		spam = false;
+		return { data: undefined, response: new Response(null, { status: 204 }) };
+	});
+	connectOneAccount();
+	renderInbox(queryClient);
+
+	await page.getByRole('button', { name: 'Filters' }).click();
+	await page.getByRole('button', { name: 'Comment labels' }).click();
+	await page.getByRole('option', { name: 'Suspected spam' }).click();
+	await userEvent.keyboard('{Escape}');
+	const row = page.getByRole('button', { name: /Jo.*Try my promotion/ });
+	await expect.element(row).toBeVisible();
+	const conversation = document.querySelector('[data-inbox-conversation]');
+	const notSpam = page.getByRole('button', { name: 'Not spam' });
+	await notSpam.click();
+	await expect.element(notSpam).toBeDisabled();
+	await expect.element(page.getByText('Sending')).not.toBeInTheDocument();
+
+	saved.resolve();
+	await expect.element(row).not.toBeInTheDocument();
+	await expect.element(page.getByText('Spam flag removed')).toBeVisible();
+	expect(conversation?.isConnected).toBe(true);
+	expect(conversation?.textContent).toContain('Try my promotion');
 });

@@ -1092,6 +1092,32 @@ func TestReadingXStopsWithItsBudgetAndStartsAgain(t *testing.T) {
 	require.Zero(t, open, "every read is settled")
 }
 
+// The budget also pays for publishing to X, so an outage there must not use it.
+func TestReadingXCostsNothingWhileXIsDown(t *testing.T) {
+	t.Parallel()
+	w := newCopyWorld(t, "x", "bluesky")
+	require.NoError(t, w.costs.SetProviderCostPolicy(usage.NewXProviderCostPolicy(5_000_000, 0, 0)))
+	w.rule(nil, "x", "bluesky")
+	w.write("x", "Posted on X before it went down")
+	w.pass(4 * time.Minute)
+	require.NoError(t, w.service.Sweep(t.Context()))
+	w.networks["x"].change(func(n *copyNetwork) { n.readErr = platform.NewNativePostError(platform.NativePostFailed, "", 0) })
+	for range 12 {
+		w.pass(time.Hour)
+		require.NoError(t, w.service.Sweep(t.Context()))
+		_ = w.service.CopyDue(t.Context()) // reports the outage
+	}
+	require.Greater(t, w.networks["x"].threads, 5)
+	costs, err := w.costs.SnapshotProviderCosts(t.Context(), "workspace-1", w.now())
+	require.NoError(t, err)
+	require.EqualValues(t, 5000, costs[0].CostMicrousd+costs[0].ReservedMicrousd, "only the first list had an answer")
+
+	w.networks["x"].change(func(n *copyNetwork) { n.readErr = nil })
+	w.pass(time.Hour)
+	w.cycle()
+	require.Equal(t, []string{"Posted on X before it went down"}, w.networks["bluesky"].live())
+}
+
 func TestALostPermissionStopsReadingUntilTheAccountIsReconnected(t *testing.T) {
 	t.Parallel()
 	w := newCopyWorld(t, "mastodon", "bluesky")

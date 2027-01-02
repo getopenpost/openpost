@@ -1,6 +1,8 @@
 package platform
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -156,6 +158,32 @@ func TestAuthoredXFailedSearchRetainsLookupCharges(t *testing.T) {
 	require.Empty(t, page.Posts)
 	require.Equal(t, 1, page.BilledPosts)
 	require.Equal(t, 1, page.BilledUsers)
+}
+
+// X charges for answers with data only. One that was lost on its way may have
+// been such an answer, so it counts as one post.
+func TestAuthoredXFailuresCostNoMoreThanXCharges(t *testing.T) {
+	const post = `{"author_id":"42","id":"%s","text":"hello","created_at":"2026-03-01T10:00:00Z"}`
+	for name, tc := range map[string]struct {
+		answer func(*http.Request) (*http.Response, error)
+		posts  int
+	}{
+		"an outage":                 {func(r *http.Request) (*http.Response, error) { return jsonResponseWithStatus(r, 503, "{}"), nil }, 0},
+		"a refusal":                 {func(r *http.Request) (*http.Response, error) { return jsonResponseWithStatus(r, 403, "{}"), nil }, 0},
+		"a lost answer":             {func(*http.Request) (*http.Response, error) { return nil, errors.New("connection reset") }, 1},
+		"an answer nobody can read": {func(r *http.Request) (*http.Response, error) { return jsonResponse(r, "<html>"), nil }, 1},
+		"an answer with a gap": {func(r *http.Request) (*http.Response, error) {
+			return jsonResponse(r, `{"data":[`+fmt.Sprintf(post, "101")+`,`+fmt.Sprintf(post, "100")+`],"errors":[{"title":"Not Found"}],"meta":{"result_count":2}}`), nil
+		}, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ReplaceHTTPClientForTest(t, &http.Client{Transport: roundTripFunc(tc.answer)})
+			page, err := NewXAdapter("", "", "").ListAuthoredPosts(t.Context(), "grant", AuthoredPostRequest{AccountID: "42", Position: "99"})
+			require.Error(t, err)
+			require.Equal(t, tc.posts, page.BilledPosts)
+			require.Equal(t, "99", page.Next, "the same posts are read again")
+		})
+	}
 }
 
 func TestAuthoredXReadsAroundOddAnswers(t *testing.T) {

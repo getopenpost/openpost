@@ -15,7 +15,8 @@ import (
 
 // Reserve the full requested resource count before I/O. Partial responses and
 // transport failures retain conservative exposure; provider invoices remain
-// authoritative. We do not assume X's owner discount or best-effort daily dedup.
+// authoritative. X charges nothing for an error. We do not assume X's owner
+// discount or best-effort daily dedup.
 func (s *Service) reserveAnalyticsReadCost(ctx context.Context, account models.SocialAccount, operation string, units int64) (func(error), error) {
 	if account.PublishingConnectionID != "" || account.Platform != "x" || s.usage == nil {
 		return func(error) {}, nil
@@ -61,7 +62,7 @@ func (s *Service) settleXRead(ctx context.Context, key string) func(error) {
 		switch {
 		case readErr == nil:
 			_, settleErr = s.usage.ConfirmProviderCost(settleCtx, key)
-		case errors.As(readErr, &httpErr) && httpErr.StatusCode >= http.StatusBadRequest && httpErr.StatusCode < http.StatusInternalServerError:
+		case errors.As(readErr, &httpErr) && httpErr.StatusCode >= http.StatusBadRequest:
 			settleErr = s.usage.ReleaseProviderCost(settleCtx, key)
 		case errors.As(readErr, &analyticsErr) && analyticsErr.Code == "credits_depleted":
 			settleErr = s.usage.ReleaseProviderCost(settleCtx, key)

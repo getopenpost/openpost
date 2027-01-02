@@ -73,7 +73,7 @@ type AuthoredPostPage struct {
 	// More reports that newer posts remain. Reading again from Next returns them.
 	More bool
 	// The billed counts are what a metered network charged for, including posts
-	// this page left out.
+	// this page left out. They count for a failed read too.
 	BilledPosts int
 	BilledMedia int
 	BilledUsers int

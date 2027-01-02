@@ -2,6 +2,8 @@ package analytics
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
@@ -137,6 +139,31 @@ func TestExternalXStopsIfPolicyIsRemovedDuringSync(t *testing.T) {
 	_, err = src.adapter.FetchContentAnalytics(ctx, "token", platform.ContentAnalyticsRequest{AccountID: a.AccountID, ExternalIDs: []string{"123"}})
 	require.ErrorAs(t, err, &failure)
 	require.Equal(t, "provider_budget_exceeded", failure.Code)
+}
+
+// X charges for answers with data, so an outage leaves the budget alone.
+func TestExternalXOutageCostsNothing(t *testing.T) {
+	ctx := t.Context()
+	s, a, x := externalXFixture(t)
+	meter := usage.NewService(s.db)
+	require.NoError(t, meter.SetProviderCostPolicy(usage.NewXProviderCostPolicy(25_000, 15_000, 200_000)))
+	s.SetUsage(meter)
+	_, err := s.ConfigureExternal(ctx, Actor{}, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, AllowPaidReads: true})
+	require.NoError(t, err)
+	attempts := 0
+	x.list = func() (platform.NativePostPage, map[string]platform.AnalyticsValues, error) {
+		attempts++
+		return platform.NativePostPage{}, nil, fmt.Errorf("X timeline: %w", &platform.HTTPError{StatusCode: http.StatusServiceUnavailable})
+	}
+	for range 2 {
+		require.NoError(t, s.syncExternal(ctx, a.ID))
+		later := s.now().Add(2 * time.Hour)
+		s.now = func() time.Time { return later }
+	}
+	require.Equal(t, 2, attempts)
+	costs, err := meter.SnapshotProviderCosts(ctx, a.WorkspaceID, s.now())
+	require.NoError(t, err)
+	require.Zero(t, costs[0].CostMicrousd+costs[0].ReservedMicrousd)
 }
 
 func TestExternalXUnknownTimelineRetainsExposure(t *testing.T) {

@@ -112,6 +112,5 @@ func TestAProviderRequestIsHeldAndSettledAsAWhole(t *testing.T) {
 	require.ErrorIs(t, service.ReserveProviderRequest(t.Context(), small), ErrProviderCostBudgetExceeded, "what it leads to costs 45,000 and 40,000 are left")
 	small.Leads[0].Units = 8
 	require.NoError(t, service.ReserveProviderRequest(t.Context(), small))
-	require.NoError(t, service.MarkProviderRequestUnknown(t.Context(), small))
-	require.EqualValues(t, 10_000, summary().ReservedMicrousd, "only the request itself is held, and it stays so")
+	require.EqualValues(t, 10_000, summary().ReservedMicrousd, "only the request itself is held")
 }

@@ -481,14 +481,6 @@ func (r ProviderCostRequest) event(line ProviderCostLine) ProviderCostEventInput
 	}
 }
 
-func (r ProviderCostRequest) keys() []string {
-	keys := make([]string, len(r.Most))
-	for i, line := range r.Most {
-		keys[i] = r.event(line).OperationKey
-	}
-	return keys
-}
-
 // ReserveProviderRequest holds the most a request can cost, all of it or
 // nothing. A provider without prices has no budget either.
 func (s *Service) ReserveProviderRequest(ctx context.Context, request ProviderCostRequest) error {
@@ -533,8 +525,8 @@ func (s *Service) ReserveProviderRequest(ctx context.Context, request ProviderCo
 func (s *Service) SettleProviderRequest(ctx context.Context, request ProviderCostRequest, charged []ProviderCostLine) error {
 	pricing, _ := s.providerPricing(request.Provider)
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		for _, key := range request.keys() {
-			if err := releaseProviderCostInTx(ctx, tx, key); err != nil {
+		for _, line := range request.Most {
+			if err := releaseProviderCostInTx(ctx, tx, request.event(line).OperationKey); err != nil {
 				return err
 			}
 		}
@@ -553,15 +545,6 @@ func (s *Service) SettleProviderRequest(ctx context.Context, request ProviderCos
 		}
 		return nil
 	})
-}
-
-// MarkProviderRequestUnknown keeps everything held, because nobody knows what
-// the provider charged.
-func (s *Service) MarkProviderRequestUnknown(ctx context.Context, request ProviderCostRequest) error {
-	_, err := s.db.NewUpdate().Model((*models.ProviderUsageReservation)(nil)).
-		Set("state = ?, updated_at = ?", providerCostReservationUnknown, time.Now().UTC()).
-		Where("operation_key IN (?) AND state = ?", bun.List(request.keys()), providerCostReservationPending).Exec(ctx)
-	return err
 }
 
 // recordProviderCostInTx adds a charge to the month, once per operation key.

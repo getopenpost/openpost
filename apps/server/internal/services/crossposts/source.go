@@ -159,7 +159,7 @@ func (s *Service) read(ctx context.Context, account models.SocialAccount, metere
 		return platform.AuthoredPostPage{}, err
 	}
 	page, err := ask(reader, token, input)
-	settle(page, err)
+	settle(page)
 	return page, err
 }
 
@@ -179,7 +179,7 @@ func (s *Service) connectionEnded(ctx context.Context, accountID string) bool {
 
 // reserve holds the most a read can cost. Without enough left for a thread,
 // which every copy needs, a list is not paid for either.
-func (s *Service) reserve(ctx context.Context, workspaceID string, most []usage.ProviderCostLine) (func(platform.AuthoredPostPage, error), error) {
+func (s *Service) reserve(ctx context.Context, workspaceID string, most []usage.ProviderCostLine) (func(platform.AuthoredPostPage), error) {
 	if s.costs == nil {
 		return nil, errBudgetUsed
 	}
@@ -192,33 +192,17 @@ func (s *Service) reserve(ctx context.Context, workspaceID string, most []usage.
 	} else if err != nil {
 		return nil, err
 	}
-	return func(page platform.AuthoredPostPage, readErr error) {
+	return func(page platform.AuthoredPostPage) {
 		settleCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		var err error
-		if chargeUnknown(readErr) {
-			err = s.costs.MarkProviderRequestUnknown(settleCtx, request)
-		} else {
-			err = s.costs.SettleProviderRequest(settleCtx, request, []usage.ProviderCostLine{
-				{Operation: usage.XOperationPostRead, Units: int64(page.BilledPosts)},
-				{Operation: usage.XOperationUserRead, Units: int64(page.BilledUsers)},
-				{Operation: usage.XOperationMediaRead, Units: int64(page.BilledMedia)},
-			})
-		}
-		if err != nil {
+		if err := s.costs.SettleProviderRequest(settleCtx, request, []usage.ProviderCostLine{
+			{Operation: usage.XOperationPostRead, Units: int64(page.BilledPosts)},
+			{Operation: usage.XOperationUserRead, Units: int64(page.BilledUsers)},
+			{Operation: usage.XOperationMediaRead, Units: int64(page.BilledMedia)},
+		}); err != nil {
 			slog.WarnContext(ctx, "Cost of a read stays reserved", "error", err)
 		}
 	}, nil
-}
-
-// chargeUnknown reports a failure that leaves open whether the network
-// charged for the request.
-func chargeUnknown(err error) bool {
-	if err == nil || errors.Is(err, platform.ErrAuthoredPostGone) {
-		return false
-	}
-	var known *platform.NativePostError
-	return !errors.As(err, &known) || known.Status == platform.NativePostFailed
 }
 
 // budgetSentence says when reading starts again: the budget is monthly.

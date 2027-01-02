@@ -58,7 +58,10 @@ type xAuthoredResponse[T any] struct {
 	}
 }
 
-func (x *XAdapter) authoredGet(ctx context.Context, token, path string, q url.Values, dest any) error {
+// X charges for the posts, files and profiles in an answer, and nothing for an
+// error. An answer that got lost counts as one post: X charges for a post once
+// a day, so the next answer with the same posts settles the rest.
+func (x *XAdapter) authoredGet(ctx context.Context, token, path string, q url.Values, dest any, page *AuthoredPostPage) error {
 	if !isXBearerToken(token) {
 		return NewNativePostError(NativePostPermissionRequired, "oauth2_required", 0)
 	}
@@ -72,17 +75,20 @@ func (x *XAdapter) authoredGet(ctx context.Context, token, path string, q url.Va
 	})
 	if err != nil {
 		var e *HTTPError
-		if errors.As(err, &e) {
-			if e.StatusCode == http.StatusPaymentRequired {
-				return NewNativePostError(NativePostCostLimited, e.Code, 0)
-			}
-			if e.StatusCode == http.StatusTooManyRequests {
-				return NewNativePostError(NativePostRateLimited, e.Code, max(delay, e.RetryAfter))
-			}
+		if !errors.As(err, &e) {
+			page.BilledPosts++
+			return authoredReadError(err)
+		}
+		switch e.StatusCode {
+		case http.StatusPaymentRequired:
+			return NewNativePostError(NativePostCostLimited, e.Code, 0)
+		case http.StatusTooManyRequests:
+			return NewNativePostError(NativePostRateLimited, e.Code, max(delay, e.RetryAfter))
 		}
 		return authoredReadError(err)
 	}
 	if json.Unmarshal(body, dest) != nil {
+		page.BilledPosts++
 		return authoredFailure("invalid_x_response")
 	}
 	return nil
@@ -96,7 +102,7 @@ func (inc xAuthoredIncludes) charge(page *AuthoredPostPage, posts int) {
 
 func (x *XAdapter) authoredPage(ctx context.Context, token, path string, q url.Values, page *AuthoredPostPage) (xAuthoredResponse[[]xAuthoredPost], error) {
 	var data xAuthoredResponse[[]xAuthoredPost]
-	if err := x.authoredGet(ctx, token, path, q, &data); err != nil {
+	if err := x.authoredGet(ctx, token, path, q, &data, page); err != nil {
 		return data, err
 	}
 	data.Includes.charge(page, len(data.Data))
@@ -207,7 +213,7 @@ func (x *XAdapter) ReadAuthoredThread(ctx context.Context, token string, input A
 	q.Set("expansions", "author_id,attachments.media_keys")
 	q.Set("user.fields", "username,protected")
 	var data xAuthoredResponse[*xAuthoredPost]
-	if err := x.authoredGet(ctx, token, "/2/tweets/"+id, q, &data); err != nil {
+	if err := x.authoredGet(ctx, token, "/2/tweets/"+id, q, &data, &page); err != nil {
 		return page, err
 	}
 	data.Includes.charge(&page, 0)

@@ -49,16 +49,26 @@ export function errorMessageFromBody(body: unknown, fallback: string): string {
   return fallback;
 }
 
+/** Problems of another service that can pass without anyone doing something. */
+const passingProblems = new Set(["provider_unreachable", "provider_failing"]);
+
 /**
- * Maps an HTTP status to an {@link OpenPostErrorCode}. 400 and 422 map to `validation`; unmapped statuses map to `network`.
+ * Maps an HTTP status to an {@link OpenPostErrorCode}. 400 and 422 map to `validation`, and a plan without room (402) maps to `forbidden`. For 424, another service, an outage maps to `server` and a refusal to `operation_failed`. Unmapped statuses map to `network`.
  */
-export function inferCode(status: number | undefined, _body: unknown): OpenPostErrorCode {
+export function inferCode(status: number | undefined, body: unknown): OpenPostErrorCode {
   if (status === 401) return "unauthorized";
-  if (status === 403) return "forbidden";
+  if (status === 402 || status === 403) return "forbidden";
   if (status === 404) return "not_found";
   if (status === 409) return "conflict";
   if (status === 400 || status === 422) return "validation";
+  if (status === 424) {
+    const problem = isRecord(body) ? body["code"] : undefined;
+    return typeof problem === "string" && passingProblems.has(problem)
+      ? "server"
+      : "operation_failed";
+  }
   if (status === 429) return "rate_limited";
+  if (status === 501) return "operation_failed";
   if (status !== undefined && status >= 500) return "server";
   return "network";
 }

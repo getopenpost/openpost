@@ -371,7 +371,8 @@ export class HttpClient {
   // every mutation endpoint accepts an Idempotency-Key.
   private shouldRetry(status: number, attempt: number, method: string): boolean {
     if (method !== "GET" || attempt >= 1) return false;
-    return status === 429 || status >= 500;
+    // 501 is a feature this server does not have, so asking again cannot help.
+    return status === 429 || (status >= 500 && status !== 501);
   }
 
   private async fetchWithTimeout<T>(

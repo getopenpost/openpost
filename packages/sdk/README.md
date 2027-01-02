@@ -168,19 +168,20 @@ code, such as `validation_failed`. The SDK’s broader category stays in
 `code`. Use `details` for field errors. `toJSON()` includes both codes,
 the status, disposition and details.
 
-| Code             | HTTP      | Disposition       | Retry?                                  |
-| ---------------- | --------- | ----------------- | --------------------------------------- |
-| `missing_config` | —         | `never`           | no, set token/workspace                 |
-| `unauthorized`   | 401       | `after-reconnect` | no, reconnect first                     |
-| `forbidden`      | 403       | `never`           | no                                      |
-| `not_found`      | 404       | `never`           | no                                      |
-| `conflict`       | 409       | `never`           | no, re-read first                       |
-| `validation`     | 400 / 422 | `never`           | no, fix the input                       |
-| `rate_limited`   | 429       | `after-delay`     | yes (`retryAfterMs`)                    |
-| `server`         | 5xx       | `after-delay`     | GET retries once; mutations never retry |
-| `ambiguous`      | —         | `reconcile-first` | no, reconcile first                     |
-| `timeout`        | —         | `after-delay`     | caller decides                          |
-| `network`        | —         | `after-delay`     | caller decides                          |
+| Code               | HTTP      | Disposition       | Retry?                               |
+| ------------------ | --------- | ----------------- | ------------------------------------ |
+| `missing_config`   | —         | `never`           | no, set token/workspace              |
+| `unauthorized`     | 401       | `after-reconnect` | no, reconnect first                  |
+| `forbidden`        | 402 / 403 | `never`           | no, check access or the plan         |
+| `not_found`        | 404       | `never`           | no                                   |
+| `conflict`         | 409       | `never`           | no, re-read first                    |
+| `validation`       | 400 / 422 | `never`           | no, fix the input                    |
+| `rate_limited`     | 429       | `after-delay`     | yes (`retryAfterMs`)                 |
+| `server`           | 5xx / 424 | `after-delay`     | GET retries a 5xx once; writes never |
+| `operation_failed` | 424 / 501 | `never`           | no, read `problemCode`               |
+| `ambiguous`        | —         | `reconcile-first` | no, reconcile first                  |
+| `timeout`          | —         | `after-delay`     | caller decides                       |
+| `network`          | —         | `after-delay`     | caller decides                       |
 
 ## Outcomes
 

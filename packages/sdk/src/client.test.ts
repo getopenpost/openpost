@@ -85,6 +85,30 @@ describe("HttpClient", () => {
     expect(fetch).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    // A plan without room and a missing feature stay that way until someone acts.
+    [402, "social_account_limit", "forbidden", "never"],
+    [501, "not_set_up", "operation_failed", "never"],
+    // Another service: an outage passes, a refusal does not.
+    [424, "provider_unreachable", "server", "after-delay"],
+    [424, "provider_failing", "server", "after-delay"],
+    [424, "provider_sign_in_required", "operation_failed", "never"],
+    [424, "provider_item_missing", "operation_failed", "never"],
+  ])("answers %i %s with advice that can work", async (status, problem, code, disposition) => {
+    const fetch = vi.fn(async () => jsonResponse({ code: problem, detail: "Why" }, status));
+    const http = new HttpClient({ baseUrl: "https://example.test", token: "tok", fetch });
+    const error = await http.get("/api/v1/workspaces").catch((error: unknown) => error);
+    expect(error).toMatchObject({
+      status,
+      code,
+      disposition,
+      problemCode: problem,
+      retryable: disposition === "after-delay",
+      message: "Why",
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it("retries once on a 500 and then returns the recovery", async () => {
     const fetch = vi
       .fn(async () => jsonResponse({ title: "boom" }, 500))

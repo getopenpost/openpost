@@ -51,7 +51,7 @@ try {
 | `conflict`                  | Compare the latest post with your edit.                                            |
 | `validation`                | Fix request or provider errors.                                                    |
 | `rate_limited`              | Wait for `retryAfterMs`.                                                           |
-| `operation_failed`          | Read the job and post events.                                                      |
+| `operation_failed`          | Read `problemCode`, or the job and post events.                                    |
 
 `disposition` indicates when to retry. Values are `never`, `after-delay`, `after-reconnect` and `reconcile-first`. For `reconcile-first`, [check saved state](/automate/api/reliability) before another write.
 

@@ -53,7 +53,8 @@ Fix the reported problem. Use `POST /publications/{id}/renditions/{account_id}/r
 | Status | Action                                                        |
 | ------ | ------------------------------------------------------------- |
 | `401`  | Supply a valid, unexpired token.                              |
-| `403`  | Check scope, workspace binding, account state and plan.       |
+| `402`  | Choose a larger plan or make room. Read `code`.               |
+| `403`  | Check scope, workspace binding and account state.             |
 | `404`  | Check the path, ID and token visibility.                      |
 | `409`  | Compare revisions or check the idempotency key and input.     |
 | `422`  | Fix request or provider validation errors.                    |
@@ -74,6 +75,7 @@ Use the stable `code` in the `application/problem+json` [problem details](https:
 ```
 
 - **Workspace.** `workspace_id_required` means the ID is missing, `workspace_access_denied` means the token cannot see it and `workspace_role_required` means the role lacks permission.
+- **Plan.** With `402`, `plan_required` means the workspace has no plan. `social_account_limit`, `scheduled_post_limit` and `ai_allowance_used` name the limit you reached.
 - **Posts.** Check for `invalid_input`, `not_found`, `revision_conflict`, `invalid_lifecycle_state` or `provider_readiness`. Scheduling and publishing blockers include `issues` with a `message`, `social_account_id` and `segment_id` for each problem.
 - **Other services.** With `424`, try again later for `provider_unreachable` and `provider_failing`. Reconnect the account for `provider_sign_in_required` and `provider_access_refused`. `provider_item_missing` means the network no longer has the post or item.
 - **Fallbacks.** Less specific errors use codes such as `not_found`, `conflict`, `validation_failed` or `rate_limited`.

@@ -188,6 +188,11 @@ func ValidateReport(report Report) error {
 	if err := validateReportIdentity(report); err != nil {
 		return err
 	}
+	if report.ErrorCode == CodeStartupFailed {
+		if _, _, ok := StartupAdvice(report.Operation); !ok {
+			return fmt.Errorf("diagnostics report has an unknown startup operation")
+		}
+	}
 	if err := validateReportBounds(report); err != nil {
 		return err
 	}

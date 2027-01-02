@@ -57,7 +57,7 @@ func importV7Database(ctx context.Context, cfg *config.Config, secrets config.Se
 		if result.MigratedPath == "" {
 			return startupStageError{"db_migrate.sqlite_finalize", err}
 		}
-		return migrationFailure(err)
+		return startupStageError{"db_migrate", err}
 	}
 	return nil
 }

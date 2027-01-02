@@ -590,11 +590,10 @@ func incompatibleDatabase(report Report) bool {
 }
 
 func diagnosticAdvice(report Report) (string, string) {
-	if incompatibleDatabase(report) {
-		if report.Operation == "db_migrate.legacy_version" {
-			return "The database needs a v7 upgrade first", "Back up the database and follow the v7 upgrade steps before importing."
+	if report.ErrorCode == CodeStartupFailed {
+		if title, action, ok := StartupAdvice(report.Operation); ok {
+			return title, action
 		}
-		return "The database needs a matching OpenPost build", "Use the build that last migrated this database or a compatible newer release."
 	}
 	if name := requestNames[report.Operation]; name != "" && report.ErrorCode == CodeAPI5xx && report.HTTPStatus >= 500 {
 		_, advice := adviceForCode(report.ErrorCode)
@@ -602,12 +601,6 @@ func diagnosticAdvice(report Report) (string, string) {
 	}
 	if report.ErrorCode == CodeWorkerFailed && report.Operation == "publication_build.review_rejected" {
 		return "A draft failed its final review", "Check the build details before retrying."
-	}
-	if report.ErrorCode == CodeStartupFailed && (report.Operation == "db_migrate" || strings.HasPrefix(report.Operation, "db_migrate.")) {
-		return "A database upgrade blocked startup", "Check the reported version for migration or import bugs. The exact error is in the installation’s startup logs."
-	}
-	if report.ErrorCode == CodeStartupFailed && report.Operation == "db_init" {
-		return "OpenPost couldn’t initialize its database", "The operator should check the database connection and startup logs."
 	}
 	if report.ErrorCode == CodePublishFailed && strings.Contains(report.Operation, "webhook") {
 		return "A webhook job failed", "Check the event outcome before replaying it."

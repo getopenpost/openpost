@@ -55,15 +55,15 @@ func ApplySchemaTx(ctx context.Context, tx pgx.Tx, versions []int64) error {
 		// No arguments: pgx sends the file over the simple protocol, which
 		// accepts several statements.
 		if _, err := tx.Exec(ctx, file.SQL); err != nil {
-			return fmt.Errorf("apply schema %s: %w", file.Name, err)
+			return &MigrationError{Version: version, Err: fmt.Errorf("apply schema %s: %w", file.Name, err)}
 		}
 		if _, err := tx.Exec(ctx, "INSERT INTO schema_versions (version, name) VALUES ($1, $2)", file.Version, file.Name); err != nil {
-			return fmt.Errorf("record schema %s: %w", file.Name, err)
+			return &MigrationError{Version: version, Err: fmt.Errorf("record schema %s: %w", file.Name, err)}
 		}
 		// Migrate commits each file, which drops its ON COMMIT DROP helper
 		// tables; here the next file in the same transaction must not see them.
 		if _, err := tx.Exec(ctx, "DISCARD TEMP"); err != nil {
-			return fmt.Errorf("discard temporary objects of schema %s: %w", file.Name, err)
+			return &MigrationError{Version: version, Err: fmt.Errorf("discard temporary objects of schema %s: %w", file.Name, err)}
 		}
 	}
 	return nil

@@ -140,7 +140,6 @@ func newWorkerID() string {
 	return "worker-" + uuid.NewString()
 }
 
-//nolint:gocyclo
 func main() {
 	if handled, err := imageprepare.RunWorker(os.Args[1:], os.Stdin, os.Stdout); handled {
 		if err != nil {
@@ -149,6 +148,11 @@ func main() {
 		return
 	}
 
+	runOpenPost(context.Background())
+}
+
+//nolint:gocyclo
+func runOpenPost(startupCtx context.Context) {
 	runtimeLogger := operationallogging.New(operationallogging.NewWriter(os.Stdout), "openpost", runningBuildRevision())
 	defer runtimeLogger.Flush()
 	slog.SetDefault(runtimeLogger.Slog())
@@ -204,6 +208,9 @@ func main() {
 	if command.rotateEncryptionKey && cfg.EncryptionKeyID == "" {
 		fatalWithDiagnostics(diagnosticsReporter, "rotate-encryption-key requires an explicit OPENPOST_ENCRYPTION_KEY_ID")
 	}
+	if !cfg.BundledPostgres && strings.TrimSpace(cfg.DatabaseURL) == "" {
+		failDatabaseStartup(diagnosticsReporter, "", "db_init", database.ErrDatabaseURLRequired)
+	}
 	if command.role == processRoleMigrate || command.role == processRoleMaintenance {
 		if err := cfg.ValidateRuntime(); err != nil {
 			fatalWithDiagnostics(diagnosticsReporter, err)
@@ -212,7 +219,7 @@ func main() {
 
 	instanceBackupPaths := instancebackup.Paths{DataDir: instanceDataDir(cfg.MediaPath), MediaDir: cfg.MediaPath}
 
-	db, closeDatabase := openApplicationDatabase(cfg, command, instanceBackupPaths, diagnosticsReporter)
+	db, closeDatabase := openApplicationDatabase(startupCtx, cfg, command, instanceBackupPaths, diagnosticsReporter)
 
 	if command.role == processRoleMigrate {
 		reportMigrationStatus(diagnosticsReporter)
@@ -1326,22 +1333,21 @@ func instanceDataDir(mediaPath string) string {
 	return filepath.Dir(bundledpg.DataDir(mediaPath))
 }
 
-func openApplicationDatabase(cfg *config.Config, command processCommand, backupPaths instancebackup.Paths, diagnosticsReporter *diagnostics.Reporter) (*bun.DB, func()) {
+func openApplicationDatabase(ctx context.Context, cfg *config.Config, command processCommand, backupPaths instancebackup.Paths, reporter *diagnostics.Reporter) (*bun.DB, func()) {
 	if cfg.BundledPostgres {
-		server, err := bundledpg.Start(context.Background(), bundledpg.DataDir(cfg.MediaPath), log.Printf)
+		server, err := bundledpg.Start(ctx, bundledpg.DataDir(cfg.MediaPath), log.Printf)
 		if err != nil {
-			diagnosticsReporter.ReportStartupFailureSync("db_init", diagnostics.CodeStartupFailed)
-			fatalWithDiagnostics(diagnosticsReporter, err)
+			failDatabaseStartup(reporter, "bundled PostgreSQL", "db_init.bundled", err)
 		}
 		bundledPostgres = server
 		cfg.DatabaseURL = server.URL()
-	} else if strings.TrimSpace(cfg.DatabaseURL) == "" {
-		fatalWithDiagnostics(diagnosticsReporter, "OPENPOST_DATABASE_URL is not set and no PostgreSQL server programs are installed: set OPENPOST_DATABASE_URL to a PostgreSQL 17 database, or run the official container image, which bundles PostgreSQL")
 	}
-	db, err := database.Open(cfg.DatabaseURL, string(command.role))
+	db, address, err := database.OpenReady(ctx, cfg.DatabaseURL, string(command.role))
+	if cfg.BundledPostgres {
+		address = "bundled PostgreSQL"
+	}
 	if err != nil {
-		diagnosticsReporter.ReportStartupFailureSync("db_init", diagnostics.CodeStartupFailed)
-		fatalWithDiagnostics(diagnosticsReporter, err)
+		failDatabaseStartup(reporter, address, "db_init", err)
 	}
 	closeDatabase := func() {
 		if closeErr := db.Close(); closeErr != nil {
@@ -1349,15 +1355,33 @@ func openApplicationDatabase(cfg *config.Config, command processCommand, backupP
 		}
 		stopBundledPostgres()
 	}
-	if err := prepareApplicationDatabase(context.Background(), db, cfg, command.role, backupPaths); err != nil {
+	if err := prepareApplicationDatabase(ctx, db, cfg, command.role, backupPaths); err != nil {
 		closeDatabase()
 		var stageErr startupStageError
 		if errors.As(err, &stageErr) {
-			diagnosticsReporter.ReportStartupFailureSync(stageErr.stage, diagnostics.CodeStartupFailed)
+			failDatabaseStartup(reporter, address, stageErr.stage, err)
 		}
-		fatalWithDiagnostics(diagnosticsReporter, err)
+		if database.ErrorCode(err) != "" {
+			failDatabaseStartup(reporter, address, "db_init", err)
+		}
+		fatalWithDiagnostics(reporter, err)
 	}
 	return db, closeDatabase
+}
+
+func failDatabaseStartup(reporter *diagnostics.Reporter, address, stage string, err error) {
+	operation := diagnostics.DatabaseStartupOperation(stage, err)
+	reporter.ReportStartupFailureSync(operation)
+	title, action, _ := diagnostics.StartupAdvice(operation)
+	// Retain local repair details such as affected rows and whether a SQLite
+	// import committed. Connection errors can contain credentials and names.
+	if stage != "db_init" {
+		log.Print(err)
+	}
+	if address != "" {
+		log.Printf("Database at %q (%s)", address, operation)
+	}
+	fatalWithDiagnostics(reporter, title, ". ", action, " See OpenPost does not start at https://openpo.st/docs/self-hosting/startup")
 }
 
 // startupStageError marks a start-up failure that diagnostics report under
@@ -1426,43 +1450,14 @@ func applyStagedRestore(ctx context.Context, db *bun.DB, cfg *config.Config, bac
 	return nil
 }
 
-// Diagnostic operations may identify the shipped migration and a known
-// failure class. Keep server text, SQL, file paths and unknown SQLSTATEs local.
-func migrationFailure(err error) error {
-	stage := "db_migrate"
-	var schema *database.MigrationError
-	switch {
-	case errors.As(err, &schema):
-		stage += fmt.Sprintf(".schema_%04d", schema.Version)
-	case errors.Is(err, database.ErrUnknownSchema):
-		stage += ".incompatible_version"
-	case errors.Is(err, database.ErrV7SchemaTooOld):
-		stage += ".legacy_version"
-	}
-	switch database.ErrorCode(err) {
-	case "42501":
-		stage += ".permission_denied"
-	case "42P07":
-		stage += ".duplicate_table"
-	case database.CodeUniqueViolation:
-		stage += ".duplicate_value"
-	case database.CodeForeignKeyViolation:
-		stage += ".foreign_key"
-	case database.CodeCheckViolation:
-		stage += ".check_violation"
-	case database.CodeQueryCanceled:
-		stage += ".canceled"
-	case database.CodeLockNotAvailable:
-		stage += ".lock_unavailable"
-	}
-	return startupStageError{stage, err}
-}
-
 // migrateApplicationDatabase imports a pending v7 SQLite file and applies the
 // migrations for roles that migrate; other roles only verify the schema.
 func migrateApplicationDatabase(ctx context.Context, db *bun.DB, cfg *config.Config, role processRole, pendingImport bool, secrets config.SecretResolution) error {
 	if !role.autoMigrates() {
-		return database.RequireCurrentSchema(ctx, db)
+		if err := database.RequireCurrentSchema(ctx, db); err != nil {
+			return startupStageError{"db_migrate", err}
+		}
+		return nil
 	}
 	if pendingImport {
 		if err := importV7Database(ctx, cfg, secrets); err != nil {
@@ -1470,10 +1465,10 @@ func migrateApplicationDatabase(ctx context.Context, db *bun.DB, cfg *config.Con
 		}
 	}
 	if err := database.Migrate(ctx, db); err != nil {
-		return migrationFailure(fmt.Errorf("database schema initialization failed: %w", err))
+		return startupStageError{"db_migrate", err}
 	}
 	if err := medialifecycle.AdvanceEditorRevisionMediaBackfill(ctx, db); err != nil {
-		return fmt.Errorf("design revision media index failed: %w", err)
+		return startupStageError{"db_migrate", fmt.Errorf("design revision media index failed: %w", err)}
 	}
 	return nil
 }

@@ -1362,6 +1362,10 @@ export async function prepareProductPage({
       },
     });
   });
+  // A server without AI writes no alt text, so nothing in a capture waits for one.
+  await page.route("**/api/v1/media/*/alt-text/generate", (route) =>
+    route.fulfill({ status: 501, contentType: "application/problem+json", json: { status: 501 } }),
+  );
   await page.route("**/api/v1/media/storage?**", async (route) => {
     await route.fulfill({
       contentType: "application/json",

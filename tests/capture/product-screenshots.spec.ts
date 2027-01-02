@@ -303,6 +303,8 @@ test.describe("product screenshot capture", () => {
         "Then the tram pulled up and lit the whole street for me. This one's going on the cover of the new print collection.",
       );
       await page.mouse.move(0, 0);
+      // The accounts are checked again after the last change.
+      await expect(page.getByTestId("composer-primary-delivery-action")).toBeEnabled();
       await capture(page, `main-${captureScheme}.png`, [
         page.getByTestId("desktop-composer-controls"),
         composer.getByRole("button", { name: "Remove media" }),
@@ -577,6 +579,9 @@ test.describe("product screenshot capture", () => {
         .toBe("1");
       await captureDetail(layerMenu, `image-background-removal-detail-${captureScheme}.png`);
       await page.keyboard.press("Escape");
+      // Leaving the editor saves the picture that Your designs shows in the next scheme.
+      await page.getByRole("button", { name: "Back", exact: true }).click();
+      await expect(page).toHaveURL(/\/image-editor$/u);
 
       await installLocalVideoWorkspace(page, studySOSVideo.toString("base64"));
       await createVideoEditorProject(page, "Study SOS cut");

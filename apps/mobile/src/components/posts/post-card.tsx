@@ -17,7 +17,7 @@ export const POST_CARD_GAP = 10;
 const THUMBNAIL = 58;
 const PADDING = { paddingHorizontal: 15, paddingVertical: 14 } as const;
 
-export function publicationTitle(publication: PublicationListItem) {
+function publicationTitle(publication: PublicationListItem) {
   return (
     publication.source_text?.trim() ||
     publication.title?.trim() ||

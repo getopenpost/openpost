@@ -10,6 +10,7 @@ import {
   type PublicationBuildQueryAPI,
   type VoiceProfileQueryAPI,
   type PublicationReviewQueryAPI,
+  type SchedulingQueryAPI,
   type ThemeQueryAPI,
   type TodayQueryAPI,
   type TrackedLinkQueryAPI,
@@ -30,6 +31,7 @@ type MobileQueryAPI = AppBrandingQueryAPI &
   > &
   Pick<VideoProjectQueryAPI, "listVideoProjectSummaries"> &
   AnalyticsQueryAPI &
+  Pick<SchedulingQueryAPI, "listFreePostingTimes" | "listPublications"> &
   Pick<ThemeQueryAPI, "resolveTheme"> &
   TodayQueryAPI &
   TrackedLinkQueryAPI &
@@ -71,6 +73,23 @@ export function createMobileQueryAPI(getTransport: () => QueryTransport): Mobile
         getTransport().GET("/themes/resolved", {
           signal,
           params: { query: { workspace_id: workspaceId, scheme } },
+        }),
+      );
+    },
+    async listFreePostingTimes(workspaceId, { from, to }, abortSignal) {
+      const data = await queryData(abortSignal, "Could not load free times", (signal) =>
+        getTransport().GET("/posting-schedules/free-times", {
+          signal,
+          params: { query: { workspace_id: workspaceId, from, to } },
+        }),
+      );
+      return data.times ?? [];
+    },
+    listPublications(workspaceId, { search, limit }, abortSignal) {
+      return queryData(abortSignal, "Could not search posts", (signal) =>
+        getTransport().GET("/publications", {
+          signal,
+          params: { query: { workspace_id: workspaceId, search, limit } },
         }),
       );
     },

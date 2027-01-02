@@ -6,7 +6,7 @@ import {
   type PendingAttachment,
 } from "./media";
 
-export const CAMERA_PERMISSION_MESSAGE = "Allow camera access in Settings to take a photo.";
+const CAMERA_PERMISSION_MESSAGE = "Allow camera access in Settings to take a photo.";
 
 export interface PickMediaOptions {
   source: "library" | "camera";

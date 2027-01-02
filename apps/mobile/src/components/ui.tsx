@@ -19,7 +19,6 @@ import { DitherPressable } from "./dither-pressable";
 import { RoleIcon, type IconRole } from "./role-icon";
 import { nativeDitherActionMaterial } from "@/theme/action-material";
 
-import { STATUS_LABEL } from "@/lib/format";
 import { pressHaptic } from "@/lib/haptics";
 import {
   useAndroidImageKeyboard,
@@ -36,18 +35,10 @@ import {
   sidebarDecorationWidth,
   themeAssetFor,
   type NativeActionIntent,
-  type NativeColorRoles,
   type NativeIconRole,
   type NativeThemeAssetSlot,
   useNativeTheme,
-  withAlpha,
 } from "@/theme";
-
-export type AppColors = NativeColorRoles;
-
-export function useColors(): AppColors {
-  return useNativeTheme().manifest.colors;
-}
 
 export function Screen({
   children,
@@ -511,28 +502,6 @@ export function IconButton({
   );
 }
 
-export function StatusBadge({ status }: { status: string }) {
-  const theme = useNativeTheme();
-  const colors = theme.manifest.colors;
-  const color = colors.status[status as keyof typeof colors.status] ?? colors.onSurfaceVariant;
-  return (
-    <View
-      style={[
-        styles.badge,
-        {
-          backgroundColor: withAlpha(color, 0.15),
-          borderRadius: theme.manifest.shape.full,
-        },
-      ]}
-    >
-      <View style={[styles.badgeDot, { backgroundColor: color }]} />
-      <Text style={[theme.manifest.typography.labelMedium, { color, flexShrink: 1 }]}>
-        {STATUS_LABEL[status] ?? status}
-      </Text>
-    </View>
-  );
-}
-
 export function BodyText({ children, style, ...props }: React.ComponentProps<typeof Text>) {
   const theme = useNativeTheme();
   return (
@@ -568,20 +537,6 @@ const styles = StyleSheet.create({
     height: NATIVE_CONTROL_METRICS.iconButtonSize,
     justifyContent: "center",
     width: NATIVE_CONTROL_METRICS.iconButtonSize,
-  },
-  badge: {
-    maxWidth: "100%",
-    alignItems: "center",
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    gap: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  badgeDot: {
-    borderRadius: 3,
-    height: 6,
-    width: 6,
   },
   screenContent: {
     alignSelf: "center",

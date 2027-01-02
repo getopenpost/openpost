@@ -24,7 +24,7 @@ export function openPost(publication: Publication) {
 }
 
 /** The day is said only when it is not today. */
-export function whenLabel(at: string, now: number): string {
+function whenLabel(at: string, now: number): string {
   const day = dayTitle(new Date(at), new Date(now));
   return day === "Today" ? timeUntil(at, now) : day;
 }

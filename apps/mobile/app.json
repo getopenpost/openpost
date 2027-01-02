@@ -35,6 +35,7 @@
       "expo-share-intent",
       "./plugins/with-android-release-signing",
       "./plugins/with-android-apk-optimization",
+      "./plugins/with-ios-scene-life-cycle",
       [
         "expo-image-picker",
         {

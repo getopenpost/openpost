@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import adapter from '@sveltejs/adapter-static';
 import { pdfPreviewAssets } from '../../packages/social-preview/pdf-assets.ts';
+import { cssTarget } from '../../packages/ui/css-target.ts';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { parse as parseSvelte } from 'svelte/compiler';
@@ -252,6 +253,7 @@ export default defineConfig(({ isSsrBuild }) => ({
 		)
 	},
 	build: {
+		cssTarget,
 		sourcemap: sourceMaps.enabled && !isSsrBuild ? 'hidden' : false
 	},
 	ssr: {

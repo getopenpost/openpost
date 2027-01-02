@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, type Plugin } from 'vite';
 import { demoCode } from './demo-code.ts';
 import { pdfPreviewAssets } from '../../packages/social-preview/pdf-assets.ts';
+import { cssTarget } from '../../packages/ui/css-target.ts';
 import { releaseHighlights } from '../../scripts/release-highlights.ts';
 
 const messages = /\/apps\/web\/src\/lib\/paraglide\/messages\/_index\.js$/;
@@ -68,6 +69,7 @@ export default defineConfig({
 		'import.meta.env.VITE_APP_MODE': JSON.stringify('web')
 	},
 	resolve: { dedupe: ['@codemirror/state', '@codemirror/view', 'svelte'] },
+	build: { cssTarget },
 	ssr: { noExternal: ['bits-ui'] },
 	worker: {
 		format: 'es',

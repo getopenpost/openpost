@@ -1,6 +1,7 @@
 import { releaseHighlights } from '../../scripts/release-highlights.ts';
 import adapter from '@sveltejs/adapter-static';
 import { pdfPreviewAssets } from '../../packages/social-preview/pdf-assets.ts';
+import { cssTarget } from '../../packages/ui/css-target.ts';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import tailwindcss from '@tailwindcss/vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
@@ -201,6 +202,7 @@ export default defineConfig(({ command, isSsrBuild }) => {
 			...sourceMaps.plugins
 		],
 		build: {
+			cssTarget,
 			sourcemap: sourceMaps.enabled && !isSsrBuild ? 'hidden' : false
 		},
 		environments: {

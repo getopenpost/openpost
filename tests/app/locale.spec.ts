@@ -22,4 +22,22 @@ test.describe("Arabic", () => {
       1280,
     );
   });
+
+  test("arrows follow the direction of the area they are in", async ({ page }) => {
+    await page.goto("/login");
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl", { timeout: 30_000 });
+    const transforms = await page.evaluate(() => {
+      const draw = (area: HTMLElement) => {
+        const arrow = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        arrow.dataset.mirrorRtl = "";
+        area.append(arrow);
+        return getComputedStyle(arrow).transform;
+      };
+      const timeline = document.createElement("div");
+      timeline.dir = "ltr";
+      document.body.append(timeline);
+      return { page: draw(document.body), timeline: draw(timeline) };
+    });
+    expect(transforms).toEqual({ page: "matrix(-1, 0, 0, 1, 0, 0)", timeline: "none" });
+  });
 });

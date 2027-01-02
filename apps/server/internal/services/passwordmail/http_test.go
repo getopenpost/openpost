@@ -73,3 +73,14 @@ func TestNotificationContentRejectsUnsafeURLsAndHeaderInjection(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, strings.ContainsAny(content.Subject, "\r\n"))
 }
+
+func TestNotificationSubjectNamesOpenPostOnce(t *testing.T) {
+	for title, want := range map[string]string{
+		"Publish failed": "OpenPost: Publish failed",
+		"OpenPost could not deliver alerts to Discord": "OpenPost could not deliver alerts to Discord",
+	} {
+		content, err := notificationContent(notificationMessage{Title: title})
+		require.NoError(t, err)
+		require.Equal(t, want, content.Subject)
+	}
+}

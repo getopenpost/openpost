@@ -114,8 +114,12 @@ func notificationContent(message notificationMessage) (messageContent, error) {
 			html.EscapeString(preferencesURL)+`">Manage notification preferences</a></p>`)
 	}
 
+	subject := title
+	if !strings.HasPrefix(title, "OpenPost ") {
+		subject = "OpenPost: " + title
+	}
 	return messageContent{
-		Subject: "OpenPost: " + title,
+		Subject: subject,
 		Text:    strings.Join(textParts, "\n\n") + "\n",
 		HTML:    strings.Join(htmlParts, ""),
 	}, nil

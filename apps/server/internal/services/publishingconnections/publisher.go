@@ -18,7 +18,7 @@ import (
 // NewPublisherResolver binds credentials only to the backend owning the
 // account. A missing, revoked or mismatched binding cannot fall back to OAuth.
 func NewPublisherResolver(db bun.IDB, enc *crypto.TokenEncryptor, serverKey config.ZernioKey) func(context.Context, models.SocialAccount) (platform.Publisher, error) {
-	client := zernio.New()
+	client := serverKey.Client()
 	s := Service{Encryptor: enc, ServerKey: serverKey}
 	return func(ctx context.Context, account models.SocialAccount) (platform.Publisher, error) {
 		key, err := s.credential(ctx, db, account)
@@ -64,7 +64,7 @@ func NewOptionsResolver(db bun.IDB, enc *crypto.TokenEncryptor, serverKey config
 // NewFeatureResolver reads only validated capability metadata on page loads.
 // Workers resolve the workspace secret immediately before each remote call.
 func NewFeatureResolver(db bun.IDB, enc *crypto.TokenEncryptor, serverKey config.ZernioKey) platform.FeatureResolver {
-	return featureResolver(db, Service{Encryptor: enc, ServerKey: serverKey}, zernio.New())
+	return featureResolver(db, Service{Encryptor: enc, ServerKey: serverKey}, serverKey.Client())
 }
 
 func featureResolver(db bun.IDB, s Service, client *zernio.Client) platform.FeatureResolver {

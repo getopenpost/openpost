@@ -3,6 +3,7 @@ package publishingconnections
 import (
 	"context"
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -245,12 +246,19 @@ func (s Service) providerError(ctx context.Context, c connection, key string, er
 			}
 		}
 	}
+	shared := key != "" && key == s.ServerKey.InstanceAPIKey
 	if errors.Is(err, zernio.ErrForbidden) || errors.Is(err, zernio.ErrUnauthorized) {
+		if shared {
+			return ErrServerKey
+		}
 		return ErrCredential
 	}
 	// Say how the request failed without forwarding what Zernio wrote.
 	var upstream *platform.HTTPError
 	if errors.As(err, &upstream) {
+		if shared && (upstream.StatusCode == http.StatusPaymentRequired || upstream.StatusCode == http.StatusNotFound) {
+			return ErrServerKey
+		}
 		return errors.Join(ErrDiscovery, &platform.HTTPError{StatusCode: upstream.StatusCode, RetryAfter: upstream.RetryAfter})
 	}
 	var transport *platform.TransportError

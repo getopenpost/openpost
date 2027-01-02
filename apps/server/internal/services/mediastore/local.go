@@ -70,6 +70,9 @@ type Config struct {
 	BaseURL         string
 
 	S3 S3Config
+
+	// Refused hears that the storage itself failed, not that a file is missing.
+	Refused func()
 }
 
 func New(ctx context.Context, cfg Config) (BlobStorage, error) {
@@ -80,8 +83,10 @@ func New(ctx context.Context, cfg Config) (BlobStorage, error) {
 		}
 		storage := NewLocalStorage(cfg.LocalPath, cfg.BaseURL)
 		storage.snapshotMu = cfg.LocalSnapshotMu
+		storage.refused = cfg.Refused
 		return storage, nil
 	case "s3":
+		cfg.S3.Refused = cfg.Refused
 		return NewS3Storage(ctx, cfg.S3)
 	default:
 		return nil, fmt.Errorf("unsupported storage driver %q", cfg.Driver)
@@ -92,6 +97,7 @@ type LocalStorage struct {
 	snapshotMu *sync.RWMutex
 	baseDir    string
 	baseURL    string
+	refused    func()
 }
 
 func NewLocalStorage(baseDir string, baseURL string) *LocalStorage {
@@ -210,7 +216,12 @@ func (s *LocalStorage) Open(ctx context.Context, id string) (io.ReadCloser, erro
 	return file, nil
 }
 
-func (s *LocalStorage) openFile(ctx context.Context, id string) (*contextFile, error) {
+func (s *LocalStorage) openFile(ctx context.Context, id string) (_ *contextFile, err error) {
+	defer func() {
+		if s.refused != nil && IsUnavailable(err) {
+			s.refused()
+		}
+	}()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

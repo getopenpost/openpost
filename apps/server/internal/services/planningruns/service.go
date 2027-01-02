@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/pgnotify"
@@ -442,6 +443,9 @@ func (service *Service) execute(ctx context.Context, stored record, config kindC
 			if failure.Cause != nil {
 				cause = failure.Cause
 			}
+		}
+		if ai.RefusesAccount(err) {
+			message = ai.Unavailable
 		}
 		slog.WarnContext(ctx, "Planning run failed", "run_id", stored.ID, "kind", stored.Kind, "error", cause)
 		return service.finish(ctx, stored, outcome, message)

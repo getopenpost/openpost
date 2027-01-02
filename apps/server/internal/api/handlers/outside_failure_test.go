@@ -25,6 +25,7 @@ import (
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/imagecaption"
 	"github.com/openpost/backend/internal/services/mediastore"
+	"github.com/openpost/backend/internal/services/memegeneration"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/testdb"
@@ -318,7 +319,14 @@ func TestImageDescriptionsExplainTheAIService(t *testing.T) {
 	off := describe(nil)
 	require.Equal(t, answered{501, problemNotSetUp, "This server cannot describe images. Write the description yourself.", "", false}, off)
 	noCredit := describe(fail(&ai.ProviderError{Provider: "openrouter", StatusCode: 402, Detail: "account acct_9 has no credit"}))
-	require.Equal(t, answered{424, problemOutsideRefused, "OpenPost could not describe this image because the AI service did not allow it. Ask whoever runs this server to check its AI key and credit.", "", false}, noCredit)
+	require.Equal(t, answered{424, problemOutsideRefused, ai.Unavailable, "", false}, noCredit)
+	refusedKey := &ai.ProviderError{Provider: "OpenRouter", StatusCode: 401, Detail: "key sk-9 is revoked"}
+	require.Equal(t, answered{424, problemOutsideSignIn, ai.Unavailable, "", false}, describe(fail(refusedKey)))
+	memes := newMemeHandlerTestServer(t, memeSuggesterFunc(func(context.Context, memegeneration.Input) (memegeneration.Result, error) {
+		return memegeneration.Result{}, refusedKey
+	}))
+	require.Equal(t, answered{424, problemOutsideSignIn, ai.Unavailable, "", false}, ask(t, memes.echo, http.MethodPost, "/api/v1/memes/suggestions",
+		map[string]any{"workspace_id": "ws-1", "idea": "choice", "count": 1}))
 	require.Equal(t, 424, describe(fail(&ai.ProviderError{Provider: "openrouter", StatusCode: 503})).status)
 	require.Equal(t, 424, describe(fail(context.DeadlineExceeded)).status)
 	require.True(t, describe(fail(errors.New("the model answered in an unknown shape"))).reported)

@@ -84,7 +84,9 @@ Keys, base URL and caption settings require environment variables. **Settings �
 2. Add an image without alt text and generate a caption. Review it. OpenPost keeps existing alt text.
 3. Check **Settings → Instance → AI spend** for estimates by user, feature, model or day. Select a user for details. Unpriced requests appear separately. Your provider's invoice determines the charge.
 
-For failures, check logs, credentials, balance and model access. Captions require a vision model. On OpenRouter, check the provider slug and zero-retention settings.
+When the provider refuses your key, credit or model, people read that AI help is not working right now. The server log says what to check. Run `docker compose logs openpost | grep "refused this server"`.
+
+For other failures, check logs, credentials, balance and model access. Captions require a vision model. On OpenRouter, check the provider slug and zero-retention settings.
 
 <details>
 <summary>What is sent to the provider</summary>

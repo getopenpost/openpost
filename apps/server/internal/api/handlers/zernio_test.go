@@ -669,6 +669,10 @@ func TestManagedNetworkSignIn(t *testing.T) {
 	}
 	require.ElementsMatch(t, networks, managed)
 	require.Zero(t, remote.calls)
+	remote.profilesErr = zernio.ErrUnauthorized
+	refused := ask(t, e, http.MethodPost, "/api/v1/accounts/zernio/connect", map[string]string{"workspace_id": "ws-1", "platform": "instagram"})
+	require.Equal(t, answered{424, problemOutsideRefused, "Connecting this account is not working right now. You did nothing wrong. Try again later.", "", false}, refused)
+	remote.profilesErr = nil
 	_, err := db.ExecContext(ctx, "UPDATE workspace_members SET role='editor' WHERE workspace_id='ws-1' AND user_id='user-1'")
 	require.NoError(t, err)
 	id := remote.signIn(t, e, "instagram")

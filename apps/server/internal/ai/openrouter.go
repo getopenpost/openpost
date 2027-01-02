@@ -673,7 +673,7 @@ func openRouterUsage(usage openRouterCompletionUsage) Usage {
 }
 
 func sanitizeOpenRouterError(err error) error {
-	return sanitizeProviderError("OpenRouter", err, true)
+	return sanitizeProviderError(openRouterName, err, true)
 }
 
 func sanitizeProviderError(provider string, err error, includeDetail bool) error {
@@ -695,6 +695,9 @@ func sanitizeProviderError(provider string, err error, includeDetail bool) error
 	var apiError *openai.Error
 	if errors.As(err, &apiError) && apiError.Response != nil {
 		failure.RetryAfter = apiError.Response.Header.Get("Retry-After")
+	}
+	if apiError != nil {
+		failure.Code = quotaCode(apiError)
 	}
 	return failure
 }

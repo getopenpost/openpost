@@ -78,8 +78,7 @@ export async function readChatAnswer(
 				break;
 			case 'error':
 				if (
-					event.status === 402 &&
-					event.code === 'ai_allowance_used' &&
+					(event.code === 'ai_allowance_used' || event.code === 'provider_access_refused') &&
 					typeof event.detail === 'string'
 				)
 					throw new ChatError('unavailable', event.detail);

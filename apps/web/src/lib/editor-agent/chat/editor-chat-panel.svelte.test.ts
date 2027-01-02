@@ -87,14 +87,23 @@ it('aborts a pending answer on close and contains long requests in the sidebar',
 	pending.reject(new DOMException('Stopped', 'AbortError'));
 });
 
-it('keeps the prompt and explains an allowance stop from the answer stream', async () => {
-	const detail = 'Your trial includes $3 of AI. You can use AI again when your paid plan starts.';
-	const event = JSON.stringify({ type: 'error', status: 402, code: 'ai_allowance_used', detail });
-	openPanel(() => readChatAnswer(new Blob([event + '\n']).stream(), vi.fn()));
-	const field = page.getByRole('textbox');
-	await field.fill('Crop the picture to a square');
-	await userEvent.keyboard('{Enter}');
-	await expect.element(page.getByRole('alert')).toHaveTextContent(detail);
-	expect(field.element()).toHaveValue('Crop the picture to a square');
-	expect(page.getByRole('button', { name: 'Retry' }).elements()).toHaveLength(0);
-});
+it.each([
+	[
+		402,
+		'ai_allowance_used',
+		'Your trial includes $3 of AI. You can use AI again when your paid plan starts.'
+	],
+	[424, 'provider_access_refused', 'AI help is not working right now. Try again later.']
+])(
+	'keeps the prompt and explains a %i stop from the answer stream',
+	async (status, code, detail) => {
+		const event = JSON.stringify({ type: 'error', status, code, detail });
+		openPanel(() => readChatAnswer(new Blob([event + '\n']).stream(), vi.fn()));
+		const field = page.getByRole('textbox');
+		await field.fill('Crop the picture to a square');
+		await userEvent.keyboard('{Enter}');
+		await expect.element(page.getByRole('alert')).toHaveTextContent(detail);
+		expect(field.element()).toHaveValue('Crop the picture to a square');
+		expect(page.getByRole('button', { name: 'Retry' }).elements()).toHaveLength(0);
+	}
+);

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/inflight"
 	"github.com/openpost/backend/internal/netguard"
 )
@@ -113,7 +114,8 @@ func (c *OpenAIImages) GenerateImage(ctx context.Context, input ImageRequest) (I
 	var result ImageResponse
 	switch {
 	case resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != http.StatusRequestTimeout:
-		err = ErrImageRejected
+		body, _ := bounded.Prefix(resp.Body, 64<<10)
+		err = imageRefusal("OpenAI", resp.StatusCode, body)
 	case resp.StatusCode != http.StatusOK:
 		err = errors.New("OpenAI image response unavailable")
 	default:

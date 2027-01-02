@@ -395,7 +395,7 @@ func expectedJobOutcome(err error, kind string) bool {
 	case jobregistry.TypePublicationBuild:
 		return publicationbuilder.IsBuildOutcome(err)
 	case jobregistry.TypeBillingWebhook:
-		return billingservice.IsConfigurationError(err) || errors.Is(err, billingservice.ErrSubscriptionPending)
+		return errors.Is(err, billingservice.ErrSubscriptionPending)
 	case jobregistry.TypeEngagementAccountSync:
 		return errors.Is(err, context.DeadlineExceeded)
 	}

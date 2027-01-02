@@ -185,7 +185,7 @@ func (s *Service) submit(ctx context.Context, stored *record, request ImageGener
 			return s.blocked(writeCtx, stored, exhausted)
 		}
 		if errors.Is(submitErr, ai.ErrImageRejected) {
-			return s.fail(writeCtx, stored, "fal rejected this request. Review the prompt, image and provider configuration before trying again.")
+			return s.fail(writeCtx, stored, rejectedMessage(submitErr))
 		}
 		stored.State, stored.ErrorMessage, stored.BillingState = "unknown", "The provider may have accepted this request, but its receipt was not received. Check fal before starting another generation.", "unknown"
 		return s.end(writeCtx, stored)

@@ -20,6 +20,20 @@ type ZernioKey struct {
 	InstancePlatforms []string
 	// Hosted operates the Zernio account itself, so workspaces cannot bring one.
 	Hosted bool
+	// Refused hears that Zernio no longer accepts one of these keys.
+	Refused func() `json:"-"`
+}
+
+// Client watches the server's own keys. A key a workspace brought is for that
+// workspace to replace.
+func (k ZernioKey) Client() *zernio.Client {
+	return zernio.New().OnRejected(k.rejected)
+}
+
+func (k ZernioKey) rejected(key string) {
+	if k.Refused != nil && (key == k.InstanceAPIKey || key == k.APIKey) {
+		k.Refused()
+	}
 }
 
 func (k ZernioKey) validate() error {

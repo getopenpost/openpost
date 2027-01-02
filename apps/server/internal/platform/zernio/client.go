@@ -31,12 +31,20 @@ var (
 type Client struct {
 	http   *http.Client
 	policy netguard.URLPolicy
+	// rejected is set by OnRejected.
+	rejected func(key string)
 }
 
 func New() *Client {
 	policy := netguard.URLPolicy{AllowedSchemes: []string{"https"}}
 	client := netguard.NewHTTPClient(60*time.Second, policy, netguard.WithNoRedirects())
 	return &Client{http: client, policy: policy}
+}
+
+// OnRejected sets who hears each key that Zernio calls invalid.
+func (c *Client) OnRejected(rejected func(key string)) *Client {
+	c.rejected = rejected
+	return c
 }
 
 func (c *Client) publicURL(ctx context.Context, raw string) bool {
@@ -86,6 +94,9 @@ func (c *Client) call(ctx context.Context, key, method, path, idempotency string
 	}
 	defer resp.Body.Close()
 	if err := responseError(resp); err != nil {
+		if c.rejected != nil && errors.Is(err, ErrUnauthorized) {
+			c.rejected(key)
+		}
 		return "", err
 	}
 	const limit = 2 << 20

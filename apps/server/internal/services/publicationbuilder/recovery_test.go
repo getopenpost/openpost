@@ -135,6 +135,9 @@ func TestBuildModelReplies(t *testing.T) {
 				require.Equal(t, BuildStateFailed, got.State)
 				require.NotEmpty(t, got.ErrorMessage)
 				require.NotContains(t, got.ErrorMessage, "private detail")
+				if tc.status == 401 || tc.status == 403 || tc.status == 404 {
+					require.Equal(t, ai.Unavailable, got.ErrorMessage)
+				}
 				require.Equal(t, req.Input.Idea, got.Input.Idea)
 			}
 			require.Equal(t, tc.calls, calls.Load())

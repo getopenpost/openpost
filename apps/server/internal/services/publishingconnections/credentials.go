@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -22,16 +23,19 @@ const backend = models.PublishingBackendZernio
 
 var (
 	ErrCredential = errors.New("a valid Zernio API key is required")
-	ErrForbidden  = errors.New("managing publishing connections requires workspace admin access in a browser session")
-	ErrHosted     = errors.New("OpenPost manages Zernio for every Hosted workspace")
-	ErrConflict   = errors.New("the Zernio connection or account identity changed")
-	ErrSelection  = errors.New("invalid Zernio network or profile")
-	ErrState      = errors.New("invalid or expired sign-in")
-	ErrLinkBusy   = errors.New("connection links reached their share of the Zernio key")
-	ErrPending    = errors.New("waiting for Zernio to confirm sign-in")
-	ErrLogin      = errors.New("not allowed to connect this network")
-	ErrPlan       = errors.New("this workspace needs a plan before it can connect accounts")
-	ErrDiscovery  = errors.New("could not verify Zernio access")
+	// ErrServerKey is ErrCredential for the key that serves every workspace,
+	// which nobody in a workspace can check.
+	ErrServerKey = fmt.Errorf("the server's Zernio key does not work: %w", ErrCredential)
+	ErrForbidden = errors.New("managing publishing connections requires workspace admin access in a browser session")
+	ErrHosted    = errors.New("OpenPost manages Zernio for every Hosted workspace")
+	ErrConflict  = errors.New("the Zernio connection or account identity changed")
+	ErrSelection = errors.New("invalid Zernio network or profile")
+	ErrState     = errors.New("invalid or expired sign-in")
+	ErrLinkBusy  = errors.New("connection links reached their share of the Zernio key")
+	ErrPending   = errors.New("waiting for Zernio to confirm sign-in")
+	ErrLogin     = errors.New("not allowed to connect this network")
+	ErrPlan      = errors.New("this workspace needs a plan before it can connect accounts")
+	ErrDiscovery = errors.New("could not verify Zernio access")
 )
 
 type connection struct {
@@ -65,7 +69,7 @@ func (s Service) key(c connection) (string, error) {
 	if c.InstanceManaged {
 		key := s.ServerKey.InstanceAPIKey
 		if key == "" || !c.RevokedAt.IsZero() || c.ServerKeyFingerprint != s.ServerKey.InstanceFingerprint() {
-			return "", ErrCredential
+			return "", ErrServerKey
 		}
 		return key, nil
 	}

@@ -187,7 +187,11 @@ func (s *Service) generate(ctx context.Context, record runRecord, step Step, inp
 	}
 	if err != nil {
 		usage.State = StateFailed
-		err = errors.New("AI generation failed; check the provider configuration and usage")
+		message := "The AI step did not get a usable answer. Run the workflow again."
+		if ai.RefusesAccount(err) {
+			message = ai.Unavailable
+		}
+		err = errors.New(message)
 		output = nil
 	} else {
 		usage.State = StateSucceeded

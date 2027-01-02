@@ -144,7 +144,9 @@ type ProviderError struct {
 	StatusCode int
 	RetryAfter string
 	Detail     string
-	cause      error
+	// Code is the provider's own word for a used-up quota or limit.
+	Code  string
+	cause error
 }
 
 func (e *ProviderError) Error() string {

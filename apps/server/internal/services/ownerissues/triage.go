@@ -34,7 +34,8 @@ const reviewSignal = `jsonb_build_object(
    'bug','idea','question','created','spiking','reopened',
    'api_5xx','http_stream_failed','http_panic','worker_panic','worker_failed',
    'publish_failed','media_failed','export_failed','startup_failed','browser_uncaught',
-   'browser_unhandled_rejection','provider_auth_expired','provider_rate_limited','provider_outage'
+   'browser_unhandled_rejection','provider_auth_expired','provider_rate_limited','provider_outage',
+   'service_refused'
  ) THEN i.category END,
  'source_priority',i.source_priority,
  'impact',least(i.impact,10),

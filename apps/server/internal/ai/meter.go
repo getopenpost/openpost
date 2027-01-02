@@ -25,21 +25,23 @@ type Client interface {
 }
 
 type metered struct {
-	client Client
-	meter  Meter
+	client  Client
+	account Account
 }
 
-func MeterClient(client Client, meter Meter) Client {
-	if client == nil || meter == nil {
-		return client
+// Client takes what a constructor returned, so a client never exists outside
+// its account.
+func (a Account) Client(client Client, err error) (Client, error) {
+	if err != nil {
+		return nil, err
 	}
-	return metered{client, meter}
+	return metered{client, a}, nil
 }
 func (m metered) ProviderName() string    { return m.client.ProviderName() }
 func (m metered) SupportsWebSearch() bool { return m.client.SupportsWebSearch() }
 
-func priced[T any](ctx context.Context, m Meter, estimate int64, call func() (T, *float64, error)) (T, error) {
-	settle, err := m.Hold(ctx, estimate)
+func priced[T any](ctx context.Context, account Account, estimate int64, call func() (T, *float64, error)) (T, error) {
+	settle, err := account.hold(ctx, estimate)
 	if err != nil {
 		var zero T
 		return zero, err
@@ -52,6 +54,7 @@ func priced[T any](ctx context.Context, m Meter, estimate int64, call func() (T,
 		amount = 0
 	}
 	settle(amount)
+	account.watch(err)
 	return result, err
 }
 
@@ -79,27 +82,27 @@ func notCharged(err error) bool {
 const statusOriginTimeout = 524
 
 func (m metered) Generate(ctx context.Context, r GenerateRequest) (GenerateResult, error) {
-	return priced(ctx, m.meter, r.estimate(), func() (GenerateResult, *float64, error) {
+	return priced(ctx, m.account, r.estimate(), func() (GenerateResult, *float64, error) {
 		result, err := m.client.Generate(ctx, r)
 		return result, result.Usage.CostUSD, err
 	})
 }
 func (m metered) Chat(ctx context.Context, r ChatRequest, onText func(string)) (ChatResult, error) {
-	return priced(ctx, m.meter, r.estimate(), func() (ChatResult, *float64, error) {
+	return priced(ctx, m.account, r.estimate(), func() (ChatResult, *float64, error) {
 		result, err := m.client.Chat(ctx, r, onText)
 		return result, result.Usage.CostUSD, err
 	})
 }
 func (m metered) Evaluate(ctx context.Context, r EvaluationRequest) (EvaluationResult, error) {
 	estimate := tokenEstimate(r.Model, len(r.State)+encodedSize(r.Questions), 0, 0, 0, true)
-	return priced(ctx, m.meter, estimate, func() (EvaluationResult, *float64, error) {
+	return priced(ctx, m.account, estimate, func() (EvaluationResult, *float64, error) {
 		result, err := m.client.Evaluate(ctx, r)
 		return result, result.Usage.CostUSD, err
 	})
 }
 func (m metered) Decide(ctx context.Context, r DecisionRequest) (DecisionResult, error) {
 	estimate := tokenEstimate(r.Model, len(r.Criteria)+len(r.Input), 0, 0, 0, true)
-	return priced(ctx, m.meter, estimate, func() (DecisionResult, *float64, error) {
+	return priced(ctx, m.account, estimate, func() (DecisionResult, *float64, error) {
 		result, err := m.client.Decide(ctx, r)
 		return result, result.Usage.CostUSD, err
 	})
@@ -110,18 +113,14 @@ type DirectImages interface {
 }
 type directImages struct {
 	provider DirectImages
-	meter    Meter
+	account  Account
 }
 
-func MeterDirectImages(provider DirectImages, meter Meter) DirectImages {
-	if meter == nil {
-		return provider
-	}
-	return directImages{provider, meter}
-}
+func (a Account) DirectImages(provider DirectImages) DirectImages { return directImages{provider, a} }
+
 func (m directImages) GenerateImage(ctx context.Context, r ImageRequest) (ImageResponse, error) {
 	amount := r.estimate()
-	settle, err := m.meter.Hold(ctx, amount)
+	settle, err := m.account.hold(ctx, amount)
 	if err != nil {
 		return ImageResponse{}, err
 	}
@@ -132,23 +131,20 @@ func (m directImages) GenerateImage(ctx context.Context, r ImageRequest) (ImageR
 		amount = 0
 	}
 	settle(amount)
+	m.account.watch(err)
 	return result, err
 }
 
 type queuedImages struct {
 	ImageProvider
-	meter Meter
+	account Account
 }
 
-func MeterQueuedImages(provider ImageProvider, meter Meter) ImageProvider {
-	if meter == nil {
-		return provider
-	}
-	return queuedImages{provider, meter}
-}
+func (a Account) QueuedImages(provider ImageProvider) ImageProvider { return queuedImages{provider, a} }
+
 func (m queuedImages) SubmitImage(ctx context.Context, r ImageRequest) (string, error) {
 	amount := r.estimate()
-	settle, err := m.meter.Hold(ctx, amount)
+	settle, err := m.account.hold(ctx, amount)
 	if err != nil {
 		return "", err
 	}
@@ -157,12 +153,13 @@ func (m queuedImages) SubmitImage(ctx context.Context, r ImageRequest) (string, 
 		amount = 0
 	}
 	settle(amount)
+	m.account.watch(err)
 	return id, err
 }
 func (m queuedImages) ImageCost(ctx context.Context, endpoint, id string) (*int64, error) {
 	cost, err := m.ImageProvider.ImageCost(ctx, endpoint, id)
-	if err == nil && cost != nil {
-		err = m.meter.ReconcileImage(ctx, *cost)
+	if err == nil && cost != nil && m.account.Meter != nil {
+		err = m.account.Meter.ReconcileImage(ctx, *cost)
 	}
 	return cost, err
 }

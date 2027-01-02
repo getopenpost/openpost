@@ -70,3 +70,39 @@ func TestPaidClientsAreBuiltOnlyAtStartup(t *testing.T) {
 	})
 	require.NoError(t, err)
 }
+
+// At startup every constructor is the argument of an Account method, so no paid
+// client exists that is neither metered nor watched.
+func TestPaidClientsAreAlwaysWrapped(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), "../../cmd/openpost/main.go", nil, parser.SkipObjectResolution)
+	require.NoError(t, err)
+	wrappers := map[string]string{"NewOpenAI": "Client", "NewOpenRouter": "Client", "NewFalImages": "QueuedImages", "NewOpenAIImages": "DirectImages"}
+	constructor := func(expr ast.Expr) string {
+		call, ok := expr.(*ast.CallExpr)
+		if !ok {
+			return ""
+		}
+		selector, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || wrappers[selector.Sel.Name] == "" {
+			return ""
+		}
+		return selector.Sel.Name
+	}
+	built, wrapped := 0, 0
+	ast.Inspect(file, func(n ast.Node) bool {
+		if selector, ok := n.(*ast.SelectorExpr); ok && wrappers[selector.Sel.Name] != "" {
+			built++
+		}
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) != 1 {
+			return true
+		}
+		outer, ok := call.Fun.(*ast.SelectorExpr)
+		if inner := constructor(call.Args[0]); ok && inner != "" && outer.Sel.Name == wrappers[inner] {
+			wrapped++
+		}
+		return true
+	})
+	require.Positive(t, built)
+	require.Equal(t, built, wrapped)
+}

@@ -7,7 +7,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
-	"github.com/openpost/backend/internal/platform/zernio"
 	"github.com/openpost/backend/internal/services/account_saver"
 	"github.com/openpost/backend/internal/services/publishingconnections"
 	"github.com/openpost/backend/internal/services/ratelimit"
@@ -78,7 +77,7 @@ func (api credentialAPI) Transform(ctx huma.Context, status string, body any) (a
 	return api.API.Transform(ctx, status, body)
 }
 
-func (h *OAuthHandler) RegisterZernio(api huma.API) { h.registerZernio(api, zernio.New()) }
+func (h *OAuthHandler) RegisterZernio(api huma.API) { h.registerZernio(api, h.zernio.Client()) }
 
 func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections.Client) {
 	api = credentialAPI{api}
@@ -163,6 +162,9 @@ func zernioError(ctx context.Context, err error) error {
 	switch {
 	case err == nil:
 		return nil
+	case errors.Is(err, publishingconnections.ErrServerKey):
+		return newProblem(statusOutside, problemOutsideRefused,
+			"Connecting this account is not working right now. You did nothing wrong. Try again later.")
 	case errors.Is(err, publishingconnections.ErrCredential):
 		return huma.Error400BadRequest("Check the Zernio API key and its permissions.")
 	case errors.Is(err, publishingconnections.ErrSelection):

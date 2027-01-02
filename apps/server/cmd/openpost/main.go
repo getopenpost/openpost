@@ -201,6 +201,10 @@ func runOpenPost(startupCtx context.Context) {
 		StorageDriver:      cfg.StorageDriver,
 	})
 	defer closeDiagnostics(diagnosticsReporter)
+	refused := func(service diagnostics.Service) func() {
+		return func() { diagnosticsReporter.ServiceRefused(service) }
+	}
+	cfg.Zernio.Refused = refused(diagnostics.ServiceZernio)
 	if command.checkConfig {
 		runCheckConfigCommand(cfg, diagnosticsReporter)
 		return
@@ -389,6 +393,7 @@ func runOpenPost(startupCtx context.Context) {
 		ReturnURL:            cfg.PaddleCheckoutReturnURL,
 		DiscordWebhookURL:    cfg.BillingDiscordWebhookURL,
 		PurchaseChoiceSecret: cfg.JWTSecret,
+		Refused:              refused(diagnostics.ServiceBilling),
 		Plans: billing.DefaultPlanCatalog(
 			billing.PaddlePriceIDs{Monthly: cfg.PaddleFounderMonthlyPriceID, Annual: cfg.PaddleFounderAnnualPriceID},
 			billing.PaddlePriceIDs{Monthly: cfg.PaddleTeamMonthlyPriceID, Annual: cfg.PaddleTeamAnnualPriceID},
@@ -420,6 +425,7 @@ func runOpenPost(startupCtx context.Context) {
 	switch cfg.EmailProvider {
 	case "smtp":
 		authMailSender, err = passwordmail.NewSMTPSender(passwordmail.SMTPConfig{
+			Refused:    refused(diagnostics.ServiceMail),
 			Host:       cfg.SMTPHost,
 			Port:       cfg.SMTPPort,
 			Username:   cfg.SMTPUsername,
@@ -430,11 +436,13 @@ func runOpenPost(startupCtx context.Context) {
 		})
 	case "resend":
 		authMailSender, err = passwordmail.NewResendSender(passwordmail.ResendConfig{
-			APIKey: cfg.ResendAPIKey,
-			From:   cfg.EmailFrom,
+			Refused: refused(diagnostics.ServiceMail),
+			APIKey:  cfg.ResendAPIKey,
+			From:    cfg.EmailFrom,
 		})
 	case "cloudflare":
 		authMailSender, err = passwordmail.NewCloudflareSender(passwordmail.CloudflareConfig{
+			Refused:   refused(diagnostics.ServiceMail),
 			AccountID: cfg.CloudflareEmailAccountID,
 			APIToken:  cfg.CloudflareEmailAPIToken,
 			From:      cfg.EmailFrom,
@@ -701,6 +709,7 @@ func runOpenPost(startupCtx context.Context) {
 	}
 	mediaSnapshotMu := &sync.RWMutex{}
 	storage, err := mediastore.New(context.Background(), mediastore.Config{
+		Refused:         refused(diagnostics.ServiceStorage),
 		Driver:          cfg.StorageDriver,
 		LocalPath:       cfg.MediaPath,
 		LocalSnapshotMu: mediaSnapshotMu,
@@ -728,11 +737,11 @@ func runOpenPost(startupCtx context.Context) {
 	mediaHandler.SetVideoProcessor(videoProcessingService)
 	profileHandler := handlers.NewProfileHandler(db, authenticator, storage)
 
-	var meter ai.Meter
+	aiAccount := ai.Account{Refused: refused(diagnostics.ServiceAI)}
 	var allowance *aiusage.Allowance
 	if cfg.Edition == config.EditionCloud {
 		allowance = aiusage.NewAllowance(db, notificationService)
-		meter = allowance
+		aiAccount.Meter = allowance
 	}
 	var imageGenerator ai.Client
 	var decisionGenerator interface {
@@ -741,11 +750,10 @@ func runOpenPost(startupCtx context.Context) {
 	}
 	var contentGenerator ai.Client
 	if cfg.OpenAIAPIKey != "" {
-		direct, initErr := ai.NewOpenAI(cfg.OpenAIAPIKey, contentAIRequestTimeout)
-		if initErr != nil {
-			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize OpenAI: %v", initErr)
+		contentGenerator, err = aiAccount.Client(ai.NewOpenAI(cfg.OpenAIAPIKey, contentAIRequestTimeout))
+		if err != nil {
+			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize OpenAI: %v", err)
 		}
-		contentGenerator = ai.MeterClient(direct, meter)
 		imageGenerator = contentGenerator
 		if cfg.DecisionAIEnabled {
 			decisionGenerator = contentGenerator
@@ -753,22 +761,20 @@ func runOpenPost(startupCtx context.Context) {
 		log.Print("Direct OpenAI enabled for writing, editor chat and images")
 	} else if cfg.AIAPIKey != "" {
 		imageConfig, contentConfig := openRouterConfigs(cfg)
-		imageGenerator, err = ai.NewOpenRouter(imageConfig)
+		imageGenerator, err = aiAccount.Client(ai.NewOpenRouter(imageConfig))
 		if err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize OpenRouter image generator: %v", err)
 		}
-		imageGenerator = ai.MeterClient(imageGenerator, meter)
-		contentGenerator, err = ai.NewOpenRouter(contentConfig)
+		contentGenerator, err = aiAccount.Client(ai.NewOpenRouter(contentConfig))
 		if err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize OpenRouter text generator: %v", err)
 		}
-		contentGenerator = ai.MeterClient(contentGenerator, meter)
 		if decisionConfig, enabled := openRouterDecisionConfig(cfg); enabled {
-			decisions, err := ai.NewOpenRouter(decisionConfig)
+			decisions, err := aiAccount.Client(ai.NewOpenRouter(decisionConfig))
 			if err != nil {
 				fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize AI decisions: %v", err)
 			}
-			decisionGenerator = ai.MeterClient(decisions, meter)
+			decisionGenerator = decisions
 			log.Printf(
 				"AI decisions enabled with model %s provider %s zero_data_retention=%t",
 				cfg.EffectiveDecisionModel(),
@@ -830,11 +836,11 @@ func runOpenPost(startupCtx context.Context) {
 	repurposeSuggestions := repurpose.New(db, contentGenerator, cfg.TextGenerationModel)
 	var imageProvider ai.ImageProvider
 	if cfg.FalAPIKey != "" {
-		imageProvider = ai.MeterQueuedImages(ai.NewFalImages(cfg.FalAPIKey), meter)
+		imageProvider = aiAccount.QueuedImages(ai.NewFalImages(cfg.FalAPIKey))
 	}
 	imageGeneration := imagegeneration.New(db, imageProvider, storage, mediaHandler)
 	if cfg.OpenAIAPIKey != "" {
-		imageGeneration.SetOpenAI(ai.MeterDirectImages(ai.NewOpenAIImages(cfg.OpenAIAPIKey), meter))
+		imageGeneration.SetOpenAI(aiAccount.DirectImages(ai.NewOpenAIImages(cfg.OpenAIAPIKey)))
 	}
 	imageGeneration.SetNotifier(notificationService)
 	var publicSourceLoader sourcecontext.Loader

@@ -7,12 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"maps"
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/openpost/backend/internal/telemetry"
@@ -41,7 +39,6 @@ var (
 	ErrWelcomeConfirmationReplay = errors.New("your details changed since this checkout started. Start it again")
 )
 
-var webhookAccessWarning sync.Once
 var ErrSubscriptionPending = errors.New("waiting for Paddle to link the checkout subscription")
 var errConfiguration = errors.New("billing provider is not configured")
 var errCanceledCheckoutReconciliation = errors.New("checkout was canceled during Paddle reconciliation")
@@ -89,6 +86,9 @@ type PaddleConfig struct {
 	DiscordWebhookURL    string
 	Plans                map[string]PlanConfig
 	PurchaseChoiceSecret string
+	// Refused hears that Paddle no longer accepts this server's API key, or
+	// that a billing job met a setting only the operator can correct.
+	Refused func()
 }
 
 type PaddlePriceIDs struct {
@@ -144,7 +144,7 @@ func NewService(db *bun.DB, webhookSecret string, paddleConfig ...PaddleConfig) 
 
 func newPaddleAPI(cfg PaddleConfig) (*paddle.SDK, error) {
 	environment := strings.ToLower(strings.TrimSpace(cfg.Environment))
-	opts := []paddle.Option{}
+	opts := []paddle.Option{paddle.WithClient(newWatchedPaddle(cfg.Refused))}
 	if baseURL := strings.TrimRight(strings.TrimSpace(cfg.APIBaseURL), "/"); baseURL != "" {
 		opts = append(opts, paddle.WithBaseURL(baseURL))
 	}
@@ -871,6 +871,14 @@ func insertWebhookEvent(
 }
 
 func (s *Service) HandleJob(ctx context.Context, jobType, payload string) error {
+	err := s.handleWebhookJob(ctx, jobType, payload)
+	if IsConfigurationError(err) && s.paddle.Refused != nil {
+		s.paddle.Refused()
+	}
+	return err
+}
+
+func (s *Service) handleWebhookJob(ctx context.Context, jobType, payload string) error {
 	if jobType != JobTypeWebhook {
 		return fmt.Errorf("unsupported billing job type %q", jobType)
 	}
@@ -887,9 +895,6 @@ func (s *Service) HandleJob(ctx context.Context, jobType, payload string) error 
 	}
 	subscription, err := s.processPaddleEvent(ctx, event, entityID)
 	if errors.Is(err, paddle.ErrForbidden) {
-		webhookAccessWarning.Do(func() {
-			slog.ErrorContext(ctx, "Paddle denied access. Check the API key and its permissions, then replay failed billing jobs.")
-		})
 		return configurationError("Paddle denied access")
 	}
 	if err != nil {

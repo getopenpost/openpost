@@ -795,6 +795,14 @@ func parseDigestTime(value string) (int, int, error) {
 // their response out of the job record, including for optional notifications.
 var ErrEmailDelivery = errors.New("notification email delivery failed")
 
+// emailFailure keeps only the kind of failure for the job record.
+func emailFailure(err error) error {
+	if kind := transactionalmail.FailureKind(err); kind != nil {
+		return fmt.Errorf("%w: %w", ErrEmailDelivery, kind)
+	}
+	return ErrEmailDelivery
+}
+
 func (s *Service) HandleJob(ctx context.Context, jobType, payload string) error {
 	if jobType == jobregistry.TypeQueueReminderSweep {
 		return s.RunQueueReminderSweep(ctx)
@@ -856,7 +864,7 @@ func (s *Service) handleImmediateEmail(ctx context.Context, job emailDeliveryJob
 		IdempotencyKey: "notification-" + job.DeliveryID,
 	})
 	if err != nil {
-		return ErrEmailDelivery
+		return emailFailure(err)
 	}
 	return nil
 }
@@ -923,7 +931,7 @@ func (s *Service) handleDailyDigestEmail(ctx context.Context, job emailDeliveryJ
 		Recipient: email, Title: "Your daily OpenPost digest", Body: body,
 		PreferencesURL: preferencesURL, IdempotencyKey: "notification-digest-" + job.DeliveryID,
 	}); err != nil {
-		return ErrEmailDelivery
+		return emailFailure(err)
 	}
 	_, err = s.db.NewUpdate().Model((*models.UserNotificationDigestItem)(nil)).
 		Set("delivered_at = ?", s.now()).
@@ -1070,7 +1078,7 @@ func (s *Service) handleWorkspaceInvitationEmail(ctx context.Context, job emailD
 		IdempotencyKey: "notification-" + job.DeliveryID,
 	})
 	if err != nil {
-		return ErrEmailDelivery
+		return emailFailure(err)
 	}
 	return nil
 }

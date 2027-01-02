@@ -162,6 +162,8 @@ func (in *Ingester) Accept(ctx context.Context, submission Submission) error {
 		return in.acceptFirstParty(ctx, submission.Report)
 	case in.deployment.proves(relayed, submission.Proof, submission.Body, in.now()):
 		return in.acceptRelayed(ctx, submission.Report)
+	case submission.Report.ErrorCode == CodeServiceRefused:
+		return errors.New("only this deployment reports its own accounts")
 	default:
 		return in.acceptUnverified(ctx, submission.Report, submission.Client)
 	}
@@ -265,7 +267,7 @@ var developmentRevision = regexp.MustCompile(`^[a-fA-F0-9]{7,64}$`)
 func issueSample(r Report) ownerissues.Input {
 	title, _ := diagnosticAdvice(r)
 	priority := "normal"
-	if r.ErrorCode == CodeStartupFailed || r.ErrorCode == CodeHTTPPanic || r.ErrorCode == CodeWorkerPanic {
+	if r.ErrorCode == CodeStartupFailed || r.ErrorCode == CodeHTTPPanic || r.ErrorCode == CodeWorkerPanic || r.ErrorCode == CodeServiceRefused {
 		priority = "high"
 	}
 	operation := r.Operation
@@ -618,6 +620,9 @@ func diagnosticAdvice(report Report) (string, string) {
 		if title, action, ok := StartupAdvice(report.Operation); ok {
 			return title, action
 		}
+	}
+	if words, ok := refusedServices[Service(report.Operation)]; ok && report.ErrorCode == CodeServiceRefused {
+		return words.title, words.action
 	}
 	if report.ErrorCode == CodeAPI5xx {
 		return requestAdvice(report)

@@ -447,7 +447,7 @@ func (s *Service) handleQueueReminderEmail(ctx context.Context, job emailDeliver
 		ActionURL: actionURL, PreferencesURL: preferencesURL,
 		IdempotencyKey: "queue-reminder-" + job.DeliveryID,
 	}); err != nil {
-		return ErrEmailDelivery
+		return emailFailure(err)
 	}
 	return nil
 }

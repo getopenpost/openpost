@@ -36,6 +36,9 @@ func (o *OpenRouter) ProviderName() string {
 }
 
 func (o *OpenRouter) providerError(err error) error {
+	if o.customEndpoint && !o.direct {
+		return sanitizeProviderError("AI", err, true)
+	}
 	if !o.direct {
 		return sanitizeOpenRouterError(err)
 	}

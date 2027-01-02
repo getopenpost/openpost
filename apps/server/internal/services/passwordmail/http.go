@@ -28,6 +28,8 @@ type ResendConfig struct {
 	From    string
 	BaseURL string
 	Client  *http.Client
+	// Refused hears that Resend no longer accepts this account or sender.
+	Refused func()
 }
 
 type ResendSender struct {
@@ -35,6 +37,7 @@ type ResendSender struct {
 	from    *mail.Address
 	baseURL string
 	client  *http.Client
+	refused func()
 }
 
 func NewResendSender(config ResendConfig) (*ResendSender, error) {
@@ -54,7 +57,7 @@ func NewResendSender(config ResendConfig) (*ResendSender, error) {
 	if client == nil {
 		client = netguard.NewFixedHostClient(defaultTimeout, netguard.WithNoRedirects())
 	}
-	return &ResendSender{apiKey: apiKey, from: from, baseURL: baseURL, client: client}, nil
+	return &ResendSender{apiKey: apiKey, from: from, baseURL: baseURL, client: client, refused: config.Refused}, nil
 }
 
 func (s *ResendSender) SendPasswordReset(ctx context.Context, message ResetMessage) error {
@@ -116,7 +119,7 @@ func (s *ResendSender) send(ctx context.Context, recipient, idempotencyKey strin
 	if key := strings.TrimSpace(idempotencyKey); key != "" {
 		headers["Idempotency-Key"] = key
 	}
-	return sendJSON(ctx, s.client, s.baseURL+"/emails", headers, payload, "Resend")
+	return told(s.refused, sendJSON(ctx, s.client, s.baseURL+"/emails", headers, payload, "Resend"))
 }
 
 type CloudflareConfig struct {
@@ -125,6 +128,8 @@ type CloudflareConfig struct {
 	From      string
 	BaseURL   string
 	Client    *http.Client
+	// Refused hears that Cloudflare no longer accepts this account or sender.
+	Refused func()
 }
 
 type CloudflareSender struct {
@@ -133,6 +138,7 @@ type CloudflareSender struct {
 	from      *mail.Address
 	baseURL   string
 	client    *http.Client
+	refused   func()
 }
 
 func NewCloudflareSender(config CloudflareConfig) (*CloudflareSender, error) {
@@ -156,7 +162,7 @@ func NewCloudflareSender(config CloudflareConfig) (*CloudflareSender, error) {
 	if client == nil {
 		client = netguard.NewFixedHostClient(defaultTimeout, netguard.WithNoRedirects())
 	}
-	return &CloudflareSender{accountID: accountID, apiToken: apiToken, from: from, baseURL: baseURL, client: client}, nil
+	return &CloudflareSender{accountID: accountID, apiToken: apiToken, from: from, baseURL: baseURL, client: client, refused: config.Refused}, nil
 }
 
 func (s *CloudflareSender) SendPasswordReset(ctx context.Context, message ResetMessage) error {
@@ -216,9 +222,9 @@ func (s *CloudflareSender) send(ctx context.Context, recipient string, content m
 		"html":    content.HTML,
 	}
 	endpoint := fmt.Sprintf("%s/accounts/%s/email/sending/send", s.baseURL, url.PathEscape(s.accountID))
-	return sendJSON(ctx, s.client, endpoint, map[string]string{
+	return told(s.refused, sendJSON(ctx, s.client, endpoint, map[string]string{
 		"Authorization": "Bearer " + s.apiToken,
-	}, payload, "Cloudflare Email Service")
+	}, payload, "Cloudflare Email Service"))
 }
 
 func sendJSON(
@@ -243,7 +249,7 @@ func sendJSON(
 	}
 	response, err := client.Do(request)
 	if err != nil {
-		return fmt.Errorf("send email with %s: %w", provider, netguard.SanitizeError(err))
+		return fmt.Errorf("send email with %s: %w: %w", provider, transactionalmail.ErrNoAnswer, netguard.SanitizeError(err))
 	}
 	defer response.Body.Close()
 	body, readErr := bounded.Prefix(response.Body, maxProviderErrorBody)
@@ -251,7 +257,11 @@ func sendJSON(
 		return fmt.Errorf("read %s response: %w", provider, readErr)
 	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return fmt.Errorf("%s returned HTTP %d: %s", provider, response.StatusCode, strings.TrimSpace(string(body)))
+		failure := fmt.Errorf("%s returned HTTP %d: %s", provider, response.StatusCode, strings.TrimSpace(string(body)))
+		if kind := answerKind(response.StatusCode, body); kind != nil {
+			return errors.Join(kind, failure)
+		}
+		return failure
 	}
 	return nil
 }

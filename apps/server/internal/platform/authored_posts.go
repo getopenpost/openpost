@@ -9,16 +9,19 @@ import (
 )
 
 // AuthoredPostReader reads what an account's owner posted on the network
-// itself, complete enough to publish it on another network. NativePostReader
-// keeps a bounded excerpt for the read-only library and is not a source for
-// publishing.
+// itself. ListAuthoredPosts is the cheap, frequent question whether there is
+// something new. ReadAuthoredThread is the only source for publishing.
+// NativePostReader keeps a bounded excerpt for the read-only library and is
+// neither.
 type AuthoredPostReader interface {
 	AuthoredPostSupport() AuthoredPostSupport
 	// ListAuthoredPosts returns the account's posts after input.Position, oldest
-	// first. It may return a post again; callers recognize it by ID.
+	// first. It may return a post again; callers recognize it by ID. A post in a
+	// list has its identity, kind, time and text. Everything else may be missing,
+	// its audience included.
 	ListAuthoredPosts(ctx context.Context, accessToken string, input AuthoredPostRequest) (AuthoredPostPage, error)
-	// ReadAuthoredThread returns the present version of one post followed by the
-	// author's own replies to it, in reading order. It returns
+	// ReadAuthoredThread returns the present, complete version of one post
+	// followed by the author's own replies to it, in reading order. It returns
 	// ErrAuthoredPostGone when the author deleted the post.
 	ReadAuthoredThread(ctx context.Context, accessToken string, input AuthoredPostRequest, postID string) (AuthoredPostPage, error)
 }
@@ -36,9 +39,8 @@ type AuthoredPostSupport struct {
 	// ThreadQuiet is how long after the author's last part a thread counts as
 	// finished.
 	ThreadQuiet time.Duration
-	// Metered is set when the network charges for each post and file it returns.
-	// Callers then reserve MaxPosts before a read and settle with the counts of
-	// the page.
+	// Metered is set when the network charges for what it returns. Callers then
+	// reserve MaxPosts before a read and settle with the counts of the page.
 	Metered bool
 }
 
@@ -53,7 +55,7 @@ type AuthoredPostRequest struct {
 	MaxPosts int
 }
 
-// AuthoredPostPage holds complete posts. Errors use NativePostError, so a
+// AuthoredPostPage is the answer to one read. Errors use NativePostError, so a
 // caller tells missing permission, a rate limit and an outage apart.
 type AuthoredPostPage struct {
 	Posts []AuthoredPost
@@ -62,10 +64,11 @@ type AuthoredPostPage struct {
 	Next string
 	// More reports that newer posts remain. Reading again from Next returns them.
 	More bool
-	// BilledPosts and BilledMedia count what a metered network charged for,
-	// including posts this page left out.
+	// The billed counts are what a metered network charged for, including posts
+	// this page left out.
 	BilledPosts int
 	BilledMedia int
+	BilledUsers int
 }
 
 type AuthoredPostKind string
@@ -83,8 +86,11 @@ const (
 type AuthoredAudience string
 
 const (
-	AuthoredPublic  AuthoredAudience = "public"
-	AuthoredLimited AuthoredAudience = "limited"
+	AuthoredPublic AuthoredAudience = "public"
+	// AuthoredUnlisted can be read by anyone but is kept out of public lists.
+	// Authors use it for the later parts of a thread.
+	AuthoredUnlisted AuthoredAudience = "unlisted"
+	AuthoredLimited  AuthoredAudience = "limited"
 	// AuthoredAudienceUnknown must be treated like a limited audience.
 	AuthoredAudienceUnknown AuthoredAudience = ""
 )

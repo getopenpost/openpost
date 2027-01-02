@@ -144,6 +144,7 @@ type PublicationResponse struct {
 	ReviewState           string `json:"review_state,omitempty" enum:"pending,approved,changes_requested,needs_review"`
 	CorrectsPublicationID string `json:"corrects_publication_id,omitempty" doc:"Failed Publication this one corrects. It can never send to a destination that Publication already reached."`
 
+	CopiedFrom           *CopiedFrom                  `json:"copied_from,omitempty" doc:"Post the author published on a network themselves, when this is a copy of it"`
 	ScheduledAt          string                       `json:"scheduled_at,omitempty"`
 	ActualRunAt          string                       `json:"actual_run_at,omitempty"`
 	FailureDismissedAt   string                       `json:"failure_dismissed_at,omitempty"`
@@ -157,6 +158,13 @@ type PublicationResponse struct {
 	Media                []MediaSummary               `json:"media"`
 	RepostOverride       repostservice.Override       `json:"repost_override"`
 	HeadlineMetric       *PublicationHeadlineMetric   `json:"headline_metric,omitempty" doc:"Stored result of a published post, on signed-in list reads only. Omitted until a network reports a number."`
+}
+
+// CopiedFrom names the original of a post OpenPost copied from another network.
+type CopiedFrom struct {
+	Platform  string       `json:"platform"`
+	AccountID string       `json:"account_id"`
+	URL       weblink.Link `json:"url,omitempty"`
 }
 
 // PublicationHeadlineMetric is one stored number across a post's destinations.

@@ -147,6 +147,7 @@ type RouteDeps struct {
 	XMessagingService            *oauth2messaging.Service
 	EngagementService            *engagementservice.Service
 	RepostService                *repostservice.Service
+	CrosspostService             handlers.CrosspostService
 	NotificationService          *notifications.Service
 	OrganizationOwnershipService *organizationownership.Service
 	UpdateStatusService          *updatestatus.Service
@@ -366,6 +367,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	handlers.NewEditorPreferencesHandler(deps.DB, deps.Authenticator).RegisterRoutes(api)
 	handlers.NewEditorAgentAssistantHandler(deps.DB, deps.Authenticator, deps.Entitlement, deps.EditorAgentGenerator, deps.EditorAgentModel, deps.Edition).RegisterRoutes(api)
 	handlers.NewRepostHandler(deps.DB, deps.RepostService, deps.Authenticator).RegisterRoutes(api)
+	handlers.NewCrosspostHandler(deps.DB, deps.CrosspostService, deps.Authenticator).RegisterRoutes(api)
 	commentHandler := handlers.NewCommentHandler(deps.DB, deps.Authenticator, deps.Providers, deps.TokenEncryptor)
 	commentHandler.SetTokenSource(deps.TokenSource)
 	commentHandler.SetConnectionFeatures(deps.ConnectionFeatures)

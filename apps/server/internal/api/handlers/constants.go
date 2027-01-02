@@ -19,6 +19,7 @@ const (
 	tagPrompts           = "Prompts"
 	tagProfiles          = "Profiles"
 	tagReposts           = "Repost Automation"
+	tagCrossposts        = "Copy New Posts"
 	tagSocialSets        = "Social Sets"
 	tagImageEditor       = "OpenPost Image Editor"
 	tagStockMedia        = "Stock Media"

@@ -118,6 +118,8 @@ var pathGroupClasses = map[string]operationClass{
 	"capabilities":              classWorkspace,
 	"comments":                  classWorkspace,
 	"connection-links":          classWorkspace,
+	"crosspost-items":           classWorkspace,
+	"crosspost-rules":           classWorkspace,
 	"editor-agent":              classWorkspace,
 	"engagement":                classWorkspace,
 	"engagement-and-messaging":  classWorkspace,

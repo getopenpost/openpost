@@ -2762,7 +2762,7 @@
 	"notifications_delete_all_confirm_title": "Eliminare tutte le notifiche?",
 	"notifications_delete_all_confirm_description": "Ciò elimina permanentemente le notifiche per {workspace} e gli avvisi a livello di account. Le notifiche per altre aree di lavoro rimangono nella cronologia.",
 	"notifications_group_yesterday": "Ieri",
-	"notifications_time_just_now": "Proprio adesso",
+	"notifications_time_just_now": "proprio adesso",
 	"notifications_type_unknown": "Notifica",
 	"notifications_item_label": "{type}. {status}. {title}. {time}.",
 	"notifications_loading_more": "Caricamento altro…",

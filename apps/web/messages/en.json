@@ -3182,7 +3182,7 @@
 	"notifications_delete_all_confirm_title": "Delete all notifications?",
 	"notifications_delete_all_confirm_description": "This permanently deletes notifications for {workspace} and account-wide notices. Notifications for other workspaces stay in your history.",
 	"notifications_group_yesterday": "Yesterday",
-	"notifications_time_just_now": "Just now",
+	"notifications_time_just_now": "just now",
 	"notifications_type_unknown": "Notification",
 	"notifications_item_label": "{type}. {status}. {title}. {time}.",
 	"notifications_loading_more": "Loading more…",

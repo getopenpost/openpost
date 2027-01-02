@@ -2732,7 +2732,7 @@
 	"notifications_delete_all_confirm_title": "Tüm bildirimler silinsin mi?",
 	"notifications_delete_all_confirm_description": "Bu işlem {workspace} ile hesap genelindeki bildirimleri kalıcı olarak siler. Diğer çalışma alanlarının bildirimleri geçmişinde kalır.",
 	"notifications_group_yesterday": "Dün",
-	"notifications_time_just_now": "Az önce",
+	"notifications_time_just_now": "az önce",
 	"notifications_type_unknown": "Bildirim",
 	"notifications_item_label": "{type}. {status}. {title}. {time}.",
 	"notifications_loading_more": "Daha fazlası yükleniyor…",

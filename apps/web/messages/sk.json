@@ -1819,7 +1819,7 @@
 	"notifications_delete_all_confirm_title": "Odstrániť všetky oznámenia?",
 	"notifications_delete_all_confirm_description": "Oznámenia z pracovného priestoru {workspace} aj oznámenia týkajúce sa celého účtu sa natrvalo odstránia. Oznámenia z iných pracovných priestorov zostanú v histórii.",
 	"notifications_group_yesterday": "Včera",
-	"notifications_time_just_now": "Práve teraz",
+	"notifications_time_just_now": "práve teraz",
 	"notifications_type_unknown": "Oznámenie",
 	"notifications_item_label": "{type}. {status}. {title}. {time}.",
 	"common_load_more": "Načítať ďalšie",

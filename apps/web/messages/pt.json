@@ -2734,7 +2734,7 @@
 	"notifications_delete_all_confirm_title": "Eliminar todas as notificações?",
 	"notifications_delete_all_confirm_description": "Esta ação elimina permanentemente as notificações de {workspace} e os avisos gerais da conta. As notificações dos outros espaços de trabalho permanecem no histórico.",
 	"notifications_group_yesterday": "Ontem",
-	"notifications_time_just_now": "Agora mesmo",
+	"notifications_time_just_now": "agora mesmo",
 	"notifications_type_unknown": "Notificação",
 	"notifications_item_label": "{type}. {status}. {title}. {time}.",
 	"notifications_loading_more": "A carregar mais…",

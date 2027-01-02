@@ -2727,7 +2727,7 @@
 	"notifications_delete_all_confirm_title": "Alle Benachrichtigungen löschen?",
 	"notifications_delete_all_confirm_description": "Dies löscht Benachrichtigungen für {workspace} und konto­weite Hinweise dauerhaft. Benachrichtigungen anderer Workspaces bleiben in deinem Verlauf.",
 	"notifications_group_yesterday": "Gestern",
-	"notifications_time_just_now": "Gerade eben",
+	"notifications_time_just_now": "gerade eben",
 	"notifications_type_unknown": "Benachrichtigung",
 	"notifications_item_label": "{type}. {status}. {title}. {time}.",
 	"notifications_loading_more": "Weitere werden geladen …",

@@ -2732,7 +2732,7 @@
 	"notifications_delete_all_confirm_title": "Supprimer toutes les notifications ?",
 	"notifications_delete_all_confirm_description": "Cela supprime définitivement les notifications pour {workspace} et les avis à l’échelle du compte. Les notifications des autres espaces de travail restent dans votre historique.",
 	"notifications_group_yesterday": "Hier",
-	"notifications_time_just_now": "À l’instant",
+	"notifications_time_just_now": "à l’instant",
 	"notifications_type_unknown": "Notification",
 	"notifications_item_label": "{type}. {status}. {title}. {time}.",
 	"notifications_loading_more": "Chargement en cours…",

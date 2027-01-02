@@ -2732,7 +2732,7 @@
 	"notifications_delete_all_confirm_title": "¿Eliminar todas las notificaciones?",
 	"notifications_delete_all_confirm_description": "Esto elimina de forma permanente las notificaciones de {workspace} y los avisos de toda la cuenta. Las notificaciones de otros espacios de trabajo se mantienen en tu historial.",
 	"notifications_group_yesterday": "Ayer",
-	"notifications_time_just_now": "Ahora mismo",
+	"notifications_time_just_now": "ahora mismo",
 	"notifications_type_unknown": "Notificación",
 	"notifications_item_label": "{type}. {status}. {title}. {time}.",
 	"notifications_loading_more": "Cargando más…",

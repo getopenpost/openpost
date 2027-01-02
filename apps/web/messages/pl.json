@@ -2799,7 +2799,7 @@
 	"notifications_delete_all_confirm_title": "Usunąć wszystkie powiadomienia?",
 	"notifications_delete_all_confirm_description": "Spowoduje to trwałe usunięcie powiadomień dla {workspace} oraz komunikatów dotyczących całego konta. Powiadomienia z innych przestrzeni roboczych pozostaną w historii.",
 	"notifications_group_yesterday": "Wczoraj",
-	"notifications_time_just_now": "Przed chwilą",
+	"notifications_time_just_now": "przed chwilą",
 	"notifications_type_unknown": "Powiadomienie",
 	"notifications_item_label": "{type}. {status}. {title}. {time}.",
 	"notifications_loading_more": "Wczytywanie kolejnych…",

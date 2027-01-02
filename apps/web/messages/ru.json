@@ -2753,7 +2753,7 @@
 	"notifications_delete_all_confirm_title": "Удалить все уведомления?",
 	"notifications_delete_all_confirm_description": "Уведомления для «{workspace}» и всего аккаунта будут удалены без возможности восстановления. Уведомления других рабочих пространств останутся в истории.",
 	"notifications_group_yesterday": "Вчера",
-	"notifications_time_just_now": "Только что",
+	"notifications_time_just_now": "только что",
 	"notifications_type_unknown": "Уведомление",
 	"notifications_item_label": "{type}. {status}. {title}. {time}.",
 	"notifications_loading_more": "Загрузка…",

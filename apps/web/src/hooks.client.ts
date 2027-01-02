@@ -4,6 +4,7 @@ import { captureXMessagingCallback } from '#lib/auth/x-messaging.ts';
 
 import { installMaintainerDiagnosticsCapture } from '#lib/diagnostics-report.ts';
 import { installCryptoRandomUUID } from '#lib/crypto-random-uuid.ts';
+import { installKeylessKeyFilter } from '#lib/keyless-keys.ts';
 import { hasStartWriting } from '#lib/start-writing.ts';
 import { configureProfiling } from '#lib/performance/profiling.ts';
 import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
@@ -114,6 +115,8 @@ async function init() {
 	document.documentElement.dir = getTextDirection(locale);
 	configureProfiling({ enabled: new URLSearchParams(location.search).get('profile') === '1' });
 	installCryptoRandomUUID();
+	// Before any other keyboard listener, so none of them sees a key event without a key.
+	installKeylessKeyFilter();
 	window.openPostStartup.disconnect();
 	initializeClientErrors(installGlobalErrorCapture);
 	// Maintainer diagnostics ride a separate channel to the viewer's own

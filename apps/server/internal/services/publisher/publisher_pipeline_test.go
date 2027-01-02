@@ -1,6 +1,7 @@
 package publisher
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -245,6 +246,43 @@ func TestReplyWithInstanceCredentialDoesNotRequireAccountToken(t *testing.T) {
 	require.NoError(t, srv.service.publishRenditionReply(ctx, "rendition-1", "Follow-up", "parent-post", map[string]any{}, &receipt, providerreadiness.ExecutionIntentProduction))
 	require.Equal(t, 1, adapter.publishCalls)
 	require.Equal(t, "parent-post", adapter.lastRequest.ReplyToID)
+}
+
+// A follow-up under our own post goes where that post went: to the same channel
+// and the same people. An answer to a comment takes its audience from the
+// comment, which only the network knows.
+func TestReplyGoesWhereThePostWent(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, parentID string
+		asked, want    map[string]any
+		answersComment bool
+	}{
+		{name: "follow-up", want: map[string]any{"channel_id": "channel-1", "visibility": "private"}},
+		{name: "follow-up that names the post", parentID: "live-post", want: map[string]any{"channel_id": "channel-1", "visibility": "private"}},
+		{name: "follow-up with an audience of its own", asked: map[string]any{"visibility": "direct"}, want: map[string]any{"channel_id": "channel-1", "visibility": "direct"}},
+		{name: "answer to a comment", parentID: "comment-1", want: map[string]any{"channel_id": "channel-1"}, answersComment: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			adapter := &fakePublisherAdapter{externalID: "reply-1"}
+			srv := newPublisherLifecycleTestServer(t, adapter)
+			ctx, _ := srv.authorizedPublicationJob(t)
+			_, err := srv.db.NewUpdate().Model((*models.Rendition)(nil)).
+				Set("external_id = ?", "live-post").
+				Set("settings_json = ?", `{"channel_id":"channel-1","visibility":"private","title":"Launch"}`).
+				Where("id = ?", "rendition-1").Exec(ctx)
+			require.NoError(t, err)
+			var receipt models.PublicationAuthorization
+			require.NoError(t, srv.db.NewSelect().Model(&receipt).Where("rendition_id = ?", "rendition-1").Scan(ctx))
+
+			require.NoError(t, srv.service.publishRenditionReply(ctx, "rendition-1", "Follow-up", tc.parentID, tc.asked, &receipt, providerreadiness.ExecutionIntentProduction))
+			require.Equal(t, 1, adapter.publishCalls)
+			require.Equal(t, cmp.Or(tc.parentID, "live-post"), adapter.lastRequest.ReplyToID)
+			require.Equal(t, tc.answersComment, adapter.lastRequest.AnswersComment)
+			require.Equal(t, tc.want, adapter.lastRequest.Settings)
+		})
+	}
 }
 
 func TestStaleWorkerCannotOverwriteDeliveryState(t *testing.T) {

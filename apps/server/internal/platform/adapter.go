@@ -38,6 +38,10 @@ type PublishRequest struct {
 	MediaSettings    []map[string]interface{}
 	Media            []MediaItem
 	ReplyToID        string
+	// AnswersComment says that ReplyToID is a comment, not an earlier part of
+	// the same post. The answer then stays with the people who can read that
+	// comment, and reaches the person who wrote it.
+	AnswersComment bool
 
 	// OperationID and IdempotencyKey identify one logical provider mutation.
 	// They never contain content or credentials. Adapters may use the

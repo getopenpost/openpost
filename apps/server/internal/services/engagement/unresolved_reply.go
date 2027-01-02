@@ -10,6 +10,7 @@ import (
 
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/uptrace/bun"
 )
@@ -120,6 +121,8 @@ func rejectionReason(attempt models.ProviderWriteAttempt) string {
 		return ReplyReasonSignIn
 	case attempt.ErrorHTTPStatus == http.StatusTooManyRequests:
 		return ReplyReasonRateLimited
+	case attempt.SubmissionState == string(platform.PublishSubmissionNotSent):
+		return ReplyReasonNotStarted
 	default:
 		return ReplyReasonRejected
 	}

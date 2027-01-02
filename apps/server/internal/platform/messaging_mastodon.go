@@ -180,10 +180,9 @@ func (m *MastodonAdapter) hydrateMessageConversations(ctx context.Context, acces
 }
 
 func (m *MastodonAdapter) SendMessage(ctx context.Context, accessToken string, input SendMessageRequest) (SendMessageResult, error) {
-	handle := strings.TrimSpace(strings.TrimPrefix(input.CounterpartHandle, "@"))
 	body := strings.TrimSpace(input.Body)
-	if handle != "" && !strings.Contains(body, "@"+handle) {
-		body = "@" + handle + " " + body
+	if handle := strings.TrimSpace(strings.TrimPrefix(input.CounterpartHandle, "@")); handle != "" {
+		body = withMastodonMention(body, handle)
 	}
 	result, err := m.Publish(ctx, accessToken, input.AccountID, &PublishRequest{
 		Content: body, ReplyToID: input.ReplyToRemoteID,

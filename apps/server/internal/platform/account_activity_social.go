@@ -233,7 +233,7 @@ func (m *MastodonAdapter) mastodonExternalCommentItem(
 	}
 	comment := mastodonStatusComment(*status, accountID)
 	comment.ParentID = parentID
-	comment.CanReply = status.Visibility == "public"
+	comment.CanReply = mastodonMentionReplyVisibility(status.Visibility)
 	comment.ConversationID = root.ID
 	return AccountActivityItem{
 		Kind: "comment", ObservedAt: createdAt, Comment: comment,
@@ -261,8 +261,7 @@ func (m *MastodonAdapter) ReplyToAccountActivity(ctx context.Context, token, acc
 	if subject.Kind != "post" || subject.RemoteID != remoteID || !mastodonMentionReplyVisibility(subject.Visibility) {
 		return "", fmt.Errorf("unsupported Mastodon mention reply context")
 	}
-	result, err := m.Publish(ctx, token, accountID, &PublishRequest{Content: message, ReplyToID: remoteID, Settings: map[string]any{"visibility": subject.Visibility}})
-	return result.ExternalID, err
+	return publishCommentReply(ctx, m, token, accountID, remoteID, message)
 }
 
 func validateActivityRequest(input AccountActivityRequest, feeds ...string) error {

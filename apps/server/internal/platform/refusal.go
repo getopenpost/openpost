@@ -98,10 +98,40 @@ func NotAboutWrite(err error) error {
 	return &notAboutWriteError{err: err}
 }
 
+type notSentError struct{ err error }
+
+func (e *notSentError) Error() string { return e.err.Error() }
+func (e *notSentError) Unwrap() error { return e.err }
+
+// NotSent marks an error from before the irreversible call, for an operation
+// that answers with an error alone. Its status says why the operation stopped,
+// not what became of the write.
+func NotSent(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &notSentError{err: err}
+}
+
 // ErrorProvesRefusal reports whether an error from an irreversible call proves
-// on its own that the provider refused it. It reads the status the provider
-// sent, not only the recovery status classification chose.
-func ErrorProvesRefusal(err error) bool {
+// on its own that the provider published nothing.
+func ErrorProvesRefusal(err error) bool { return ErrorRefusalProof(err) != "" }
+
+// ErrorRefusalProof returns the evidence an error carries, or "" when it leaves
+// the outcome open. It reads the status the provider sent, not only the
+// recovery status classification chose.
+func ErrorRefusalProof(err error) RefusalProof {
+	var unsent *notSentError
+	if errors.As(err, &unsent) {
+		return RefusalNotSent
+	}
+	if answerRefuses(err) {
+		return RefusalAnswered
+	}
+	return ""
+}
+
+func answerRefuses(err error) bool {
 	var outside *notAboutWriteError
 	if errors.As(err, &outside) {
 		return false

@@ -369,20 +369,19 @@ func (t *ThreadsAdapter) ResolveContentURL(ctx context.Context, accessToken, _ s
 }
 
 // ReplyToComment has no checkpoint to save, so an unclear threads_publish stays
-// unknown and is never sent again. A failed status read is left unmarked: it
-// comes before that call, so a refused read does prove that nothing was sent.
+// unknown and is never sent again. Nothing is public before that call.
 func (t *ThreadsAdapter) ReplyToComment(ctx context.Context, accessToken, userID, commentID, message string) (string, error) {
 	req := &PublishRequest{Content: strings.TrimSpace(message), ReplyToID: commentID}
 	containerID, err := t.createContainer(ctx, accessToken, userID, req.Content, "", false, req)
 	if err != nil {
-		return "", err
+		return "", NotSent(err)
 	}
 	status, err := t.awaitContainer(ctx, accessToken, containerID, threadsStatusPolls)
 	if err == nil && status != "FINISHED" {
 		err = errThreadsNotPublishable
 	}
 	if err != nil {
-		return "", threadsStatusError(threadsFinal, nil, err)
+		return "", NotSent(threadsStatusError(threadsFinal, nil, err))
 	}
 	return t.publishContainer(ctx, accessToken, userID, containerID)
 }

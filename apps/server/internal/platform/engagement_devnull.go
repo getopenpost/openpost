@@ -163,8 +163,7 @@ func (d *DevNullAdapter) ReplyToComment(ctx context.Context, accessToken, accoun
 	if parent == "" {
 		return "", fmt.Errorf("dev/null replies require a commit UUID or link")
 	}
-	result, err := d.Publish(ctx, accessToken, accountID, &PublishRequest{Content: message, ReplyToID: parent})
-	return result.ExternalID, err
+	return publishCommentReply(ctx, d, accessToken, accountID, parent, message)
 }
 
 func (d *DevNullAdapter) HideComment(context.Context, string, string, string) error {

@@ -527,7 +527,7 @@ func (s *Service) persistSendFailure(
 	}
 	proof, retrySafety := settlingProof(attempt, result), result.RetrySafety
 	if proof == "" && errorSettlesSend(attempt, claimed, sendErr) {
-		proof, retrySafety = platform.RefusalAnswered, platform.PublishRetrySafe
+		proof, retrySafety = platform.ErrorRefusalProof(sendErr), platform.PublishRetrySafe
 	}
 	if proof != "" {
 		return s.settleRefusal(ctx, attempt, proof, retrySafety, sendErr)

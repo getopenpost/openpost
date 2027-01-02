@@ -80,6 +80,15 @@ func (m *MastodonAdapter) Publish(ctx context.Context, accessToken, accountID st
 	if err != nil {
 		return PublishResult{}, err
 	}
+	if req.AnswersComment {
+		author, err := compatCommentAudience(ctx, m.compat.instanceURL, accessToken, "mastodon", req, form)
+		if err != nil {
+			return PublishResult{}, err
+		}
+		if author.ID != accountID && author.Acct != "" {
+			form.Set("status", withMastodonMention(form.Get("status"), author.Acct))
+		}
+	}
 	prepared := PublishResult{ProviderState: "create_status", RetrySafety: PublishRetryIdempotent, IdempotencyTTL: time.Hour}
 	if err := req.BeginWrite(prepared); err != nil {
 		return PublishResult{}, err

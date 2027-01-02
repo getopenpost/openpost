@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/settingx"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/textutil"
 	"github.com/openpost/backend/internal/weblink"
@@ -286,16 +288,22 @@ func (s *Service) publishRenditionReply(
 	if err := s.db.NewSelect().Model(publication).Where("id = ?", rendition.PublicationID).Scan(ctx); err != nil {
 		return fmt.Errorf("publication not found: %w", err)
 	}
+	answersComment := parentID != "" && parentID != rendition.ExternalID
+	settings, err := replySettings(rendition, answersComment, settings)
+	if err != nil {
+		return err
+	}
 	req := &platform.PublishRequest{
-		WorkspaceID:   publication.WorkspaceID,
-		Content:       body,
-		Profile:       rendition.Profile,
-		OutputProfile: rendition.OutputProfile,
-		Title:         rendition.Title,
-		Description:   rendition.Description,
-		Settings:      settings,
-		SettingsJSON:  mustPublisherJSON(settings),
-		ReplyToID:     textutil.FirstNonEmptyRaw(parentID, rendition.ExternalID),
+		WorkspaceID:    publication.WorkspaceID,
+		Content:        body,
+		Profile:        rendition.Profile,
+		OutputProfile:  rendition.OutputProfile,
+		Title:          rendition.Title,
+		Description:    rendition.Description,
+		Settings:       settings,
+		SettingsJSON:   mustPublisherJSON(settings),
+		ReplyToID:      textutil.FirstNonEmptyRaw(parentID, rendition.ExternalID),
+		AnswersComment: answersComment,
 	}
 	if req.ReplyToID == "" {
 		return fmt.Errorf("reply requires a parent external id")
@@ -306,6 +314,28 @@ func (s *Service) publishRenditionReply(
 	}
 	_, err = s.publishWithFreshToken(ctx, target.writeScope(rendition.ID, "reply"), req, nil)
 	return err
+}
+
+// replySettings sends a reply where the post went. A follow-up under our own
+// post also keeps its audience, while an answer to a comment takes the audience
+// of that comment, which the adapter reads from the network.
+func replySettings(rendition *models.Rendition, answersComment bool, chosen map[string]any) (map[string]any, error) {
+	post, err := settingx.DecodePersisted[any](rendition.SettingsJSON, "rendition settings")
+	if err != nil {
+		return nil, err
+	}
+	kept := []string{"channel_id", "visibility"}
+	if answersComment {
+		kept = kept[:1]
+	}
+	settings := map[string]any{}
+	for _, key := range kept {
+		if value, set := post[key]; set {
+			settings[key] = value
+		}
+	}
+	maps.Copy(settings, chosen)
+	return settings, nil
 }
 
 func (s *Service) publishWithFreshToken(ctx context.Context, scope providerWriteScope, req *platform.PublishRequest, media []models.MediaAttachment) (platform.PublishResult, error) {

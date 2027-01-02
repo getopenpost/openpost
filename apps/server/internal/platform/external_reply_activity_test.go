@@ -381,7 +381,7 @@ func TestMastodonExternalReplyFeedResolvesThreadRootAndEnforcesVisibility(t *tes
 			require.Equal(t, "81", second.ID)
 			require.Equal(t, "100", second.ParentID)
 			require.Equal(t, "100", second.ConversationID)
-			require.False(t, second.CanReply, "unlisted external comment must not allow public replies")
+			require.True(t, second.CanReply, "an answer stays as unlisted as the comment")
 			require.Equal(t, "100", second.Subject.RemoteID)
 			require.EqualValues(t, "https://social.example/@founder/100", second.Subject.URL)
 
@@ -389,7 +389,7 @@ func TestMastodonExternalReplyFeedResolvesThreadRootAndEnforcesVisibility(t *tes
 			require.Equal(t, "90", third.ID)
 			require.Equal(t, "85", third.ParentID, "nested reply keeps immediate parent status ID")
 			require.Equal(t, "100", third.ConversationID, "nested reply resolves thread root ID")
-			require.False(t, third.CanReply, "private external comment must not allow public replies")
+			require.True(t, third.CanReply, "an answer stays as private as the comment")
 			require.Equal(t, "100", third.Subject.RemoteID)
 			require.EqualValues(t, "https://social.example/@founder/100", third.Subject.URL)
 		})

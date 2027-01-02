@@ -70,11 +70,12 @@ func TestDetailReturnsTheReplyThatWasNotSentAndWhy(t *testing.T) {
 		err           error
 		state, reason string
 	}{
-		"refused":      {&platform.HTTPError{StatusCode: http.StatusForbidden}, "not_sent", "rejected"},
-		"signed out":   {&platform.HTTPError{StatusCode: http.StatusUnauthorized}, "not_sent", "sign_in"},
-		"rate limited": {&platform.HTTPError{StatusCode: http.StatusTooManyRequests}, "not_sent", "rate_limited"},
-		"server error": {&platform.HTTPError{StatusCode: http.StatusBadGateway}, "unconfirmed", "unknown"},
-		"lost answer":  {errors.New("connection reset"), "unconfirmed", "unknown"},
+		"refused":       {&platform.HTTPError{StatusCode: http.StatusForbidden}, "not_sent", "rejected"},
+		"signed out":    {&platform.HTTPError{StatusCode: http.StatusUnauthorized}, "not_sent", "sign_in"},
+		"rate limited":  {&platform.HTTPError{StatusCode: http.StatusTooManyRequests}, "not_sent", "rate_limited"},
+		"server error":  {&platform.HTTPError{StatusCode: http.StatusBadGateway}, "unconfirmed", "unknown"},
+		"lost answer":   {errors.New("connection reset"), "unconfirmed", "unknown"},
+		"stopped early": {platform.NotSent(&platform.HTTPError{StatusCode: http.StatusBadGateway}), "not_sent", "not_started"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

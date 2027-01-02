@@ -48,7 +48,7 @@ An irreversible write is recorded as failed only with proof that nothing went li
 
 | What happened                                                                                          | Return                                                   |
 | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
-| Preparation failed before the irreversible call                                                        | `NotSentResult`                                          |
+| Preparation failed before the irreversible call                                                        | `NotSentResult`, or `NotSent` when only an error returns |
 | The network answered the irreversible call with a refusal (`ErrorProvesRefusal`)                       | `RefusedResult`                                          |
 | The network itself reports the submitted post failed, rejected or expired                              | `ReportedFailureResult`                                  |
 | The saved progress cannot be read, or the network has no lookup                                        | `UnreadableCheckpointResult`                             |
@@ -60,6 +60,12 @@ A 429 proves a refusal, so ordinary rate limits keep retrying. The exceptions ar
 A later step never turns a live post into a failure. Keep the post ID and name the refused step in `RefusedParts`, which the author sees on the destination. Where the network lets the client choose the post's key, as Bluesky does, save the key before sending so a lost answer can be looked up.
 
 `publish_conformance_test.go` runs every registered publisher through these cases. A new network needs a scenario there.
+
+### Answers to comments
+
+The Inbox enters its write fence before it calls `CommentAdapter`. Where an answer is a post of its own, go through `publishCommentReply`. It marks an error from before the adapter's irreversible call as `NotSent`, so the person can send the answer again.
+
+It also sets `PublishRequest.AnswersComment`. Such an answer stays with the people who can read the comment, and reaches the person who wrote it. Mastodon and Pixelfed publish to everyone when a post names no audience, and Mastodon tells only the people a post mentions, so both read the comment first. Parts of a thread and follow-ups under our own post leave it unset and keep the audience and channel of that post.
 
 ### Upload targets, streaming, and remote limits
 

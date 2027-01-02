@@ -26,8 +26,7 @@ func (m *MastodonAdapter) ListComments(ctx context.Context, accessToken, account
 }
 
 func (m *MastodonAdapter) ReplyToComment(ctx context.Context, accessToken, accountID, commentID, message string) (string, error) {
-	result, err := m.Publish(ctx, accessToken, accountID, &PublishRequest{Content: message, ReplyToID: commentID})
-	return result.ExternalID, err
+	return publishCommentReply(ctx, m, accessToken, accountID, commentID, message)
 }
 
 func (m *MastodonAdapter) HideComment(context.Context, string, string, string) error {
@@ -193,8 +192,7 @@ func (b *BlueskyAdapter) ListComments(ctx context.Context, accessToken, accountI
 }
 
 func (b *BlueskyAdapter) ReplyToComment(ctx context.Context, accessToken, accountID, commentID, message string) (string, error) {
-	result, err := b.Publish(ctx, accessToken, accountID, &PublishRequest{Content: message, ReplyToID: commentID})
-	return result.ExternalID, err
+	return publishCommentReply(ctx, b, accessToken, accountID, commentID, message)
 }
 
 func (b *BlueskyAdapter) HideComment(context.Context, string, string, string) error {
@@ -351,8 +349,7 @@ func (x *XAdapter) ListCommentPage(
 }
 
 func (x *XAdapter) ReplyToComment(ctx context.Context, accessToken, accountID, commentID, message string) (string, error) {
-	result, err := x.Publish(ctx, accessToken, accountID, &PublishRequest{Content: message, ReplyToID: commentID})
-	return result.ExternalID, err
+	return publishCommentReply(ctx, x, accessToken, accountID, commentID, message)
 }
 
 func (x *XAdapter) HideComment(ctx context.Context, accessToken, _ string, commentID string) error {

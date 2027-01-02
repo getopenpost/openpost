@@ -324,3 +324,31 @@ func TestThreadsCommentReplyRateLimitDoesNotProveARefusal(t *testing.T) {
 	require.Error(t, err)
 	require.False(t, platform.ErrorProvesRefusal(err))
 }
+
+// Nothing is public before threads_publish, so an answer that stops earlier was
+// not sent, whatever the error looks like.
+func TestThreadsCommentReplyThatStopsBeforePublishingWasNotSent(t *testing.T) {
+	for name, tc := range map[string]struct {
+		containerLost bool
+		status        string
+	}{
+		"container answer lost": {containerLost: true},
+		"container failed":      {status: "ERROR"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			graph := newThreadsGraph(t, threadsLimited, "FINISHED")
+			graph.before = threadsStatus(tc.status)
+			fake := &fakeGraph{t: t, writes: map[string]int{}, respond: func(r *http.Request, form url.Values) (int, string) {
+				if tc.containerLost {
+					return transportFailure, ""
+				}
+				return graph.respond(r, form)
+			}}
+			platform.ReplaceHTTPClientForTest(t, &http.Client{Transport: fake})
+			_, err := platform.NewThreadsAdapter("", "", "").ReplyToComment(t.Context(), "token", "user-1", "comment-1", "Thanks")
+			require.Error(t, err)
+			require.True(t, platform.ErrorProvesRefusal(err))
+			require.Equal(t, map[string]int{"threads": 1}, fake.writes)
+		})
+	}
+}

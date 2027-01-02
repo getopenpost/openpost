@@ -73,6 +73,12 @@ func (p *PixelfedAdapter) Publish(ctx context.Context, accessToken, _ string, re
 	if err != nil {
 		return PublishResult{}, err
 	}
+	if req.AnswersComment {
+		// Pixelfed itself tells the author of the comment.
+		if _, err := compatCommentAudience(ctx, p.compat.instanceURL, accessToken, "pixelfed", req, form); err != nil {
+			return PublishResult{}, err
+		}
+	}
 	if err := compatDescribeMedia(ctx, p.compat.instanceURL, accessToken, req); err != nil {
 		return PublishResult{}, err
 	}
@@ -109,8 +115,7 @@ func (p *PixelfedAdapter) ListComments(ctx context.Context, accessToken, account
 }
 
 func (p *PixelfedAdapter) ReplyToComment(ctx context.Context, accessToken, accountID, commentID, message string) (string, error) {
-	result, err := p.Publish(ctx, accessToken, accountID, &PublishRequest{Content: message, ReplyToID: commentID})
-	return result.ExternalID, err
+	return publishCommentReply(ctx, p, accessToken, accountID, commentID, message)
 }
 
 func (p *PixelfedAdapter) HideComment(_ context.Context, _, _, _ string) error {

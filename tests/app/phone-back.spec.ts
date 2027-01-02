@@ -507,6 +507,38 @@ test.describe("a new post on a phone", () => {
     await expect(page).toHaveURL(/\/settings/);
   });
 
+  test("Forward right after Back goes on, before the post has opened again", async ({
+    page,
+    request,
+  }) => {
+    const { before } = await writePost(page, request);
+    await takesAddress(page);
+    const { menu } = await openMore(page);
+    await menu.getByRole("menuitem", { name: "Analytics", exact: true }).tap();
+    await expect(page.getByRole("heading", { level: 1, name: "Analytics" })).toBeVisible();
+
+    // The app steps off the menu's entry by itself, and the router then loads the post.
+    await page.evaluate(
+      (post) =>
+        new Promise<void>((resolve) => {
+          const { navigation } = window as unknown as {
+            navigation: { currentEntry: { index: number } };
+          };
+          window.addEventListener("popstate", function landed() {
+            if (navigation.currentEntry.index !== post) return;
+            window.removeEventListener("popstate", landed);
+            history.forward();
+            resolve();
+          });
+          history.back();
+        }),
+      before,
+    );
+    await expect.poll(() => position(page)).toBe(before + 2);
+    await expect(page).toHaveURL(/\/analytics/);
+    await expect(page.getByRole("heading", { level: 1, name: "Analytics" })).toBeVisible();
+  });
+
   test("Forward onto a closed dialog's entry keeps the address the post took since", async ({
     page,
     request,

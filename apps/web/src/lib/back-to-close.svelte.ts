@@ -92,7 +92,7 @@ export function closeLayersOnBack(): void {
 	/** Our own step through history has not landed yet. */
 	let travelling = false;
 	/** The router is still opening the entry that a step, ours or the reader's, landed on. */
-	let landing: { own: boolean } | undefined;
+	let landing: { own: boolean; index: number | undefined; forward: boolean } | undefined;
 	/** Where the reader was going when our own step took them back. */
 	let wanted: URL | undefined;
 	/** The document is being replaced. Moving through history now would cancel that load. */
@@ -194,7 +194,10 @@ export function closeLayersOnBack(): void {
 			const own = travelling || Boolean(landing?.own);
 			if (travelling && navigating) wanted = new URL(navigating);
 			travelling = false;
-			const current = (landing = { own });
+			// The reader can go on before the router has opened the entry the last step landed on.
+			const from = landing ? landing.index : visit.index;
+			const index = historyPosition()?.index;
+			const current = (landing = { own, index, forward: (index ?? 0) > (from ?? 0) });
 			setTimeout(() => {
 				// The hash of a link within the page is no part of the address a new post took.
 				const [shown] = shownAddress().split('#');
@@ -254,7 +257,7 @@ export function closeLayersOnBack(): void {
 		}
 		const target = landed?.own && same ? wanted : undefined;
 		if (landed) wanted = undefined;
-		onward = Boolean(landed) && (here.index ?? 0) > (before.index ?? 0);
+		onward = Boolean(landed?.forward);
 		// The entry a layer stood on may be older than the address.
 		const address = same && before.layers !== here.layers ? before.address : here.address;
 		visit = { ...here, address };

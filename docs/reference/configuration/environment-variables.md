@@ -160,7 +160,7 @@ Bootstrap and data-plane settings stay deployment-only because OpenPost needs th
 | `OPENPOST_DIAGNOSTICS_STATE_FILE` | No | user cache directory (`/data/diagnostics-installation-id` in container) | File holding this instance's random installation ID. |
 | `OPENPOST_DIAGNOSTICS_INGEST_ENABLED` | No | `false` | Serves the public cross-instance ingest endpoint. Enable only on the official receiver. |
 | `OPENPOST_DEBUG_LOGGING` | Optional | `false` | Set to `true` and restart to include worker starts, successful jobs and scheduling details in the JSON logs. |
-| `OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL` | Required when ingest is enabled | empty | Server-only maintainer Discord webhook for accepted reports. Use `OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL_FILE` for a managed secret. Never commit this value. |
+| `OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL` | No | empty | Server-only maintainer Discord webhook for accepted reports. Without it, reports appear only under Issues in the Owner console. Use `OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL_FILE` for a managed secret. Never commit this value. |
 | `OPENPOST_CLIENT_REVIEWS_ENABLED` | No | `false` | Enables creating new client review requests. Existing reviews stay enforced when false. |
 | `OPENPOST_UPDATE_CHECK_ENABLED` | No | `true` | Enables the read-only stable release check for self-hosted instance admins. Cloud mode never checks. |
 | `OPENPOST_PADDLE_API_KEY` | Required in cloud mode | empty | Server-only Paddle API key used to reconcile customers and subscriptions and create portal sessions. Backend-only; set `OPENPOST_PADDLE_*` in the backend process environment. Bare `PADDLE_*` is ignored and triggers a startup warning with the ignored names (no values). |

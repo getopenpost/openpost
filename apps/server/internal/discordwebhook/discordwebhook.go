@@ -43,8 +43,6 @@ func NewClient() *http.Client {
 type Delivery struct {
 	mu    sync.Mutex
 	state atomic.Pointer[outage]
-	// OnFailure runs once per outage, outside the delivery lock.
-	OnFailure func(status string)
 }
 
 const (
@@ -108,9 +106,6 @@ func (d *Delivery) deliver(ctx context.Context, backoff time.Duration, write fun
 		slog.Error("discord_webhook_rejected", "error", err)
 	} else {
 		slog.Warn("discord_webhook_unavailable", "error", err, "retry_at", o.retryAt)
-	}
-	if previous == nil && d.OnFailure != nil {
-		d.OnFailure(o.status)
 	}
 	return err
 }

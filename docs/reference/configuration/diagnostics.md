@@ -77,10 +77,11 @@ OPENPOST_DIAGNOSTICS_RECEIVER_URL=https://app.openpo.st/api/v1/diagnostics/inges
 # persistent /data volume; standalone installs may override the path.
 OPENPOST_DIAGNOSTICS_STATE_FILE=/data/diagnostics-installation-id
 # Public cross-instance ingest endpoint. Off unless this instance IS the
-# official receiver. Hosted enables it with the maintainer webhook below.
+# official receiver.
 OPENPOST_DIAGNOSTICS_INGEST_ENABLED=false
-# Server-only maintainer Discord webhook. Use the _FILE companion for a
-# managed secret. Never commit this value.
+# Optional maintainer Discord webhook for alerts. Without it, reports appear
+# only under Issues in the Owner console. Use the _FILE companion for a managed
+# secret. Never commit this value.
 OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL=
 ```
 
@@ -133,9 +134,9 @@ The receiver keeps Discord message groups and delivery status in memory per web 
 
 ### When Discord alerts stop
 
-Check **Settings → OpenPost → Today** and open **Issues** for missed reports. When mail is configured, the web process sends one warning per outage to the configured owner's verified admin address. The optional `alert_delivery` field on `GET /api/v1/ready` and the owner overview reports the same problem. An alert delivery failure alone leaves the process ready.
+Check **Settings → OpenPost → Today** and open **Issues** for missed reports. The optional `alert_delivery` field on `GET /api/v1/ready` and the owner overview reports the same problem. An alert delivery failure alone leaves the process ready.
 
-- `rejected` means Discord refused the webhook. Create a new webhook, update `OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL` or its secret file and restart the web process. It stops calling the rejected webhook until restart.
+- `rejected` means Discord refused the webhook. Create a new webhook, update `OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL` or its secret file and restart the web process. It stops calling the rejected webhook until restart. If you no longer want Discord alerts, remove the setting instead; reports still appear under **Issues**.
 - `retrying` means delivery is delayed. The receiver retries active first-party groups after a minute, doubling the delay up to 30 minutes and respecting any longer wait Discord requests. A successful write clears the warning.
 
 If only the previous message disappeared, the receiver posts a replacement with the current count. Stored issues remain available after the in-memory group expires.

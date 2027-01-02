@@ -9274,7 +9274,7 @@
 	"owner_trial_no_post": "Trial ending without a published post",
 	"owner_due": "Follow-up due",
 	"owner_no_tasks": "No conversations or trials need attention.",
-	"owner_alerts_rejected": "Discord no longer accepts alerts. Create a new webhook, set OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL and restart the web process. Check Issues for missed alerts.",
+	"owner_alerts_rejected": "Discord no longer accepts alerts. Replace or remove OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL, then restart the web process. Check Issues for missed alerts.",
 	"owner_alerts_retrying": "Discord alerts are delayed. OpenPost will retry. Check Issues for missed alerts.",
 	"owner_error": "Couldn’t load the owner console.",
 	"owner_revenue": "Estimated monthly revenue",

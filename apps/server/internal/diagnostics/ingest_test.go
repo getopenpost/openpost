@@ -232,8 +232,6 @@ func TestReceiverStopsRejectedWebhook(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				rec := &alertRecorder{statuses: []int{status}}
 				in := rec.receiver()
-				var warnings []string
-				in.delivery.OnFailure = func(status string) { warnings = append(warnings, status) }
 				in.forwardAsync(validReport())
 				synctest.Wait()
 				other := validReport()
@@ -243,18 +241,27 @@ func TestReceiverStopsRejectedWebhook(t *testing.T) {
 				synctest.Wait()
 				require.Len(t, rec.requests(), 1)
 				require.Equal(t, "rejected", in.AlertStatus())
-				require.Equal(t, []string{"rejected"}, warnings)
 			})
 		})
 	}
+}
+
+func TestReceiverSendsNothingWithoutWebhook(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		rec := new(alertRecorder)
+		in := NewIngester(IngestConfig{Enabled: true, DeploymentSecret: testDeploymentSecret, HTTPClient: &http.Client{Transport: rec}})
+		require.NoError(t, acceptOwn(t.Context(), in, validReport()))
+		in.announceUnverified(validReport())
+		synctest.Wait()
+		require.Empty(t, rec.requests())
+		require.Empty(t, in.AlertStatus())
+	})
 }
 
 func TestReceiverBacksOffAcrossIncidentsAndRecovers(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		rec := &alertRecorder{statuses: []int{500, 429, 200, 200}, retryAfter: "185"}
 		in := rec.receiver()
-		var warnings []string
-		in.delivery.OnFailure = func(status string) { warnings = append(warnings, status) }
 		in.forwardAsync(validReport())
 		synctest.Wait()
 		require.Equal(t, "retrying", in.AlertStatus())
@@ -267,7 +274,6 @@ func TestReceiverBacksOffAcrossIncidentsAndRecovers(t *testing.T) {
 		time.Sleep(45 * time.Second)
 		synctest.Wait()
 		require.Len(t, rec.requests(), 4)
-		require.Equal(t, []string{"retrying"}, warnings)
 		require.Empty(t, in.AlertStatus())
 	})
 }

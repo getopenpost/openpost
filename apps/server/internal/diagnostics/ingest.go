@@ -34,14 +34,14 @@ const (
 )
 
 // IngestConfig gates the public cross-instance receiver. The Discord webhook
-// URL is a secret: it comes only from the environment and is never logged,
-// exposed in API responses, or committed.
+// URL is optional: without it, reports only reach the owner console. It is a
+// secret that comes only from the environment and is never logged, exposed in
+// API responses, or committed.
 type IngestConfig struct {
 	DB                *bun.DB
 	ReceiverVersion   string
 	Enabled           bool
 	DiscordWebhookURL string
-	OnDeliveryFailure func(string)
 	// DeploymentSecret is the secret all roles of this deployment share. The
 	// receiver stays off without it: it could not tell its own reports apart.
 	DeploymentSecret string
@@ -111,13 +111,12 @@ func NewIngester(config IngestConfig) *Ingester {
 		config: IngestConfig{
 			DB:                     config.DB,
 			ReceiverVersion:        config.ReceiverVersion,
-			Enabled:                config.Enabled && strings.TrimSpace(config.DiscordWebhookURL) != "" && deployment.known(),
+			Enabled:                config.Enabled && deployment.known(),
 			DiscordWebhookURL:      strings.TrimSpace(config.DiscordWebhookURL),
 			PerMinute:              perMinute,
 			PerInstallationPerHour: perInstall,
 		},
 		perInstall: make(map[string]int),
-		delivery:   discordwebhook.Delivery{OnFailure: config.OnDeliveryFailure},
 		alerts:     make(map[alertKey]*incident),
 		sem:        make(chan struct{}, defaultForwardConcurrency),
 		client:     client,
@@ -227,6 +226,9 @@ func (in *Ingester) acceptUnverified(ctx context.Context, report Report, client 
 // new unverified issues bounds how often this runs, so it takes no delivery
 // slot from first-party reports.
 func (in *Ingester) announceUnverified(report Report) {
+	if in.config.DiscordWebhookURL == "" {
+		return
+	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), forwardTimeout)
 		defer cancel()
@@ -383,7 +385,7 @@ const (
 // forwardAsync runs after quota admission. Discord delivery is best effort,
 // with one in-flight write per incident and a bounded number across all keys.
 func (in *Ingester) forwardAsync(report Report) {
-	if in == nil {
+	if in == nil || in.config.DiscordWebhookURL == "" {
 		return
 	}
 	key := alertKey{

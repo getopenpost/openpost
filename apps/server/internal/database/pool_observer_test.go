@@ -1,8 +1,9 @@
 package database
 
 import (
+	"bytes"
 	"context"
-	"fmt"
+	"log/slog"
 	"os"
 	"testing"
 	"time"
@@ -30,25 +31,24 @@ func TestPoolObserverReportsConnectionPressureOncePerChange(t *testing.T) {
 	_, err = db.Conn(waitCtx)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 
-	var messages []string
-	observer := newPoolObserver(func(format string, args ...any) {
-		messages = append(messages, fmt.Sprintf(format, args...))
-	})
-	observer.Observe(db.Stats())
-	require.Len(t, messages, 1)
-	require.Contains(t, messages[0], "max_open=1")
-	require.Contains(t, messages[0], "in_use=1")
-	require.Contains(t, messages[0], "wait_count=1")
-	require.Contains(t, messages[0], "wait_delta=1")
-
-	observer.Observe(db.Stats())
-	require.Len(t, messages, 1, "unchanged saturation must not flood logs")
+	var logs bytes.Buffer
+	observer := newPoolObserverHook(slog.New(slog.NewTextHandler(&logs, nil)))
+	stats := db.Stats()
+	observer.observe(stats)
+	require.Contains(t, logs.String(), "max_open=1")
+	require.Contains(t, logs.String(), "wait_duration="+stats.WaitDuration.String())
+	logs.Reset()
+	observer.observe(stats)
+	require.Empty(t, logs.String())
+	stats.WaitDuration += 3 * time.Millisecond
+	observer.observe(stats)
+	require.Contains(t, logs.String(), "wait_duration=3ms")
 }
 
 func TestPoolObserverHookChecksABusyPoolOncePerInterval(t *testing.T) {
 	db := openSingleConnection(t, "")
-	reports := 0
-	db.AddQueryHook(newPoolObserverHook(func(string, ...any) { reports++ }))
+	var logs bytes.Buffer
+	db.AddQueryHook(newPoolObserverHook(slog.New(slog.NewTextHandler(&logs, nil))))
 
 	// One connection is saturated by every query it runs, and idle in between.
 	require.NoError(t, db.RunInTx(t.Context(), nil, func(ctx context.Context, tx bun.Tx) error {
@@ -59,5 +59,5 @@ func TestPoolObserverHookChecksABusyPoolOncePerInterval(t *testing.T) {
 		}
 		return nil
 	}))
-	require.Equal(t, 1, reports)
+	require.Empty(t, logs.String(), "using the last connection did not delay anyone")
 }

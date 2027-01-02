@@ -15,6 +15,7 @@ func TestLoggerRedactsStructuredAndLegacyCredentials(t *testing.T) {
 
 	logger.Info(
 		"provider_error",
+		"endpoint", "https://discord.com/api/webhooks/123/private-path-secret",
 		"authorization", "Bearer structured-auth-secret",
 		"callback_url", "https://alice:password@example.com/callback?code=callback-secret#fragment",
 		"error", "request failed token=message-token-secret",
@@ -27,6 +28,7 @@ func TestLoggerRedactsStructuredAndLegacyCredentials(t *testing.T) {
 	contents := output.String()
 	for _, secret := range []string{
 		"structured-auth-secret",
+		"private-path-secret",
 		"password",
 		"callback-secret",
 		"fragment",
@@ -84,4 +86,17 @@ func decodeRecords(t *testing.T, encoded []byte) []map[string]any {
 		records = append(records, record)
 	}
 	return records
+}
+
+func TestDebugLoggingIsOptInAndRedacted(t *testing.T) {
+	var output bytes.Buffer
+	logger := New(&output, "test", "")
+	logger.Slog().Debug("job_started")
+	require.Empty(t, output.String())
+	logger.EnableDebug()
+	logger.Slog().Debug("job_started", "token", "hidden")
+	records := decodeRecords(t, output.Bytes())
+	require.Len(t, records, 1)
+	require.Equal(t, "DEBUG", records[0]["severity"])
+	require.Equal(t, redactedValue, records[0]["token"])
 }

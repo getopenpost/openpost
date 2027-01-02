@@ -35,9 +35,9 @@ func TestOpenDoesNotExposeMalformedCredentials(t *testing.T) {
 func TestPoolBudgetsFollowProcessRole(t *testing.T) {
 	dsn := "postgres://openpost:secret@localhost:5432/openpost?sslmode=disable"
 	expected := map[string]int{
-		"all":         20,
+		"all":         24,
 		"web":         16,
-		"worker":      16,
+		"worker":      24,
 		"migrate":     2,
 		"maintenance": 2,
 	}

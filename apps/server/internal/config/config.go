@@ -124,6 +124,7 @@ type Config struct {
 	DiagnosticsEnabled                       bool
 	DiagnosticsEnvSet                        bool
 	DiagnosticsReceiverURL                   string
+	DebugLogging                             bool
 	// DiagnosticsIngestEnabled gates the public cross-instance ingest
 	// endpoint. It stays off unless the operator runs the official
 	// receiver (Hosted sets it alongside DiagnosticsDiscordWebhookURL).
@@ -370,6 +371,7 @@ func Load() *Config {
 		DiagnosticsEnabled:           getEnvBoolWithAliases(true, "OPENPOST_DIAGNOSTICS_ENABLED"),
 		DiagnosticsEnvSet:            isEnvSet("OPENPOST_DIAGNOSTICS_ENABLED"),
 		DiagnosticsReceiverURL:       strings.TrimRight(strings.TrimSpace(getEnvDefault("OPENPOST_DIAGNOSTICS_RECEIVER_URL", defaultDiagnosticsReceiverURL)), "/"),
+		DebugLogging:                 getEnvBoolWithAliases(false, "OPENPOST_DEBUG_LOGGING"),
 		DiagnosticsIngestEnabled:     getEnvBoolWithAliases(false, "OPENPOST_DIAGNOSTICS_INGEST_ENABLED"),
 		DiagnosticsDiscordWebhookURL: strings.TrimSpace(getEnvDefault("OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL", "")),
 		TelemetryEnabled:             getEnvBoolWithAliases(telemetryEnabledByDefault, "OPENPOST_TELEMETRY_ENABLED"),

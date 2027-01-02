@@ -176,6 +176,9 @@ func main() {
 	}
 
 	cfg := config.Load()
+	if cfg.DebugLogging {
+		runtimeLogger.EnableDebug()
+	}
 	cfg.BundledPostgres = cfg.Edition != config.EditionCloud && strings.TrimSpace(cfg.DatabaseURL) == "" && bundledpg.Available()
 	// The diagnostics reporter resolves its decision from environment
 	// configuration only, so startup failures (database initialization,

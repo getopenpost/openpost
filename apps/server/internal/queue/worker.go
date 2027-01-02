@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -445,7 +445,7 @@ func (w *BackgroundWorker) ValidateExecutors() error {
 func (w *BackgroundWorker) Start(ctx context.Context) {
 	defer close(w.done)
 	if err := w.ValidateExecutors(); err != nil {
-		log.Printf("Cannot start worker: %v", err)
+		slog.Error("worker_start_failed", "worker", w.workerID, "error", err)
 		return
 	}
 	scheduleTicker := time.NewTicker(schedulingInterval)
@@ -454,7 +454,7 @@ func (w *BackgroundWorker) Start(ctx context.Context) {
 	jobs := pgnotify.Of(w.db).Subscribe(pgnotify.ChannelJobs, w.inLane)
 	defer jobs.Close()
 
-	log.Printf("Worker %s started; idle safety poll every %v\n", w.workerID, w.interval)
+	slog.Debug("worker_started", "worker", w.workerID, "safety_poll", w.interval)
 	if w.isQuiescing() {
 		return
 	}
@@ -483,11 +483,11 @@ func (w *BackgroundWorker) Start(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			idle.Stop()
-			log.Printf("Worker %s shutting down\n", w.workerID)
+			slog.Debug("worker_stopping", "worker", w.workerID)
 			return
 		case <-w.quiesce:
 			idle.Stop()
-			log.Printf("Worker %s drained\n", w.workerID)
+			slog.Debug("worker_drained", "worker", w.workerID)
 			return
 		case <-jobs.C:
 		case <-idle.C:
@@ -526,13 +526,13 @@ func (w *BackgroundWorker) scheduleDueJobs(ctx context.Context) {
 		w.ensureFeedbackChatSync(ctx)
 	}
 	if err := w.services.OwnerIssues.Schedule(ctx); err != nil {
-		log.Printf("[Worker %s] failed to schedule owner issues: %v", w.workerID, err)
+		slog.Warn("owner_issue_schedule_failed", "worker", w.workerID, "error", err)
 	}
 	if w.services.PostImports == nil {
 		return
 	}
 	if _, err := w.services.PostImports.EnqueueDue(ctx); err != nil {
-		log.Printf("[Worker %s] failed to enqueue due post imports: %v", w.workerID, err)
+		slog.Warn("post_import_enqueue_failed", "worker", w.workerID, "error", err)
 	}
 }
 
@@ -662,17 +662,17 @@ func (w *BackgroundWorker) runMaintenance(ctx context.Context) {
 func (w *BackgroundWorker) pruneFinishedJobs(ctx context.Context) {
 	pruned, err := jobregistry.PruneFinishedJobs(ctx, w.db, time.Now().UTC())
 	if err != nil && ctx.Err() == nil {
-		log.Printf("[Worker %s] failed to prune finished jobs: %v\n", w.workerID, err)
+		slog.Warn("job_prune_failed", "worker", w.workerID, "error", err)
 	}
 	if pruned > 0 {
-		log.Printf("[Worker %s] pruned %d finished job(s) past retention\n", w.workerID, pruned)
+		slog.Debug("jobs_pruned", "worker", w.workerID, "count", pruned)
 	}
 	runs, err := planningruns.PruneFinished(ctx, w.db, time.Now().UTC())
 	if err != nil && ctx.Err() == nil {
-		log.Printf("[Worker %s] failed to prune finished planning runs: %v\n", w.workerID, err)
+		slog.Warn("planning_prune_failed", "worker", w.workerID, "error", err)
 	}
 	if runs > 0 {
-		log.Printf("[Worker %s] pruned %d finished planning run(s) past retention\n", w.workerID, runs)
+		slog.Debug("planning_runs_pruned", "worker", w.workerID, "count", runs)
 	}
 }
 
@@ -681,10 +681,10 @@ func (w *BackgroundWorker) pruneFinishedJobs(ctx context.Context) {
 func (w *BackgroundWorker) purgeExpiredSecrets(ctx context.Context) {
 	purged, err := secretlifecycle.PurgeExpired(ctx, w.db, time.Now().UTC())
 	if err != nil && ctx.Err() == nil {
-		log.Printf("[Worker %s] failed to purge expired credentials: %v\n", w.workerID, err)
+		slog.Warn("credential_purge_failed", "worker", w.workerID, "error", err)
 	}
 	if purged > 0 {
-		log.Printf("[Worker %s] purged %d expired credential row(s)\n", w.workerID, purged)
+		slog.Debug("credentials_purged", "worker", w.workerID, "count", purged)
 	}
 }
 
@@ -699,7 +699,7 @@ func (w *BackgroundWorker) recoverStaleJobs(ctx context.Context) {
 	}
 	cutoff := time.Now().UTC().Add(-jobregistry.StaleProcessingAge)
 	if err := publishrecovery.Recover(ctx, w.db, publicationJobIDs, cutoff); err != nil {
-		log.Printf("[Worker %s] failed to recover stale publication jobs: %v\n", w.workerID, err)
+		slog.Error("publication_recovery_failed", "worker", w.workerID, "error", err)
 	}
 }
 
@@ -709,14 +709,14 @@ func (w *BackgroundWorker) requeueStaleProcessingJobs(ctx context.Context) []str
 	cutoff := time.Now().UTC().Add(-jobregistry.StaleProcessingAge)
 	protected, err := providerwrite.New(w.db).MarkStaleJobAttempts(ctx, cutoff)
 	if err != nil {
-		log.Printf("[Worker %s] failed to fence stale provider writes: %v\n", w.workerID, err)
+		slog.Error("stale_write_fence_failed", "worker", w.workerID, "error", err)
 		return nil
 	}
 	if protected > 0 {
-		log.Printf("[Worker %s] marked %d stale provider write attempt(s) ambiguous before recovery\n", w.workerID, protected)
+		slog.Warn("stale_writes_ambiguous", "worker", w.workerID, "count", protected)
 	}
 	if err := w.failAmbiguousStaleJobs(ctx, cutoff); err != nil {
-		log.Printf("[Worker %s] failed to fence ambiguous stale jobs: %v\n", w.workerID, err)
+		slog.Error("ambiguous_job_fence_failed", "worker", w.workerID, "error", err)
 		return nil
 	}
 	for _, jobType := range w.laneTypes(jobregistry.TypesByRecovery(jobregistry.RecoverySupersedeSweep)) {
@@ -732,11 +732,11 @@ func (w *BackgroundWorker) requeueStaleProcessingJobs(ctx context.Context) []str
 			Where("EXISTS (SELECT 1 FROM jobs AS queued_sweep WHERE queued_sweep.type = ? AND queued_sweep.status = ?)", jobType, jobStatusPending).
 			Exec(ctx)
 		if supersedeErr != nil {
-			log.Printf("[Worker %s] failed to supersede stale %s job: %v\n", w.workerID, jobType, supersedeErr)
+			slog.Warn("stale_job_supersede_failed", "worker", w.workerID, "job_type", jobType, "error", supersedeErr)
 			return nil
 		}
 		if rows, rowsErr := result.RowsAffected(); rowsErr == nil && rows > 0 {
-			log.Printf("[Worker %s] superseded %d stale %s job(s)\n", w.workerID, rows, jobType)
+			slog.Debug("stale_jobs_superseded", "worker", w.workerID, "job_type", jobType, "count", rows)
 		}
 	}
 
@@ -744,7 +744,7 @@ func (w *BackgroundWorker) requeueStaleProcessingJobs(ctx context.Context) []str
 	if len(w.laneTypes(jobregistry.TypesByRecovery(jobregistry.RecoveryReconcilePublication))) > 0 {
 		requeuedPublicationJobIDs, err = publishrecovery.StaleJobIDs(ctx, w.db, cutoff)
 		if err != nil {
-			log.Printf("[Worker %s] failed to identify stale publication jobs: %v\n", w.workerID, err)
+			slog.Error("stale_publication_lookup_failed", "worker", w.workerID, "error", err)
 			return nil
 		}
 	}
@@ -765,12 +765,12 @@ func (w *BackgroundWorker) requeueStaleProcessingJobs(ctx context.Context) []str
 		Where("locked_at <= ?", cutoff).
 		Exec(ctx)
 	if err != nil {
-		log.Printf("[Worker %s] failed to requeue stale processing jobs: %v\n", w.workerID, err)
+		slog.Error("stale_job_requeue_failed", "worker", w.workerID, "error", err)
 		return nil
 	}
 	rows, err := result.RowsAffected()
 	if err == nil && rows > 0 {
-		log.Printf("[Worker %s] requeued %d stale processing job(s)\n", w.workerID, rows)
+		slog.Warn("stale_jobs_requeued", "worker", w.workerID, "count", rows)
 	}
 	return requeuedPublicationJobIDs
 }
@@ -831,7 +831,7 @@ func (w *BackgroundWorker) processNextJobIfAvailable(ctx context.Context) bool {
 
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
-			log.Printf("[Worker %s] database error polling for jobs: %v\n", w.workerID, err)
+			slog.Warn("job_poll_failed", "worker", w.workerID, "error", err)
 		}
 		return false
 	}
@@ -841,7 +841,7 @@ func (w *BackgroundWorker) processNextJobIfAvailable(ctx context.Context) bool {
 }
 
 func (w *BackgroundWorker) handleLockedJob(ctx context.Context, job *models.Job) {
-	log.Printf("[Worker %s] processing job: %s (Type: %s)\n", w.workerID, job.ID, job.Type)
+	slog.Debug("job_started", "worker", w.workerID, "job_type", job.Type, "job_id", job.ID, "attempt", job.Attempts+1)
 
 	owned, processErr := w.runLeasedJob(ctx, job)
 	if !owned {
@@ -867,13 +867,13 @@ func (w *BackgroundWorker) handleLockedJob(ctx context.Context, job *models.Job)
 			Where("lease_generation=?", job.LeaseGeneration).
 			Exec(finalizeCtx)
 		if dbErr != nil {
-			log.Printf("[Worker %s] failed to reschedule recurring job %s: %v\n", w.workerID, job.ID, dbErr)
+			slog.Error("job_reschedule_failed", "worker", w.workerID, "job_type", job.Type, "job_id", job.ID, "error", dbErr)
 			return
 		}
 		if rows, rowsErr := result.RowsAffected(); rowsErr != nil {
-			log.Printf("[Worker %s] failed to inspect reschedule of recurring job %s: %v\n", w.workerID, job.ID, rowsErr)
+			slog.Error("job_reschedule_inspection_failed", "worker", w.workerID, "job_type", job.Type, "job_id", job.ID, "error", rowsErr)
 		} else if rows == 1 {
-			log.Printf("[Worker %s] recurring job %s scheduled for %s\n", w.workerID, job.ID, nextRun.Format(time.RFC3339))
+			slog.Debug("job_scheduled", "worker", w.workerID, "job_type", job.Type, "job_id", job.ID, "run_at", nextRun)
 		}
 		return
 	}
@@ -886,13 +886,13 @@ func (w *BackgroundWorker) handleLockedJob(ctx context.Context, job *models.Job)
 		Where("lease_generation=?", job.LeaseGeneration).
 		Exec(finalizeCtx)
 	if dbErr != nil {
-		log.Printf("[Worker %s] failed to mark job %s as completed: %v\n", w.workerID, job.ID, dbErr)
+		slog.Error("job_completion_failed", "worker", w.workerID, "job_type", job.Type, "job_id", job.ID, "error", dbErr)
 		return
 	}
 	if rows, rowsErr := result.RowsAffected(); rowsErr != nil {
-		log.Printf("[Worker %s] failed to inspect completion of job %s: %v\n", w.workerID, job.ID, rowsErr)
+		slog.Error("job_completion_inspection_failed", "worker", w.workerID, "job_type", job.Type, "job_id", job.ID, "error", rowsErr)
 	} else if rows == 1 {
-		log.Printf("[Worker %s] job %s completed successfully\n", w.workerID, job.ID)
+		slog.Debug("job_completed", "worker", w.workerID, "job_type", job.Type, "job_id", job.ID)
 	}
 }
 
@@ -933,8 +933,8 @@ func (w *BackgroundWorker) runLeasedJob(ctx context.Context, job *models.Job) (o
 		case <-grace.C:
 			stopHeartbeat()
 			<-heartbeatDone
-			log.Printf("[Worker %s] job %s did not stop within %s of %v; leaving its lease to expire\n",
-				w.workerID, job.ID, w.abandonGrace, context.Cause(jobCtx))
+			slog.Error("job_stop_timeout", "worker", w.workerID, "job_type", job.Type, "job_id", job.ID, "grace", w.abandonGrace, "error", context.Cause(jobCtx))
+
 			return false, nil
 		}
 	}
@@ -943,7 +943,7 @@ func (w *BackgroundWorker) runLeasedJob(ctx context.Context, job *models.Job) (o
 
 	switch cause := context.Cause(jobCtx); {
 	case errors.Is(cause, errJobLeaseLost):
-		log.Printf("[Worker %s] job %s lost its lease; the new owner finalizes it\n", w.workerID, job.ID)
+		slog.Warn("job_lease_lost", "worker", w.workerID, "job_type", job.Type, "job_id", job.ID)
 		return false, nil
 	case processErr != nil && errors.Is(cause, errJobDeadline):
 		processErr = fmt.Errorf("%w (%s): %w", errJobDeadline, timeout, processErr)
@@ -957,7 +957,6 @@ func workerFinalizationContext(ctx context.Context) (context.Context, context.Ca
 
 //nolint:gocyclo // Durable retry, fencing, and terminal persistence share this transaction-aware path.
 func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job, processErr error) {
-	log.Printf("[Worker %s] job %s failed\n", w.workerID, job.ID)
 	failure := w.classifyJobFailure(ctx, job, processErr)
 	if !failure.preserveAttempts {
 		// Waiting for a lease, provider or configuration is a continuation.
@@ -967,6 +966,7 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 			job.Attempts++
 		}
 	}
+	attempt := job.Attempts
 	definition, registered := jobregistry.Lookup(job.Type)
 	switch {
 	case failure.preserveAttempts:
@@ -1063,16 +1063,22 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 		rows, dbErr = persistFailure(w.db)
 	}
 	if dbErr != nil {
-		log.Printf("[Worker %s] failed to update job %s status: %v\n", w.workerID, job.ID, dbErr)
+		slog.Error("job_status_update_failed", "worker", w.workerID, "job_type", job.Type, "job_id", job.ID, "error", dbErr)
 		return
 	}
 	if rows == 0 {
 		// Another worker owns this job now; its outcome is not ours to report.
-		log.Printf("[Worker %s] job %s lease was lost before its failure was recorded\n", w.workerID, job.ID)
+		slog.Warn("job_failure_lease_lost", "worker", w.workerID, "job_type", job.Type, "job_id", job.ID)
 		return
 	}
-	if job.Status == jobStatusFailed {
+	switch {
+	case failure.preserveAttempts:
+		slog.Debug("job_waiting", "job_type", job.Type, "job_id", job.ID, "resume_at", job.RunAt)
+	case job.Status == jobStatusFailed:
 		w.recordTerminalFailure(ctx, job, processErr, failure)
+	default:
+		code, _ := classifyWorkerDiagnostic(processErr, job.Type)
+		slog.Warn("job_retry", "job_type", job.Type, "job_id", job.ID, "attempt", attempt, "code", code, "error", failure.message, "retry_at", job.RunAt)
 	}
 	w.observeCommittedJobFailure(ctx, job)
 }
@@ -1084,10 +1090,6 @@ func (w *BackgroundWorker) observeCommittedJobFailure(ctx context.Context, job *
 }
 
 func (w *BackgroundWorker) recordTerminalFailure(ctx context.Context, job *models.Job, processErr error, failure classifiedJobFailure) {
-	log.Printf("[Worker %s] job %s failed: %s\n", w.workerID, job.ID, failure.message)
-	if w.services.Telemetry == nil {
-		return
-	}
 	properties := map[string]any{
 		"job_id": job.ID, "job_type": job.Type, "attempts": job.Attempts, "max_attempts": job.MaxAttempts,
 		"error_type": telemetry.ErrorType(processErr), "error_boundary": "background_job", "retryable": failure.retryable,
@@ -1105,6 +1107,10 @@ func (w *BackgroundWorker) recordTerminalFailure(ctx context.Context, job *model
 	if errors.As(processErr, &coded) {
 		properties["error_code"] = coded.FailureCode()
 	}
+	slog.Error("job_failed", "job_type", job.Type, "job_id", job.ID, "attempt", job.Attempts, "code", properties["error_code"], "error", failure.message)
+	if w.services.Telemetry == nil {
+		return
+	}
 	properties["error_subcode"] = providerFailure.Subcode
 	properties["provider_trace_id"] = providerFailure.TraceID
 	properties["http_status"] = providerFailure.HTTPStatus
@@ -1116,7 +1122,7 @@ func (w *BackgroundWorker) recordTerminalFailure(ctx context.Context, job *model
 		Properties:  properties,
 	})
 	if captureErr != nil {
-		log.Printf("[Worker %s] failed to enqueue terminal job telemetry: %v\n", w.workerID, captureErr)
+		slog.Warn("job_telemetry_failed", "worker", w.workerID, "error", captureErr)
 	}
 }
 
@@ -1316,7 +1322,7 @@ func (w *BackgroundWorker) hasPendingSuccessor(ctx context.Context, jobType, exc
 		Where("type = ? AND status = ? AND id != ?", jobType, jobStatusPending, excludeID).
 		Exists(ctx)
 	if err != nil {
-		log.Printf("[Worker %s] failed to inspect queued %s successor: %v\n", w.workerID, jobType, err)
+		slog.Warn("job_successor_lookup_failed", "worker", w.workerID, "job_type", jobType, "error", err)
 		return false
 	}
 	return exists
@@ -1346,7 +1352,7 @@ func (w *BackgroundWorker) heartbeatJobLock(ctx context.Context, job *models.Job
 		budget = jobregistry.StaleProcessingAge - interval
 	}
 	deadline := time.AfterFunc(budget, func() {
-		log.Printf("[Worker %s] stopping job %s: lease renewal budget (%s) elapsed\n", w.workerID, job.ID, budget)
+		slog.Error("job_lease_expired", "worker", w.workerID, "job_type", job.Type, "job_id", job.ID, "budget", budget)
 		loseLease(errJobLeaseUnrenewed)
 	})
 	defer deadline.Stop()
@@ -1370,9 +1376,9 @@ func (w *BackgroundWorker) heartbeatJobLock(ctx context.Context, job *models.Job
 				return
 			}
 			if err != nil {
-				log.Printf("[Worker %s] failed to heartbeat job %s: %v\n", w.workerID, job.ID, err)
+				slog.Warn("job_heartbeat_failed", "worker", w.workerID, "job_type", job.Type, "job_id", job.ID, "error", err)
 				if time.Since(lastRenewed) >= budget {
-					log.Printf("[Worker %s] stopping job %s: its lease has not been renewed for %s\n", w.workerID, job.ID, time.Since(lastRenewed).Round(time.Second))
+					slog.Error("job_renewal_timeout", "worker", w.workerID, "job_type", job.Type, "job_id", job.ID, "elapsed", time.Since(lastRenewed))
 					loseLease(errJobLeaseUnrenewed)
 					return
 				}
@@ -1518,7 +1524,7 @@ func (w *BackgroundWorker) handleMediaCleanup(ctx context.Context, payload strin
 func (w *BackgroundWorker) scheduleMediaCleanup(ctx context.Context, workspaceID string) error {
 	_, _, err := jobregistry.EnqueueMediaCleanup(ctx, w.db, workspaceID, time.Time{})
 	if err != nil {
-		log.Printf("Failed to schedule media cleanup for workspace %s: %v", workspaceID, err)
+		slog.Warn("media_cleanup_schedule_failed", "workspace_id", workspaceID, "error", err)
 	}
 	return err
 }
@@ -1526,19 +1532,19 @@ func (w *BackgroundWorker) scheduleMediaCleanup(ctx context.Context, workspaceID
 func (w *BackgroundWorker) ensureMediaLifecycleJobs(ctx context.Context) {
 	var workspaceIDs []string
 	if err := w.db.NewSelect().Model((*models.Workspace)(nil)).Column("id").Scan(ctx, &workspaceIDs); err != nil {
-		log.Printf("Failed to list workspaces for media lifecycle scheduling: %v", err)
+		slog.Warn("media_lifecycle_workspaces_failed", "error", err)
 		return
 	}
 	for _, workspaceID := range workspaceIDs {
 		if err := w.scheduleMediaCleanup(ctx, workspaceID); err != nil {
-			log.Printf("Failed to schedule media lifecycle for workspace %s: %v", workspaceID, err)
+			slog.Warn("media_lifecycle_schedule_failed", "workspace_id", workspaceID, "error", err)
 		}
 	}
 }
 
 func (w *BackgroundWorker) ensureQueueReminderSweepJob(ctx context.Context) {
 	if _, _, err := jobregistry.EnqueueQueueReminderSweep(ctx, w.db, time.Time{}); err != nil {
-		log.Printf("Failed to schedule queue reminder sweep: %v", err)
+		slog.Warn("reminder_sweep_schedule_failed", "error", err)
 	}
 }
 
@@ -1565,7 +1571,7 @@ func (w *BackgroundWorker) ensureFeedbackChatSync(ctx context.Context) {
 		Coalesce: true,
 	})
 	if err != nil {
-		log.Printf("[Worker %s] failed to schedule feedback chat sync: %v", w.workerID, err)
+		slog.Warn("feedback_sync_schedule_failed", "worker", w.workerID, "error", err)
 	}
 }
 

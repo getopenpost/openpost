@@ -2,9 +2,11 @@ package queue
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/pgnotify/pgnotifytest"
@@ -89,4 +91,37 @@ func TestIdleWorkerWakesAtTheNextScheduledJob(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("idle worker did not wake at the scheduled run time")
 	}
+}
+
+func TestWorkerRecoveryBurst(t *testing.T) {
+	url := testdb.NewURL(t)
+	db, err := database.Open(url, "worker")
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	// Hold the workers at the same query so even a fast database sees
+	// every lane checking its leases at the same instant.
+	lock, err := openWriter(t, url).BeginTx(t.Context(), nil)
+	require.NoError(t, err)
+	defer lock.Rollback()
+	_, err = lock.ExecContext(t.Context(), "LOCK TABLE jobs IN ACCESS EXCLUSIVE MODE")
+	require.NoError(t, err)
+	var group sync.WaitGroup
+	var workers int
+	for _, lane := range jobregistry.Lanes() {
+		workers += lane.Workers
+		for range lane.Workers {
+			worker := NewWorker(db, string(lane.Lane), time.Hour, Services{})
+			worker.SetLane(lane.Lane)
+			group.Go(func() { worker.recoverStaleJobs(t.Context()) })
+		}
+	}
+	require.Eventually(t, func() bool {
+		stats := db.Stats()
+		return stats.InUse+int(stats.WaitCount) >= workers
+	}, 10*time.Second, 5*time.Millisecond)
+	require.NoError(t, lock.Commit())
+	group.Wait()
+	stats := db.Stats()
+	t.Logf("workers=%d max_open=%d in_use=%d waited=%s", workers, stats.MaxOpenConnections, stats.InUse, stats.WaitDuration)
+	require.Zero(t, stats.WaitCount)
 }

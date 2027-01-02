@@ -94,14 +94,30 @@ func (d *Delivery) deliver(ctx context.Context, backoff time.Duration, write fun
 		return err
 	}
 	err := write()
-	if err == nil {
-		d.state.Store(nil)
-		d.mu.Unlock()
-		return nil
-	}
 	if ctx.Err() != nil && errors.Is(err, context.Canceled) {
 		d.mu.Unlock()
 		return err
+	}
+	o := nextOutage(previous, err, backoff)
+	d.state.Store(o)
+	d.mu.Unlock()
+	if o == nil {
+		return err
+	}
+	if o.status == Rejected {
+		slog.Error("discord_webhook_rejected", "error", err)
+	} else {
+		slog.Warn("discord_webhook_unavailable", "error", err, "retry_at", o.retryAt)
+	}
+	if previous == nil && d.OnFailure != nil {
+		d.OnFailure(o.status)
+	}
+	return err
+}
+
+func nextOutage(previous *outage, err error, backoff time.Duration) *outage {
+	if err == nil {
+		return nil
 	}
 	o := &outage{err: err, status: Retrying, delay: backoff}
 	if previous != nil && backoff > 0 {
@@ -117,22 +133,10 @@ func (d *Delivery) deliver(ctx context.Context, backoff time.Duration, write fun
 		}
 	}
 	if o.status == Retrying && o.delay == 0 {
-		d.state.Store(nil)
-		d.mu.Unlock()
-		return err
+		return nil
 	}
 	o.retryAt = time.Now().Add(o.delay)
-	d.state.Store(o)
-	d.mu.Unlock()
-	if o.status == Rejected {
-		slog.Error("discord_webhook_rejected", "error", err)
-	} else {
-		slog.Warn("discord_webhook_unavailable", "error", err, "retry_at", o.retryAt)
-	}
-	if previous == nil && d.OnFailure != nil {
-		d.OnFailure(o.status)
-	}
-	return err
+	return o
 }
 
 // Send marshals payload as JSON and POSTs it to webhookURL with client's

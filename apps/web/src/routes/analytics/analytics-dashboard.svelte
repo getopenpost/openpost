@@ -841,7 +841,7 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 					{/key}
 				</div>
 			{:else if hasMeasurements}
-				<div class="space-y-6">
+				<div class="flex flex-col gap-6">
 					<MeasureCards
 						{overview}
 						bind:measure

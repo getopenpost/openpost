@@ -6,13 +6,22 @@ import { externalApplicationQueryKeys } from "./external-applications";
 import { organizationQueryKeys } from "./organizations";
 import { workspaceSettingsQueryKeys } from "./workspace-settings";
 
-export function passwordChangeCachePlan(): QueryCachePlan {
+/** API tokens or connected apps changed. Security counts them for a password change. */
+export function appAccessCachePlan(): QueryCachePlan {
   return {
     invalidate: [
       { queryKey: authQueryKeys.security(), exact: true },
-      { queryKey: authQueryKeys.sessions(), exact: true },
       { queryKey: developerQueryKeys.apiTokens(), exact: true },
       { queryKey: externalApplicationQueryKeys.installations(), exact: true },
+    ],
+  };
+}
+
+export function passwordChangeCachePlan(): QueryCachePlan {
+  return {
+    invalidate: [
+      ...appAccessCachePlan().invalidate,
+      { queryKey: authQueryKeys.sessions(), exact: true },
     ],
   };
 }

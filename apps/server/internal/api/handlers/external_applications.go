@@ -90,7 +90,7 @@ type ExternalInstallationResponse struct {
 	ApplicationID   string   `json:"application_id"`
 	ApplicationName string   `json:"application_name"`
 	Scopes          string   `json:"scopes"`
-	Status          string   `json:"status"`
+	Status          string   `json:"status" enum:"active,inactive,revoked" doc:"Inactive when the app never collected its access or let it run out"`
 	CreatedAt       string   `json:"created_at"`
 	WorkspaceIDs    []string `json:"workspace_ids"`
 }
@@ -232,7 +232,7 @@ func (h *ExternalApplicationHandler) authorize(ctx context.Context, input *Autho
 func (h *ExternalApplicationHandler) listInstallations(ctx context.Context, _ *struct{}) (*ListExternalInstallationsOutput, error) {
 	installations, err := h.service.ListInstallations(ctx, middleware.GetUserID(ctx))
 	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to list connected applications")
+		return nil, huma.Error500InternalServerError("failed to list connected applications", err)
 	}
 	out := make([]ExternalInstallationResponse, 0, len(installations))
 	if len(installations) == 0 {
@@ -271,9 +271,11 @@ func (h *ExternalApplicationHandler) listInstallations(ctx context.Context, _ *s
 		if workspaceIDs == nil {
 			workspaceIDs = []string{}
 		}
-		status := "active"
+		status := "inactive"
 		if !installation.RevokedAt.IsZero() {
 			status = "revoked"
+		} else if installation.Works {
+			status = "active"
 		}
 		out = append(out, ExternalInstallationResponse{ID: installation.ID, ApplicationID: installation.ApplicationID, ApplicationName: name, Scopes: installation.Scopes, Status: status, CreatedAt: installation.CreatedAt.UTC().Format(time.RFC3339), WorkspaceIDs: workspaceIDs})
 	}

@@ -27,6 +27,7 @@ import (
 	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/mcpoauth"
 	"github.com/openpost/backend/internal/services/mfa"
+	"github.com/openpost/backend/internal/services/secretlifecycle"
 	"github.com/openpost/backend/internal/services/sessions"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/pquerna/otp/totp"
@@ -360,6 +361,30 @@ func TestPasswordChangeEndsWhatThePersonChooses(t *testing.T) {
 			}
 		})
 	}
+}
+
+// An app whose approval nobody collected has no access to keep or to end.
+func TestAnAppThatNeverCollectedItsAccessIsNotConnected(t *testing.T) {
+	t.Parallel()
+	s := newRecoveryServer(t)
+	connected := func() []string {
+		response := jsonRequest(t, s.echo, http.MethodGet, "/api/v1/external-applications/installations", nil, s.session)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		var list []struct{ Status string }
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &list))
+		var states []string
+		for _, installation := range list {
+			states = append(states, installation.Status)
+		}
+		return states
+	}
+	require.Equal(t, []string{"active"}, connected())
+	// Connect the app again and close the tab before it collects the code.
+	s.authorizeApp(t)
+	_, err := secretlifecycle.PurgeExpired(t.Context(), s.db, time.Now().Add(48*time.Hour))
+	require.NoError(t, err)
+	require.Equal(t, []string{"inactive", "revoked"}, connected())
+	require.Equal(t, passwordChange{APITokens: 1}, s.changePassword(t, false))
 }
 
 // A browser left open is not enough to make a token that outlives it.

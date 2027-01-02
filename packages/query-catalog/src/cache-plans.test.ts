@@ -128,9 +128,9 @@ describe("mutation cache plans", () => {
     expect(passwordChangeCachePlan()).toEqual({
       invalidate: [
         { queryKey: authQueryKeys.security(), exact: true },
-        { queryKey: authQueryKeys.sessions(), exact: true },
         { queryKey: ["openpost", "v1", "developer", "api-tokens"], exact: true },
         { queryKey: ["openpost", "v1", "external-applications", "installations"], exact: true },
+        { queryKey: authQueryKeys.sessions(), exact: true },
       ],
     });
   });

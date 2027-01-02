@@ -1,3 +1,4 @@
+import { authQueryKeys } from '@openpost/query-catalog';
 import { QueryClientProvider } from '@tanstack/svelte-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -79,6 +80,7 @@ const token = {
 it('asks for the password before it creates a token', async () => {
 	await page.viewport(320, 800);
 	await open(true);
+	queryClient.setQueryData(authQueryKeys.security(), { api_tokens: 0 });
 	await page.getByRole('button', { name: 'Create token' }).click();
 	await expect.element(panel.getByRole('button', { name: 'Create token' })).toBeDisabled();
 	await panel.getByLabelText('Confirm with your password').fill('wrong');
@@ -95,6 +97,8 @@ it('asks for the password before it creates a token', async () => {
 	post.mockResolvedValueOnce({ data: token, response: new Response() });
 	await panel.getByRole('button', { name: 'Create token' }).click();
 	await expect.element(page.getByLabelText('New API token')).toHaveValue('op_secret');
+	// Security offers to end tokens with a password change once there is one.
+	expect(queryClient.getQueryState(authQueryKeys.security())?.isInvalidated).toBe(true);
 	expect(post).toHaveBeenCalledTimes(2);
 	expect(post).toHaveBeenLastCalledWith('/api-tokens', {
 		body: expect.objectContaining({ current_password: 'current-password' })

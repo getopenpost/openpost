@@ -10106,6 +10106,8 @@
 						"type": "string"
 					},
 					"status": {
+						"description": "Inactive when the app never collected its access or let it run out",
+						"enum": ["active", "inactive", "revoked"],
 						"type": "string"
 					},
 					"workspace_ids": {

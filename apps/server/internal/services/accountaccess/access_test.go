@@ -104,6 +104,7 @@ func TestKeepingAppsStillEndsWhatNobodyPickedUp(t *testing.T) {
 			{ID: "used", CodeHash: "used", InstallationID: "in-use", ExpiresAt: now.Add(time.Hour), ConsumedAt: now},
 			{ID: "unused", CodeHash: "unused", InstallationID: "waiting", ExpiresAt: now.Add(time.Hour)},
 		},
+		&models.ExternalRefreshToken{ID: "live", TokenHash: "live", TokenPrefix: "op", InstallationID: "in-use", FamilyID: "one", ExpiresAt: now.Add(time.Hour)},
 		&[]models.AuthChallenge{
 			{ID: "signing-in", UserID: "user-1", Type: "login_mfa", ExpiresAt: now.Add(time.Hour)},
 			{ID: "adding-totp", UserID: "user-1", Type: "totp_setup", ExpiresAt: now.Add(time.Hour)},
@@ -124,7 +125,7 @@ func TestKeepingAppsStillEndsWhatNobodyPickedUp(t *testing.T) {
 		return ids
 	}
 
-	require.Equal(t, accountaccess.Ended{Sessions: 1, Apps: 1}, change("new", accountaccess.Keep{SessionID: "here", Apps: true}))
+	require.Equal(t, accountaccess.Ended{Sessions: 1}, change("new", accountaccess.Keep{SessionID: "here", Apps: true}), "an app that never collected its access had none to lose")
 	require.Equal(t, []string{"here"}, left("user_sessions"))
 	require.Equal(t, []string{"in-use"}, left("external_app_installations"))
 	require.Equal(t, []string{"lapsed", "never"}, left("api_tokens"))

@@ -12948,7 +12948,11 @@ export interface components {
             created_at: string;
             id: string;
             scopes: string;
-            status: string;
+            /**
+             * @description Inactive when the app never collected its access or let it run out
+             * @enum {string}
+             */
+            status: "active" | "inactive" | "revoked";
             workspace_ids: string[] | null;
         };
         ExternalRevocationOutputBody: {

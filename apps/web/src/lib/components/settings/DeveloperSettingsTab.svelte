@@ -7,14 +7,13 @@
 	import { client } from '#lib/api/client.ts';
 	import {
 		apiTokensQueryOptions,
-		developerQueryKeys,
 		mcpActivityQueryOptions,
 		oidcIdentitiesQueryOptions,
 		OpenPostQueryError,
 		securityStatusQueryOptions
 	} from '@openpost/query-catalog';
 	import { acquireReauthGrant, hasReauthGrant } from '#lib/auth/reauth.ts';
-	import { authQueryAPI } from '#lib/query/auth.ts';
+	import { authQueryAPI, invalidateAppAccess } from '#lib/query/auth.ts';
 	import { developerQueryAPI } from '#lib/query/developer.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
@@ -325,9 +324,7 @@
 				throw apiProblem(result);
 			}
 			if (get(auth).user?.id !== userID) return;
-			await queryClient.invalidateQueries({
-				queryKey: developerQueryKeys.apiTokens()
-			});
+			await invalidateAppAccess(queryClient);
 			if (!isCurrentCreation()) return;
 			createdAPIToken = data.token;
 			tokenPanelOpen = false;
@@ -394,9 +391,7 @@
 			});
 			if (err) throw new Error(m.settings_action_failed(), { cause: err });
 			if (get(auth).user?.id !== userID) return false;
-			await queryClient.invalidateQueries({
-				queryKey: developerQueryKeys.apiTokens()
-			});
+			await invalidateAppAccess(queryClient);
 			if (
 				mutationSequence !== tokenMutationSequence ||
 				authState.user?.id !== userID ||

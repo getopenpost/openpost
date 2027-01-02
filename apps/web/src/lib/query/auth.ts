@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/query-core';
 import {
 	emailChangeCachePlan,
+	appAccessCachePlan,
 	passwordChangeCachePlan,
 	type AuthQueryAPI
 } from '@openpost/query-catalog';
@@ -75,6 +76,10 @@ export function createAuthQueryAPI(transport: QueryTransport): AuthQueryAPI {
 }
 
 export const authQueryAPI = createAuthQueryAPI(client);
+
+export async function invalidateAppAccess(cache: Pick<QueryClient, 'invalidateQueries'>) {
+	await executeQueryCachePlan(cache, appAccessCachePlan());
+}
 
 export async function invalidatePasswordChangeDependencies(
 	cache: Pick<QueryClient, 'invalidateQueries'>

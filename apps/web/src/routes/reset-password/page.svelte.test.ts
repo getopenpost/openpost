@@ -87,6 +87,18 @@ it('strips the token fragment, toggles password visibility, validates live rules
 	});
 });
 
+it('confirms the new password on a server that does not say what it ended', async () => {
+	window.history.replaceState(null, '', '/reset-password#token=secret-reset-token');
+	postMock.mockImplementation(async () => ({ data: { message: 'ok' }, response: new Response() }));
+
+	const screen = await render(ResetPasswordPage);
+	await screen.getByLabelText('New password', { exact: true }).fill('a strong passphrase');
+	await screen.getByLabelText('Confirm new password').fill('a strong passphrase');
+	await screen.getByRole('button', { name: 'Reset password' }).click();
+	await expect.element(screen.getByRole('heading', { name: 'Password reset' })).toBeVisible();
+	await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+});
+
 it('offers a link to request a new reset email when the server rejects the token', async () => {
 	window.history.replaceState(null, '', '/reset-password#token=expired-token');
 	postMock.mockImplementation(async () => ({

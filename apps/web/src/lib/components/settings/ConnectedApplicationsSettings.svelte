@@ -4,11 +4,9 @@
 	import { toUserMessage } from '#lib/errors.ts';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import { createQuery } from '@tanstack/svelte-query';
-	import {
-		externalApplicationQueryKeys,
-		externalInstallationsQueryOptions
-	} from '@openpost/query-catalog';
+	import { externalInstallationsQueryOptions } from '@openpost/query-catalog';
 	import { client } from '#lib/api/client.ts';
+	import { invalidateAppAccess } from '#lib/query/auth.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import { externalApplicationQueryAPI } from '#lib/query/external-applications.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
@@ -66,10 +64,7 @@
 						});
 				settleQueryMutationSession(session, result.response);
 				throwIfProblem(result, m.settings_action_failed());
-				await queryClient.invalidateQueries({
-					queryKey: externalApplicationQueryKeys.installations(),
-					exact: true
-				});
+				await invalidateAppAccess(queryClient);
 			}
 		});
 	}

@@ -531,9 +531,18 @@ func (s *Service) RotateClientSecret(ctx context.Context, applicationID string) 
 	return secret, nil
 }
 
-func (s *Service) ListInstallations(ctx context.Context, sponsorUserID string) ([]models.ExternalAppInstallation, error) {
-	var installations []models.ExternalAppInstallation
-	err := s.db.NewSelect().Model(&installations).Where("sponsor_user_id = ?", strings.TrimSpace(sponsorUserID)).Order("created_at DESC").Scan(ctx)
+// ListedInstallation is a connected app as its person sees it.
+type ListedInstallation struct {
+	models.ExternalAppInstallation `bun:",extend"`
+
+	Works bool `bun:"works,scanonly"`
+}
+
+func (s *Service) ListInstallations(ctx context.Context, sponsorUserID string) ([]ListedInstallation, error) {
+	var installations []ListedInstallation
+	err := s.db.NewSelect().Model(&installations).ColumnExpr("?TableColumns").
+		ColumnExpr("EXISTS (?) AS works", workingTokens(s.db, s.now())).
+		Where("sponsor_user_id = ?", strings.TrimSpace(sponsorUserID)).Order("created_at DESC").Scan(ctx)
 	return installations, err
 }
 

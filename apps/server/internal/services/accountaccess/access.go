@@ -103,8 +103,13 @@ func SetPassword(ctx context.Context, tx bun.Tx, userID, newHash string, keep Ke
 
 // InUse counts the API tokens and connected apps that can act for the person.
 func InUse(ctx context.Context, db bun.IDB, userID string) (tokens, apps int, err error) {
-	err = db.NewRaw(`SELECT
-(SELECT count(*) FROM api_tokens WHERE user_id = ?0 AND installation_id = '' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())),
-(SELECT count(*) FROM external_app_installations WHERE sponsor_user_id = ?0 AND revoked_at IS NULL)`, userID).Scan(ctx, &tokens, &apps)
-	return tokens, apps, err
+	now := time.Now().UTC()
+	tokenCount, err := db.NewSelect().Model((*models.APIToken)(nil)).
+		Where("user_id = ? AND installation_id = '' AND revoked_at IS NULL", userID).
+		Where("expires_at IS NULL OR expires_at > ?", now).Count(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	apps, err = externalapps.CountWorking(ctx, db, userID, now)
+	return int(tokenCount), apps, err
 }

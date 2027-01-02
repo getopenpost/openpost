@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"path/filepath"
 	"time"
 
@@ -187,15 +188,32 @@ func (s *Service) Refresh(ctx context.Context, caller string, account models.Soc
 	fetchedAt := s.now()
 	avatar, err := s.cacheAvatar(ctx, caller, account.ID, profile.AvatarURL)
 	if err != nil {
-		return err
+		if ctx.Err() != nil {
+			return err
+		}
+		// Fetch errors can contain signed addresses, so their text stays out.
+		log.Printf("the new photo of youtube account %s could not be copied, saving its name without it", account.ID)
+		avatar, fetchedAt = withoutNewPhoto(account, fetchedAt)
 	}
 	err = s.persistProfile(ctx, account, profile.Username, avatar, fetchedAt)
-	if err != nil && s.avatars != nil && accountavatar.IsCached(avatar) {
+	if err != nil && s.avatars != nil && accountavatar.IsCached(avatar) && avatar != account.AccountAvatarURL {
 		// Failed publication of the new cache still requires durable object cleanup.
 		_, cleanupErr := jobregistry.EnqueueStorageDeletes(ctx, s.db, []string{filepath.Base(avatar)})
 		return errors.Join(err, cleanupErr)
 	}
 	return err
+}
+
+// withoutNewPhoto says which photo an account shows when its new one could not
+// be copied, and how old its profile then counts. A photo may be kept only for a
+// limited time, so the current one stays until two sweeps before that limit, and
+// the profile keeps its age so the next sweep asks for the new photo again. After
+// that the name goes on without a photo, rather than being cleared with it.
+func withoutNewPhoto(account models.SocialAccount, now time.Time) (string, time.Time) {
+	if account.AccountAvatarURL != "" && account.ProfileFetchedAt.After(now.Add(2*sweepInterval-dataretention.YouTubeCacheAge)) {
+		return account.AccountAvatarURL, account.ProfileFetchedAt
+	}
+	return "", now
 }
 
 func fetchProfile(ctx context.Context, account models.SocialAccount, adapter platform.Adapter, token string) (*platform.UserProfile, error) {

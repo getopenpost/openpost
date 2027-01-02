@@ -2,6 +2,7 @@ package youtubeprofile
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/platform/platformtest"
+	"github.com/openpost/backend/internal/services/dataretention"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -286,4 +288,71 @@ func TestYouTubeProfileWithoutGrantUsesWorkspaceForAvatar(t *testing.T) {
 	require.Equal(t, a.WorkspaceID, cache.caller)
 	require.NoError(t, db.NewSelect().Model(&a).WherePK().Scan(t.Context()))
 	require.Equal(t, "New", a.AccountUsername)
+}
+
+// brokenPhotoCache stands for a channel photo that cannot be copied.
+type brokenPhotoCache struct{}
+
+func (brokenPhotoCache) CacheAvatar(context.Context, string, string, string) (string, error) {
+	return "", errors.New("profile photo URL returned HTTP 404")
+}
+func (brokenPhotoCache) Delete(context.Context, string) error { return nil }
+
+func TestChannelKeepsItsNameWhenItsPhotoCannotBeCopied(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		age   time.Duration
+		photo string
+		// renewed says whether the profile counts as new, which ends the retries.
+		renewed bool
+	}{
+		{"the current photo may still be kept", dataretention.YouTubeCacheAge - 3*time.Hour, "/avatars/avatar_account_old.png", false},
+		{"the current photo is about to expire", dataretention.YouTubeCacheAge - time.Hour, "", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, db, a := fixture(t)
+			fetchedAt := s.now().Add(-test.age)
+			_, err := db.NewUpdate().Model(&a).Set("profile_fetched_at = ?", fetchedAt).WherePK().Exec(t.Context())
+			require.NoError(t, err)
+			s.tokens = profileTokenSource(func(context.Context, string) (string, error) { return "token", nil })
+			s.SetAvatarCache(brokenPhotoCache{})
+			platformtest.Add(&s.Adapters, "youtube", profileAdapter{profile: &platform.UserProfile{ID: a.AccountID, Username: "New", AvatarURL: "https://cdn.example/avatar.png"}})
+
+			require.NoError(t, s.HandleJob(t.Context(), jobregistry.TypeYouTubeProfileAccount, `{"account_id":"a"}`))
+
+			require.NoError(t, db.NewSelect().Model(&a).WherePK().Scan(t.Context()))
+			require.Equal(t, "New", a.AccountUsername)
+			require.Equal(t, test.photo, a.AccountAvatarURL)
+			want := fetchedAt
+			if test.renewed {
+				want = s.now()
+			}
+			require.True(t, a.ProfileFetchedAt.Equal(want), "the profile counts as fetched at %s", a.ProfileFetchedAt)
+			deletes, err := db.NewSelect().Model((*models.Job)(nil)).Where("type = ?", jobregistry.TypeStorageDelete).Count(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, test.renewed, deletes == 1)
+		})
+	}
+}
+
+func TestAccountThatChangedMeanwhileKeepsItsPhoto(t *testing.T) {
+	s, db, a := fixture(t)
+	fetchedAt := s.now().Add(-RefreshAge - time.Hour)
+	_, err := db.NewUpdate().Model(&a).Set("profile_fetched_at = ?", fetchedAt).WherePK().Exec(t.Context())
+	require.NoError(t, err)
+	a.ProfileFetchedAt = fetchedAt
+	s.SetAvatarCache(brokenPhotoCache{})
+	adapter := profileAdapter{
+		profile: &platform.UserProfile{ID: a.AccountID, Username: "New", AvatarURL: "https://cdn.example/avatar.png"},
+		hook: func() {
+			_, err := db.NewUpdate().Model((*models.SocialAccount)(nil)).Set("account_username = 'Renamed'").Where("id = 'a'").Exec(t.Context())
+			require.NoError(t, err)
+		},
+	}
+
+	require.ErrorIs(t, s.Refresh(t.Context(), "user", a, adapter, "token"), ErrAccountChanged)
+
+	deletes, err := db.NewSelect().Model((*models.Job)(nil)).Where("type = ?", jobregistry.TypeStorageDelete).Count(t.Context())
+	require.NoError(t, err)
+	require.Zero(t, deletes, "the photo the account still shows must not be removed")
 }

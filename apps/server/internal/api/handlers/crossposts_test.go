@@ -871,10 +871,11 @@ func TestWaitingForADownloadSlotIsNoFailure(t *testing.T) {
 // posts with a hashtag.
 func (w *copyWorld) secondWorkspace(tag, origin, destination string) {
 	w.t.Helper()
-	rows := []any{
+	rows := make([]any, 0, 4)
+	rows = append(rows,
 		&models.Workspace{ID: "workspace-2", OrganizationID: "organization-1", Name: "Shop"},
 		&models.WorkspaceMember{WorkspaceID: "workspace-2", UserID: "user-1", Role: models.WorkspaceRoleAdmin},
-	}
+	)
 	for _, name := range []string{origin, destination} {
 		var account models.SocialAccount
 		require.NoError(w.t, w.db.NewSelect().Model(&account).Where("id = ?", name).Scan(w.t.Context()))

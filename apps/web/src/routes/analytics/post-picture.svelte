@@ -12,6 +12,11 @@
 	}: { post?: TimelinePost; class?: string; thumbnailSize?: MediaThumbSize } = $props();
 	let missing = $state('');
 	const id = $derived(post?.media_id && post.media_id !== missing ? post.media_id : '');
+
+	/** A second failure can arrive late and find the picture already left out. */
+	function leaveOut() {
+		if (id) missing = id;
+	}
 </script>
 
 {#if id}
@@ -26,7 +31,7 @@
 				loading="lazy"
 				decoding="async"
 				class="size-full object-cover"
-				onerror={() => (missing = id)}
+				onerror={leaveOut}
 			/>
 		{:else}
 			<MediaPreviewImage
@@ -34,7 +39,7 @@
 				alt=""
 				{thumbnailSize}
 				class="size-full object-cover"
-				onMissing={() => (missing = id)}
+				onMissing={leaveOut}
 			/>
 		{/if}
 	</span>

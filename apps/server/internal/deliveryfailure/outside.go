@@ -21,6 +21,7 @@ const (
 	OutsideSignIn      OutsideReason = "sign_in"     // the credential no longer works
 	OutsideRefused     OutsideReason = "refused"     // permission or plan is missing
 	OutsideMissing     OutsideReason = "missing"     // what was asked for is gone
+	OutsideDeclined    OutsideReason = "declined"    // it will not handle this content
 )
 
 // OutsideFailure is a failure that no change to OpenPost would have prevented.
@@ -37,7 +38,13 @@ func Outside(err error) (OutsideFailure, bool) {
 		return OutsideFailure{}, false
 	}
 	var model *ai.ProviderError
+	if ai.DeclinesContent(err) {
+		return OutsideFailure{Reason: OutsideDeclined}, true
+	}
 	if errors.As(err, &model) && model.StatusCode > 0 {
+		if model.StatusCode == http.StatusTooManyRequests && ai.RefusesAccount(err) {
+			return OutsideFailure{Reason: OutsideRefused}, true // a used-up quota does not pass by itself
+		}
 		return outsideStatus(model.StatusCode, "", 0)
 	}
 	var answer *platform.HTTPError

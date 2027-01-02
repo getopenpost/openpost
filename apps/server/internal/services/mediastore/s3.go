@@ -42,6 +42,8 @@ type S3Config struct {
 	RequestTimeout    time.Duration
 	ReadinessTimeout  time.Duration
 	ReadinessCacheTTL time.Duration
+	// Refused hears that the bucket refused this server or cannot be reached.
+	Refused func()
 }
 
 type s3ObjectClient interface {
@@ -123,6 +125,9 @@ func NewS3Storage(ctx context.Context, cfg S3Config) (*S3Storage, error) {
 		options.UsePathStyle = cfg.ForcePathStyle
 		if cfg.Endpoint != "" {
 			options.BaseEndpoint = aws.String(cfg.Endpoint)
+		}
+		if cfg.Refused != nil {
+			options.APIOptions = append(options.APIOptions, watchBucket(cfg.Refused))
 		}
 	})
 

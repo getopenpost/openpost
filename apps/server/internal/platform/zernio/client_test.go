@@ -133,3 +133,27 @@ func TestWhatsAppConnectionRequiresMessageAccessNotPosting(t *testing.T) {
 		require.Len(t, destinations, tt.count)
 	}
 }
+
+func TestOnlyAnInvalidKeyIsRejected(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status   int
+		body     string
+		rejected []string
+	}{
+		"invalid key":        {401, `{"error":{"code":"invalid_credentials"}}`, []string{"secret"}},
+		"key without a code": {401, `{}`, []string{"secret"}},
+		"account signed out": {401, `{"error":{"code":"account_disconnected"}}`, nil},
+		"permission":         {403, `{"error":{"code":"forbidden"}}`, nil},
+		"too many requests":  {429, `{}`, nil},
+		"outage":             {503, `{}`, nil},
+		"no answer":          {0, "", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var rejected []string
+			client := mock(t, exchange{request: "GET /v2/accounts", status: tc.status, body: tc.body}).
+				OnRejected(func(key string) { rejected = append(rejected, key) })
+			require.Error(t, client.get(t.Context(), "secret", "/accounts", &struct{}{}))
+			require.Equal(t, tc.rejected, rejected)
+		})
+	}
+}

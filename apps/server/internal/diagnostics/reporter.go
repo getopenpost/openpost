@@ -129,6 +129,8 @@ type Reporter struct {
 	now      func() time.Time
 	// deployment is known only when this deployment runs the receiver.
 	deployment deployment
+	// refused is when each service was last reported by ServiceRefused.
+	refused map[Service]time.Time
 }
 
 // NewReporter resolves the reporting decision from env-level configuration

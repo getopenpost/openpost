@@ -3,6 +3,7 @@ package notifications
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -236,4 +237,10 @@ func TestEmailProviderResponseStaysOutOfJob(t *testing.T) {
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), "private address")
 	require.Nil(t, errors.Unwrap(err))
+
+	sender.err = fmt.Errorf("%w: private address", transactionalmail.ErrAccountRefused)
+	err = service.HandleJob(t.Context(), job.Type, job.Payload)
+	require.ErrorIs(t, err, ErrEmailDelivery)
+	require.ErrorIs(t, err, transactionalmail.ErrAccountRefused)
+	require.NotContains(t, err.Error(), "private address")
 }

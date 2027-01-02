@@ -47,6 +47,7 @@ const (
 	CodeProviderAuthExpired       = "provider_auth_expired"
 	CodeProviderRateLimited       = "provider_rate_limited"
 	CodeProviderOutage            = "provider_outage"
+	CodeServiceRefused            = "service_refused"
 )
 
 // BrowserErrorCodes is what a browser can observe, and so all that a person may
@@ -69,6 +70,7 @@ var allowedErrorCodes = map[string]struct{}{
 	CodeProviderAuthExpired:       {},
 	CodeProviderRateLimited:       {},
 	CodeProviderOutage:            {},
+	CodeServiceRefused:            {},
 }
 
 // ExpectedFailureCodes are structured failure codes for anticipated
@@ -193,6 +195,11 @@ func ValidateReport(report Report) error {
 	if report.ErrorCode == CodeStartupFailed {
 		if _, _, ok := StartupAdvice(report.Operation); !ok {
 			return fmt.Errorf("diagnostics report has an unknown startup operation")
+		}
+	}
+	if report.ErrorCode == CodeServiceRefused {
+		if _, ok := refusedServices[Service(report.Operation)]; !ok {
+			return fmt.Errorf("diagnostics report has an unknown service")
 		}
 	}
 	if err := validateReportBounds(report); err != nil {

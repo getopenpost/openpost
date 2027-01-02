@@ -54,6 +54,14 @@ These are privacy-limited reports, not anonymous telemetry: each installation ge
 
 Delivery never blocks application work: bounded in-memory queue, short timeouts, backoff, drop-when-full, and hourly caps. `SIGKILL` and abrupt shutdowns cannot be caught, so delivery is best-effort.
 
+### Refused accounts
+
+OpenPost pays for or configures some services itself: the AI provider, the mail service, file storage, Paddle and the server's Zernio key. When one of them refuses that account, OpenPost writes an ERROR line that starts with what refused, says what stops working and what to check, and carries `service` as `ai`, `mail`, `storage`, `billing` or `zernio`. A refusal that lasts is repeated at most once every 15 minutes per process and service.
+
+Rate limits, short outages, a refused recipient, a declined prompt and a customer's own connection are not refusals of the account. File storage is the exception for outages: storage that cannot be reached is reported too.
+
+Only a deployment that is its own receiver also sends a `service_refused` report, which opens an alert with high priority. Every other installation writes the log line and sends nothing, and a receiver rejects this code without first-party proof.
+
 ## Server logs
 
 Search for the request ID in `http_request` events. Server errors include the available cause at ERROR level. Successful health probes and static assets are omitted. Set `OPENPOST_DEBUG_LOGGING=true` and restart to include routine job activity. Turn it off again after troubleshooting.

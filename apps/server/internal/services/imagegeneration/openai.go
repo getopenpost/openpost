@@ -91,10 +91,17 @@ func (s *Service) recoverOpenAI(ctx context.Context, stored *record, request Ima
 	return s.importPixels(ctx, stored, request, authority, result.Content, "")
 }
 
+func rejectedMessage(err error) string {
+	if ai.RefusesAccount(err) {
+		return ai.Unavailable
+	}
+	return "The image service did not accept this request. Change the prompt or the image, then try again."
+}
+
 func (s *Service) finishOpenAIError(ctx context.Context, stored *record, result ai.ImageResponse, err error) error {
 	switch {
 	case errors.Is(err, ai.ErrImageRejected):
-		stored.State, stored.BillingState, stored.ErrorMessage = "failed", "not_charged", "OpenAI rejected this request. Check the prompt, image and provider settings."
+		stored.State, stored.BillingState, stored.ErrorMessage = "failed", "not_charged", rejectedMessage(err)
 	case result.CostMicrousd != nil:
 		stored.State, stored.ErrorMessage = "failed", "OpenAI reported usage but did not return a usable image."
 	default:

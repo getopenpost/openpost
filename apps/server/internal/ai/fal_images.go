@@ -74,7 +74,7 @@ func (f *FalImages) SubmitImage(ctx context.Context, input ImageRequest) (string
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != 408 {
-		return "", ErrImageRejected
+		return "", imageRefusal("fal", resp.StatusCode, nil)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return "", errors.New("fal submission receipt unavailable")

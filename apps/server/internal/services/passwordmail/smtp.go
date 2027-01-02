@@ -88,6 +88,8 @@ type SMTPConfig struct {
 	TLSMode    string
 	ServerName string
 	Timeout    time.Duration
+	// Refused hears that the server no longer accepts this sign-in or sender.
+	Refused func()
 }
 
 type SMTPSender struct {
@@ -212,6 +214,10 @@ func (s *SMTPSender) SendWorkspaceInvitation(ctx context.Context, message transa
 }
 
 func (s *SMTPSender) send(ctx context.Context, recipient *mail.Address, raw []byte) error {
+	return told(s.config.Refused, s.deliver(ctx, recipient, raw))
+}
+
+func (s *SMTPSender) deliver(ctx context.Context, recipient *mail.Address, raw []byte) error {
 	client, conn, err := s.connect(ctx)
 	if err != nil {
 		return err
@@ -221,29 +227,29 @@ func (s *SMTPSender) send(ctx context.Context, recipient *mail.Address, raw []by
 
 	if s.config.Username != "" {
 		if ok, _ := client.Extension("AUTH"); !ok {
-			return errors.New("SMTP server does not advertise AUTH")
+			return fmt.Errorf("SMTP server does not advertise AUTH: %w", transactionalmail.ErrAccountRefused)
 		}
 		auth := smtp.PlainAuth("", s.config.Username, s.config.Password, s.config.ServerName)
 		if err := client.Auth(auth); err != nil {
-			return fmt.Errorf("authenticate with SMTP server: %w", err)
+			return fmt.Errorf("authenticate with SMTP server: %w", smtpFailure(transactionalmail.ErrAccountRefused, err))
 		}
 	}
 	if err := client.Mail(s.from.Address); err != nil {
-		return fmt.Errorf("set SMTP sender: %w", err)
+		return fmt.Errorf("set SMTP sender: %w", smtpFailure(transactionalmail.ErrAccountRefused, err))
 	}
 	if err := client.Rcpt(recipient.Address); err != nil {
-		return fmt.Errorf("set SMTP recipient: %w", err)
+		return fmt.Errorf("set SMTP recipient: %w", smtpFailure(transactionalmail.ErrMessageRefused, err))
 	}
 	w, err := client.Data()
 	if err != nil {
-		return fmt.Errorf("start SMTP message: %w", err)
+		return fmt.Errorf("start SMTP message: %w", smtpFailure(transactionalmail.ErrMessageRefused, err))
 	}
 	if _, err := w.Write(raw); err != nil {
 		_ = w.Close()
 		return fmt.Errorf("write SMTP message: %w", err)
 	}
 	if err := w.Close(); err != nil {
-		return fmt.Errorf("finish SMTP message: %w", err)
+		return fmt.Errorf("finish SMTP message: %w", smtpFailure(transactionalmail.ErrMessageRefused, err))
 	}
 	if err := client.Quit(); err != nil {
 		return fmt.Errorf("finish SMTP session: %w", err)
@@ -255,7 +261,7 @@ func (s *SMTPSender) connect(ctx context.Context) (*smtp.Client, net.Conn, error
 	address := net.JoinHostPort(s.config.Host, strconv.Itoa(s.config.Port))
 	conn, err := netguard.NewDialer(s.config.Timeout).DialContext(ctx, "tcp", address)
 	if err != nil {
-		return nil, nil, fmt.Errorf("connect to SMTP server: %w", err)
+		return nil, nil, fmt.Errorf("connect to SMTP server: %w: %w", transactionalmail.ErrNoAnswer, err)
 	}
 	deadline := time.Now().Add(s.config.Timeout)
 	if ctxDeadline, ok := ctx.Deadline(); ok && ctxDeadline.Before(deadline) {

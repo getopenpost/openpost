@@ -22,10 +22,10 @@ func TestAFailedCallCostsNothingUnlessItMayHaveRun(t *testing.T) {
 	free, held := int64(0), request.estimate()
 	require.Positive(t, held)
 	ask := func(t *testing.T, address string) int64 {
-		client, err := NewOpenRouter(OpenRouterConfig{APIKey: "test-key", BaseURL: address, MaxRetries: 1})
-		require.NoError(t, err)
 		meter := &till{}
-		_, err = MeterClient(client, meter).Generate(t.Context(), request)
+		client, err := Account{Meter: meter}.Client(NewOpenRouter(OpenRouterConfig{APIKey: "test-key", BaseURL: address, MaxRetries: 1}))
+		require.NoError(t, err)
+		_, err = client.Generate(t.Context(), request)
 		require.Error(t, err)
 		require.Len(t, meter.settled, 1)
 		return meter.settled[0]

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/deliveryfailure"
@@ -32,6 +33,9 @@ type outsideCall struct {
 	// What to do about a rejected sign-in, missing permission or missing thing.
 	// Empty uses the advice for a connected social account.
 	signIn, refused, missing string
+	// account replaces the whole sentence when the service refused an account
+	// that belongs to the server, which the person asking cannot change.
+	account string
 }
 
 // accountCall asks the network of a connected account.
@@ -46,8 +50,7 @@ func accountCall(account models.SocialAccount, doing string) outsideCall {
 
 // aiCall asks the model this server is set up with.
 func aiCall(doing string) outsideCall {
-	ask := "Ask whoever runs this server to check its AI key and credit."
-	return outsideCall{service: "the AI service", doing: doing, signIn: ask, refused: ask, missing: ask}
+	return outsideCall{service: "the AI service", doing: doing, account: ai.Unavailable}
 }
 
 func aiNotSetUp() error {
@@ -87,6 +90,12 @@ func (call outsideCall) problem(failure deliveryfailure.OutsideFailure) error {
 		}
 		return standard
 	}
+	whole := func(standard string) string {
+		if call.account != "" {
+			return call.account
+		}
+		return standard
+	}
 	sentence := func(text string) string { return strings.ToUpper(text[:1]) + text[1:] }
 	switch failure.Reason {
 	case deliveryfailure.OutsideFailing:
@@ -96,15 +105,18 @@ func (call outsideCall) problem(failure deliveryfailure.OutsideFailure) error {
 		limited := newProblem(http.StatusTooManyRequests, problemRateLimited,
 			sentence(call.service)+" is limiting requests, so "+could+". Try again later.")
 		return withRetryAfter(limited, failure.RetryAfter)
+	case deliveryfailure.OutsideDeclined:
+		return newProblem(statusOutside, problemOutsideRefused,
+			could+" because "+call.service+" declined this content. Change it and try again, or write it yourself.")
 	case deliveryfailure.OutsideSignIn:
-		return newProblem(statusOutside, problemOutsideSignIn, could+" because "+call.service+" no longer accepts its sign-in. "+
-			advice(call.signIn, "Reconnect this account, then try again."))
+		return newProblem(statusOutside, problemOutsideSignIn, whole(could+" because "+call.service+" no longer accepts its sign-in. "+
+			advice(call.signIn, "Reconnect this account, then try again.")))
 	case deliveryfailure.OutsideRefused:
-		return newProblem(statusOutside, problemOutsideRefused, could+" because "+call.service+" did not allow it. "+
-			advice(call.refused, "Reconnect this account and allow everything it asks for, then try again."))
+		return newProblem(statusOutside, problemOutsideRefused, whole(could+" because "+call.service+" did not allow it. "+
+			advice(call.refused, "Reconnect this account and allow everything it asks for, then try again.")))
 	case deliveryfailure.OutsideMissing:
-		return newProblem(statusOutside, problemOutsideMissing, could+" because "+call.service+" no longer has it. "+
-			advice(call.missing, "Check it there."))
+		return newProblem(statusOutside, problemOutsideMissing, whole(could+" because "+call.service+" no longer has it. "+
+			advice(call.missing, "Check it there.")))
 	default:
 		return newProblem(statusOutside, problemOutsideUnreachable,
 			could+" because "+call.service+" did not answer. Try again in a few minutes.")

@@ -917,7 +917,7 @@ func (application *Application) fail(
 ) error {
 	if code == "generation_failed" {
 		code = generationProblem(cause)
-		if explanation := buildMessage(code, application.model); explanation != "" {
+		if explanation := buildMessage(code); explanation != "" {
 			message = explanation
 		}
 	}

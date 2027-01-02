@@ -276,6 +276,9 @@ func (h *EditorAgentAssistantHandler) answer(ctx context.Context, input *editorA
 			return &editorAssistantEvent{Type: "error", Status: problem.Status, Detail: problem.Detail, Code: problem.Code, ResetAt: problem.ResetAt}
 		}
 		log.Printf("editor assistant generation failed (%T)", err)
+		if ai.RefusesAccount(err) {
+			return &editorAssistantEvent{Type: "error", Status: statusOutside, Detail: ai.Unavailable, Code: problemOutsideRefused}
+		}
 		return &editorAssistantEvent{Type: "error", Status: http.StatusBadGateway, Detail: "Hosted editor assistant failed"}
 	}
 	done := editorAssistantEvent{Type: "done", Next: "answer", Model: result.Model, InputTokens: result.Usage.InputTokens, OutputTokens: result.Usage.OutputTokens}

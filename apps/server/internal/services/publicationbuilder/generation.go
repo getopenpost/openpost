@@ -131,7 +131,12 @@ func generationProblem(err error) string {
 		return "empty_answer"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "generation_timeout"
+	case ai.DeclinesContent(err):
+		return "answer_refused"
 	case errors.As(err, &provider):
+		if provider.StatusCode == http.StatusTooManyRequests && ai.RefusesAccount(err) {
+			return "ai_credit_required"
+		}
 		if code := providerProblems[provider.StatusCode]; code != "" {
 			return code
 		}
@@ -158,26 +163,23 @@ func knownGenerationProblem(code string) bool {
 }
 
 var buildMessages = map[string]string{
-	"answer_cut_off":         "The answer was cut off. Choose a model with a larger output limit.",
-	"empty_answer":           "The model returned an empty answer. Try again or choose another model.",
+	"answer_cut_off":         "The answer was cut off. Try again with a shorter idea or fewer accounts.",
+	"empty_answer":           "The model returned an empty answer. Try again.",
 	"answer_refused":         "The model declined this request. Try rephrasing your idea.",
 	"generation_timeout":     "The model took too long to answer. Try again or use a shorter source.",
 	"generation_busy":        "The AI service is busy. Try again in a few minutes.",
 	"generation_unavailable": "OpenPost could not reach the AI service. Try again later.",
-	"key_refused":            "The AI service refused the key. Check your AI settings.",
-	"model_access_denied":    "The AI key cannot use this model. Check its permissions or choose another model.",
-	"model_unavailable":      "The selected model is unavailable. Choose another model.",
-	"ai_credit_required":     "The AI service needs more credit. Check your balance before trying again.",
-	"request_refused":        "The model could not use this request. Check the source files or choose another model.",
+	"key_refused":            ai.Unavailable,
+	"model_access_denied":    ai.Unavailable,
+	"model_unavailable":      ai.Unavailable,
+	"ai_credit_required":     ai.Unavailable,
+	"request_refused":        "The model could not use this request. Check the source files, then try again.",
 	failureReviewRejected:    "The draft did not pass review. Check your sources and try again.",
 }
 
-func buildMessage(code, model string) string {
-	if code == "model_unavailable" && model != "" {
-		return fmt.Sprintf("The model %s is unavailable. Choose another model.", boundedGenerationText(model, 100))
-	}
+func buildMessage(code string) string {
 	if strings.HasSuffix(code, "_output_invalid") {
-		return "The model returned a draft OpenPost could not use. Try again or choose another model."
+		return "The model returned a draft OpenPost could not use. Try again."
 	}
 	return buildMessages[code]
 }

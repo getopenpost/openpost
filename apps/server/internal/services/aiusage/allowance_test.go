@@ -77,7 +77,7 @@ func TestAllowanceSerializesCompetingDispatches(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 2, count)
 	// A nil provider panics if any paid operation reaches it.
-	client := ai.MeterClient(&fakeClient{}, a)
+	client := meteredClient(t, &fakeClient{}, a)
 	ctx = WorkflowContext(ctx, ws, "next")
 	var exhausted *Exhausted
 	_, err = client.Generate(ctx, ai.GenerateRequest{Model: "gpt-6-luna"})
@@ -88,9 +88,9 @@ func TestAllowanceSerializesCompetingDispatches(t *testing.T) {
 	require.ErrorAs(t, err, &exhausted)
 	_, err = client.Decide(ctx, ai.DecisionRequest{})
 	require.ErrorAs(t, err, &exhausted)
-	_, err = ai.MeterDirectImages(nil, a).GenerateImage(ctx, ai.ImageRequest{})
+	_, err = ai.Account{Meter: a}.DirectImages(nil).GenerateImage(ctx, ai.ImageRequest{})
 	require.ErrorAs(t, err, &exhausted)
-	_, err = ai.MeterQueuedImages(nil, a).SubmitImage(ctx, ai.ImageRequest{})
+	_, err = ai.Account{Meter: a}.QueuedImages(nil).SubmitImage(ctx, ai.ImageRequest{})
 	require.ErrorAs(t, err, &exhausted)
 	_, err = client.Generate(EditorIdentity{WorkspaceID: ws, Operation: "find_clips", RunID: "clip"}.payer(t.Context()), ai.GenerateRequest{Model: "gpt-6-luna"})
 	require.ErrorAs(t, err, &exhausted)
@@ -101,7 +101,7 @@ func TestAllowanceSettlementAndReset(t *testing.T) {
 	ctx := t.Context()
 	usd := .002
 	fake := &fakeClient{cost: &usd}
-	client := ai.MeterClient(fake, a)
+	client := meteredClient(t, fake, a)
 	req := ai.GenerateRequest{Model: "gpt-6-luna", MaxOutputTokens: 2000}
 	_, err := client.Generate(ctx, req)
 	require.Error(t, err)
@@ -210,7 +210,14 @@ func TestBuildSharesItsReserveAcrossCalls(t *testing.T) {
 
 func TestSelfHostedUsesTheConfiguredProviderWithoutAPayer(t *testing.T) {
 	provider := &fakeClient{}
-	_, err := ai.MeterClient(provider, nil).Generate(t.Context(), ai.GenerateRequest{})
+	_, err := meteredClient(t, provider, nil).Generate(t.Context(), ai.GenerateRequest{})
 	require.NoError(t, err)
 	require.EqualValues(t, 1, provider.calls.Load())
+}
+
+func meteredClient(t *testing.T, client ai.Client, meter ai.Meter) ai.Client {
+	t.Helper()
+	metered, err := ai.Account{Meter: meter}.Client(client, nil)
+	require.NoError(t, err)
+	return metered
 }

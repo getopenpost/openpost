@@ -296,8 +296,8 @@ func TestBillingWebhookRetryPolicy(t *testing.T) {
 	require.True(t, pending.retryable)
 	require.GreaterOrEqual(t, pending.retryAfter, time.Minute)
 	require.False(t, pending.preserveAttempts, "a missing subscription must not wait forever")
-	for _, err := range []error{missingKey, billing.ErrSubscriptionPending} {
-		code, _ := classifyWorkerDiagnostic(err, job.Type)
-		require.Empty(t, code)
-	}
+	code, _ := classifyWorkerDiagnostic(billing.ErrSubscriptionPending, job.Type)
+	require.Empty(t, code)
+	code, _ = classifyWorkerDiagnostic(missingKey, job.Type)
+	require.NotEmpty(t, code, "a payment the server cannot process is reported")
 }

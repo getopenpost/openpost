@@ -83,6 +83,8 @@ All providers require `OPENPOST_EMAIL_FROM`. Keep `OPENPOST_SMTP_PASSWORD` and o
   If mail stops working, new password accounts cannot complete required verification.
 </Callout>
 
+When the mail service refuses your credentials, sender address or quota, the server log says `The mail service refused this server's account` and what to check.
+
 For missing mail, check sender verification, credentials and SMTP TLS mode. Run `docker compose logs --tail=100 openpost` to find startup errors such as `OPENPOST_SMTP_HOST is required for the SMTP email provider`.
 
 <details>

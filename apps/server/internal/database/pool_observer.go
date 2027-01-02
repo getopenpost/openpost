@@ -3,7 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
-	"sync"
+	"log/slog"
 	"sync/atomic"
 	"time"
 
@@ -16,26 +16,16 @@ import (
 // a later check still reports them.
 const poolCheckInterval = 10 * time.Second
 
-// poolObserver reports new connection waits and transitions into saturation.
-// The PostgreSQL query hook calls it without a separate monitoring goroutine.
-type poolObserver struct {
-	mu            sync.Mutex
-	logf          func(string, ...any)
-	lastWaitCount int64
-	saturated     bool
-}
-
-func newPoolObserver(logf func(string, ...any)) *poolObserver {
-	return &poolObserver{logf: logf}
-}
-
+// A single query wins each interval. WaitDuration increases only once
+// someone finishes waiting, possibly well after WaitCount went up.
 type poolObserverHook struct {
-	observer  *poolObserver
+	logger    *slog.Logger
 	nextCheck atomic.Int64
+	lastWait  atomic.Int64
 }
 
-func newPoolObserverHook(logf func(string, ...any)) *poolObserverHook {
-	return &poolObserverHook{observer: newPoolObserver(logf)}
+func newPoolObserverHook(logger *slog.Logger) *poolObserverHook {
+	return &poolObserverHook{logger: logger}
 }
 
 func (h *poolObserverHook) BeforeQuery(ctx context.Context, _ *bun.QueryEvent) context.Context {
@@ -48,37 +38,12 @@ func (h *poolObserverHook) AfterQuery(_ context.Context, event *bun.QueryEvent) 
 	if now < next || !h.nextCheck.CompareAndSwap(next, now+int64(poolCheckInterval)) {
 		return
 	}
-	h.observer.Observe(event.DB.Stats())
+	h.observe(event.DB.Stats())
 }
 
-func (o *poolObserver) Observe(stats sql.DBStats) {
-	if o == nil || o.logf == nil {
-		return
+func (h *poolObserverHook) observe(stats sql.DBStats) {
+	waited := stats.WaitDuration - time.Duration(h.lastWait.Swap(int64(stats.WaitDuration)))
+	if waited > 0 {
+		h.logger.Warn("database_pool_wait", "max_open", stats.MaxOpenConnections, "wait_duration", waited.String())
 	}
-
-	o.mu.Lock()
-	waitDelta := stats.WaitCount - o.lastWaitCount
-	if waitDelta < 0 {
-		waitDelta = stats.WaitCount
-	}
-	isSaturated := stats.MaxOpenConnections > 0 && stats.InUse >= stats.MaxOpenConnections
-	shouldReport := waitDelta > 0 || isSaturated && !o.saturated
-	o.lastWaitCount = stats.WaitCount
-	o.saturated = isSaturated
-	if !shouldReport {
-		o.mu.Unlock()
-		return
-	}
-	o.mu.Unlock()
-
-	o.logf(
-		"database connection pool pressure: max_open=%d open=%d in_use=%d idle=%d wait_count=%d wait_delta=%d wait_duration=%s",
-		stats.MaxOpenConnections,
-		stats.OpenConnections,
-		stats.InUse,
-		stats.Idle,
-		stats.WaitCount,
-		waitDelta,
-		stats.WaitDuration,
-	)
 }

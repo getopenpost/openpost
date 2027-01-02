@@ -11,12 +11,13 @@ import (
 )
 
 type fakeGatewaySession struct {
-	mu       sync.Mutex
-	opened   int
-	closed   int
-	statuses []discordgo.UpdateStatusData
-	updated  chan struct{}
-	connect  func(*discordgo.Session, *discordgo.Connect)
+	mu              sync.Mutex
+	connectedAtOpen bool
+	opened          int
+	closed          int
+	statuses        []discordgo.UpdateStatusData
+	updated         chan struct{}
+	connect         func(*discordgo.Session, *discordgo.Connect)
 }
 
 func (f *fakeGatewaySession) AddHandler(handler interface{}) func() {
@@ -30,8 +31,10 @@ func (f *fakeGatewaySession) AddHandler(handler interface{}) func() {
 
 func (f *fakeGatewaySession) Open() error {
 	f.mu.Lock()
+	f.connectedAtOpen = f.connect != nil
 	f.opened++
 	f.mu.Unlock()
+	f.fireConnect()
 	return nil
 }
 
@@ -91,6 +94,7 @@ func TestRunSessionRestoresPresenceAfterGatewayReconnect(t *testing.T) {
 
 	session.mu.Lock()
 	defer session.mu.Unlock()
+	require.True(t, session.connectedAtOpen, "initial Gateway connect was missed")
 	require.Len(t, session.statuses, 2)
 	require.Equal(t, "your next post", session.statuses[1].Activities[0].Name)
 }

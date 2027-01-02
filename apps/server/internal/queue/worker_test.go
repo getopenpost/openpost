@@ -1,10 +1,12 @@
 package queue
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -519,17 +521,24 @@ func TestTerminalFailureCarriesPublicationBuildWorkspaceID(t *testing.T) {
 }
 
 func TestWorkerPendingPublicationDoesNotExhaustRetries(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
 	db := createTestDB(t)
-	now := time.Now().UTC()
-	job := &models.Job{ID: "inbox-continuation", Type: jobregistry.TypePublishPublication, ScopeID: "publication-inbox", Payload: `{}`, Status: jobStatusProcessing, RunAt: now, MaxAttempts: 1, LockedAt: now, LockedBy: "worker"}
-	_, err := db.NewInsert().Model(job).Exec(t.Context())
-	require.NoError(t, err)
-	worker := NewWorker(db, "worker", time.Second, Services{Storage: stubStorage{}})
-	worker.finishFailedJob(t.Context(), job, &publisher.RetryableError{Failure: publisher.Failure{Code: "tiktok_inbox_delivered", Retryable: true, RetryAfter: 15 * time.Minute, Message: "Finish publishing in TikTok"}})
-	require.NoError(t, db.NewSelect().Model(job).WherePK().Scan(t.Context()))
-	require.Equal(t, jobStatusPending, job.Status)
-	require.Zero(t, job.Attempts)
-	require.True(t, job.RunAt.After(now.Add(14*time.Minute)))
+	for _, code := range []string{"provider_submission_pending", "tiktok_inbox_delivered"} {
+		now := time.Now().UTC()
+		job := &models.Job{ID: code, Type: jobregistry.TypePublishPublication, ScopeID: "publication-inbox", Payload: `{}`, Status: jobStatusProcessing, RunAt: now, MaxAttempts: 1, LockedAt: now, LockedBy: "worker"}
+		_, err := db.NewInsert().Model(job).Exec(t.Context())
+		require.NoError(t, err)
+		worker := NewWorker(db, "worker", time.Second, Services{Storage: stubStorage{}})
+		worker.finishFailedJob(t.Context(), job, &publisher.RetryableError{Failure: publisher.Failure{Code: code, Retryable: true, RetryAfter: 15 * time.Minute, Message: "Waiting for TikTok"}})
+		require.NoError(t, db.NewSelect().Model(job).WherePK().Scan(t.Context()))
+		require.Equal(t, jobStatusPending, job.Status)
+		require.Zero(t, job.Attempts)
+		require.True(t, job.RunAt.After(now.Add(14*time.Minute)))
+	}
+	require.NotContains(t, logs.String(), "failed")
 }
 
 type terminalBuildStub struct{}

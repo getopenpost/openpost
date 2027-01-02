@@ -180,7 +180,7 @@ func (h *PublicationHandler) loadRenditionAccounts(
 		Where("workspace_id IN (?)", bun.List(workspaceIDs)).
 		Where("id IN (?)", bun.List(accountIDs)).
 		Scan(ctx); err != nil {
-		return nil, huma.Error500InternalServerError("failed to load rendition accounts")
+		return nil, huma.Error500InternalServerError("failed to load rendition accounts", err)
 	}
 	out := make(map[string]models.SocialAccount, len(accounts))
 	for _, account := range accounts {
@@ -218,7 +218,7 @@ func (h *PublicationHandler) loadPublicationListSegments(
 		Where("publication_id IN (?)", bun.List(publicationIDs)).
 		Order("publication_id ASC", "position ASC").
 		Scan(ctx); err != nil {
-		return nil, nil, huma.Error500InternalServerError("failed to load publication segments")
+		return nil, nil, huma.Error500InternalServerError("failed to load publication segments", err)
 	}
 	segmentIDs := make([]string, 0, len(segments))
 	for _, segment := range segments {
@@ -241,7 +241,7 @@ func (h *PublicationHandler) loadPublicationListSegments(
 		Where("psm.segment_id IN (?)", bun.List(segmentIDs)).
 		Order("psm.segment_id ASC", "psm.display_order ASC").
 		Scan(ctx, &mediaRows); err != nil {
-		return nil, nil, huma.Error500InternalServerError("failed to load publication segment media")
+		return nil, nil, huma.Error500InternalServerError("failed to load publication segment media", err)
 	}
 	for _, row := range mediaRows {
 		item := mediaSummary(row.MediaAttachment, row.Role, row.DisplayOrder, row.AltText, row.ThumbnailTimestampMS)
@@ -272,7 +272,7 @@ func (h *PublicationHandler) loadPublicationListRenditions(
 		Where("?", externalapps.SeesAccount(middleware.Actor(ctx), "rendition.social_account_id")).
 		Order("publication_id ASC", "position ASC", "id ASC").
 		Scan(ctx); err != nil {
-		return nil, nil, nil, huma.Error500InternalServerError("failed to load renditions")
+		return nil, nil, nil, huma.Error500InternalServerError("failed to load renditions", err)
 	}
 	renditionIDs := make([]string, 0, len(renditions))
 	publicationByRendition := make(map[string]string, len(renditions))
@@ -298,7 +298,7 @@ func (h *PublicationHandler) loadPublicationListRenditions(
 		Where("rm.role <> ?", textcards.MediaRole).
 		Order("rm.rendition_id ASC", "rm.display_order ASC").
 		Scan(ctx, &mediaRows); err != nil {
-		return nil, nil, nil, huma.Error500InternalServerError("failed to load rendition media")
+		return nil, nil, nil, huma.Error500InternalServerError("failed to load rendition media", err)
 	}
 	seenPublicationMedia := make(map[string]map[string]struct{}, len(publicationIDs))
 	for _, row := range mediaRows {
@@ -350,7 +350,7 @@ func (h *PublicationHandler) loadPublicationListRenditionSegments(
 		Where("?", externalapps.SeesAccount(middleware.Actor(ctx), "r.social_account_id")).
 		Order("rendition_segment.rendition_id ASC", "rendition_segment.position ASC").
 		Scan(ctx); err != nil {
-		return nil, nil, huma.Error500InternalServerError("failed to load rendition segments")
+		return nil, nil, huma.Error500InternalServerError("failed to load rendition segments", err)
 	}
 	segmentIDs := make([]string, 0, len(segments))
 	for _, segment := range segments {
@@ -394,7 +394,7 @@ func attachFirstComments(ctx context.Context, db bun.IDB, publications []Publica
 	if err := db.NewSelect().Model(&rows).
 		Where("rendition_segment_id IN (?)", bun.List(slices.Collect(maps.Keys(live)))).
 		Scan(ctx); err != nil {
-		return huma.Error500InternalServerError("failed to load first comments")
+		return huma.Error500InternalServerError("failed to load first comments", err)
 	}
 	for _, row := range rows {
 		live[row.RenditionSegmentID].FirstComment = &publicationservice.FirstCommentResponse{

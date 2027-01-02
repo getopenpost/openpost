@@ -458,7 +458,7 @@ func (h *BillingHandler) billingStatusForOrganization(
 	now := time.Now().UTC()
 	usageSnapshot, providerCosts, err := h.billingUsageForScope(ctx, organizationID, workspaceID, now)
 	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to load billing usage")
+		return nil, huma.Error500InternalServerError("failed to load billing usage", err)
 	}
 	canManageBilling, err := h.canManageOrganizationBilling(ctx, organizationID, userID)
 	if err != nil {
@@ -473,7 +473,7 @@ func (h *BillingHandler) billingStatusForOrganization(
 
 	sub, hasPlanRecord, err := h.billingSubscription(ctx, organizationID, workspaceID)
 	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to load billing subscription")
+		return nil, huma.Error500InternalServerError("failed to load billing subscription", err)
 	}
 	response.Provider = sub.Provider
 	response.Status = sub.Status
@@ -497,7 +497,7 @@ func (h *BillingHandler) billingStatusForOrganization(
 	}
 	limits, err := limitsFromSnapshot(sub.EntitlementSnapshot)
 	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to parse billing entitlements")
+		return nil, huma.Error500InternalServerError("failed to parse billing entitlements", err)
 	}
 	response.Limits = limits
 	if !canManageBilling {
@@ -511,7 +511,7 @@ func (h *BillingHandler) billingStatusForOrganization(
 		Where("provider_customer_id = ?", sub.ProviderCustomerID).
 		Scan(ctx, &billingContactEmail)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, huma.Error500InternalServerError("failed to load Paddle billing contact")
+		return nil, huma.Error500InternalServerError("failed to load Paddle billing contact", err)
 	}
 	if err == nil {
 		response.BillingContactEmail = strings.TrimSpace(billingContactEmail)
@@ -546,7 +546,7 @@ func (h *BillingHandler) addLastCheckoutChoice(ctx context.Context, response *Bi
 	}
 	planID, period, err := h.billing.LastCheckoutChoice(ctx, userID, response.OrganizationID)
 	if err != nil {
-		return huma.Error500InternalServerError("failed to load the last checkout choice")
+		return huma.Error500InternalServerError("failed to load the last checkout choice", err)
 	}
 	response.ChosenPlanID, response.ChosenBillingPeriod = planID, period
 	return nil

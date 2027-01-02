@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"net/netip"
 	"regexp"
@@ -41,6 +40,7 @@ type IngestConfig struct {
 	ReceiverVersion   string
 	Enabled           bool
 	DiscordWebhookURL string
+	OnDeliveryFailure func(string)
 	// DeploymentSecret is the secret all roles of this deployment share. The
 	// receiver stays off without it: it could not tell its own reports apart.
 	DeploymentSecret string
@@ -78,6 +78,7 @@ type Ingester struct {
 	sem         chan struct{}
 	client      *http.Client
 	now         func() time.Time
+	delivery    discordwebhook.Delivery
 	alerts      map[alertKey]*incident
 	deployment  deployment
 	limiter     *ratelimit.Limiter
@@ -115,6 +116,7 @@ func NewIngester(config IngestConfig) *Ingester {
 			PerInstallationPerHour: perInstall,
 		},
 		perInstall: make(map[string]int),
+		delivery:   discordwebhook.Delivery{OnFailure: config.OnDeliveryFailure},
 		alerts:     make(map[alertKey]*incident),
 		sem:        make(chan struct{}, defaultForwardConcurrency),
 		client:     client,
@@ -189,11 +191,7 @@ func (in *Ingester) record(ctx context.Context, sample ownerissues.Input, instal
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	sample.ReceiverVersion = in.config.ReceiverVersion
-	attention, err := ownerissues.RecordSample(ctx, in.config.DB, sample, installation, in.now().UTC())
-	if err != nil {
-		log.Print("diagnostic report storage failed")
-	}
-	return attention, err
+	return ownerissues.RecordSample(ctx, in.config.DB, sample, installation, in.now().UTC())
 }
 
 // acceptUnverified counts the networks that report a failure. Only the report
@@ -214,7 +212,6 @@ func (in *Ingester) acceptUnverified(ctx context.Context, report Report, client 
 		Network: in.deployment.networkTag(network, day), Day: day, Received: now,
 	})
 	if err != nil {
-		log.Print("unverified diagnostic report storage failed")
 		return err
 	}
 	if announce {
@@ -227,17 +224,19 @@ func (in *Ingester) acceptUnverified(ctx context.Context, report Report, client 
 // new unverified issues bounds how often this runs, so it takes no delivery
 // slot from first-party reports.
 func (in *Ingester) announceUnverified(report Report) {
-	body, err := formatUnverifiedPayload(report)
-	if err != nil {
-		return
-	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), forwardTimeout)
 		defer cancel()
-		if _, err := discordwebhook.WriteMessage(ctx, in.client, in.config.DiscordWebhookURL, "", body); err != nil {
-			log.Printf("diagnostics discord delivery failed: %v", err)
-		}
+		_, _ = in.delivery.WriteMessage(ctx, in.client, in.config.DiscordWebhookURL, "", func(bool) ([]byte, error) { return formatUnverifiedPayload(report) })
 	}()
+}
+
+// AlertStatus reports only the health of the maintainer alert channel.
+func (in *Ingester) AlertStatus() string {
+	if in == nil {
+		return ""
+	}
+	return in.delivery.Status()
 }
 
 // acceptFirstParty applies quotas before storing an anonymized report. Discord
@@ -422,7 +421,7 @@ func (in *Ingester) sweep() {
 }
 
 func (in *Ingester) writeLocked(a *incident, now time.Time) {
-	if !a.dirty || a.sending || now.Before(a.nextWrite) {
+	if !a.dirty || a.sending || now.Before(a.nextWrite) || !in.delivery.Available() {
 		return
 	}
 	select {
@@ -437,25 +436,17 @@ func (in *Ingester) writeLocked(a *incident, now time.Time) {
 		defer func() { <-in.sem }()
 		ctx, cancel := context.WithTimeout(context.Background(), forwardTimeout)
 		defer cancel()
-		messageID, err := postDiscordReport(ctx, in.client, in.config.DiscordWebhookURL, id, report)
+		messageID, err := in.delivery.WriteMessage(ctx, in.client, in.config.DiscordWebhookURL, id, func(create bool) ([]byte, error) { return formatDiscordPayload(report, create) })
 		in.mu.Lock()
 		defer in.mu.Unlock()
 		a.sending = false
 		if err != nil {
-			log.Printf("diagnostics discord delivery failed: %v", err)
+			a.nextWrite = time.Time{}
 			a.dirty = true
 			return
 		}
 		a.messageID = messageID
 	}()
-}
-
-func postDiscordReport(ctx context.Context, client *http.Client, webhookURL, id string, report Report) (string, error) {
-	body, err := formatDiscordPayload(report, id == "")
-	if err != nil {
-		return "", err
-	}
-	return discordwebhook.WriteMessage(ctx, client, webhookURL, id, body)
 }
 
 type discordDiagnosticsPayload struct {

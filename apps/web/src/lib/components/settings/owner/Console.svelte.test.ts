@@ -18,6 +18,7 @@ afterEach(() => {
 it('keeps test accounts accessible without counting them as paid and opens the correct directory filter', async () => {
 	await page.viewport(950, 800);
 	const overview = {
+		alert_delivery: undefined as string | undefined,
 		replies: 0,
 		active: 0,
 		trials: 1,
@@ -61,7 +62,7 @@ it('keeps test accounts accessible without counting them as paid and opens the c
 	const get = vi.fn().mockImplementation(async (path: string) => ({
 		response: new Response(),
 		data: path.endsWith('/overview')
-			? overview
+			? { ...overview }
 			: {
 					people: [
 						{
@@ -93,6 +94,9 @@ it('keeps test accounts accessible without counting them as paid and opens the c
 		.toHaveAttribute('aria-pressed', 'true');
 	await page.getByRole('button', { name: 'Messages received 0' }).click();
 	await expect.element(page.getByText('No activity in this period')).toBeVisible();
+	overview.alert_delivery = 'rejected';
+	await queryClient.invalidateQueries({ queryKey: ['owner', 'overview'] });
+	await expect.element(page.getByRole('alert')).toBeVisible();
 	await page.viewport(320, 840);
 	document.documentElement.style.fontSize = '20px';
 	document.documentElement.dir = 'rtl';
@@ -101,6 +105,9 @@ it('keeps test accounts accessible without counting them as paid and opens the c
 	const detail = page.getByText('First post blocked', { exact: false }).element();
 	expect(detail.scrollWidth).toBeLessThanOrEqual(detail.clientWidth + 1);
 	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+	overview.alert_delivery = undefined;
+	await queryClient.invalidateQueries({ queryKey: ['owner', 'overview'] });
+	await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
 	await page.getByRole('button', { name: 'Test accounts 1' }).click();
 	expect(onNavigate).toHaveBeenCalledWith({ tab: 'owner-customers', filter: 'test' });
 	await rerender({ view: onNavigate.mock.calls[0][0], onNavigate });

@@ -7,6 +7,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/feedback"
 	"github.com/uptrace/bun"
@@ -15,6 +16,7 @@ import (
 // All cross-customer reads and writes use the same server-side grant.
 // Neither organization ownership nor being the first signup confers it.
 type OwnerHandler struct {
+	alerts           *diagnostics.Ingester
 	db               *bun.DB
 	auth             middleware.Authenticator
 	edition, ownerID string
@@ -25,8 +27,8 @@ type OwnerHandler struct {
 	model            string
 }
 
-func RegisterOwner(api huma.API, db *bun.DB, auth middleware.Authenticator, edition, id string, bills *billing.Service, chat *feedback.Service, evaluator ai.Evaluator, model string, emailEnabled bool) {
-	h := &OwnerHandler{db: db, auth: auth, edition: edition, ownerID: id, billing: bills, feedback: chat, evaluator: evaluator, model: model, emailEnabled: emailEnabled}
+func RegisterOwner(api huma.API, db *bun.DB, auth middleware.Authenticator, edition, id string, bills *billing.Service, chat *feedback.Service, evaluator ai.Evaluator, model string, emailEnabled bool, alerts *diagnostics.Ingester) {
+	h := &OwnerHandler{alerts: alerts, db: db, auth: auth, edition: edition, ownerID: id, billing: bills, feedback: chat, evaluator: evaluator, model: model, emailEnabled: emailEnabled}
 	h.registerCustomers(api)
 	h.registerEmail(api)
 	h.registerInbox(api)

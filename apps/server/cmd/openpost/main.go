@@ -36,6 +36,7 @@ import (
 	"github.com/openpost/backend/internal/connectors"
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/diagnostics"
+	"github.com/openpost/backend/internal/discordwebhook"
 	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/memes"
@@ -168,7 +169,7 @@ func runOpenPost(startupCtx context.Context) {
 		return
 	}
 	if err := godotenv.Load(); err != nil {
-		log.Println("No .env file found, using environment variables")
+		slog.Debug("dotenv_unavailable")
 	}
 
 	if command.importSQLite != nil {
@@ -179,6 +180,9 @@ func runOpenPost(startupCtx context.Context) {
 	}
 
 	cfg := config.Load()
+	if cfg.DebugLogging {
+		runtimeLogger.EnableDebug()
+	}
 	cfg.BundledPostgres = cfg.Edition != config.EditionCloud && strings.TrimSpace(cfg.DatabaseURL) == "" && bundledpg.Available()
 	// The diagnostics reporter resolves its decision from environment
 	// configuration only, so startup failures (database initialization,
@@ -291,36 +295,7 @@ func runOpenPost(startupCtx context.Context) {
 	e.Use(echo.WrapMiddleware(telemetryRecorder.WrapHTTP))
 	e.Use(middleware.RequestID())
 	e.Use(apimiddleware.RecordClientClosedRequests())
-	e.Use(middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
-		LogLatency:      true,
-		LogRemoteIP:     true,
-		LogMethod:       true,
-		LogURIPath:      true,
-		LogRoutePath:    true,
-		LogRequestID:    true,
-		LogUserAgent:    true,
-		LogStatus:       true,
-		LogError:        true,
-		LogResponseSize: true,
-		HandleError:     true,
-		LogValuesFunc: func(c echo.Context, values middleware.RequestLoggerValues) error {
-			route := normalizedRequestRoute(values.RoutePath)
-			runtimeLogger.Info(
-				"http_request",
-				"method", values.Method,
-				"path", values.URIPath,
-				"route", route,
-				"consumer", requestConsumerClass(route, values.UserAgent, c.Request().Header.Get("X-OpenPost-Client")),
-				"status", values.Status,
-				"latency_ms", values.Latency.Milliseconds(),
-				"bytes_out", values.ResponseSize,
-				"remote_ip", values.RemoteIP,
-				"request_id", values.RequestID,
-				"error", values.Error,
-			)
-			return nil
-		},
-	}))
+	e.Use(operationallogging.RequestLogger())
 	e.Use(middleware.Recover())
 	e.Use(capturePanics(telemetryRecorder, diagnosticsReporter))
 	e.Use(observeHTTPFailures(telemetryRecorder, diagnosticsReporter))
@@ -371,7 +346,7 @@ func runOpenPost(startupCtx context.Context) {
 		}
 		// Incomplete settings could be saved when feedback defaulted to off.
 		// Keep the instance usable without sending reports to another recipient.
-		log.Printf("In-app feedback disabled: %v", err)
+		slog.Warn("feedback_disabled", "error", err)
 		feedbackService = feedback.NewService(db, feedback.Config{SupportURL: cfg.FeedbackSupportURL, AppVersion: version}, nil)
 	}
 
@@ -396,10 +371,10 @@ func runOpenPost(startupCtx context.Context) {
 		FirstParty: firstPartyIdentityProviders,
 	})
 	if err := identityService.SyncEnvironmentProvider(context.Background()); err != nil {
-		log.Printf("OIDC provider configuration is unavailable: %v", err)
+		slog.Warn("oidc_configuration_unavailable", "error", err)
 	}
 	if _, err := identityService.ApplyBreakGlassEmails(context.Background(), cfg.OIDCBreakGlassEmails); err != nil {
-		log.Printf("Failed to apply SSO break-glass account configuration: %v", err)
+		slog.Error("sso_recovery_configuration_failed", "error", err)
 	}
 	apiTokenService := apitokens.NewService(db)
 	sessionService := sessions.NewService(db)
@@ -503,7 +478,7 @@ func runOpenPost(startupCtx context.Context) {
 		fatalfWithDiagnostics(diagnosticsReporter, "failed to load provider app registry from database: %v", err)
 	}
 	if len(dbProviderApps) > 0 {
-		log.Printf("Loaded %d provider app config(s) from database", len(dbProviderApps))
+		slog.Debug("provider_apps_loaded", "count", len(dbProviderApps))
 	}
 	// Direct and file-backed environment values are the operator-owned layer
 	// and remain authoritative over administrator-managed database fallbacks.
@@ -561,17 +536,16 @@ func runOpenPost(startupCtx context.Context) {
 	if telegramConnectionService != nil {
 		telegramConnectionService.SetProviderReadiness(providerReadinessService)
 	}
-	if command.role.runsWeb() && telegramConnectionService != nil {
+	var retryTelegram bool
+	if command.role.runsWeb() && telegramConnectionService != nil && !slices.Contains(cfg.DisabledProviders, capabilities.ProviderTelegram) {
 		configureCtx, cancelConfigure := context.WithTimeout(context.Background(), 15*time.Second)
-		if err := telegramConnectionService.ConfigureWebhook(configureCtx, cfg.PublicURL); err != nil {
-			cancelConfigure()
-			if errors.Is(err, telegramservice.ErrProviderUnavailable) {
-				log.Printf("Telegram webhook registration skipped: provider readiness is unavailable")
-			} else {
-				fatalWithDiagnostics(diagnosticsReporter, "failed to configure Telegram webhook")
-			}
-		} else {
-			cancelConfigure()
+		configureErr := telegramConnectionService.ConfigureWebhook(configureCtx, cfg.PublicURL)
+		cancelConfigure()
+		if errors.Is(configureErr, telegramservice.ErrProviderUnavailable) {
+			slog.Warn("telegram_webhook_pending", "retry_in", "1m")
+			retryTelegram = true
+		} else if configureErr != nil {
+			fatalWithDiagnostics(diagnosticsReporter, "failed to configure Telegram webhook")
 		}
 	}
 	configured, providerEntries, err := platform.BuildAdapterRegistry(providerAppConfigs, platform.RegistryOptions{
@@ -607,7 +581,7 @@ func runOpenPost(startupCtx context.Context) {
 		fatalfWithDiagnostics(diagnosticsReporter, "failed to synchronize connector registry: %v", err)
 	}
 	for _, entry := range connectorRegistry.All() {
-		log.Printf("Loaded connector installation %s: %s", entry.InstallationID, entry.Status)
+		slog.Debug("connector_loaded", "installation_id", entry.InstallationID, "status", entry.Status)
 	}
 	publishSvc.SetConnectorRegistry(connectorRegistry, connectorStore)
 	if cfg.Edition == config.EditionCloud {
@@ -638,7 +612,7 @@ func runOpenPost(startupCtx context.Context) {
 		}
 	}
 	for _, entry := range providerEntries {
-		log.Printf("Registered provider adapter: %s", entry.Key)
+		slog.Debug("provider_registered", "provider", entry.Key)
 	}
 	publishSvc.SetProviderReadiness(providerReadinessService)
 	publishSvc.SetTelemetry(telemetryRecorder)
@@ -1045,7 +1019,7 @@ func runOpenPost(startupCtx context.Context) {
 		}
 		// Correcting old records is no reason to keep a server from starting.
 		if err := publishRecheckService.Schedule(context.Background()); err != nil {
-			log.Printf("Could not schedule the check of older Instagram posts: %v", err)
+			slog.Warn("instagram_recheck_schedule_failed", "error", err)
 		}
 	}
 
@@ -1226,7 +1200,7 @@ func runOpenPost(startupCtx context.Context) {
 			Zernio:                       cfg.Zernio,
 			Telemetry:                    telemetryRecorder,
 			DiagnosticsReporter:          diagnosticsReporter,
-			DiagnosticsIngester:          newDiagnosticsIngester(cfg, db),
+			DiagnosticsIngester:          newDiagnosticsIngester(cfg, db, authMailSender),
 			MediaHandler:                 mediaHandler,
 			TemplateRenderer:             templateRenderer,
 			PublicMediaVerifier:          publicMediaVerifier,
@@ -1242,6 +1216,9 @@ func runOpenPost(startupCtx context.Context) {
 
 	workerCtx, cancelWorker := context.WithCancel(context.Background())
 	defer cancelWorker()
+	if retryTelegram {
+		go retryTelegramWebhook(workerCtx, cfg.PublicURL, telegramConnectionService.ConfigureWebhook)
+	}
 	var inboxBackground *inboxProcess
 	if worker != nil {
 		go worker.Start(workerCtx)
@@ -1254,14 +1231,14 @@ func runOpenPost(startupCtx context.Context) {
 		if discordPresenceService != nil {
 			discordPresenceService.Start(workerCtx)
 		}
-		log.Printf("Starting OpenPost %s process", command.role)
+		slog.Info("workers_starting", "role", command.role)
 	}
 
 	var serverErrCh <-chan error
 	if command.role.runsWeb() {
 		address := listenAddress(cfg.Port)
-		log.Println("Starting OpenPost on " + address)
-		log.Println("OpenAPI spec available at http://localhost:" + cfg.Port + "/openapi.json")
+		slog.Info("http_starting", "address", address)
+		slog.Debug("openapi_available", "port", cfg.Port)
 		serverErrors := make(chan error, 1)
 		serverErrCh = serverErrors
 		go func() {
@@ -1276,7 +1253,7 @@ func runOpenPost(startupCtx context.Context) {
 	var runtimeErr error
 	select {
 	case sig := <-sigCh:
-		log.Printf("Shutting down after %s...", sig)
+		slog.Info("process_draining", "role", command.role, "signal", sig)
 	case err := <-serverErrCh:
 		if err != nil && err != http.ErrServerClosed {
 			runtimeErr = err
@@ -1299,15 +1276,44 @@ func runOpenPost(startupCtx context.Context) {
 		workerRuntime = inboxBackground
 	}
 	for _, err := range drainRuntime(shutdownCtx, readiness, webRuntime, workerRuntime) {
-		log.Printf("Process drain error: %v", err)
+		if errors.Is(err, context.DeadlineExceeded) {
+			slog.Warn("process_drain_timeout", "role", command.role, "timeout", processShutdownTimeout.String())
+		} else {
+			slog.Error("process_drain_failed", "role", command.role, "error", err)
+		}
 	}
 	cancelWorker()
 	closeTelemetry(telemetryRecorder)
 	if runtimeErr != nil {
-		log.Printf("Server error: %v", runtimeErr)
+		slog.Error("http_server_failed", "error", runtimeErr)
 		return
 	}
-	log.Printf("OpenPost %s process stopped", command.role)
+	slog.Info("process_stopped", "role", command.role)
+}
+
+// Registration is idempotent. A temporarily unavailable readiness check
+// must not leave the bot waiting for the next process restart.
+func retryTelegramWebhook(ctx context.Context, publicURL string, configure func(context.Context, string) error) {
+	for delay := time.Minute; ; delay = min(delay*2, 30*time.Minute) {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(delay):
+		}
+		attempt, cancel := context.WithTimeout(ctx, 15*time.Second)
+		err := configure(attempt, publicURL)
+		cancel()
+		switch {
+		case ctx.Err() != nil:
+			return
+		case err == nil:
+			slog.Info("telegram_webhook_registered")
+			return
+		case !errors.Is(err, telegramservice.ErrProviderUnavailable):
+			slog.Error("telegram_webhook_registration_failed")
+			return
+		}
+	}
 }
 
 func runCheckConfigCommand(cfg *config.Config, diagnosticsReporter *diagnostics.Reporter) {
@@ -1351,7 +1357,7 @@ func openApplicationDatabase(ctx context.Context, cfg *config.Config, command pr
 	}
 	closeDatabase := func() {
 		if closeErr := db.Close(); closeErr != nil {
-			log.Printf("database shutdown failed: %v", closeErr)
+			slog.Warn("database_close_failed", "error", closeErr)
 		}
 		stopBundledPostgres()
 	}
@@ -1547,7 +1553,7 @@ func runKeyRotationCommand(db *bun.DB, tokenEncryptor *crypto.TokenEncryptor, cl
 
 func closeTelemetry(recorder telemetry.Recorder) {
 	if closeErr := recorder.Close(); closeErr != nil {
-		log.Printf("PostHog shutdown failed: %v", closeErr)
+		slog.Warn("telemetry_close_failed", "error", closeErr)
 	}
 }
 
@@ -1618,7 +1624,7 @@ func closeDiagnostics(reporter *diagnostics.Reporter) {
 		return
 	}
 	if err := reporter.Close(); err != nil {
-		log.Printf("diagnostics shutdown failed: %v", err)
+		slog.Warn("diagnostics_close_failed", "error", err)
 	}
 }
 
@@ -1650,7 +1656,7 @@ func stopBundledPostgres() {
 // enabled only when the operator runs the official receiver and configures
 // the maintainer Discord webhook. The webhook URL is a secret: it is passed
 // by value and never logged here or anywhere downstream.
-func newDiagnosticsIngester(cfg *config.Config, db *bun.DB) *diagnostics.Ingester {
+func newDiagnosticsIngester(cfg *config.Config, db *bun.DB, sender notifications.EmailDeliveryPort) *diagnostics.Ingester {
 	if cfg == nil {
 		return diagnostics.NewIngester(diagnostics.IngestConfig{})
 	}
@@ -1659,7 +1665,26 @@ func newDiagnosticsIngester(cfg *config.Config, db *bun.DB) *diagnostics.Ingeste
 		ReceiverVersion:   version,
 		DB:                db,
 		DiscordWebhookURL: cfg.DiagnosticsDiscordWebhookURL,
-		DeploymentSecret:  cfg.JWTSecret,
+		OnDeliveryFailure: func(status string) {
+			if sender == nil || cfg.OwnerUserID == "" {
+				return
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			var recipient string
+			if err := db.NewRaw("SELECT email FROM users WHERE id=? AND is_admin AND email_verified_at IS NOT NULL", cfg.OwnerUserID).Scan(ctx, &recipient); err != nil {
+				slog.Error("alert_owner_lookup_failed", "error", err)
+				return
+			}
+			body := "OpenPost will retry automatically. Check Issues in the Owner console for missed alerts."
+			if status == discordwebhook.Rejected {
+				body = "Create a new Discord webhook, set OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL and restart the web process. Check Issues in the Owner console for missed alerts."
+			}
+			if err := sender.DeliverNotificationEmail(ctx, notifications.EmailMessage{Recipient: recipient, Title: "OpenPost could not deliver alerts to Discord", Body: body, IdempotencyKey: uuid.NewString()}); err != nil {
+				slog.Error("alert_owner_email_failed", "error", err)
+			}
+		},
+		DeploymentSecret: cfg.JWTSecret,
 	})
 }
 

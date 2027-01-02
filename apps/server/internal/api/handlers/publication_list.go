@@ -52,7 +52,7 @@ func (h *PublicationHandler) listPublicationsPage(ctx context.Context, input *Li
 
 	total, err := publicationListQuery(h.db, (*models.Publication)(nil), input, ranges, middleware.Actor(ctx), reviewerID).Count(ctx)
 	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to count publications")
+		return nil, huma.Error500InternalServerError("failed to count publications", err)
 	}
 
 	var publications []models.Publication
@@ -66,7 +66,7 @@ func (h *PublicationHandler) listPublicationsPage(ctx context.Context, input *Li
 		scanLimit++
 	}
 	if err := query.Limit(int64(scanLimit)).Scan(ctx); err != nil {
-		return nil, huma.Error500InternalServerError("failed to list publications")
+		return nil, huma.Error500InternalServerError("failed to list publications", err)
 	}
 	cursorHasMore := input.Cursor != "" && len(publications) > limit
 	if cursorHasMore {
@@ -329,7 +329,7 @@ func (h *PublicationHandler) countActivityBuckets(ctx context.Context, workspace
 		query = publicationauth.ScopeToReviewer(query, "publication.id", reviewerID)
 	}
 	if err := query.Scan(ctx, &counts); err != nil {
-		return counts, huma.Error500InternalServerError("failed to count publications")
+		return counts, huma.Error500InternalServerError("failed to count publications", err)
 	}
 	return counts, nil
 }

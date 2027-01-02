@@ -617,7 +617,7 @@ func (h *PostingScheduleHandler) GetNextAvailableSlot(api huma.API) {
 			ctx, h.db, input.WorkspaceID, now, loc, workspace.RandomDelayMinutes,
 		)
 		if err != nil {
-			return nil, huma.Error500InternalServerError(err.Error())
+			return nil, huma.Error500InternalServerError("failed to load posting schedule", err)
 		}
 
 		if nextSlotTime.IsZero() {

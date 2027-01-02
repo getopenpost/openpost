@@ -54,6 +54,10 @@ These are privacy-limited reports, not anonymous telemetry: each installation ge
 
 Delivery never blocks application work: bounded in-memory queue, short timeouts, backoff, drop-when-full, and hourly caps. `SIGKILL` and abrupt shutdowns cannot be caught, so delivery is best-effort.
 
+## Server logs
+
+Search for the request ID in `http_request` events. Server errors include the available cause at ERROR level. Successful health probes and static assets are omitted. Set `OPENPOST_DEBUG_LOGGING=true` and restart to include routine job activity. Turn it off again after troubleshooting.
+
 ## Configuration
 
 ```dotenv
@@ -117,7 +121,16 @@ Resolving a first-party diagnostic silences matching reports from the same and o
 
 Expired credentials, provider rate limits, temporary provider outages and incompatible database versions start as resolved. Three different installations reporting the same condition within an hour trigger an alert. After resolution, only observations since that decision count toward the threshold. A failed schema migration still alerts immediately. Its operation can include the migration number and an allowlisted failure category. SQL, paths and database messages stay in local logs.
 
-The receiver keeps Discord message grouping in memory per web process. Restarting a reporting installation keeps the group if its installation ID persists. Restarting the receiver clears its groups. Delivery is best effort. A failed write is retried at the next update interval while the group is active. Every incoming report still counts against the limits of its kind.
+The receiver keeps Discord message groups and delivery status in memory per web process. Restarting a reporting installation keeps the group if its installation ID persists. Restarting the receiver clears its groups. Every incoming report still counts against the limits of its kind.
+
+### When Discord alerts stop
+
+Check **Settings → OpenPost → Today** and open **Issues** for missed reports. When mail is configured, the web process sends one warning per outage to the configured owner's verified admin address. The optional `alert_delivery` field on `GET /api/v1/ready` and the owner overview reports the same problem. An alert delivery failure alone leaves the process ready.
+
+- `rejected` means Discord refused the webhook. Create a new webhook, update `OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL` or its secret file and restart the web process. It stops calling the rejected webhook until restart.
+- `retrying` means delivery is delayed. The receiver retries active first-party groups after a minute, doubling the delay up to 30 minutes and respecting any longer wait Discord requests. A successful write clears the warning.
+
+If only the previous message disappeared, the receiver posts a replacement with the current count. Stored issues remain available after the in-memory group expires.
 
 ## User feedback
 

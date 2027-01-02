@@ -21,7 +21,7 @@ OPENPOST_FEEDBACK_RECIPIENT="Example support team"
 
 Reports include the category, message and OpenPost version. Custom webhooks also receive the sender's name, email and current workspace, read from their account when the report is delivered. The queued job holds only the user and workspace IDs. Signed-in users can choose **Skip screenshot** to send text alone. Highlighting an area marks the full screenshot. Users can review or remove it before sending. Diagnostics are optional and have a separate preview.
 
-OpenPost queues reports locally and retries failed deliveries. **Report received** confirms that the instance saved the report. Administrators can check the delivery job for failures. Reports queued for a custom webhook stay out of the OpenPost team's channel if you switch back to the default.
+OpenPost queues reports locally and retries failed deliveries. If Discord refuses or removes a custom webhook, replace it and restart the process that delivers reports. **Report received** confirms that the instance saved the report. Administrators can check the delivery job for failures. Reports queued for a custom webhook stay out of the OpenPost team's channel if you switch back to the default.
 
 ## Privacy limits
 

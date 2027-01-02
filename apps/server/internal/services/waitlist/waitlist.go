@@ -34,6 +34,7 @@ type notificationPayload struct {
 }
 
 type Service struct {
+	delivery       discordwebhook.Delivery
 	signupLinkHash []byte
 	db             *bun.DB
 	webhookURL     string

@@ -16,6 +16,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/handlers"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/operational/logging"
 	"github.com/openpost/backend/internal/pgnotify/pgnotifytest"
 	"github.com/openpost/backend/internal/services/editoragent"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -58,7 +59,8 @@ func newEditorAgentServer(t *testing.T) (*echo.Echo, *bun.DB, *editoragent.Sessi
 	})
 	require.NoError(t, err)
 	e := echo.New()
-	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
+	e.Use(logging.RequestLogger())
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), OpenAPIConfig("1.0.0"))
 	handlers.NewEditorAgentHandler(db, browserAuthenticator{}).RegisterRoutes(api)
 	return e, db, session
 }
@@ -155,7 +157,8 @@ func TestOnlyWorkTheClientCanceledIsAClosedRequest(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			e := echo.New()
-			api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
+			e.Use(logging.RequestLogger())
+			api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), OpenAPIConfig("1.0.0"))
 			huma.Register(api, huma.Operation{OperationID: "work", Method: http.MethodGet, Path: "/work"},
 				func(context.Context, *struct{}) (*struct{}, error) {
 					if tc.left {

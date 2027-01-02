@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -548,7 +548,6 @@ func (s *Service) recordPermanentRefusal(ctx context.Context, account models.Soc
 	default:
 		return false, nil
 	}
-	log.Printf("[Messaging] collection refused account=%s platform=%s status=%d code=%s trace_id=%s retry_in=%s",
-		account.ID, account.Platform, providerError.StatusCode, providerError.Code, providerError.TraceID, permanentRefusalCadence)
+	slog.Warn("message_collection_refused", "account_id", account.ID, "platform", account.Platform, "status", providerError.StatusCode, "code", update.failure.code, "retry_in", permanentRefusalCadence.String())
 	return true, s.states.record(ctx, update)
 }

@@ -37,6 +37,8 @@ func TestLinkedInMemberDailyAnalyticsIncludesAllPostsWithoutListingAccess(t *tes
 				return jsonResponse(r, `{"elements":[{"metricType":"IMPRESSION","count":122,`+first+`}]}`), nil
 			}
 			return jsonResponse(r, `{"elements":[{"metricType":"IMPRESSION","count":728,`+second+`}],"paging":{"links":[{"rel":"next","href":"/rest/memberCreatorPostAnalytics?start=1"}]}}`), nil
+		case "COMMENT":
+			return jsonResponse(r, `{"elements":[{"metricType":"COMMENT","count":-1,`+second+`}]}`), nil
 		case "REACTION":
 			return jsonResponse(r, `{"elements":[{"metricType":{"com.linkedin.adsexternalapi.memberanalytics.v1.CreatorPostAnalyticsMetricTypeV1":"REACTION"},"count":0,`+first+`}]}`), nil
 		default:
@@ -57,7 +59,7 @@ func TestLinkedInMemberDailyAnalyticsIncludesAllPostsWithoutListingAccess(t *tes
 	require.Equal(t, "2026-01-01", meta["impressions"].PeriodEnd.Format(time.DateOnly))
 	values, _, err = rows[1].Measurements.ValuesAndMetadata("linkedin")
 	require.NoError(t, err)
-	require.Equal(t, AnalyticsValues{"impressions": 728}, values)
+	require.Equal(t, AnalyticsValues{"impressions": 728, "comments": -1}, values)
 }
 
 func TestLinkedInMemberDailyAnalyticsSkipsPagesAndProfileOnlyGrants(t *testing.T) {

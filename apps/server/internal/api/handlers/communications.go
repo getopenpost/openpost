@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -527,7 +526,7 @@ func (h *EngagementMessagingHandler) listConversations(ctx context.Context, inpu
 	}
 	states, err := h.messaging.ListSyncStates(ctx, middleware.Actor(ctx), input.WorkspaceID)
 	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to load message sync state")
+		return nil, huma.Error500InternalServerError("failed to load message sync state", err)
 	}
 	safeStates := make([]MessageSyncState, 0, len(states))
 	for _, state := range states {
@@ -562,8 +561,7 @@ func (h *EngagementMessagingHandler) listConversationMessages(ctx context.Contex
 		if errors.Is(err, messaging.ErrAccessDenied) {
 			return nil, huma.Error403Forbidden("workspace access denied")
 		}
-		log.Printf("failed to load conversation %s in workspace %s: %v", input.ConversationID, input.WorkspaceID, err)
-		return nil, huma.Error500InternalServerError("failed to load conversation")
+		return nil, huma.Error500InternalServerError("failed to load conversation", err)
 	}
 	return &ListMessagesOutput{Body: MessagePage{
 		Items: page.Items, NextCursor: encodeMessageCursor(page.NextCursor),
@@ -678,7 +676,7 @@ func messagingHTTPError(err error, fallback string) error {
 	case errors.Is(err, messaging.ErrNotFound):
 		return huma.Error404NotFound("conversation not found")
 	default:
-		return huma.Error500InternalServerError(fallback)
+		return huma.Error500InternalServerError(fallback, err)
 	}
 }
 

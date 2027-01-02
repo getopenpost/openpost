@@ -15,6 +15,7 @@ import (
 )
 
 type DiscordDestination struct {
+	delivery   discordwebhook.Delivery
 	webhookURL string
 	client     *http.Client
 }
@@ -65,7 +66,7 @@ func (d *DiscordDestination) Deliver(ctx context.Context, report Report) error {
 	if err != nil {
 		return err
 	}
-	return discordwebhook.SendBody(ctx, d.client, d.webhookURL, body, contentType)
+	return d.delivery.SendBody(ctx, d.client, d.webhookURL, body, contentType)
 }
 
 func withDiagnostics(fields []discordEmbedField, diagnostics *Diagnostics) []discordEmbedField {

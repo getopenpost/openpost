@@ -4,7 +4,7 @@ package database
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -28,17 +28,15 @@ type poolConfig struct {
 }
 
 func poolConfigForRole(role string) poolConfig {
+	// All 22 workers check stale leases on the same interval. Leave room
+	// for two other callers during that burst in both worker roles.
 	config := poolConfig{
-		MaxOpenConnections:    20,
+		MaxOpenConnections:    24,
 		ConnectionMaxLifetime: 30 * time.Minute,
 		ConnectionMaxIdleTime: 30 * time.Minute,
 	}
 	switch normalizeRole(role) {
 	case "web":
-		config.MaxOpenConnections = 16
-	case "worker":
-		// About two workers per connection (jobregistry.Lanes): most of a job's
-		// time goes to a network, a model or storage, not to the database.
 		config.MaxOpenConnections = 16
 	case "migrate", "maintenance":
 		config.MaxOpenConnections = 2
@@ -99,20 +97,13 @@ func Open(dsn, role string) (*bun.DB, error) {
 func openConfigured(connConfig *pgx.ConnConfig, role string) *bun.DB {
 	configureQueryModes(connConfig)
 	pool := poolConfigForRole(role)
-	log.Printf(
-		"PostgreSQL connection pool configured: role=%s max_open=%d max_idle=%d max_lifetime=%s max_idle_time=%s",
-		normalizeRole(role),
-		pool.MaxOpenConnections,
-		pool.MaxIdleConnections,
-		pool.ConnectionMaxLifetime,
-		pool.ConnectionMaxIdleTime,
-	)
+	slog.Info("database_pool_configured", "role", normalizeRole(role), "max_open", pool.MaxOpenConnections, "max_idle", pool.MaxIdleConnections, "max_lifetime", pool.ConnectionMaxLifetime, "max_idle_time", pool.ConnectionMaxIdleTime)
 	sqldb := stdlib.OpenDB(*connConfig, stdlib.OptionAfterConnect(scanTimesInUTC))
 	sqldb.SetMaxOpenConns(pool.MaxOpenConnections)
 	sqldb.SetMaxIdleConns(pool.MaxIdleConnections)
 	sqldb.SetConnMaxLifetime(pool.ConnectionMaxLifetime)
 	sqldb.SetConnMaxIdleTime(pool.ConnectionMaxIdleTime)
-	return bun.NewDB(sqldb, pgdialect.New()).WithQueryHook(newPoolObserverHook(log.Printf))
+	return bun.NewDB(sqldb, pgdialect.New()).WithQueryHook(newPoolObserverHook(slog.Default()))
 }
 
 // OpenPool returns a native pgx pool for work that database/sql cannot carry,

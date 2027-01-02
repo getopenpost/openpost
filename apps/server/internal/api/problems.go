@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"sync"
 
@@ -26,8 +25,8 @@ const (
 var installProblemDetailsOnce sync.Once
 
 // InstallProblemDetails replaces Huma's error constructor for the process:
-// every error is a problem with a stable code, and server faults drop their
-// causes before that problem is built.
+// every error is a problem with a stable code, and server faults keep their
+// causes private for the request log.
 func InstallProblemDetails() {
 	installProblemDetailsOnce.Do(func() {
 		handlers.InstallProblemDetails()
@@ -47,28 +46,15 @@ func publicProblem(base problemConstructor, ctx huma.Context, status int, msg st
 	if ctx != nil && middleware.ClientClosedRequest(ctx.Context()) && onlyCanceled(errs) {
 		return base(ctx, middleware.StatusClientClosedRequest, "client closed request")
 	}
-	causes := make([]string, 0, len(errs))
-	busy := false
 	for _, err := range errs {
-		if err == nil {
-			continue
+		if database.IsContention(err) {
+			if ctx != nil {
+				ctx.SetHeader("Retry-After", busyRetryAfterSeconds)
+			}
+			return base(ctx, http.StatusServiceUnavailable, busyDetail, errs...)
 		}
-		causes = append(causes, err.Error())
-		busy = busy || database.IsContention(err)
 	}
-	attrs := []any{"status", status, "detail", msg, "causes", causes}
-	if ctx != nil {
-		attrs = append(attrs, "method", ctx.Method(), "path", ctx.URL().Path)
-	}
-	if busy {
-		slog.Warn("api request hit a busy database", attrs...)
-		if ctx != nil {
-			ctx.SetHeader("Retry-After", busyRetryAfterSeconds)
-		}
-		return base(ctx, http.StatusServiceUnavailable, busyDetail)
-	}
-	slog.Error("api request failed", attrs...)
-	return base(ctx, status, msg)
+	return base(ctx, status, msg, errs...)
 }
 
 // onlyCanceled keeps a real failure in the log even when the client has left.

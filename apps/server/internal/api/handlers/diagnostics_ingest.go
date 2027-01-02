@@ -129,7 +129,7 @@ func (h *IngestHandler) ingest(ctx context.Context, input *IngestDiagnosticsInpu
 		if errors.Is(err, diagnostics.ErrIngestQuota) {
 			return nil, huma.Error429TooManyRequests("diagnostics quota reached; backing off")
 		}
-		return nil, huma.Error503ServiceUnavailable("diagnostics storage unavailable")
+		return nil, huma.Error503ServiceUnavailable("diagnostics storage unavailable", err)
 	}
 	output := &IngestDiagnosticsOutput{}
 	output.Body.Accepted = true

@@ -21,20 +21,24 @@ var (
 
 type Logger struct {
 	logger *slog.Logger
+	level  *slog.LevelVar
 	flush  func()
 }
 
 func New(output io.Writer, service, revision string) *Logger {
-	handler := slog.NewJSONHandler(output, &slog.HandlerOptions{ReplaceAttr: replaceAttribute})
+	level := new(slog.LevelVar)
+	handler := slog.NewJSONHandler(output, &slog.HandlerOptions{Level: level, ReplaceAttr: replaceAttribute})
 	flush := func() {}
 	if buffered, ok := output.(*Writer); ok {
 		flush = buffered.Flush
 	}
-	return &Logger{flush: flush, logger: slog.New(handler).With(
+	return &Logger{level: level, flush: flush, logger: slog.New(handler).With(
 		"service", strings.TrimSpace(service),
 		"revision", normalizedRevision(revision),
 	)}
 }
+
+func (l *Logger) EnableDebug() { l.level.Set(slog.LevelDebug) }
 
 // Flush writes out every line logged so far.
 func (l *Logger) Flush() {
@@ -150,6 +154,12 @@ func redactURI(candidate string) string {
 	parsed, err := url.Parse(trimmed)
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
 		return candidate
+	}
+	// Discord webhook credentials and Telegram bot tokens live in
+	// paths, so stripping a query alone cannot protect them.
+	if strings.Contains(parsed.Path, "/webhooks/") || strings.HasPrefix(parsed.Path, "/bot") {
+		parsed.Path = ""
+		parsed.RawPath = ""
 	}
 	parsed.User = nil
 	parsed.RawQuery = ""

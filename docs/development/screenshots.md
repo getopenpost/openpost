@@ -60,4 +60,4 @@ Raw captures and diagnostics stay in `apps/mobile/artifacts/screenshots/`. The g
 
 For local iteration with an already compiled simulator app, set `OPENPOST_SCREENSHOT_APP` to its absolute `.app` path. Native dependency changes require a fresh build.
 
-The weekly refresh workflow captures the mobile gallery on macOS before framing the web screenshots. It opens the existing screenshot review PR when either set changes. Inspect every phone before merging. A failed native capture blocks the refresh rather than publishing old images.
+The weekly refresh workflow captures the mobile gallery on macOS before framing the web screenshots. It opens the existing screenshot review PR when either set changes. Inspect every phone before merging. When the native capture fails, the run refreshes only the web screenshots and the next run tries the gallery again.

@@ -51,14 +51,21 @@ function command(executable, args, options = {}) {
   return result.stdout?.trim();
 }
 
-async function run(executable, args, options = {}) {
+async function run(executable, args, { minutes, ...options } = {}) {
   await new Promise((resolve, reject) => {
     const child = spawn(executable, args, { cwd: root, stdio: "inherit", ...options });
     activeChild = child;
+    const timers = [];
+    if (minutes) {
+      const stop = (signal, after) => timers.push(setTimeout(() => child.kill(signal), after));
+      stop("SIGTERM", minutes * 60_000);
+      stop("SIGKILL", minutes * 60_000 + 30_000);
+    }
     child.on("error", reject);
-    child.on("exit", (code) => {
+    child.on("exit", (code, signal) => {
+      timers.forEach(clearTimeout);
       activeChild = undefined;
-      code === 0 ? resolve() : reject(new Error(`${executable} exited ${code}`));
+      code === 0 ? resolve() : reject(new Error(`${executable} exited ${code ?? signal}`));
     });
   });
 }
@@ -108,14 +115,7 @@ try {
     if (Date.now() >= deadline) throw new Error("Metro did not become ready.");
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
-  if (process.env.OPENPOST_SCREENSHOT_APP) {
-    command("xcrun", ["simctl", "install", simulator, process.env.OPENPOST_SCREENSHOT_APP]);
-  } else {
-    await run("bun", ["run", "ios", "--", "--device", simulator, "--no-bundler"], {
-      cwd: mobile,
-      env,
-    });
-  }
+  await Promise.all([bundleApp(), installApp()]);
   for (const scheme of ["light", "dark"]) {
     command("xcrun", ["simctl", "ui", simulator, "appearance", scheme]);
     const startedAt = Date.now();
@@ -138,6 +138,33 @@ try {
   await run("bun", ["scripts/render-mobile-gallery.mjs", output]);
 } finally {
   cleanup();
+}
+
+// A hosted Mac needs minutes for the first bundle, longer than a flow waits for
+// its first screen. Build the one the app will ask for before the app opens.
+async function bundleApp() {
+  const server = `http://localhost:${port}`;
+  const manifest = await fetch(server, {
+    headers: { accept: "application/json", "expo-platform": "ios" },
+  });
+  const { launchAsset } = await manifest.json();
+  const { pathname, search } = new URL(launchAsset.url);
+  const bundle = await fetch(`${server}${pathname}${search}`, {
+    signal: AbortSignal.timeout(20 * 60_000),
+  });
+  if (!bundle.ok) throw new Error(`The app bundle failed: ${(await bundle.text()).slice(0, 2000)}`);
+  await bundle.arrayBuffer();
+}
+
+async function installApp() {
+  if (process.env.OPENPOST_SCREENSHOT_APP) {
+    command("xcrun", ["simctl", "install", simulator, process.env.OPENPOST_SCREENSHOT_APP]);
+    return;
+  }
+  await run("bun", ["run", "ios", "--", "--device", simulator, "--no-bundler"], {
+    cwd: mobile,
+    env,
+  });
 }
 
 // Maestro keeps relative captures within each run's artifact directory. Copy
@@ -212,7 +239,8 @@ async function runFlow(flow, extraEnv, scheme, contentSize) {
         ...Object.entries(extraEnv).flatMap(([key, value]) => ["-e", `${key}=${value}`]),
         `apps/mobile/tests/screenshots/${flow}.yaml`,
       ],
-      { env },
+      // Maestro can hang after a crash. The longest flow takes about 6 minutes.
+      { env, minutes: 15 },
     );
 
   resetAppData(simulator);

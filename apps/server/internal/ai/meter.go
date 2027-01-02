@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"net"
 	"net/http"
 )
 
@@ -47,17 +48,35 @@ func priced[T any](ctx context.Context, m Meter, estimate int64, call func() (T,
 	amount := estimate
 	if usd != nil && *usd >= 0 && *usd < 1e6 {
 		amount = int64(math.Round(*usd * 1e6))
-	} else if refused(err) {
+	} else if notCharged(err) {
 		amount = 0
 	}
 	settle(amount)
 	return result, err
 }
 
-func refused(err error) bool {
-	var p *ProviderError
-	return errors.Is(err, ErrImageRejected) || (errors.As(err, &p) && p.StatusCode >= 400 && p.StatusCode < 500 && p.StatusCode != http.StatusRequestTimeout)
+// notCharged reports a call that cost nothing for certain: it never reached
+// the provider, or the provider answered that it refused or failed. After a
+// timeout or a lost answer the work may have been done and paid.
+func notCharged(err error) bool {
+	if errors.Is(err, ErrImageRejected) {
+		return true
+	}
+	if network := (*net.OpError)(nil); errors.As(err, &network) {
+		return network.Op == "dial"
+	}
+	if answer := (*ProviderError)(nil); errors.As(err, &answer) {
+		switch answer.StatusCode {
+		case http.StatusRequestTimeout, http.StatusGatewayTimeout, statusOriginTimeout:
+			return false
+		}
+		return answer.StatusCode >= http.StatusBadRequest
+	}
+	return false
 }
+
+// statusOriginTimeout is Cloudflare's answer when the server behind it is late.
+const statusOriginTimeout = 524
 
 func (m metered) Generate(ctx context.Context, r GenerateRequest) (GenerateResult, error) {
 	return priced(ctx, m.meter, r.estimate(), func() (GenerateResult, *float64, error) {
@@ -109,7 +128,7 @@ func (m directImages) GenerateImage(ctx context.Context, r ImageRequest) (ImageR
 	result, err := m.provider.GenerateImage(ctx, r)
 	if result.CostMicrousd != nil {
 		amount = *result.CostMicrousd
-	} else if refused(err) {
+	} else if notCharged(err) {
 		amount = 0
 	}
 	settle(amount)
@@ -134,7 +153,7 @@ func (m queuedImages) SubmitImage(ctx context.Context, r ImageRequest) (string, 
 		return "", err
 	}
 	id, err := m.ImageProvider.SubmitImage(ctx, r)
-	if refused(err) {
+	if notCharged(err) {
 		amount = 0
 	}
 	settle(amount)

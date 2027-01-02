@@ -13,9 +13,9 @@ export function endedAccessLines(
 	left: { tokens: number; apps: number } = { tokens: 0, apps: 0 }
 ): string[] {
 	return [
-		ended?.tokens && m.ended_access_tokens({ count: formatCount(ended.tokens) }),
-		ended?.apps && m.ended_access_apps({ count: formatCount(ended.apps) }),
-		left.tokens && m.ended_access_tokens_left({ count: formatCount(left.tokens) }),
-		left.apps && m.ended_access_apps_left({ count: formatCount(left.apps) })
-	].filter((line) => typeof line === 'string');
+		ended?.tokens ? m.ended_access_tokens({ count: formatCount(ended.tokens) }) : '',
+		ended?.apps ? m.ended_access_apps({ count: formatCount(ended.apps) }) : '',
+		left.tokens ? m.ended_access_tokens_left({ count: formatCount(left.tokens) }) : '',
+		left.apps ? m.ended_access_apps_left({ count: formatCount(left.apps) }) : ''
+	].filter(Boolean);
 }

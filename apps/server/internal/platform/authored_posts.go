@@ -59,8 +59,8 @@ type AuthoredPostRequest struct {
 // caller tells missing permission, a rate limit and an outage apart.
 type AuthoredPostPage struct {
 	Posts []AuthoredPost
-	// Next is the position after the newest post returned. Without new posts it
-	// repeats the request's position.
+	// Next is the position after everything this read saw, including posts it
+	// left out. When it saw nothing it repeats the request's position.
 	Next string
 	// More reports that newer posts remain. Reading again from Next returns them.
 	More bool

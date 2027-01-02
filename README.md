@@ -106,7 +106,7 @@
     <td valign="top"><img src="./assets/brand/features/workspaces.svg" alt="" width="32" height="32" align="left"> <strong><a href="https://openpo.st/docs/guides/workspaces">Teams and workspaces</a></strong><br>Give each brand or client a workspace with its own accounts, media, roles, and approvals.</td>
   </tr>
   <tr>
-    <td colspan="2" valign="top"><img src="./assets/brand/features/repost.svg" alt="" width="32" height="32" align="left"> <strong><a href="https://openpo.st/docs/workflows/copy-new-posts">Copy new posts</a></strong><br>Keep posting in the app you like. OpenPost publishes each new post from X, Bluesky, Mastodon, Pixelfed, Threads, Instagram, a Facebook Page, or YouTube on your other accounts. Copying from X needs OpenPost Cloud.</td>
+    <td colspan="2" valign="top"><img src="./assets/brand/features/repost.svg" alt="" width="32" height="32" align="left"> <strong><a href="https://openpo.st/docs/workflows/copy-new-posts">Copy new posts</a></strong><br>Keep posting in the app you like. OpenPost copies each new post from X, Bluesky, Mastodon, Pixelfed, Threads, Instagram, a Facebook Page, or YouTube to your other accounts, or drafts it when you should look first. Copying from X needs OpenPost Cloud.</td>
   </tr>
 </table>
 

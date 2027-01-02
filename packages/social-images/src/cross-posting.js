@@ -3,7 +3,8 @@ export const crossPostingSlug = "cross-post-automatically";
 
 // One set of facts per network. Every page below reads from it, so two pages cannot disagree.
 // `files`, `marks` (what an author can mark) and `keeps` (what a copy can keep) decide which copies
-// wait. They describe what OpenPost sends, so check them against the server before changing them.
+// wait. They describe what OpenPost Cloud does, where Instagram, Threads and Facebook connect
+// through Zernio, so check them against the server before changing them.
 const networks = {
   x: {
     name: "X",
@@ -73,10 +74,12 @@ const networks = {
     media: "Up to 20 pictures and videos",
     files: 20,
     threads: "Yes",
-    keeps: ["sensitive"],
-    marks: ["sensitive"],
-    polls: true,
-    from: "Threads doesn’t tell apps whether your profile is private. If it is, choose Ask me first so nothing leaves without you.",
+    keeps: [],
+    marks: [],
+    polls: false,
+    drafts: true,
+    soon: "A new post is usually noticed within half an hour.",
+    from: "On OpenPost Cloud, a copy from Threads never goes out by itself. The connection doesn’t say who a post is for, so you publish each draft.",
     sources: [
       {
         label: "Threads: text, video and carousel limits",
@@ -117,7 +120,7 @@ const networks = {
     keeps: [],
     marks: [],
     polls: false,
-    notice: "posts and Reels",
+    soon: "A new post or Reel is usually noticed within half an hour.",
     from: "Stories are not copied. Instagram doesn’t tell apps when a post is for close friends. If you share such posts, choose Ask me first.",
     sources: [
       {
@@ -292,9 +295,8 @@ const pairs = [
     watch: [
       "Aim for 300 characters if you know a post goes to both.",
       "A carousel that mixes pictures and video has to be split, because Bluesky takes one or the other.",
-      "Describe your pictures. OpenPost brings along the descriptions you wrote on Threads.",
+      "Describe your pictures, so that people who can’t see them know what they show.",
     ],
-    waits: ["A carousel with both pictures and video waits for you."],
   },
   {
     from: "instagram",
@@ -339,11 +341,10 @@ const placeOf = (key) => (key === "facebook" ? "a Facebook Page" : networks[key]
 
 /** How soon a new post is noticed. A quiet account is looked at less often. */
 function soon(from) {
-  const wait =
-    from.threads === "Yes"
-      ? " It waits a few minutes after the last part of a thread, so the thread is copied whole."
-      : "";
-  return `OpenPost looks for new ${from.name} ${from.notice ?? "posts"} about every 3 minutes, and less often once the account has been quiet for a week.${wait}`;
+  return (
+    from.soon ??
+    `OpenPost looks for new ${from.name} posts about every 3 minutes, and less often once the account has been quiet for a week. It waits a few minutes after the last part of a thread, so the thread is copied whole.`
+  );
 }
 
 /** What a copy of this pair keeps back for the author, from the facts of both networks. */
@@ -352,7 +353,11 @@ function waiting(pair) {
   const to = networks[pair.to];
   const items = [...(pair.waits ?? [])];
   if (from.files > to.files) {
-    items.push(`A post with more than ${to.files} pictures or videos waits for you to choose.`);
+    items.push(
+      from.drafts
+        ? `If a post has more than ${to.files} pictures or videos, choose which ones go out.`
+        : `A post with more than ${to.files} pictures or videos waits for you to choose.`,
+    );
   }
   const lost = from.marks.filter((mark) => !to.keeps.includes(mark));
   if (lost.length) {
@@ -363,17 +368,73 @@ function waiting(pair) {
   return items;
 }
 
+/** How OpenPost copies this pair, and what it leaves to the author. */
+function copying(pair) {
+  const from = networks[pair.from];
+  const to = networks[pair.to];
+  const setup = `Connect both accounts to OpenPost, open Automations and choose Copy new posts. Pick ${from.name} under From and ${to.name} under To. You keep posting in the ${from.name} app, and`;
+  const items = [
+    soon(from),
+    ...(from.from ? [from.from] : []),
+    "Write #nocopy in a post to keep it where it is.",
+  ];
+  const links = [
+    {
+      label: "Set up copying, step by step",
+      href: "https://openpo.st/docs/workflows/copy-new-posts",
+    },
+  ];
+  const separate = "After a copy is out, editing or deleting the original doesn’t change it.";
+  if (from.drafts) {
+    return [
+      {
+        title: "Get a draft of each new post",
+        text: `${setup} each new post becomes a draft for ${to.name}.`,
+        items,
+        links,
+      },
+      {
+        title: "Check the draft, then publish it",
+        text: "A notification opens the draft. Publish it as it is, or change it first.",
+        items: [
+          "The draft doesn’t say whether the original had a poll, quoted someone or was a reply. Compare the two before you publish.",
+          ...waiting(pair),
+          separate,
+        ],
+      },
+    ];
+  }
+  return [
+    {
+      title: "Have each new post copied for you",
+      text: `${setup} only posts from then on are copied.`,
+      items,
+      links,
+    },
+    {
+      title: "Some posts wait for you",
+      text: "OpenPost publishes a copy by itself when nothing would be lost. Otherwise it makes a draft and tells you why. You can also choose Ask me first and check every copy.",
+      items: [
+        ...waiting(pair),
+        "Replies to other people, reposts and quotes are never copied.",
+        separate,
+      ],
+    },
+  ];
+}
+
 function pairGuide(pair) {
   const from = networks[pair.from];
   const to = networks[pair.to];
   const place = placeOf(pair.to);
+  const automatically = from.drafts ? "" : " automatically";
   return {
     slug: slugOf(pair),
     pair: { from: pair.from, to: pair.to, fromName: from.name, toName: to.name },
     reviewedAt,
-    pageTitle: `Cross-post from ${from.name} to ${to.name} automatically - OpenPost`,
-    question: `How do I cross-post from ${from.name} to ${place} automatically?`,
-    socialDescription: `What fits when you copy a post from ${from.name} to ${place}, what to check by hand, and how to have each new post copied for you.`,
+    pageTitle: `Cross-post from ${from.name} to ${to.name}${automatically} - OpenPost`,
+    question: `How do I cross-post from ${from.name} to ${place}${automatically}?`,
+    socialDescription: `What fits when you copy a post from ${from.name} to ${place}, what to check by hand, and how to have each new post ${from.drafts ? "drafted" : "copied"} for you.`,
     answer: pair.answer,
     sections: [
       {
@@ -395,30 +456,7 @@ function pairGuide(pair) {
         text: "You need no tool for a post now and then. These are the things that get lost.",
         items: pair.watch,
       },
-      {
-        title: "Have each new post copied for you",
-        text: `Connect both accounts to OpenPost, open Automations and choose Copy new posts. Pick ${from.name} under From and ${to.name} under To. You keep posting in the ${from.name} app, and only posts from then on are copied.`,
-        items: [
-          soon(from),
-          ...(from.from ? [from.from] : []),
-          "Write #nocopy in a post to keep it where it is.",
-        ],
-        links: [
-          {
-            label: "Set up copying, step by step",
-            href: "https://openpo.st/docs/workflows/copy-new-posts",
-          },
-        ],
-      },
-      {
-        title: "Some posts wait for you",
-        text: "OpenPost publishes a copy by itself when nothing would be lost. Otherwise it makes a draft and tells you why. You can also choose Ask me first and check every copy.",
-        items: [
-          ...waiting(pair),
-          "Replies to other people, reposts and quotes are never copied.",
-          "After a copy is out, editing or deleting the original doesn’t change it.",
-        ],
-      },
+      ...copying(pair),
     ],
     sources: [
       ...from.sources,
@@ -484,6 +522,7 @@ export const crossPostingGuide = {
         "You can wait 10 minutes or an hour before a copy goes out, which leaves time to fix a mistake.",
         "Your LinkedIn and TikTok accounts can receive copies in OpenPost, but it can’t copy from them.",
         "Copying from X works on OpenPost Cloud only.",
+        "On OpenPost Cloud, copies from Threads and Facebook Pages are drafts that you publish.",
       ],
       links: [
         {

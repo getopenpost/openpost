@@ -293,7 +293,7 @@ export const comparisonGuides = [
         title: "Ferryman copies from more places",
         text: "Both tools notice what you publish in a network’s own app and post it to your other accounts. Ferryman covers origins that OpenPost doesn’t, and more places to send copies to.",
         items: [
-          "It copies new posts from a public LinkedIn profile, TikTok videos, and Twitch clips you mark as Featured. OpenPost can’t copy from any of those three.",
+          "It copies new posts from LinkedIn and TikTok, and Twitch clips you mark as Featured. OpenPost can’t copy from any of those three.",
           "It can send copies to Substack Notes, Tumblr and Dev.to, which OpenPost doesn’t publish to.",
           "It has a tool for moving older Shorts, TikToks and Instagram videos to your other accounts. OpenPost only copies what you publish after you turn a rule on.",
         ],
@@ -315,7 +315,7 @@ export const comparisonGuides = [
       openPostPlans,
       {
         title: "OpenPost copies from eight networks, and asks when a post doesn’t fit",
-        text: "You can copy from X, Bluesky, Mastodon, Threads, Instagram, Pixelfed, Facebook Pages and YouTube. Copying from X works on OpenPost Cloud only. Each rule can send copies by itself or ask you first.",
+        text: "You can copy from X, Bluesky, Mastodon, Threads, Instagram, Pixelfed, Facebook Pages and YouTube. Each rule can send copies by itself or ask you first. On OpenPost Cloud, copies from Threads and Facebook Pages always ask first. Copying from X works on OpenPost Cloud only.",
         items: [
           "A copy that would lose a picture, a poll or a content warning waits as a draft, and you get a message saying why.",
           "A long post becomes a thread where the network has threads. Links are never cut.",

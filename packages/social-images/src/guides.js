@@ -188,7 +188,10 @@ export const marketingGuides = [
               "Auto-retweet",
               "Yes. Repost your own post after a delay, or once it has enough likes",
             ],
-            ["Post to LinkedIn too", "Yes, with a version of the text for each network"],
+            [
+              "Post to LinkedIn through Taplio",
+              "Yes, directly, with a version of the text for each network",
+            ],
             [
               "Analytics",
               "Yes. For X it is off until you turn it on, because reading from X uses your budget",

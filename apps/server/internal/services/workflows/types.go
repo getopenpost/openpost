@@ -219,6 +219,9 @@ type EffectResult struct {
 	// Pending returns control to the database queue while a native durable
 	// operation finishes. Repeating the effect uses the same run/step identity.
 	Pending bool
+	// RetryAfter is when to repeat a pending effect that will not be done in
+	// seconds. Zero repeats it soon.
+	RetryAfter time.Duration
 }
 
 type Actions interface {

@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openpost/backend/internal/jobregistry"
+	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/publicationbuilder"
 	"github.com/openpost/backend/internal/services/workflows"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -74,4 +77,77 @@ func TestWorkflowBuilderNodeTestShowsPostsWithoutCommitting(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, publicationbuilder.BuildStateReady, build.State, "a node test never commits the build to a draft")
 	require.Empty(t, build.PublicationID)
+}
+
+func TestWorkflowBuildsTakeTurnsAndLeaveAPlaceForThePerson(t *testing.T) {
+	t.Parallel()
+	server := newPublicationBuildTestServer(t)
+	actions := workflowActions{builds: server.handler}
+	authority := workspaceaccess.StoredAuthority{UserID: "user-1", WorkspaceID: "ws-1", OrganizationID: "org-1", AssuredAt: server.handler.now()}
+	start := func(run string) workflows.EffectResult {
+		result, err := actions.build(t.Context(), workflows.EffectRequest{
+			RunID: run, StepID: "build", Kind: workflows.KindBuild, Authority: authority,
+			Inputs: map[string]any{"text": "News of " + run, "social_set_id": "founder-set"},
+		})
+		require.NoError(t, err, run)
+		require.True(t, result.Pending, run)
+		return result
+	}
+	end := func(id string) {
+		_, err := server.db.NewUpdate().Model((*publicationbuilder.BuildRecord)(nil)).Set("state = ?", publicationbuilder.BuildStateCancelled).Where("id = ?", id).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	first, second := start("run-1"), start("run-2")
+	require.NotEmpty(t, first.Output["build_id"])
+	require.NotEmpty(t, second.Output["build_id"])
+
+	third := start("run-3")
+	require.Empty(t, third.Output["build_id"], "two runs are building, so this one waits for its turn")
+	require.NotZero(t, third.RetryAfter)
+
+	running, err := server.handler.application.Get(t.Context(), "user-1", first.Output["build_id"].(string))
+	require.NoError(t, err)
+	byHand, _, err := server.handler.application.Enqueue(t.Context(), publicationbuilder.CreateBuildRequest{
+		WorkspaceID: "ws-1", CreatedByID: "user-1", IdempotencyKey: "by-hand-1", Authority: authority, Input: running.Input,
+	})
+	require.NoError(t, err, "workflows never take the last place")
+	end(byHand.ID)
+	end(running.ID)
+	require.NotEmpty(t, start("run-3").Output["build_id"])
+}
+
+func TestWorkflowBuildsThatWaitedForTheAllowanceTakeTurnsToo(t *testing.T) {
+	t.Parallel()
+	server := newPublicationBuildTestServer(t)
+	actions := workflowActions{builds: server.handler}
+	authority := workspaceaccess.StoredAuthority{UserID: "user-1", WorkspaceID: "ws-1", OrganizationID: "org-1", AssuredAt: server.handler.now()}
+	request := func(run string) workflows.EffectRequest {
+		return workflows.EffectRequest{
+			RunID: run, StepID: "build", Kind: workflows.KindBuild, Authority: authority,
+			Inputs: map[string]any{"text": "News of " + run, "social_set_id": "founder-set"},
+		}
+	}
+	_, err := server.db.NewInsert().Model(&models.BillingSubscription{OrganizationID: "org-1", WorkspaceID: "ws-1", Provider: "paddle", ProviderCustomerID: "customer", ProviderSubscriptionID: "subscription", PlanID: "founder", Status: "active"}).Exec(t.Context())
+	require.NoError(t, err)
+	paused, err := actions.build(t.Context(), request("paused"))
+	require.NoError(t, err)
+	_, err = server.db.NewUpdate().Model((*publicationbuilder.BuildRecord)(nil)).
+		Set("state = ?, error_code = ?", publicationbuilder.BuildStateFailed, aiusage.AllowanceCode).
+		Where("id = ?", paused.Output["build_id"]).Exec(t.Context())
+	require.NoError(t, err)
+	_, err = server.db.NewUpdate().Model((*models.Job)(nil)).Set("status = ?", jobregistry.StatusFailed).
+		Where("type = ?", jobregistry.TypePublicationBuild).Exec(t.Context())
+	require.NoError(t, err)
+	for _, run := range []string{"run-1", "run-2"} {
+		_, err = actions.build(t.Context(), request(run))
+		require.NoError(t, err)
+	}
+
+	resumed := request("paused")
+	resumed.ResumeAfterAllowance = true
+	waiting, err := actions.build(t.Context(), resumed)
+	require.NoError(t, err)
+	require.True(t, waiting.Pending)
+	require.NotZero(t, waiting.RetryAfter)
+	require.Equal(t, aiusage.AllowanceCode, waiting.Output["reason"], "the next look still resumes the same build")
 }

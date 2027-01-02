@@ -329,7 +329,7 @@ func (application *Application) Enqueue(ctx context.Context, request CreateBuild
 		if countErr != nil {
 			return fmt.Errorf("count active publication builds: %w", countErr)
 		}
-		if active >= maxActiveBuildsPerUser {
+		if active >= buildPlaces(request.IdempotencyKey) {
 			return ErrTooManyActiveBuilds
 		}
 		result, insertErr := tx.NewInsert().Model(record).Exec(txCtx)
@@ -689,7 +689,7 @@ func (application *Application) Retry(ctx context.Context, userID, buildID strin
 		if countErr != nil {
 			return fmt.Errorf("count active publication builds for retry: %w", countErr)
 		}
-		if active >= maxActiveBuildsPerUser {
+		if active >= buildPlaces(current.IdempotencyKey) {
 			return ErrTooManyActiveBuilds
 		}
 		result, updateErr := tx.NewUpdate().Model((*BuildRecord)(nil)).
@@ -732,7 +732,7 @@ func (application *Application) claim(
 		}
 		var current BuildRecord
 		loadErr := tx.NewSelect().Model(&current).
-			Column("state").
+			Column("state", "idempotency_key").
 			Where("id = ? AND workspace_id = ? AND created_by_id = ?", buildID, workspaceID, createdByID).
 			Scan(txCtx)
 		if errors.Is(loadErr, sql.ErrNoRows) {
@@ -746,7 +746,7 @@ func (application *Application) claim(
 			if countErr != nil {
 				return fmt.Errorf("count active publication builds for recovery: %w", countErr)
 			}
-			if active >= maxActiveBuildsPerUser {
+			if active >= buildPlaces(current.IdempotencyKey) {
 				return ErrTooManyActiveBuilds
 			}
 		}
@@ -1108,6 +1108,15 @@ func loadByIdempotencyKey(ctx context.Context, db bun.IDB, workspaceID, userID, 
 		return BuildRecord{}, ErrBuildNotFound
 	}
 	return record, err
+}
+
+// buildPlaces is how many builds a person may have at once. Workflows leave one
+// place free, so a burst of new items never keeps their person from writing.
+func buildPlaces(idempotencyKey string) int64 {
+	if strings.HasPrefix(idempotencyKey, workflowBuildKeyPrefix) {
+		return maxActiveBuildsPerUser - 1
+	}
+	return maxActiveBuildsPerUser
 }
 
 func countActiveBuilds(ctx context.Context, db bun.IDB, workspaceID, userID string) (int64, error) {

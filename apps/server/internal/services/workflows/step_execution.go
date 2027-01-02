@@ -202,7 +202,7 @@ func (s *Service) evaluateNativeStep(ctx context.Context, record runRecord, auth
 		progress.state = StateApproval
 		progress.remaining = remaining
 	case effect.Pending:
-		wake := time.Now().UTC().Add(5 * time.Second)
+		wake := time.Now().UTC().Add(max(effect.RetryAfter, 5*time.Second))
 		progress.state = StateWaiting
 		progress.wakeAt = &wake
 		progress.remaining = remaining

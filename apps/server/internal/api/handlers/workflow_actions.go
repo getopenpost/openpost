@@ -250,6 +250,11 @@ func (a workflowActions) metrics(ctx context.Context, input workflows.EffectRequ
 	}
 	return result, nil
 }
+
+// buildTurnWait is when a step asks again for a free place to build in. One
+// build takes about a minute.
+const buildTurnWait = 20 * time.Second
+
 func (a workflowActions) failedBuild(ctx context.Context, input workflows.EffectRequest, build publicationbuilder.Build) (workflows.EffectResult, error) {
 	if build.ErrorCode == aiusage.AllowanceCode || build.ErrorCode == aiusage.AllowanceBusyCode {
 		plan, err := entitlements.ResolveAIPlan(ctx, a.builds.db, "", input.Authority.WorkspaceID, time.Now())
@@ -257,7 +262,12 @@ func (a workflowActions) failedBuild(ctx context.Context, input workflows.Effect
 			return workflows.EffectResult{}, err
 		}
 		if input.ResumeAfterAllowance && plan.USD > 0 {
-			if _, err := a.builds.application.Retry(ctx, input.Authority.UserID, build.ID); err != nil {
+			_, err := a.builds.application.Retry(ctx, input.Authority.UserID, build.ID)
+			if errors.Is(err, publicationbuilder.ErrTooManyActiveBuilds) {
+				// The reason stays, so the next look resumes this build as well.
+				return workflows.EffectResult{Pending: true, RetryAfter: buildTurnWait, Output: map[string]any{"build_id": build.ID, "reason": aiusage.AllowanceCode}}, nil
+			}
+			if err != nil {
 				return workflows.EffectResult{}, err
 			}
 			return workflows.EffectResult{Pending: true, Output: map[string]any{"build_id": build.ID}}, nil
@@ -296,6 +306,9 @@ func (a workflowActions) build(ctx context.Context, input workflows.EffectReques
 			return workflows.EffectResult{}, err
 		}
 		build, _, err = a.builds.application.Enqueue(ctx, publicationbuilder.CreateBuildRequest{WorkspaceID: body.WorkspaceID, CreatedByID: input.Authority.UserID, IdempotencyKey: key, Authority: input.Authority, Input: publicationbuilder.BuildInput{Idea: body.Idea, Destinations: destinations, Direction: body.Direction, DestinationPolicy: publicationbuilder.DestinationPolicyRequireAll}, SocialSetID: body.SocialSetID})
+		if errors.Is(err, publicationbuilder.ErrTooManyActiveBuilds) {
+			return workflows.EffectResult{Pending: true, RetryAfter: buildTurnWait}, nil
+		}
 		if err != nil {
 			return workflows.EffectResult{}, err
 		}

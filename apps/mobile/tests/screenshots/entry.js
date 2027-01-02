@@ -103,7 +103,7 @@ const post = (id, text, status, day, hour, image = true) => ({
   })),
 });
 const posts = [
-  post("draft-one", "A few thoughts on building in public in 2026", "draft", 5, 9),
+  post("draft-one", "A few thoughts on building in public in 2026", "draft", now.getDate(), 18),
   post(
     "draft-two",
     "Starting to use Nix was the best decision for my development setup.",
@@ -658,6 +658,19 @@ global.fetch = async (input, options = {}) => {
     if (path === "/publication-builds") {
       ideateBuild.state = "ready";
       return jsonResponse(ideateBuild, 202);
+    }
+    if (path === "/capabilities/resolve") {
+      const ready = { publishable: true, state: "ready" };
+      return jsonResponse({
+        accounts: body.account_ids.map((id) => ({
+          account_id: id,
+          compatible: true,
+          immediate_readiness: ready,
+          scheduled_readiness: ready,
+          issues: [],
+          settings: [],
+        })),
+      });
     }
     if (path === "/screenshot-templates/designs")
       return jsonResponse({

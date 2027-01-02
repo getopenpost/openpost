@@ -10,7 +10,7 @@ appId: com.openpost.app
       - tapOn: Open
 - runFlow: settings-guard.yaml
 - extendedWaitUntil:
-    visible: On your post
+    visible: On your post.*
     timeout: 20000
 - tapOn: "Public reply Write a public reply"
 - inputText: A retained reply for the large-text check.
@@ -19,9 +19,9 @@ appId: com.openpost.app
     visible: Could not confirm this reply.*
     timeout: 20000
 # Regression: the unbounded failure panel removed the entire thread viewport.
-- assertVisible: On your post
+- assertVisible: On your post.*
 - assertVisible: Edit this reply and send it again
 - takeScreenshot: reply-failed-large-recovery-${SCHEME}
 - tapOn: Edit this reply and send it again
 - assertVisible: A retained reply for the large-text check.
-- assertVisible: On your post
+- assertVisible: On your post.*

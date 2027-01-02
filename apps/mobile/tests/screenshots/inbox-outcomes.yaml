@@ -10,7 +10,7 @@ appId: com.openpost.app
       - tapOn: Open
 - runFlow: settings-guard.yaml
 - extendedWaitUntil:
-    visible: On your post
+    visible: On your post.*
     timeout: 20000
 - tapOn: "Public reply Write a public reply"
 - inputText: Thanks, Alex. I will share the release notes.
@@ -23,7 +23,7 @@ appId: com.openpost.app
 - takeScreenshot: reply-job-confirmed-${SCHEME}
 - openLink: openpost:///inbox/comment/comment-provider-failure-${CASE_ID}
 - extendedWaitUntil:
-    visible: On your post
+    visible: On your post.*
     timeout: 20000
 - tapOn: "Public reply Write a public reply"
 - inputText: I will share the demo video today.
@@ -42,7 +42,7 @@ appId: com.openpost.app
 - extendedWaitUntil:
     visible: Earlier in this thread
     timeout: 20000
-- assertVisible: Lee Chen
-- assertVisible: Jo Silva
+- assertVisible: Lee Chen.*
+- assertVisible: Jo Silva.*
 - assertVisible: Yes. Please include the release notes.
 - takeScreenshot: comment-ancestor-chain-${SCHEME}

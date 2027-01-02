@@ -13,6 +13,7 @@ appId: com.openpost.app
     visible: Up next
     timeout: 120000
 - assertVisible: Free times
+- waitForAnimationToEnd
 - takeScreenshot: today-${SCHEME}
 # Open page captures through their public routes, independently of native
 # tab-bar gesture timing after the development-client launch.
@@ -22,16 +23,20 @@ appId: com.openpost.app
     visible: Go to a day
     timeout: 20000
 - assertVisible: Tomorrow
+- waitForAnimationToEnd
 - takeScreenshot: calendar-${SCHEME}
 - openLink: com.openpost.app:///analytics
 - runFlow: open-link-guard.yaml
 - extendedWaitUntil:
     visible: Where people saw you
     timeout: 20000
-- assertVisible: Top posts
+- waitForAnimationToEnd
 - takeScreenshot: analytics-${SCHEME}
 - tapOn: Followers
 - assertVisible: Where people followed you
+- scrollUntilVisible:
+    element: Top posts
+    direction: DOWN
 - openLink: com.openpost.app:///inbox
 - runFlow: open-link-guard.yaml
 - extendedWaitUntil:
@@ -42,6 +47,7 @@ appId: com.openpost.app
     visible: "Alex Morgan.*"
     timeout: 20000
 - assertVisible: Waiting for you.*
+- waitForAnimationToEnd
 - takeScreenshot: inbox-preview-${SCHEME}
 - tapOn: Filter
 - extendedWaitUntil:
@@ -59,17 +65,20 @@ appId: com.openpost.app
     visible: "Post text.*"
     timeout: 20000
 - assertVisible: AI assist
+- waitForAnimationToEnd
 - takeScreenshot: composer-${SCHEME}
 - tapOn: Choose accounts
 # The chooser loads Social Sets and accounts after it opens.
 - extendedWaitUntil:
     visible: Shortform writing
     timeout: 20000
-# With more than five accounts the chooser adds search above the list, so
-# later rows sit below the fold. The first row proves the accounts loaded.
 - extendedWaitUntil:
     visible: ".*studio.bsky.social.*"
     timeout: 20000
+# The button follows the accounts, below the first screen of the sheet.
+- scrollUntilVisible:
+    element: Done
+    direction: DOWN
 - tapOn: Done
 
 - runFlow: settings-guard.yaml
@@ -83,6 +92,7 @@ appId: com.openpost.app
 - inputText: I deleted 15,000 lines and the product has more features now.
 - runFlow: settings-guard.yaml
 - assertVisible: Write four posts
+- waitForAnimationToEnd
 - takeScreenshot: ideate-input-${SCHEME}
 - tapOn: Write four posts
 - extendedWaitUntil:
@@ -97,6 +107,7 @@ appId: com.openpost.app
 - scrollUntilVisible:
     element: A message from the codebase
     direction: DOWN
+- waitForAnimationToEnd
 - takeScreenshot: ideate-visual-${SCHEME}
 - scrollUntilVisible:
     element: Needs a demo video.*
@@ -105,6 +116,7 @@ appId: com.openpost.app
 - scrollUntilVisible:
     element: The engineering take
     direction: DOWN
+- waitForAnimationToEnd
 - takeScreenshot: ideate-fourth-${SCHEME}
 
 - scrollUntilVisible:
@@ -118,6 +130,7 @@ appId: com.openpost.app
     timeout: 20000
 - runFlow: settings-guard.yaml
 - assertVisible: "Me: i deleted 15,000 lines.*"
+- waitForAnimationToEnd
 - takeScreenshot: ideate-selected-${SCHEME}
 
 - tapOn: Close
@@ -133,6 +146,7 @@ appId: com.openpost.app
 - assertVisible:
     text: radio button, checked
     above: Allow analytics
+- waitForAnimationToEnd
 - takeScreenshot: privacy-${SCHEME}
 
 - openLink: com.openpost.app:///publications/client-review
@@ -148,6 +162,7 @@ appId: com.openpost.app
     direction: DOWN
 - assertVisible: ".*Submitted launch description.*"
 - runFlow: settings-guard.yaml
+- waitForAnimationToEnd
 - takeScreenshot: client-review-${SCHEME}
 - scrollUntilVisible:
     element: Approve this version
@@ -159,4 +174,5 @@ appId: com.openpost.app
     timeout: 20000
 - assertNotVisible: Approve this version
 - runFlow: settings-guard.yaml
+- waitForAnimationToEnd
 - takeScreenshot: client-approved-${SCHEME}

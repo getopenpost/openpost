@@ -117,7 +117,7 @@ func TestFailedAccountSaveKeepsTheSelectionUsable(t *testing.T) {
 			restore := failWrites(t, db, refused.table, refused.operation)
 
 			status, body := completeAccountSelectionRequest(t, e, selectionID)
-			require.Equal(t, http.StatusForbidden, status, body)
+			require.Equal(t, http.StatusInternalServerError, status, body)
 			require.Zero(t, countRows[models.SocialAccount](t, db, "TRUE"), "accounts and selection must change together")
 			require.Zero(t, countRows[models.OAuthAccountSelectionReservation](t, db, "TRUE"), "the next attempt must not wait for a stale reservation")
 			pending := oauthSelectionRequest(t, e, http.MethodGet, "/api/v1/accounts/selections/"+selectionID, nil, true)

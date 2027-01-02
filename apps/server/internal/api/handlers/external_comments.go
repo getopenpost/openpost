@@ -181,11 +181,8 @@ func (h *ExternalCommentsHandler) setAccountExternalComments(ctx context.Context
 	err := requestAccounts(ctx, h.db, &account).
 		Where("id = ?", accountID).
 		Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, accountNotFound(ctx, huma.Error404NotFound("account not found"))
-	}
 	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to load social account")
+		return nil, accountNotFound(ctx, err, "account not found")
 	}
 
 	userID := middleware.GetUserID(ctx)

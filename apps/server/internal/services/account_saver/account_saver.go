@@ -46,6 +46,10 @@ type AccountSaver struct {
 // that is connected through a server this identity does not speak for.
 var ErrAccountOnAnotherServer = errors.New("this account is connected through another server")
 
+// ErrWorkspaceAccess refuses a person who may not connect accounts there, or
+// not any longer.
+var ErrWorkspaceAccess = errors.New("workspace not accessible")
+
 // SaveAccountInput connects one account. Identity decides which account, and
 // everything else only describes it.
 type SaveAccountInput struct {
@@ -725,7 +729,7 @@ func (s *AccountSaver) validateSaveAccountInput(ctx context.Context, input SaveA
 		return fmt.Errorf("validating workspace access: %w", err)
 	}
 	if !decision.Allowed {
-		return fmt.Errorf("workspace not accessible")
+		return ErrWorkspaceAccess
 	}
 	return nil
 }
@@ -889,7 +893,7 @@ func (s *AccountSaver) SavePublishingAccounts(ctx context.Context, tx bun.Tx, ac
 		return err
 	}
 	if !decision.Allowed {
-		return errors.New("workspace not accessible")
+		return ErrWorkspaceAccess
 	}
 	used, err := activeAccountSlugs(ctx, tx, workspaceID)
 	if err != nil {

@@ -189,7 +189,7 @@ func (h *OAuthHandler) CompleteAccountSelection(api huma.API) {
 		Summary:     "Complete OAuth account selection and save the selected account",
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 404},
+		Errors:      []int{400, 402, 403, 404},
 	}, h.completeAccountSelection)
 }
 
@@ -335,7 +335,7 @@ func (h *OAuthHandler) persistAccountSelection(ctx context.Context, userID strin
 	}
 	if err != nil {
 		log.Printf("[OAuth Selection] Failed to save selected accounts: %v", err)
-		return nil, huma.Error403Forbidden(accountConnectionErrorMessage(err))
+		return nil, accountSaveProblem(err)
 	}
 	accountIDs := make([]string, len(accounts))
 	for index, account := range accounts {

@@ -304,18 +304,18 @@ func (h *CommentHandler) deleteComment(api huma.API) {
 func (h *CommentHandler) loadCommentContext(ctx context.Context, renditionID, userID string) (*models.Rendition, *models.Publication, *models.SocialAccount, error) {
 	var rendition models.Rendition
 	if err := h.db.NewSelect().Model(&rendition).Where("id = ?", renditionID).Scan(ctx); err != nil {
-		return nil, nil, nil, huma.Error404NotFound("rendition not found")
+		return nil, nil, nil, missingProblem(err, "rendition not found")
 	}
 	var publication models.Publication
 	if err := h.db.NewSelect().Model(&publication).Where("id = ?", rendition.PublicationID).Scan(ctx); err != nil {
-		return nil, nil, nil, huma.Error404NotFound("publication not found")
+		return nil, nil, nil, missingProblem(err, "publication not found")
 	}
 	if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 		return nil, nil, nil, err
 	}
 	var account models.SocialAccount
 	if err := requestAccounts(ctx, h.db, &account).Where("id = ? AND workspace_id = ? AND is_active = ?", rendition.SocialAccountID, publication.WorkspaceID, true).Scan(ctx); err != nil {
-		return nil, nil, nil, huma.Error404NotFound("social account not found")
+		return nil, nil, nil, missingProblem(err, "social account not found")
 	}
 	return &rendition, &publication, &account, nil
 }

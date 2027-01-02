@@ -108,7 +108,7 @@ func (h *ProfileHandler) uploadAvatar(c echo.Context) error {
 
 	var user models.User
 	if err := h.db.NewSelect().Model(&user).Where("id = ?", userID).Scan(c.Request().Context()); err != nil {
-		return writeProblem(c, http.StatusNotFound, "", "user not found")
+		return writeProblemError(c, missingProblem(err, "user not found"))
 	}
 
 	objectKey := "avatar_" + userID + "_" + uuid.New().String() + ext
@@ -138,7 +138,7 @@ func (h *ProfileHandler) uploadAvatar(c echo.Context) error {
 func (h *ProfileHandler) deleteAvatarForUser(ctx context.Context, userID string) error {
 	var user models.User
 	if err := h.db.NewSelect().Model(&user).Where("id = ?", userID).Scan(ctx); err != nil {
-		return huma.Error404NotFound("user not found")
+		return missingProblem(err, "user not found")
 	}
 	if _, err := h.db.NewUpdate().
 		Model((*models.User)(nil)).

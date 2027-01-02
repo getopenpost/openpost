@@ -94,7 +94,7 @@ func (h *DestinationOptionsHandler) RegisterRoutes(api huma.API) {
 		if err := requestAccounts(ctx, h.db, &account).
 			Where("id = ? AND is_active = ?", input.AccountID, true).
 			Scan(ctx); err != nil {
-			return nil, accountNotFound(ctx, huma.Error404NotFound("connected account not found"))
+			return nil, accountNotFound(ctx, err, "connected account not found")
 		}
 		if err := requireWorkspaceLevel(ctx, h.db, account.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
 			return nil, err
@@ -342,7 +342,7 @@ func (h *DestinationOptionsHandler) loadDestinationAccount(ctx context.Context, 
 	if err := requestAccounts(ctx, h.db, &account).
 		Where("id = ? AND is_active = ?", accountID, true).
 		Scan(ctx); err != nil {
-		return models.SocialAccount{}, accountNotFound(ctx, huma.Error404NotFound("connected account not found"))
+		return models.SocialAccount{}, accountNotFound(ctx, err, "connected account not found")
 	}
 	if err := requireWorkspaceLevel(ctx, h.db, account.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
 		return models.SocialAccount{}, err

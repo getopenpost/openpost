@@ -46,7 +46,7 @@ func (s *SubscriptionService) Check(ctx context.Context, req Request) (Decision,
 			Allowed: false,
 			Current: req.Current,
 			Amount:  req.Amount,
-			Reason:  "active subscription required",
+			Reason:  ReasonNoSubscription,
 		}, nil
 	}
 	if err != nil {
@@ -57,7 +57,7 @@ func (s *SubscriptionService) Check(ctx context.Context, req Request) (Decision,
 			Allowed: false,
 			Current: req.Current,
 			Amount:  req.Amount,
-			Reason:  "active subscription required",
+			Reason:  ReasonNoSubscription,
 		}, nil
 	}
 

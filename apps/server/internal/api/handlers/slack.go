@@ -34,7 +34,7 @@ func (h *OAuthHandler) RegisterSlack(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "connect-slack-channel", Method: http.MethodPost, Path: "/accounts/slack/channel",
 		Tags: []string{tagAccounts}, Summary: "Connect one Slack channel using a bot token", Description: adminConnectionAccess,
-		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}, MaxBodyBytes: 16384, Errors: []int{400, 403, 409, 503},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}, MaxBodyBytes: 16384, Errors: []int{400, 402, 403, 409, 503},
 	}, h.connectSlack)
 }
 
@@ -70,7 +70,7 @@ func (h *OAuthHandler) connectSlack(ctx context.Context, input *SlackChannelInpu
 		Grant: authorizationGrantInput(slack),
 	})
 	if err != nil {
-		return nil, huma.Error403Forbidden(accountConnectionErrorMessage(err))
+		return nil, accountSaveProblem(err)
 	}
 	return &SlackChannelOutput{Body: h.accountsConnected(ctx, workspace, []*models.SocialAccount{saved})}, nil
 }

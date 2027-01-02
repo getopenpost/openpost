@@ -98,7 +98,7 @@ func (h *PublicationHandler) loadPublicationAtLevel(ctx context.Context, publica
 		query = query.Where("?", externalapps.SeesPost(middleware.Actor(ctx), "publication.id"))
 	}
 	if err := query.Scan(ctx); err != nil {
-		return nil, huma.Error404NotFound("publication not found")
+		return nil, missingProblem(err, "publication not found")
 	}
 	if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, userID, level); err != nil {
 		return nil, err
@@ -121,7 +121,7 @@ func (h *PublicationHandler) loadPublicationInReviewScope(ctx context.Context, p
 	if err := h.db.NewSelect().Model(&publication).Where("id = ?", publicationID).
 		Where("?", externalapps.SeesPost(middleware.Actor(ctx), "publication.id")).
 		Scan(ctx); err != nil {
-		return nil, huma.Error404NotFound("publication not found")
+		return nil, missingProblem(err, "publication not found")
 	}
 	reviewOnly, err := requireReviewScope(ctx, h.db, publication.WorkspaceID, userID)
 	if err != nil {
@@ -344,7 +344,7 @@ func isPublicationEditable(status string) bool {
 func (h *PublicationHandler) loadRenditionWithPublicationForEdit(ctx context.Context, renditionID, userID string) (*models.Rendition, *models.Publication, error) {
 	var rendition models.Rendition
 	if err := h.db.NewSelect().Model(&rendition).Where("id = ?", renditionID).Scan(ctx); err != nil {
-		return nil, nil, huma.Error404NotFound("rendition not found")
+		return nil, nil, missingProblem(err, "rendition not found")
 	}
 	publication, err := h.loadPublicationAtLevel(ctx, rendition.PublicationID, userID, workspaceaccess.LevelEdit)
 	if err != nil {

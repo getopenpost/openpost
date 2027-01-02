@@ -5,6 +5,7 @@ import type { ComponentProps } from 'svelte';
 import { QueryClientProvider } from '@tanstack/svelte-query';
 import { externalCommentSettingsQueryKeys } from '@openpost/query-catalog';
 import { client, type Workspace } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
 import { queryClient } from '#lib/query/client.ts';
 import { auth } from '#lib/stores/auth.ts';
 import { userProfileDefaults } from '#lib/test-fixtures/user-profile.ts';
@@ -179,7 +180,8 @@ async function openNetwork({
 	native = false,
 	available = true,
 	managed = false,
-	readiness = native || managed ? 'healthy' : 'needs_configuration'
+	readiness = native || managed ? 'healthy' : 'needs_configuration',
+	refusal
 }: {
 	platform?: string;
 	instanceAdmin?: boolean;
@@ -188,6 +190,7 @@ async function openNetwork({
 	available?: boolean;
 	managed?: boolean;
 	readiness?: string;
+	refusal?: components['schemas']['ErrorModel'];
 } = {}) {
 	const workspace = { ...(await setupWorkspace(instanceAdmin)), can_edit: false };
 	const onContinue = vi.fn();
@@ -196,6 +199,7 @@ async function openNetwork({
 		const response = new Response();
 		if (path === '/accounts') return { data: [], response };
 		if (path === '/accounts/{platform}/auth-url') {
+			if (refusal) return { error: refusal, response: new Response(null, refusal) };
 			return { data: { url: 'https://native.example/login' }, response };
 		}
 		if (path !== '/accounts/providers') throw new Error('Unexpected request');
@@ -380,6 +384,27 @@ it('explains a rate limit while connecting a managed account', async () => {
 	await openNetwork({ managed: true, authMode: 'zernio' });
 	await page.getByRole('button', { name: /Continue with Instagram/ }).click();
 	await expect.element(page.getByText(/Too many requests/)).toBeVisible();
+});
+
+it('offers a larger plan when this one has no room for another account', async () => {
+	await render(Toaster);
+	workspaceCtx.currentWorkspace = await setupWorkspace();
+	await openNetwork({
+		platform: 'x',
+		native: true,
+		available: false,
+		refusal: {
+			type: 'about:blank',
+			status: 402,
+			code: 'social_account_limit',
+			detail: 'This workspace has used every social account in its plan.'
+		}
+	});
+	await expect
+		.element(page.getByText('This workspace has used every social account in its plan.'))
+		.toBeVisible();
+	await page.getByRole('button', { name: 'Open billing' }).click();
+	expect(navigate).toHaveBeenCalledWith(links.billingHref);
 });
 
 it('keeps native Instagram sign-in options when Zernio is unavailable', async () => {

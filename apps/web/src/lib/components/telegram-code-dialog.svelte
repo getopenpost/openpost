@@ -9,6 +9,7 @@
 	import ConnectStage from './connect-stage.svelte';
 	import InlineNotice from './inline-notice.svelte';
 	import { formatClockTime } from '#lib/relative-time.ts';
+	import { toUserMessage } from '#lib/errors.ts';
 
 	let {
 		challenge,
@@ -53,7 +54,7 @@
 			} else if (response.status === 400) {
 				expired = true;
 			} else if (error?.code === 'social_account_limit') {
-				notice = m.accounts_oauth_account_save_failed();
+				notice = toUserMessage(error, m.accounts_oauth_account_save_failed());
 			} else if (error || data?.workspace_id !== workspaceID || !data.account_ids?.length) {
 				notice = m.accounts_zernio_connect_failed();
 			} else {

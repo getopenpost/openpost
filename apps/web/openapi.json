@@ -36777,6 +36777,16 @@
 						},
 						"description": "Bad Request"
 					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
+					},
 					"403": {
 						"content": {
 							"application/problem+json": {
@@ -36977,6 +36987,16 @@
 						},
 						"description": "Bad Request"
 					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
+					},
 					"403": {
 						"content": {
 							"application/problem+json": {
@@ -37056,6 +37076,16 @@
 						},
 						"description": "Bad Request"
 					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
+					},
 					"403": {
 						"content": {
 							"application/problem+json": {
@@ -37125,6 +37155,16 @@
 						},
 						"description": "Bad Request"
 					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
+					},
 					"403": {
 						"content": {
 							"application/problem+json": {
@@ -37193,6 +37233,26 @@
 							}
 						},
 						"description": "Bad Request"
+					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
 					},
 					"422": {
 						"content": {
@@ -37315,6 +37375,16 @@
 						},
 						"description": "Bad Request"
 					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
+					},
 					"403": {
 						"content": {
 							"application/problem+json": {
@@ -37384,6 +37454,16 @@
 						},
 						"description": "Bad Request"
 					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
+					},
 					"403": {
 						"content": {
 							"application/problem+json": {
@@ -37452,6 +37532,26 @@
 							}
 						},
 						"description": "Bad Request"
+					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
 					},
 					"422": {
 						"content": {
@@ -37708,6 +37808,16 @@
 						},
 						"description": "Bad Request"
 					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
+					},
 					"403": {
 						"content": {
 							"application/problem+json": {
@@ -37787,6 +37897,16 @@
 							}
 						},
 						"description": "Bad Request"
+					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
 					},
 					"403": {
 						"content": {
@@ -37877,6 +37997,16 @@
 							}
 						},
 						"description": "Bad Request"
+					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
 					},
 					"403": {
 						"content": {
@@ -38033,6 +38163,16 @@
 						},
 						"description": "Bad Request"
 					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
+					},
 					"403": {
 						"content": {
 							"application/problem+json": {
@@ -38127,6 +38267,16 @@
 						},
 						"description": "Bad Request"
 					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
+					},
 					"403": {
 						"content": {
 							"application/problem+json": {
@@ -38212,6 +38362,16 @@
 							}
 						},
 						"description": "Bad Request"
+					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
 					},
 					"403": {
 						"content": {
@@ -38317,6 +38477,16 @@
 							}
 						},
 						"description": "Bad Request"
+					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
 					},
 					"403": {
 						"content": {
@@ -38430,6 +38600,16 @@
 						},
 						"description": "Bad Request"
 					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
+					},
 					"403": {
 						"content": {
 							"application/problem+json": {
@@ -38534,6 +38714,16 @@
 							}
 						},
 						"description": "Bad Request"
+					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
 					},
 					"403": {
 						"content": {
@@ -40009,6 +40199,16 @@
 							}
 						},
 						"description": "Bad Request"
+					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
 					},
 					"403": {
 						"content": {

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"database/sql"
 	"errors"
 	"net/http"
 	"strings"
@@ -61,6 +62,7 @@ const (
 	problemProviderSetupRequired = "provider_setup_required"
 	problemProviderAppRefused    = "provider_app_refused"
 	problemScheduledPostLimit    = "scheduled_post_limit"
+	problemSocialAccountLimit    = "social_account_limit"
 	// Another service kept OpenPost from answering; see outsideCall.
 	problemOutsideUnreachable = "provider_unreachable"
 	problemOutsideFailing     = "provider_failing"
@@ -115,6 +117,16 @@ func newProblem(status int, code, detail string) *ErrorModel {
 		ErrorModel: huma.ErrorModel{Status: status, Title: http.StatusText(status), Detail: detail},
 		Code:       code,
 	}
+}
+
+// missingProblem answers a lookup that failed. Only something that is not there
+// is missing. Any other failure is ours, so an outage never tells someone that
+// their post or account is gone.
+func missingProblem(err error, missing string) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return huma.Error404NotFound(missing)
+	}
+	return huma.Error500InternalServerError("OpenPost could not load this. Try again.", err)
 }
 
 func allowanceProblem(err error) *ErrorModel {
@@ -194,7 +206,11 @@ func writeProblem(c echo.Context, status int, code, detail string) error {
 func writeProblemError(c echo.Context, err error) error {
 	var problem *ErrorModel
 	if errors.As(err, &problem) {
-		return writeProblem(c, problem.Status, problem.Code, problem.Detail)
+		written := writeProblem(c, problem.Status, problem.Code, problem.Detail)
+		if problem.cause != nil {
+			logging.RecordCause(c.Request().Context(), problem.cause)
+		}
+		return written
 	}
 	return writeProblem(c, http.StatusInternalServerError, problemInternal, http.StatusText(http.StatusInternalServerError))
 }

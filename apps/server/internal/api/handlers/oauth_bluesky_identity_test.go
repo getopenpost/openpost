@@ -16,6 +16,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	account_saver "github.com/openpost/backend/internal/services/account_saver"
 	"github.com/stretchr/testify/require"
 )
 
@@ -204,6 +205,38 @@ func TestBlueskyEmailSignInConnectsABlueskyHostedAccount(t *testing.T) {
 	require.Equal(t, blueskyDefault, grant.InstanceURL)
 	require.Equal(t, blueskyDefault, grant.ProviderProjectID)
 	require.JSONEq(t, `{"exchange":"create_session","pds_url":"`+blueskyDefault+`","protocol":"atproto","source":"account_connection"}`, grant.AuthorizationEvidence)
+}
+
+func TestBlueskySignInReportsAFailureOfOurs(t *testing.T) {
+	t.Parallel()
+	_, e, handler := newBlueskyNetwork(t)
+	_, err := handler.db.ExecContext(t.Context(), "ALTER TABLE oauth_grants RENAME TO oauth_grants_away")
+	require.NoError(t, err)
+	status, body := blueskyLogin(t, e, "ada.example")
+	require.Equal(t, http.StatusInternalServerError, status, body)
+	require.Contains(t, body, "OpenPost could not save this connection")
+}
+
+func TestARefusedConnectionNamesTheRule(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		cause  error
+		status int
+		code   string
+	}{
+		"no plan":        {account_saver.SocialAccountLimitError("active subscription required"), http.StatusPaymentRequired, "plan_required"},
+		"too many":       {account_saver.SocialAccountLimitError("social_accounts limit exceeded: current 5 + requested 1 > limit 5"), http.StatusPaymentRequired, "social_account_limit"},
+		"left the team":  {account_saver.ErrWorkspaceAccess, http.StatusForbidden, "workspace_role_required"},
+		"another server": {account_saver.ErrAccountOnAnotherServer, http.StatusConflict, "conflict"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var problem *ErrorModel
+			require.ErrorAs(t, accountSaveProblem(fmt.Errorf("saving: %w", tc.cause)), &problem)
+			require.Equal(t, tc.status, problem.Status)
+			require.Equal(t, tc.code, problem.Code)
+		})
+	}
 }
 
 func TestBlueskyReconnectKeepsTheAccount(t *testing.T) {

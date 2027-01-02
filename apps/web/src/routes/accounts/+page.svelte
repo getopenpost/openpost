@@ -8,6 +8,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolveAppPath } from '#lib/app-path.ts';
+	import { toUserMessage } from '#lib/errors.ts';
 	import type {
 		AccountManagementContinuation,
 		AccountManagementFeedback
@@ -189,7 +190,10 @@
 				if (!isCurrent()) return;
 				if (response.status === 409 && error?.code === 'zernio_pending') continue;
 				if (error?.code === 'social_account_limit') {
-					accountFeedback = { tone: 'error', message: m.accounts_oauth_account_save_failed() };
+					accountFeedback = {
+						tone: 'error',
+						message: toUserMessage(error, m.accounts_oauth_account_save_failed())
+					};
 					return;
 				}
 				if (error || !data?.workspace_id || !data.account_ids?.length) throw new Error();

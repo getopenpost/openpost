@@ -87,7 +87,7 @@ func (h *OAuthHandler) ConnectConnector(api huma.API) {
 		}
 		if err := h.accountSaver.CheckSocialAccountQuotaAmount(ctx, userID, workspaceID, int64(len(response.Accounts))); err != nil {
 			_ = h.connectorStore.FailConnection(ctx, session.ID, "quota_rejected")
-			return nil, huma.Error403Forbidden(accountConnectionErrorMessage(err))
+			return nil, accountSaveProblem(err)
 		}
 		accounts, err := h.connectorStore.SaveConnectionAccounts(ctx, session.ID, response)
 		if err != nil {

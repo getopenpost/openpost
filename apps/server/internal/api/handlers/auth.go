@@ -1218,7 +1218,7 @@ func (h *AuthHandler) Me(api huma.API) {
 
 		user, err := h.getUserByID(ctx, userID)
 		if err != nil {
-			return nil, huma.Error404NotFound("user not found")
+			return nil, missingProblem(err, "user not found")
 		}
 
 		return &MeOutput{Body: h.profileForUser(ctx, user)}, nil
@@ -1275,7 +1275,7 @@ func (h *AuthHandler) UpdateProfile(api huma.API) {
 
 		user, err := h.getUserByID(ctx, userID)
 		if err != nil {
-			return nil, huma.Error404NotFound("user not found")
+			return nil, missingProblem(err, "user not found")
 		}
 		return &MeOutput{Body: h.profileForUser(ctx, user)}, nil
 	})
@@ -1480,7 +1480,7 @@ func (h *AuthHandler) SecurityStatus(api huma.API) {
 		userID := middleware.GetUserID(ctx)
 		user, err := h.getUserByID(ctx, userID)
 		if err != nil {
-			return nil, huma.Error404NotFound("user not found")
+			return nil, missingProblem(err, "user not found")
 		}
 
 		passkeys, err := h.listPasskeys(ctx, userID)
@@ -1571,7 +1571,7 @@ func (h *AuthHandler) BeginTOTPSetup(api huma.API) {
 		userID := middleware.GetUserID(ctx)
 		user, err := h.getUserByID(ctx, userID)
 		if err != nil {
-			return nil, huma.Error404NotFound("user not found")
+			return nil, missingProblem(err, "user not found")
 		}
 		if len(user.TOTPSecretEnc) > 0 {
 			return nil, huma.Error409Conflict("authenticator app is already enabled")
@@ -1770,7 +1770,7 @@ func (h *AuthHandler) RecoveryCodeStatus(api huma.API) {
 		userID := middleware.GetUserID(ctx)
 		user, err := h.getUserByID(ctx, userID)
 		if err != nil {
-			return nil, huma.Error404NotFound("user not found")
+			return nil, missingProblem(err, "user not found")
 		}
 		if len(user.TOTPSecretEnc) == 0 {
 			return nil, huma.Error409Conflict("authenticator app is not enabled")
@@ -1808,7 +1808,7 @@ func (h *AuthHandler) BeginRecoveryCodeRegeneration(api huma.API) {
 		userID := middleware.GetUserID(ctx)
 		user, err := h.getUserByID(ctx, userID)
 		if err != nil {
-			return nil, huma.Error404NotFound("user not found")
+			return nil, missingProblem(err, "user not found")
 		}
 		if len(user.TOTPSecretEnc) == 0 {
 			return nil, huma.Error409Conflict("authenticator app is not enabled")
@@ -1916,7 +1916,7 @@ func (h *AuthHandler) DisableTOTP(api huma.API) {
 		userID := middleware.GetUserID(ctx)
 		user, err := h.getUserByID(ctx, userID)
 		if err != nil {
-			return nil, huma.Error404NotFound("user not found")
+			return nil, missingProblem(err, "user not found")
 		}
 		if err := h.authorizeSensitiveAction(
 			ctx,
@@ -1968,7 +1968,7 @@ func (h *AuthHandler) BeginPasskeyRegistration(api huma.API) {
 		userID := middleware.GetUserID(ctx)
 		user, err := h.getUserByID(ctx, userID)
 		if err != nil {
-			return nil, huma.Error404NotFound("user not found")
+			return nil, missingProblem(err, "user not found")
 		}
 		if err := h.authorizeSensitiveAction(
 			ctx,
@@ -2035,7 +2035,7 @@ func (h *AuthHandler) FinishPasskeyRegistration(api huma.API) {
 
 		user, err := h.getUserByID(ctx, challenge.UserID)
 		if err != nil {
-			return nil, huma.Error404NotFound("user not found")
+			return nil, missingProblem(err, "user not found")
 		}
 
 		var payload passkeyChallengePayload
@@ -2130,7 +2130,7 @@ func (h *AuthHandler) RemovePasskey(api huma.API) {
 		userID := middleware.GetUserID(ctx)
 		user, err := h.getUserByID(ctx, userID)
 		if err != nil {
-			return nil, huma.Error404NotFound("user not found")
+			return nil, missingProblem(err, "user not found")
 		}
 		if err := h.authorizeSensitiveAction(
 			ctx,
@@ -2389,7 +2389,7 @@ func (h *AuthHandler) markPasskeyUsed(ctx context.Context, userID string, creden
 func (h *AuthHandler) securityStatusResponse(ctx context.Context, userID string) (*SecurityStatusOutput, error) {
 	user, err := h.getUserByID(ctx, userID)
 	if err != nil {
-		return nil, huma.Error404NotFound("user not found")
+		return nil, missingProblem(err, "user not found")
 	}
 
 	passkeys, err := h.listPasskeys(ctx, userID)

@@ -38,7 +38,7 @@ func (h *DestinationOptionsHandler) lookupAccountMentions(ctx context.Context, i
 	input.Query = strings.TrimSpace(input.Query)
 	var account models.SocialAccount
 	if err := requestAccounts(ctx, h.db, &account).Where("id = ? AND is_active = ?", input.AccountID, true).Scan(ctx); err != nil {
-		return nil, accountNotFound(ctx, huma.Error404NotFound("connected account not found"))
+		return nil, accountNotFound(ctx, err, "connected account not found")
 	}
 	if err := h.authorizeMentionLookupAccount(ctx, account, userID); err != nil {
 		return nil, err

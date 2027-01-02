@@ -122,14 +122,18 @@ func (h *ExternalWebhookHandler) listDeliveries(ctx context.Context, input *List
 func (h *ExternalWebhookHandler) revoke(ctx context.Context, input *ExternalWebhookPathInput) (*ExternalRevocationOutput, error) {
 	var subscription models.ExternalWebhookSubscription
 	if err := h.db.NewSelect().Model(&subscription).Where("id = ?", input.ID).Scan(ctx); err != nil {
-		return nil, huma.Error404NotFound("webhook not found")
+		return nil, missingProblem(err, "webhook not found")
 	}
 	installationID, err := h.authorizedInstallation(ctx, subscription.InstallationID)
 	if err != nil {
 		return nil, err
 	}
-	if err := h.service.Revoke(ctx, installationID, input.ID); err != nil {
+	err = h.service.Revoke(ctx, installationID, input.ID)
+	if errors.Is(err, externalwebhooks.ErrInvalidSubscription) {
 		return nil, huma.Error404NotFound("webhook not found")
+	}
+	if err != nil {
+		return nil, huma.Error500InternalServerError("OpenPost could not remove this webhook. Try again.", err)
 	}
 	return revokedExternalOutput(), nil
 }

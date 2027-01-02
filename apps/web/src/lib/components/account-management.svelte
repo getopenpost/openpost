@@ -476,17 +476,14 @@
 		fallback: string = m.accounts_connect_failed(),
 		provider: ProviderEntry | null = null
 	) {
-		const message = connectErrorMessage(error, fallback);
-		const lower = message.toLowerCase();
-		const needsBilling = lower.includes('subscription') || lower.includes('social account limit');
 		// Only Organization owners and admins can open Plan & usage.
 		const organizationRole = workspaceCtx.currentWorkspace?.organization_role;
 		const canOpenPlan = organizationRole === 'owner' || organizationRole === 'admin';
 		lastFailedProvider = provider ?? lastFailedProvider;
 		clearToast();
 		lastFailedSetup = null;
-		lastFailedNeedsPlan = needsBilling && canOpenPlan;
-		lastFailedMessage = message;
+		lastFailedNeedsPlan = errorStatus(error) === 402 && canOpenPlan;
+		lastFailedMessage = connectErrorMessage(error, fallback);
 	}
 
 	/** The server says when only the people who run it can make a network work. */

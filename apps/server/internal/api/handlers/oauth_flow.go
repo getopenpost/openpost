@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	account_saver "github.com/openpost/backend/internal/services/account_saver"
+	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/oauthstate"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -26,7 +27,7 @@ func (h *OAuthHandler) ensureCanStartAccountConnection(ctx context.Context, work
 		return err
 	}
 	if err := h.accountSaver.CheckSocialAccountQuota(ctx, middleware.GetUserID(ctx), workspaceID); err != nil {
-		return huma.Error403Forbidden(accountConnectionErrorMessage(err))
+		return accountSaveProblem(err)
 	}
 	return nil
 }
@@ -152,7 +153,7 @@ func (h *OAuthHandler) GetAuthURL(api huma.API) {
 		Summary:     "Get OAuth authorization URL for a platform",
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 409},
+		Errors:      []int{400, 402, 403, 409},
 	}, func(ctx context.Context, input *GetAuthURLInput) (*GetAuthURLOutput, error) {
 		if input.Platform == "bluesky" {
 			return nil, huma.Error400BadRequest("bluesky uses app passwords, not OAuth redirect")
@@ -648,17 +649,27 @@ func (h *OAuthHandler) normalizedAccountConnectionResponse(workspaceID string, a
 	}
 }
 
-func accountConnectionErrorMessage(err error) string {
-	msg := strings.TrimSpace(err.Error())
+// accountLimitProblem refuses one account more than the plan has.
+func accountLimitProblem() error {
+	return newProblem(http.StatusPaymentRequired, problemSocialAccountLimit,
+		"This workspace has used every social account in its plan. Disconnect one, or choose a larger plan.")
+}
+
+// accountSaveProblem says why a verified account was not connected. Whatever is
+// not a rule of ours is a failure of ours, and is reported as one.
+func accountSaveProblem(err error) error {
+	var limit account_saver.SocialAccountLimitError
 	switch {
-	case strings.EqualFold(msg, "active subscription required"):
-		return "Active subscription required to connect social accounts. Choose a plan in Billing, then try connecting again."
-	case strings.Contains(msg, "social_accounts limit exceeded"), strings.Contains(msg, "social account limit exceeded"):
-		return "Social account limit reached for this workspace. Upgrade your plan or disconnect an account, then try again."
-	case msg != "":
-		return "Failed to save account"
+	case errors.As(err, &limit) && limit == entitlements.ReasonNoSubscription:
+		return planRequiredProblem()
+	case errors.As(err, &limit):
+		return accountLimitProblem()
+	case errors.Is(err, account_saver.ErrWorkspaceAccess):
+		return newProblem(http.StatusForbidden, problemWorkspaceRoleRequired, workspaceLevelDenials[workspaceaccess.LevelConnect])
+	case errors.Is(err, account_saver.ErrAccountOnAnotherServer):
+		return huma.Error409Conflict("This account is already connected through another server. Disconnect it in OpenPost, then connect it again.")
 	default:
-		return "Failed to save account"
+		return huma.Error500InternalServerError("OpenPost could not save this connection. Try again.", err)
 	}
 }
 
@@ -677,7 +688,7 @@ func (h *OAuthHandler) registerCompatExchangeCode(api huma.API, provider string)
 		Summary:     "Exchange " + displayName + " OOB authorization code",
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 424, 429, 502},
+		Errors:      []int{400, 402, 403, 424, 429, 502},
 	}, func(ctx context.Context, input *ExchangeCodeInput) (*ExchangeCodeOutput, error) {
 		return h.exchangeCompatCode(ctx, provider, input)
 	})
@@ -769,7 +780,7 @@ func (h *OAuthHandler) exchangeCompatCode(ctx context.Context, provider string, 
 	})
 	if err != nil {
 		log.Printf("[ExchangeCode] Failed to save account: %v", err)
-		return nil, huma.Error403Forbidden(accountConnectionErrorMessage(err))
+		return nil, accountSaveProblem(err)
 	}
 
 	log.Printf("[ExchangeCode] Account saved successfully")

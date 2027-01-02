@@ -136,11 +136,11 @@ func requestAccounts(ctx context.Context, db bun.IDB, model any) *bun.SelectQuer
 // accountNotFound answers a request about one account requestAccounts did not
 // return. An application gets the same refusal for an account it was not given
 // and for one that does not exist, so the answer does not say which it is.
-func accountNotFound(ctx context.Context, notFound error) error {
-	if middleware.Actor(ctx).ExternalInstallationID != "" {
+func accountNotFound(ctx context.Context, err error, missing string) error {
+	if errors.Is(err, sql.ErrNoRows) && middleware.Actor(ctx).ExternalInstallationID != "" {
 		return accountGrantProblem(externalapps.ErrAccountNotGranted)
 	}
-	return notFound
+	return missingProblem(err, missing)
 }
 
 // requireAccountGrants refuses a request that names an account the calling

@@ -37,7 +37,7 @@ func (h *OAuthHandler) BlueskyLogin(api huma.API) {
 		Summary:     "Connect Bluesky account using app password",
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 502},
+		Errors:      []int{400, 402, 403, 502},
 	}, func(ctx context.Context, input *BlueskyLoginInput) (*BlueskyLoginOutput, error) {
 		userID := middleware.GetUserID(ctx)
 		intent, err := h.connectionIntent(ctx, input.Body.Intent)
@@ -77,7 +77,7 @@ func (h *OAuthHandler) BlueskyLogin(api huma.API) {
 		})
 		if err != nil {
 			log.Printf("[BlueskyLogin] Failed to save account: %v", err)
-			return nil, huma.Error403Forbidden(accountConnectionErrorMessage(err))
+			return nil, accountSaveProblem(err)
 		}
 
 		resp := h.accountsConnected(ctx, input.Body.WorkspaceID, []*models.SocialAccount{account})
@@ -124,7 +124,7 @@ func (h *OAuthHandler) DevNullLogin(api huma.API) {
 		Summary:     "Connect a dev/null account using an SSH private key",
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 502},
+		Errors:      []int{400, 402, 403, 502},
 	}, func(ctx context.Context, input *DevNullLoginInput) (*DevNullLoginOutput, error) {
 		userID := middleware.GetUserID(ctx)
 		intent, err := h.connectionIntent(ctx, input.Body.Intent)
@@ -164,7 +164,7 @@ func (h *OAuthHandler) DevNullLogin(api huma.API) {
 		})
 		if err != nil {
 			log.Printf("[DevNullLogin] Failed to save account: %v", err)
-			return nil, huma.Error403Forbidden(accountConnectionErrorMessage(err))
+			return nil, accountSaveProblem(err)
 		}
 		resp := h.accountsConnected(ctx, input.Body.WorkspaceID, []*models.SocialAccount{account})
 		return &DevNullLoginOutput{Body: resp}, nil
@@ -254,7 +254,7 @@ func (h *OAuthHandler) fediverseLogin(ctx context.Context, provider string, body
 	})
 	if err != nil {
 		log.Printf("[FediverseLogin] Failed to save account: %v", err)
-		return nil, huma.Error403Forbidden(accountConnectionErrorMessage(err))
+		return nil, accountSaveProblem(err)
 	}
 	resp := h.accountsConnected(ctx, body.Body.WorkspaceID, []*models.SocialAccount{account})
 	return &FediverseLoginOutput{Body: FediverseLoginResponse{AccountConnectionResponse: resp}}, nil
@@ -326,7 +326,7 @@ func (h *OAuthHandler) saveSelectedPeerTubeChannel(
 	})
 	if err != nil {
 		log.Printf("[FediverseLogin] Failed to save account: %v", err)
-		return nil, huma.Error403Forbidden(accountConnectionErrorMessage(err))
+		return nil, accountSaveProblem(err)
 	}
 	resp := h.accountsConnected(ctx, workspaceID, []*models.SocialAccount{account})
 	return &FediverseLoginOutput{Body: FediverseLoginResponse{AccountConnectionResponse: resp}}, nil
@@ -340,7 +340,7 @@ func (h *OAuthHandler) PeerTubeLogin(api huma.API) {
 		Summary:     "Connect a PeerTube account using instance credentials",
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 500},
+		Errors:      []int{400, 402, 403, 500},
 	}, func(ctx context.Context, input *FediverseLoginInput) (*FediverseLoginOutput, error) {
 		return h.fediverseLogin(ctx, "peertube", *input)
 	})
@@ -354,7 +354,7 @@ func (h *OAuthHandler) LemmyLogin(api huma.API) {
 		Summary:     "Connect a Lemmy account using instance credentials",
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 500},
+		Errors:      []int{400, 402, 403, 500},
 	}, func(ctx context.Context, input *FediverseLoginInput) (*FediverseLoginOutput, error) {
 		return h.fediverseLogin(ctx, "lemmy", *input)
 	})
@@ -368,7 +368,7 @@ func (h *OAuthHandler) PieFedLogin(api huma.API) {
 		Summary:     "Connect a PieFed account using instance credentials",
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 500},
+		Errors:      []int{400, 402, 403, 500},
 	}, func(ctx context.Context, input *FediverseLoginInput) (*FediverseLoginOutput, error) {
 		return h.fediverseLogin(ctx, "piefed", *input)
 	})
@@ -394,7 +394,7 @@ func (h *OAuthHandler) DiscordWebhookLogin(api huma.API) {
 		Summary:     "Connect a Discord channel using an incoming webhook",
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403},
+		Errors:      []int{400, 402, 403},
 	}, func(ctx context.Context, input *DiscordWebhookLoginInput) (*DiscordWebhookLoginOutput, error) {
 		userID := middleware.GetUserID(ctx)
 		intent, err := h.connectionIntent(ctx, input.Body.Intent)
@@ -441,7 +441,7 @@ func (h *OAuthHandler) DiscordWebhookLogin(api huma.API) {
 		})
 		if err != nil {
 			logAccountConnectionError("discord", "account_save_failed", err)
-			return nil, huma.Error403Forbidden(accountConnectionErrorMessage(err))
+			return nil, accountSaveProblem(err)
 		}
 		resp := h.accountsConnected(ctx, input.Body.WorkspaceID, []*models.SocialAccount{account})
 		return &DiscordWebhookLoginOutput{Body: resp}, nil

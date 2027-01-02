@@ -484,7 +484,10 @@ func (h *PromptHandler) DeletePrompt(api huma.API) {
 		if prompt.UserID != userID {
 			if prompt.WorkspaceID != "" {
 				allowed, err := workspaceAdminAllowed(ctx, h.db, prompt.WorkspaceID, userID)
-				if err != nil || !allowed {
+				if err != nil {
+					return nil, huma.Error500InternalServerError("OpenPost could not check your access. Try again.", err)
+				}
+				if !allowed {
 					return nil, huma.Error403Forbidden("you do not have permission to delete this prompt")
 				}
 			} else {

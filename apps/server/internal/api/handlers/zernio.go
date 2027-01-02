@@ -86,7 +86,7 @@ func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections
 	h.registerConnectionLinks(api, service)
 	operation := func(id, method, path, summary, description string) huma.Operation {
 		op := huma.Operation{OperationID: id, Method: method, Path: "/accounts/zernio" + path, Summary: summary, Tags: []string{tagAccounts}, Description: description,
-			Security: middleware.SessionOnlySecurity, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}, MaxBodyBytes: 16384, Errors: []int{400, 403, 409, 502}}
+			Security: middleware.SessionOnlySecurity, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}, MaxBodyBytes: 16384, Errors: []int{400, 402, 403, 409, 502}}
 		if method == http.MethodPost || method == http.MethodPut {
 			op.Errors = append(op.Errors, http.StatusTooManyRequests)
 		}
@@ -184,7 +184,7 @@ func zernioError(ctx context.Context, err error) error {
 	case errors.Is(err, publishingconnections.ErrPending):
 		return newProblem(http.StatusConflict, "zernio_pending", "Zernio has not confirmed the connection yet.")
 	case errors.As(err, &limit):
-		return newProblem(http.StatusForbidden, "social_account_limit", "This workspace has reached its social account limit.")
+		return accountLimitProblem()
 	case errors.Is(err, publishingconnections.ErrConflict):
 		return huma.Error409Conflict("The Zernio profile or account does not match this workspace.")
 	case errors.Is(err, publishingconnections.ErrDiscovery):

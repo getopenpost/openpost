@@ -133,7 +133,10 @@ func (h *ImageEditorHandler) completeReturnToken(ctx context.Context, input *Com
 		count, err := h.db.NewSelect().Model((*models.DesignDocument)(nil)).
 			Where("id = ? AND workspace_id = ? AND deleted_at IS NULL", input.Body.DesignID, record.WorkspaceID).
 			Count(ctx)
-		if err != nil || count != 1 {
+		if err != nil {
+			return nil, huma.Error500InternalServerError("OpenPost could not check this design. Try again.", err)
+		}
+		if count != 1 {
 			return nil, huma.Error400BadRequest("OpenPost Image Editor design must belong to the workspace")
 		}
 	}

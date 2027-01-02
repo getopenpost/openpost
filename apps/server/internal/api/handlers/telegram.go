@@ -56,7 +56,7 @@ func (handler *TelegramConnectionHandler) RegisterRoutes(api huma.API) {
 		Description: "Returns the signed command exactly once. It expires after 15 minutes and is never placed in a URL, job, log, or later response.",
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, handler.auth)},
-		Errors:      []int{400, 403, 503},
+		Errors:      []int{400, 402, 403, 503},
 	}, handler.issueCode)
 }
 
@@ -71,7 +71,7 @@ func (handler *TelegramConnectionHandler) issueCode(ctx context.Context, input *
 	}
 	if err := account_saver.NewAccountSaver(handler.db, nil, handler.entitlement).
 		CheckSocialAccountQuota(ctx, middleware.GetUserID(ctx), workspaceID); err != nil {
-		return nil, huma.Error403Forbidden("social account limit exceeded")
+		return nil, accountSaveProblem(err)
 	}
 	expectedChatID := strings.TrimSpace(input.Body.ExpectedChatID)
 	chatID, parseErr := strconv.ParseInt(expectedChatID, 10, 64)

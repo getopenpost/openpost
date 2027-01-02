@@ -34,6 +34,9 @@ type Request struct {
 	Amount         int64
 }
 
+// ReasonNoSubscription refuses a workspace without a working plan.
+const ReasonNoSubscription = "active subscription required"
+
 type Decision struct {
 	Allowed   bool
 	Unlimited bool

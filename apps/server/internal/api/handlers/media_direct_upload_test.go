@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -155,6 +156,7 @@ type mediaDirectUploadTestServer struct {
 }
 
 type fakeDirectUploadStorage struct {
+	mu        sync.Mutex // uploads finish at the same time
 	objects   map[string][]byte
 	deleted   []string
 	lastInput mediastore.DirectUploadInput
@@ -175,11 +177,15 @@ func (s *fakeDirectUploadStorage) Save(_ context.Context, id string, reader io.R
 	if err != nil {
 		return "", err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.objects[id] = data
 	return id, nil
 }
 
 func (s *fakeDirectUploadStorage) Delete(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	delete(s.objects, id)
 	s.deleted = append(s.deleted, id)
 	return nil
@@ -190,6 +196,8 @@ func (s *fakeDirectUploadStorage) GetURL(id string) string {
 }
 
 func (s *fakeDirectUploadStorage) Open(_ context.Context, id string) (io.ReadCloser, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.openErr != nil {
 		return nil, s.openErr
 	}
@@ -201,6 +209,8 @@ func (s *fakeDirectUploadStorage) Open(_ context.Context, id string) (io.ReadClo
 }
 
 func (s *fakeDirectUploadStorage) CreateDirectUploadSession(_ context.Context, input mediastore.DirectUploadInput) (*mediastore.DirectUploadSession, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.sessions++
 	s.lastInput = input
 	return &mediastore.DirectUploadSession{
@@ -215,6 +225,8 @@ func (s *fakeDirectUploadStorage) CreateDirectUploadSession(_ context.Context, i
 }
 
 func (s *fakeDirectUploadStorage) SealUpload(_ context.Context, incoming mediastore.IncomingKey, sealed mediastore.SealedKey, size int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.openErr != nil {
 		return s.openErr
 	}

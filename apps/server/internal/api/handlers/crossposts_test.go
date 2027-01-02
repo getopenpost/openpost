@@ -1644,8 +1644,8 @@ func TestASweepReadsAThousandAccounts(t *testing.T) {
 	require.NoError(t, err)
 	tokens := tokenmanager.NewTokenManager(w.db, crypto.NewTokenEncryptor("copy-test-key"))
 	tokens.Adapters = registry
-	w.service = crossposts.NewService(crossposts.Config{DB: w.db, Adapters: registry, Tokens: tokens, Costs: w.costs, Now: w.now})
-	first, err := w.service.Create(t.Context(), "workspace-1", workspaceaccess.ActorFacts{UserID: "user-1"}, crossposts.CrosspostRuleInput{OriginAccountID: rules[0], DestinationAccountIDs: []string{"bluesky"}, Enabled: true})
+	config := crossposts.Config{DB: w.db, Adapters: registry, Tokens: tokens, Costs: w.costs, Now: w.now}
+	first, err := crossposts.NewService(config).Create(t.Context(), "workspace-1", workspaceaccess.ActorFacts{UserID: "user-1"}, crossposts.CrosspostRuleInput{OriginAccountID: rules[0], DestinationAccountIDs: []string{"bluesky"}, Enabled: true})
 	require.NoError(t, err)
 	_, err = w.db.NewRaw(`INSERT INTO crosspost_rules (id, workspace_id, origin_account_id, enabled, enabled_at, authority)
 		SELECT 'rule-' || account.id, rule.workspace_id, account.id, TRUE, rule.enabled_at, rule.authority
@@ -1656,9 +1656,9 @@ func TestASweepReadsAThousandAccounts(t *testing.T) {
 	require.NoError(t, err)
 
 	statements := &statementCount{}
-	w.db.AddQueryHook(statements)
+	config.DB = w.db.WithQueryHook(statements)
 	started := time.Now()
-	require.NoError(t, w.service.Sweep(t.Context()))
+	require.NoError(t, crossposts.NewService(config).Sweep(t.Context()))
 	took := time.Since(started)
 	t.Logf("%d accounts: %d statements, %s, at most %d reads at once", accounts, statements.Load(), took.Round(time.Millisecond), crowd.most.Load())
 	require.EqualValues(t, accounts, crowd.reads.Load())

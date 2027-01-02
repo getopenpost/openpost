@@ -18,6 +18,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// rejectedExpansionBytes is far above what matching a template takes, also under
+// the race detector, which makes the regexp package allocate its buffers anew.
+const rejectedExpansionBytes = 2 << 20
+
 func measureAllocatedBytes(fn func()) uint64 {
 	runtime.GC()
 	var before, after runtime.MemStats
@@ -32,7 +36,7 @@ func measureAllocatedBytes(fn func()) uint64 {
 
 func TestResolveInputsRejectsUnboundedTemplateExpansion(t *testing.T) {
 	sourceBody := strings.Repeat("a", 20*1024)
-	template := strings.Repeat("{{source.body}}", 50) // ~1 MiB projected
+	template := strings.Repeat("{{source.body}}", 1250) // ~25 MiB projected
 	step := Step{
 		ID:   "draft",
 		Kind: KindDraft,
@@ -48,7 +52,7 @@ func TestResolveInputsRejectsUnboundedTemplateExpansion(t *testing.T) {
 	})
 	require.ErrorIs(t, err, ErrSizeLimit, "template expansion exceeding field budget must fail")
 	require.ErrorIs(t, err, bytebudget.ErrExceeded)
-	require.Less(t, allocated, uint64(256*1024), "rejected expansion must abort before allocating projected output")
+	require.Less(t, allocated, uint64(rejectedExpansionBytes), "rejected expansion must abort before allocating projected output")
 }
 
 func TestRealLimitsRejectGigabyteAmplificationBeforeAllocating(t *testing.T) {
@@ -68,7 +72,7 @@ func TestRealLimitsRejectGigabyteAmplificationBeforeAllocating(t *testing.T) {
 			_, err = resolveInputs(step, values)
 		})
 		require.ErrorIs(t, err, ErrSizeLimit)
-		require.Less(t, allocated, uint64(256*1024), "must allocate far less than the ~900 MiB projected expansion")
+		require.Less(t, allocated, uint64(rejectedExpansionBytes), "must allocate far less than the ~900 MiB projected expansion")
 	})
 
 	t.Run("text replace single-byte match at real limits", func(t *testing.T) {

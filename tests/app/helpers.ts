@@ -156,6 +156,15 @@ export async function authenticatePage(page: Page, token: string) {
   ]);
 }
 
+// On a phone an open dialog or menu holds a step in the browser history and gives
+// it back right after it closes. A reload in that moment is lost.
+export async function reloadAfterClosing(page: Page): Promise<void> {
+  await expect
+    .poll(() => page.evaluate(() => JSON.stringify(history.state)))
+    .not.toContain('"layers"');
+  await page.reload();
+}
+
 export function composerDestinations(page: Page) {
   return page.getByRole("region", { name: "Destinations", exact: true });
 }

@@ -2,7 +2,13 @@ import { execute } from "./database";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { authenticatePage, createPublication, createWorkspace, registerUser } from "./helpers";
+import {
+  authenticatePage,
+  createPublication,
+  createWorkspace,
+  registerUser,
+  reloadAfterClosing,
+} from "./helpers";
 
 async function readPublication(request: APIRequestContext, token: string, id: string) {
   const response = await request.get(`/api/v1/publications/${id}`, {
@@ -147,7 +153,7 @@ test.describe("calendar draft planning", () => {
     const saved = await readPublication(request, auth.token, draft.id);
     expect(saved.status).toBe("draft");
     expect(saved.scheduled_at).toMatch(/^2054-09-10T14:30/);
-    await page.reload();
+    await reloadAfterClosing(page);
     await choose.click();
     await page.getByRole("button", { name: /^Launch party.*Sep 10$/ }).click();
     await expect(dialog.getByLabel("Publish time")).toHaveValue("14:30");

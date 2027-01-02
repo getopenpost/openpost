@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { authenticatePage, createWorkspace, registerUser, createPublication } from "./helpers";
+import {
+  authenticatePage,
+  createWorkspace,
+  registerUser,
+  createPublication,
+  reloadAfterClosing,
+} from "./helpers";
 import { openDisabledGrow } from "./find-people-fixture";
 import { execute } from "./database";
 
@@ -520,7 +526,7 @@ test("Inbox follow-up flag survives a reload and clears from the follow-up view"
   await page.getByRole("menuitem", { name: "Clear follow-up", exact: true }).click();
   await expect(martaRow).toHaveCount(0);
   await expect(page.getByText("Nothing to follow up")).toBeVisible();
-  await page.reload();
+  await reloadAfterClosing(page);
   await expect(page.getByText("Nothing to follow up")).toBeVisible();
 
   // Clearing the flag keeps the read state.

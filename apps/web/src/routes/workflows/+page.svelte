@@ -26,6 +26,7 @@
 	import RunList from '#lib/workflows/run-list.svelte';
 	import TemplateSetup from '#lib/workflows/template-setup.svelte';
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
+	import { crosspostSettingsQuery } from '#lib/query/crossposts.ts';
 	import RepostHistory from '#lib/workflows/repost-history.svelte';
 	import GraphPreview from '#lib/workflows/graph-preview.svelte';
 	import CommentCampaignSetup from '#lib/workflows/comment-campaign-setup.svelte';
@@ -37,6 +38,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import type { ThemeIconRole } from '@openpost/ui/themes/contracts';
 	import { m } from '#lib/paraglide/messages.js';
 	// An approval notification links straight to the run that is waiting, so the
 	// page opens on that run instead of asking the reader to find it again. It is
@@ -156,6 +158,10 @@
 		...repostAutomationQueryOptions(schedulingQueryAPI, workspaceID),
 		enabled: Boolean(workspaceID && (tab === 'workflows' || (tab === 'runs' && !selectedRun)))
 	}));
+	const copiesQuery = createQuery(() => ({
+		...crosspostSettingsQuery(workspaceID),
+		enabled: Boolean(workspaceID && tab === 'workflows')
+	}));
 	const runsQuery = createQuery(() => ({
 		...workflowRunSummariesQueryOptions(workflowQueryAPI, workspaceID),
 		enabled: Boolean(workspaceID && tab === 'runs' && !selectedRun)
@@ -192,7 +198,7 @@
 	);
 	const visibleQueries = $derived(
 		tab === 'workflows'
-			? [workflowsQuery, repostsQuery]
+			? [workflowsQuery, repostsQuery, copiesQuery]
 			: tab === 'templates'
 				? replyTemplate
 					? [accountsQuery]
@@ -286,17 +292,18 @@
 	description: string,
 	definition: Definition | undefined,
 	onchoose: () => void,
-	disabled = createDisabled
+	disabled = createDisabled,
+	icon: ThemeIconRole = 'repeat'
 )}
 	<div
 		class="relative flex flex-col gap-4 rounded-lg border bg-card p-4 transition-colors has-[button:enabled]:hover:border-ring/50 has-[button:enabled]:hover:bg-muted/40"
 	>
-		<!-- Without a definition this is a repost rule, which has a page of its own. -->
+		<!-- Without a definition it is not a workflow but has a page of its own. -->
 		{#if definition}
 			<GraphPreview {definition} compact />
 		{:else}
 			<span class="flex size-8 items-center justify-center rounded-lg border bg-muted">
-				<ThemeIcon role="repeat" class="size-4" />
+				<ThemeIcon role={icon} class="size-4" />
 			</span>
 		{/if}
 		<div class="min-w-0">
@@ -316,6 +323,18 @@
 			</p>
 		</div>
 	</div>
+{/snippet}
+
+{#snippet copyCard()}
+	{@render card(
+		'copies',
+		m.copies_title(),
+		m.copies_intro(),
+		undefined,
+		() => void goto(resolveAppPath('/workflows/copies')),
+		workspaceCtx.currentWorkspace?.role !== 'admin',
+		'copy'
+	)}
 {/snippet}
 
 <svelte:head>
@@ -358,16 +377,17 @@
 			{/if}
 		{/each}
 		{#if tab === 'workflows'}
-			{#if workflowsQuery.data?.length || repostsQuery.data?.policies?.length}
+			{#if workflowsQuery.data?.length || repostsQuery.data?.policies?.length || copiesQuery.data?.rules?.length}
 				<AutomationList
 					{workspaceID}
 					workflows={workflowsQuery.data ?? []}
 					reposts={repostsQuery.data}
+					copies={copiesQuery.data?.rules}
 					accounts={accountsQuery.data ?? []}
 					canManage={workspaceCtx.currentWorkspace?.role === 'admin'}
 					{runHref}
 				/>
-			{:else if workflowsQuery.isSuccess && repostsQuery.isSuccess}
+			{:else if workflowsQuery.isSuccess && repostsQuery.isSuccess && copiesQuery.isSuccess}
 				<EmptyState
 					themeIconRole="repeat"
 					title={m.workflows_no_workflows()}
@@ -390,7 +410,8 @@
 						</Button>
 					</div>
 					<div class="grid gap-3 md:grid-cols-3">
-						{#each orderedTemplates().slice(0, 3) as template (template.id)}
+						{@render copyCard()}
+						{#each orderedTemplates().slice(0, 2) as template (template.id)}
 							{@render card(
 								template.id,
 								template.name,
@@ -422,6 +443,7 @@
 							{group.label}
 						</h2>
 						<div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+							{#if group.id === 'publishing'}{@render copyCard()}{/if}
 							{#each group.items as template (template.id)}
 								{@render card(
 									template.id,

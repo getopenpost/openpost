@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-svelte';
+import type { ComponentProps } from 'svelte';
+import { QueryClientProvider } from '@tanstack/svelte-query';
 import { externalCommentSettingsQueryKeys } from '@openpost/query-catalog';
 import { client, type Workspace } from '#lib/api/client.ts';
 import { queryClient } from '#lib/query/client.ts';
@@ -32,6 +34,12 @@ const navigate = vi.hoisted(() =>
 vi.mock('$app/state', () => ({ page: route }));
 // oxlint-disable-next-line anti-slop/no-module-mocking
 vi.mock('$app/navigation', () => ({ goto: navigate }));
+
+const renderAccounts = (props: ComponentProps<typeof AccountManagement>) =>
+	render(AccountManagement, props, {
+		wrapper: QueryClientProvider,
+		wrapperProps: { client: queryClient }
+	});
 
 afterEach(() => {
 	cleanup();
@@ -126,7 +134,7 @@ it.each([
 	});
 	const onContinue = vi.fn();
 
-	render(AccountManagement, {
+	renderAccounts({
 		workspace,
 		workspaces: [workspace],
 		links,
@@ -207,7 +215,7 @@ async function openNetwork({
 			]
 		};
 	});
-	render(AccountManagement, {
+	renderAccounts({
 		workspace,
 		workspaces: [workspace],
 		links,
@@ -706,7 +714,7 @@ async function renderZernioAccount(
 		response: new Response(null, { status: 204 }),
 		data: undefined
 	});
-	render(AccountManagement, {
+	renderAccounts({
 		workspace,
 		workspaces: [workspace],
 		links,
@@ -884,7 +892,7 @@ it('connects one Slack channel without reflecting errors containing a bot token'
 			data: { account_ids: ['channel-1'], workspace_id: workspace.id, open_fresh_composer: true },
 			response: new Response()
 		});
-	render(AccountManagement, {
+	renderAccounts({
 		workspace,
 		workspaces: [workspace],
 		links,
@@ -976,7 +984,7 @@ it.each([
 		};
 	});
 	render(Toaster);
-	render(AccountManagement, {
+	renderAccounts({
 		workspace,
 		workspaces: [workspace],
 		links,
@@ -1114,7 +1122,7 @@ it('buffers external post comments until Save details, discards on Cancel, and u
 	});
 
 	render(Toaster);
-	render(AccountManagement, {
+	renderAccounts({
 		workspace,
 		workspaces: [workspace],
 		links,
@@ -1252,7 +1260,7 @@ it('persists engagement before external post comments when enabling both togethe
 		};
 	});
 
-	render(AccountManagement, {
+	renderAccounts({
 		workspace,
 		workspaces: [workspace],
 		accountId: account.id,
@@ -1362,7 +1370,7 @@ it('keeps the drawer open with an error toast when saving external comments fail
 		});
 
 	render(Toaster);
-	render(AccountManagement, {
+	renderAccounts({
 		workspace,
 		workspaces: [workspace],
 		accountId: account.id,
@@ -1465,7 +1473,7 @@ it('ignores a stale background external comment settings GET after the user togg
 		return { data: [], response };
 	});
 
-	render(AccountManagement, {
+	renderAccounts({
 		workspace,
 		workspaces: [workspace],
 		accountId: account.id,
@@ -1552,7 +1560,7 @@ it('shows a non-blocking retry notice when external comment settings fail to loa
 		return { data: [], response };
 	});
 
-	render(AccountManagement, {
+	renderAccounts({
 		workspace,
 		workspaces: [workspace],
 		accountId: account.id,
@@ -1634,7 +1642,7 @@ it('disables the external comments switch in account details for read-only works
 	});
 	const put = vi.spyOn(client, 'PUT');
 
-	render(AccountManagement, {
+	renderAccounts({
 		workspace,
 		workspaces: [workspace],
 		accountId: account.id,

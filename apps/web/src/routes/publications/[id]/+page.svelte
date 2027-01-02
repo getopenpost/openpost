@@ -30,6 +30,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { workspaceAccountsQueryOptions } from '@openpost/query-catalog';
 	import { queryAPI } from '#lib/query/api.ts';
+	import CopiedFrom from '#lib/copies/copied-from.svelte';
 	import PublicationResults from '#lib/tracked-links/publication-results.svelte';
 	import PublicationHistory from '#lib/components/publication-history.svelte';
 	import ComposeTextPost from '#lib/components/compose-text-post.svelte';
@@ -608,6 +609,7 @@
 			</InlineNotice>
 		{:else if publication}
 			<div class="space-y-4">
+				{#if publication.copied_from}<CopiedFrom from={publication.copied_from} />{/if}
 				{#if recoveryMessage}
 					<InlineNotice tone={recoveryFailed ? 'error' : 'info'} message={recoveryMessage} />
 				{/if}

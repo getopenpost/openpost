@@ -125,6 +125,7 @@
 	import ComposerVoiceChip from './compose/composer-voice-chip.svelte';
 	import ComposerPromptNote from './compose/composer-prompt-note.svelte';
 	import CorrectionNotice from './compose/correction-notice.svelte';
+	import CopiedFrom from '#lib/copies/copied-from.svelte';
 	import ComposerDestinationTabs from './composer-destination-tabs.svelte';
 	import ComposerVariantToolbar from './composer-variant-toolbar.svelte';
 	import ComposerCharCounter from './composer-char-counter.svelte';
@@ -563,6 +564,7 @@
 	let publicationId = $state('');
 	/** The failed post this draft corrects. */
 	let correctsPublicationID = $state('');
+	let copiedFrom = $state.raw<Publication['copied_from']>();
 	let revision = $state(1);
 	let reviewState = $state('');
 	let lastInitializedPublicationId = $state<string | null>(null);
@@ -2834,6 +2836,7 @@
 		ai.postBuilderError = '';
 		publicationId = publication.id;
 		correctsPublicationID = publication.corrects_publication_id ?? '';
+		copiedFrom = publication.copied_from;
 		revision = publication.revision;
 		reviewState = publication.review_state ?? '';
 		lastInitializedPublicationId = publication.id;
@@ -3398,6 +3401,7 @@
 		suggestingSlot = false;
 		publicationId = '';
 		correctsPublicationID = '';
+		copiedFrom = undefined;
 		selectedSocialSetId = '';
 		requestedOutputProfiles = {};
 		formatLockedByAccount = {};
@@ -6304,6 +6308,7 @@
 						accountIds={selectedAccountIds}
 					/>
 				{/if}
+				{#if copiedFrom}<CopiedFrom from={copiedFrom} class="mb-3" />{/if}
 				{#if requestedChanges}
 					<InlineNotice tone="warning" class="mb-3">
 						<p class="font-medium">{m.review_changes_requested()}</p>

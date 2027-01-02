@@ -2,6 +2,7 @@ import { accountSamples } from './accounts.ts';
 import { analyticsSamples } from './analytics.ts';
 import type { Samples } from './api.ts';
 import { composerSamples } from './composer.ts';
+import { copySamples } from './copies.ts';
 import { publicationSamples } from './publications.ts';
 import { ideaSamples } from './ideas.ts';
 import { inboxSamples } from './inbox.ts';
@@ -22,5 +23,6 @@ export const samples: Samples[] = [
 	mediaSamples,
 	settingsSamples,
 	todaySamples,
-	workflowSamples
+	workflowSamples,
+	copySamples
 ];

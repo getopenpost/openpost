@@ -6,6 +6,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import SectionHeading from '#lib/components/section-heading.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { authorName } from '#lib/person-name.ts';
 	import { inboxQueryAPI } from '#lib/query/inbox.ts';
 
 	let { workspaceId, publicationId }: { workspaceId: string; publicationId: string } = $props();
@@ -40,7 +41,7 @@
 			<span class="min-w-0 flex-1 space-y-2 text-sm">
 				{#each comments.slice(0, 2) as comment (comment.id)}
 					<span class="line-clamp-2 [overflow-wrap:anywhere]">
-						<bdi class="font-medium">{comment.author_name || comment.author_handle}</bdi>
+						<bdi class="font-medium">{authorName(comment)}</bdi>
 						<bdi class="text-muted-foreground">{comment.body}</bdi>
 					</span>
 				{/each}

@@ -4,14 +4,13 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { counterpartName } from '#lib/person-name.ts';
 	import { formatRelativeTime } from '#lib/relative-time.ts';
 	import type { WaitingConversation } from './needs-you.ts';
 
 	let { conversation, now }: { conversation: WaitingConversation; now: number } = $props();
 
-	const name = $derived(
-		conversation.counterpart_name || conversation.counterpart_handle || m.common_untitled_user()
-	);
+	const name = $derived(counterpartName(conversation));
 	const href = $derived(
 		resolveAppPath(`/inbox/messages?conversation=${encodeURIComponent(conversation.id)}`)
 	);

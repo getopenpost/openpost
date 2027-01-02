@@ -1,6 +1,7 @@
 import type { components } from '#lib/api/types.js';
 import { getLocaleTag } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { namelessPerson } from '#lib/person-name.ts';
 import { getPlatformName } from '#lib/utils.ts';
 
 type Notification = components['schemas']['UserNotification'];
@@ -205,7 +206,8 @@ function networkList(subject: NotificationSubject, status: 'published' | 'failed
 }
 
 function personName(subject: NotificationSubject | undefined): string {
-	return isolate(subject?.person) || m.notifications_someone();
+	if (subject?.person) return isolate(subject.person);
+	return subject?.platform ? namelessPerson(subject.platform) : m.notifications_someone();
 }
 
 /** Enough of the post to know it by. A longer quote would push what happened out of sight. */

@@ -23,6 +23,7 @@
 	import { createComposerPublicationClient } from '#lib/composer/publication-client.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { authorName } from '#lib/person-name.ts';
 	import { retryDestinations } from '#lib/publications/post-retry.ts';
 	import {
 		captureQueryMutationSession,
@@ -265,7 +266,7 @@
 		problems.set(key, m.inbox_reply_not_sent());
 		settled.delete(key);
 		gone.delete(key);
-		showToast(m.inbox_reply_to_not_sent({ name: reply.person.author_name }), 'error');
+		showToast(m.inbox_reply_to_not_sent({ name: authorName(reply.person) }), 'error');
 	}
 
 	const accountHref = (id: string) =>

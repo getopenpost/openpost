@@ -10,6 +10,7 @@
 	import { inboxSendOperation } from '#lib/inbox-send-operation.ts';
 	import { isSubmitShortcut } from '#lib/inbox-triage.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { authorName } from '#lib/person-name.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent
@@ -43,7 +44,7 @@
 	let opener = $state<HTMLElement | null>(null);
 	// Words from before a reload, or a reply that did not go out, are shown again at once.
 	const open = $derived(opened || Boolean(text) || Boolean(problem));
-	const name = $derived(person.author_name || person.author_handle);
+	const name = $derived(authorName(person));
 	const about = $derived((person.publication_title || person.publication_excerpt || '').trim());
 
 	async function start() {

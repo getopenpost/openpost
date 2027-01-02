@@ -24,6 +24,7 @@ import { NativeText as Text } from "@/components/native-text";
 import { InboxItemActions, type InboxItemChange } from "@/components/inbox/item-actions";
 import { BodyText, Button, IconButton, Screen } from "@/components/ui";
 import { setArchiveChange } from "@/lib/inbox/undo";
+import { itemName } from "@/lib/inbox/item-name";
 import { useListedConversation } from "@/lib/inbox/queries";
 import { canRetryMessage, threadRows, type ThreadRow } from "@/lib/inbox/thread";
 import { useMessageRetry } from "@/lib/inbox/use-retry";
@@ -243,12 +244,12 @@ function ChatContent({
       <Stack.Screen
         options={{
           headerShown: true,
-          title: chat?.counterpart_name || chat?.counterpart_handle || "Chat",
+          title: chat ? itemName(chat) : "Chat",
           headerTitleAlign: "center",
           headerTitle: chat
             ? () => (
                 <ChatTitle
-                  name={chat.counterpart_name || chat.counterpart_handle || "Chat"}
+                  name={itemName(chat)}
                   handle={chat.counterpart_name ? chat.counterpart_handle : ""}
                   account={account?.alias || account?.account_username || "connected account"}
                   platform={chat.platform}
@@ -279,7 +280,7 @@ function ChatContent({
       />
       {chat && acting ? (
         <InboxItemActions
-          title={chat.counterpart_name || chat.counterpart_handle || "Chat"}
+          title={itemName(chat)}
           unread={false}
           followUp={!!chat.follow_up_at}
           archived={!!chat.archived_at}

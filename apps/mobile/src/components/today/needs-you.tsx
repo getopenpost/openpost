@@ -9,6 +9,7 @@ import { ThemeIcon } from "@/components/theme-icon";
 import { BodyText, Button } from "@/components/ui";
 import { openAccountSettings } from "@/lib/account-settings";
 import { platformLabel } from "@/lib/format";
+import { itemName } from "@/lib/inbox/item-name";
 import { currentWorkspaceId } from "@/lib/queries";
 import type { Need } from "@/lib/today-view";
 import { appearanceLayoutPresentation, useNativeTheme } from "@/theme";
@@ -89,21 +90,21 @@ function NeedRow({ need, onReconnect }: { need: Need; onReconnect: (accountId: s
       />
     );
   if (need.kind === "reply") {
-    const { author_handle, author_name, body, id, platform } = need.person;
+    const { body, id, platform } = need.person;
     return (
       <Row
         tile={<IconTile icon="chat" tone="violet" />}
-        title={`Reply to ${author_name || author_handle || "a comment"}`}
+        title={`Reply to ${itemName(need.person)}`}
         detail={body.trim() ? `“${body.trim()}”` : `A comment on ${platformLabel(platform)}`}
         onPress={() => router.push({ pathname: "/inbox/comment/[id]", params: { id } })}
       />
     );
   }
-  const { counterpart_handle, counterpart_name, id, last_message_preview } = need.conversation;
+  const { id, last_message_preview } = need.conversation;
   return (
     <Row
       tile={<IconTile icon="chat" tone="blue" />}
-      title={`Reply to ${counterpart_name || counterpart_handle || "a message"}`}
+      title={`Reply to ${itemName(need.conversation)}`}
       detail={last_message_preview.trim() ? `“${last_message_preview.trim()}”` : "An attachment"}
       onPress={() => router.push({ pathname: "/inbox/[id]", params: { id } })}
     />

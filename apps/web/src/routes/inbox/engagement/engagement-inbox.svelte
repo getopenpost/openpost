@@ -31,8 +31,9 @@
 	import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { authorName } from '#lib/person-name.ts';
 	import { toUserMessage } from '#lib/errors.ts';
-	import { formatFullTimestamp } from '#lib/relative-time.ts';
+	import { formatFullTimestamp, formatRelativeTime } from '#lib/relative-time.ts';
 	import { replyCharacterLimit } from '#lib/inbox-triage.ts';
 	import { formatSocialAccountName, getPlatformKey, getPlatformName } from '#lib/utils.ts';
 	import CommentLabelFilter from './comment-label-filter.svelte';
@@ -351,50 +352,23 @@
 	const confirmPlatformName = $derived(
 		confirmItem ? getPlatformName(confirmItem.platform) : m.engagement_heading()
 	);
-	const filteredSyncStates = $derived(
+	const shownSyncStates = $derived(
 		syncStates.filter(
 			(state) =>
-				!['ok', 'pending', 'unsupported'].includes(state.status) &&
-				(!feed || (state.feed || 'comments') === feed.id) &&
 				(!platformFilter || state.platform === platformFilter) &&
 				(!accountFilter || state.social_account_id === accountFilter)
 		)
 	);
-	const recoveryGroups = $derived.by(() => {
-		const groups = new SvelteMap<
-			string,
-			{
-				key: string;
-				kind: 'disabled' | 'reconnect' | 'retry' | 'unavailable' | 'investigate';
-				account?: SocialAccount;
-				platform: string;
-				states: EngagementSyncState[];
-			}
-		>();
-		for (const state of filteredSyncStates) {
-			const kind = recoveryKind(state);
-			const key = `${state.social_account_id}:${state.feed ?? 'comments'}:${kind}:${state.error_code || state.status}`;
-			const group = groups.get(key) ?? {
-				key,
-				kind,
-				account: inboxAccountState.find(state.social_account_id),
-				platform: state.platform,
-				states: []
-			};
-			group.states.push(state);
-			groups.set(key, group);
-		}
-		const priority = {
-			disabled: 0,
-			reconnect: 1,
-			investigate: 2,
-			retry: 3,
-			unavailable: 4
-		} as const;
-		return [...groups.values()].toSorted(
-			(left, right) => priority[left.kind] - priority[right.kind]
-		);
-	});
+	// X is read a few times a day, so someone looking at X learns when.
+	const xRead = $derived(
+		platformFilter === 'x' || inboxAccountState.find(accountFilter)?.platform === 'x'
+			? shownSyncStates
+					.filter((state) => state.feed === 'replies')
+					.toSorted((left, right) =>
+						(left.last_success_at ?? '').localeCompare(right.last_success_at ?? '')
+					)[0]
+			: undefined
+	);
 	const matchingTotal = $derived(items.length ? (engagementQuery.data?.pages[0]?.total ?? 0) : 0);
 	const emptyTitle = $derived(feed?.emptyTitle() ?? m.engagement_empty_title());
 	const emptyDescription = $derived(
@@ -402,32 +376,34 @@
 	);
 	// A feature the owner turned off is a choice, not a collection problem; the
 	// empty state already explains how to turn it on.
-	const collectionIssues = $derived<CollectionIssue[]>(
-		recoveryGroups
-			.filter((group) => group.kind !== 'disabled')
-			.map((group) => {
-				const state = group.states[0];
-				return {
-					key: group.key,
-					accountId: state.social_account_id,
-					name: group.account ? accountName(group.account) : getPlatformName(group.platform),
-					platform: group.platform,
-					avatarUrl: group.account?.account_avatar_url,
-					title: recoveryRecommendation(group.kind, group.states.length),
-					// Reconnecting is the whole message; the provider's wording would repeat it.
-					detail: group.kind === 'reconnect' ? undefined : syncStateMessage(state),
-					action:
-						group.kind === 'reconnect'
-							? {
-									label: m.common_reconnect_account(),
-									href: `/settings?tab=accounts&account_id=${encodeURIComponent(state.social_account_id)}`
-								}
-							: group.kind === 'retry' || group.kind === 'investigate'
-								? { label: m.engagement_refresh(), onclick: refresh, disabled: refreshState.busy }
-								: undefined
-				};
-			})
-	);
+	const collectionIssues = $derived.by(() => {
+		const issues = new SvelteMap<string, CollectionIssue>();
+		for (const state of shownSyncStates) {
+			if (['ok', 'pending', 'unsupported', 'disabled'].includes(state.status)) continue;
+			if (feed && collected(state) !== feed.id) continue;
+			const reconnect = state.status === 'permission_required';
+			const title = reconnect ? reconnectFor(state) : m.engagement_sync_delayed();
+			const key = `${state.social_account_id}:${title}`;
+			if (issues.has(key)) continue;
+			const account = inboxAccountState.find(state.social_account_id);
+			issues.set(key, {
+				key,
+				accountId: state.social_account_id,
+				name: account ? accountName(account) : getPlatformName(state.platform),
+				platform: state.platform,
+				avatarUrl: account?.account_avatar_url,
+				title,
+				detail: reconnect ? undefined : syncStateMessage(state),
+				action: reconnect
+					? {
+							label: m.common_reconnect_account(),
+							href: `/settings?tab=accounts&account_id=${encodeURIComponent(state.social_account_id)}`
+						}
+					: { label: m.engagement_refresh(), onclick: refresh, disabled: refreshState.busy }
+			});
+		}
+		return [...issues.values()];
+	});
 	const publicationOptions = $derived.by(() => {
 		const options = publications.map((publication) => ({
 			value: publication.id,
@@ -1201,9 +1177,7 @@
 	}
 
 	function authorLabel(item: EngagementItem) {
-		return item.subject?.review?.anonymous
-			? m.engagement_anonymous_review()
-			: item.author_name || item.author_handle || m.common_untitled_user();
+		return item.subject?.review?.anonymous ? m.engagement_anonymous_review() : authorName(item);
 	}
 
 	function publicationLabel(publication: Publication) {
@@ -1214,51 +1188,31 @@
 		if (state.status === 'rate_limited') {
 			return m.engagement_rate_limited({ date: formatFullTimestamp(state.next_sync_at) });
 		}
-		if (state.status === 'failed') return m.engagement_collection_failed();
-		return state.error_message || m.engagement_sync_delayed();
+		return state.status === 'failed' ? undefined : state.error_message;
 	}
 
-	function recoveryKind(state: EngagementSyncState) {
-		const code = state.error_code.toLocaleLowerCase();
-		if (state.status === 'disabled' || code === 'feature_disabled') return 'disabled' as const;
-		if (
-			state.status === 'permission_required' ||
-			code.includes('permission') ||
-			code.includes('auth')
-		) {
-			return 'reconnect' as const;
-		}
-		if (state.status === 'not_found') return 'unavailable' as const;
-		if (
-			state.status === 'rate_limited' ||
-			state.status === 'temporarily_unavailable' ||
-			Boolean(state.next_sync_at)
-		) {
-			return 'retry' as const;
-		}
-		return 'investigate' as const;
+	/** Comments on posts made elsewhere are collected apart, but are comments too. */
+	function collected(state: EngagementSyncState) {
+		return state.feed === 'mentions' || state.feed === 'reviews' ? state.feed : 'comments';
 	}
 
-	function recoveryRecommendation(
-		kind: 'disabled' | 'reconnect' | 'retry' | 'unavailable' | 'investigate',
-		count: number
-	) {
-		if (kind === 'disabled') return m.engagement_feature_disabled_title();
-		if (kind === 'reconnect')
-			return count === 1
-				? m.engagement_recovery_reconnect_one({ count })
-				: m.engagement_recovery_reconnect({ count });
-		if (kind === 'retry')
-			return count === 1
-				? m.engagement_recovery_retry_one({ count })
-				: m.engagement_recovery_retry({ count });
-		if (kind === 'unavailable')
-			return count === 1
-				? m.engagement_recovery_unavailable_one({ count })
-				: m.engagement_recovery_unavailable({ count });
-		return count === 1
-			? m.engagement_recovery_investigate_one({ count })
-			: m.engagement_recovery_investigate({ count });
+	/** Says what the missing permission is for. */
+	function reconnectFor(state: EngagementSyncState) {
+		const platform = getPlatformName(state.platform);
+		const what = collected(state);
+		if (what === 'mentions') return m.engagement_reconnect_mentions({ platform });
+		if (what === 'reviews') return m.engagement_reconnect_reviews({ platform });
+		return m.engagement_reconnect_comments({ platform });
+	}
+
+	function xReadText(state: EngagementSyncState) {
+		const last = formatRelativeTime(state.last_success_at, clock.ms);
+		return hasTimestamp(state.next_sync_at) && Date.parse(state.next_sync_at ?? '') > clock.ms
+			? m.engagement_x_read_next({
+					last,
+					next: formatRelativeTime(state.next_sync_at, clock.ms)
+				})
+			: m.engagement_x_read({ last });
 	}
 </script>
 
@@ -1353,6 +1307,10 @@
 		<InboxUpdates {workspaceId} view="comments" viewKey={engagementViewKey()} />
 		{#if backgroundError}
 			<InboxRetryNotice message={backgroundError} onretry={retryReads} />
+		{/if}
+
+		{#if xRead}
+			<p class="text-xs text-muted-foreground" data-testid="x-reply-times">{xReadText(xRead)}</p>
 		{/if}
 
 		{#if showEngagementDisabledNotice}

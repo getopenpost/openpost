@@ -440,6 +440,9 @@ type renditionReply struct {
 	WorkflowRunID string
 }
 
+// queueRenditionReply stores the reply and, with a request, its receipt together,
+// so repeating the request never sends a second one. A caller whose request reads
+// differently sets its own hash.
 func (h *PublicationHandler) queueRenditionReply(
 	ctx context.Context,
 	rendition *models.Rendition,
@@ -508,23 +511,22 @@ func (h *PublicationHandler) queueRenditionReply(
 		err = h.db.RunInTx(ctx, &sql.TxOptions{}, persist)
 		return jobID, err
 	}
-	request.RequestHash, err = idempotency.Hash(struct {
-		RenditionID string
-		Body        string
-		ParentID    string
-		Settings    map[string]interface{}
-		Media       any
-		RunAt       time.Time
-	}{rendition.ID, reply.Body, reply.ParentID, reply.Settings, reply.Media, runAt})
-	if err != nil {
-		return "", err
-	}
-	result, err := idempotency.Execute(ctx, h.db, *request, func(txCtx context.Context, tx bun.Tx) (string, error) {
-		if err := persist(txCtx, tx); err != nil {
+	if request.RequestHash == "" {
+		request.RequestHash, err = idempotency.Hash(struct {
+			RenditionID string
+			Body        string
+			ParentID    string
+			Settings    map[string]interface{}
+			Media       any
+			RunAt       time.Time
+		}{rendition.ID, reply.Body, reply.ParentID, reply.Settings, reply.Media, runAt})
+		if err != nil {
 			return "", err
 		}
-		return jobID, nil
-	})
+	}
+	result, err := idempotency.ExecuteWithIdentity(ctx, h.db, *request, func(txCtx context.Context, tx bun.Tx) (string, error) {
+		return jobID, persist(txCtx, tx)
+	}, func(jobID string) (string, string) { return publication.ID, jobID })
 	return result.Value, err
 }
 

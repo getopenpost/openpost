@@ -979,10 +979,11 @@ func validateEngagementAction(item models.EngagementItem, action, message string
 // QueueProviderCommentAction moves the publication comment endpoints onto the
 // same durable, one-attempt provider-write path as stored Engagement actions.
 // The opaque provider comment ID and reply body stay in the application job
-// payload; provider_write_attempts stores only their digest.
+// payload; provider_write_attempts stores only their digest. A caller's own
+// transaction stays open, so its receipt commits together with the job.
 //
 //nolint:gocyclo // Validation and the fenced ownership query intentionally stay at this transport-independent boundary.
-func QueueProviderCommentAction(ctx context.Context, db *bun.DB, gate FeatureGate, input ProviderCommentActionInput) (string, error) {
+func QueueProviderCommentAction(ctx context.Context, db bun.IDB, gate FeatureGate, input ProviderCommentActionInput) (string, error) {
 	input.WorkspaceID = strings.TrimSpace(input.WorkspaceID)
 	input.PublicationID = strings.TrimSpace(input.PublicationID)
 	input.RenditionID = strings.TrimSpace(input.RenditionID)
@@ -995,10 +996,7 @@ func QueueProviderCommentAction(ctx context.Context, db *bun.DB, gate FeatureGat
 		input.SocialAccountID == "" || input.ProviderCommentID == "" || input.Actor.UserID == "" {
 		return "", fmt.Errorf("provider comment action ownership is required")
 	}
-	if gate == nil {
-		return "", ErrEngagementOff
-	}
-	enabled, err := gate.IsEffectiveEnabled(ctx, input.SocialAccountID, "engagement")
+	enabled, err := engagementEnabled(ctx, db, gate, input.SocialAccountID)
 	if err != nil || !enabled {
 		return "", ErrEngagementOff
 	}
@@ -1015,10 +1013,7 @@ func QueueProviderCommentAction(ctx context.Context, db *bun.DB, gate FeatureGat
 		return "", fmt.Errorf("unsupported provider comment action %q", input.Action)
 	}
 	jobID := uuid.NewString()
-	if err := db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(txCtx, tx, input.WorkspaceID); err != nil {
-			return err
-		}
+	if err := organizationguard.WithWorkspace(ctx, db, input.WorkspaceID, func(txCtx context.Context, tx bun.IDB) error {
 		decision, err := workspaceaccess.NewAuthorizer(tx).Authorize(txCtx, input.WorkspaceID, input.Actor, workspaceaccess.LevelEdit)
 		if err != nil {
 			return fmt.Errorf("authorize provider comment action: %w", err)

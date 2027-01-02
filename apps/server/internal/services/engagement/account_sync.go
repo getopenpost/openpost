@@ -107,23 +107,15 @@ func (s *Service) loadActivityAuthority(ctx context.Context, db bun.IDB, account
 		}
 		return authority, err
 	}
-	enabled := false
-	if gate, ok := s.featureGate.(interface {
-		IsEffectiveEnabledWithDB(context.Context, bun.IDB, string, string) (bool, error)
-	}); ok {
-		var err error
-		enabled, err = gate.IsEffectiveEnabledWithDB(ctx, db, accountID, "engagement")
-		if err != nil {
-			return authority, err
-		}
-	} else {
-		enabled = s.isEngagementEnabled(ctx, accountID)
+	enabled, err := s.isEngagementEnabledWithDB(ctx, db, accountID)
+	if err != nil {
+		return authority, err
 	}
 	if !enabled {
 		return authority, errActivityInactive
 	}
 	var feature models.AccountFeature
-	err := db.NewSelect().Model(&feature).Where("social_account_id=? AND feature='engagement'", accountID).Scan(ctx)
+	err = db.NewSelect().Model(&feature).Where("social_account_id=? AND feature='engagement'", accountID).Scan(ctx)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return authority, err
 	}

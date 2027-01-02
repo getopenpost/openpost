@@ -145,68 +145,38 @@ func (h *MCPHandler) moderateComment(ctx context.Context, userID, operation stri
 	default:
 		return nil, &mcpError{Code: -32602, Message: "unknown comment action"}
 	}
-	if strings.TrimSpace(input.IdempotencyKey) != "" {
-		// Replay check before queueing so a retried call returns the stored
-		// job instead of queueing a duplicate provider action.
-		request, ok, rpcErr := mcpBuildIdempotencyRequest(ctx, publication.WorkspaceID, "provider-comment-"+action, args)
-		if rpcErr != nil {
-			return nil, rpcErr
-		}
-		if ok {
-			request.ResourceID = publication.ID
-			request.RequestHash, _ = idempotency.Hash(struct {
-				CommentID string `json:"comment_id"`
-				Body      string `json:"body"`
-				Action    string `json:"action"`
-			}{strings.TrimSpace(input.CommentID), input.Body, action})
-			if replay, found, err := idempotency.Replay[string](ctx, h.db, request); found || err != nil {
-				if err != nil {
-					return nil, mcpIdempotencyError(err, "failed to queue provider comment action")
-				}
-				return map[string]any{
-					"content":           []mcpContent{{Type: "text", Text: message}},
-					"structuredContent": map[string]any{"message": message, "job_id": replay.Value},
-				}, nil
-			}
-			queuedID, err := engagementservice.QueueProviderCommentAction(ctx, h.db, h.featureGate, engagementservice.ProviderCommentActionInput{
-				Actor:       workspaceActor(ctx, userID),
-				WorkspaceID: publication.WorkspaceID, PublicationID: publication.ID,
-				RenditionID: rendition.ID, SocialAccountID: account.ID,
-				ProviderCommentID: ref.ProviderCommentID, Action: action,
-				Message: input.Body,
-			})
-			if err != nil {
-				return nil, &mcpError{Code: -32603, Message: "failed to queue provider comment action"}
-			}
-			request.JobID = queuedID
-			if result, err := idempotency.Execute(ctx, h.db, request, func(txCtx context.Context, tx bun.Tx) (string, error) {
-				_ = txCtx
-				_ = tx
-				return queuedID, nil
-			}); err != nil {
-				if errors.Is(err, idempotency.ErrConflict) {
-					return nil, mcpIdempotencyError(err, "failed to queue provider comment action")
-				}
-				// The job is queued; only the replay record failed.
-				return nil, &mcpError{Code: -32603, Message: "comment action queued but the replay record failed"}
-			} else if result.Replayed && result.Value != "" {
-				queuedID = result.Value
-			}
-			return map[string]any{
-				"content":           []mcpContent{{Type: "text", Text: message}},
-				"structuredContent": map[string]any{"message": message, "job_id": queuedID},
-			}, nil
-		}
+	queue := func(ctx context.Context, db bun.IDB) (string, error) {
+		return engagementservice.QueueProviderCommentAction(ctx, db, h.featureGate, engagementservice.ProviderCommentActionInput{
+			Actor:       workspaceActor(ctx, userID),
+			WorkspaceID: publication.WorkspaceID, PublicationID: publication.ID,
+			RenditionID: rendition.ID, SocialAccountID: account.ID,
+			ProviderCommentID: ref.ProviderCommentID, Action: action,
+			Message: input.Body,
+		})
 	}
-	jobID, err := engagementservice.QueueProviderCommentAction(ctx, h.db, h.featureGate, engagementservice.ProviderCommentActionInput{
-		Actor:       workspaceActor(ctx, userID),
-		WorkspaceID: publication.WorkspaceID, PublicationID: publication.ID,
-		RenditionID: rendition.ID, SocialAccountID: account.ID,
-		ProviderCommentID: ref.ProviderCommentID, Action: action,
-		Message: input.Body,
-	})
+	request, keyed, rpcErr := mcpBuildIdempotencyRequest(ctx, publication.WorkspaceID, "provider-comment-"+action, args)
+	if rpcErr != nil {
+		return nil, rpcErr
+	}
+	var jobID string
+	if keyed {
+		request.RequestHash, _ = idempotency.Hash(struct {
+			CommentID string `json:"comment_id"`
+			Body      string `json:"body"`
+			Action    string `json:"action"`
+		}{strings.TrimSpace(input.CommentID), input.Body, action})
+		// The receipt commits with the job, so a retried call never queues a
+		// second provider action.
+		var result idempotency.Result[string]
+		result, err = idempotency.ExecuteWithIdentity(ctx, h.db, request, func(txCtx context.Context, tx bun.Tx) (string, error) {
+			return queue(txCtx, tx)
+		}, func(jobID string) (string, string) { return publication.ID, jobID })
+		jobID = result.Value
+	} else {
+		jobID, err = queue(ctx, h.db)
+	}
 	if err != nil {
-		return nil, &mcpError{Code: -32603, Message: "failed to queue provider comment action"}
+		return nil, mcpIdempotencyError(err, "failed to queue provider comment action")
 	}
 	return map[string]any{
 		"content":           []mcpContent{{Type: "text", Text: message}},

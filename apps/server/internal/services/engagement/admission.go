@@ -184,16 +184,9 @@ func (s *Service) stopAutomationForManualReply(ctx context.Context, tx bun.Tx, i
 }
 
 func (s *Service) requireEngagementFeature(ctx context.Context, tx bun.Tx, accountID string) error {
-	if scoped, ok := s.featureGate.(interface {
-		IsEffectiveEnabledWithDB(context.Context, bun.IDB, string, string) (bool, error)
-	}); ok {
-		enabled, err := scoped.IsEffectiveEnabledWithDB(ctx, tx, accountID, "engagement")
-		if err != nil {
-			return err
-		}
-		if !enabled {
-			return ErrEngagementOff
-		}
+	enabled, err := s.isEngagementEnabledWithDB(ctx, tx, accountID)
+	if err == nil && !enabled {
+		err = ErrEngagementOff
 	}
-	return nil
+	return err
 }

@@ -177,15 +177,21 @@ func nativePostReaderSupported(account models.SocialAccount, adapter platform.En
 }
 
 func (s *Service) isEngagementEnabledWithDB(ctx context.Context, db bun.IDB, accountID string) (bool, error) {
-	if s.featureGate == nil {
+	return engagementEnabled(ctx, db, s.featureGate, accountID)
+}
+
+// engagementEnabled reads the setting through db, so a transaction keeps to its
+// own connection.
+func engagementEnabled(ctx context.Context, db bun.IDB, gate FeatureGate, accountID string) (bool, error) {
+	if gate == nil {
 		return false, nil
 	}
-	if gate, ok := s.featureGate.(interface {
+	if scoped, ok := gate.(interface {
 		IsEffectiveEnabledWithDB(context.Context, bun.IDB, string, string) (bool, error)
 	}); ok {
-		return gate.IsEffectiveEnabledWithDB(ctx, db, accountID, "engagement")
+		return scoped.IsEffectiveEnabledWithDB(ctx, db, accountID, "engagement")
 	}
-	return s.featureGate.IsEffectiveEnabled(ctx, accountID, "engagement")
+	return gate.IsEffectiveEnabled(ctx, accountID, "engagement")
 }
 
 // GetExternalCommentSettings returns support and stored setting state for the

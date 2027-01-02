@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/platform"
 	"github.com/stretchr/testify/require"
 )
 
@@ -193,4 +194,43 @@ func TestMCPPostVariantToolsEndToEnd(t *testing.T) {
 		"data": map[string]any{"variants": []any{map[string]any{"id": "variant-1"}}},
 	})
 	require.Equal(t, "variants", structured(rendered)["view"])
+}
+
+// The receipt and the queued reply are one promise. A receipt that was not stored
+// must leave no reply behind, or the next try sends it a second time.
+func TestAnAgentsReplyIsQueuedOnlyTogetherWithItsReceipt(t *testing.T) {
+	t.Parallel()
+	comment, err := encodeCommentReference(commentReference{RenditionID: "rendition-live", ProviderCommentID: "comment-7"})
+	require.NoError(t, err)
+	for tool, args := range map[string]map[string]any{
+		"reply_to_variant": {"variant_id": "rendition-live"},
+		"reply_to_comment": {"comment_id": comment},
+	} {
+		t.Run(tool, func(t *testing.T) {
+			t.Parallel()
+			s := newWorkflowReplyTest(t)
+			s.handler.SetAdapters(platform.NewRegistry(map[string]platform.Adapter{"x": fakeCommentAdapter{}}, nil))
+			s.handler.SetFeatureGate(alwaysEnabledCommentsGate{})
+			queued := func() (count int) {
+				require.NoError(t, s.db.NewRaw(`SELECT count(*) FROM jobs`).Scan(t.Context(), &count))
+				return count
+			}
+			args["body"], args["idempotency_key"] = "More detail", "reply-1"
+
+			s.change(t, `CREATE FUNCTION refuse_receipt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'no receipt'; END $$`)
+			s.change(t, `CREATE TRIGGER refuse_receipt BEFORE UPDATE ON idempotency_records FOR EACH ROW EXECUTE FUNCTION refuse_receipt()`)
+			require.NotEmpty(t, mcpErrorMessage(t, mcpCallToolResult(t, s.mcpTestServer, "reply", tool, args)))
+			require.Zero(t, queued())
+
+			s.change(t, `DROP TRIGGER refuse_receipt ON idempotency_records`)
+			for range 2 {
+				mcpRequireToolSuccess(t, s.mcpTestServer, "reply", tool, args)
+			}
+			require.Equal(t, 1, queued())
+
+			args["body"] = "Something else"
+			require.Equal(t, "idempotency key was already used with a different request",
+				mcpErrorMessage(t, mcpCallToolResult(t, s.mcpTestServer, "reply", tool, args)))
+		})
+	}
 }

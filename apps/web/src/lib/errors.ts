@@ -3,6 +3,8 @@
  *
  * Feedback sits next to its cause:
  * - Cancelled work is silent. Check `isAbortError(error)` first and return.
+ *   What the error reporters leave out is listed once, in `isNotAFailure`
+ *   (`@openpost/telemetry`), so callers never filter for them.
  * - A failure with a place to show it (a control, clip, media card, dialog)
  *   renders `toUserMessage(error, context)` in an `InlineNotice` there.
  * - Otherwise show the same message in a toast. Toasts are for completed

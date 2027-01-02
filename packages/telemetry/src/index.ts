@@ -17,7 +17,10 @@ export const telemetryConsentCopy = {
 } as const;
 
 export * from "./chunk-recovery";
-import { chunkFailureDiagnostics } from "./chunk-recovery";
+export { isNotAFailure } from "./not-failures";
+export { captureIfUnrecovered } from "./unrecovered";
+import { chunkFailureDiagnostics, type ChunkRecoveryDecision } from "./chunk-recovery";
+import { isErrorObject, isNotAFailure } from "./not-failures";
 
 export const telemetryPreferenceCookie = "openpost_analytics";
 export const telemetryPreferencesEvent = "openpost:telemetry-preferences";
@@ -42,6 +45,7 @@ import {
   type TelemetryEventName,
 } from "./events";
 import { isRecordedPath, replayOptions } from "./replay";
+import { captureIfUnrecovered } from "./unrecovered";
 
 interface BrowserSDK {
   init(token: string, options: Record<string, unknown>): unknown;
@@ -85,38 +89,6 @@ type BrowserCaptureEvent = {
 
 const maxPendingEvents = 100;
 const maxRememberedRouteTemplates = 100;
-const resizeObserverDeliveryWarnings = new Set([
-  "ResizeObserver loop completed with undelivered notifications.",
-  "ResizeObserver loop limit exceeded",
-]);
-const contentlessScriptErrors = new Set(["script error", "script error."]);
-
-function isErrorObject(value: unknown): value is Error | DOMException {
-  return (
-    value instanceof Error || (typeof DOMException !== "undefined" && value instanceof DOMException)
-  );
-}
-
-// ResizeObserver warnings are delivery noise even with an error object.
-// Only drop a cross-origin "Script error." when it has no error object.
-function isResizeObserverWarning(value: unknown): boolean {
-  const message = isErrorObject(value) ? value.message : value;
-  return typeof message === "string" && resizeObserverDeliveryWarnings.has(message.trim());
-}
-
-// PostHog gives up on its own slow requests. That says nothing about our app.
-function isAnalyticsTimeout(value: unknown): boolean {
-  return isErrorObject(value) && value.message.startsWith("PostHog request timed out");
-}
-
-function isBenignBrowserWarning(value: unknown): boolean {
-  return (
-    isResizeObserverWarning(value) ||
-    isAnalyticsTimeout(value) ||
-    (typeof value === "string" && contentlessScriptErrors.has(value.trim().toLowerCase()))
-  );
-}
-
 // v1 choices were made when nothing was recorded. They still hold for analytics,
 // but only a choice made since v2 lets a page be recorded.
 const telemetryPreferenceVersion = "v2";
@@ -522,7 +494,7 @@ export class BrowserTelemetry {
   }
 
   captureException(error: unknown, properties: Record<string, unknown> = {}): void {
-    if (this.disabled) return;
+    if (this.disabled || isNotAFailure(error)) return;
     if (typeof error === "object" && error !== null) {
       if (this.capturedErrors.has(error)) return;
       this.capturedErrors.add(error);
@@ -738,11 +710,9 @@ export function installConsoleErrorBridge(
     original.apply(target, args);
     if (capturing || args.length === 0) return;
     const originalError = args.find(isErrorObject);
-    if (originalError && isResizeObserverWarning(originalError)) return;
-    const error =
-      originalError ??
-      new Error(args.map(formatConsoleErrorArg).join(" ").trim() || "Console error");
-    if (!originalError && isBenignBrowserWarning(error.message)) return;
+    const message = args.map(formatConsoleErrorArg).join(" ").trim();
+    if (isNotAFailure(originalError ?? message)) return;
+    const error = originalError ?? new Error(message || "Console error");
     capturing = true;
     try {
       capture(error, { error_boundary: "console_error" });
@@ -756,27 +726,34 @@ export function installConsoleErrorBridge(
   };
 }
 
-export function installGlobalErrorCapture(): () => void {
+/**
+ * Reports what nobody caught. A surface that reloads stale pages passes its
+ * recovery, so a page that is about to reload is not reported.
+ */
+export function installGlobalErrorCapture(
+  recover: (cause: unknown) => Promise<ChunkRecoveryDecision> = async () => ({
+    kind: "ignored",
+    reason: "unrelated",
+  }),
+): () => void {
   if (typeof window === "undefined") return () => undefined;
+  const report = (cause: unknown, boundary: "window_error" | "unhandled_rejection") => {
+    // Decide before recovery starts: the connection can return while it looks.
+    if (isNotAFailure(cause)) return;
+    void captureIfUnrecovered(cause, recover, (error) =>
+      captureClientException(error, {
+        error_boundary: boundary,
+        ...chunkFailureDiagnostics(error),
+      }),
+    );
+  };
   const onError = (event: ErrorEvent) => {
     if (event.defaultPrevented) return;
-    // Browsers report deferred ResizeObserver notifications without a thrown application error.
-    // Contentless cross-origin "Script error." reports carry no stack either.
-    if (!event.error && isBenignBrowserWarning(event.message)) return;
-    if (event.error && isResizeObserverWarning(event.error)) return;
-    const error = event.error ?? new Error(event.message);
-    captureClientException(error, {
-      error_boundary: "window_error",
-      ...chunkFailureDiagnostics(error),
-    });
+    report(event.error ?? event.message, "window_error");
   };
   const onUnhandledRejection = (event: PromiseRejectionEvent) => {
     if (event.defaultPrevented) return;
-    if (isBenignBrowserWarning(event.reason)) return;
-    captureClientException(event.reason, {
-      error_boundary: "unhandled_rejection",
-      ...chunkFailureDiagnostics(event.reason),
-    });
+    report(event.reason, "unhandled_rejection");
   };
   window.addEventListener("error", onError);
   window.addEventListener("unhandledrejection", onUnhandledRejection);

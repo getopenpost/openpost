@@ -4,7 +4,6 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { canInstallApp, installApp, listenForAppInstallation } from '#lib/pwa/install.ts';
 	import { dismissToast, showToast } from '#lib/toast.ts';
-	import { captureClientException } from '@openpost/telemetry';
 
 	const invitationKey = 'openpost:install-invitation-seen';
 
@@ -42,6 +41,8 @@
 			});
 		});
 		if (!dev) {
+			// Private windows and browsers inside other apps refuse service workers. OpenPost works
+			// the same without one, so a registration that fails or never comes is not an error.
 			void import('virtual:pwa-register')
 				.then(({ registerSW }) => {
 					registerSW({
@@ -51,11 +52,10 @@
 							// workers never write it; if an older worker still in control recreates
 							// it, a later app load deletes it again.
 							void caches.delete('openpost-pages-1').catch(() => undefined);
-						},
-						onRegisterError: (error) => captureClientException(error, { operation: 'pwa_register' })
+						}
 					});
 				})
-				.catch((error) => captureClientException(error, { operation: 'pwa_register' }));
+				.catch(() => undefined);
 		}
 		return () => {
 			unsubscribe();

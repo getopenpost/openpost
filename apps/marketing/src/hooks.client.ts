@@ -2,10 +2,10 @@ import { updated } from '$app/state';
 import type { HandleClientError } from '@sveltejs/kit/hooks';
 import {
 	captureClientException,
+	captureIfUnrecovered,
 	chunkFailureDiagnostics,
 	createChunkRecovery
 } from '@openpost/telemetry';
-import { captureIfUnrecovered } from './chunk-error-reporting';
 
 function createMarketingChunkRecovery() {
 	return createChunkRecovery({

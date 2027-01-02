@@ -12,6 +12,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { loadLanguage } from 'virtual:openpost-language';
 import {
 	captureClientException,
+	captureIfUnrecovered,
 	chunkFailureDiagnostics,
 	createChunkRecovery,
 	installGlobalErrorCapture
@@ -118,7 +119,7 @@ async function init() {
 	// Before any other keyboard listener, so none of them sees a key event without a key.
 	installKeylessKeyFilter();
 	window.openPostStartup.disconnect();
-	initializeClientErrors(installGlobalErrorCapture);
+	initializeClientErrors(() => installGlobalErrorCapture((error) => chunkRecovery.recover(error)));
 	// Maintainer diagnostics ride a separate channel to the viewer's own
 	// instance: uncaught failures arrive as normalized codes and locations,
 	// never message text, and only when the instance switch is on and no
@@ -141,10 +142,11 @@ export const handleError: HandleClientError = ({ kind, error }) => {
 	if (status === 404) return;
 	// Route boundary-only failures (for example a rejected route import that
 	// never reaches a global listener) through the same bounded recovery.
-	void chunkRecovery.recover(error);
-	captureClientException(error, {
-		error_boundary: 'sveltekit',
-		status,
-		...chunkFailureDiagnostics(error)
-	});
+	void captureIfUnrecovered(error, chunkRecovery.recover, (cause) =>
+		captureClientException(cause, {
+			error_boundary: 'sveltekit',
+			status,
+			...chunkFailureDiagnostics(cause)
+		})
+	);
 };

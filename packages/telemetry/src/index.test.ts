@@ -851,7 +851,10 @@ describe("installGlobalErrorCapture", () => {
   let removeCapture: () => void;
   afterEach(() => removeCapture());
 
-  async function listen(runtime: EventTarget) {
+  async function listen(
+    runtime: EventTarget,
+    recover?: Parameters<typeof installGlobalErrorCapture>[0],
+  ) {
     vi.stubGlobal("window", runtime);
     vi.stubGlobal("document", { cookie: "openpost_analytics=v1:persistent" });
     vi.stubGlobal("navigator", {});
@@ -859,7 +862,7 @@ describe("installGlobalErrorCapture", () => {
     globalSDK.init.mockClear();
     configureTelemetry(configuredApp);
     await vi.waitFor(() => expect(globalSDK.init).toHaveBeenCalledOnce());
-    removeCapture = installGlobalErrorCapture();
+    removeCapture = installGlobalErrorCapture(recover);
     return (message: string, error: Error | null = new Error(message)) => {
       const event = Object.assign(new Event("error", { cancelable: true }), { message, error });
       runtime.dispatchEvent(event);
@@ -889,6 +892,41 @@ describe("installGlobalErrorCapture", () => {
       "Script error.",
       "Canvas failed",
     ]);
+  });
+
+  it("drops cancelled work, skipped page transitions and pages that need a connection", async () => {
+    const runtime = new EventTarget();
+    await listen(runtime);
+    const reject = (reason: unknown) =>
+      runtime.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason }));
+    reject(new DOMException("signal is aborted without reason", "AbortError"));
+    reject(Object.assign(new Error("Import cancelled"), { name: "MediaImportCancelledError" }));
+    reject(
+      new DOMException("Transition was aborted because of invalid state", "InvalidStateError"),
+    );
+    vi.stubGlobal("navigator", { onLine: false });
+    reject(
+      new TypeError("Failed to fetch dynamically imported module: /_app/immutable/nodes/9.js"),
+    );
+    console.error("Could not load", new DOMException("The user aborted a request.", "AbortError"));
+    expect(globalSDK.captureException).not.toHaveBeenCalled();
+
+    reject(new DOMException("The object is in an invalid state.", "InvalidStateError"));
+    expect(globalSDK.captureException).toHaveBeenCalledOnce();
+  });
+
+  it("does not report a page that reloads to fetch a new release", async () => {
+    const runtime = new EventTarget();
+    const dispatch = await listen(runtime, async () => ({
+      kind: "reloaded",
+      assetPath: "/_app/immutable/nodes/9.js",
+      attempt: 1,
+    }));
+    dispatch("Failed to fetch dynamically imported module: /_app/immutable/nodes/9.js");
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(globalSDK.captureException).not.toHaveBeenCalled();
+    dispatch("Canvas failed");
+    expect(globalSDK.captureException).toHaveBeenCalledOnce();
   });
 
   it("does not report an error already handled by an earlier listener", async () => {

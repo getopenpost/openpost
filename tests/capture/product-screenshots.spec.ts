@@ -478,6 +478,11 @@ test.describe("product screenshot capture", () => {
       await page.getByRole("button", { name: /lisbon-tram\.png/u }).click();
       await imageProperties.getByRole("button", { name: "Fit" }).click();
       await page.getByRole("option", { name: "Stretch", exact: true }).click();
+      // The pictures step aside once one is on the page.
+      await page
+        .getByRole("navigation", { name: "OpenPost Image Editor tools" })
+        .getByRole("button", { name: "Add", exact: true })
+        .click();
       await page.getByRole("button", { name: /logo\.png/u }).click();
       const logoLayer = page.getByRole("treeitem", {
         name: /logo\.png, image/iu,

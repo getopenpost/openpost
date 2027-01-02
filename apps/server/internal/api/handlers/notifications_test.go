@@ -190,4 +190,16 @@ func TestNotificationChangesHonorAPITokenWorkspaceBoundary(t *testing.T) {
 	}, "workspace-token")
 	require.Equal(t, http.StatusForbidden, outsideTokenScope.Code, outsideTokenScope.Body.String())
 	require.True(t, notificationRow(t, server.db, "workspace-two").ReadAt.IsZero())
+
+	// Such a token cannot read account-wide notifications, so it cannot change
+	// them either.
+	for _, change := range []string{"read", "delete"} {
+		response := jsonRequest(t, server.echo, http.MethodPost, "/api/v1/notifications/"+change, map[string]any{
+			"workspace_id": "workspace-1",
+			"ids":          []string{"workspace-one", "account-wide"},
+		}, "workspace-token")
+		require.Equal(t, http.StatusNoContent, response.Code, response.Body.String())
+		require.True(t, notificationRow(t, server.db, "account-wide").ReadAt.IsZero(), change)
+	}
+	require.Zero(t, notificationCount(t, server.db, "workspace-one"))
 }

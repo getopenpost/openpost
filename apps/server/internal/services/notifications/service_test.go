@@ -194,7 +194,7 @@ func TestMessageNotificationsDeduplicateWithinConversation(t *testing.T) {
 	require.Equal(t, 2, first.UnreadCount)
 	require.Len(t, first.Items, 1)
 	require.NotEmpty(t, first.NextCursor)
-	require.NoError(t, service.MarkRead(ctx, "user-1", "workspace-1", []string{first.Items[0].ID}, false))
+	require.NoError(t, service.MarkRead(ctx, "user-1", "workspace-1", "", []string{first.Items[0].ID}, false))
 
 	second, err := service.List(ctx, "user-1", "workspace-1", "", first.NextCursor, 1)
 	require.NoError(t, err)

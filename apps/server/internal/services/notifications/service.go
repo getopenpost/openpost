@@ -44,8 +44,6 @@ const (
 	EmailClassificationDailyDigest   = "daily_digest"
 	OwnershipTransferSemanticKind    = "organization_ownership_nomination"
 	OwnershipTransferReviewAction    = "ownership_transfer.review"
-
-	visibleWorkspaceNotifications = "(workspace_id = ? OR workspace_id IS NULL)"
 )
 
 var (
@@ -1075,26 +1073,31 @@ func (s *Service) handleWorkspaceInvitationEmail(ctx context.Context, job emailD
 	return nil
 }
 
+// inInbox limits a query to what the inbox of a workspace holds. A credential
+// bound to one workspace never reaches the account-wide rows: they carry
+// content from other workspaces, such as invitations with their IDs and names.
+func inInbox(workspaceID, credentialWorkspaceID string) func(bun.QueryBuilder) bun.QueryBuilder {
+	return func(query bun.QueryBuilder) bun.QueryBuilder {
+		switch {
+		case workspaceID == "":
+			return query
+		case strings.TrimSpace(credentialWorkspaceID) != "":
+			return query.Where("workspace_id = ?", workspaceID)
+		}
+		return query.Where("workspace_id = ? OR workspace_id IS NULL", workspaceID)
+	}
+}
+
 func (s *Service) List(ctx context.Context, userID, workspaceID, credentialWorkspaceID, cursor string, limit int) (NotificationPage, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 30
 	}
-	// A workspace-bound credential must not see account-wide rows. Those rows
-	// carry content from other workspaces, such as pending invitations with
-	// their invitation IDs and workspace names.
-	strictWorkspace := strings.TrimSpace(credentialWorkspaceID) != ""
 	var items []models.UserNotification
 	query := s.db.NewSelect().Model(&items).
 		Where("user_id = ?", userID).
+		ApplyQueryBuilder(inInbox(workspaceID, credentialWorkspaceID)).
 		Order("created_at DESC", "id DESC").
 		Limit(int64(limit + 1))
-	if workspaceID != "" {
-		if strictWorkspace {
-			query = query.Where("workspace_id = ?", workspaceID)
-		} else {
-			query = query.Where(visibleWorkspaceNotifications, workspaceID)
-		}
-	}
 	if cursor != "" {
 		createdAt, id, err := parseCursor(cursor)
 		if err != nil {
@@ -1117,16 +1120,10 @@ func (s *Service) List(ctx context.Context, userID, workspaceID, credentialWorks
 	if err := s.attachSubjects(ctx, userID, workspaceID, page.Items); err != nil {
 		return NotificationPage{}, err
 	}
-	unreadQuery := s.db.NewSelect().Model((*models.UserNotification)(nil)).
-		Where("user_id = ? AND read_at IS NULL", userID)
-	if workspaceID != "" {
-		if strictWorkspace {
-			unreadQuery = unreadQuery.Where("workspace_id = ?", workspaceID)
-		} else {
-			unreadQuery = unreadQuery.Where(visibleWorkspaceNotifications, workspaceID)
-		}
-	}
-	count, err := unreadQuery.Count(ctx)
+	count, err := s.db.NewSelect().Model((*models.UserNotification)(nil)).
+		Where("user_id = ? AND read_at IS NULL", userID).
+		ApplyQueryBuilder(inInbox(workspaceID, credentialWorkspaceID)).
+		Count(ctx)
 	if err != nil {
 		return NotificationPage{}, err
 	}
@@ -1176,7 +1173,7 @@ func (s *Service) ResolveByDedupKeys(ctx context.Context, db bun.IDB, userIDs, d
 	return nil
 }
 
-func (s *Service) MarkRead(ctx context.Context, userID, workspaceID string, ids []string, all bool) error {
+func (s *Service) MarkRead(ctx context.Context, userID, workspaceID, credentialWorkspaceID string, ids []string, all bool) error {
 	workspaceID = strings.TrimSpace(workspaceID)
 	if workspaceID == "" {
 		return errWorkspaceScopeRequired
@@ -1184,7 +1181,7 @@ func (s *Service) MarkRead(ctx context.Context, userID, workspaceID string, ids 
 	query := s.db.NewUpdate().Model((*models.UserNotification)(nil)).
 		Set("read_at = ?", s.now()).
 		Where("user_id = ? AND read_at IS NULL", userID).
-		Where(visibleWorkspaceNotifications, workspaceID)
+		ApplyQueryBuilder(inInbox(workspaceID, credentialWorkspaceID))
 	if !all {
 		if len(ids) == 0 {
 			return nil
@@ -1195,14 +1192,14 @@ func (s *Service) MarkRead(ctx context.Context, userID, workspaceID string, ids 
 	return err
 }
 
-func (s *Service) Delete(ctx context.Context, userID, workspaceID string, ids []string, all bool) error {
+func (s *Service) Delete(ctx context.Context, userID, workspaceID, credentialWorkspaceID string, ids []string, all bool) error {
 	workspaceID = strings.TrimSpace(workspaceID)
 	if workspaceID == "" {
 		return errWorkspaceScopeRequired
 	}
 	query := s.db.NewDelete().Model((*models.UserNotification)(nil)).
 		Where("user_id = ?", userID).
-		Where(visibleWorkspaceNotifications, workspaceID)
+		ApplyQueryBuilder(inInbox(workspaceID, credentialWorkspaceID))
 	if !all {
 		if len(ids) == 0 {
 			return nil

@@ -40,6 +40,9 @@ type RegistryOptions struct {
 	DisableTikTokDisplayAPI       bool
 	DisableTikTokDirectPost       bool
 	DisableTikTokInboxUpload      bool
+	// XCreditUsed hears that X answers nobody on this server any more, because
+	// the API credit of its app is used up.
+	XCreditUsed func()
 }
 
 type RegistryEntry struct {
@@ -54,12 +57,13 @@ type RegistryEntry struct {
 type appBuilder func(AppConfig, RegistryOptions) (Adapter, error)
 
 var appBuilders = map[string]appBuilder{
-	providerX: func(app AppConfig, _ RegistryOptions) (Adapter, error) {
+	providerX: func(app AppConfig, opts RegistryOptions) (Adapter, error) {
 		if strings.TrimSpace(app.ClientID) == "" && strings.TrimSpace(app.OAuth2ClientID) == "" {
 			return nil, fmt.Errorf("x provider app requires client_id or oauth2_client_id")
 		}
 		adapter := NewXAdapter(app.ClientID, app.ClientSecret, app.RedirectURI)
 		adapter.SetOAuth2Client(app.OAuth2ClientID, app.OAuth2ClientSecret)
+		adapter.creditUsed = opts.XCreditUsed
 		return adapter, nil
 	},
 	providerMastodon: func(app AppConfig, _ RegistryOptions) (Adapter, error) {

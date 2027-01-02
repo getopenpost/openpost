@@ -278,7 +278,7 @@ type providerFailureOverride struct {
 
 var providerFailureOverrides = map[string]providerFailureOverride{
 	"x:credits_depleted": {
-		message: "The X developer account has run out of API credits. Add credits in the X developer console, then try again.",
+		message: "X refused this because OpenPost's X API credits are used up. Try again later.",
 		action:  ActionProvider,
 	},
 	"bluesky:unconfirmed_email": {

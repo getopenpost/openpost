@@ -56,7 +56,7 @@ Delivery never blocks application work: bounded in-memory queue, short timeouts,
 
 ### Refused accounts
 
-OpenPost pays for or configures some services itself: the AI provider, the mail service, file storage, Paddle and the server's Zernio key. When one of them refuses that account, OpenPost writes an ERROR line that starts with what refused, says what stops working and what to check, and carries `service` as `ai`, `mail`, `storage`, `billing` or `zernio`. A refusal that lasts is repeated at most once every 15 minutes per process and service.
+OpenPost pays for or configures some services itself: the AI provider, the mail service, file storage, Paddle, the server's Zernio key and the API credits of its X app. When one of them refuses that account or the credits are used up, OpenPost writes an ERROR line that starts with what refused, says what stops working and what to check, and carries `service` as `ai`, `mail`, `storage`, `billing`, `zernio` or `x`. A refusal that lasts is repeated at most once every 15 minutes per process and service.
 
 Rate limits, short outages, a refused recipient, a declined prompt and a customer's own connection are not refusals of the account. File storage is the exception for outages: storage that cannot be reached is reported too.
 

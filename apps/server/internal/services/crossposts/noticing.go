@@ -320,7 +320,7 @@ func (s *Service) noticeFailure(ctx context.Context, entry watched, readErr erro
 		update.notBefore = update.next
 	case status == platform.NativePostCostLimited:
 		update.state, update.next = models.CrosspostSourcePaused, now.Add(budgetPoll)
-		update.message = name + " stopped answering because this server's credit there is used up."
+		update.message = name + " does not answer right now, because OpenPost's API credits there are used up. Copying continues by itself."
 	case status == platform.NativePostUnsupported:
 		update.state, update.next = models.CrosspostSourcePaused, now.Add(budgetPoll)
 		update.message = s.origin(ctx, entry.account, true).Unavailable

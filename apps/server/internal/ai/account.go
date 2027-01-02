@@ -13,7 +13,7 @@ import (
 
 // Unavailable is what people read when the provider refused the account this
 // server asks with. They can neither see nor change that account.
-const Unavailable = "AI help is not working right now. You did nothing wrong. Go on without it, or try again later."
+const Unavailable = "AI help is not working right now. Go on without it, or try again later."
 
 // Account is the account this server asks AI providers with. Every paid client
 // goes through it once, at startup.

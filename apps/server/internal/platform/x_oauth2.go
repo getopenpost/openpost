@@ -258,10 +258,10 @@ func (x *XAdapter) doHTTPRequest(ctx context.Context, method, requestURL string,
 			return nil, err
 		}
 	}
-	return readXResponse(resp)
+	return x.readResponse(resp)
 }
 
-func readXResponse(resp *http.Response) ([]byte, error) {
+func (x *XAdapter) readResponse(resp *http.Response) ([]byte, error) {
 	// X API responses are small JSON payloads. Bound the read with the
 	// shared 16 MB cap.
 	respBody, err := readProviderBody(resp)
@@ -277,6 +277,9 @@ func readXResponse(resp *http.Response) ([]byte, error) {
 			var typed *HTTPError
 			if errors.As(providerErr, &typed) {
 				typed.Code = "x:credits_depleted"
+			}
+			if x.creditUsed != nil {
+				x.creditUsed()
 			}
 		}
 		return nil, providerErr

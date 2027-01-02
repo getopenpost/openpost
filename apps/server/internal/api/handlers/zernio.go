@@ -164,7 +164,7 @@ func zernioError(ctx context.Context, err error) error {
 		return nil
 	case errors.Is(err, publishingconnections.ErrServerKey):
 		return newProblem(statusOutside, problemOutsideRefused,
-			"Connecting this account is not working right now. You did nothing wrong. Try again later.")
+			"Connecting this account is not working right now. Try again later.")
 	case errors.Is(err, publishingconnections.ErrCredential):
 		return huma.Error400BadRequest("Check the Zernio API key and its permissions.")
 	case errors.Is(err, publishingconnections.ErrSelection):

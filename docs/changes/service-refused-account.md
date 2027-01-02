@@ -4,5 +4,5 @@
 
 ### Fixed
 
-- The server log now says when the AI provider, mail service, file storage, Paddle or Zernio refuses the server's own account, what stops working and what to check.
+- The server log now says when the AI provider, mail service, file storage, Paddle or Zernio refuses the server's own account, or its X API credits are used up, what stops working and what to check.
 - A prompt declined by the AI service's moderation now asks for a different wording instead of blaming the AI key.

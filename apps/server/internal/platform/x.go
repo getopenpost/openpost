@@ -37,6 +37,7 @@ type XAdapter struct {
 	oauth2APIBaseURL   string
 	oauth2AuthorizeURL string
 	httpClient         *http.Client
+	creditUsed         func()
 }
 
 const (
@@ -1112,7 +1113,7 @@ func (x *XAdapter) doSignedRequestObserved(ctx context.Context, combinedAccessTo
 			return nil, err
 		}
 	}
-	return readXResponse(resp)
+	return x.readResponse(resp)
 }
 
 func splitXCombinedToken(combined string) (string, string, error) {

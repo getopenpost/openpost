@@ -98,7 +98,7 @@ A failed job keeps its outcome in the owning feature and job history. All job ki
 | `billing_paddle_webhook`  | Checkout waiting for a subscription                                     | No          | No               |
 | `billing_paddle_webhook`  | Missing Paddle settings or a refused API key                            | Yes         | Yes              |
 
-When a service refuses OpenPost's own account, its client tells the operator through `Reporter.ServiceRefused`, separately from the job that met the refusal. This covers the AI provider, the mail service, file storage, Paddle and the server's Zernio key. A mail job keeps whether the service refused the account or the message, or did not answer, never what the service wrote. See [Refused accounts](../reference/configuration/diagnostics.md#refused-accounts).
+When a service refuses OpenPost's own account, its client tells the operator through `Reporter.ServiceRefused`, separately from the job that met the refusal. This covers the AI provider, the mail service, file storage, Paddle, the server's Zernio key and the API credits of its X app. A mail job keeps whether the service refused the account or the message, or did not answer, never what the service wrote. See [Refused accounts](../reference/configuration/diagnostics.md#refused-accounts).
 
 A permanent grant refresh failure records the reconnect notice for each active sibling account in the same transaction as the account warning. Each connector and Workspace administrator gets one notice per account until recovery. The existing email preference applies.
 

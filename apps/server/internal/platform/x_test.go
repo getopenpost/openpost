@@ -137,12 +137,20 @@ func TestXPublicationMapsDeveloperCredits(t *testing.T) {
 		_, _ = w.Write([]byte(`{"title":"CreditsDepleted","detail":"private account"}`))
 	}))
 	defer server.Close()
-	adapter := NewXAdapter("", "", "")
+	told := 0
+	adapters, _, err := BuildAdapterRegistry([]AppConfig{{Provider: "x", ClientID: "key", ClientSecret: "fixture"}}, RegistryOptions{XCreditUsed: func() { told++ }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter := adapters["x"].(*XAdapter)
 	adapter.apiBaseURL = server.URL
-	_, err := adapter.Publish(t.Context(), "access|secret", "account", &PublishRequest{Content: "Hello"})
+	_, err = adapter.Publish(t.Context(), "access|secret", "account", &PublishRequest{Content: "Hello"})
 	var providerErr *HTTPError
 	if !errors.As(err, &providerErr) || providerErr.Code != "x:credits_depleted" {
 		t.Fatalf("X billing should identify developer credits: %v", err)
+	}
+	if told != 1 {
+		t.Fatalf("the operator should hear about it once per answer, got %d", told)
 	}
 }
 

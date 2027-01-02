@@ -15,6 +15,7 @@ const (
 	ServiceStorage Service = "storage"
 	ServiceBilling Service = "billing"
 	ServiceZernio  Service = "zernio"
+	ServiceX       Service = "x"
 )
 
 // refusedServices says what stopped and what to check, in the log and in the
@@ -30,6 +31,8 @@ var refusedServices = map[Service]struct{ title, action string }{
 		"Checkout and plan changes fail. Check the Paddle settings and the permissions of the API key, then replay failed billing jobs."},
 	ServiceZernio: {"Zernio refused this server's API key",
 		"Accounts connected with that key cannot publish or sync. Check the server's Zernio API key, then connect the accounts again."},
+	ServiceX: {"The server's X API credits are used up",
+		"Nobody can publish to X, and replies and numbers from X stop. Add credits in the X developer console."},
 }
 
 // refusalRepeat is how long one service stays quiet after it was reported.

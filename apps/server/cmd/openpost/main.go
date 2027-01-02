@@ -566,6 +566,7 @@ func runOpenPost(startupCtx context.Context) {
 		DisableTikTokDisplayAPI:       cfg.DisableTikTokDisplayAPI,
 		DisableTikTokDirectPost:       cfg.DisableTikTokDirectPost,
 		DisableTikTokInboxUpload:      cfg.DisableTikTokInboxUpload,
+		XCreditUsed:                   refused(diagnostics.ServiceX),
 	})
 	if err != nil {
 		fatalfWithDiagnostics(diagnosticsReporter, "failed to build provider app registry: %v", err)

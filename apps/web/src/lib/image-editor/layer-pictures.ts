@@ -66,10 +66,11 @@ interface LastFrame {
 	objects: FrameObjectState[];
 }
 
-export type DirtyPlan =
-	| { kind: 'full' }
-	| { kind: 'none'; frame: LastFrame }
-	| { kind: 'partial'; rect: ScreenRect; frame: LastFrame };
+/** The part of the canvas that has to be drawn again, empty when the last frame still holds. */
+export interface FrameChanges {
+	rect: ScreenRect;
+	frame: LastFrame;
+}
 
 const MAX_PICTURE_PIXELS = 16_000_000;
 const MAX_TOTAL_PIXELS = 48_000_000;
@@ -116,17 +117,18 @@ export class LayerPictures {
 	}
 
 	/**
-	 * Decides whether the previous canvas frame can be updated inside a clipped dirty rectangle
-	 * instead of re-compositing every untouched layer.
+	 * Finds what the next frame has to draw again, so the untouched layers stay as they are. `always`
+	 * is drawn again in any case. Null asks for the whole frame.
 	 */
-	planDirtyRect(
+	planChanges(
 		context: CanvasRenderingContext2D,
 		objects: readonly FabricObject[],
 		view: Matrix,
 		background: CanvasBackground,
 		moving: boolean,
-		shadowBlurConstant = 1
-	): DirtyPlan {
+		shadowBlurConstant: number,
+		always: readonly ScreenRect[]
+	): FrameChanges | null {
 		const { width, height } = context.canvas;
 		const previous = this.lastFrame;
 		if (
@@ -137,20 +139,16 @@ export class LayerPictures {
 			previous.objects.length !== objects.length ||
 			!matrixEqual(previous.view, view)
 		)
-			return { kind: 'full' };
+			return null;
 
 		const states: FrameObjectState[] = [];
-		let minX = width;
-		let minY = height;
-		let maxX = 0;
-		let maxY = 0;
-		let anyDirty = false;
+		const dirty = [...always];
 
 		for (let i = 0; i < objects.length; i++) {
 			const object = objects[i];
 			const prev = previous.objects[i];
-			if (object !== prev.object) return { kind: 'full' };
-			if ('isEditing' in object && object.isEditing) return { kind: 'full' };
+			if (object !== prev.object) return null;
+			if ('isEditing' in object && object.isEditing) return null;
 			const next = this.captureState(context, object, view, shadowBlurConstant, width, height);
 			states.push(next);
 			const pic = this.pictures.get(object);
@@ -171,49 +169,15 @@ export class LayerPictures {
 				object.dirty ||
 				needsCrisp;
 			if (!objectChanged) continue;
-			if (prev.visible && prev.rect) {
-				minX = Math.min(minX, prev.rect.x);
-				minY = Math.min(minY, prev.rect.y);
-				maxX = Math.max(maxX, prev.rect.x + prev.rect.width);
-				maxY = Math.max(maxY, prev.rect.y + prev.rect.height);
-				anyDirty = true;
-			}
-			if (next.visible && next.rect) {
-				minX = Math.min(minX, next.rect.x);
-				minY = Math.min(minY, next.rect.y);
-				maxX = Math.max(maxX, next.rect.x + next.rect.width);
-				maxY = Math.max(maxY, next.rect.y + next.rect.height);
-				anyDirty = true;
-			}
+			if (prev.visible && prev.rect) dirty.push(prev.rect);
+			if (next.visible && next.rect) dirty.push(next.rect);
 		}
-
-		const nextFrame: LastFrame = {
-			width,
-			height,
-			view: [...view],
-			background,
-			moving,
-			objects: states
-		};
-		if (!anyDirty) return { kind: 'none', frame: nextFrame };
-
-		const x = Math.max(0, Math.floor(minX) - 2);
-		const y = Math.max(0, Math.floor(minY) - 2);
-		const right = Math.min(width, Math.ceil(maxX) + 2);
-		const bottom = Math.min(height, Math.ceil(maxY) + 2);
-		const rw = right - x;
-		const rh = bottom - y;
-		if (rw <= 0 || rh <= 0) return { kind: 'none', frame: nextFrame };
-		if (rw * rh >= width * height * 0.65) return { kind: 'full' };
+		const rect = pixelsAround(dirty, width, height);
+		if (rect.width * rect.height >= width * height * 0.65) return null;
 		return {
-			kind: 'partial',
-			rect: { x, y, width: rw, height: rh },
-			frame: nextFrame
+			rect,
+			frame: { width, height, view: [...view], background, moving, objects: states }
 		};
-	}
-
-	commitFrame(frame: LastFrame): void {
-		this.lastFrame = frame;
 	}
 
 	/**
@@ -936,6 +900,21 @@ function objectScreenRect(
 		y,
 		width: Math.min(canvasWidth, Math.ceil(maxX)) - x,
 		height: Math.min(canvasHeight, Math.ceil(maxY)) - y
+	};
+}
+
+/** The pixels of the canvas that hold all of `rects`, with room for their smoothed edges. */
+function pixelsAround(rects: readonly ScreenRect[], width: number, height: number): ScreenRect {
+	if (!rects.length) return { x: 0, y: 0, width: 0, height: 0 };
+	const x = Math.max(0, Math.floor(Math.min(...rects.map((rect) => rect.x))) - 2);
+	const y = Math.max(0, Math.floor(Math.min(...rects.map((rect) => rect.y))) - 2);
+	const right = Math.ceil(Math.max(...rects.map((rect) => rect.x + rect.width))) + 2;
+	const bottom = Math.ceil(Math.max(...rects.map((rect) => rect.y + rect.height))) + 2;
+	return {
+		x,
+		y,
+		width: Math.max(0, Math.min(width, right) - x),
+		height: Math.max(0, Math.min(height, bottom) - y)
 	};
 }
 

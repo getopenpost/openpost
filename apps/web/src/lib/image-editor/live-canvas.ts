@@ -1,7 +1,7 @@
 import type { TPointerEvent } from 'fabric';
 import type { FabricCanvas, FabricModule, FabricObject } from './fabric-types';
 import { imageEditorFabricObjects } from './fabric-types';
-import type { LayerPictures } from './layer-pictures';
+import type { FrameChanges, LayerPictures, ScreenRect } from './layer-pictures';
 
 interface LiveCanvasDrawing {
 	pictures: LayerPictures;
@@ -17,68 +17,67 @@ export function createLiveCanvas(
 	drawing: LiveCanvasDrawing
 ): FabricCanvas {
 	class LiveCanvas extends fabric.Canvas {
+		/** Set while a frame draws only what changed since the one before. */
+		private changes: FrameChanges | null = null;
+		/** Where the selection's frame and handles were last drawn. */
+		private drawnSelection: ScreenRect | null = null;
+
+		/**
+		 * Every frame runs through all of Fabric's steps, the selection's frame and handles included.
+		 * When only a part changed, the clip keeps the rest of the canvas as it is.
+		 */
 		override renderCanvas(
 			ctx: CanvasRenderingContext2D,
 			objects: Parameters<FabricCanvas['renderCanvas']>[1]
 		): void {
 			if (this.destroyed) return;
-			if (
-				ctx === this.contextContainer &&
-				!this.clipPath &&
-				!this.overlayImage &&
-				!this.overlayColor &&
-				!drawing.hasPageGrade()
-			) {
-				const drawn = imageEditorFabricObjects(objects).filter((object) => drawing.draws(object));
-				const moving = this._currentTransform !== null;
-				const blurConstant = fabric.config.browserShadowBlurConstant;
-				const plan = drawing.pictures.planDirtyRect(
-					ctx,
-					drawn,
-					this.viewportTransform,
-					this.backgroundColor,
-					moving,
-					blurConstant
-				);
-				if (plan.kind === 'none') {
-					this.calcViewportBoundaries();
-					this.fire('before:render', { ctx });
-					drawing.pictures.commitFrame(plan.frame);
-					this.fire('after:render', { ctx });
-					return;
-				}
-				if (plan.kind === 'partial') {
-					const { rect, frame } = plan;
-					const v = this.viewportTransform;
-					this.calcViewportBoundaries();
-					ctx.imageSmoothingEnabled = this.imageSmoothingEnabled;
-					this.fire('before:render', { ctx });
-					ctx.save();
-					ctx.beginPath();
-					ctx.rect(rect.x, rect.y, rect.width, rect.height);
-					ctx.clip();
-					ctx.clearRect(rect.x, rect.y, rect.width, rect.height);
-					this._renderBackground(ctx);
-					ctx.save();
-					ctx.transform(v[0], v[1], v[2], v[3], v[4], v[5]);
-					drawing.pictures.render(
-						ctx,
-						drawn,
-						v,
-						moving,
-						(object) => drawing.onError(object),
-						blurConstant,
-						rect,
-						this.backgroundColor,
-						frame
-					);
-					ctx.restore();
-					ctx.restore();
-					this.fire('after:render', { ctx });
-					return;
-				}
+			this.changes = ctx === this.contextContainer ? this.planChanges(objects) : null;
+			if (!this.changes) return super.renderCanvas(ctx, objects);
+			const { x, y, width, height } = this.changes.rect;
+			ctx.save();
+			ctx.beginPath();
+			ctx.rect(x, y, width, height);
+			ctx.clip();
+			try {
+				super.renderCanvas(ctx, objects);
+			} finally {
+				ctx.restore();
+				this.changes = null;
 			}
-			super.renderCanvas(ctx, objects);
+		}
+
+		private planChanges(objects: Parameters<FabricCanvas['renderCanvas']>[1]): FrameChanges | null {
+			if (this.clipPath || this.overlayImage || this.overlayColor || drawing.hasPageGrade())
+				return null;
+			return drawing.pictures.planChanges(
+				this.contextContainer,
+				imageEditorFabricObjects(objects).filter((object) => drawing.draws(object)),
+				this.viewportTransform,
+				this.backgroundColor,
+				this._currentTransform !== null,
+				fabric.config.browserShadowBlurConstant,
+				[this.drawnSelection, this.selectionRect()].filter((rect) => rect !== null)
+			);
+		}
+
+		private selectionRect(): ScreenRect | null {
+			const active = this.getActiveObject();
+			if (!active) return null;
+			const handles = Object.values(active.oCoords);
+			const reach = active.cornerSize;
+			const x = Math.min(...handles.map((handle) => handle.x)) - reach;
+			const y = Math.min(...handles.map((handle) => handle.y)) - reach;
+			return {
+				x,
+				y,
+				width: Math.max(...handles.map((handle) => handle.x)) + reach - x,
+				height: Math.max(...handles.map((handle) => handle.y)) + reach - y
+			};
+		}
+
+		override drawControls(context: CanvasRenderingContext2D): void {
+			super.drawControls(context);
+			if (context === this.contextContainer) this.drawnSelection = this.selectionRect();
 		}
 
 		override _renderObjects(
@@ -94,8 +93,9 @@ export function createLiveCanvas(
 				this._currentTransform !== null,
 				(object) => drawing.onError(object),
 				fabric.config.browserShadowBlurConstant,
-				undefined,
-				drawing.hasPageGrade() ? undefined : this.backgroundColor
+				this.changes?.rect,
+				drawing.hasPageGrade() ? undefined : this.backgroundColor,
+				this.changes?.frame
 			);
 		}
 

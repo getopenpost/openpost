@@ -237,6 +237,31 @@ describe('the live page', () => {
 		expect(reported.toSorted()).toEqual(['center', 'inside']);
 	});
 
+	it('draws the selection frame where the layer is, and takes it away again', async () => {
+		const scene = scenes.get('shadow and strokes')!;
+		const { adapter, canvas } = await openLive(scene);
+		const handles = ({ x, y, width, height }: ImageEditorLayer['transform']) =>
+			[
+				[x, y],
+				[x + width, y],
+				[x, y + height],
+				[x + width, y + height]
+			].map(([left, top]) => canvas.getContext('2d')!.getImageData(left, top, 1, 1).data.join());
+		const orange = Array.from({ length: 4 }, () => '249,115,22,255');
+		const { transform } = scene.page.layers.find(({ id }) => id === 'inside')!;
+		await drag(canvas, [60, 95], [60, 95], nextFrames);
+		expect(handles(transform)).toEqual(orange);
+
+		const typed = { ...transform, x: 130, y: 90, width: 40, height: 30 };
+		const resized = edited(scene, ({ id }) => (id === 'inside' ? { transform: typed } : {}));
+		await adapter.sync(resized.document, resized.page);
+		await nextFrames();
+		expect(handles(typed)).toEqual(orange);
+
+		await drag(canvas, [5, 5], [5, 5], nextFrames);
+		expectSamePicture(canvas, await drawScene(resized));
+	});
+
 	it('draws only the layer that changed', async () => {
 		const scene = scenePage(sceneLayers()['blend modes']);
 		const { adapter, canvas } = await openLive(scene);

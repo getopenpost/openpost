@@ -414,42 +414,27 @@ func (s *Service) ReleaseProviderCost(ctx context.Context, operationKey string) 
 		return errors.New("provider cost storage is unavailable")
 	}
 	return s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		reservation := new(models.ProviderUsageReservation)
-		err := tx.NewSelect().
-			Model(reservation).
-			Where("operation_key = ?", operationKey).
-			Scan(txCtx)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		periodStart := MonthStart(reservation.OccurredAt)
-		if err := releaseProviderCostCounter(
-			txCtx,
-			tx,
-			reservation,
-			periodStart,
-			providerCostTotalOperation,
-		); err != nil {
-			return err
-		}
-		if err := releaseProviderCostCounter(
-			txCtx,
-			tx,
-			reservation,
-			periodStart,
-			reservation.Operation,
-		); err != nil {
-			return err
-		}
-		_, err = tx.NewDelete().
-			Model((*models.ProviderUsageReservation)(nil)).
-			Where("operation_key = ?", operationKey).
-			Exec(txCtx)
-		return err
+		return releaseProviderCostInTx(txCtx, tx, operationKey)
 	})
+}
+
+func releaseProviderCostInTx(ctx context.Context, tx bun.Tx, operationKey string) error {
+	reservation := new(models.ProviderUsageReservation)
+	err := tx.NewSelect().Model(reservation).Where("operation_key = ?", operationKey).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	periodStart := MonthStart(reservation.OccurredAt)
+	for _, operation := range []string{providerCostTotalOperation, reservation.Operation} {
+		if err := releaseProviderCostCounter(ctx, tx, reservation, periodStart, operation); err != nil {
+			return err
+		}
+	}
+	_, err = tx.NewDelete().Model((*models.ProviderUsageReservation)(nil)).Where("operation_key = ?", operationKey).Exec(ctx)
+	return err
 }
 
 func (s *Service) MarkProviderCostUnknown(ctx context.Context, operationKey string) error {
@@ -468,6 +453,141 @@ func (s *Service) MarkProviderCostUnknown(ctx context.Context, operationKey stri
 		Where("state = ?", providerCostReservationPending).
 		Exec(ctx)
 	return err
+}
+
+// ProviderCostLine is a number of units of one priced operation.
+type ProviderCostLine struct {
+	Operation string
+	Units     int64
+}
+
+// ProviderCostRequest is a provider request that is charged for several things.
+type ProviderCostRequest struct {
+	WorkspaceID string
+	Provider    string
+	Key         string
+	OccurredAt  time.Time
+	// Most is what the request can cost at most, one line per operation.
+	Most []ProviderCostLine
+	// Leads is the cost of what this request is made for. It is not reserved,
+	// but without room for it the request is refused.
+	Leads []ProviderCostLine
+}
+
+func (r ProviderCostRequest) event(line ProviderCostLine) ProviderCostEventInput {
+	return ProviderCostEventInput{
+		WorkspaceID: r.WorkspaceID, Provider: r.Provider, Operation: line.Operation,
+		OperationKey: r.Key + ":" + line.Operation, Units: line.Units, OccurredAt: r.OccurredAt,
+	}
+}
+
+func (r ProviderCostRequest) keys() []string {
+	keys := make([]string, len(r.Most))
+	for i, line := range r.Most {
+		keys[i] = r.event(line).OperationKey
+	}
+	return keys
+}
+
+// ReserveProviderRequest holds the most a request can cost, all of it or
+// nothing. A provider without prices has no budget either.
+func (s *Service) ReserveProviderRequest(ctx context.Context, request ProviderCostRequest) error {
+	pricing, priced := s.providerPricing(request.Provider)
+	if !priced {
+		return ErrProviderCostBudgetExceeded
+	}
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		var held, leads, exposure int64
+		for _, line := range request.Leads {
+			input := request.event(line)
+			_, cost, err := normalizeProviderCostEventInput(&input, pricing)
+			if err != nil {
+				return err
+			}
+			leads += cost
+		}
+		for _, line := range request.Most {
+			input := request.event(line)
+			unitCost, cost, err := normalizeProviderCostEventInput(&input, pricing)
+			if err != nil {
+				return err
+			}
+			result := ProviderCostReserveResult{}
+			if err := reserveProviderCostInTx(ctx, tx, input, pricing, unitCost, cost, &result); err != nil {
+				return err
+			}
+			if !result.Reserved {
+				return errors.New("provider cost operation key collision")
+			}
+			held, exposure = held+cost, result.PeriodExposureMicrousd
+		}
+		if exposure-held+leads > pricing.MonthlyBudgetMicrousd {
+			return ErrProviderCostBudgetExceeded
+		}
+		return nil
+	})
+}
+
+// SettleProviderRequest replaces what was held by what the provider charged,
+// in one step. The money is spent, so no budget refuses it.
+func (s *Service) SettleProviderRequest(ctx context.Context, request ProviderCostRequest, charged []ProviderCostLine) error {
+	pricing, _ := s.providerPricing(request.Provider)
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		for _, key := range request.keys() {
+			if err := releaseProviderCostInTx(ctx, tx, key); err != nil {
+				return err
+			}
+		}
+		for _, line := range charged {
+			if line.Units <= 0 {
+				continue
+			}
+			input := request.event(line)
+			unitCost, cost, err := normalizeProviderCostEventInput(&input, pricing)
+			if err != nil {
+				return err
+			}
+			if err := recordProviderCostInTx(ctx, tx, providerUsageEventFromInput(input, unitCost, cost)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// MarkProviderRequestUnknown keeps everything held, because nobody knows what
+// the provider charged.
+func (s *Service) MarkProviderRequestUnknown(ctx context.Context, request ProviderCostRequest) error {
+	_, err := s.db.NewUpdate().Model((*models.ProviderUsageReservation)(nil)).
+		Set("state = ?, updated_at = ?", providerCostReservationUnknown, time.Now().UTC()).
+		Where("operation_key IN (?) AND state = ?", bun.List(request.keys()), providerCostReservationPending).Exec(ctx)
+	return err
+}
+
+// recordProviderCostInTx adds a charge to the month, once per operation key.
+func recordProviderCostInTx(ctx context.Context, tx bun.Tx, event models.ProviderUsageEvent) error {
+	inserted, err := tx.NewInsert().Model(&event).On("CONFLICT (operation_key) DO NOTHING").Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if rows, err := inserted.RowsAffected(); err != nil || rows == 0 {
+		return err
+	}
+	now := time.Now().UTC()
+	for _, operation := range []string{providerCostTotalOperation, event.Operation} {
+		counter := models.ProviderUsagePeriodCounter{
+			WorkspaceID: event.WorkspaceID, PeriodStart: MonthStart(event.OccurredAt), Provider: event.Provider, Operation: operation,
+			EventCount: 1, Units: event.Units, CostMicrousd: event.CostMicrousd, CreatedAt: now, UpdatedAt: now,
+		}
+		if _, err := tx.NewInsert().Model(&counter).On("CONFLICT (workspace_id, period_start, provider, operation) DO UPDATE").
+			Set("event_count = provider_usage_period_counter.event_count + 1").
+			Set("units = provider_usage_period_counter.units + EXCLUDED.units").
+			Set("cost_microusd = provider_usage_period_counter.cost_microusd + EXCLUDED.cost_microusd").
+			Set("updated_at = EXCLUDED.updated_at").Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) ReconcileProviderCosts(ctx context.Context, at time.Time) error {

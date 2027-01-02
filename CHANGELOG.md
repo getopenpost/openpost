@@ -4,6 +4,207 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.52.0] - 2027-01-02
+
+### Fixed
+
+- Changing an organization's sign-in provider no longer stops review links, queue reminders and workflows. New tokens need a sign-in with the current provider.
+- In Arabic, arrows and spacing inside left-to-right areas such as the video timeline and the image canvas no longer appear mirrored.
+- Filling in a field with the browser or a password manager no longer causes errors in the background.
+- OpenPost checks Paddle again when a payment arrives before its subscription. If Paddle refuses the API key, the worker tells the operator how to recover and stops retrying that event.
+- Back shows the right page again in a tab the browser closed and brought back.
+- Cancelled work, skipped page transitions, pages opened without a connection and browsers without service workers are no longer reported as errors.
+- The chat list says when your last message was not sent or could not be confirmed, on the web and on the phone.
+- Messages, replies and follows a network did not confirm now say that they may have gone through and that OpenPost did not send them again.
+- When a cloud video cannot be created, the message says why. Trying again after a lost connection no longer makes a second copy.
+- While OpenPost cannot reach its database, the app says so once and continues by itself when the database is back. One outage sends one error report instead of one for every page.
+- OpenPost waits up to a minute for PostgreSQL to start. If startup still fails, the log explains what to check and repeated restarts send at most one diagnostic report per cause each day.
+- The video editor and the free video tools release their memory when a conversion is cancelled or a file turns out to be damaged.
+- The Owner console warns when Discord alerts stop. OpenPost replaces deleted messages and emails the owner once per outage when mail is configured.
+- Ideate keeps usable versions when one account's draft still fails after a repair. If a file or the AI service stops the build, you can see why, adjust your sources and try again without retyping the idea.
+- When someone loses access, an open editor skips their request and stays connected for everyone else.
+- The app no longer offers image descriptions or a new sign-in email on servers that are not set up for them.
+- When a Mastodon or Pixelfed server does not accept a pasted code, or does not answer, the page keeps the code and says what to do.
+- Zernio setup says whether the key, the plan or Zernio itself is the problem.
+- A server error is one log entry with its request ID and cause. Successful health checks and requests for files no longer fill the log.
+- The Inbox, Today and notifications show the names and pictures of people and Pages that comment on LinkedIn. Names arrive a moment after you open a comment and are kept for less than a day, as LinkedIn requires.
+- All comments on a busy LinkedIn post arrive, not only the first page.
+- Someone whose network does not share their name is called "LinkedIn member" or "Someone on YouTube" instead of "User".
+- "Collection issues" in the Inbox lists only problems you can solve and says what a missing permission is for, such as "Reconnect Mastodon to see mentions".
+- Instagram carousels that contain a video can be published. Instagram refused them with error 100.
+- A job that keeps stopping its worker ends after a few starts, so other work can go on. Recurring jobs run again at their next time.
+- A message or comment that stops the worker waits its turn again, so the ones after it still arrive.
+- Looking up a site's icon or checking a link domain is recorded before it starts, so a site that fails is not tried again on every pass.
+- LinkedIn daily analytics now keep signed comment counts without losing the rest of the report.
+- Repeating `reply_to_variant` over MCP with the same idempotency key and no time returns the first reply instead of an error.
+- An interrupted MCP upload can be sent again with the same ticket until the ticket expires.
+- Photos and videos upload from the phone to servers that keep files themselves instead of in S3.
+- Text fields and loading placeholders are visible on white cards in every theme on the phone.
+- Moving a scheduled post on the phone no longer shows an error after the move was saved.
+- A post AI drew for each network opens on that picture on the phone instead of an empty page.
+- On Android, back closes an open sheet on the phone instead of the page under it.
+- Fast typing on the phone no longer loses letters while a post is being written.
+- A link that starts the phone app in the composer opens it instead of an error page.
+- Button labels on Android no longer lose their last word at some sizes.
+- Pages in the phone app no longer jump down each time they refresh in the background.
+- The last row of a list in the phone app is no longer hidden behind the tab bar.
+- Analytics in the phone app no longer has a large gap above its filters.
+- You can change the time of a post on the iPhone again, not only its day.
+- Times on the phone follow your 24-hour setting.
+- Scheduling from the phone uses the exact time shown on the screen.
+- A refused sign-in or action in the phone app says why instead of showing an error number.
+- Text in the phone app is no longer cut off after you change the text size in iOS settings.
+- The chat list on the phone keeps showing replies you wrote but did not send.
+- The phone app's tab bar and keyboard follow the light or dark look you choose in Appearance.
+- The phone app no longer flashes a black or half-drawn screen when it opens.
+- Removing a connection works even when the network does not answer.
+- A missing media file is reported as missing instead of as a server error, and a new profile photo that cannot be loaded no longer stops a profile refresh.
+- Scheduling past a plan's limit says so instead of reporting an outage.
+- Connecting one account more than your plan has now says so and offers a larger plan. It said you had no access. The API answers 402 with the code `social_account_limit`.
+- When OpenPost itself fails to save a connection, it says so and reports it, instead of answering that the connection is not allowed.
+- During a database outage, OpenPost no longer says that your post or account does not exist.
+- The Discord bot shows as online again after it reconnects, and the Telegram webhook is registered later when Telegram cannot be reached at startup.
+- The SDK no longer calls a full plan or another service's refusal a network error that is worth retrying. A plan limit is `forbidden`, a refusal is `operation_failed`, and only an outage of the other service says to try again later.
+- The server log now says when the AI provider, mail service, file storage, Paddle or Zernio refuses the server's own account, or its X API credits are used up, what stops working and what to check.
+- A prompt declined by the AI service's moderation now asks for a different wording instead of blaming the AI key.
+- Posts that share a picture that can no longer be loaded all show without it.
+- Upgrades from v7 can now finish when a saved JSON value contains consecutive null characters. Restart OpenPost to resume an interrupted upgrade.
+- Scheduled posts keep going out when a Telegram group becomes a supergroup.
+- When a post may already be live but the network never confirmed it, the notification now asks you to check it. It no longer says the post failed.
+- Instagram posts that went live behind a rate-limit answer are no longer marked as failed, so sending them again cannot create a duplicate. OpenPost now checks Instagram before deciding. (#523)
+- The same rule now covers every network. A post is marked as failed only when the network clearly refused it. If the answer was lost or unclear, OpenPost looks for the post, and asks you to check when the network offers no lookup.
+- A live post stays published when only its thumbnail, captions, translations, playlist or reply limit was refused. The post now says which part is missing.
+- Threads finds a post whose answer was lost instead of publishing it again.
+- A thread stops when a network does not say which post the next one should reply to.
+- First comments, replies and direct messages that a network did not confirm say so instead of "failed". OpenPost never sends them again on its own.
+- A first comment is no longer lost without a trace when OpenPost restarts right after publishing.
+- Posts that may already be live now link to the network instead of your account settings.
+- Routine jobs no longer fill the log. Set `OPENPOST_DEBUG_LOGGING=true` to see them. Waiting for TikTok no longer looks like a failed job.
+- Worker processes may now use up to 24 database connections each.
+- The notice to reconnect an account always matches the accounts that need it, also when a refresh finishes late.
+- An X outage no longer uses up a workspace's monthly X budget. X charges nothing for a failed read, so OpenPost no longer counts one.
+- YouTube thumbnails can be uploaded when YouTube redirects the request, and older connections can refresh their profile picture.
+
+### Security
+
+- Resetting your password now also ends your API tokens, CLI devices, AI clients and connected apps, along with any sign-in or approval still under way. The page says what ended and which linked sign-in services still work. Scheduled posts still go out.
+- Changing your password in Settings keeps API tokens and connected apps unless you choose **Also end API tokens and connected apps**. Approvals nobody picked up yet always end.
+- Creating an API token asks for your password, a passkey or your linked sign-in service.
+- An app you connect to a workspace now reads and changes only what belongs to the accounts you gave it, in every tool, API call and webhook. Posts that go only to other accounts are left out of its lists, totals and search, and removing an account also stops webhooks that were waiting to be sent.
+- Taking a permission away from an installed app also takes it from the access the app already has.
+- Media imported from a link counts toward your storage before the download starts, and only a few downloads run at the same time. Creating an image no longer keeps uploads waiting.
+- Video tools on the server open only real media files, within fixed limits for memory, time and size.
+- Videos larger than 8K get no preview picture. GIFs for Bluesky are sent at up to 1280 × 1280, with up to 3,000 frames and 10 minutes.
+- Web pages, feeds, site icons and Mastodon posts from other servers are checked before they are read, so an unusual page can no longer use up the memory or time of the server.
+- Request limits now count each visitor separately on every route, including stock media search. One visitor can no longer use up the searches of everyone else, and OpenPost stops before it reaches the limit of your stock photo key.
+- Self-hosted instances behind a reverse proxy should list it in `OPENPOST_TRUSTED_PROXY_CIDRS`, because without it all visitors share the proxy's address.
+- Stock media search now assumes the smallest limit each site publishes: 50 requests an hour for Unsplash, 200 an hour and 20,000 a month for Pexels. If a site allows your key more, enter the number under **Features** in the instance settings, or set `OPENPOST_UNSPLASH_REQUESTS_PER_HOUR`, `OPENPOST_PEXELS_REQUESTS_PER_HOUR` or `OPENPOST_PEXELS_REQUESTS_PER_MONTH`.
+- The command line gets its token only if you may still use the workspace at that moment. A refused approval has to be requested again.
+- A failed cloud video edit no longer blocks saves in other projects. If OpenPost can't apply your changes, you can save a copy while the tab is open.
+- Client connection links now share one allowance of the Zernio key they use, and one link gets at most half of it. Nobody with a link can use up the requests your own publishing needs.
+- Custom effects and transitions in the Video Editor are checked more strictly, so one in a shared project cannot freeze your computer. A refused one stays in the project and the gallery, with the reason.
+- Approving a device shows its code, so you can compare it with the one on the device, or lets you type it in. The page then links to **Settings → Developer → CLI devices and API tokens**, where you can remove the device.
+- An invitation shows the workspace, who invited you and your role. You join only when you choose **Join workspace**.
+- Opening a link to a draft on the phone no longer starts an AI rewrite.
+- OpenPost checks that you still have access before it accepts an upload or a request from an editor. After upgrading, ask for new tickets for waiting MCP uploads and reconnect open editors.
+- A signed-in person can look up, approve or deny at most 30 command line codes in 15 minutes, so nobody can guess the code of someone else's sign-in.
+- Diagnostic reports that cannot prove which installation sent them no longer open or change verified issues. They wait until three separate networks report the same failure, then appear once under **Unverified** in the owner console.
+- Browser errors that people send through their own OpenPost now appear under **Browser errors** in the owner console. They need only one report, never send an alert, and cannot take the place of reports from the server itself.
+- Self-hosted instances keep sending reports as before and need no changes. The receiver stores only a hash of the sending network, and deletes it after about a day.
+- A Discord bot connects only to the server you picked in Discord, and only when you may manage that server.
+- Choosing an account after signing in to a network now deletes the temporary sign-in as soon as the account is saved. Sign-ins nobody finished are deleted within about an hour. Earlier versions kept both, encrypted, in the database.
+- OpenPost now deletes other credentials when their access ends: X messaging access of disconnected accounts, signing secrets of revoked webhooks and publishing service keys that were rejected.
+- Upgrading clears what earlier versions left behind. Backups made before the upgrade still contain it, encrypted.
+- Instance backups no longer include unfinished sign-ins, one-time codes or other short-lived credentials.
+- OpenPost now reads every line of a repeated `X-Forwarded-For` header, so a proxy that adds its own line still gets each visitor counted by their real address.
+- Signing out or revoking a token stops pending Inbox requests from receiving new messages.
+- Invitations appear inside OpenPost only for accounts with a verified email address. Everyone else joins from the link in their invitation email.
+- Pictures are opened in separate, short-lived processes with their own limits, so a damaged or huge picture can no longer stop the server or hold up other people.
+- Several large photos at once can no longer use more memory than the server has. A small server refuses a picture it cannot open, such as a very large AVIF, and says to make it smaller or save it as a JPEG.
+- Instance backups leave out MCP uploads that were not finished. After restoring one, ask for a new upload ticket.
+- Before an AI client gets its token, OpenPost checks again that you may use the workspace. If that changed, connect again.
+- Media addresses no longer accept a sign-in or API token as `?token=`, because addresses end up in logs and browser histories. Send the token in the `Authorization` header. Signed links that OpenPost creates keep working.
+- OAuth token exchange and revocation now limit each network separately. Connected assistants and applications need no changes.
+- A self-hosted server now accepts browser requests from other addresses only when you list them in `OPENPOST_EXTRA_CORS_ORIGINS`. Before, it also accepted a few addresses on `localhost`.
+- Browsers are told never to store answers that can carry a new sign-in token or API key.
+- The website, the guides and the UI library refuse to be shown inside other sites.
+- An organization's sign-in provider now creates accounts only for email domains that organization has verified. If yours creates accounts on first sign-in, check **Verified domains** in the organization's single sign-on settings. People who are already linked keep signing in.
+- The issuer of an organization's sign-in provider can no longer change while people are linked to it. Add the new issuer as another provider instead. The client ID and secret can still change.
+- Upgrading marks an address as unverified when an organization's provider created the account outside its verified domains. Those people can still sign in with their provider. Signing in with a password may ask them once for a code sent by email, also where registration is closed.
+- Confirming an email code no longer replaces the second factor. Accounts with an authenticator app or a passkey are asked for it before they are signed in.
+- A domain your organization verified stays verified when you move it to another of your sign-in providers.
+- Requests to other servers share one set of limits for time, size, redirects and where files may be uploaded. If a webhook or server address redirects, enter its final address.
+- Error messages and delivery records no longer contain the private address of a webhook or an upload.
+- Only a signed-in person can transfer an organization or change a member's role. An installed app cannot.
+- Pages of the app no longer load browser plug-ins.
+- OpenPost sends people only to ordinary web addresses when they connect an account, pay or approve an app.
+- An address of any other kind that comes from a social network, another server or an import is no longer stored or returned by the API, including ones saved by earlier versions and files attached to direct messages.
+- The web and mobile apps open only ordinary web addresses. Any other address is shown as text.
+- A file uploaded straight to S3-compatible storage is now moved out of reach of its upload link before OpenPost checks it, so the file you review is the file that gets published. When OpenPost sends a file to a network itself, it also stops if the stored file no longer matches what was checked. Networks that download media from a link do not get this second check.
+- Connecting a Mastodon or Pixelfed account keeps existing accounts on the same server linked to their original network. Posts to a newly connected server no longer have to wait for a worker restart.
+- Signing out on a phone paired with a code ends that phone's access instead of only forgetting it.
+- Signing out or switching accounts clears unsent text, drafts and cached cloud files from the browser. If cleanup is interrupted, OpenPost retries it before sign-in and keeps your video library and recoverable recordings for your account.
+- Single sign-on refuses an identity provider when an endpoint it needs is missing from the discovery document or is not HTTPS, and the server log names that endpoint. A logout address that is not HTTPS is ignored, and signing out of OpenPost still works. HTTP still works for providers set by the operator of the server.
+- Connecting a Telegram chat needs an administrator of that chat. Forwarded or edited messages and posts from a linked channel no longer count as `/connect`.
+- API tokens can no longer change your personal account, connected apps, other tokens or the instance. Those need you to be signed in. Tokens still work with workspaces and, unless they are limited to one workspace, with organizations.
+- Continuing a saved checkout checks again that you may manage the organization's billing.
+- Connecting an account now saves only the identity the network confirmed for that sign-in. For Bluesky, the server must be the one named in the account's identity record. An account that moved to another server keeps its posts when you connect it again.
+- Bluesky passwords and tokens stay with the account's own server. OpenPost no longer follows redirects from it, and it reads chats only from Bluesky's servers when Bluesky hosts the account.
+- Reconnecting a Mastodon, Pixelfed, PeerTube, Lemmy or PieFed account finds the one you already have, however you type the server's address.
+- Connecting dev/null now checks that the SSH key is on the GitHub account you entered.
+- Workflows have size limits: 288 KiB for a field or the output of a step, 576 KiB for everything a step reads and 4 MiB for a run. A step that would go over stops before it does anything and says why. When the answer to a finished action is too large, the run keeps a short record of it.
+- The webhook for X messages no longer signs anything that could pass for a message from X.
+
+### Changed
+
+- Installed apps no longer lose access after 90 days, unless the workspace requires single sign-on.
+- Browser error reports to OpenPost name the code that failed, what called it and the kind of page. They still never include messages or addresses.
+- Workflows and queued actions keep running after you sign out or a token expires. They stop when the person or app that asked for them loses access.
+- The history of an image or video loads in pages. Cloud videos keep recent saves and fewer old ones, and always the checkpoints and edits needed for recovery.
+- AI on OpenPost Cloud now has a monthly allowance for the whole organization: $10 on Solo, $20 on Team, $35 on Agency and $3 during a trial. Owners and admins see what was spent on what in **Plan and usage** and get a notice at 80% and 100%. At 80%, automatic image descriptions pause. At 100%, AI stops until the next month, while writing and publishing go on.
+- X replies are read for up to 12 posts at once, newest posts first, spread over the day. Filter the Inbox by X to see when replies were last read and when that happens next.
+- Viewers can connect an AI client to a single workspace. It can do only what a viewer may do.
+- The phone app has four tabs, Today, Posts, Inbox and Analytics, and a Write button that is always in reach. Your workspace picture opens the menu with everything else.
+- On iPhone the tab bar is the system's Liquid Glass. On Android it floats above your content.
+- The phone opens on Today: how many people saw you, this week's posts, the next one with Edit and Move, and what needs you.
+- Analytics on the phone leads with one number and its chart against the period before, in tabs for 7, 30, 90 days and a year.
+- Posts on the phone opens on a week you can swipe, with the free times from your posting schedule. Tap one to plan a post for it. Failed posts come first in the queue with their reason.
+- Writing on the phone fills the screen, with one tab per network for its own text, characters left and what it still needs.
+- Publishing from the phone shows each network as it goes live, and what to do about one that did not.
+- The phone Inbox puts who waits for you first, with a field to answer them right there. Chats are bubbles by day, and a message that was not sent says why and offers to try again.
+- Ideas on the phone opens ready to write, and each idea becomes a post in one tap. Write with AI shows its four posts as they will look, and Media is a grid you can scroll quickly.
+- The menu, links, video projects, appearance and sign-in on the phone share the same calm pages. Each link shows its clicks and copies in one tap.
+- Posts on the phone are easier to scan: drafts start with a smaller writing box and list the latest edit first, and Queue groups posts by day and shows the full reason a post failed.
+- The phone app opens straight into your workspace instead of waiting for the server, also when you are offline.
+- Writing on the phone keeps the accounts and the publish time next to your text, and says there what each network still needs.
+- Changes you have not saved on the phone are back when you open the post again, even after the app was closed. Drafts shows which posts have them.
+- Ideas on the phone turns a note into a post draft in one step.
+- The phone app shows which account you are signed in with, asks before it signs you out, and links to Help.
+- Inbox on the phone groups messages by sender and day, keeps filters in one place, and lets you undo an archive.
+- Analytics on the phone shows visibility, engagement and followers first. Tap a number to see its chart and which account it came from.
+- Links, Media, Ideas, Video projects, Appearance and sign-in on the phone use the same spacing, rows and short labels.
+- When a social network, Zernio, the AI service or the mail service cannot help, OpenPost says which one, what it could not do and what to do next. The API answers `424` with a stable code instead of `500`, `502` or `503`, and `501` for features the server does not have.
+- When the AI service refuses the server's key, credit or model, writers read that AI help is not working right now instead of advice about keys and models they cannot change.
+- `openpost auth logout --revoke` ends the command line's token before removing it from the computer. It replaces `openpost auth token list` and `openpost auth token revoke`, because a token can no longer list or end other tokens. Manage those in **Settings → You → Developer access**.
+- After upgrading, OpenPost looks up failed Instagram posts from the last 28 days once and marks those that are live as published. Older ones need a check on Instagram.
+
+### Added
+
+- Copy new posts: choose an account you post on yourself, and OpenPost publishes each new post on your other accounts too. It waits until a thread is finished, keeps pictures and their descriptions, and splits long text where a network needs it.
+- Posts that would lose something in a copy, such as a poll, wait for you as a draft, and a notification opens it. `#nocopy` keeps any post where it is. Posts the network marks as limited are never copied.
+- You can copy from X, Bluesky, Mastodon, Pixelfed, Threads, Instagram, Facebook Pages and YouTube. A YouTube video is copied as its title and link. Threads, Instagram and Facebook Pages also work through Zernio. Where a network does not say who can see a post, the page tells you, and where too much is missing you check each copy first.
+- A copy goes out by itself only as OpenPost wrote it. When you edit it, stop it, change the rule or a day passes first, it stays a draft for you. An account gets each post once, also when it is connected twice or in two workspaces.
+- The API lists noticed posts with what became of each, and posts name the original they were copied from. The account export includes your rules and noticed posts.
+- The phone app uses your workspace's own theme: its colors, font, corners and texture, in light and dark.
+- Hold an inbox item on the phone to mark it as read or unread, flag it for follow-up, or archive it. Flagged items have their own tab.
+- Open a file in Media on the phone to see it large and start a post with it.
+- Plan a post for a day from the phone's calendar.
+- Reconnect an account from a post that failed because its sign-in ended.
+
+### Removed
+
+- Identity providers no longer offer a sign-in handoff to phone apps (`/auth/oidc/handoff`, the `native` option and `OPENPOST_OIDC_NATIVE_CALLBACK_URL`). No OpenPost app used it, and a prepared link could pass someone's one-time sign-in code to another app on their phone. A saved value for the setting is ignored.
+
 ## [9.51.1] - 2027-01-01
 
 ### Changed

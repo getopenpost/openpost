@@ -447,7 +447,7 @@ function pairGuide(pair) {
             ["Text", from.text, to.text],
             ["Links", from.links, to.links],
             ["Pictures and video", from.media, to.media],
-            ["Threads", from.threads, to.threads],
+            ["Posts in a thread", from.threads, to.threads],
           ],
         },
       },
@@ -497,7 +497,7 @@ export const crossPostingGuide = {
       text: "A copy is only as good as the tightest network it goes to. If you post to several, write for the smallest limit and keep extra pictures for the networks that take them.",
       table: {
         caption: "What one post can have",
-        columns: ["Network", "Text", "Pictures and video", "Threads"],
+        columns: ["Network", "Text", "Pictures and video", "Posts in a thread"],
         rows: Object.values(networks).map((network) => [
           network.name,
           network.text,

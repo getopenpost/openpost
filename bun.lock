@@ -26,7 +26,7 @@
         "fast-check": "5.0.1",
         "gifuct-js": "2.1.2",
         "github-slugger": "2.0.0",
-        "js-yaml": "4.3.2",
+        "js-yaml": "4.3.3",
         "knip": "6.44.1",
         "parse5": "8.1.1",
         "sharp": "0.35.5",
@@ -250,7 +250,7 @@
     },
     "packages/cli": {
       "name": "@getopenpost/cli",
-      "version": "0.2.39",
+      "version": "0.2.42",
       "bin": {
         "openpost": "./bin/openpost.js",
         "openpost-mcp": "./bin/openpost-mcp.js",
@@ -328,7 +328,7 @@
     },
     "packages/sdk": {
       "name": "@getopenpost/sdk",
-      "version": "0.13.1",
+      "version": "0.14.0",
       "devDependencies": {
         "@types/node": "^24.19.2",
         "typescript": "5.9.3",
@@ -448,7 +448,7 @@
     "fast-uri": "3.1.9",
     "follow-redirects": "1.16.2",
     "handlebars": "4.7.10",
-    "js-yaml": "4.3.2",
+    "js-yaml": "4.3.3",
     "nanoid": "3.3.18",
     "parse5": "8.1.1",
     "postcss": "8.5.23",
@@ -2645,7 +2645,7 @@
 
     "js-tokens": ["js-tokens@4.0.0", "", {}, "sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ=="],
 
-    "js-yaml": ["js-yaml@4.3.2", "", { "dependencies": { "argparse": "^2.0.1" }, "bin": { "js-yaml": "bin/js-yaml.js" } }, "sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA=="],
+    "js-yaml": ["js-yaml@4.3.3", "", { "dependencies": { "argparse": "^2.0.1" }, "bin": { "js-yaml": "bin/js-yaml.js" } }, "sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ=="],
 
     "jsdom": ["jsdom@26.1.0", "", { "dependencies": { "cssstyle": "4.6.0", "data-urls": "5.0.0", "decimal.js": "10.6.0", "html-encoding-sniffer": "4.0.0", "http-proxy-agent": "7.0.2", "https-proxy-agent": "7.0.6", "is-potential-custom-element-name": "1.0.1", "nwsapi": "2.2.24", "parse5": "7.3.0", "rrweb-cssom": "0.8.0", "saxes": "6.0.0", "symbol-tree": "3.2.4", "tough-cookie": "5.1.2", "w3c-xmlserializer": "5.0.0", "webidl-conversions": "7.0.0", "whatwg-encoding": "3.1.1", "whatwg-mimetype": "4.0.0", "whatwg-url": "14.2.0", "ws": "8.21.1", "xml-name-validator": "5.0.0" }, "optionalDependencies": { "canvas": "3.2.3" } }, "sha512-Cvc9WUhxSMEo4McES3P7oK3QaXldCfNWp7pl2NNeiIFlCoLr3kfq9kb1fxftiwk1FLV7CvpvDfonxtzUDeSOPg=="],
 

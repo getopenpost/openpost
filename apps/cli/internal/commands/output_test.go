@@ -13,8 +13,6 @@ func TestJSONCommandOutput(t *testing.T) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /api/v1/workspaces":
 			_, _ = w.Write([]byte(`[{"id":"w1","name":"Studio"}]`))
-		case "DELETE /api/v1/api-tokens/test":
-			w.WriteHeader(204)
 		default:
 			http.NotFound(w, r)
 		}
@@ -29,7 +27,6 @@ func TestJSONCommandOutput(t *testing.T) {
 		{"instance add demo https://example.com", "profile", "demo"},
 		{"instance use demo", "profile", "demo"},
 		{"workspace use Studio", "id", "w1"},
-		{"auth token revoke test", "id", "test"},
 		{"auth logout", "profile", "default"},
 		{"instance remove demo", "profile", "demo"},
 	} {

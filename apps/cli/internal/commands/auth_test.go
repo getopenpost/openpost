@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,40 +16,68 @@ import (
 	"github.com/openpost/cli/internal/auth"
 )
 
-func TestAuthTokenListShowsNeverForTokensWithoutExpiry(t *testing.T) {
-	listed := false
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/api-tokens" {
-			http.NotFound(w, r)
-			return
-		}
-		listed = true
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`[
-			{"id":"tok-open","name":"Home server","token_prefix":"aaaa1111","scope":"api:read","created_at":"2026-11-01T00:00:00Z","status":"active"},
-			{"id":"tok-dated","name":"CI","token_prefix":"bbbb2222","scope":"api:write","expires_at":"2027-02-01T00:00:00Z","created_at":"2026-11-01T00:00:00Z","status":"active"}
-		]`))
-	}))
-	defer srv.Close()
+func TestAuthLogoutRevokeEndsTheStoredToken(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		status  int
+		body    string
+		wantErr string
+	}{
+		{name: "ended", status: http.StatusOK, body: `{"message":"logged out","ended":"api_token"}`},
+		{name: "had already ended", status: http.StatusUnauthorized, body: `{"status":401,"detail":"invalid token"}`},
+		{name: "older server keeps the token", status: http.StatusOK, body: `{"message":"logged out"}`, wantErr: "Developer access"},
+		{name: "server fails", status: http.StatusServiceUnavailable, body: `{"status":503,"detail":"try again"}`, wantErr: "try again"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var requests []string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests = append(requests, r.Method+" "+r.URL.Path+" "+r.Header.Get("Authorization"))
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+			dir := t.TempDir()
+			if _, _, err := runRootInConfigDir(t, dir, "op_cli_stored\n", "auth", "login", srv.URL, "--with-token", "--insecure-storage"); err != nil {
+				t.Fatalf("log in: %v", err)
+			}
 
-	out, err := executeRootCaptureStdout(t, "--instance", srv.URL, "--token", "op_cli_test", "auth", "token", "list")
-	if err != nil {
-		t.Fatalf("auth token list returned error: %v", err)
+			// A token given for one command belongs to someone else's automation.
+			out, _, err := runRootInConfigDir(t, dir, "", "--token", "op_cli_other", "--json", "auth", "logout", "--revoke")
+			if want := []string{"POST /api/v1/auth/logout Bearer op_cli_stored"}; !slices.Equal(requests, want) {
+				t.Fatalf("requests = %q, want %q", requests, want)
+			}
+			_, missing := auth.NewInsecureStore(filepath.Join(dir, "credentials.json")).Get("default")
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("error = %v, want it to mention %q", err, tc.wantErr)
+				}
+				if missing != nil {
+					t.Fatalf("the stored token is gone although the server kept it: %v", missing)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("log out: %v", err)
+			}
+			if missing == nil {
+				t.Fatal("the ended token is still stored")
+			}
+			if !strings.Contains(out, `"token_revoked": true`) {
+				t.Fatalf("output = %s, want it to say the token was revoked", out)
+			}
+		})
 	}
-	if !listed {
-		t.Fatal("auth token list did not request /api/v1/api-tokens")
+}
+
+func TestAuthLogoutSaysThatTheTokenStillWorks(t *testing.T) {
+	dir := t.TempDir()
+	if _, _, err := runRootInConfigDir(t, dir, "op_cli_stored\n", "auth", "login", "https://example.com", "--with-token", "--insecure-storage"); err != nil {
+		t.Fatalf("log in: %v", err)
 	}
-	rows := map[string]string{}
-	for line := range strings.SplitSeq(out, "\n") {
-		if fields := strings.Fields(line); len(fields) > 0 {
-			rows[fields[0]] = line
-		}
-	}
-	if !strings.Contains(rows["tok-open"], "never") {
-		t.Fatalf("token without expiry row = %q, want it to show never\noutput:\n%s", rows["tok-open"], out)
-	}
-	if !strings.Contains(rows["tok-dated"], "2027-02-01T00:00:00Z") || strings.Contains(rows["tok-dated"], "never") {
-		t.Fatalf("dated token row = %q, want its expiry date\noutput:\n%s", rows["tok-dated"], out)
+	out, _, err := runRootInConfigDir(t, dir, "", "auth", "logout")
+	if err != nil || !strings.Contains(out, "works until it expires") {
+		t.Fatalf("output = %q, %v, want it to say that the token still works", out, err)
 	}
 }
 

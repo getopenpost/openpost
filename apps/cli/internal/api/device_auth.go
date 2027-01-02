@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"time"
 )
 
@@ -51,22 +50,14 @@ func (c *Client) PollCLIAuth(ctx context.Context, deviceCode string) (*CLIAuthPo
 	return doJSON[CLIAuthPollOutput](ctx, c, http.MethodPost, "/api/v1/cli/auth/poll", CLIAuthPollInput{DeviceCode: deviceCode})
 }
 
-type Token struct {
-	ID          string     `json:"id"`
-	Name        string     `json:"name"`
-	TokenPrefix string     `json:"token_prefix"`
-	Scope       string     `json:"scope"`
-	WorkspaceID string     `json:"workspace_id"`
-	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
-	LastUsedAt  *time.Time `json:"last_used_at,omitempty"`
-	RevokedAt   *time.Time `json:"revoked_at,omitempty"`
-	CreatedAt   time.Time  `json:"created_at"`
-}
-
-func (c *Client) ListAPITokens(ctx context.Context) ([]Token, error) {
-	return getList[Token](ctx, c, "/api/v1/api-tokens", nil)
-}
-
-func (c *Client) RevokeAPIToken(ctx context.Context, id string) error {
-	return c.DeleteJSON(ctx, "/api/v1/api-tokens/"+url.PathEscape(id), nil)
+// Logout ends the token the client uses and returns what the server ended. An
+// older server keeps the token and leaves that empty.
+func (c *Client) Logout(ctx context.Context) (string, error) {
+	out, err := doJSON[struct {
+		Ended string `json:"ended"`
+	}](ctx, c, http.MethodPost, "/api/v1/auth/logout", nil)
+	if err != nil {
+		return "", err
+	}
+	return out.Ended, nil
 }

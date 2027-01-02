@@ -12,7 +12,7 @@ OpenPost API tokens are account credentials for the REST API, MCP clients, the C
 
 The full secret is never stored in plaintext and cannot be shown again. OpenPost lists only a short prefix, scope, workspace boundary, creation time, last use, expiration, and active, expired, or revoked status. If the secret is lost, revoke it and create a replacement.
 
-An omitted or JSON `null` `expires_at` uses the finite 90-day default. A token never expires only when it is created with **Never**, which sends `never_expires: true`; a request that also sets `expires_at` is rejected. Such tokens, like tokens from older versions that have no expiration, work until they are revoked. The settings list shows them as never expiring, and `openpost auth token list` prints `never`. An organization SSO policy with a maximum token lifetime still applies and gives the token that policy's expiry instead. Prefer a dated token for automation you can rotate.
+An omitted or JSON `null` `expires_at` uses the finite 90-day default. A token never expires only when it is created with **Never**, which sends `never_expires: true`; a request that also sets `expires_at` is rejected. Such tokens, like tokens from older versions that have no expiration, work until they are revoked. The settings list shows them as never expiring. An organization SSO policy with a maximum token lifetime still applies and gives the token that policy's expiry instead. Prefer a dated token for automation you can rotate.
 
 ## REST scopes
 
@@ -28,13 +28,15 @@ The generated [API Reference](api-reference.md) is the source for paths and requ
 
 - `mcp:read` exposes only query operations through MCP.
 - `mcp:full` adds MCP operations that change OpenPost or call a social provider. The MCP client still controls its approval prompt.
-- `cli:full` preserves the CLI and existing automation contract. It has broad REST access, including account- and organization-level commands. A workspace binding limits workspace-owned resources, blocks organization-level resources, and retains account-level abilities. An unbound token owned by an instance administrator may set `intent=certification_test` when starting provider authorization and `execution_intent=certification_test` when queuing publication work. These test intents are separate from the provider-readiness ledger routes under `/api/v1/admin/provider-readiness`, which require a signed-in browser session, as does the rest of the instance control plane.
+- `cli:full` is what the CLI and a phone paired with a code hold. It reaches every workspace operation and, when it is not bound to a workspace, organization operations. An unbound token owned by an instance administrator may set `intent=certification_test` when starting provider authorization and `execution_intent=certification_test` when queuing publication work. These test intents are separate from the provider-readiness ledger routes under `/api/v1/admin/provider-readiness`, which require a signed-in browser session, as does the rest of the instance control plane.
+
+No token reaches the person's own account settings, their other tokens, their connected apps or instance administration. Those need a signed-in session, and `internal/api/config.go` classifies every operation. A `cli:full` token can also read the app's start state, because a paired phone opens with it.
 
 REST scopes cannot call MCP, and MCP scopes cannot be used as generic REST credentials. This separation keeps each credential tied to its real client contract.
 
 ## Workspace boundaries
 
-A workspace-bound token can use workspace-owned resources only in that exact workspace, subject to the user's current role there. Losing workspace membership also removes that workspace access. Organization-level resources are unavailable to workspace-bound tokens. Account-level operations remain available when the token's scope permits them; for example, workspace binding does not narrow the broad account-level commands in `cli:full`. An all-workspace token follows the account into workspaces joined later and retains the account- and organization-level commands allowed by its scope, so reserve it for deliberate account-wide automation.
+A workspace-bound token can use workspace-owned resources only in that exact workspace, subject to the user's current role there. Losing workspace membership also removes that workspace access. Organization-level resources are unavailable to workspace-bound tokens. An all-workspace token follows the account into workspaces joined later and keeps the organization-level commands its scope allows, so reserve it for deliberate account-wide automation.
 
 If an organization requires SSO, its token policy can deny app tokens or require a one-workspace boundary. Creating a token for that workspace requires a current browser-session assurance from one of the organization's approved identity providers. The token inherits that provider and assurance time, cannot use organization-level resources, and is rejected after the configured assurance age.
 
@@ -46,7 +48,7 @@ For installed apps, token validation checks that the app and installation remain
 
 ## Rotation and revocation
 
-Create the replacement first, update the client, confirm it works, and then revoke the old token. Revocation is immediate and irreversible. Expired and revoked tokens are rejected before the requested operation runs, and their full secrets never appear in lists, logs, or activity views.
+Create the replacement first, update the client, confirm it works, and then revoke the old token. Revocation is immediate and irreversible. `POST /auth/logout` ends whichever session or token made the request and names it in `ended`, which is how a paired phone and `openpost auth logout --revoke` end their own access. Expired and revoked tokens are rejected before the requested operation runs, and their full secrets never appear in lists, logs, or activity views.
 
 A password reset ends every API token, CLI and MCP credential and app installation of the person. A password change keeps those already in use unless the request sets `end_apps`, and a changed sign-in email keeps them too. Approvals that no client has collected always end.
 

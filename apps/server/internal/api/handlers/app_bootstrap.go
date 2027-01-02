@@ -78,7 +78,7 @@ func (h *AppBootstrapHandler) RegisterRoutes(api huma.API) {
 		Summary:     "Get application bootstrap state",
 		Description: "Returns an anonymous state when no credential authorized for application bootstrap is present.",
 		Tags:        []string{tagAuth, tagWorkspaces},
-		Security:    middleware.OptionalSessionOnlySecurity,
+		Security:    middleware.OptionalSecurity,
 		Middlewares: huma.Middlewares{middleware.OptionalAuthMiddleware(api, h.auth)},
 		Errors:      []int{500, 503},
 	}, h.handleBootstrap)

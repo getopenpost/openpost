@@ -65,6 +65,10 @@ var SessionOnlySecurity = []map[string][]string{{SessionCookieSecurityScheme: {}
 // credential or a signed-in user session, ignoring API tokens.
 var OptionalSessionOnlySecurity = []map[string][]string{{}, {SessionCookieSecurityScheme: {}}}
 
+// OptionalSecurity declares that an operation answers anonymously without a
+// credential and accepts sessions and API tokens.
+var OptionalSecurity = []map[string][]string{{}, {BearerSecurityScheme: {}}, {SessionCookieSecurityScheme: {}}}
+
 var errAuthenticationUnavailable = errors.New("authentication unavailable")
 
 type Principal struct {
@@ -163,10 +167,10 @@ func sessionRequiredMessage(method string) string {
 
 const RESTOperationUploadMediaSessionContent = "upload-media-session-content"
 
-// tokenSelfOperations are the two identity operations any user API token may
-// call: reading who the token belongs to and revoking itself (enforced to the
-// caller's own token ID by the handler).
-var tokenSelfOperations = operationSet("get-me", "revoke-api-token")
+// tokenSelfOperations are the identity operations any user API token may call:
+// reading who the token belongs to, signing out and revoking itself (enforced
+// to the caller's own token ID by the handlers).
+var tokenSelfOperations = operationSet("get-me", "logout", "revoke-api-token")
 
 // PrincipalCanAccessREST applies the same scope and audience contract used by
 // Huma and legacy Echo authentication. A legacy route with no operation ID is

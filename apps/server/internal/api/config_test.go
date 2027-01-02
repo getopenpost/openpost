@@ -70,8 +70,9 @@ func TestHumaConfigDescribesCanonicalBaseAuthenticationAndAutomation(t *testing.
 	bootstrap := operationByID(t, document, "get-app-bootstrap")
 	require.Equal(t, []map[string][]string{
 		{},
+		{"bearerAuth": {}},
 		{"sessionCookie": {}},
-	}, bootstrap.Security, "bootstrap supports anonymous and signed-in session responses, ignoring API tokens")
+	}, bootstrap.Security, "bootstrap answers visitors, signed-in people and paired phones, which hold an API token")
 	require.ElementsMatch(t, []string{"Auth", "Workspaces"}, bootstrap.Tags)
 	require.NotContains(t, bootstrap.Extensions, "x-openpost-automation", "narrow REST tokens must not gain account identity access")
 	bootstrapResponse := bootstrap.Responses["200"].Content["application/json"].Schema

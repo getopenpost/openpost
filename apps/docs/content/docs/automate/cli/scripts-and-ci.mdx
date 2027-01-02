@@ -70,7 +70,9 @@ Use RFC 3339 times to avoid confirmation prompts for phrases like `"tomorrow 2pm
 
 ## Review and revoke tokens
 
-Review scopes, last use and expiry, and revoke tokens in **Settings → You → Developer access**. From the CLI, `openpost auth token revoke <id>` can revoke the active token itself, and `openpost auth logout` removes the stored credential locally.
+Review scopes, last use and expiry, and revoke tokens in **Settings → You → Developer access**. A token cannot list or revoke other tokens.
+
+`openpost auth logout --revoke` ends the active profile's own token and removes it from this computer. Without `--revoke`, the token keeps working until it expires, which is what you want when the same token also runs elsewhere.
 
 <WhatsNext>
   <Card

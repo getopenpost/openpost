@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"os/exec"
 	"runtime"
@@ -27,7 +28,6 @@ func newAuthCmd() *cobra.Command {
 	cmd.AddCommand(newAuthLoginCmd())
 	cmd.AddCommand(newAuthStatusCmd())
 	cmd.AddCommand(newAuthLogoutCmd())
-	cmd.AddCommand(newAuthTokenCmd())
 	return cmd
 }
 
@@ -126,72 +126,60 @@ func newAuthStatusCmd() *cobra.Command {
 }
 
 func newAuthLogoutCmd() *cobra.Command {
-	return &cobra.Command{
+	var revoke bool
+	cmd := &cobra.Command{
 		Use:   "logout",
-		Short: "Delete the stored token for the active profile",
-		Args:  cobra.NoArgs,
+		Short: "Log the active profile out",
+		Long: `Delete the active profile's stored token from this computer.
+
+The token keeps working until it expires. Use --revoke to end it as well.`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := runtimeFrom(cmd)
 			if err != nil {
 				return err
+			}
+			message := "Logged out profile %q."
+			if revoke {
+				if err := revokeStoredToken(cmd.Context(), cfg); err != nil {
+					return err
+				}
+				message = "Logged out profile %q and ended its token."
+			} else if _, stored := auth.HasToken(cfg); stored {
+				message = "Logged out profile %q. Its token works until it expires, or until you end it in Settings → You → Developer access."
 			}
 			keyringErr := auth.NewKeyringStore().Delete(cfg.ProfileName)
 			fileErr := auth.NewInsecureStore(cfg.CredentialPath).Delete(cfg.ProfileName)
 			if err := errors.Join(keyringErr, fileErr); err != nil {
 				return err
 			}
-			return printerFrom(cfg).Resultf(map[string]string{"profile": cfg.ProfileName, "status": "logged_out"}, "Logged out profile %q.", cfg.ProfileName)
+			return printerFrom(cfg).Resultf(map[string]any{
+				"profile": cfg.ProfileName, "status": "logged_out", "token_revoked": revoke,
+			}, message, cfg.ProfileName)
 		},
 	}
+	cmd.Flags().BoolVar(&revoke, "revoke", false, "end the token on the server first")
+	return cmd
 }
 
-func newAuthTokenCmd() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "token",
-		Short: "Manage API tokens",
+// revokeStoredToken ends the profile's own token, never one given for a single
+// command with a flag or the environment.
+func revokeStoredToken(ctx context.Context, cfg *config.Runtime) error {
+	token, err := auth.NewStore(cfg).Get(cfg.ProfileName)
+	if err != nil {
+		return err
 	}
-	cmd.AddCommand(&cobra.Command{
-		Use:   "list",
-		Short: "List API tokens",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, client, err := authenticatedRuntime(cmd)
-			if err != nil {
-				return err
-			}
-			tokens, err := client.ListAPITokens(cmd.Context())
-			if err != nil {
-				return err
-			}
-			return printList(cfg, tokens, []string{"ID", "NAME", "PREFIX", "SCOPE", "LAST USED", "EXPIRES", "REVOKED"}, "", func(tok api.Token) []string {
-				return []string{
-					tok.ID,
-					tok.Name,
-					tok.TokenPrefix,
-					tok.Scope,
-					tokenTime(tok.LastUsedAt, "-"),
-					tokenTime(tok.ExpiresAt, "never"),
-					tokenTime(tok.RevokedAt, "-"),
-				}
-			})
-		},
-	})
-	cmd.AddCommand(&cobra.Command{
-		Use:   "revoke <id>",
-		Short: "Revoke an API token",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, client, err := authenticatedRuntime(cmd)
-			if err != nil {
-				return err
-			}
-			if err := client.RevokeAPIToken(cmd.Context(), args[0]); err != nil {
-				return err
-			}
-			return printerFrom(cfg).Resultf(map[string]string{"id": args[0], "status": "revoked"}, "Revoked token %s.", args[0])
-		},
-	})
-	return cmd
+	ended, err := api.New(cfg.Profile.Instance, token).Logout(ctx)
+	var refused *api.Error
+	switch {
+	case errors.As(err, &refused) && refused.StatusCode == http.StatusUnauthorized:
+		return nil
+	case err != nil:
+		return fmt.Errorf("end the token: %w", err)
+	case ended != "api_token":
+		return errors.New("this server is too old to end the token from here: end it in Settings → You → Developer access, then run `openpost auth logout`")
+	}
+	return nil
 }
 
 func readTokenFromStdin(in io.Reader) (string, error) {
@@ -279,11 +267,4 @@ func openURL(ctx context.Context, rawURL string) error {
 	}
 	go func() { _ = cmd.Wait() }()
 	return nil
-}
-
-func tokenTime(t *time.Time, missing string) string {
-	if t == nil || t.IsZero() {
-		return missing
-	}
-	return t.UTC().Format(time.RFC3339)
 }

@@ -358,6 +358,8 @@ export interface Post {
   /** The failed post this one corrects. It never sends to a destination that post already reached. */
   corrects_publication_id?: string;
   /** The best result a network has reported, on signed-in list reads. Engagements stand in when there are no views. */
+  /** The author's own post on another network, when this post is a copy of it. */
+  copied_from?: { platform: string; account_id: string; url?: string };
   headline_metric?: { kind: "views" | "engagements"; value: number };
   scheduled_at?: string;
   actual_run_at?: string;

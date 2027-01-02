@@ -23,6 +23,7 @@ import (
 	"github.com/openpost/backend/internal/publicprofiles"
 	"github.com/openpost/backend/internal/secondfactor"
 	"github.com/openpost/backend/internal/services/accountaccess"
+	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/credentialguard"
@@ -65,6 +66,7 @@ type AuthHandler struct {
 	db                        *bun.DB
 	auth                      *auth.Service
 	authenticator             middleware.Authenticator
+	apiTokens                 *apitokens.Service
 	sessions                  *sessions.Service
 	encryptor                 *crypto.TokenEncryptor
 	mfa                       *mfa.Service
@@ -100,6 +102,7 @@ func NewAuthHandler(
 		db:                    db,
 		auth:                  authService,
 		authenticator:         authenticator,
+		apiTokens:             apitokens.NewService(db),
 		encryptor:             encryptor,
 		mfa:                   mfaService,
 		mfaRecovery:           mfarecovery.NewService(db),
@@ -327,6 +330,7 @@ type LogoutOutput struct {
 	SetCookie string `header:"Set-Cookie"`
 	Body      struct {
 		Message string `json:"message"`
+		Ended   string `json:"ended" enum:"session,api_token" doc:"The credential that stopped working"`
 	}
 }
 
@@ -777,22 +781,29 @@ func (h *AuthHandler) Logout(api huma.API) {
 		OperationID: "logout",
 		Method:      http.MethodPost,
 		Path:        "/auth/logout",
-		Summary:     "Log out the current web session",
+		Summary:     "Sign out",
+		Description: "Ends the session or API token the request was made with.",
 		Tags:        []string{tagAuth},
-		Security:    middleware.SessionOnlySecurity,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authenticator)},
 		Errors:      []int{401, 403},
 	}, func(ctx context.Context, _ *struct{}) (*LogoutOutput, error) {
-		if h.sessions != nil {
-			if sessionID := middleware.GetSessionID(ctx); sessionID != "" {
-				if err := h.sessions.RevokeSession(ctx, middleware.GetUserID(ctx), sessionID); err != nil && !errors.Is(err, sql.ErrNoRows) {
-					return nil, huma.Error500InternalServerError("failed to revoke session")
-				}
+		out := &LogoutOutput{}
+		out.Body.Message = "logged out"
+		var err error
+		// A paired phone and the command line sign in with an API token.
+		if tokenID := middleware.GetTokenID(ctx); tokenID != "" {
+			out.Body.Ended = "api_token"
+			err = h.apiTokens.RevokeToken(ctx, middleware.GetUserID(ctx), tokenID)
+		} else {
+			out.Body.Ended = "session"
+			out.SetCookie = expiredSessionCookie(middleware.IsSecureRequest(ctx)).String()
+			if sessionID := middleware.GetSessionID(ctx); sessionID != "" && h.sessions != nil {
+				err = h.sessions.RevokeSession(ctx, middleware.GetUserID(ctx), sessionID)
 			}
 		}
-		out := &LogoutOutput{}
-		out.SetCookie = expiredSessionCookie(middleware.IsSecureRequest(ctx)).String()
-		out.Body.Message = "logged out"
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, huma.Error500InternalServerError("failed to sign out", err)
+		}
 		return out, nil
 	})
 }

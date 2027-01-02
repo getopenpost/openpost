@@ -1900,7 +1900,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Log out the current web session */
+        /**
+         * Sign out
+         * @description Ends the session or API token the request was made with.
+         */
         post: operations["logout"];
         delete?: never;
         options?: never;
@@ -15137,6 +15140,11 @@ export interface components {
              * @example https://example.com/api/v1/schemas/LogoutOutputBody.json
              */
             readonly $schema?: string;
+            /**
+             * @description The credential that stopped working
+             * @enum {string}
+             */
+            ended: "session" | "api_token";
             message: string;
         };
         MCPActivityItem: {

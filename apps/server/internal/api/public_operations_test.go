@@ -142,7 +142,7 @@ func TestPublicOperationsLimitEveryCaller(t *testing.T) {
 	for id, op := range api.operations {
 		t.Run(id, func(t *testing.T) {
 			public, listed := publicOperations[id]
-			_, optional := optionalAuthOperationIDs[id]
+			_, optional := optionalAuthOperations[id]
 			if !listed {
 				status := serve(known, publicOperationRequest(t, schemas, op))
 				require.True(t, optional || status == http.StatusUnauthorized,

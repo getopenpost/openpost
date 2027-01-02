@@ -140,11 +140,19 @@ openpost auth login <instance> [flags]
 
 ### openpost auth logout
 
-Delete the stored token for the active profile.
+Log the active profile out.
+
+Delete the active profile's stored token from this computer.
+
+The token keeps working until it expires. Use --revoke to end it as well.
 
 ```sh
-openpost auth logout
+openpost auth logout [flags]
 ```
+
+| Flag       | Description                        |
+| ---------- | ---------------------------------- |
+| `--revoke` | End the token on the server first. |
 
 ### openpost auth status
 
@@ -152,22 +160,6 @@ Show authentication status for the active profile.
 
 ```sh
 openpost auth status
-```
-
-### openpost auth token list
-
-List API tokens.
-
-```sh
-openpost auth token list
-```
-
-### openpost auth token revoke
-
-Revoke an API token.
-
-```sh
-openpost auth token revoke <id>
 ```
 
 ## openpost billing

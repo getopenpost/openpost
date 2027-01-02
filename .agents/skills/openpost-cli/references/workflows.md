@@ -9,15 +9,10 @@ openpost auth login https://app.openpo.st
 openpost auth login https://app.openpo.st --device
 printf '%s\n' "$OPENPOST_TOKEN" | openpost auth login https://app.openpo.st --with-token
 openpost auth status --json
-openpost auth logout
+openpost auth logout --revoke
 ```
 
-Manage API tokens without exposing them:
-
-```sh
-openpost auth token list --json
-openpost auth token revoke token-id --json
-```
+`auth logout` alone deletes the stored token from this computer and leaves it working. `--revoke` ends it first. People manage their other API tokens in **Settings → You → Developer access**; no token can list or end another one.
 
 Manage instance profiles and workspaces:
 

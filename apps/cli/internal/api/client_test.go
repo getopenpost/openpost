@@ -140,42 +140,6 @@ func TestListMedia_WireFormat(t *testing.T) {
 	}
 }
 
-func TestListAndRevokeAPITokensWireFormat(t *testing.T) {
-	t.Parallel()
-	var revoked bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodDelete {
-			if r.URL.Path != "/api/v1/api-tokens/t_1" {
-				t.Fatalf("delete path = %s", r.URL.Path)
-			}
-			revoked = true
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/api-tokens" {
-			t.Fatalf("request = %s %s", r.Method, r.URL.Path)
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`[{"id":"t_1","name":"laptop","token_prefix":"op_cli_","scope":"cli:full","created_at":"2026-06-15T10:00:00Z"}]`))
-	}))
-	defer srv.Close()
-
-	c := New(srv.URL, "")
-	got, err := c.ListAPITokens(context.Background())
-	if err != nil {
-		t.Fatalf("ListAPITokens returned error: %v", err)
-	}
-	if len(got) != 1 || got[0].ID != "t_1" || got[0].Name != "laptop" {
-		t.Fatalf("tokens = %+v", got)
-	}
-	if err := c.RevokeAPIToken(context.Background(), "t_1"); err != nil {
-		t.Fatalf("RevokeAPIToken returned error: %v", err)
-	}
-	if !revoked {
-		t.Fatal("revoke request was not observed")
-	}
-}
-
 func TestAPIClientDoesNotForwardCredentialsThroughRedirects(t *testing.T) {
 	t.Parallel()
 	forwarded := false

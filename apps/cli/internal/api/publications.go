@@ -136,15 +136,24 @@ type Publication struct {
 	RepostOverride       *RepostOverride           `json:"repost_override,omitempty"`
 	FailureDismissedAt   string                    `json:"failure_dismissed_at,omitempty"`
 	// CorrectsPublicationID names the failed post this one corrects.
-	CorrectsPublicationID string               `json:"corrects_publication_id,omitempty"`
-	HeadlineMetric        *HeadlineMetric      `json:"headline_metric,omitempty"`
-	ScheduledAt           string               `json:"scheduled_at,omitempty"`
-	ActualRunAt           string               `json:"actual_run_at,omitempty"`
-	CreatedAt             string               `json:"created_at"`
-	UpdatedAt             string               `json:"updated_at"`
-	Segments              []PublicationSegment `json:"segments"`
-	Renditions            []Rendition          `json:"renditions"`
-	Media                 []MediaSummary       `json:"media"`
+	CorrectsPublicationID string `json:"corrects_publication_id,omitempty"`
+	// CopiedFrom names the author's own post on another network this one repeats.
+	CopiedFrom     *CopiedFrom          `json:"copied_from,omitempty"`
+	HeadlineMetric *HeadlineMetric      `json:"headline_metric,omitempty"`
+	ScheduledAt    string               `json:"scheduled_at,omitempty"`
+	ActualRunAt    string               `json:"actual_run_at,omitempty"`
+	CreatedAt      string               `json:"created_at"`
+	UpdatedAt      string               `json:"updated_at"`
+	Segments       []PublicationSegment `json:"segments"`
+	Renditions     []Rendition          `json:"renditions"`
+	Media          []MediaSummary       `json:"media"`
+}
+
+// CopiedFrom is the original of a post OpenPost copied from another network.
+type CopiedFrom struct {
+	Platform  string `json:"platform"`
+	AccountID string `json:"account_id"`
+	URL       string `json:"url,omitempty"`
 }
 
 // HeadlineMetric is the best result a network has reported for a published post.

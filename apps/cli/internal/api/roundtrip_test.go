@@ -150,6 +150,7 @@ const fullPublicationFixture = `{
 	"metadata": {"campaign": "launch"},
 	"status": "draft",
 	"corrects_publication_id": "pub_0",
+	"copied_from": {"platform": "bluesky", "account_id": "acc_0", "url": "https://bsky.app/profile/founder.example/post/3k"},
 	"headline_metric": {"kind": "views", "value": 1200},
 	"revision": 3,
 	"random_delay_minutes": 15,
@@ -339,6 +340,8 @@ func TestPublicationJSONProjectionMatchesOpenAPI(t *testing.T) {
 		"publication.segments[0].media[0]")
 	assertKeysPresent(t, "Override",
 		nestedObject(t, out, "repost_override"), "publication.repost_override")
+	assertKeysPresent(t, "CopiedFrom",
+		nestedObject(t, out, "copied_from"), "publication.copied_from")
 
 	rendition := nestedArrayItem(t, out, "renditions")
 	assertKeysPresent(t, "RenditionResponse", rendition, "publication.renditions[0]")

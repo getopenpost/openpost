@@ -63,6 +63,13 @@ For automation, pass an existing API token through stdin:
 printf '%s\n' "$OPENPOST_TOKEN" | openpost auth login http://localhost:8080 --with-token
 ```
 
+Log out and end the token. Without `--revoke`, the command only deletes the
+token from this computer:
+
+```sh
+openpost auth logout --revoke
+```
+
 Select a workspace:
 
 ```sh
@@ -235,7 +242,6 @@ Useful diagnostics:
 openpost auth status
 openpost doctor
 openpost instance diagnostics --deployment docker-compose --provider youtube --logs-file ./openpost.log --json
-openpost auth token list
 openpost completion bash
 openpost --version
 ```

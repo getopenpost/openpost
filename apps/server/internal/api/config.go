@@ -193,17 +193,19 @@ var operationClassOverrides = map[string]operationClass{
 	"resolve-theme":              classWorkspace,
 }
 
-// optionalAuthOperationIDs return an anonymous state when no signed-in session
-// is present and ignore API tokens.
-var optionalAuthOperationIDs = map[string]struct{}{
-	"get-app-bootstrap":      {},
-	"get-auth-session-state": {},
+// optionalAuthOperations return an anonymous state to callers without a
+// credential they accept.
+var optionalAuthOperations = map[string][]map[string][]string{
+	// A phone paired with a code holds an API token and starts with this read.
+	"get-app-bootstrap":      middleware.OptionalSecurity,
+	"get-auth-session-state": middleware.OptionalSessionOnlySecurity,
 }
 
-// tokenSelfOperationIDs are the only person-class operations an API token may
-// call: reading who the token belongs to and revoking itself.
+// tokenSelfOperationIDs are the only other person-class operations an API token
+// may call: reading who the token belongs to, signing out and revoking itself.
 var tokenSelfOperationIDs = map[string]struct{}{
 	"get-me":           {},
+	"logout":           {},
 	"revoke-api-token": {},
 }
 
@@ -289,8 +291,8 @@ func configureAutomationContract(config *huma.Config) {
 }
 
 func configureOperationContract(_ *huma.OpenAPI, operation *huma.Operation) {
-	if _, optionalAuth := optionalAuthOperationIDs[operation.OperationID]; optionalAuth {
-		operation.Security = middleware.OptionalSessionOnlySecurity
+	if security, optional := optionalAuthOperations[operation.OperationID]; optional {
+		operation.Security = security
 	}
 	if _, public := publicOperations[operation.OperationID]; public {
 		operation.Security = []map[string][]string{}

@@ -15410,11 +15410,16 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"ended": {
+						"description": "The credential that stopped working",
+						"enum": ["session", "api_token"],
+						"type": "string"
+					},
 					"message": {
 						"type": "string"
 					}
 				},
-				"required": ["message"],
+				"required": ["message", "ended"],
 				"type": "object"
 			},
 			"MCPActivityItem": {
@@ -46033,6 +46038,9 @@
 				"security": [
 					{},
 					{
+						"bearerAuth": []
+					},
+					{
 						"sessionCookie": []
 					}
 				],
@@ -47566,6 +47574,7 @@
 		},
 		"/auth/logout": {
 			"post": {
+				"description": "Ends the session or API token the request was made with.",
 				"operationId": "logout",
 				"responses": {
 					"200": {
@@ -47616,12 +47625,7 @@
 						"description": "Internal Server Error"
 					}
 				},
-				"security": [
-					{
-						"sessionCookie": []
-					}
-				],
-				"summary": "Log out the current web session",
+				"summary": "Sign out",
 				"tags": ["Auth"]
 			}
 		},

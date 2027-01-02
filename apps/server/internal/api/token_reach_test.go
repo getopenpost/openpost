@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -211,13 +212,13 @@ func TestWorkspaceTokenCannotReachAccountTokensAppsProfileOrDeletion(t *testing.
 		})
 	}
 
-	// Counter case: full CLI sign-in, auth status, workspace read, and sign-out flow.
-	t.Run("cli login status workspace and logout flow", func(t *testing.T) {
+	// Counter case: a phone paired with a code holds a token like the CLI. It
+	// opens the app, reads its workspace and ends the token when it signs out.
+	t.Run("paired device opens the app and signs out", func(t *testing.T) {
 		startRec := call(http.MethodPost, "/cli/auth/start", "", "", map[string]any{
-			"client_name":      "OpenPost CLI",
-			"client_version":   "1.0.0",
-			"client_os":        "darwin/arm64",
-			"requested_scopes": "cli:full",
+			"client_name":    "OpenPost Mobile",
+			"client_version": "1.0.0",
+			"client_os":      "ios",
 		})
 		require.Equal(t, http.StatusOK, startRec.Code, startRec.Body.String())
 		var started struct {
@@ -260,8 +261,15 @@ func TestWorkspaceTokenCannotReachAccountTokensAppsProfileOrDeletion(t *testing.
 		require.Contains(t, wsRec.Body.String(), `"ws-a"`)
 		require.NotContains(t, wsRec.Body.String(), `"ws-b"`)
 
-		logoutRec := call(http.MethodDelete, "/api-tokens/"+validated.TokenID, polled.Token, "", nil)
+		startState := call(http.MethodGet, "/app/bootstrap", polled.Token, "", nil)
+		require.Equal(t, http.StatusOK, startState.Code, startState.Body.String())
+		require.Contains(t, startState.Body.String(), `"authenticated":true`)
+		require.Contains(t, startState.Body.String(), `"ws-a"`)
+		require.NotContains(t, startState.Body.String(), `"ws-b"`)
+
+		logoutRec := call(http.MethodPost, "/auth/logout", polled.Token, "", nil)
 		require.Equal(t, http.StatusOK, logoutRec.Code, logoutRec.Body.String())
+		require.Contains(t, logoutRec.Body.String(), `"ended":"api_token"`)
 
 		afterLogout := call(http.MethodGet, "/auth/me", polled.Token, "", nil)
 		require.Equal(t, http.StatusUnauthorized, afterLogout.Code, afterLogout.Body.String())
@@ -270,11 +278,12 @@ func TestWorkspaceTokenCannotReachAccountTokensAppsProfileOrDeletion(t *testing.
 
 	// Counter case: API tokens keep workspace automation and self-read/self-revoke.
 	for _, tok := range []struct {
-		name  string
-		token *apitokens.GeneratedToken
+		name     string
+		token    *apitokens.GeneratedToken
+		opensApp bool
 	}{
-		{"workspace cli token", wsToken},
-		{"workspace api:read token", readToken},
+		{"workspace cli token", wsToken, true},
+		{"workspace api:read token", readToken, false},
 	} {
 		t.Run(tok.name+" self-read workspace and self-revoke", func(t *testing.T) {
 			meRec := call(http.MethodGet, "/auth/me", tok.token.Token, "", nil)
@@ -288,6 +297,10 @@ func TestWorkspaceTokenCannotReachAccountTokensAppsProfileOrDeletion(t *testing.
 
 			pubsRec := call(http.MethodGet, "/publications?workspace_id=ws-a", tok.token.Token, "", nil)
 			require.Equal(t, http.StatusOK, pubsRec.Code, pubsRec.Body.String())
+
+			bootstrapRec := call(http.MethodGet, "/app/bootstrap", tok.token.Token, "", nil)
+			require.Equal(t, http.StatusOK, bootstrapRec.Code, bootstrapRec.Body.String())
+			require.Contains(t, bootstrapRec.Body.String(), fmt.Sprintf(`"authenticated":%t`, tok.opensApp))
 
 			selfRevoke := call(http.MethodDelete, "/api-tokens/"+tok.token.Model.ID, tok.token.Token, "", nil)
 			require.Equal(t, http.StatusOK, selfRevoke.Code, selfRevoke.Body.String())
@@ -365,7 +378,7 @@ func TestEveryOperationIsClassifiedAndMatchesDeclaredSecurity(t *testing.T) {
 				}
 			}
 
-			_, isOptional := optionalAuthOperationIDs[id]
+			optionalSecurity, isOptional := optionalAuthOperations[id]
 			_, isTokenSelf := tokenSelfOperationIDs[id]
 			_, isSessionOverride := sessionOnlyOperationOverrides[id]
 			if isSessionOverride {
@@ -390,8 +403,8 @@ func TestEveryOperationIsClassifiedAndMatchesDeclaredSecurity(t *testing.T) {
 				require.False(t, op.Hidden, "person operation %q must not be hidden", id)
 				switch {
 				case isOptional:
-					require.Equal(t, middleware.OptionalSessionOnlySecurity, op.Security,
-						"optional session operation %q must declare middleware.OptionalSessionOnlySecurity", id)
+					require.Equal(t, optionalSecurity, op.Security,
+						"optional operation %q must declare the security listed in optionalAuthOperations", id)
 				case isTokenSelf:
 					require.Nil(t, op.Security,
 						"token-self operation %q must inherit bearer + session security", id)
@@ -430,8 +443,8 @@ func TestEveryOperationIsClassifiedAndMatchesDeclaredSecurity(t *testing.T) {
 	for id := range sessionOnlyOperationOverrides {
 		require.True(t, usedSessionOverrides[id], "sessionOnlyOperationOverrides lists unknown operation %q", id)
 	}
-	for id := range optionalAuthOperationIDs {
-		require.Contains(t, api.operations, id, "optionalAuthOperationIDs lists unknown operation %q", id)
+	for id := range optionalAuthOperations {
+		require.Contains(t, api.operations, id, "optionalAuthOperations lists unknown operation %q", id)
 	}
 	for id := range tokenSelfOperationIDs {
 		require.Contains(t, api.operations, id, "tokenSelfOperationIDs lists unknown operation %q", id)
@@ -553,7 +566,11 @@ func TestEveryPersonAndInstanceOperationRefusesTokensBeforeHandler(t *testing.T)
 		class, ok := classifyOperation(op)
 		require.True(t, ok)
 
-		if _, optional := optionalAuthOperationIDs[id]; optional {
+		if _, optional := optionalAuthOperations[id]; optional {
+			// A paired phone starts with this read, which the paired device test covers.
+			if id == "get-app-bootstrap" {
+				continue
+			}
 			t.Run("optional/"+id, func(t *testing.T) {
 				for _, tok := range tokens {
 					req := publicOperationRequest(t, schemas, op)

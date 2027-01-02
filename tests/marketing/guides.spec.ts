@@ -42,7 +42,7 @@ test.describe("marketing guides", () => {
   test.describe("buying guides without JavaScript", () => {
     test.use({ javaScriptEnabled: false });
 
-    test("readers can discover and read every sourced answer", async ({ page, request }) => {
+    test("readers can discover every guide", async ({ page, request }) => {
       await page.goto("/guides");
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(
@@ -52,38 +52,11 @@ test.describe("marketing guides", () => {
         await expect(filter).toBeDisabled();
       }
       await expectResources(page, listed);
-      const sitemapText = await (await request.get("/sitemap.xml")).text();
-      // Follow a real link, then check the remaining pages without downloading the hub again.
-      await guideLink(page, marketingGuides[0]).click();
-      for (const [index, guide] of marketingGuides.entries()) {
-        if (index > 0) await page.goto(`/guides/${guide.slug}`, { waitUntil: "domcontentloaded" });
-        await expect(page).toHaveURL(`/guides/${guide.slug}`);
-        await expect(page.getByRole("heading", { level: 1 })).toHaveText(guide.question);
-        const title = await page.title();
-        expect(title).toContain("OpenPost");
-        if (guide.comparison?.toolHref) {
-          await expect(
-            page.getByRole("heading", {
-              name: "Both editors are free in your browser, with no account or watermark",
-            }),
-          ).toBeVisible();
-          await expect(page.getByRole("table", { name: "OpenPost Hosted plans" })).toHaveCount(0);
-        } else {
-          await expect(
-            page.getByRole("complementary", { name: "OpenPost Hosted readiness" }),
-          ).toContainText("Check network requirements and live-account readiness");
-        }
-        await expect(page.getByRole("heading", { name: "Sources", exact: true })).toBeVisible();
-        const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
-        expect(canonical).toBe(`https://openpo.st${new URL(page.url()).pathname}`);
-        expect(sitemapText).toContain(canonical);
-        const markdownURL = `${canonical}.md`;
-        await expect(
-          page.locator(`link[rel="alternate"][type="text/markdown"][href="${markdownURL}"]`),
-        ).toHaveCount(1);
-        const markdown = await request.get(new URL(markdownURL).pathname);
-        expect(markdown.ok()).toBe(true);
-        expect(await markdown.text()).toContain(guide.question);
+      await guideLink(page, listed[0]).click();
+      await expect(page).toHaveURL(`/guides/${listed[0].slug}`);
+      const sitemap = await (await request.get("/sitemap.xml")).text();
+      for (const { slug } of marketingGuides) {
+        expect(sitemap).toContain(`https://openpo.st/guides/${slug}`);
       }
       await page.goto("/guides/cross-post-automatically");
       for (const { slug, pair } of pairs) {
@@ -94,6 +67,48 @@ test.describe("marketing guides", () => {
         ).toHaveAttribute("href", `/guides/${slug}`);
       }
     });
+
+    // A fixed number of pages a test, so a longer catalogue never runs out of time.
+    const perTest = 10;
+    for (let first = 0; first < marketingGuides.length; first += perTest) {
+      const part = marketingGuides.slice(first, first + perTest);
+      test(`readers can read the sourced answers from ${part[0].slug} on`, async ({
+        page,
+        request,
+      }) => {
+        for (const guide of part) {
+          const path = `/guides/${guide.slug}`;
+          await page.goto(path, { waitUntil: "domcontentloaded" });
+          await expect(page.getByRole("heading", { level: 1 })).toHaveText(guide.question);
+          expect(await page.title()).toContain("OpenPost");
+          if (guide.comparison?.toolHref) {
+            await expect(
+              page.getByRole("heading", {
+                name: "Both editors are free in your browser, with no account or watermark",
+              }),
+            ).toBeVisible();
+            await expect(page.getByRole("table", { name: "OpenPost Hosted plans" })).toHaveCount(0);
+          } else {
+            await expect(
+              page.getByRole("complementary", { name: "OpenPost Hosted readiness" }),
+            ).toContainText("Check network requirements and live-account readiness");
+          }
+          await expect(page.getByRole("heading", { name: "Sources", exact: true })).toBeVisible();
+          await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+            "href",
+            `https://openpo.st${path}`,
+          );
+          await expect(
+            page.locator(
+              `link[rel="alternate"][type="text/markdown"][href="https://openpo.st${path}.md"]`,
+            ),
+          ).toHaveCount(1);
+          const markdown = await request.get(`${path}.md`);
+          expect(markdown.ok()).toBe(true);
+          expect(await markdown.text()).toContain(guide.question);
+        }
+      });
+    }
   });
 
   test("readers can filter comparisons, recover an empty search, and open a free editor", async ({

@@ -18,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/pgnotify/pgnotifytest"
 	"github.com/openpost/backend/internal/services/editoragent"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -46,11 +47,13 @@ func newEditorAgentServer(t *testing.T) (*echo.Echo, *bun.DB, *editoragent.Sessi
 	for _, statement := range []string{
 		"INSERT INTO users (id, email) VALUES ('editor', 'editor@example.test'), ('stranger', 'stranger@example.test')",
 		"INSERT INTO workspaces (id, name) VALUES ('workspace', 'Workspace')",
+		"INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ('workspace', 'editor', 'editor')",
+		"INSERT INTO user_sessions (id, user_id, expires_at) VALUES ('session-editor', 'editor', now() + interval '1 hour')",
 	} {
 		_, err := db.ExecContext(t.Context(), statement)
 		require.NoError(t, err)
 	}
-	session, err := editoragent.NewRelay(db).Register(t.Context(), "workspace", "editor", editoragent.RegisterInput{
+	session, err := editoragent.NewRelay(db).Register(t.Context(), "workspace", workspaceaccess.ActorFacts{UserID: "editor", SessionID: "session-editor"}, editoragent.RegisterInput{
 		ProjectID: "project", EditorKind: "video", TabID: "tab",
 	})
 	require.NoError(t, err)
@@ -121,7 +124,7 @@ func TestClosingAnEditorSessionAgainSucceedsOnlyForItsOwner(t *testing.T) {
 	require.Equal(t, http.StatusOK, remove("editor", session.ID, session.Epoch).Code)
 
 	// The reloaded tab registers before the old page's close arrives.
-	reloaded, err := relay.Register(t.Context(), "workspace", "editor", editoragent.RegisterInput{
+	reloaded, err := relay.Register(t.Context(), "workspace", workspaceaccess.ActorFacts{UserID: "editor", SessionID: "session-editor"}, editoragent.RegisterInput{
 		ProjectID: "project", EditorKind: "video", TabID: "tab",
 	})
 	require.NoError(t, err)

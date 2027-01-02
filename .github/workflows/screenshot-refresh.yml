@@ -38,11 +38,19 @@ jobs:
       - name: See if the mobile app changed since its gallery was committed
         id: mobile
         run: |
+          missing=false
+          for screen in today calendar inbox analytics; do
+            for scheme in light dark; do
+              if [ ! -f "assets/screenshots/mobile-phone-${screen}-${scheme}.webp" ]; then
+                missing=true
+              fi
+            done
+          done
           captured="$(git log -1 --format=%H -- 'assets/screenshots/mobile-*')"
-          if git diff --quiet "$captured" HEAD -- apps/mobile/src apps/mobile/tests/screenshots; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
+          if [ "$missing" = "true" ] || [ -z "$captured" ] || ! git diff --quiet "$captured" HEAD -- apps/mobile/src apps/mobile/tests/screenshots scripts/render-mobile-gallery.mjs scripts/capture-mobile-screenshots.mjs; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
 
   # GitHub sometimes has no Mac to give and drops the job after 15 minutes. The
@@ -85,6 +93,7 @@ jobs:
           path: |
             assets/screenshots/mobile-*gallery-*.png
             assets/screenshots/mobile-preview-*.png
+            assets/screenshots/mobile-phone-*.webp
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

@@ -17,6 +17,8 @@ const mastodonPort = port + 14;
 const boundaryURL = `http://${host}:${boundaryPort}`;
 const mastodonCertPath = `/tmp/openpost-app-e2e-${port}-mastodon.crt`;
 const mastodonKeyPath = `/tmp/openpost-app-e2e-${port}-mastodon.key`;
+// Only the server under test trusts the stand-in Mastodon, never the tools that build it.
+const trustMastodon = `env SSL_CERT_FILE=${mastodonCertPath}`;
 // Fails fast, with a clear message, when no PostgreSQL server is configured.
 const adminURL = adminDatabaseURL();
 const databaseName = e2eDatabaseName(port);
@@ -117,6 +119,17 @@ export default defineConfig({
         OPENPOST_CLIENT_REVIEWS_ENABLED: "true",
         // Stored Builder fixtures exercise mutations without sending generation requests.
         OPENPOST_AI_API_KEY: "e2e-unused-openrouter-key",
+        // The stand-in Mastodon of scripts/e2e-external-boundaries.ts runs on this machine.
+        OPENPOST_ALLOWED_PRIVATE_CIDRS: `${host}/32`,
+        MASTODON_REDIRECT_URI: `${baseURL}/accounts/mastodon/callback`,
+        MASTODON_SERVERS: JSON.stringify([
+          {
+            name: "Mastodon",
+            client_id: "e2e-mastodon-client",
+            client_secret: "e2e-mastodon-secret",
+            instance_url: `https://${host}:${mastodonPort}`,
+          },
+        ]),
       },
       command: [
         // Start from a fresh, empty database; the server migrates it on boot.
@@ -142,7 +155,9 @@ export default defineConfig({
           `OPENPOST_SMTP_PORT=${smtpPort}`,
           "OPENPOST_SMTP_TLS_MODE=none",
           `OPENPOST_APP_URL="${baseURL}"`,
-          serverBinary ? JSON.stringify(serverBinary) : "go run -tags dev ./cmd/openpost",
+          serverBinary
+            ? `${trustMastodon} ${JSON.stringify(serverBinary)}`
+            : `go run -tags dev -exec "${trustMastodon}" ./cmd/openpost`,
         ].join(" "),
       ].join(" && "),
       url: baseURL,

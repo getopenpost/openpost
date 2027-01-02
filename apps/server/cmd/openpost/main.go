@@ -36,6 +36,7 @@ import (
 	"github.com/openpost/backend/internal/connectors"
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/diagnostics"
+	"github.com/openpost/backend/internal/discordwebhook"
 	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/memes"
@@ -1190,7 +1191,7 @@ func main() {
 			Zernio:                       cfg.Zernio,
 			Telemetry:                    telemetryRecorder,
 			DiagnosticsReporter:          diagnosticsReporter,
-			DiagnosticsIngester:          newDiagnosticsIngester(cfg, db),
+			DiagnosticsIngester:          newDiagnosticsIngester(cfg, db, authMailSender),
 			MediaHandler:                 mediaHandler,
 			TemplateRenderer:             templateRenderer,
 			PublicMediaVerifier:          publicMediaVerifier,
@@ -1626,7 +1627,7 @@ func stopBundledPostgres() {
 // enabled only when the operator runs the official receiver and configures
 // the maintainer Discord webhook. The webhook URL is a secret: it is passed
 // by value and never logged here or anywhere downstream.
-func newDiagnosticsIngester(cfg *config.Config, db *bun.DB) *diagnostics.Ingester {
+func newDiagnosticsIngester(cfg *config.Config, db *bun.DB, sender notifications.EmailDeliveryPort) *diagnostics.Ingester {
 	if cfg == nil {
 		return diagnostics.NewIngester(diagnostics.IngestConfig{})
 	}
@@ -1635,7 +1636,26 @@ func newDiagnosticsIngester(cfg *config.Config, db *bun.DB) *diagnostics.Ingeste
 		ReceiverVersion:   version,
 		DB:                db,
 		DiscordWebhookURL: cfg.DiagnosticsDiscordWebhookURL,
-		DeploymentSecret:  cfg.JWTSecret,
+		OnDeliveryFailure: func(status string) {
+			if sender == nil || cfg.OwnerUserID == "" {
+				return
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			var recipient string
+			if err := db.NewRaw("SELECT email FROM users WHERE id=? AND is_admin AND email_verified_at IS NOT NULL", cfg.OwnerUserID).Scan(ctx, &recipient); err != nil {
+				slog.Error("alert_owner_lookup_failed", "error", err)
+				return
+			}
+			body := "OpenPost will retry automatically. Check Issues in the Owner console for missed alerts."
+			if status == discordwebhook.Rejected {
+				body = "Create a new Discord webhook, set OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL and restart the web process. Check Issues in the Owner console for missed alerts."
+			}
+			if err := sender.DeliverNotificationEmail(ctx, notifications.EmailMessage{Recipient: recipient, Title: "OpenPost could not deliver alerts to Discord", Body: body, IdempotencyKey: uuid.NewString()}); err != nil {
+				slog.Error("alert_owner_email_failed", "error", err)
+			}
+		},
+		DeploymentSecret: cfg.JWTSecret,
 	})
 }
 

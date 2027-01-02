@@ -141,6 +141,11 @@
 							]}
 						/>
 					</div>
+					{#if data.alert_delivery === 'rejected'}
+						<InlineNotice tone="error" message={m.owner_alerts_rejected()} />
+					{:else if data.alert_delivery === 'retrying'}
+						<InlineNotice tone="warning" message={m.owner_alerts_retrying()} />
+					{/if}
 					<ItemList>
 						{#each rows as row (row.user_id)}
 							<ItemRow
@@ -165,9 +170,11 @@
 										>{/if}{/snippet}
 							</ItemRow>
 						{:else}
-							<li class="py-5 text-sm text-muted-foreground">
-								{filter === 'all' ? m.owner_no_tasks() : m.video_editor_transcript_search_empty()}
-							</li>
+							{#if !data.alert_delivery || filter !== 'all'}
+								<li class="py-5 text-sm text-muted-foreground">
+									{filter === 'all' ? m.owner_no_tasks() : m.video_editor_transcript_search_empty()}
+								</li>
+							{/if}
 						{/each}
 					</ItemList>
 				</section>

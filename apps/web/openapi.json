@@ -18638,6 +18638,11 @@
 					"ai": {
 						"type": "boolean"
 					},
+					"alert_delivery": {
+						"description": "Discord alert delivery problem, if any",
+						"enum": ["rejected", "retrying"],
+						"type": "string"
+					},
 					"attention": {
 						"items": {
 							"$ref": "#/components/schemas/OwnerAttention"
@@ -22901,6 +22906,11 @@
 						"examples": ["https://example.com/api/v1/schemas/Readiness-checkResponse.json"],
 						"format": "uri",
 						"readOnly": true,
+						"type": "string"
+					},
+					"alert_delivery": {
+						"description": "Discord alert delivery problem, if any",
+						"enum": ["rejected", "retrying"],
 						"type": "string"
 					},
 					"database": {

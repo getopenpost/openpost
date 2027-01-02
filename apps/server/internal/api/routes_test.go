@@ -23,7 +23,7 @@ func newSystemTestServer(db *bun.DB, storage mediastore.BlobStorage) (*echo.Echo
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	readiness := NewReadiness()
-	RegisterHealth(api, db, readiness, storage)
+	RegisterHealth(api, db, readiness, storage, nil)
 	RegisterVersion(api, BuildInfo{Version: "v1.2.3", Revision: "abcdef", Edition: "cloud"})
 	return e, readiness
 }

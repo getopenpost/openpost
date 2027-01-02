@@ -34,6 +34,7 @@ type OwnerDailyActivity struct {
 
 type OwnerOverviewOutput struct {
 	Body struct {
+		AlertDelivery string               `json:"alert_delivery,omitempty" enum:"rejected,retrying" doc:"Discord alert delivery problem, if any"`
 		Replies       int                  `json:"replies"`
 		Trials        int                  `json:"trials"`
 		Active        int                  `json:"active"`
@@ -125,6 +126,7 @@ const ownerAttentionSQL = `WITH cues AS (
 func (h *OwnerHandler) overview(ctx context.Context, _ *struct{}) (*OwnerOverviewOutput, error) {
 	out := new(OwnerOverviewOutput)
 	b := &out.Body
+	b.AlertDelivery = h.alerts.AlertStatus()
 	b.Attention = []OwnerAttention{}
 	b.Signals = []OwnerSignal{}
 	b.Billing = []OwnerAttention{}

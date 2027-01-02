@@ -381,7 +381,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	growthHandler := handlers.NewGrowthHandler(deps.GrowthService, deps.Authenticator)
 	growthHandler.RegisterRoutes(api)
 	handlers.RegisterOwnerPostHog(api, deps.DB, deps.Edition, deps.OwnerPostHogSecret)
-	handlers.RegisterOwner(api, deps.DB, deps.Authenticator, deps.Edition, deps.AccountPolicy.OwnerUserID, deps.BillingService, deps.FeedbackService, deps.OwnerEvaluator, deps.OwnerModel, deps.OwnerEmailEnabled)
+	handlers.RegisterOwner(api, deps.DB, deps.Authenticator, deps.Edition, deps.AccountPolicy.OwnerUserID, deps.BillingService, deps.FeedbackService, deps.OwnerEvaluator, deps.OwnerModel, deps.OwnerEmailEnabled, deps.DiagnosticsIngester)
 	handlers.RegisterProviderHealth(api, deps.DB, deps.Authenticator, deps.Edition)
 	handlers.NewInstanceAdminHandler(
 		deps.DB,
@@ -535,7 +535,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	engagementMessagingHandler.SetFeatureGate(afhService)
 	growthHandler.SetFeatureGate(afhService)
 
-	RegisterHealth(api, deps.DB, deps.Readiness, deps.MediaStorage)
+	RegisterHealth(api, deps.DB, deps.Readiness, deps.MediaStorage, deps.DiagnosticsIngester)
 	RegisterVersion(api, BuildInfo{
 		Version:  deps.AppVersion,
 		Revision: deps.AppRevision,
@@ -619,7 +619,7 @@ func RegisterVersion(api huma.API, info BuildInfo) {
 	})
 }
 
-func RegisterHealth(api huma.API, db *bun.DB, readiness *Readiness, storage mediastore.BlobStorage) {
+func RegisterHealth(api huma.API, db *bun.DB, readiness *Readiness, storage mediastore.BlobStorage, alerts *diagnostics.Ingester) {
 	// GNU wget --spider probes with HEAD. Like GET, liveness stays up while draining.
 	huma.Register(api, huma.Operation{
 		OperationID:   "health-probe",
@@ -660,9 +660,10 @@ func RegisterHealth(api huma.API, db *bun.DB, readiness *Readiness, storage medi
 		Errors:      []int{503},
 	}, func(ctx context.Context, _ *struct{}) (*struct {
 		Body struct {
-			Status   string `json:"status" doc:"Readiness status"`
-			Database string `json:"database" doc:"Database dependency status"`
-			Storage  string `json:"storage,omitempty" doc:"Required object storage dependency status"`
+			Status        string `json:"status" doc:"Readiness status"`
+			Database      string `json:"database" doc:"Database dependency status"`
+			Storage       string `json:"storage,omitempty" doc:"Required object storage dependency status"`
+			AlertDelivery string `json:"alert_delivery,omitempty" enum:"rejected,retrying" doc:"Discord alert delivery problem, if any"`
 		}
 	}, error) {
 		if !readiness.IsReady() {
@@ -674,24 +675,29 @@ func RegisterHealth(api huma.API, db *bun.DB, readiness *Readiness, storage medi
 		}
 		var one int
 		if err := db.NewSelect().ColumnExpr("1").Scan(ctx, &one); err != nil {
-			return nil, huma.NewError(http.StatusServiceUnavailable, "database is not ready")
+			return nil, huma.NewError(http.StatusServiceUnavailable, "database is not ready", err)
 		}
 		remoteStorageReady := false
 		if storage != nil && storage.Driver() == "s3" {
 			checker, ok := storage.(mediastore.ReadinessStorage)
-			if !ok || checker.CheckReady(ctx) != nil {
+			if !ok {
 				return nil, huma.NewError(http.StatusServiceUnavailable, "object storage is not ready")
+			}
+			if err := checker.CheckReady(ctx); err != nil {
+				return nil, huma.NewError(http.StatusServiceUnavailable, "object storage is not ready", err)
 			}
 			remoteStorageReady = true
 		}
 		resp := &struct {
 			Body struct {
-				Status   string `json:"status" doc:"Readiness status"`
-				Database string `json:"database" doc:"Database dependency status"`
-				Storage  string `json:"storage,omitempty" doc:"Required object storage dependency status"`
+				Status        string `json:"status" doc:"Readiness status"`
+				Database      string `json:"database" doc:"Database dependency status"`
+				Storage       string `json:"storage,omitempty" doc:"Required object storage dependency status"`
+				AlertDelivery string `json:"alert_delivery,omitempty" enum:"rejected,retrying" doc:"Discord alert delivery problem, if any"`
 			}
 		}{}
 		resp.Body.Status = "ready"
+		resp.Body.AlertDelivery = alerts.AlertStatus()
 		resp.Body.Database = "ok"
 		if remoteStorageReady {
 			resp.Body.Storage = "ok"

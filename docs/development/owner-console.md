@@ -13,6 +13,8 @@ Clear the owner ID and the optional PostHog secret together to disable console a
 
 ## Today
 
+**Needs attention** shows when Discord alerts are delayed or the webhook needs replacing. Check **Issues** for missed reports and follow the [alert recovery steps](../reference/configuration/diagnostics.md#when-discord-alerts-stop).
+
 - Customer activity compares daily signups, published posts and inbound messages across the last 14 UTC days. A post published to several destinations counts once. The subscription chart uses the latest 25 updated subscriptions, with scheduled cancellations in their own segment.
 - **Needs a reply** includes unanswered messages. After four hours a waiting customer moves to high priority. A due reminder can bring a quiet conversation back. Today shows one task per person and favors a reply over outreach.
 - A trial with no successful post gets a high-priority task after a recent failed delivery. Otherwise the final 48 hours flag missing connections or a missing first post. Recent contact, a scheduled reminder, cancellation or an ended trial can suppress these prompts. No automatic check-in is sent.

@@ -16380,6 +16380,11 @@ export interface components {
             /** @description Last 14 UTC days, oldest first, including today */
             activity: components["schemas"]["OwnerDailyActivity"][];
             ai: boolean;
+            /**
+             * @description Discord alert delivery problem, if any
+             * @enum {string}
+             */
+            alert_delivery?: "rejected" | "retrying";
             attention: components["schemas"]["OwnerAttention"][];
             billing: components["schemas"]["OwnerAttention"][];
             /** Format: int64 */
@@ -18279,6 +18284,11 @@ export interface components {
              * @example https://example.com/api/v1/schemas/Readiness-checkResponse.json
              */
             readonly $schema?: string;
+            /**
+             * @description Discord alert delivery problem, if any
+             * @enum {string}
+             */
+            alert_delivery?: "rejected" | "retrying";
             /** @description Database dependency status */
             database: string;
             /** @description Readiness status */

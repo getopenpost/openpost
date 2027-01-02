@@ -33,6 +33,7 @@ const eventCustomerCreated = "customer.created"
 const unpaidCheckoutDelay = time.Hour
 
 type billingDiscordNotifier struct {
+	delivery   discordwebhook.Delivery
 	webhookURL string
 	client     *http.Client
 }
@@ -304,7 +305,7 @@ func (s *Service) sendBillingNews(ctx context.Context, embed discordEmbed, perso
 	if person.avatarURL != "" {
 		embed.Thumbnail = &discordEmbedThumbnail{URL: person.avatarURL}
 	}
-	return discordwebhook.Send(ctx, s.discordNotifier.client, s.discordNotifier.webhookURL, discordWebhookPayload{
+	return s.discordNotifier.delivery.Send(ctx, s.discordNotifier.client, s.discordNotifier.webhookURL, discordWebhookPayload{
 		Username: "OpenPost billing", AllowedMentions: discordMentions{Parse: []string{}}, Embeds: []discordEmbed{embed},
 	})
 }

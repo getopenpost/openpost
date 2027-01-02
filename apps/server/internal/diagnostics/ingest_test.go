@@ -16,10 +16,12 @@ import (
 )
 
 type alertRecorder struct {
-	mu       sync.Mutex
-	calls    []string
-	statuses []int
-	last     discordDiagnosticsPayload
+	mu          sync.Mutex
+	calls       []string
+	statuses    []int
+	retryAfter  string
+	missingCode int
+	last        discordDiagnosticsPayload
 }
 
 func (rec *alertRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -44,7 +46,11 @@ func (rec *alertRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
 		status = rec.statuses[0]
 		rec.statuses = rec.statuses[1:]
 	}
-	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(`{"id":"123456789012345678"}`))}, nil
+	body := `{"id":"123456789012345678"}`
+	if status == http.StatusNotFound {
+		body = fmt.Sprintf(`{"code":%d}`, rec.missingCode)
+	}
+	return &http.Response{StatusCode: status, Header: http.Header{"Retry-After": []string{rec.retryAfter}}, Body: io.NopCloser(strings.NewReader(body))}, nil
 }
 
 const testDeploymentSecret = "one-secret-every-role-of-a-deployment-has"
@@ -184,4 +190,78 @@ func TestIssueSampleBuildIdentityAndCompatibility(t *testing.T) {
 	r.Operation = "db_migrate.schema_0123.permission_denied"
 	require.Equal(t, "high", issueSample(r).Priority)
 	require.NotEqual(t, "resolved", issueSample(r).State)
+}
+
+func TestReceiverReplacesMissingMessage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		rec := &alertRecorder{statuses: []int{200, 404, 200}, missingCode: 10008}
+		in := rec.receiver()
+		in.forwardAsync(validReport())
+		synctest.Wait()
+		in.forwardAsync(validReport())
+		time.Sleep(11 * time.Minute)
+		synctest.Wait()
+		require.Equal(t, []string{"POST /hooks/1/token?wait=true 1", "PATCH /hooks/1/token/messages/123456789012345678 2", "POST /hooks/1/token?wait=true 2"}, rec.requests())
+		require.NotEmpty(t, rec.last.Username)
+	})
+}
+
+func TestReceiverStopsRejectedWebhook(t *testing.T) {
+	for _, status := range []int{401, 403, 404} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				rec := &alertRecorder{statuses: []int{status}}
+				in := rec.receiver()
+				var warnings []string
+				in.delivery.OnFailure = func(status string) { warnings = append(warnings, status) }
+				in.forwardAsync(validReport())
+				synctest.Wait()
+				other := validReport()
+				other.Operation = "/api/v1/billing/status"
+				in.forwardAsync(other)
+				time.Sleep(31 * time.Minute)
+				synctest.Wait()
+				require.Len(t, rec.requests(), 1)
+				require.Equal(t, "rejected", in.AlertStatus())
+				require.Equal(t, []string{"rejected"}, warnings)
+			})
+		})
+	}
+}
+
+func TestReceiverBacksOffAcrossIncidentsAndRecovers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		rec := &alertRecorder{statuses: []int{500, 429, 200, 200}, retryAfter: "185"}
+		in := rec.receiver()
+		var warnings []string
+		in.delivery.OnFailure = func(status string) { warnings = append(warnings, status) }
+		in.forwardAsync(validReport())
+		synctest.Wait()
+		require.Equal(t, "retrying", in.AlertStatus())
+		other := validReport()
+		other.Operation = "/api/v1/billing/status"
+		in.forwardAsync(other)
+		time.Sleep(270 * time.Second)
+		synctest.Wait()
+		require.Len(t, rec.requests(), 2)
+		time.Sleep(45 * time.Second)
+		synctest.Wait()
+		require.Len(t, rec.requests(), 4)
+		require.Equal(t, []string{"retrying"}, warnings)
+		require.Empty(t, in.AlertStatus())
+	})
+}
+
+func TestReceiverRecognizesDeletedWebhookOnEdit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		rec := &alertRecorder{statuses: []int{200, 404}, missingCode: 10015}
+		in := rec.receiver()
+		in.forwardAsync(validReport())
+		synctest.Wait()
+		in.forwardAsync(validReport())
+		time.Sleep(22 * time.Minute)
+		synctest.Wait()
+		require.Len(t, rec.requests(), 2)
+		require.Equal(t, "rejected", in.AlertStatus())
+	})
 }

@@ -280,9 +280,32 @@ func TestReplyGoesWhereThePostWent(t *testing.T) {
 			require.Equal(t, 1, adapter.publishCalls)
 			require.Equal(t, cmp.Or(tc.parentID, "live-post"), adapter.lastRequest.ReplyToID)
 			require.Equal(t, tc.answersComment, adapter.lastRequest.AnswersComment)
+			require.False(t, adapter.lastRequest.ContinuesPost)
 			require.Equal(t, tc.want, adapter.lastRequest.Settings)
 		})
 	}
+}
+
+// A chat shows a follow-up as a reply and the parts of one post as plain
+// messages, so a part has to say what it is.
+func TestLaterPartContinuesThePost(t *testing.T) {
+	t.Parallel()
+	adapter := &fakePublisherAdapter{externalID: "first-part"}
+	srv := newPublisherLifecycleTestServer(t, adapter)
+	for position, id := range []string{"first", "second"} {
+		for _, row := range []any{
+			&models.PublicationSegment{ID: "source-" + id, PublicationID: "publication-1", Position: position, Body: id},
+			&models.RenditionSegment{ID: id, RenditionID: "rendition-1", PublicationSegmentID: "source-" + id, Position: position, Body: id, Status: models.RenditionStatusReady},
+		} {
+			_, err := srv.db.NewInsert().Model(row).Exec(t.Context())
+			require.NoError(t, err)
+		}
+	}
+	require.NoError(t, srv.publishPublication(t))
+	require.Equal(t, 2, adapter.publishCalls)
+	require.Equal(t, "second", adapter.lastRequest.Content)
+	require.Equal(t, "first-part", adapter.lastRequest.ReplyToID)
+	require.True(t, adapter.lastRequest.ContinuesPost)
 }
 
 func TestStaleWorkerCannotOverwriteDeliveryState(t *testing.T) {

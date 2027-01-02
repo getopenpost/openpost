@@ -67,6 +67,8 @@ The Inbox enters its write fence before it calls `CommentAdapter`. Where an answ
 
 It also sets `PublishRequest.AnswersComment`. Such an answer stays with the people who can read the comment, and reaches the person who wrote it. Mastodon and Pixelfed publish to everyone when a post names no audience, and Mastodon tells only the people a post mentions, so both read the comment first. Parts of a thread and follow-ups under our own post leave it unset and keep the audience and channel of that post.
 
+Every reply names the post it answers in its request, and the conformance suite checks that. `PublishRequest.ContinuesPost` marks a later part of the same post instead: a Discord bot sends that as the next message, not as a reply. Discord webhooks cannot reply at all, so there a follow-up is the next message too.
+
 ### Upload targets, streaming, and remote limits
 
 - Provider-returned upload URLs (such as resumable session `Location` headers or pre-registered upload URLs) must be validated into an unexported `uploadTarget` before any credential-bearing upload request is sent. `uploadTarget` rejects embedded URL credentials, pins PeerTube uploads to the connected instance's scheme, host, and port (resolving relative and `//host/path` references against the instance), and restricts hosted providers to HTTPS on their documented upload hosts without following redirects.

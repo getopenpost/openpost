@@ -130,9 +130,7 @@ func (d *DiscordAdapter) publish(ctx context.Context, webhookURL string, req *Pu
 		"content":          strings.TrimSpace(req.Content),
 		"allowed_mentions": map[string]any{"parse": []string{}},
 	}
-	if req.ReplyToID != "" {
-		payload["message_reference"] = map[string]string{"message_id": req.ReplyToID}
-	}
+	// Webhooks cannot reply. What follows a post is the next message below it.
 	if len(media) > 0 {
 		attachments := make([]map[string]any, 0, len(media))
 		for index, item := range media {

@@ -198,7 +198,7 @@ func chatScenarios() []publishScenario {
 	webhookImage := webhook
 	webhookImage.format, webhookImage.request, webhookImage.media = "image", withPicture, picture
 	webhookReply := webhook
-	webhookReply.format, webhookReply.request = "reply", replyTo("1100000000000000000")
+	webhookReply.format, webhookReply.request, webhookReply.standalone = "reply", replyTo("1100000000000000000"), true
 
 	settings := map[string]any{"channel_id": "200"}
 	bot := webhook
@@ -218,6 +218,8 @@ func chatScenarios() []publishScenario {
 	botReply := bot
 	botReply.format, botReply.request = "reply", replyTo("1100000000000000000")
 	botReply.request.Settings = settings
+	botPart := botReply
+	botPart.format, botPart.request.ContinuesPost, botPart.standalone = "next part", true, true
 
 	slack := publishScenario{
 		registration: "slack:bot", format: "text", token: "xoxb-token", account: "C0123456789", request: textPost(), id: "1700000000.000100",
@@ -258,5 +260,5 @@ func chatScenarios() []publishScenario {
 	telegramVideo.media = file("video/mp4", "launch.mp4", []byte(videoFixture))
 	telegramVideo.request.Media = []platform.MediaItem{mp4Item}
 
-	return []publishScenario{webhook, webhookImage, webhookReply, bot, botImage, botReply, slack, telegramText, telegramImage, telegramLong, telegramVideo}
+	return []publishScenario{webhook, webhookImage, webhookReply, bot, botImage, botReply, botPart, slack, telegramText, telegramImage, telegramLong, telegramVideo}
 }

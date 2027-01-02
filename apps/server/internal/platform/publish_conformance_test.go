@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -86,6 +87,8 @@ type publishScenario struct {
 	// uploadedBefore marks networks whose only irreversible request, the file
 	// upload, happens before the write fence opens. Publishing only reads.
 	uploadedBefore bool
+	// standalone marks a message that follows another one without answering it.
+	standalone bool
 }
 
 func conformanceScenarios() []publishScenario {
@@ -370,6 +373,12 @@ func (s publishScenario) checkAccepted(t *testing.T, db *bun.DB) {
 		return
 	}
 	require.Len(t, run.irreversibleCalls(), 1)
+	if s.request.ReplyToID != "" {
+		named := slices.ContainsFunc(run.fake.calls, func(call fakeCall) bool {
+			return call.method != http.MethodGet && strings.Contains(call.path+"?"+call.query+call.body, s.request.ReplyToID)
+		})
+		require.Equal(t, !s.standalone, named, "a reply has to say which post it answers")
+	}
 }
 
 func (s publishScenario) checkUnknown(t *testing.T, db *bun.DB, fault reply, live bool) {

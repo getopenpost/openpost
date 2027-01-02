@@ -268,6 +268,7 @@ func (s *Service) prepareSegmentRequest(
 		MediaSettings:    segment.mediaSettings,
 		Media:            mediaItems,
 		ReplyToID:        replyToID,
+		ContinuesPost:    replyToID != "",
 	}
 	s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, lifecycle.EventProviderProcessing, lifecycle.StatusStarted, message, metadata)
 	return req, nil

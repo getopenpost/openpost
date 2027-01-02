@@ -618,6 +618,9 @@ func discordBotMessagePayload(req *PublishRequest, content string, media []Uploa
 		"content":          strings.TrimSpace(content),
 		"allowed_mentions": discordAllowedMentions(mentions),
 	}
+	if req.ReplyToID != "" && !req.ContinuesPost {
+		payload["message_reference"] = map[string]string{"message_id": req.ReplyToID}
+	}
 	if len(embeds) > 0 {
 		payload["embeds"] = embeds
 	}

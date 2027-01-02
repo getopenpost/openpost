@@ -42,6 +42,10 @@ type PublishRequest struct {
 	// the same post. The answer then stays with the people who can read that
 	// comment, and reaches the person who wrote it.
 	AnswersComment bool
+	// ContinuesPost says that ReplyToID is the part of this same post that went
+	// out before this one. Networks that show parts as replies need no such
+	// hint; in a chat the parts are plain messages in a row.
+	ContinuesPost bool
 
 	// OperationID and IdempotencyKey identify one logical provider mutation.
 	// They never contain content or credentials. Adapters may use the

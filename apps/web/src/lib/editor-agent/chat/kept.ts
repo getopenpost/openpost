@@ -30,6 +30,7 @@ const turn = z.object({
 	),
 	edits: z.array(z.object({ requestID: z.string(), before: z.string(), after: z.string() })),
 	state: z.enum(['working', 'done', 'stopped', 'failed']),
+	allowance: z.string().optional(),
 	problem: z.enum(['offline', 'failed', 'too_long', 'unavailable']).optional(),
 	undone: z.boolean().optional()
 });

@@ -232,7 +232,8 @@
 			</button>
 		{:else}
 			<span
-				class="min-w-0 px-2.5 text-sm leading-tight"
+				dir="auto"
+				class="min-w-0 px-2.5 text-ui-start text-sm leading-tight"
 				role={rewrite.canRetry ? 'alert' : undefined}>{rewrite.message}</span
 			>
 			{#if rewrite.canRetry}

@@ -14,7 +14,7 @@ async function grid() {
 		editor: { canEditImage: () => false, editingMediaId: '', editImage: vi.fn() },
 		altTexts: new Map(),
 		captioningIds: new Set<string>(),
-		failedCaptionIds: new Set<string>(),
+		captionFailures: new Map<string, string | null>(),
 		pendingUploads: [],
 		queue: new ComposerSessionMediaQueue({
 			upload: vi.fn(),

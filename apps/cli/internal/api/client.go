@@ -66,6 +66,7 @@ func New(baseURL, token string) *Client {
 // Error reports a failed API request.
 type Error struct {
 	StatusCode int    `json:"status"`
+	ResetAt    string `json:"reset_at,omitempty"`
 	Code       string `json:"code,omitempty"`
 	Title      string `json:"title,omitempty"`
 	Detail     string `json:"detail,omitempty"`

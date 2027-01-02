@@ -178,8 +178,22 @@ See the [canonical Hosted service pricing](https://openpo.st/pricing) for curren
 
 The catalog offers Solo, Team, and Agency at $29, $59, and $99 monthly, or $290, $590, and $990 annually. Each includes every current product feature. Solo keeps the internal plan ID `founder` and the `OPENPOST_PADDLE_FOUNDER_*` configuration names; its customer-facing name is Solo. Starter and Pro are no longer selectable.
 
-An organization pays one subscription. Solo includes one workspace, Team three, and Agency ten. Each workspace has 10 active social accounts, 500 scheduled publications per calendar month, 10 GB of stored media, and 10 GB of uploads per calendar month. People limits are also per workspace: one on Solo, five on Team, ten on Agency. Active members and outstanding invitations consume those places, including the owner. Allowances are not pooled across workspaces.
+An organization pays one subscription. Solo includes one workspace, Team three, and Agency ten. Each workspace has 10 active social accounts, 500 scheduled publications per calendar month, 10 GB of stored media, and 10 GB of uploads per calendar month. People limits are also per workspace: one on Solo, five on Team, ten on Agency. Active members and outstanding invitations consume those places, including the owner. These workspace limits are independent.
 
 A scheduled publication consumes one unit in its scheduled UTC month, including when it contains multiple destinations or thread entries. Canceling or rescheduling does not refund a consumed unit. Annual billing does not combine monthly allowances. The internal metric remains `scheduled_posts_monthly`. AI writing has no separate invoice or credit pack. There is no automated usage billing; the existing X publishing safety budget remains separate from subscription limits.
 
 When releasing this catalog, create six matching Paddle prices with the listed USD amounts, monthly or annual recurrence, a 14-day trial, and quantity fixed to one. Update the six configured price IDs before accepting purchases. Existing Paddle prices do not change when the JSON catalog changes. Remove the retired Starter and Pro configuration. Confirm each checkout's displayed and charged amount in Paddle sandbox before production rollout. This catalog version invalidates signed purchase choices from earlier versions; visitors must select a current plan again. No subscription migration runs automatically. Roll back the catalog and price configuration together if reverting this release.
+
+### AI allowance
+
+The paying organization shares one allowance across all workspaces.
+
+- Solo includes up to $10 of AI a month.
+- Team includes up to $20 of AI a month.
+- Agency includes up to $35 of AI a month.
+
+The trial includes $3 in total. Monthly and annual subscriptions reset at 00:00 UTC on the first of each month without rollover. An older snapshot without `ai_usage_monthly_usd` uses the catalog for that plan. Retired Starter gets $10 and Pro gets $20. Unknown plans without a limit get no allowance. Self-hosted installations use their own providers without this limit.
+
+Before dispatch, the Hosted client reserves the estimated cost against the organization's period in PostgreSQL. It settles the receipt at the provider's price when known. A definite refusal releases the hold. Missing responses, interruptions and unpriced calls count at the estimate. A later image price updates the original period. Deleting a workspace never refunds a receipt. The worker prunes periods and receipts after 13 months. The provider ledgers continue to record individual calls for the admin report.
+
+Automatic work stops at 80%. Organization admins and owners get notifications at 80% and 100% and see amounts in billing status. Other members see availability. Synchronous refusals return HTTP 402 with `ai_allowance_used` and `reset_at` when known. Workflows wait until reset. The per-workspace X safety budget stays separate.

@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/bounded"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/usage"
@@ -27,6 +28,7 @@ import (
 )
 
 type BillingHandler struct {
+	allowance *aiusage.Allowance
 	billing   *billing.Service
 	db        *bun.DB
 	auth      middleware.Authenticator
@@ -57,6 +59,8 @@ func NewBillingHandler(billingService *billing.Service, deps ...any) *BillingHan
 	}
 	return handler
 }
+
+func (h *BillingHandler) SetAIAllowance(allowance *aiusage.Allowance) { h.allowance = allowance }
 
 func (h *BillingHandler) SetUsage(service *usage.Service) {
 	if service != nil {
@@ -393,6 +397,7 @@ type GetBillingStatusInput struct {
 }
 
 type BillingStatusResponse struct {
+	AIAllowance         *aiusage.AllowanceStatus    `json:"ai_allowance,omitempty" doc:"Hosted AI availability. Only the paying organization’s billing administrators receive amounts and the reset date."`
 	OrganizationID      string                      `json:"organization_id" doc:"Organization ID"`
 	WorkspaceID         string                      `json:"workspace_id" doc:"Workspace ID"`
 	Provider            string                      `json:"provider,omitempty" doc:"Billing provider"`
@@ -475,6 +480,12 @@ func (h *BillingHandler) billingStatusForOrganization(
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to load billing subscription")
 	}
+	if h.allowance != nil {
+		response.AIAllowance, err = h.allowance.Status(ctx, organizationID, workspaceID, canManageBilling)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("failed to load AI usage")
+		}
+	}
 	response.Provider = sub.Provider
 	response.Status = sub.Status
 	if err := h.addLastCheckoutChoice(ctx, &response, userID); err != nil {
@@ -499,6 +510,7 @@ func (h *BillingHandler) billingStatusForOrganization(
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to parse billing entitlements")
 	}
+	delete(limits, string(entitlements.LimitAIUsageMonthlyUSD))
 	response.Limits = limits
 	if !canManageBilling {
 		return &BillingStatusOutput{Body: response}, nil

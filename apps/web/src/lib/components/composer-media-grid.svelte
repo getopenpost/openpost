@@ -25,7 +25,7 @@
 		altTexts: Map<string, string>;
 		altTextMaxLength?: number;
 		captioningIds: Set<string>;
-		failedCaptionIds: Set<string>;
+		captionFailures: Map<string, string | null>;
 		editingAltMediaId?: string | null;
 		pendingUploads: PasteMediaUploadItem[];
 		queue: ComposerSessionMediaQueue<MediaUploadResult>;
@@ -44,7 +44,7 @@
 		altTexts,
 		altTextMaxLength,
 		captioningIds,
-		failedCaptionIds,
+		captionFailures,
 		editingAltMediaId = $bindable(null),
 		pendingUploads,
 		queue,
@@ -152,7 +152,7 @@
 					{altTexts}
 					{altTextMaxLength}
 					{captioningIds}
-					{failedCaptionIds}
+					{captionFailures}
 					editing={editingAltMediaId === mediaId}
 					{isVideoMedia}
 					{onRemoveMedia}

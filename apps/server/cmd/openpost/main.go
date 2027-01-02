@@ -24,8 +24,6 @@ import (
 	"github.com/joho/godotenv"
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
-	"github.com/uptrace/bun"
-
 	"github.com/openpost/backend/internal/ai"
 	apiroutes "github.com/openpost/backend/internal/api"
 	"github.com/openpost/backend/internal/api/handlers"
@@ -122,6 +120,7 @@ import (
 	"github.com/openpost/backend/internal/services/youtubeprofile"
 	"github.com/openpost/backend/internal/sqliteimport"
 	"github.com/openpost/backend/internal/telemetry"
+	"github.com/uptrace/bun"
 )
 
 var version = "dev"
@@ -746,21 +745,27 @@ func main() {
 	mediaHandler.SetVideoProcessor(videoProcessingService)
 	profileHandler := handlers.NewProfileHandler(db, authenticator, storage)
 
-	var imageGenerator ai.Generator
+	var meter ai.Meter
+	var allowance *aiusage.Allowance
+	if cfg.Edition == config.EditionCloud {
+		allowance = aiusage.NewAllowance(db, notificationService)
+		meter = allowance
+	}
+	var imageGenerator ai.Client
 	var decisionGenerator interface {
 		ai.Decider
 		ai.Evaluator
 	}
-	var contentGenerator ai.Generator
+	var contentGenerator ai.Client
 	if cfg.OpenAIAPIKey != "" {
 		direct, initErr := ai.NewOpenAI(cfg.OpenAIAPIKey, contentAIRequestTimeout)
 		if initErr != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize OpenAI: %v", initErr)
 		}
-		imageGenerator, contentGenerator = direct, direct
+		contentGenerator = ai.MeterClient(direct, meter)
+		imageGenerator = contentGenerator
 		if cfg.DecisionAIEnabled {
-			decisionGenerator = direct
-			engagementService.SetCommentTriage(direct, cfg.EffectiveDecisionModel())
+			decisionGenerator = contentGenerator
 		}
 		log.Print("Direct OpenAI enabled for writing, editor chat and images")
 	} else if cfg.AIAPIKey != "" {
@@ -769,17 +774,18 @@ func main() {
 		if err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize OpenRouter image generator: %v", err)
 		}
+		imageGenerator = ai.MeterClient(imageGenerator, meter)
 		contentGenerator, err = ai.NewOpenRouter(contentConfig)
 		if err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize OpenRouter text generator: %v", err)
 		}
+		contentGenerator = ai.MeterClient(contentGenerator, meter)
 		if decisionConfig, enabled := openRouterDecisionConfig(cfg); enabled {
 			decisions, err := ai.NewOpenRouter(decisionConfig)
 			if err != nil {
 				fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize AI decisions: %v", err)
 			}
-			decisionGenerator = decisions
-			engagementService.SetCommentTriage(decisions, cfg.EffectiveDecisionModel())
+			decisionGenerator = ai.MeterClient(decisions, meter)
 			log.Printf(
 				"AI decisions enabled with model %s provider %s zero_data_retention=%t",
 				cfg.EffectiveDecisionModel(),
@@ -790,6 +796,9 @@ func main() {
 	}
 
 	evaluator, _ := decisionGenerator.(ai.Evaluator)
+	if evaluator != nil {
+		engagementService.SetCommentTriage(evaluator, cfg.EffectiveDecisionModel())
+	}
 	contentChecks := contentreview.Checker{Evaluator: evaluator, Model: cfg.EffectiveDecisionModel(), Usage: aiusage.NewService(db)}
 	freshness := contentfreshness.NewService(db, evaluator, cfg.EffectiveDecisionModel())
 	analyticsService.SetFreshness(freshness)
@@ -838,11 +847,11 @@ func main() {
 	repurposeSuggestions := repurpose.New(db, contentGenerator, cfg.TextGenerationModel)
 	var imageProvider ai.ImageProvider
 	if cfg.FalAPIKey != "" {
-		imageProvider = ai.NewFalImages(cfg.FalAPIKey)
+		imageProvider = ai.MeterQueuedImages(ai.NewFalImages(cfg.FalAPIKey), meter)
 	}
 	imageGeneration := imagegeneration.New(db, imageProvider, storage, mediaHandler)
 	if cfg.OpenAIAPIKey != "" {
-		imageGeneration.SetOpenAI(ai.NewOpenAIImages(cfg.OpenAIAPIKey))
+		imageGeneration.SetOpenAI(ai.MeterDirectImages(ai.NewOpenAIImages(cfg.OpenAIAPIKey), meter))
 	}
 	imageGeneration.SetNotifier(notificationService)
 	var publicSourceLoader sourcecontext.Loader
@@ -923,7 +932,11 @@ func main() {
 	workflowService := workflows.NewService(db, nil, tokenEncryptor)
 	workflowService.SetTelemetry(telemetryRecorder)
 	workflowService.SetAI(contentGenerator, cfg.TextGenerationModel)
-	workflowService.SetAILimits(cfg.WorkflowsAIEnabled, cfg.WorkflowsAIMonthlyCalls)
+	monthlyCalls := cfg.WorkflowsAIMonthlyCalls
+	if allowance != nil {
+		monthlyCalls = 0
+	}
+	workflowService.SetAILimits(cfg.WorkflowsAIEnabled, monthlyCalls)
 	workflowService.SetDecisionAI(decisionGenerator, cfg.EffectiveDecisionModel())
 	features := accountfeatures.NewService(db, providers, &accountfeatures.EntitlementPlanPolicy{Entitlements: entitlementService})
 	connectionFeatures := publishingconnections.NewFeatureResolver(db, tokenEncryptor, cfg.Zernio)
@@ -1064,6 +1077,7 @@ func main() {
 		})
 		billingHandler := handlers.NewBillingHandler(billingService, db, authenticator)
 		billingHandler.SetUsage(usageService)
+		billingHandler.SetAIAllowance(allowance)
 		billingHandler.SetTelemetry(telemetryRecorder)
 		invitationDeliveryService := workspaceteam.NewService(db, entitlementService, notificationService)
 		if err := registerE2EDeliveryProjection(e, db, authenticator, cfg.AppE2EDeliveryProjection); err != nil {

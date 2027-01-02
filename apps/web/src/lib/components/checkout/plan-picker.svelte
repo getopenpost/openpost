@@ -82,6 +82,11 @@
 					<span class="block text-sm font-medium">{plan.name}</span>
 					<span class="block text-ui-start text-xs/5 text-muted-foreground" dir="auto">
 						{planFacts(plan.limits)}
+						<span class="block"
+							>{m.ai_allowance_included({
+								amount: formatMoney(plan.limits.ai_usage_monthly_usd)
+							})}</span
+						>
 					</span>
 				</span>
 				<span

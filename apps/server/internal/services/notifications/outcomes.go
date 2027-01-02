@@ -521,8 +521,37 @@ func materializeOwnershipTransferOutcome(value semanticOutcome) (createInput, er
 	return input, nil
 }
 
+// RecordAIAllowance issues one account-wide notice per billing administrator.
+func (s *Service) RecordAIAllowance(ctx context.Context, db bun.IDB, org, period string, percent int64) error {
+	var recipients []string
+	if err := db.NewSelect().Table("organization_members").Column("user_id").Where("organization_id=? AND role IN (?,?)", org, models.OrganizationRoleOwner, models.OrganizationRoleAdmin).Scan(ctx, &recipients); err != nil {
+		return err
+	}
+	for _, userID := range recipients {
+		outcome, err := newOutcome(semanticOutcome{recipientID: userID, topic: TypeCriticalBilling, eventID: fmt.Sprintf("ai:%s:%s:%d", org, period, percent), payload: map[string]any{"ai_allowance": fmt.Sprint(percent), "organization_id": org}})
+		if err != nil {
+			return err
+		}
+		if err := s.RecordWithDB(ctx, db, outcome); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func materializeRequiredAccountOutcome(value semanticOutcome) (createInput, error) {
 	input := baseOutcomeInput(value)
+	if value.topic == TypeCriticalBilling && value.payload["ai_allowance"] != nil {
+		input.Href = "/settings?tab=plan"
+		input.Title = "You’ve used 80% of your AI allowance"
+		input.Body = "Automatic AI work is paused. You can still use AI yourself."
+		if value.payload["ai_allowance"] == "100" {
+			input.Title = "Your AI allowance is used up"
+			input.Body = "You can keep writing and publishing without AI."
+		}
+		input.Actions = []models.NotificationAction{{Label: "Plan & usage", Href: input.Href, Kind: "primary"}}
+		return input, nil
+	}
 	input.Title = "Account action required"
 	input.Body = "Review this required account action in OpenPost."
 	input.Href = "/settings"

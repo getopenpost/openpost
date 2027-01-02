@@ -1,3 +1,4 @@
+import { apiProblem, isAllowanceProblem } from '#lib/errors.ts';
 import { client } from '#lib/api/client.ts';
 import type { components } from '#lib/api/types.js';
 import {
@@ -44,6 +45,7 @@ function responseData<T>(
 	fallback: string
 ): T {
 	if (error || !data) {
+		if (isAllowanceProblem(error)) throw apiProblem({ error, response });
 		throw new MemeGeneratorRequestError(error?.detail ?? error?.title ?? fallback, response.status);
 	}
 	return data;

@@ -12,6 +12,7 @@ import {
 } from '#lib/composer/media-queue.ts';
 import { type MediaUploadResult, uploadMediaFile } from '#lib/media-upload-client.ts';
 import { optimizeStoredImage, fitStoredImage } from '#lib/media/image-preparation.ts';
+import { isAllowanceProblem } from '#lib/errors.ts';
 import { dismissToast, showToast } from '#lib/toast.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
@@ -190,7 +191,8 @@ export class ComposerMedia {
 
 	readonly captioningMediaIds = new SvelteSet<string>();
 
-	readonly failedCaptionMediaIds = new SvelteSet<string>();
+	// A temporary failure can be retried. A plan refusal carries its reset message.
+	readonly captionFailures = new SvelteMap<string, string | null>();
 
 	private readonly suppressedCaptionMediaIds = new SvelteSet<string>();
 
@@ -330,7 +332,7 @@ export class ComposerMedia {
 		const controller = new AbortController();
 		this.captionRequests.set(mediaId, controller);
 		this.captioningMediaIds.add(mediaId);
-		this.failedCaptionMediaIds.delete(mediaId);
+		this.captionFailures.delete(mediaId);
 
 		try {
 			const pending = generateImageAltText(mediaId, {
@@ -350,7 +352,7 @@ export class ComposerMedia {
 			}
 		} catch (cause) {
 			if (cause instanceof Error && cause.name === 'AbortError') return;
-			this.failedCaptionMediaIds.add(mediaId);
+			this.captionFailures.set(mediaId, isAllowanceProblem(cause) ? cause.detail : null);
 		} finally {
 			if (this.captionRequests.get(mediaId) === controller) {
 				this.captionRequests.delete(mediaId);
@@ -1077,7 +1079,7 @@ export class ComposerMedia {
 			this.captionRequests.get(mediaId)?.abort();
 			this.captionRequests.delete(mediaId);
 			this.captioningMediaIds.delete(mediaId);
-			this.failedCaptionMediaIds.delete(mediaId);
+			this.captionFailures.delete(mediaId);
 			this.suppressedCaptionMediaIds.delete(mediaId);
 			this.captionPostContexts.delete(mediaId);
 			const newAlts = new SvelteMap(this.mediaAltTexts);
@@ -1214,7 +1216,7 @@ export class ComposerMedia {
 			this.captionRequests.get(mediaId)?.abort();
 			this.suppressedCaptionMediaIds.add(mediaId);
 		}
-		this.failedCaptionMediaIds.delete(mediaId);
+		this.captionFailures.delete(mediaId);
 		if (this.host.activeVariantAccountId) {
 			for (let index = 0; index < this.host.posts.length; index++) {
 				const ids =

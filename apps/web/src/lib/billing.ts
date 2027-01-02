@@ -15,6 +15,7 @@ export interface HostedPlan {
 	description: string;
 	monthlyPriceUSD: number;
 	annualPriceUSD: number;
+	aiUSD: number;
 	featured?: boolean;
 	bestFor: string;
 	limits: readonly string[];
@@ -26,6 +27,7 @@ export const hostedPlans: readonly HostedPlan[] = planCatalog.plans.map((plan) =
 	description: plan.description,
 	monthlyPriceUSD: plan.monthly_price_usd,
 	annualPriceUSD: plan.annual_price_usd,
+	aiUSD: plan.limits.ai_usage_monthly_usd,
 	featured: plan.featured,
 	bestFor: plan.best_for,
 	limits: [

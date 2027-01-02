@@ -173,6 +173,7 @@ export class EditorConversation {
 		if (!turn || !this.canRetry(turn)) return;
 		turn.state = 'working';
 		turn.problem = undefined;
+		turn.allowance = undefined;
 		await this.#work(turn);
 	}
 
@@ -248,6 +249,7 @@ export class EditorConversation {
 			else {
 				turn.state = 'failed';
 				turn.problem = error instanceof ChatError ? error.problem : 'failed';
+				turn.allowance = error instanceof ChatError ? error.allowance : undefined;
 			}
 		} finally {
 			for (const step of turn.steps) if (step.state === 'running') step.state = 'failed';

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AiAllowanceHint from '#lib/components/ai-allowance-hint.svelte';
 	import { linkDraft } from '#lib/scratchpad/client.ts';
 	import { showToast } from '#lib/toast.ts';
 	import TruncatedText from '#lib/components/truncated-text.svelte';
@@ -1213,6 +1214,7 @@
 					{/if}
 				</div>
 			{/if}
+			<AiAllowanceHint stopped={build?.error_code === 'ai_allowance_used'} />
 			{#if error}
 				<InlineNotice tone="error" message={error}>
 					{#snippet actions()}

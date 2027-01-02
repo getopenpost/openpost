@@ -1,6 +1,6 @@
 import type { components } from '@openpost/api-contract';
 import { applyAPIRequestHeaders, client } from '#lib/api/client.ts';
-import { ApiProblem } from '#lib/errors.ts';
+import { ApiProblem, UserFacingError } from '#lib/errors.ts';
 import { queryTransportRequest } from '#lib/query/transport.ts';
 import { readFinishedNotice } from './finished-work.ts';
 import type { ScreenshotDocument } from '@openpost/query-catalog';
@@ -350,7 +350,9 @@ async function awaitPlanningRun<T>(
 	if (background?.onScreen?.() ?? true) readFinishedNotice(input.workspace_id, run);
 	if (run.state === 'cancelled') throw new DOMException('Planning run cancelled', 'AbortError');
 	// The server answered; the search itself found nothing usable. The caller says what failed.
-	if (run.state === 'failed') throw new Error(run.error_message?.trim() || 'Planning run failed');
+	if (run.state === 'failed' && run.error_message?.trim())
+		throw new UserFacingError(run.error_message.trim());
+	if (run.state === 'failed') throw new Error('Planning run failed');
 	return run;
 }
 
@@ -416,8 +418,13 @@ export function retryPublicationBuild(id: string): Promise<PublicationBuild> {
 }
 
 function postBuilderRequestError(
-	error: { detail?: string; title?: string } | undefined,
+	error: { detail?: string; title?: string; code?: string } | undefined,
 	status: number
 ): Error {
-	return new ApiProblem(status, error?.detail?.trim() || error?.title?.trim() || '');
+	return new ApiProblem(
+		status,
+		error?.detail?.trim() || error?.title?.trim() || '',
+		undefined,
+		error?.code
+	);
 }

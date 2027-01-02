@@ -248,7 +248,11 @@ func (s *Service) commitSourcePoll(ctx context.Context, record workflowRecord, d
 			if err != nil {
 				return err
 			}
-			if _, err := createRun(ctx, tx, record, def, authority, ModeLive, string(source), runSeed{}); err != nil {
+			run, err := createRun(ctx, tx, record, def, authority, ModeLive, string(source), runSeed{})
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO workflow_ai_runs (run_id,automatic) VALUES (?,true)", run.ID); err != nil {
 				return err
 			}
 			active++

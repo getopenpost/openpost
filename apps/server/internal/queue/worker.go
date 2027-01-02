@@ -19,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/pgnotify"
 	"github.com/openpost/backend/internal/platform"
 	accountpreflightservice "github.com/openpost/backend/internal/services/accountpreflight"
+	"github.com/openpost/backend/internal/services/aiusage"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
 	billingservice "github.com/openpost/backend/internal/services/billing"
 	botingressservice "github.com/openpost/backend/internal/services/botingress"
@@ -666,6 +667,9 @@ func (w *BackgroundWorker) pruneFinishedJobs(ctx context.Context) {
 	}
 	if pruned > 0 {
 		log.Printf("[Worker %s] pruned %d finished job(s) past retention\n", w.workerID, pruned)
+	}
+	if err := aiusage.Prune(ctx, w.db, time.Now().UTC()); err != nil && ctx.Err() == nil {
+		log.Printf("[Worker %s] failed to prune AI allowances: %v\n", w.workerID, err)
 	}
 	runs, err := planningruns.PruneFinished(ctx, w.db, time.Now().UTC())
 	if err != nil && ctx.Err() == nil {

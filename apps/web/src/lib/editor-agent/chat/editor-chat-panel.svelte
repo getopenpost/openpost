@@ -1,5 +1,6 @@
 <!-- The conversation with an open editor: requests, what was done, and the box to ask for more. -->
 <script lang="ts">
+	import AiAllowanceHint from '#lib/components/ai-allowance-hint.svelte';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { editorPreferencesQueryKeys } from '@openpost/query-catalog';
@@ -426,6 +427,7 @@
 				}}
 				{onkeydown}
 			/>
+			<AiAllowanceHint stopped={!!conversation.turns.at(-1)?.allowance} />
 			<div class="mt-1.5 flex items-center justify-between">
 				<Button
 					variant="ghost"

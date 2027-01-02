@@ -37,7 +37,7 @@
 	import type { ObjectMenuEntry } from '#lib/components/object-menu-entries.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import SocialSetControl from '#lib/components/social-set-control.svelte';
-	import { toUserMessage } from '#lib/errors.ts';
+	import { apiProblem, toUserMessage } from '#lib/errors.ts';
 	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '#lib/feature-disabled.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -497,14 +497,14 @@
 				body: { workspace_id: workspaceID, reference: item.reference }
 			});
 			if (!settleQueryMutationSession(session, response.response)) return;
-			if (response.error || !response.data) throw new Error();
+			if (response.error || !response.data) throw apiProblem(response);
 			await reconcileQueryMutation(queryClient, session, {
 				invalidate: [{ queryKey: analyticsQueryKeys.all(workspaceID) }]
 			});
-		} catch {
+		} catch (cause) {
 			if (currentWorkspaceID !== workspaceID || !queryMutationSessionIsCurrent(session)) return;
 			toastTone = 'error';
-			toastMessage = m.freshness_failed();
+			toastMessage = toUserMessage(cause, m.freshness_failed());
 		} finally {
 			checkingFreshness.delete(key);
 		}

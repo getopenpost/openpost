@@ -10,8 +10,10 @@ import (
 
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/idempotency"
+	"github.com/openpost/backend/internal/services/aiusage"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
 	"github.com/openpost/backend/internal/services/engagement"
+	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/publicationbuilder"
@@ -248,6 +250,33 @@ func (a workflowActions) metrics(ctx context.Context, input workflows.EffectRequ
 	}
 	return result, nil
 }
+func (a workflowActions) failedBuild(ctx context.Context, input workflows.EffectRequest, build publicationbuilder.Build) (workflows.EffectResult, error) {
+	if build.ErrorCode == aiusage.AllowanceCode {
+		plan, err := entitlements.ResolveAIPlan(ctx, a.builds.db, "", input.Authority.WorkspaceID, time.Now())
+		if err != nil {
+			return workflows.EffectResult{}, err
+		}
+		if input.ResumeAfterAllowance && plan.USD > 0 {
+			if _, err := a.builds.application.Retry(ctx, input.Authority.UserID, build.ID); err != nil {
+				return workflows.EffectResult{}, err
+			}
+			return workflows.EffectResult{Pending: true, Output: map[string]any{"build_id": build.ID}}, nil
+		}
+		return workflows.EffectResult{}, &aiusage.Exhausted{Reset: plan.Reset, Trial: plan.Trial}
+	}
+	message := build.ErrorMessage
+	if message == "" {
+		message = "the AI build did not finish"
+		if build.State == publicationbuilder.BuildStateCancelled {
+			message = "the AI build was cancelled"
+		}
+	}
+	return workflows.EffectResult{Output: map[string]any{
+		"build_id": build.ID, "state": build.State, "phase": build.Phase,
+		"error_code": build.ErrorCode, "error_message": message,
+	}}, errors.New(message)
+}
+
 func (a workflowActions) build(ctx context.Context, input workflows.EffectRequest) (workflows.EffectResult, error) {
 	if a.builds == nil || a.builds.application == nil {
 		return workflows.EffectResult{}, errors.New("configure an AI provider before using Build draft")
@@ -280,17 +309,7 @@ func (a workflowActions) build(ctx context.Context, input workflows.EffectReques
 			return workflows.EffectResult{}, err
 		}
 	case publicationbuilder.BuildStateFailed, publicationbuilder.BuildStateCancelled:
-		message := build.ErrorMessage
-		if message == "" {
-			message = "the AI build did not finish"
-			if build.State == publicationbuilder.BuildStateCancelled {
-				message = "the AI build was cancelled"
-			}
-		}
-		return workflows.EffectResult{Output: map[string]any{
-			"build_id": build.ID, "state": build.State, "phase": build.Phase,
-			"error_code": build.ErrorCode, "error_message": message,
-		}}, errors.New(message)
+		return a.failedBuild(ctx, input, build)
 	}
 	publication, err := a.publications.publicationApplication().Get(ctx, input.Authority.UserID, build.PublicationID)
 	if err != nil {

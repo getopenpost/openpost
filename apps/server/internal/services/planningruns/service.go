@@ -20,6 +20,7 @@ import (
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/pgnotify"
+	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -427,6 +428,10 @@ func (service *Service) execute(ctx context.Context, stored record, config kindC
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		var exhausted *aiusage.Exhausted
+		if errors.As(err, &exhausted) {
+			return service.finish(ctx, stored, outcome, exhausted.Error())
 		}
 		message, cause := config.failureMessage, err
 		var failure *Failure

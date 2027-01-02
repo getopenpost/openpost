@@ -10,7 +10,8 @@
 	import AppSelect from '#lib/components/app-select.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { isAbortError, toUserMessage } from '#lib/errors.ts';
+	import AiAllowanceHint from '#lib/components/ai-allowance-hint.svelte';
+	import { isAbortError, isAllowanceProblem, toUserMessage } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { memeGeneratorAPI, memePreviewDataURL } from '#lib/meme-generator/api.ts';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
@@ -75,6 +76,7 @@
 	let suggestionsLoading = $state(false);
 	let hasRequestedSuggestions = $state(false);
 	let suggestionsError = $state('');
+	let allowanceStopped = $state(false);
 	let candidatePreviews = $state.raw<Record<string, string>>({});
 	let candidatePreviewStates = $state.raw<Record<string, CandidatePreviewState>>({});
 	let templateThumbnailFailures = $state.raw<Record<string, true>>({});
@@ -244,6 +246,7 @@
 
 	async function generateSuggestions(): Promise<void> {
 		if (suggestionsLoading) return;
+		allowanceStopped = false;
 		const normalizedIdea = idea.trim();
 		if (!normalizedIdea) {
 			suggestionsError = m.meme_generator_required_idea();
@@ -272,6 +275,7 @@
 			void loadSuggestionPreviews(result.candidates);
 		} catch (cause) {
 			if (controller.signal.aborted || isAbortError(cause)) return;
+			allowanceStopped = isAllowanceProblem(cause);
 			suggestionsError = toUserMessage(cause, m.meme_generator_suggestions_failed());
 		} finally {
 			if (suggestionController === controller) suggestionsLoading = false;
@@ -425,12 +429,13 @@
 									{/if}
 								</Button>
 							</div>
+							<AiAllowanceHint stopped={allowanceStopped} />
 						</form>
 					{/if}
 
 					{#if suggestionsError}
 						<InlineNotice tone="error" message={suggestionsError}>
-							{#if idea.trim()}
+							{#if idea.trim() && !allowanceStopped}
 								{#snippet actions()}
 									<Button variant="ghost" size="sm" onclick={() => void generateSuggestions()}>
 										<ThemeIcon role="refresh" />

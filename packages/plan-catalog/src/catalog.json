@@ -1,9 +1,10 @@
 {
-  "version": "2026-09-08",
+  "version": "2027-01-01",
   "purchase_terms": {
     "trial_days": 14,
     "card_required": true,
-    "due_today_usd": 0
+    "due_today_usd": 0,
+    "trial_ai_usage_usd": 3
   },
   "self_hosted": {
     "software_fee_usd": 0,
@@ -26,7 +27,8 @@
         "scheduled_posts_monthly": 500,
         "media_bytes_stored": 10000000000,
         "media_bytes_uploaded_monthly": 10000000000,
-        "team_members": 1
+        "team_members": 1,
+        "ai_usage_monthly_usd": 10
       }
     },
     {
@@ -43,7 +45,8 @@
         "scheduled_posts_monthly": 500,
         "media_bytes_stored": 10000000000,
         "media_bytes_uploaded_monthly": 10000000000,
-        "team_members": 5
+        "team_members": 5,
+        "ai_usage_monthly_usd": 20
       }
     },
     {
@@ -60,7 +63,8 @@
         "scheduled_posts_monthly": 500,
         "media_bytes_stored": 10000000000,
         "media_bytes_uploaded_monthly": 10000000000,
-        "team_members": 10
+        "team_members": 10,
+        "ai_usage_monthly_usd": 35
       }
     }
   ]

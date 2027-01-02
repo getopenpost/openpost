@@ -4,15 +4,16 @@ import { creativeComparisons } from "./creative-comparisons.js";
 const BYTES_PER_GIGABYTE = 1_000_000_000;
 
 const openPostPlans = {
-  title: "OpenPost charges per workspace, with every tool on every plan",
-  text: "USD before tax; limits apply per workspace.",
+  title: "Every OpenPost plan includes all tools",
+  text: "Prices are in USD before tax. Workspaces share the AI allowance.",
   table: {
     caption: "OpenPost Hosted plans",
-    columns: ["Plan", "Billing", "Workspaces", "Limits per workspace"],
+    columns: ["Plan", "Billing", "Workspaces", "AI included", "Limits per workspace"],
     rows: planCatalog.plans.map((plan) => [
       plan.name,
       `$${plan.monthly_price_usd}/month or $${plan.annual_price_usd}/year`,
       String(plan.limits.workspaces),
+      `Up to $${plan.limits.ai_usage_monthly_usd} a month`,
       `${plan.limits.social_accounts} social accounts, ${plan.limits.team_members} ${plan.limits.team_members === 1 ? "person" : "people"}, ${plan.limits.scheduled_posts_monthly} scheduled posts/month, ${plan.limits.media_bytes_stored / BYTES_PER_GIGABYTE} GB storage and ${plan.limits.media_bytes_uploaded_monthly / BYTES_PER_GIGABYTE} GB uploads/month`,
     ]),
   },

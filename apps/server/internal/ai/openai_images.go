@@ -158,7 +158,7 @@ func (u imageTokenUsage) apply(result *ImageResponse) {
 	// Both GPT Image 2.5 models have the same direct Images API rates in
 	// micro-USD per token. This endpoint has no cached-input discount.
 	// https://developers.openai.com/api/docs/guides/image-generation#calculating-costs
-	micros := *text*5 + *image*8 + *u.Output*30
+	micros := imagePrice(*text, *image, *u.Output)
 	result.CostMicrousd = &micros
 }
 

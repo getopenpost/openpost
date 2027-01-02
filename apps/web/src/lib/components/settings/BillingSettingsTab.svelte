@@ -196,6 +196,29 @@
 		}
 	}
 
+	const allowance = $derived(billingStatus?.ai_allowance);
+	function aiFeature(feature: string) {
+		switch (feature) {
+			case 'pictures':
+				return m.ai_allowance_pictures();
+			case 'clips':
+				return m.ai_allowance_clips();
+			case 'assistant':
+				return m.ai_allowance_editor();
+			case 'workflows':
+				return m.workflows_title();
+			case 'inbox':
+				return m.common_inbox();
+			default:
+				return m.ai_allowance_writing();
+		}
+	}
+	function aiAmount(micros: number) {
+		if (micros > 0 && micros < 1000)
+			return m.ai_allowance_small({ amount: formatProviderCost(1000, 'USD') });
+		return formatProviderCost(micros, 'USD');
+	}
+
 	function providerCostExposure(cost: ProviderCostSummary) {
 		return cost.cost_microusd + cost.reserved_cost_microusd;
 	}
@@ -548,8 +571,63 @@
 			</div>
 			<div class="mt-5 border-t pt-4">
 				<p class="text-xs font-medium text-muted-foreground">{m.settings_usage_month()}</p>
-				{#if monthlyBillingUsageRows.length}
+				{#if monthlyBillingUsageRows.length || allowance?.limit_usd}
 					<div class="mt-3 grid gap-x-8 gap-y-4 sm:grid-cols-2">
+						{#if allowance?.limit_usd}
+							{@const used = allowance.used_microusd ?? 0}
+							{@const limit = allowance.limit_usd * 1_000_000}
+							{@const breakdown = Object.entries(allowance.by_feature_microusd ?? {}).sort(
+								(a, b) => b[1] - a[1]
+							)}
+							<div class="min-w-0 text-sm sm:col-span-2">
+								<div class="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-2">
+									<span>{m.workflows_ai_group()}</span>
+									<span dir="ltr" class="text-muted-foreground tabular-nums"
+										>{aiAmount(used)} / {formatPlanPrice(allowance.limit_usd)}</span
+									>
+								</div>
+								<div
+									role="progressbar"
+									aria-label={m.workflows_ai_group()}
+									aria-valuenow={Math.min(used, limit)}
+									aria-valuemax={limit}
+									aria-valuetext={aiAmount(used)}
+									class="h-2 overflow-hidden rounded-full bg-muted"
+								>
+									<div
+										class="h-full rounded-full bg-primary"
+										style:width={`${Math.min(100, (used * 100) / limit)}%`}
+									></div>
+								</div>
+								{#if allowance.reset_at}
+									{@const date = new Intl.DateTimeFormat(getLocaleTag(), {
+										month: 'long',
+										day: 'numeric',
+										timeZone: 'UTC'
+									}).format(new Date(allowance.reset_at))}
+									<p
+										dir="auto"
+										class="mt-1.5 text-ui-start text-xs text-pretty text-muted-foreground"
+									>
+										{allowance.trial
+											? m.ai_allowance_trial_end({ date })
+											: m.ai_allowance_reset({ date })}
+									</p>
+								{/if}
+								{#if breakdown.length}
+									<Disclosure summary={m.ai_allowance_breakdown()}>
+										<dl class="space-y-1">
+											{#each breakdown as [feature, cost] (feature)}
+												<div class="flex flex-wrap justify-between gap-x-2">
+													<dt>{aiFeature(feature)}</dt>
+													<dd class="tabular-nums">{aiAmount(cost)}</dd>
+												</div>
+											{/each}
+										</dl>
+									</Disclosure>
+								{/if}
+							</div>
+						{/if}
 						{#each monthlyBillingUsageRows as row (row.metric)}
 							<div class="min-w-0">
 								<div class="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-2 text-sm">
@@ -782,7 +860,10 @@
 					<p class="font-semibold">{planPrice(plan, shownPeriod)}</p>
 				</div>
 				<p class="mb-3 text-sm text-muted-foreground">{plan.description}</p>
-				<p class="mb-3 text-sm">{plan.workspaceLabel}</p>
+				<p class="text-sm">{plan.workspaceLabel}</p>
+				<p class="mb-3 text-sm">
+					{m.ai_allowance_included({ amount: formatPlanPrice(plan.aiUSD) })}
+				</p>
 				<p class="mb-1 text-sm font-medium">{m.settings_plan_limits_per_workspace()}</p>
 				<ul class="mb-4 space-y-1 text-sm text-muted-foreground">
 					{#each plan.limits as limit (limit)}

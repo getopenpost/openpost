@@ -91,6 +91,8 @@ type editorAssistantInput struct {
 // starts with "started" and ends with exactly one "done" or "error" line.
 // Heartbeats keep proxies with an origin response timeout from closing it.
 type editorAssistantEvent struct {
+	Code         string                  `json:"code,omitempty"`
+	ResetAt      string                  `json:"reset_at,omitempty"`
 	Type         string                  `json:"type" enum:"started,heartbeat,text,message,result,done,error" doc:"Event kind"`
 	Text         string                  `json:"text,omitempty" doc:"The next words of the reply, on text events"`
 	Message      *editorAssistantMessage `json:"message,omitempty" doc:"The finished assistant message to send back with tool results, on message events"`
@@ -270,6 +272,9 @@ func (h *EditorAgentAssistantHandler) answer(ctx context.Context, input *editorA
 		emit(editorAssistantEvent{Type: "text", Text: text})
 	})
 	if err != nil {
+		if problem := allowanceProblem(err); problem != nil {
+			return &editorAssistantEvent{Type: "error", Status: problem.Status, Detail: problem.Detail, Code: problem.Code, ResetAt: problem.ResetAt}
+		}
 		log.Printf("editor assistant generation failed (%T)", err)
 		return &editorAssistantEvent{Type: "error", Status: http.StatusBadGateway, Detail: "Hosted editor assistant failed"}
 	}

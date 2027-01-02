@@ -171,7 +171,8 @@ func (s *Service) assessComment(ctx context.Context, payload string) error {
 		WorkspaceID: p.WorkspaceID, Feature: "inbox_comment_triage", Operation: "assess", AttemptKey: p.ItemID + ":" + fp, RubricVersion: triageRubric,
 	}, s.triage.evaluator, ai.EvaluationRequest{Model: s.triage.model, State: state, Questions: triageQuestions()})
 	// The accounting receipt records provider failures. Never retry a paid dispatch.
-	if errors.Is(err, aiusage.ErrDuplicateDecisionAttempt) {
+	var exhausted *aiusage.Exhausted
+	if errors.As(err, &exhausted) || errors.Is(err, aiusage.ErrDuplicateDecisionAttempt) {
 		return nil
 	}
 	if err != nil {

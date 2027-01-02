@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/contentreview"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/sourcecontext"
@@ -494,6 +495,19 @@ func (application *Application) HandleJob(ctx context.Context, jobType, payload 
 		}
 		return err
 	}
+	if key, ok := strings.CutPrefix(record.IdempotencyKey, workflowBuildKeyPrefix); ok {
+		runID, _, _ := strings.Cut(key, ":")
+		automatic, err := application.db.NewSelect().Table("workflow_ai_runs").Where("run_id=? AND automatic", runID).Exists(ctx)
+		if err != nil {
+			return err
+		}
+		if automatic {
+			buildCtx = aiusage.Background(buildCtx)
+		}
+		buildCtx = aiusage.WorkflowContext(buildCtx, record.WorkspaceID, key)
+	}
+	buildCtx, finishStage := aiusage.StartBuild(buildCtx, leaseToken)
+	defer finishStage()
 	var result BuildResult
 	if progressive, ok := application.builder.(progressPackageBuilder); ok {
 		result, err = progressive.BuildWithProgress(buildCtx, input, func(phase string) error {
@@ -895,9 +909,13 @@ func (application *Application) fail(
 	cause error,
 ) error {
 	var generation *generationFailure
-	if errors.As(cause, &generation) {
+	var exhausted *aiusage.Exhausted
+	switch {
+	case errors.As(cause, &exhausted):
+		code, message = aiusage.AllowanceCode, exhausted.Error()
+	case errors.As(cause, &generation):
 		code = generation.code
-	} else if code == "generation_failed" && errors.Is(cause, context.DeadlineExceeded) {
+	case code == "generation_failed" && errors.Is(cause, context.DeadlineExceeded):
 		code = "generation_timeout"
 	}
 	// Operators need the failure code, and the provider's rejection when there
@@ -941,6 +959,9 @@ func (application *Application) fail(
 		status = provider.StatusCode
 	}
 	application.captureTelemetry(ctx, telemetry.EventPublicationBuildFailed, record, map[string]any{"error_code": code, "http_status": status})
+	if exhausted != nil {
+		return nil
+	}
 	return &safeBuildJobError{code: code, message: message}
 }
 

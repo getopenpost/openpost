@@ -446,7 +446,7 @@ func (h *MemeHandler) RegisterRoutes(api huma.API) {
 		Tags:         []string{tagMedia},
 		MaxBodyBytes: maxMemeRequestBytes,
 		Middlewares:  huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:       []int{400, 403, 413, 429, 502, 503},
+		Errors:       []int{400, 402, 403, 413, 429, 502, 503},
 	}, h.generateSuggestions)
 
 	huma.Register(api, huma.Operation{
@@ -1659,6 +1659,9 @@ func memeImportError(err error) error {
 }
 
 func memeSuggestionError(err error) error {
+	if problem := allowanceProblem(err); problem != nil {
+		return problem
+	}
 	switch {
 	case errors.Is(err, memegeneration.ErrInvalidInput):
 		return huma.Error400BadRequest("meme suggestion input is invalid")

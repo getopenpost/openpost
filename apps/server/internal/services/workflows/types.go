@@ -200,12 +200,13 @@ type WorkflowConnection struct {
 }
 
 type EffectRequest struct {
-	Kind      string
-	Inputs    map[string]any
-	Authority workspaceaccess.StoredAuthority
-	RunID     string
-	StepID    string
-	ExpiresAt time.Time
+	ResumeAfterAllowance bool
+	Kind                 string
+	Inputs               map[string]any
+	Authority            workspaceaccess.StoredAuthority
+	RunID                string
+	StepID               string
+	ExpiresAt            time.Time
 	// Test asks the owner for a result the author can inspect without creating
 	// or changing posts. Only node tests set it.
 	Test bool

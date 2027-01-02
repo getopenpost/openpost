@@ -13,6 +13,7 @@ export interface PlanLimits {
   media_bytes_stored: number;
   media_bytes_uploaded_monthly: number;
   team_members: number;
+  ai_usage_monthly_usd: number;
 }
 
 export interface HostedPlanDefinition {
@@ -30,6 +31,7 @@ export interface PlanCatalog {
   version: string;
   purchase_terms: {
     trial_days: number;
+    trial_ai_usage_usd: number;
     card_required: boolean;
     due_today_usd: number;
   };

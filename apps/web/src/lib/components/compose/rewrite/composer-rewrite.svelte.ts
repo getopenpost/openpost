@@ -1,6 +1,6 @@
 import type { PostTextValue } from '@openpost/platform-text/mentions';
 import type { PostTextHunk, PostTextRange } from '@openpost/ui/post-editor-change';
-import { isAbortError, toUserMessage } from '#lib/errors.ts';
+import { isAbortError, isAllowanceProblem, toUserMessage } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { type PlatformLimit, platformTextLength } from '#lib/platform-limits.ts';
 import { rewritePostText, type RewriteRequest } from '#lib/post-builder/client.ts';
@@ -242,7 +242,7 @@ export class ComposerRewrite {
 			else this.show(0);
 		} catch (cause) {
 			if (this.pending !== pending || isAbortError(cause)) return;
-			this.say(toUserMessage(cause, m.compose_rewrite_failed()), true);
+			this.say(toUserMessage(cause, m.compose_rewrite_failed()), !isAllowanceProblem(cause));
 		} finally {
 			if (this.pending === pending) this.pending = null;
 		}

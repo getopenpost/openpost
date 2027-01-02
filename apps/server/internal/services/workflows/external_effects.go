@@ -9,6 +9,7 @@ import (
 
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/bytebudget"
+	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -88,6 +89,21 @@ func (s *Service) externalEffect(ctx context.Context, record runRecord, step Ste
 		output, err = s.request(ctx, record.WorkspaceID, record.ID+":"+step.ID, inputs)
 	case KindAIText, KindAIDecision, KindAIRouter:
 		output, err = s.generate(ctx, record, step, inputs)
+		var exhausted *aiusage.Exhausted
+		if errors.As(err, &exhausted) {
+			// No provider dispatch took place. Only this admission failure may
+			// release an external receipt for replay of the same step.
+			if releaseErr := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+				if _, err := tx.NewDelete().Model((*usageRecord)(nil)).Where("run_id=? AND step_id=?", record.ID, step.ID).Exec(ctx); err != nil {
+					return err
+				}
+				_, err := tx.NewDelete().Model(&effect).WherePK().Exec(ctx)
+				return err
+			}); releaseErr != nil {
+				return nil, releaseErr
+			}
+			return nil, err
+		}
 	default:
 		err = errors.New("unsupported external effect")
 	}
@@ -153,7 +169,12 @@ func (s *Service) generate(ctx context.Context, record runRecord, step Step, inp
 	}
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
+	ctx = aiusage.WorkflowContext(ctx, record.WorkspaceID, usage.ID)
 	result, output, err := s.generateOutput(ctx, step, usage, inputs)
+	var exhausted *aiusage.Exhausted
+	if errors.As(err, &exhausted) {
+		return nil, err
+	}
 	if result.Model != "" {
 		usage.Model = result.Model
 	}

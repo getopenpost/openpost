@@ -61,7 +61,7 @@ func (h *MediaHandler) RegisterImageCaptionRoutes(api huma.API, captioner imagec
 		Description: "Generates alternative text from the stored 400-pixel JPEG thumbnail and optional post text used as untrusted context, then saves it only when the media still has no alternative text.",
 		Tags:        []string{tagMedia},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authn)},
-		Errors:      []int{400, 403, 404, 429, 502, 503},
+		Errors:      []int{400, 402, 403, 404, 429, 502, 503},
 	}, func(ctx context.Context, input *GenerateMediaAltTextInput) (*GenerateMediaAltTextOutput, error) {
 		return h.generateMediaAltText(ctx, input, captioner, limiter)
 	})
@@ -141,6 +141,9 @@ func (h *MediaHandler) validateCaptionMedia(ctx context.Context, userID string, 
 }
 
 func imageCaptionError(err error) error {
+	if problem := allowanceProblem(err); problem != nil {
+		return problem
+	}
 	if errors.Is(err, imagecaption.ErrInvalidInput) {
 		return huma.Error400BadRequest("the requested caption locale is invalid")
 	}

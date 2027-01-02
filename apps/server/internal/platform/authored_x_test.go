@@ -98,6 +98,7 @@ func TestAuthoredXAudienceAndVideo(t *testing.T) {
 		require.Equal(t, "A quote", p.Text)
 		require.Len(t, p.Media, 1)
 		require.Equal(t, "hi", p.Media[0].URL)
+		require.Equal(t, "7_1", p.Media[0].ID)
 	}
 }
 

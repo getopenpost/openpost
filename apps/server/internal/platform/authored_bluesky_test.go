@@ -55,9 +55,10 @@ func TestAuthoredBlueskyRecords(t *testing.T) {
 	require.Equal(t, "@me.test", p.Text[m.Start:m.End])
 	require.Equal(t, "did:plc:me", m.ProviderID)
 	require.Len(t, p.Media, 2)
-	require.Equal(t, AuthoredMedia{Kind: AuthoredImage, URL: "https://pds.example/xrpc/com.atproto.sync.getBlob?cid=pic&did=did%3Aplc%3Aa", AltText: "wave", Width: 640, Height: 480}, p.Media[0])
+	require.Equal(t, AuthoredMedia{Kind: AuthoredImage, ID: "pic", URL: "https://pds.example/xrpc/com.atproto.sync.getBlob?cid=pic&did=did%3Aplc%3Aa", AltText: "wave", Width: 640, Height: 480}, p.Media[0])
 	require.Equal(t, reply, thread.Posts[1].ID)
 	require.Equal(t, AuthoredVideo, thread.Posts[1].Media[0].Kind)
+	require.Equal(t, "vid", thread.Posts[1].Media[0].ID)
 }
 
 func TestAuthoredBlueskyCardsAndDeletedRoot(t *testing.T) {

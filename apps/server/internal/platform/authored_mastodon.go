@@ -50,8 +50,8 @@ type authoredStatus struct {
 	Mentions      []struct{ ID, Acct, URL string }
 	Card          struct{ URL string }
 	Attachments   []struct {
-		Type, URL, Description string
-		Meta                   struct {
+		ID, Type, URL, Description string
+		Meta                       struct {
 			Original struct {
 				Width, Height int
 				Duration      float64
@@ -239,7 +239,7 @@ func (s authoredStatus) post(ctx context.Context) (AuthoredPost, error) {
 func (s authoredStatus) addAttachments(p *AuthoredPost) {
 	for _, a := range s.Attachments {
 		original := a.Meta.Original
-		media := AuthoredMedia{URL: a.URL, AltText: a.Description, Width: original.Width, Height: original.Height, Duration: time.Duration(original.Duration * float64(time.Second))}
+		media := AuthoredMedia{ID: a.ID, URL: a.URL, AltText: a.Description, Width: original.Width, Height: original.Height, Duration: time.Duration(original.Duration * float64(time.Second))}
 		switch a.Type {
 		case "image":
 			media.Kind = AuthoredImage

@@ -532,7 +532,7 @@ func attachOriginals(ctx context.Context, db bun.IDB, publications []Publication
 		Where("copy.publication_id IN (?)", bun.List(ids)).
 		Where("?", externalapps.SeesAccount(middleware.Actor(ctx), "origin.id")).
 		Order("copy.publication_id").Scan(ctx, &originals); err != nil {
-		return huma.Error500InternalServerError("failed to load the originals of copied posts")
+		return huma.Error500InternalServerError("failed to load the originals of copied posts", err)
 	}
 	for _, original := range originals {
 		for i := range publications {

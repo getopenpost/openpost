@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/externalapps"
@@ -87,6 +88,7 @@ type destinationRow struct {
 	Automatic       bool         `bun:"automatic"`
 	PublicationID   string       `bun:"publication_id"`
 	RenditionStatus string       `bun:"rendition_status"`
+	ErrorCode       string       `bun:"error_code"`
 	ErrorMessage    string       `bun:"error_message"`
 	ExternalURL     weblink.Link `bun:"external_url"`
 }
@@ -104,11 +106,11 @@ func (s *Service) itemDestinations(ctx context.Context, items []models.Crosspost
 	var rows []destinationRow
 	if err := s.db.NewRaw(`SELECT destination.item_id, destination.social_account_id AS account_id, destination.reason, destination.has_post,
 			copy.item_id IS NOT NULL AS claimed, COALESCE(copy.automatic, FALSE) AS automatic, COALESCE(copy.publication_id, '') AS publication_id,
-			COALESCE(rendition.status, '') AS rendition_status, COALESCE(rendition.error_message, '') AS error_message,
+			COALESCE(rendition.status, '') AS rendition_status, COALESCE(rendition.error_code, '') AS error_code, COALESCE(rendition.error_message, '') AS error_message,
 			CASE WHEN rendition.remote_unavailable_at IS NULL THEN COALESCE(rendition.external_url, '') ELSE '' END AS external_url
 		FROM crosspost_item_destinations AS destination
 		LEFT JOIN crosspost_copies AS copy ON copy.item_id = destination.item_id AND copy.destination_account_id = destination.social_account_id
-		LEFT JOIN LATERAL (SELECT r.status, r.error_message, r.external_url, r.remote_unavailable_at FROM renditions AS r
+		LEFT JOIN LATERAL (SELECT r.status, r.error_code, r.error_message, r.external_url, r.remote_unavailable_at FROM renditions AS r
 			WHERE r.publication_id = copy.publication_id AND r.social_account_id = copy.destination_account_id ORDER BY r.position LIMIT 1) AS rendition ON TRUE
 		WHERE destination.item_id IN (?) ORDER BY destination.item_id, destination.position, destination.social_account_id`, bun.List(ids)).Scan(ctx, &rows); err != nil {
 		return nil, fmt.Errorf("load outcomes of noticed posts: %w", err)
@@ -130,6 +132,9 @@ func (row destinationRow) response() CrosspostItemDestination {
 		result.PublicationID, result.Reason = "", "This account was removed from the post."
 	case row.RenditionStatus == models.RenditionStatusPublished:
 		result.State, result.Reason, result.URL = "copied", "", row.ExternalURL
+	case row.RenditionStatus == models.RenditionStatusFailed && row.ErrorCode == deliveryfailure.CodeUnconfirmed:
+		// It may be live, so only a person who looked can decide.
+		result.State, result.Reason = "ask", row.ErrorMessage
 	case row.RenditionStatus == models.RenditionStatusFailed:
 		result.State, result.Reason = "failed", row.ErrorMessage
 	case row.RenditionStatus == models.RenditionStatusScheduled, row.RenditionStatus == models.RenditionStatusPublishing:

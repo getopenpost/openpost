@@ -52,7 +52,15 @@ func mediaURLPolicy() netguard.URLPolicy {
 type remoteSource struct {
 	url, userAgent string
 	generatedImage bool
+	// ownVideo is a video the person published on a connected account.
+	ownVideo bool
 }
+
+const (
+	maxRemoteVideoBytes = 1 << 30
+	// The job that copies posts ends after ten minutes.
+	remoteVideoTimeout = 8 * time.Minute
+)
 
 type remoteFile struct {
 	URL           *url.URL
@@ -79,6 +87,9 @@ func (h *MediaHandler) importRemote(ctx context.Context, userID, workspaceID str
 		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	} else {
 		req.Header.Set("User-Agent", source.userAgent)
+	}
+	if source.ownVideo {
+		limit, client.Timeout = maxRemoteVideoBytes, remoteVideoTimeout
 	}
 
 	release, err := inflight.AcquireDownload(ctx, userID)

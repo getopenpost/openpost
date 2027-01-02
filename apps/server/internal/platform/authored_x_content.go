@@ -101,7 +101,7 @@ func xMediaByKey(media []xAuthoredMedia, key string) AuthoredMedia {
 		if file.Key != key {
 			continue
 		}
-		m := AuthoredMedia{Width: file.Width, Height: file.Height, AltText: file.Alt, Duration: time.Duration(file.Duration) * time.Millisecond}
+		m := AuthoredMedia{ID: file.Key, Width: file.Width, Height: file.Height, AltText: file.Alt, Duration: time.Duration(file.Duration) * time.Millisecond}
 		switch file.Type {
 		case "photo":
 			m.Kind, m.URL = AuthoredImage, file.URL

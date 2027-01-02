@@ -10,7 +10,7 @@ import (
 )
 
 func TestAuthoredFediverseThread(t *testing.T) {
-	const root = `{"id":"100","account":{"id":"42"},"visibility":"public","created_at":"2026-03-01T10:00:00Z","edited_at":"2026-03-01T10:05:00Z","content":"<p>é <a href=\"https://example.org/long\">ex…</a><br/>Hi <a href=\"https://else.example/@jo\">@<span>jo</span></a></p><p>Bye &amp; bye</p>","spoiler_text":"waves","sensitive":true,"mentions":[{"id":"8","username":"jo","acct":"jo@else.example","url":"https://else.example/@jo"}],"media_attachments":[{"type":"image","url":"https://files.example/1","description":"shore"},{"type":"gifv","preview_url":"https://files.example/thumb"}]}`
+	const root = `{"id":"100","account":{"id":"42"},"visibility":"public","created_at":"2026-03-01T10:00:00Z","edited_at":"2026-03-01T10:05:00Z","content":"<p>é <a href=\"https://example.org/long\">ex…</a><br/>Hi <a href=\"https://else.example/@jo\">@<span>jo</span></a></p><p>Bye &amp; bye</p>","spoiler_text":"waves","sensitive":true,"mentions":[{"id":"8","username":"jo","acct":"jo@else.example","url":"https://else.example/@jo"}],"media_attachments":[{"id":"71","type":"image","url":"https://files.example/1","description":"shore"},{"type":"gifv","preview_url":"https://files.example/thumb"}]}`
 	for name, adapter := range map[string]AuthoredPostReader{
 		"mastodon": NewMastodonAdapter("", "", "", "https://social.example"),
 		"pixelfed": NewPixelfedAdapter("", "", "", "https://social.example"),
@@ -60,6 +60,7 @@ func TestAuthoredFediverseThread(t *testing.T) {
 			require.Equal(t, "jo@else.example", m.Handle)
 			require.Len(t, p.Media, 2)
 			require.Equal(t, "shore", p.Media[0].AltText)
+			require.Equal(t, "71", p.Media[0].ID)
 			require.Equal(t, AuthoredGIF, p.Media[1].Kind)
 			require.Empty(t, p.Media[1].URL)
 			require.Equal(t, "103", page.Posts[1].ID)

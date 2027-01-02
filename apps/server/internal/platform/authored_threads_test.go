@@ -22,7 +22,7 @@ func TestAuthoredThreadsPublicEvidenceAndOwnedReplies(t *testing.T) {
 		case "/v1.0/100":
 			require.Contains(t, q.Get("fields"), "text_attachment")
 			require.Contains(t, q.Get("fields"), "alt_text")
-			return jsonResponse(r, `{"id":"100","owner":{"id":"42"},"username":"owner","text":"edited @jo","text_attachment":{"plaintext":"More\ntext","link_attachment_url":"https://example.org/details"},"media_type":"CAROUSEL_ALBUM","children":{"data":[{"media_type":"IMAGE","media_url":"https://media.example/1","alt_text":"snow"},{"media_type":"VIDEO","media_url":"https://media.example/2","is_spoiler_media":true}]},"timestamp":"2026-03-01T10:01:00+0000"}`)
+			return jsonResponse(r, `{"id":"100","owner":{"id":"42"},"username":"owner","text":"edited @jo","text_attachment":{"plaintext":"More\ntext","link_attachment_url":"https://example.org/details"},"media_type":"CAROUSEL_ALBUM","children":{"data":[{"id":"201","media_type":"IMAGE","media_url":"https://media.example/1","alt_text":"snow"},{"media_type":"VIDEO","media_url":"https://media.example/2","is_spoiler_media":true}]},"timestamp":"2026-03-01T10:01:00+0000"}`)
 		case "/v1.0/profile_posts":
 			require.Equal(t, "owner", q.Get("username"))
 			return jsonResponse(r, `{"data":[{"id":"100"}]}`)
@@ -54,6 +54,7 @@ func TestAuthoredThreadsPublicEvidenceAndOwnedReplies(t *testing.T) {
 	require.True(t, p.Sensitive)
 	require.Len(t, p.Media, 2)
 	require.Equal(t, "snow", p.Media[0].AltText)
+	require.Equal(t, "201", p.Media[0].ID)
 	require.Equal(t, AuthoredVideo, p.Media[1].Kind)
 	require.Equal(t, "103", page.Posts[1].ID)
 	require.True(t, page.Posts[1].HasPoll)

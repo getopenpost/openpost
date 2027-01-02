@@ -267,7 +267,7 @@ func (p crosspostPosts) Publish(ctx context.Context, authority workspaceaccess.S
 }
 
 // ImportMedia downloads through the import every other link uses. The address
-// may be signed, so no error or log repeats it.
+// may be signed, and no error of that import repeats it.
 func (p crosspostPosts) ImportMedia(ctx context.Context, authority workspaceaccess.StoredAuthority, key string, media platform.AuthoredMedia) (string, error) {
 	ctx, err := p.act(ctx, authority)
 	if err != nil {
@@ -292,7 +292,7 @@ func (p crosspostPosts) ImportMedia(ctx context.Context, authority workspaceacce
 		}
 	}
 	mediaID := ""
-	err = p.media.importRemote(ctx, authority.UserID, authority.WorkspaceID, remoteSource{url: media.URL, userAgent: crosspostUserAgent}, func(file remoteFile) error {
+	err = p.media.importRemote(ctx, authority.UserID, authority.WorkspaceID, remoteSource{url: media.URL, userAgent: crosspostUserAgent, ownVideo: media.Kind != platform.AuthoredImage}, func(file remoteFile) error {
 		result, err := p.media.processUploadStream(ctx, authority.WorkspaceID, "copied-"+string(media.Kind)+crosspostExtension(file.ContentType), file.ContentType, file.Size, file.Body,
 			mediaUploadBytesInput{AltText: media.AltText, reservationID: file.ReservationID})
 		mediaID, _ = result["id"].(string)
@@ -303,11 +303,13 @@ func (p crosspostPosts) ImportMedia(ctx context.Context, authority workspaceacce
 		_, err := idempotency.Execute(ctx, p.publications.db, receipt, func(context.Context, bun.Tx) (string, error) { return mediaID, nil })
 		return mediaID, err
 	case errors.Is(err, inflight.ErrBusy):
-		return "", errors.New("too many downloads at once")
-	case err != nil && strings.Contains(err.Error(), "quota"):
+		return "", crossposts.ErrBusy
+	case err == nil:
+		return "", errors.New("the stored file has no ID")
+	case strings.Contains(err.Error(), "quota"):
 		return "", &crossposts.Refusal{Message: "This workspace has no storage left for the files of this post."}
 	}
-	return "", errors.New("a file of the post could not be stored")
+	return "", err
 }
 
 func crosspostExtension(contentType string) string {

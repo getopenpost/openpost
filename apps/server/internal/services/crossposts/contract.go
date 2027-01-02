@@ -74,7 +74,7 @@ type CrosspostItem struct {
 	SourceURL       weblink.Link               `json:"source_url,omitempty"`
 	PostedAt        string                     `json:"posted_at"`
 	Parts           int                        `json:"parts" doc:"Posts in the author's thread"`
-	State           string                     `json:"state" enum:"waiting,ask,scheduled,copied,partly,skipped,failed" doc:"waiting: the author may still be writing. ask: a draft waits for a decision. partly: some accounts did not get it"`
+	State           string                     `json:"state" enum:"waiting,ask,scheduled,copied,partly,skipped,failed" doc:"waiting: the author may still be writing. ask: a person decides, because a draft waits or the network did not confirm a copy. partly: some accounts did not get it"`
 	Reason          string                     `json:"reason,omitempty" doc:"Why it was skipped or failed, in words"`
 	Destinations    []CrosspostItemDestination `json:"destinations" nullable:"false"`
 }

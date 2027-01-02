@@ -152,6 +152,9 @@ const (
 // AuthoredMedia describes one attached file in its best available quality.
 type AuthoredMedia struct {
 	Kind AuthoredMediaKind
+	// ID names the file on its network and is the same in every read. The
+	// address is not, and two files may differ only in its query.
+	ID string
 	// URL may be signed and short-lived. Never store or log it. It is empty when
 	// the network does not hand out the file.
 	URL      string

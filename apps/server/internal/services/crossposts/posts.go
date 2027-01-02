@@ -2,6 +2,7 @@ package crossposts
 
 import (
 	"context"
+	"errors"
 
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/posttext"
@@ -54,6 +55,9 @@ type PostCheck struct {
 	// Refused gives the first problem of each account that cannot publish.
 	Refused map[string]string
 }
+
+// ErrBusy means that too many files are downloaded at the moment.
+var ErrBusy = errors.New("too many downloads at once")
 
 // Refusal is an answer that will not change by asking again, in words for
 // people.

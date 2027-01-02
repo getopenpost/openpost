@@ -250,10 +250,10 @@ func (e *recordEmbed) apply(p *AuthoredPost, server, did string) {
 		p.card(e.External.URI)
 	case "app.bsky.embed.images", "app.bsky.embed.gallery":
 		for _, img := range append(e.Images, e.Items...) {
-			p.Media = append(p.Media, AuthoredMedia{Kind: AuthoredImage, URL: blobURL(img.Image), AltText: img.Alt, Width: img.AspectRatio.Width, Height: img.AspectRatio.Height})
+			p.Media = append(p.Media, AuthoredMedia{Kind: AuthoredImage, ID: img.Image.Ref.Link, URL: blobURL(img.Image), AltText: img.Alt, Width: img.AspectRatio.Width, Height: img.AspectRatio.Height})
 		}
 	case "app.bsky.embed.video":
-		p.Media = append(p.Media, AuthoredMedia{Kind: AuthoredVideo, URL: blobURL(e.Video), AltText: e.Alt, Width: e.AspectRatio.Width, Height: e.AspectRatio.Height})
+		p.Media = append(p.Media, AuthoredMedia{Kind: AuthoredVideo, ID: e.Video.Ref.Link, URL: blobURL(e.Video), AltText: e.Alt, Width: e.AspectRatio.Width, Height: e.AspectRatio.Height})
 	default:
 		p.OtherParts = append(p.OtherParts, "an attachment")
 	}

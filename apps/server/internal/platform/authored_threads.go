@@ -190,7 +190,7 @@ func (item authoredThreadsPost) post() AuthoredPost {
 	item.addText(&p)
 	p.Sensitive = item.Spoiler || strings.Contains(strings.ToLower(string(item.TextEntities)), "spoiler")
 	if item.GIF != "" {
-		p.Media = append(p.Media, AuthoredMedia{Kind: AuthoredGIF, URL: item.GIF})
+		p.Media = append(p.Media, AuthoredMedia{Kind: AuthoredGIF, ID: item.ID + " gif", URL: item.GIF})
 	}
 	if item.MediaType == "CAROUSEL_ALBUM" {
 		for _, child := range item.Children.Data {
@@ -207,7 +207,7 @@ func (item authoredThreadsPost) post() AuthoredPost {
 
 func (item authoredThreadsPost) addMedia(p *AuthoredPost) {
 	p.Sensitive = p.Sensitive || item.Spoiler
-	m := AuthoredMedia{URL: item.MediaURL, AltText: item.AltText}
+	m := AuthoredMedia{ID: item.ID, URL: item.MediaURL, AltText: item.AltText}
 	switch item.MediaType {
 	case "IMAGE":
 		m.Kind = AuthoredImage

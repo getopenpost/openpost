@@ -11663,7 +11663,7 @@ export interface components {
             rule_id: string;
             source_url?: string;
             /**
-             * @description waiting: the author may still be writing. ask: a draft waits for a decision. partly: some accounts did not get it
+             * @description waiting: the author may still be writing. ask: a person decides, because a draft waits or the network did not confirm a copy. partly: some accounts did not get it
              * @enum {string}
              */
             state: "waiting" | "ask" | "scheduled" | "copied" | "partly" | "skipped" | "failed";

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { externalHref } from '#lib/leave-app.ts';
+	import { externalHref } from '#lib/web-address.ts';
 	import { ArrowLeft, ArrowRight } from '@lucide/svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { browserExtensions, type BrowserExtension } from '@openpost/social-images/marketing';

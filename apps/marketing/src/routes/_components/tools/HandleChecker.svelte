@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { externalHref } from '#lib/leave-app.ts';
+	import { externalHref } from '#lib/web-address.ts';
 	import { CopyFeedback } from './copy-feedback.svelte';
 	import { onDestroy, tick } from 'svelte';
 	import { Check, ClipboardCopy, ExternalLink, LoaderCircle, SearchCheck } from '@lucide/svelte';

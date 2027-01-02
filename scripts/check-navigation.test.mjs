@@ -194,7 +194,7 @@ test("a helper counts only from the module that checks", () => {
     );
   for (const script of [
     "import { externalHref } from '#lib/leave-app.ts';",
-    "import { externalHref } from '@openpost/ui';",
+    "import { externalHref } from '#lib/web-address.ts';",
   ])
     assert.deepEqual(
       lines("row.svelte", `<script lang="ts">${script}</script>\n${link}`),

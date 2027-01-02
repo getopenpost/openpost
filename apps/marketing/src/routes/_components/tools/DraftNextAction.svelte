@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { openConnectedTab } from '#lib/leave-app.ts';
+	import { openConnectedTab } from '#lib/web-address.ts';
 	import { onDestroy } from 'svelte';
 	import { ArrowRight } from '@lucide/svelte';
 	import { Button } from '@openpost/ui/components/button';

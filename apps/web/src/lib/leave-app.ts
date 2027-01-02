@@ -6,15 +6,9 @@
  */
 import { UserFacingError } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { externalHref } from '#lib/web-address.ts';
 
-/** The address when a browser may open it: a whole http or https one without credentials. */
-export function externalHref(address: string | null | undefined): string | undefined {
-	const whole = address?.trim();
-	// Without the slashes a browser reads the rest as a path on this server.
-	if (!whole || !/^https?:\/\//i.test(whole) || !URL.canParse(whole)) return undefined;
-	const { hostname, username, password } = new URL(whole);
-	return hostname && !username && !password ? whole : undefined;
-}
+export { externalHref, openConnectedTab } from '#lib/web-address.ts';
 
 /** The address of a file made in this browser, for a download link. */
 export function fileHref(address: string): string | undefined {
@@ -52,12 +46,6 @@ export function openExternal(address: string | null | undefined): void {
 	void import('#lib/toast.ts').then(({ showToast }) =>
 		showToast(m.common_address_not_opened(), 'error')
 	);
-}
-
-/** Opens one of our own pages in a tab this page keeps talking to. Null when the browser blocks it. */
-export function openConnectedTab(address: URL): Window | null {
-	const target = externalHref(address.href);
-	return target ? window.open(target, '_blank') : null;
 }
 
 /**

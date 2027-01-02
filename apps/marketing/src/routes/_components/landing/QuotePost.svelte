@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { externalHref } from '#lib/leave-app.ts';
+	import { externalHref } from '#lib/web-address.ts';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import type { SocialProofQuote } from '../../_social-proof';
 	import PostizSocialLogo from '../PostizSocialLogo.svelte';

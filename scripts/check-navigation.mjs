@@ -36,6 +36,7 @@ const sourceRoots = [
 ];
 const navigationOwners = new Set([
   "apps/web/src/lib/leave-app.ts",
+  "apps/web/src/lib/web-address.ts",
   "apps/mobile/src/lib/open-link.ts",
 ]);
 const skippedDirectories = ["node_modules", ".svelte-kit", "build", "dist", "paraglide"];
@@ -44,7 +45,7 @@ const testFile = /\.(?:test|spec)\.|\/tests?\//u;
 const openers = new Set(["openURL", "openBrowserAsync", "openAuthSessionAsync"]);
 /** Functions whose result is a checked web address or a path of our own, and where they live. */
 const helpers = new Map([
-  ["externalHref", ["#lib/leave-app.ts", "@openpost/ui"]],
+  ["externalHref", ["#lib/leave-app.ts", "#lib/web-address.ts"]],
   ["fileHref", ["#lib/leave-app.ts"]],
   ["ownPath", ["#lib/leave-app.ts"]],
   ["resolveAppPath", ["#lib/app-path.ts"]],

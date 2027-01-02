@@ -4,7 +4,7 @@
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
-	import { externalHref } from '#lib/leave-app.ts';
+	import { externalHref } from '#lib/web-address.ts';
 	import HeroAccent from '../../_components/HeroAccent.svelte';
 	import HeroCoast from '../../_components/HeroCoast.svelte';
 	import ProductScreenshot from '../../_components/ProductScreenshot.svelte';

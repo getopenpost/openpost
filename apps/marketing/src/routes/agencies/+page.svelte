@@ -4,7 +4,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import X from '@lucide/svelte/icons/x';
 	import { ditherSurface } from '@openpost/dither';
-	import { externalHref } from '#lib/leave-app.ts';
+	import { externalHref } from '#lib/web-address.ts';
 	import {
 		appUrl,
 		discordCommunityUrl,

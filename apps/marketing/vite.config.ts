@@ -14,7 +14,25 @@ import { postHogSourceMaps } from '../../scripts/posthog-source-maps.ts';
 // FMT-03 (#393): marketing ships no messages and bundles no paraglide runtime,
 // so it must not own a generator for apps/web/src/lib/paraglide. Web's
 // `generate:i18n` is the single writer; marketing only reads web's lib
-// components through its #lib/* subpath import.
+// components through its #lib/* subpath import. A clean checkout has no
+// translations, so a page that reaches them would build only where the app
+// happened to generate them. This refuses it everywhere.
+function refuseTranslations(): Plugin {
+	return {
+		name: 'openpost-refuse-translations',
+		apply: 'build',
+		enforce: 'pre',
+		resolveId: {
+			filter: { id: /(?:^|\/)paraglide\// },
+			handler(source, importer) {
+				this.error(
+					`The public site has no translations, but ${importer} imports ${source}. Import a module that needs none.`
+				);
+			}
+		}
+	};
+}
+
 const sourceMaps = postHogSourceMaps('marketing');
 const logoGlobSpecifier = '../../../../../../node_modules/@lucide/svelte/dist/icons/*.svelte';
 
@@ -236,6 +254,7 @@ function lucideBuildOptimizations(): Plugin {
 
 export default defineConfig(({ isSsrBuild }) => ({
 	plugins: [
+		refuseTranslations(),
 		lucideBuildOptimizations(),
 		pdfPreviewAssets(),
 		tailwindcss(),

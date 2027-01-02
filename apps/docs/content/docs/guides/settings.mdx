@@ -29,10 +29,22 @@ Edit your picture, display name, username or sign-in email. Changing your userna
 - Under **Sign-in email**, enter the new address and choose **Send confirmation code**. Enter the six-digit code within 15 minutes and choose **Confirm email change**.
 - **Linked sign-in accounts** are sign-in services, separate from publishing accounts.
 - Set up **Authenticator app** or **Passkeys** for two-step sign-in. Store recovery codes safely in case you lose your phone.
+- Under **Password and account data**, **Change password** keeps this browser signed in and signs out every other one. API tokens and connected apps keep working unless you choose **Also end API tokens and connected apps**.
+
+#### If someone else was in your account
+
+Choose **Forgot password?** on the sign-in page. A reset signs you out everywhere, including here. It ends every API token, CLI device, AI client and connected app, and any sign-in or approval still under way. Scheduled posts still go out, and your authenticator app, passkeys and linked sign-in accounts keep working.
+
+A reset does not undo what someone changed while they were in. Also check:
+
+- **Security** for a sign-in email, passkey or linked sign-in account you did not add.
+- **Members** in each workspace for people and invitations you do not recognize.
+- **Organization → Ownership** for a transfer you did not start.
+- [Connected accounts](/guides/accounts), [Workflows](/workflows) and scheduled posts for anything you did not set up.
 
 ### Developer access
 
-For [API](/automate), [CLI](/automate/cli) or [MCP](/mcp) access, choose **Create token**. Set a name, access level, workspaces and expiration (default 90 days). Copy immediately. It appears once. **Remove access** revokes a token or signed-in CLI device.
+For [API](/automate), [CLI](/automate/cli) or [MCP](/mcp) access, choose **Create token**. Set a name, access level, workspaces and expiration (default 90 days), then confirm that it is you. Copy immediately. It appears once. **Remove access** revokes a token or signed-in CLI device.
 
 ## Workspace
 

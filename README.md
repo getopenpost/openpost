@@ -105,6 +105,9 @@
     <td valign="top"><img src="./assets/brand/features/links.svg" alt="" width="32" height="32" align="left"> <strong><a href="https://openpo.st/docs/guides/tracked-links">Tracked links and QR codes</a></strong><br>Shorten a URL on your own domain, then open a published post to see clicks and referring sites.</td>
     <td valign="top"><img src="./assets/brand/features/workspaces.svg" alt="" width="32" height="32" align="left"> <strong><a href="https://openpo.st/docs/guides/workspaces">Teams and workspaces</a></strong><br>Give each brand or client a workspace with its own accounts, media, roles, and approvals.</td>
   </tr>
+  <tr>
+    <td colspan="2" valign="top"><img src="./assets/brand/features/repost.svg" alt="" width="32" height="32" align="left"> <strong><a href="https://openpo.st/docs/workflows/copy-new-posts">Copy new posts</a></strong><br>Keep posting in the app you like. OpenPost publishes each new post from X, Bluesky, Mastodon, Pixelfed, Threads, Instagram, a Facebook Page, or YouTube on your other accounts. Copying from X needs OpenPost Cloud.</td>
+  </tr>
 </table>
 
 ## Edit images and video

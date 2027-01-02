@@ -34,6 +34,8 @@ https://post.example.com/api/v1/accounts/threads/callback
   </Step>
   <Step title="Request the Threads permissions.">
     OpenPost requests `threads_basic`, `threads_content_publish`, `threads_read_replies`, `threads_manage_replies`, `threads_manage_mentions`, `threads_manage_insights` and `threads_location_tagging`. The two reply scopes cover comments and replies. The mentions inbox requires `threads_manage_mentions`.
+
+    Copy new posts also needs `threads_profile_discovery` to confirm that a post is public. Meta limits [profile discovery](https://developers.facebook.com/documentation/threads/retrieve-and-discover-posts/retrieve-posts) to public profiles with at least 100 followers. Request advanced access for your app and reconnect existing accounts to grant the permission.
   </Step>
   <Step title="Invite the tester (development apps).">
     In **App roles → Roles**, invite the account as a **Threads Tester**. Before authorizing, accept the invitation in Threads under **Settings → Account → Website permissions → Invites**.

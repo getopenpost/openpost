@@ -16,6 +16,18 @@ Publishing uses the base `platform.Adapter`. Other features use optional interfa
 
 Keep these interfaces separate. A network can support publishing without supporting every read or moderation action.
 
+## Reading posts for copying
+
+Resolve `AuthoredPostReader` through the account adapter or the connection's `FeatureResolver`. Check `AuthoredPostSupport` and the account's grants before reading. Keep the opaque `ListAuthoredPosts` position per account and continue while `More` is set. Use only a fresh `ReadAuthoredThread` result for a copy. Treat an unknown audience as limited. Never persist or log a media URL.
+
+Every part must belong to the account and trace back to the original through the author's own replies. A conversation ID alone cannot establish that chain. Match the root ID and provider-confirmed aliases against publication receipts. Keep mention offsets in UTF-8 bytes after expanding links.
+
+- Bluesky reads [repository records](https://docs.bsky.app/docs/api/com-atproto-repo-list-records) in descending key order. The AT URI survives an edit. Fetch original [blobs](https://atproto.com/specs/blob) from the account's server.
+- Mastodon and Pixelfed use account statuses and the [status context](https://docs.joinmastodon.org/methods/statuses/#context). Keep the content warning separate from the body. A preview image cannot replace a missing file.
+- X uses a five-post timeline page without expansions. Reserve at least 11 posts for a thread read, one for the original and at least ten for the reply search. Budget for the author and media too. Settle the returned counts even if the second request failed. The first [edit history ID](https://docs.x.com/x-api/posts/lookup/integrate) identifies the post.
+- Threads checks the exact ID against the [public profile feed](https://developers.facebook.com/documentation/threads/retrieve-and-discover-posts/retrieve-posts). Owner access and reply settings cannot establish public visibility. The [conversation](https://developers.facebook.com/documentation/threads/retrieve-and-manage-replies/replies-and-conversations) identifies owned replies. Read their full attachments separately.
+- The [Zernio external posts list](https://docs.zernio.com/v2/external-posts/list-team-external-posts) provides stored analytics data. It does not confirm the entire text or the audience, so these connections cannot supply copies.
+
 ## Asynchronous publication and recovery
 
 Upload completion, processing readiness, and publication confirmation are separate provider states. Follow the endpoint's protocol when deciding which state permits the next write. Facebook Reels and video Stories finish the upload before processing begins; Instagram and Threads containers process before publication.

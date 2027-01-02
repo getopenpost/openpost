@@ -2,7 +2,9 @@
 
 `services/postimport` owns opt-in, durable jobs, account authorization, request budgets, checkpoints and the read-only library. `platform.NativePostReader` owns provider wire formats and account-authored post selection. Neither library reads nor account-support reads contact a provider.
 
-Register import adapters alongside publishing adapters through `SetProvider`, including dynamically connected instances. Preserve installation flags such as TikTok's disabled Display API and LinkedIn's organization support and approved member read access. Member reads are requested only with `OPENPOST_LINKEDIN_MEMBER_READS_ENABLED=true`, after provider approval. Check required permissions against `oauth_grants` when an account has a canonical grant. Credential mirrors are only a legacy fallback. X has no reader, independently of configured budgets.
+Use `Registry.ForAccount` to resolve the account's adapter, including dynamically connected instances. Preserve installation flags such as TikTok's disabled Display API and LinkedIn's organization support and approved member read access. Member reads are requested only with `OPENPOST_LINKEDIN_MEMBER_READS_ENABLED=true`, after provider approval. Check required permissions against `oauth_grants` when an account has a canonical grant. Credential mirrors are only a legacy fallback. X has no library import reader, regardless of the configured budget.
+
+Copy new posts uses a separate [authored post reader](platform-adapters.md#reading-posts-for-copying). Enabling imports never authorizes a copy. Imported text can be an excerpt, and imported rows never supply content for publishing. Both readers compare provider identities against the same publication receipts.
 
 ## Persistence and recovery
 

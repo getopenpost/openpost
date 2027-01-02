@@ -65,11 +65,11 @@ func TestStaticAssetRecordsRangeStatus(t *testing.T) {
 func TestRequestLogKeepsAPIAndFailedProbes(t *testing.T) {
 	e, logs := requestTestServer(t)
 	e.HEAD("/api/v1/health", func(c echo.Context) error { return c.NoContent(http.StatusOK) })
-	e.GET("/api/v1/ready", func(c echo.Context) error {
+	e.GET("/api/v1/ready", func(echo.Context) error {
 		return echo.NewHTTPError(http.StatusServiceUnavailable, "database unavailable")
 	})
 	e.GET("/api/v1/posts", func(c echo.Context) error { return c.NoContent(http.StatusOK) })
-	e.GET("/*", func(c echo.Context) error { return echo.ErrNotFound })
+	e.GET("/*", func(echo.Context) error { return echo.ErrNotFound })
 	for _, path := range []string{"/api/v1/health", "/llms.txt", "/api/v1/posts", "/api/v1/ready"} {
 		method := http.MethodGet
 		if path == "/api/v1/health" {

@@ -66,9 +66,7 @@ func RequestLogger() echo.MiddlewareFunc {
 			if status == 0 {
 				status = http.StatusOK
 			}
-			probe := route == "/api/v1/health" || route == "/api/v1/ready"
-			missingFile := route == "/*" && status == http.StatusNotFound && path.Ext(values.URIPath) != "" && !strings.HasPrefix(values.URIPath, "/api/")
-			if (probe && status < 400) || missingFile || (c.Get(StaticAssetKey) == true && status < 500) {
+			if omitRequest(c, route, values.URIPath, status) {
 				return nil
 			}
 			level := slog.LevelInfo
@@ -98,6 +96,21 @@ func RequestLogger() echo.MiddlewareFunc {
 			return nil
 		},
 	})
+}
+
+func omitRequest(c echo.Context, route, uriPath string, status int) bool {
+	if status >= http.StatusInternalServerError {
+		return false
+	}
+	switch route {
+	case "/api/v1/health", "/api/v1/ready":
+		return status < http.StatusBadRequest
+	case "/*":
+		if status == http.StatusNotFound && path.Ext(uriPath) != "" && !strings.HasPrefix(uriPath, "/api/") {
+			return true
+		}
+	}
+	return c.Get(StaticAssetKey) == true
 }
 
 type causeKey struct{}

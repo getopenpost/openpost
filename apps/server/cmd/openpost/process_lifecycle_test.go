@@ -78,7 +78,7 @@ func TestTelegramRegistrationRecoversWithoutRestart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var calls int
 		start := time.Now()
-		retryTelegramWebhook(t.Context(), "https://example.test", func(ctx context.Context, url string) error {
+		retryTelegramWebhook(t.Context(), "https://example.test", func(context.Context, string) error {
 			calls++
 			if calls == 1 {
 				return telegramservice.ErrProviderUnavailable
